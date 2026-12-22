@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Dual, Interval, Point3, Real};
 
@@ -60,7 +61,7 @@ fn contains(e: Interval, v: f64) -> bool {
 #[test]
 fn interval_eval_contains_f64_eval_single_span() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     for (lo, hi) in [(0.02, 0.2), (0.26, 0.49), (0.51, 0.74), (0.9, 0.999)] {
         let t = Interval::from_bounds(lo, hi);
         let p = ni.eval(t);
@@ -90,7 +91,7 @@ fn interval_eval_contains_f64_eval_single_span() {
 #[test]
 fn interval_eval_contains_f64_across_knots() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     for (lo, hi) in [(0.2, 0.3), (0.45, 0.8), (0.0, 1.0)] {
         let t = Interval::from_bounds(lo, hi);
         let p = ni.eval(t);
@@ -114,7 +115,7 @@ fn interval_eval_contains_f64_across_knots() {
 #[test]
 fn poison_propagates_through_values() {
     let n = nurbs_circle();
-    let ni = n.map_scalar(Interval::from_f64);
+    let ni = n.included::<geom_core::Interval>();
     // Poisoned parameter (NaI).
     let p = ni.eval(Interval::from_f64(f64::NAN));
     // Every channel, not the first: NaI in poisons the whole point.
@@ -140,7 +141,7 @@ fn poison_propagates_through_values() {
 #[test]
 fn dual_interval_channels_contain_pointwise_duals() {
     let n = nurbs_circle();
-    let ndi: NurbsCurve3<Dual<Interval>> = n.map_scalar(|x| Dual::constant(Interval::from_f64(x)));
+    let ndi: NurbsCurve3<Dual<Interval>> = n.fixture_at(|x| Dual::constant(Interval::from_f64(x)));
     for (lo, hi) in [(0.1, 0.2), (0.45, 0.55)] {
         let t = Dual::variable(Interval::from_bounds(lo, hi));
         let p = ndi.eval(t);
@@ -175,7 +176,7 @@ fn meets(x: Interval, b: Interval) -> bool {
 /// or one past the domain, is declined.
 #[test]
 fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
-    let ni = nurbs_circle().map_scalar(Interval::from_f64);
+    let ni = nurbs_circle().included::<geom_core::Interval>();
     let ranges = [
         (0.05, 0.2),
         (0.2, 0.3),
@@ -276,7 +277,7 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
         vec![1.0; 5],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .included::<geom_core::Interval>();
     let (lo, hi) = (0.25, 0.5);
     let der = ni.span_deriv(lo, hi).expect("a range inside the domain");
     for t in [lo, 0.375, k, hi] {
@@ -310,8 +311,10 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
 fn span_deriv_does_not_move_with_the_curve() {
     let home = nurbs_circle();
     let by = geom_core::Vec3::new(1e3, -1e3, 1e3);
-    let away = home.map_points(|p| p + by).map_scalar(Interval::from_f64);
-    let home = home.map_scalar(Interval::from_f64);
+    let away = home
+        .map_points(|p| p + by)
+        .included::<geom_core::Interval>();
+    let home = home.included::<geom_core::Interval>();
     let width = |d: geom_core::Vec3<Interval>| [d.x, d.y, d.z].map(|c| c.hi() - c.lo());
     for k in [2, 5, 10, 20, 30] {
         let h = 2f64.powi(-k);
@@ -345,7 +348,7 @@ fn span_deriv_is_tight_against_its_own_range_off_the_origin() {
     let by = geom_core::Vec3::new(1e3, -1e3, 1e3);
     let away = nurbs_circle()
         .map_points(|p| p + by)
-        .map_scalar(Interval::from_f64);
+        .included::<geom_core::Interval>();
     let mut worst = 0.0f64;
     for k in [2, 4, 8, 16, 30] {
         let h = 2f64.powi(-k);
@@ -393,7 +396,7 @@ fn span_deriv_is_tight_against_its_own_range_off_the_origin() {
 /// or a sibling's answer here.
 #[test]
 fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
-    let plain = nurbs_circle().map_scalar(Interval::from_f64);
+    let plain = nurbs_circle().included::<geom_core::Interval>();
     let memo = plain.with_span_memo();
     let bits = |cs: [Interval; 3]| cs.map(|c| [c.lo().to_bits(), c.hi().to_bits()]);
     let mut level = vec![(0.0, 1.0)];
@@ -436,7 +439,7 @@ fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
 /// serves one neighbour's reading for the other here.
 #[test]
 fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
-    let plain = nurbs_circle().map_scalar(Interval::from_f64);
+    let plain = nurbs_circle().included::<geom_core::Interval>();
     let memo = plain.with_span_memo();
     let bits = |cs: [Interval; 3]| cs.map(|c| [c.lo().to_bits(), c.hi().to_bits()]);
     let third: f64 = 1.0 / 3.0;

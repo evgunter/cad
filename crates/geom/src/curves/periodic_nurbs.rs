@@ -427,17 +427,26 @@ impl<T: Real> PeriodicNurbs3<T> {
         }
     }
 
-    /// The same curve read at another scalar: `f` applied to every
-    /// stored value and to the two openings' ([`NurbsCurve3::map_scalar`],
-    /// which says what `f` must be).
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+        self.walk_by(&geom_core::lift::Stated(f))
+    }
+
+    /// The same curve read at another scalar by a record walk: every
+    /// stored value through `walk`, and the two openings by theirs
+    /// (`NurbsCurve3`'s walk).
+    #[must_use]
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> PeriodicNurbs3<W::To> {
+        let f = |x| walk.of(x);
         PeriodicNurbs3 {
             knots: self.knots.iter().map(|&k| f(k)).collect(),
-            control: self.control.iter().map(|p| p.map(&f)).collect(),
+            control: self.control.iter().map(|p| p.map(f)).collect(),
             period: f(self.period),
-            base: self.base.map_scalar(&f),
-            two_turns: self.two_turns.map_scalar(&f),
+            base: self.base.walk_by(walk),
+            two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
         }
     }
@@ -458,9 +467,9 @@ impl<T: Real> PeriodicNurbs3<T> {
         }
     }
 
-    /// **Whether `other` is this curve by content**: the cyclic data
+    /// **Whether `other` is this curve by value**: the cyclic data
     /// and the sense, every value one by `same`.
-    pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         self.flipped == other.flipped
             && self.knots.len() == other.knots.len()
             && same(self.period, other.period)
@@ -917,8 +926,8 @@ mod tests {
         assert!(back.windows(2).all(|w| w[0] < w[1]), "{back:?}");
         let mirrored: Vec<f64> = fwd.iter().rev().map(|k| -k).collect();
         assert_eq!(back, mirrored);
-        assert!(r.reversed().same_content(&c, |a, b| a == b));
-        assert!(!r.same_content(&c, |a, b| a == b));
+        assert!(r.reversed().same_values(&c, |a, b| a == b));
+        assert!(!r.same_values(&c, |a, b| a == b));
     }
 
     /// A whole turn on the run-back loop reads wherever it starts: its end
@@ -1038,7 +1047,7 @@ mod tests {
         assert!(dist(view.eval(1.1), f(want.eval(1.1))) < 1e-13);
         assert!(dist(m.base_opening().eval(0.4), f(c.base_opening().eval(0.4))) < 1e-13);
         assert!(
-            !m.same_content(&c, |a, b| a == b),
+            !m.same_values(&c, |a, b| a == b),
             "a moved net is another loop"
         );
     }
@@ -1114,7 +1123,7 @@ mod tests {
         // The loop's control points moved along an affine field by `h`.
         let moved =
             |h: f64| plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h));
-        let dual = plain.map_scalar(Dual64::constant).map_points(|p| {
+        let dual = plain.fixture_at(Dual64::constant).map_points(|p| {
             Point3::new(
                 Dual64::new(p.x.value, p.y.value),
                 Dual64::new(p.y.value, -p.x.value),

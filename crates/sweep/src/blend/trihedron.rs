@@ -91,7 +91,7 @@ fn orbit<T: Real>(body: &Body<T>, vertex: VertexKey) -> Result<Vec<EdgeKey>, Ble
     fan_at(body.edges_of_vertex(vertex)).ok_or_else(|| unwalked(EntityId::Vertex(vertex), ORBIT))
 }
 
-fn faces_of<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<[FaceKey; 2], BlendError> {
+pub(super) fn faces_of<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<[FaceKey; 2], BlendError> {
     let sides = topo::readback::edge_sides(body, edge)
         .map_err(|_| unresolved(EntityId::Edge(edge), SIDES))?;
     Ok([sides.plus.face, sides.minus.face])
@@ -111,7 +111,7 @@ impl Trihedron {
         vertex: VertexKey,
         links: [&Link<T, B>; 2],
     ) -> Result<Result<Self, Misread>, BlendError> {
-        let edges = links.map(|l| l.edge);
+        let edges = links.map(|l| l.edge());
         let Some(third) = off_edge(body, vertex, &edges)? else {
             return Ok(Err(Misread::Valence));
         };

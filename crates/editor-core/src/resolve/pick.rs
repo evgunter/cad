@@ -730,6 +730,7 @@ impl crate::spoken::Say for NodePickError {
             ),
             // The tessellator reads the body at rest.
             Self::Tessellate(error) => {
+                // reads-at: at_rest — the tessellator reads the body at rest
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
             }
             Self::Index(error) => write!(f, "{error}"),
@@ -2529,8 +2530,8 @@ fn crossed(ray: &Ray, tri: &[Point3<f64>; 3], from: f64) -> Option<(f64, Point3<
 /// ([`geom_core::exact::line_side`]). Swapping `p` and `q` negates that
 /// value exactly, so two triangles sharing an edge read opposite sides
 /// of it, and the sides about one vertex are the one exact line's, so a
-/// ray through a vertex meets its fan. `None` where the exact value is
-/// out of reach.
+/// ray through a vertex meets its fan. `None` where a coordinate is not
+/// finite.
 fn side_of(ray: &Ray, p: Point3<f64>, q: Point3<f64>) -> Option<i8> {
     let arr = |x: Point3<f64>| [x.x, x.y, x.z];
     let dir = [ray.dir.x, ray.dir.y, ray.dir.z];

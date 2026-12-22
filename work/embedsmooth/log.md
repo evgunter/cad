@@ -239,6 +239,12 @@ The iso-mint lane applied all seven dual-review fixes (head 744fe2eb0b): `bisect
 ## 2026-12-12 — reflex carrier: PR 9049 to dual review
 
 The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) − r; `second` → `None`) and found no live torus reflex refusal waiting on a carrier; the one row it moves (bar less the fat ring, embedded in all ten poses) is a convex corner. Spindles have no buildable witness (every apple/lemon box refused at the operand gate); spline stopped at the separator fork. The row stays open. PR 9049 to two Opus reviewers (A soundness, B claims and record). The lane's main probe saw 31 slow rows red on main and the nightly red since 12-11; those belong to the green program's main-red rows, not filed again here. The lane filed `the-tie-bar-turned-refuses-departure-on-main` (P1) on its branch.
+
+## 2026-12-13 — 8900 merges; two P1s dispatched
+
+PR 8900 (tangent seam) took the review fixes: five `cornered` pins with seven mutants each red, `end_parted` reading only `End`/`Seam` edges (`tangent_along`), the bracket "before" column at three main commits. The orchestrator merged main into it (the tangent-seam and holed-plate rows close with it; EMBEDWALK's fillet-junction row's fired blocker pruned) and re-pinned the endpoint census at injective 366: PR 8898's `corner_cut` `within` reads the lines `chart_corners` admits only where they certify, disposition (1). Merged as ff5ac60ca9.
+
+Dispatched in parallel from ff5ac60ca9: `embedsmooth/tie-bar` (bisect and fix the main red) and `embedsmooth/wedge-end` (re-measure post-8900, trace `end_parted` at the wedge-0 end vertex). Both briefs now ask the lane to check open PRs of other programs before building (9049's lesson).
 - 2026-12-13 — (EMBEDSMOOTH lane tie-bar, PR 9115) `the_tie_bar_turned_is_embedded` bisected (local, first-parent) to PR 8821 (`6de2859552`, lift-corners). The joint's one enclosure made `run_params` read a run's share of a torus coordinate line from image ends a few ulps wide at the vertex, so the share's parameters began past the vertex and `under_graph` failed. The old corner reading rested on the joint concession and is not restored: on a line whose moving coordinate is affine in its parameter, `run_params` now takes the share off the span (`segment_params`), exact at the vertex. Pinned by a new unit row and the affine-check row, both mutation-checked; census `injective.rs` 366/141 after merging main (main 368/143; this PR removes two reads). Not merged.
 - 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/wedge-end`) **Closed `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth`: PR 8900 moved it.** Re-measured on main `ff5ac60ca9` with EMBEDWALK's gate-log instrument, applied locally and not committed.
   - `a_box_along_an_inflection_ruling` no longer refuses `SecondOrder` on any ask. The row's two pairs, asked over their two faces alone, read `Embedded`.
@@ -246,3 +252,288 @@ The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) −
   - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
   - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
   - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/native-iso`) **The offset door states a plane × wall level-row section as the wall's iso, as the import does** (Ev's 2026-10-16 selector ruling). Native witness first: a tapered arc loft's top cap moved inward 0.25; on main the four moved rims are `Witness` `Intersection`s, and one split at its middle refuses at finish (a stepped trim at QUAD, `dihedral_arm` at the split vertex). `offset_derive`'s section now answers the `level_row` iso with its carrier (`WallSection`), and `replace_face`'s `derive_edge` states it as `Chart` on the wall; a wall's `IsoLine` beside a moved plane is derived rather than transported, so `plan_edge`'s neighbour-chart restatement is gone. The witness finishes; `placed_m7_8_instance` (inward: four isos; outward: `NoBranch` at the section) and `imported_loft_rim_offset` re-pinned. Filed: the boolean's plane × spline lane (P2, the tapered loft minus a brick refuses at `ImageMiss` 1.5e-4 on main), a moved plane on a non-level wall's boundary row (P3), and EXCH's straight-level-row import divergence (P2; opened by this change, main agreed on a witness for straight rows; the ruling sides with the iso).
+
+## 2026-12-13 — wedge-end closes (9109); two P2s dispatched
+
+The wedge-0 end-vertex row closed with no code change: on main ff5ac60ca9 PR 8900's corner arm decides the plane's corner piece under the cylinder's carrier by about the fifth split, and the row's 8 asks now end on EMBEDCORNER's Crosses row (evidence added there). Merged 9109.
+
+Dispatched from 0a692459ed: `embedsmooth/spline-seam` (the dome's tangent spline quarters: re-measure post-8900, trace, stop on a spline-separator fork) and `embedsmooth/native-iso` (the native plane × spline-wall level-row sections stated as `Iso`, per Ev's 2026-10-16 selector ruling; the import and native paths disagree since 8898).
+
+## 2026-12-13 — 9115 merges (tie-bar main red)
+
+Bisected to PR 8821 (lift-corners, EMBEDSMOOTH's own): the hulled corner end made `run_params` start a torus parallel's share a few ulps past its vertex. Fixed by reading the share off the span under `affine_line`, no concession restored. One Opus reviewer (LAND-WITH-FIXES, sound) plus the orchestrator's read; the orchestrator applied the fixes (the far end must reach its quarter, census 366/141 in the record) and filed the reviewer's pre-existing finding as P1 `an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter`. Merged; the row and GREEN's duplicate close.
+
+## 2026-12-13 — iso-arc dispatched
+
+`embedsmooth/iso-arc` from ab6d5fca9f: trace whether `affine_line` admitting a curveless iso arc can certify wrongly through `iso_params`, then exclude it or invert the arc's map.
+
+## 2026-12-13 — spline-seam: PR 9131 to dual review
+
+The dome's tangent quarters needed no second-order reading: tier 3 classes no edge beside a spline face and a spline has no carrier, so 8900's arm never ran. The lane built `spline_plane` (the plane of a spline edge whose control points are exactly coplanar, decided by an exact determinant) and read a pole corner whose regular side lies on the plane's edges as zero. All six pairs hold; five mutants each red. Filed P3s: a meridian coplanar only to rounding; a face short of its collapsed side; and `design: true` `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (no witness; held until one appears). Two Opus reviewers on 9131 (A the plane's soundness, B reach and record).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **Closed `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`: a planar spline edge's plane parts the dome's quarters.**
+  - **Re-measured on main `0a692459ed`.** PR 8900 did not move the row. Tier 3 classes a spline-beside edge `None`, and a spline face has no `implicit_of`, so the tangent-seam arm never runs.
+  - **Where it stopped.** Traced: every refusal is the depth floor beside the pole. A quarter's cell along the meridian meets the other quarter's cell, which does not reach the meridian, about 1e-8 m away. No plane is built through a spline edge, and the edge's graph has no value to sign that cell.
+  - **The fix is first order.** All four shared edges are meridians: the fixture's knot lines are too, at 90° and 270°.
+    - `injective::spline_plane` builds the plane of a spline edge whose control points are points decided coplanar by an exact expansion.
+    - A corner's regular side beside a collapsed one is marked `on_edges` and read on its edges under a plane listing them.
+    - All six pairs hold in 23–28 splits. The pin turns to `Holds`. Both halves and the plane's three exactness checks are mutation-checked.
+  - **Filed:** `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` (P3), `a-spline-face-short-of-its-collapsed-side-is-not-run-on` (P3; moved out of the closed row), and `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (P3, design: the fork, no witness).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **PR 9131's dual review answered** (both LAND-WITH-FIXES, no false `Embedded`).
+  - `spline_plane` now guards the exact products' range (reviewer A's `1e-170` probe).
+  - It returns a unit normal.
+  - A corner's side past its edge is not marked on it.
+  - The corner's ε concession is argued at its site.
+  - Each fix is pinned by a row that is red under its mutant.
+  - The rounding row is P2. The non-planar fork row drops `design: true`, since its next step is a witness.
+- 2026-12-13: (EMBEDSMOOTH lane `embedsmooth/iso-arc`) Closed `an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter`. No production rim reached the fail-open branch. `iso_params` is read only on a whole side, which is analytic, and an iso row certifies only on a spline chart. `affine_line` now refuses a use with no row: only a harmonic row with no cosine or sine term on its moving channel is admitted. That closes the latent wrong fit, which would have fallen short of the true parameters (the unsound direction). Pinned by `an_arc_rims_side_reads_no_parameters` on a real `IsoArc`, mutation-checked. Two fixtures now carry the harmonic rows a body stores.
+
+## 2026-12-13 — 9133 merges (iso-arc)
+
+The trace found no production rim reaching `iso_params` with a curveless iso arc (the parameters are read only on a whole analytic side, whose coordinate-line uses carry harmonic rows), though the two-point fit would have fallen short unsoundly had one reached it. `affine_line` now refuses a use with no row; harmonic rows are admitted as before. Narrowing only; the orchestrator read the diff and ran the five torus-corner sweep rows locally (tie bar included, all pass) before merging. Row closed.
+
+## 2026-12-13 — native-iso: PR 9132 to dual review
+
+The offset door now states a plane × spline-wall level-row section as the wall's iso (`plane_wall_section` → `IsoLine`; `derive_edge` → `Chart(wall)`; `plan_edge` re-derives a wall iso beside a moved plane, retiring 8898's Witness restatement). Witness: a lofted wall with a moved top cap now finishes (it refused on main). Re-pins: `placed_m7_8` outward `OnLocus` → `NoBranch`, `encl_curved_loft_shell` finishes, `r1_lane0`'s red pin gone. The lane states the iso for straight level rows too, where the importer uses a line; whether Ev's 2026-10-16 ruling settles that is put to reviewer B. Filed P2 boolean (ImageMiss on the witness), P3 offset-door sites, P3 to EXCH.
+
+## 2026-12-13 — spline-seam: PR 9131 merges
+
+Dual review's eight fixes applied: `spline_plane` reads no plane outside the exact range `[2⁻³⁰⁰, 2³⁰⁰]` (reviewer A's 1e-170 probe pinned), returns a unit normal (thousand-unit row), a corner side past its edge is not marked on it (new row), the corner's ε concession argued at `sign_on`; the rounding row is P2, the non-planar row is a plain witness row. Each guard was mutated locally and turned its row red. The orchestrator read the delta (the interval norm can only loosen the normal) and merged at gate ok. Lane cleaned.
+
+## 2026-12-13 — native-iso: reviewer B lands with fixes
+
+The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
+
+## 2026-12-13 — a TESSLIE main red bisected; two P2s dispatched
+
+The seam split's hair-off-tangency row (slow set, 13 of 21 poses build against a pin of 18) bisects to PR 8835 (TESSLIE, quarter-turn `trig_at`), not to 9132; filed as TESSLIE P1 `main-red-a-seam-split-a-hair-off-tangency-builds-13-of-21-poses-since-the-quarter-turn-trig` (merged with 9174).
+
+Dispatched in parallel: `embedsmooth/wedge-zero` (re-measure the wedge-0 second-order row after 8900; build the remaining carriers' arm or report a fork; check 9167, 8359, 9110, 8634 for overlap first) and `embedsmooth/revolved-plane` (the rounding-coplanar meridian row: witness off-axis and Interval domes, then a sound plane or a fork).
+## 2026-12-13 — wedge-zero: re-measured; two NURBS lofts are left, and the fork is set out
+
+(EMBEDSMOOTH lane `embedsmooth/wedge-zero`) Re-measured `the-second-order-arm-certifies-a-declared-wedge-0-edge` on main `f24eb92313`:
+
+- **What moved.** The torus already has a carrier (`3f01d14746`), so the title's "or torus" was stale and the title now says spline. The census door was ported from `embedcorner/second-order-arm-measure` and never committed. Over the row's named `sweep` modules (4132 reads) it finds no `SecondOrder` refusal left on the cylinder/cylinder, ruling or crescent cases. The only three are NURBS lofts at a straight wedge-0 seam: `a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (`Edge(9v1)`) and `a_loft_whose_sections_disagree_…` (`Edge(6v1)`, both orders).
+- **What did not move, and why no fix was built.** Building the arm for these needs a separator choice with real alternatives: a fitted cylinder along a straight seam; a NURBS read as its exact analytic surface; a separator-free parametric second-order reading; or a spline implicit. It is coupled with tier 3 classing spline-beside edges. The row now carries `design: true`, with the options and the evidence for each. The sibling row `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` is pointed at this one, so that the choice is made once for both.
+- **No new rows.** `review_4831_probes` p1, p8 and p10 now read `Crosses` at 8.9e-16. That is TANG's open nested-kiss row, which already holds this evidence.
+## 2026-12-13 — revolved-plane: the rounded meridian is a design fork (lane revolved-plane)
+
+Lane revolved-plane worked `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and stopped before building, as briefed. No open PR overlaps it: 9167 and 9076/9069 touch `injective.rs`, but not `spline_plane`. Measured on main:
+
+- **The dome turned 30°.** All four edge-sharing pairs refuse `Uncertified { Edge, Departure }`.
+- **The dome moved obliquely at `f64`.** Two pairs refuse `Uncertified`, and two refuse `Budget` at 4,096 pairs.
+- **The pole-only pairs.** These hold in both bodies.
+- **`Interval`.** No door builds this body at `Interval`.
+
+The stored 30° meridian lies in no plane: its exact determinant is about `2e-17`. The net states no axis (`Surface::axis_line` is `None` for a net). So a plane "from the revolution" holds the edge only to rounding, like any other plane. An unsound probe built `spline_plane` through rounded points by membership, and with it every pair holds. The missing plane is the whole cause.
+
+The routes are:
+
+- **(A)** An edge held within a stated `δ`, added to the corner's existing ε concession.
+- **(B)** Snapping the net at import.
+- **(C)** A stated revolution representation.
+- **(D)** Leaving it refused.
+
+Each is a design choice, and the row records them with the evidence.
+
+## 2026-12-13 — the spline wedge-0 fork goes to Ev (`[ev]` PR 9191)
+
+Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. Both designers ran on Opus (the Fable outage Ev ruled on for this sitting), so per DESIGN-FORK-PROTOCOL rule 8 no draw was taken and no fork-log row is recorded.
+
+- **Agreed, decided by existing rulings.** The arm is built on PR 8634, with `Psi::Quadric` (carrier first), entered where the order-one enclosure holds zero. Witness 2 is read by the depth, and `cusp`/`CUSP_DEPTH` retire after a census. The quadric needs no text change, because `[topology.tiers]`'s separator is "the zero set of a function the proof chooses" (PR 8624).
+- **Put to Ev.**
+  - Whether tier 3 reads a spline face's wedge from its jet, retiring the by-kind exemption.
+  - The order. The designers split on it: that change first, or the arm first under an interim band guard.
+  - A minor confirmation on witness 2's tied vertex.
+- **Provenance of the exemption text, checked with `git log -S`** (the checkout is shallow, so the oldest commit a search returns may be a graft):
+  - **O5**, "`Approx` faces inherit the NURBS-adjacent exemption": moved from `docs/OFFSET-DESIGN.md` O5, written in `5eafd903e1` (2026-08-21). That doc was signed off at #907 (`1ae5ad8efe`). The ratified sentence records the existing exemption and calls narrowing it "its own future conversation". This PR is that conversation.
+  - **C7**, "NURBS- and `Approx`-adjacent edges are exempt by kind (`Unmarked`)": agent prose from the ledger sweep (`585b3422ff`, 2026-09-03). It came from DESIGN.md's prefer-intrinsic paragraph, where the clause was added by a currency pass to match code (`4eda8abec4`, 2026-08-28). Not a ratification.
+  - **O2**, "dihedral classification answers `InBand` for it as for `Nurbs`": agent-written in a review fix pass (`9db2a90a7c`, 2026-10-09). Not a ratification.
+  - **The prefer-intrinsic paragraph's "(in band, or beside a spline face)"**: no originating commit could be found in the shallow history.
+  - **The code posture itself** ("M6-3 flip B", check 4 by kind): code commit `14fe8e9b10` (2026-08-04), authored under the account name. Whether Ev ruled on it could not be told.
+- **Scope line drawn in the diff.** The jet reading does not extend the prefer-intrinsic must-carry demand to spline-beside edges. That would make lofts' conventional `Chart` wall junctions refuse `TransverseNotIntrinsic`, and is its own row if Ev wants it.
+- **Not edited: the code notes.** These are `validate.rs`'s check-4 header and in-loop note, the `TransverseNotIntrinsic`/`TangentNotIntrinsic` docs, `rim_wedge.rs`'s `SplineFace`, and `rest_facts.rs`'s module doc. They change with the code.
+- **Owed after Ev answers:**
+  - the census of spline bodies that pass only by the exemption;
+  - the rows the designers named:
+    - check 4 reads no crease closing at an end vertex, if Ev's confirmation is "no";
+    - the panic in the `Interval` loft of the lune;
+    - whether an equal-section loft should mint its analytic wall (the sweep program's);
+  - the check that `tied_vertex` keeps witness 2's cap corner as a tie.
+## 2026-12-13 — the meridian fork weighed; banded-meridian dispatched
+
+revolved-plane (PR 9180, findings only, merged) stopped at a fork: a meridian coplanar only to rounding (dome at 30°, dome moved) gets no plane, and no route keeps the stored net on any plane exactly. Two Opus designers (`~/.local/share/cad-work/meridian-fork-designer-{1,2}.md`) agreed independently: the row's premise that the pole corner "needs the side's zero exactly" is false (the corner's concession already starts from |ψ∘Φ| ≤ |n|ε); choose a plane near the edge, list the edge `Banded`, and read the corner's regular side by value at the band (the restricted-net hull), the posture `Banded` already takes for lines. Same ε strip, no ratified text moves, not Ev's call. Their one difference (keep the exact tier or retire it) is settled by measurement: retire unless the value reading fails where membership reads. Dispatched `embedsmooth/banded-meridian`.
+
+## 2026-12-13 — native-iso: PR 9132 merges
+
+Both reviews' fixes applied (the straight-row disagreement named in the body, EXCH at P2, the unwitnessed notes, a reversed-column row red under `rate` forced to 1, the `Sectioned` doc corrected, the Interval narrowing stated unreachable). The lane kept `held.kind() == Nurbs` in `wall_iso` with a reason: without it an analytic wall's `IsoLine` beside a moved plane would go to the derivation where it now keeps the transport. Orchestrator read the delta (tests and docs only), merged main in (a tracker-only conflict), and merged at gate ok. Lane cleaned.
+## 2026-12-13 — banded-meridian: a spline edge's plane is chosen and held to the band (lane banded-meridian)
+
+Closed `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` on the two designers' reconciled answer (R). `spline_plane` chooses a plane through the edge's control points; `planes_through` lists the edge as `Banded`; `sign_on`'s corner arm reads a banded regular side on its edges beside a pole by `ψ`'s value along it (the side's restricted net), at the band. The exact-coplanarity tier is retired: the 0° dome holds every pair on the value reading alone (23 and 28 splits). The 30° dome (new fixture `dome30.step`) and the moved dome hold every pair within 28 splits; every banded corner read went through `rect_net`, about `3e-15` against a `1e-9` band. Mutants: no value read, and a side not on its edges, turn the new unit row red; removing the arm turns all three dome rows red. Docs: `Banded`, the module's band paragraph, "The corner's concession" (`z` read, not inferred). `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` updated: such an edge now gets a chosen plane that reads past the band. No import reaches `Interval`; the loft door's `Interval` spline walls now get a plane through their nets' middles, read by value (no verdict moved in review). Dual review: A land, B land-with-fixes; the endpoint census moved to 367/142 (`spline_plane`'s norm read behind its ask) and was re-pinned, the banded `Zero::Side` now also asks `on_edges`, and the corner row pins a plane ten bands off on the wrong side and a pole the plane does not list.
+
+## 2026-12-13 — banded-meridian: PR 9186 merges
+
+Built per the two designers' reconciled reading (the exact tier retired: the 0° dome holds without it, and no arm read spline membership beyond Side, Point and Corner). Dual review: A (soundness) LAND, the corner's concession holds with z read by value, a bad plane cannot certify, the collapsed side needs only Φ_x = 0; B (reach) LAND-WITH-FIXES, the slow-set endpoint census was red at the head (injective.rs 367/142; the hosted probe had run without `--run-ignored`). Fixes: census re-pinned and run to green locally, a wrong-sign row (δ = −10·zero refuses), `on_edges` on `zero_on`'s banded Side branch, the pole-listing guard pinned, the cone-apex reach under `line_alike` stated, Interval wording. Orchestrator read the delta and merged at gate ok. Lane cleaned. Reviewer B's unfiled main red (`a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval`) is noted on EMBED's collapsed-side row and filed by the lane as a GREEN P1.
+
+## 2026-12-13 — the sitting stands
+
+Open in EMBEDSMOOTH: the wedge-0 spline arm waits on Ev at `[ev]` PR 9191 (and on EMBED's draft 8634, which it builds on); the rest is P3/P4. No P0/P1 row is dispatchable.
+
+Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1 row is dispatchable, and the P3 rows are. The orchestrator stays subscribed to 9191 for Ev's answer; once Ev rules, the arm is built on 8634 (both designers' "For the orchestrator" items are in their reports: the `tied_vertex` check on witness 2, the lune loft's Interval panic, the equal-section loft question for the sweep program).
+
+## 2026-12-14 — the track taken back up; spline-jet dispatched
+
+Ev's answer on 9191 made a P1 (`tier-3-reads-a-spline-faces-wedge-from-its-jet`), so the track is `active` again. Dispatched `embedsmooth/spline-jet`: census first of bodies passing only by the exemption, then the parametric jet reading in check 4 and `rim_wedge`, stopping to report if the census refuses a broad valid class.
+## 2026-12-14 — Ev answers PR 9191
+
+Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get dropped (e.g. if you're not doing it it should be at least P1)". The README edits stand as ratified. Filed P1 `tier-3-reads-a-spline-faces-wedge-from-its-jet`; ordered first, so the arm needs no interim guard. The arm row loses `design: true` and waits on that row and on EMBED's 8634. The track is taken back up for the P1.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: built, stopped before the PR** (EMBEDSMOOTH lane spline-jet, branch `embedsmooth/spline-jet`). Check 4's fold and the shared-rim routing read a spline face at each station off its chart's jet at the edge's pcurve point (stored, else derived at rest); the by-kind exemption and `RimRouting::SplineFace` retire, the prefer-intrinsic demand stays off. The logged census (about 7,200 spline-beside readings) read only Crease, Seam and End beyond rowless test walls, and the two loft witnesses re-pinned from `Unmarked` to their readings. A focused run after it reds loft-door rows pinned as building (`pinned_corners_at_the_loft_door`, one `degree1_loft_slabs` row: `MixedDihedral`), a spline-capped shell's cap descriptions and the carvetail loft's tier-3 pass; the lane stopped there for the orchestrator's call, per its brief. Filed two P3 rows: the walk's missing spline drift bound, and the rim image's one-closed-edge reading.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: to review** (EMBEDSMOOTH lane spline-jet). The orchestrator ruled that the loft reds are D1's refusal, which the exemption had been hiding. Probes confirm that each red loft's ruled seam changes dihedral sign along its length. The rows are re-pinned to `MixedDihedral`, and the carvetail is asked on fixture facts. The door's own refusal is filed as P1 `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`. The shell-door and stated-wrong-row reds reproduce on origin/main, where they are already filed under `green/`.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: review fixes** (EMBEDSMOOTH lane spline-jet, PR 9264). Review A found a false certification: uniform stations beside a spline face certified `Crease(Concave)` on the tilted D at (θ 0.7, h 0.1), which is mixed between its vertex and station 1. No bound carries a station's reading across a span of a spline face's image, so the fold now escalates what the stations only agree on at `WedgeRung::Span`, and check 4 leaves such an edge `Unmarked` with no class, the exemption's posture; what the stations prove (mixed, lamina, an undecided station) still refuses. The drift row is raised to P1 and widened to the class and sign. The station reader now pairs a line's two sides by loop side, reads a line only when the station is on it in the chart, and gates the tangents' conditioning; a face with no image escalates at its own `WedgeRung::Image`, a kernel gap. One function derives a rowless face's image for every wedge door and the rim routing. Filed P1 `lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections` from a probe of the degree-2 arc row, closed `green/main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps` on a measured cause, and rewrote the carverest P1's remedy as an open design fork.
+
+## 2026-12-14 — a current row reaches K's tie (from EMBEDCHART)
+
+Lane `embedchart/plane-curve-past-reflex` traced the notched half donut's four unmirrored `Interval` `T − P` refusals to `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again`: the parallel `9v1`'s end at `10v1` is enclosed `6e-16` past the cell's inward side under the reach, while the touch reads the meridian's held value. Annotated on the row with the numbers; the pins stay. The row's priority is EMBEDSMOOTH's to revisit now that a body reaches it.
+
+## 2026-12-14/15 — tier 3 reads a spline wedge off its jet (PR 9264, merged)
+
+- The spline-jet lane stopped at its census: lofts pinned as building turned mixed under the jet reading. The lane probed each one and found the sign genuinely changes, so D1 refuses them. Ruled not a fork: the rows were re-pinned to MixedDihedral. The door question was filed as P1 `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`, with its remedy (refuse at the door, or split the seam) left open for designers.
+- Dual Opus review. A found a false certification: agreeing stations certified Crease while a sign change sat between the vertex and station 1. The fix: agreeing stations beside a spline face certify nothing (`WedgeRung::Span`; the edge stays Unmarked). C7 was reworded to describe this interim state. Ev ruled on PR 9264 on 12-14: A, merge with C7 describing the interim. The drift row was raised to P1 and now covers class, sign and bend.
+- A delta review found `one_surface_seam` reading a spline wrap edge by identity; it was fixed. The delta was then merged.
+- CI: the slow-set build died to runner shutdowns (memory), on PR 9264 and on other PRs; this is owned by `ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today`. The kernel red `a_thin_lemons_lune_and_half_take_no_row` at 1e-12 is main's (filed under green/). Once the slow set built (662e163d49), its one red of our own (the rim_wedge surface door scan) was fixed. Merged at 4ad107c571 over main's filed reds.
+- Next: the drift-bound P1 (`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`). The second-order arm still waits on EMBED's PR 8634 (open).
+## 2026-12-15 — drift-bound: a spline face's stations carry across their spans (lane drift-bound)
+
+Built `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`. Beside a spline face, check 4 and the shared-rim routing now let the stations' reading stand where the faces' curvature bound carries it across every span (`WedgeWalk::bounded_by`, `covers`). Along a curve on both faces the dihedral turns at the difference of the faces' geodesic torsions, each at most half the face's principal spread, so a crease's sine or a tangency's cosine carries from a station across a span whose turn it exceeds, decided at the station's arm under `wedge_chart_span`. The bend is certified by enclosure: along a tangency `κ_rel` is the difference of the faces' principal sums. A spline chart's sum and torsion come from the quotient statement's cells on the span cells each span's image box meets, memoized per span cell, on a ladder of one, four and eight pieces per span direction; the sixteen that `chart_arm` reads cost a sweep wall seconds at opt 0 and are left off. A span not carried still escalates at `WedgeRung::Span` (unmarked), now with its margin. C7 is restored to its full statement (Ev's ruling on PR 9264), with the bound as its means. The tilted-D witness is re-pinned: the old pin read the straight base edge, whose dihedral is one value along it and is now a convex crease; the flip Review A measured is on the base arc's quarter leaving the corner at `(0, −1)`, which escalates at its first span. Census at the final head, sweep's CI set: 3,757 spline-beside readings over 1,024 edges, 878 edges classed at every reading, 106 at `Span` at every reading, 40 both; before, all of them were at `Span`. The slow sample read 4,821 edges (3,820 classed, 903 at `Span`), and editor-core's spline rows 311 (304 classed). No body is newly refused.
+
+## 2026-12-15 — drift-bound review fixes: the crease sign carries, a tangency does not (lane drift-bound)
+
+Reviews A and B on PR 9344 found the entry above's design unsound in three places, and it is replaced. (1) A Seam or End reading carried by its cosine proves only that the faces pair, not that they meet tangent: Review A's wavy wall (`a = 0.02`) was marked `Tangent` beside a real crease whose sine reaches `±0.01` between stations. A tangency beside a spline face is now never carried: such a span stays at `WedgeRung::Span`, unmarked, and the 2H bend enclosure is gone with it (`a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`, P1; the analytic walk's stations stand for the whole edge with no span argument either, filed as `an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument`, P1, not fixed here). (2) A rim span across the face's own seam read the complementary arc's window; `SideImage::windows` now returns the span's own arc as a chain of boxes. (3) The torsion bound assumed the carrier's tangent is the image's; the bound is now premise-free: from a station's `x = (n₊×n₋)·τ̂` and the part `w⊥` of `n₊×n₋` square to τ̂, `x(t) ≥ |x|(1 − Θ²/2) − |w⊥|Θ − (Δn₊ + Δn₋)`, with Θ the carrier's turn over the span and Δn each face's normal turn (a spline window's max principal curvature times its chart path; an analytic face's length over its least radius less the band, which the cone and spindle do not earn, `a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound`, P3). A span keeps the larger of its two stations' bounds. The tilted D's other arc quarter is pinned at `Span`, a fillet of its straight base crease now refuses at the arms by kind (no plane–spline arm) instead of at the wedge, and the disagreeing-sections loft's seam pins its span escalation. The census in the entry above predates these fixes: it counted tangencies as carried.
+
+## 2026-12-15 — a spline face's smooth-edge walk carries a crease's sign across its spans (PR 9344, merged)
+
+PR 9344 merged at 6e98c33184 (merge ea2412c2ca). Beside a spline face, `WedgeWalk::covers` carries only a crease's sign across a span, by x(t) ≥ x_s(1−Θ²/2) − |w⊥_s|Θ − (Δn₊+Δn₋); a seam or wedge end beside a spline face stays at `WedgeRung::Span`, unread. Two Opus reviews found the first cut's tangency carry unsound (a ±0.01 crease marked Tangent) and a rim span across the face's own seam read off the complementary arc; both fixed, and a delta review found the new bound sound (probes: 828 spans, 1.27M rim points, no violation). C7 keeps Ev's principle and words the tangency interim as on PR 9264. Filed: P1 tangency carry beside a spline face; P1 the analytic pair's stations stand for the whole edge with no span argument (pre-existing hole); P2 f64/Dual marks diverge (a DL1 call); P3 cone/spindle earn no span bound; P3 a period-closing chart's seam span is boxed across the whole chart. Merged over main's filed slow-set red `offer_rows::every_withdrawn_tolerance_stays_withdrawn`; the census was not re-run on the final head.
+
+## 2026-12-15 — the span question goes to two designers
+
+The two P1s PR 9344 filed (`a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`, `an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument`) share one design question: what a whole-edge wedge verdict rests on between stations, for a tangency anywhere and for every reading beside analytic faces, and where that responsibility belongs. Treated as one fork; two Opus designers (A, B) dispatched concurrently on the same problem statement (Fable out, so no fork-log row, protocol rule 8). Reports under the fork's scratch dir; reconciled before any `[ev]` PR.
+
+## 2026-12-15 — the span fork goes to Ev (`[ev]` PR 9374)
+
+The two designers (A, B; reports in `~/.local/share/cad-work/span-fork/report-{A,B}.md`) converged after one round. An edge's contact class is decided over the whole edge by one reader that every consumer consults, and stations only refute. A crease, an open condition, may be carried by PR 9344's turn bound, made adaptive. A tangency, a closed condition, is proven only by an identity at points both faces hold exactly: a closed form for analytic faces on a line or conic, and `det(B′,D₊,D₋)` on a shared chart row. An edge no method reads refuses at rest, typed (`SliverDihedral { check: Span }`). C2 lets shared-row spline walls touch.
+
+Round 1 moved A twice. It accepted B's method table as the arms of the one reader, with `covers` surviving for creases. On an off-row spline tangency it moved to Unargued: a fitted carrier may sit within the √(2ε/κ) strip, where the normals differ by √(2εκ) ≫ the band. B clarified that it too means a typed refusal.
+
+Put to Ev as three questions: the principle, the refusal at rest, and C2. Nothing in Ev's own words changes.
+
+The three span rows wait on it: the two P1s and the tangency-certificate gap both designers found, filed P1 today. The EMBEDSMOOTH track has no other P0/P1 row.
+
+## 2026-12-15 — the sitting stands
+
+Every P1 in EMBEDSMOOTH is either parked on `[ev]` PR 9374 or waiting on EMBED's 8634 (the second-order arm, P2). The rest is P2 to P4. Per the sitting rule the track is handed back `ready`. The orchestrator stays subscribed to 9374 for Ev's answer, and once Ev rules it dispatches the reader: the shared-row method first, then the refusal with its census.
+- 2026-12-15 — (PICKUP orchestrator) PR 9132 (`embedsmooth/native-iso`) turned `sweep`'s two spline-capped-box rows in `shell_general_door.rs` red, bisected on hosted probes: the moved cap's edges are the fit's isos now, so tier 3 admits the moved box and the sealed shell builds. A gain; PICKUP restated both rows to their closed forms under `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`. Nothing is owed here.
+- 2026-12-15 — (PICKUP orchestrator) PR 8893 (`embedsmooth/spline-pole`) turned GREEN's `main-red-a-pinned-corners-wall-at-interval-refuses-on-the-departure-arm-not-at-its-collapsed-chart` red, bisected on hosted probes: at `Interval` the pinned corner's two-face pair at the pole now refuses `Uncertified … Departure` before the self-pair's `CollapsedChart`. Whether that is a kernel limit or a defect of the new spline arm is written on the row; by the merging rule it is this program's.
+
+## 2026-12-17 — one reader decides an edge's contact class over the whole edge (lane contact-reader)
+
+Built the reader Ev's rulings on `[ev]` PR 9374 call for (questions 1 and 3; question 2, the refusal at rest, is still open and not built: an edge no means reads stays at `WedgeRung::Span`, unmarked). `crates/geom-brep/src/contact.rs` decides the class by whichever identity the geometry admits: two analytic faces along a line or conic carrier by `(∇f₊ × ∇f₋)·C′` in the half-angle form (degree up to 7 for two tori), a mixed edge reporting the stretch its sign turns in; two spline faces holding the edge as a row with the same net by `det(B′, D₊, D₋)` per knot span. A crease no identity reaches is carried by the turn bound, now bisecting a span it does not carry (`WedgeWalk::covers`). Every consumer reads it: check 4's and the constructors' fold (`spanned`), `must_carry_over_edge` (`MustCarryRung::Span`), the `Intersection` and `TangentIntersection` certificates after their samples, and the shared-row arm (`row_contact::row_contact`). Retired: `row_contact`'s first-harmonic reading (`contact_of`, `read_contact`, `Harmonic`, `row_normal`). New: `CertifyError::ContactTurns`, `MixedStations::Turn`. A cone earns a turn bound by its azimuth, and a spiric's curvature is read over the run's window (`geom::carrier_speed::curvature_hi_over`), which the turn bound needs to carry a whole oval. Review A's wavy wall stays unread on its analytic floor and turns at the knot 1/8 on a spline floor holding its row. Filed: `a-loft-mints-its-g1-junctions-on-one-wall-not-as-a-row-of-both-charts` (P3), `a-shared-row-whose-charts-hold-different-nets-reads-no-touch` (P3).
+
+The certificates refuse only a contact the reader finds turning; an edge the reader does not decide stands on its samples, since refusing it is question 2. Stopped where the ratified means reach no edge whose crease closes at an end (a spindle's pole, a cone's apex): the revolve's rim fold refuses those at `Span`, about 19 rows main builds. Filed `a-crease-that-closes-at-an-end-of-its-edge-has-no-whole-edge-means` (P1, design) for the choice.
+
+From the demo census (coordinator, on main `0f273bd636`): a spline wall's row against a plane is now a means of its own (`contact::plane_cover`): the plane's one normal against the wall's chart normal along the row, `(N × n)·B′`, is the sine at the wall's own points. It reads `nonuniform_loft`'s 48 cap edges as crossings, and the 448 plane-against-row edges in the sweep loft suite. The census's spline-spline rows with a `Chart` description reach the net identity through their stored `IsoLine` images, which are identical nets checked value for value. The teapot belly against the handle (a sphere beside a spline wall off any row) falls to the adaptive turn bound, and was not run: the scene takes over 1000 s.
+## 2026-12-17 — Ev answers PR 9374 (1 and 3 yes); the reader is dispatched
+
+Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos? 3. yes, of course".
+- **Questions 1 and 3 are decided.** The track is taken back up.
+- **Question 2 stays open** until a demo census answers Ev's question (lane demo-span-census, measurement only, nothing pushed).
+- **Dispatched the reader** (lane contact-reader, branch `embedsmooth/contact-reader`, stacked on `embedsmooth/span-reader`). It covers:
+  - the three methods: the analytic closed form, the shared-row determinant, and the adaptive turn bound for creases;
+  - routing every consumer to them.
+
+  The refusal is not built until Ev answers question 2.
+- **Review tier: dual.** The reader replaces every reading of the contact class, so its impact is broad and hard to reverse.
+
+- 2026-12-17 — Ev on 9374 question 2: "if it breaks up to 2 demos, then fixing them can just be filed as a P0. if it breaks more than that then we should reconsider". The demo census decides it.
+- 2026-12-17 — **Demo census for 9374 Q2** (lane demo-span-census, measurement only, on main 0f273bd636; logs in `/home/user/demo-span-census-logs/`).
+  - **On main today, the refusal would break more than 2 demos**: lily, klein_loop, lofts, s_duct, twisted_tube/duct, teapot and projectbox spring (28 tour tests). Wild and the analytic-only cells are unaffected.
+  - **Nearly every such edge is spline–spline along iso rows of both charts.** Each is recorded as a conventional `Chart`, never as a `SharedRow`, so the shared-row method must recognise the rows from the stored pcurves and certify that the two rows coincide. Relayed to the contact-reader lane.
+  - **The residue**:
+    - lofts' plane-cap creases (turn bound off by orders of magnitude; the lane was asked for a rim-on-implicit arm);
+    - the teapot's sphere–spline creases (margin ≈ −0.34; bisection should carry them).
+  - **No off-row spline tangency, and no mixed analytic edge** (200 f64 samples per edge).
+  - The count against Ev's threshold is taken by re-running the census on the reader's head before the refusal is built.
+- 2026-12-17 — **contact-reader: PR 9514 opened, not merged.**
+  - **Built:** the analytic closed form, the shared-row determinant (keyed on stored iso images with identical nets), a plane arm `(N × n)·B′` added on the census, and an adaptive turn bound. The consumers are routed to it, and `row_contact`'s harmonic reading is retired.
+  - **Stopped on a design gap:** a crease closing at an end of its edge (a spindle pole, a cone apex, a mitre corner). About 18 sweep rows per ε are red. The lane filed P1 design `a-crease-that-closes-at-an-end-of-its-edge-has-no-whole-edge-means`.
+  - **Dispatched concurrently:**
+    - two Opus designers on that gap (`~/.local/share/cad-work/end-fork/`; no fork-log row while Fable is out);
+    - the dual review of 9514: A on soundness, B on style and reach (`~/.local/share/cad-work/r9514/`).
+- 2026-12-17 — **End-crease fork reconciled; question 4 put on PR 9374** (reports in `~/.local/share/cad-work/end-fork/report-{A,B}.md`).
+  - **What the red rows were:** the lemon/football/spindle reds are a missing spindle means, measured by B (17 latitude joins, 4 cap rims), not a closing crease. That fix went to PR 9514's fix pass along with review A's three MAJORs.
+  - **The design question:** only a crease closing at an end vertex, the fillet mitre.
+  - **Converged after one round:**
+    - an edge is an open cell;
+    - a crease is bounded off zero short of its ends;
+    - a closing end is read one order down (orders one and two, value conceded within ε of the vertex);
+    - the cosine's sign says flat (the edge's) or folded (the vertex's tie).
+    
+    B moved to A on folded ends, and the two mechanisms proved identical (Bernstein identity).
+  - **On PR 9374:** C7 revised (2db3fbdbd9), `[ev]` back on for question 4.
+  - **Filed:** P3 folded-end vertex reading; P3 C2's cone-apex refusal.
+
+- 2026-12-17 — Ev on 9374 question 4: "this sounds good". `[ev]` removed. The end reading was added to the contact-reader fix pass, which stalled on the weekly usage limit and resumed on 12-19 (lane work intact, committed locally). Review B was resumed too.
+- 2026-12-19 — **PR 9514 review B (style and reach, at 22ac1fd568): not mergeable.**
+  - **MAJORs:**
+    - The lens_pencil slow rows regress, and CI cannot see them.
+    - `edge_contact` lets an undecided edge certify on its samples.
+    - The README's refusal paragraph lands with no code behind it.
+  - **The rest:** duplication (contact.rs re-implements the Bernstein tools in `geom_core::spline::pieces`), recourse, words, tests and tracker.
+  - **All relayed to the fix pass.** With Ev's question-2 threshold, the refusal is built in 9514 after a census on the fixed head: build it if it breaks ≤2 demos (each gets a P0), otherwise stop. That answers both the certificate and the README MAJOR.
+  - **Also relayed:** the interim pushes' CI reds:
+    - a disallowed `Circle::frame`;
+    - two gates;
+    - a cone-apex `SliverRim` regression in mesh and editor-core, likely from bounding the arm over the whole edge.
+- 2026-12-17 — (GREEN, lane B, PR 9519) Pinned `a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval` at every ε on the departure refusal PR 8893 turned it to, and filed `the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it` (P2) here: hold the pair at `Interval` as `f64` does, or re-state the row. Take the pin out in that PR.
+- 2026-12-20 — PR 9514's census and the split of 9374's question 2.
+  - **Census at 2064dd0176:** applying the Span refusal broke 3 demos (lily, klein, projectbox), over Ev's threshold of 2.
+  - **One cause:** all 10 edges were loft/sweep wall junctions whose two walls held the junction column a few ulps apart, so no identity reached them.
+  - **Fixed in 9514** (cff9c20579, `pin_strips` in `sweep/src/skin.rs`). Those 3 demos now pass.
+  - **The refusal itself** then still breaks 1 demo (skinned) and 28 kernel rows, which are lofts that build today.
+  - **Decision:** the reader merges without the refusal. I took C7's refusal paragraph out of 9374 (30336892f3), noted on 9374 that Ev's answer stands and only its timing moves, and filed `an-unread-edge-is-left-unmarked-not-refused-at-rest` (P1, parked on 9514).
+- 2026-12-20: merged PR 9374 (48ce8e0285) and PR 9514 (cee484d9fd), the whole-edge contact reader.
+  - **Review and CI:** a delta review found one MAJOR, D1, the cone-ruling arm. It is filed as P1 design row `the-reader-and-d1-read-a-cones-ruling-with-different-arms`. The minors were fixed in 52bce75931. CI was green except four slow-set rows that are already red on main (offer_rows, plus three torus_ring rows filed under work/oneround).
+  - **Last merge before landing:** GitHub reported a conflict that a local merge didn't reproduce. I merged main into the branch again; the only change was work/embed/log.md, so I merged on the code CI at bdfc81641d.
+  - **Rows:** closed the spline-tangency carry row, the analytic-stations row and the tangency-certificate row (its unread residue moves into the at-rest refusal row). The at-rest refusal row is unblocked.
+- 2026-12-20: dispatched four P1 rows in parallel, all on Opus.
+  - **`an-unread-edge-is-left-unmarked-not-refused-at-rest`:** implementer `embedsmooth/unread-refusal`. Tier: full review, because it changes what the reader reads at interval scalars and at collapsed ends.
+  - **`the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier`:** implementer `embedsmooth/vertex-arms`. Tier: single review, Opus. It is a fail-closed fix that mirrors PR 9408's `on_both_carriers`.
+  - **`a-loft-mints-its-g1-junctions-on-one-wall-not-as-a-row-of-both-charts`:** implementer `embedsmooth/loft-shared-row`.
+    - Ruled not a fork: it follows from Ev's answer to 9374 Q1 (one reader every consumer consults) and D2's structural selector.
+    - Tier: single review, Opus.
+  - **`the-reader-and-d1-read-a-cones-ruling-with-different-arms`:** design fork, two Opus designers (A and B). The problem statement is at /root/.local/share/cad-work/cone-fork/problem.md. There is no fork-log row while Fable is out (protocol rule 8).
+- 2026-12-20: cone-ruling fork reconciled in one round.
+  - **Outcome:** both Opus designers agree that D1's arm is right. The fix is code only: retire the flat arm and read the arm per piece, so the reader decides D1's margin. There is no `[ev]` PR, because D1's text stands. C7's re-wording ("sine" → "margin") lands with the code. I'll decide at merge whether it reads as more than a description and needs a one-line question on that PR.
+  - **Implementation:** dispatched on lane `embedsmooth/cone-arm`. Tier: full review (two Opus), because it changes what the reader decides on every analytic pair with a cone. It folds in the decided-`Contrary`-relayed-as-`Span` defect both designers flagged.
+  - **Filed:** P1 design row `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`. It is against the 9374 Q4 end rule (Ev's), to be weighed after the cone arm lands.
+- 2026-12-21: merged PR 9701 (vertex-arms) and closed `the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier`.
+  - **Why no fix:** the row's defect was already closed on main by EMBEDCHART's PR 9461 (keel E, ratified on 9439). That PR retired `on_both_carriers` and reads a listed vertex's corner by ψ's value within ε. Re-applying the old rule would undo a ratified reading.
+  - **What the PR adds:** tests only, pinning both callers. A mutant check (membership reading) turns both new tests red past ε.
+  - **Census:** 0 verdicts moved, counted over topo and sweep. It is a lower bound, because a disk-full spell may have dropped some logs.
+  - **Review:** I lowered the tier from a single review to my own check, since the diff is tests and the row's closing note. I confirmed that `on_both_carriers` is gone from main. CI was green throughout.
+- 2026-12-21: PR 9677 (loft-shared-row) is in single Opus review. CI's aggregate check passed.
+- 2026-12-21: merged PR 9677 (loft junctions as a `SharedRow` of both charts).
+  - **Review:** single Opus review. Two MAJORs, both fixed.
+  - **DL3:** a junction's description is now a function of the value channel alone (`SpanLocate::same_structure`), pinned by a copy-out differential at `Dual64`.
+  - **Demos:** the demo junction verdicts are pinned by `demos/tour/tests/loft_junctions.rs`. It costs about 187 s in the demos job; move it to nightly if that is too much per PR.
+  - **A gap I found:** `same_structure` first read two equal wide intervals as one value, a gap carried over from `same_enclosure`. It is now point-only.
+  - **CI:** all green at 70cf01b839.
+- 2026-12-21: PR 9695 (cone arm), full review by two Opus reviewers.
+  - **Reader:** sound in all 85 cases reviewer A probed.
+  - **Demos:** reviewer B's census is clean. The demos are byte-identical to the merge base, and 100/100 tour tests pass.
+  - **Fixes sent back:**
+    - narrow the C7 wording to the code;
+    - wire the `Contrary` refusal into the six consumers that still offer a recourse;
+    - the minors.
+  - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
+- 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
+  - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.

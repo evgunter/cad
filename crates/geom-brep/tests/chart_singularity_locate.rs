@@ -8,7 +8,7 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    FaceLoop, Lies, Located, Singularity, Unread, locate, traversal_corners,
+    FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
 };
 use geom_brep::props::LoopEdge;
 use geom_core::{Band, Point3, Vec3};
@@ -71,7 +71,13 @@ fn lies_at(
         .collect();
     let images: Vec<Vec<LoopEdge<f64>>> = loops.iter().map(|l| hand_image(l)).collect();
     let images: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    locate(surface, &views, &images, sense, band)
+    locate(
+        surface,
+        &views,
+        &images,
+        geom_brep::FaceSense::of_same_sense(sense),
+        band,
+    )
 }
 
 /// **A hand-built loop's chart image**, the structure a body's caller
@@ -371,7 +377,7 @@ fn the_cap_reads_alike_at_interval() {
             corners: &corners,
         }],
         &[&edges],
-        true,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     let got: Vec<_> = located
@@ -388,21 +394,37 @@ fn the_cap_reads_alike_at_interval() {
     );
 }
 
-/// **A small face reads its side, however coarse the band**: a cap
-/// 2 µm across, a quarter turn from both poles, at the band
-/// `(1e-6, 1e-5)`. The poles are decided off its boundary, so which side
-/// of its loop they lie on is the loop's orientation and no tolerance
-/// reads its width.
+/// **A small face reads its side where the band clears it, and is
+/// refused where the band holds it**: a cap 2 µm across, a quarter turn
+/// from both poles. The poles are decided off its boundary. At the band
+/// `(1e-9, 1e-8)` which side of its loop they lie on is the loop's
+/// orientation: outside. At `(1e-6, 1e-5)` its circle's span, `2π` times
+/// its 1 µm radius, is in band of a whole turn
+/// (`props_sphere_arc_span_forward`), a premise of the closed form the
+/// band holds, so the side is unread there rather than handed to the
+/// chart walk: the cap is narrower than the band's escalation.
 #[test]
-fn a_small_face_far_from_the_poles_reads_them_outside_at_a_coarse_band() {
-    let coarse = Band::new(1e-6, 1e-5).unwrap();
+fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it() {
     let d = (1.0_f64 - 1e-12).sqrt();
     for forward in [true, false] {
-        let cap = closed(section(Vec3::new(1.0, 0.0, 0.0), d), forward);
-        let located = lies_at(&unit_sphere(), &[cap], forward, coarse);
-        for l in &located {
+        let cap = || closed(section(Vec3::new(1.0, 0.0, 0.0), d), forward);
+        let fine = Band::new(1e-9, 1e-8).unwrap();
+        for l in &lies_at(&unit_sphere(), &[cap()], forward, fine) {
             assert!(
                 matches!(l.lies, Ok(Lies::Outside)),
+                "forward {forward}: {:?} {:?}",
+                l.singularity,
+                l.lies
+            );
+        }
+        let coarse = Band::new(1e-6, 1e-5).unwrap();
+        for l in &lies_at(&unit_sphere(), &[cap()], forward, coarse) {
+            assert!(
+                matches!(
+                    &l.lies,
+                    Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
+                        if cause.predicate == Some("props_sphere_arc_span_forward")
+                ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,
                 l.lies
@@ -642,7 +664,13 @@ fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
     for pole in [Singularity::North, Singularity::South] {
         let image = hand_image(&face);
         assert_eq!(image.len(), 1, "both spurs out, the rim left");
-        let got = holds(&unit_sphere(), &[image.as_slice()], true, pole, band());
+        let got = holds(
+            &unit_sphere(),
+            &[image.as_slice()],
+            geom_brep::FaceSense::ALONG,
+            pole,
+            band(),
+        );
         assert!(matches!(got, Ok(false)), "{pole:?}: {got:?}");
     }
     assert_eq!(
@@ -709,8 +737,15 @@ fn holds_refuses_on_the_first_limit_its_loops_kept() {
         0,
     )];
     let sliver = pole_sliver(1e-4);
-    let read =
-        |loops: &[&[LoopEdge<f64>]]| holds(&unit_sphere(), loops, true, Singularity::North, band());
+    let read = |loops: &[&[LoopEdge<f64>]]| {
+        holds(
+            &unit_sphere(),
+            loops,
+            geom_brep::FaceSense::ALONG,
+            Singularity::North,
+            band(),
+        )
+    };
     assert!(
         matches!(
             read(&[sliver.as_slice()]),

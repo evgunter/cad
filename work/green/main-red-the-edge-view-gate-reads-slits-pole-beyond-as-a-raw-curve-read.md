@@ -22,3 +22,7 @@ and the reader is `topo::boolean::slit::pole_beyond`. That branch's diff
 does not touch `topo`. Main at `1e5b1ce503` was green on this row, so a
 merge between `1e5b1ce503` and `f21ca495ca` added the read; the merge
 was not bisected.
+
+**2026-12-14, seen by SPLICE lane H** on `splice/handed-verdict-one-form`, which branches from main at `9d7ab2580` and touches neither file. `live::tests::production_reads_an_edges_curve_only_through_the_view` names two sites:
+- `topo/src/boolean/slit.rs:3438` (`disc_loop`);
+- `topo/src/census.rs:6841` (`curved_edge_at`), which `main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw` holds.

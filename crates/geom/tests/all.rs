@@ -70,6 +70,8 @@ mod exact_q;
 // ---- curves ----
 #[path = "curves/accel_upper_bound.rs"]
 mod curves_accel_upper_bound;
+#[path = "curves/anchored_resolution.rs"]
+mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
 mod curves_arc_window_adversarial;
 #[path = "curves/boxes.rs"]
@@ -132,6 +134,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]
@@ -144,6 +148,8 @@ mod curves_projection;
 mod curves_quotient_bound;
 #[path = "curves/r2_lt_probes.rs"]
 mod curves_r2_lt_probes;
+#[path = "curves/review_knots_weights_seal.rs"]
+mod curves_review_knots_weights_seal;
 #[path = "curves/review_m5_pr2_e2e.rs"]
 mod curves_review_m5_pr2_e2e;
 #[path = "curves/review_m5_pr3_attack.rs"]
@@ -188,6 +194,8 @@ mod span_bit_identity_ext;
 mod surfaces_boxes;
 #[path = "surfaces/decoration_certified_coords.rs"]
 mod surfaces_decoration_certified_coords;
+#[path = "surfaces/inversion.rs"]
+mod surfaces_inversion;
 #[path = "surfaces/m5_pr7_ders3.rs"]
 mod surfaces_m5_pr7_ders3;
 #[path = "surfaces/m5_pr7_surface_projection.rs"]
@@ -222,6 +230,8 @@ mod surfaces_stretch_sup;
 mod surfaces_value_views;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "a_scaled_knot_vector_keeps_its_curve.rs"]
+mod a_scaled_knot_vector_keeps_its_curve;
 #[path = "curves/n3r2_c24_meter.rs"]
 mod curves_n3r2_c24_meter;
 #[path = "curves/n3r2_probes.rs"]

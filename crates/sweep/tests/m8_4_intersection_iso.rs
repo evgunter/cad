@@ -171,7 +171,7 @@ fn intrinsic_seam_at(
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -253,7 +253,7 @@ fn seam_at_eps(swap: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo::Surfac
 #[derive(Debug)]
 enum MintPosture {
     /// An image on the chart's own boundary column, `u` banded-constant.
-    Certified(Pcurve<f64>),
+    Certified(Box<Pcurve<f64>>),
     /// The typed, permanent refusal of the excluded class (C5).
     Refused,
     /// The residency pick landed in the sliver band.
@@ -283,7 +283,7 @@ fn posture(
                 "{row}: on the chart's OWN boundary column, u = {} of [{du0}, {du1}]",
                 line.value
             );
-            MintPosture::Certified(p.clone())
+            MintPosture::Certified(Box::new(p.clone()))
         }
         Err(PcurveMintError::Certify {
             error: geom_brep::PcurveCertifyError::IsoUnsupported { what },
@@ -329,7 +329,7 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
         return;
     };
     let derived = format!("{image:?}");
-    let Pcurve::IsoLine { line, at0, rate } = image else {
+    let Pcurve::IsoLine { line, at0, rate } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     // The moving channel is the chart's own `v`, traversed with the
@@ -443,7 +443,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -469,8 +469,9 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// The same wall geometry on the widened chart, where both seams are
 /// INTERIOR columns. An interior column has no boundary-row closed form
 /// and never will, so U2's answer is the `General` curve in UV at the
-/// honest Fitted grade: the image the wall's own foot schedule
-/// measures, certified against the operand PAIR.
+/// honest Fitted grade: the wall's foot path of the carrier
+/// interpolated on the carrier's knots, certified against the operand
+/// PAIR.
 ///
 /// **What the row it replaces did wrong.** `posture()` accepted
 /// `Refused` OR `Escalated` — teeth of "does not mint", which a fixture
@@ -546,10 +547,9 @@ fn an_interior_column_intersection_mints_a_general_image() {
     }
     // ---- The certificate, at the door the mint pass uses. ----
     let (carrier, t0, t1) = seam_carrier(&body, he);
-    let cache = geom_brep::PcurveCache::certify_general(
-        std::sync::Arc::clone(image),
-        t0,
-        t1,
+    let cache = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(std::sync::Arc::clone(image)),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart.clone())),
         band(),
@@ -782,7 +782,7 @@ fn an_imported_domain_chart_mints_the_boundary_intersection() {
     let MintPosture::Certified(image) = posture("imported chart", &out, &chart) else {
         return;
     };
-    let Pcurve::IsoLine { line, rate, .. } = image else {
+    let Pcurve::IsoLine { line, rate, .. } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     assert!(
@@ -1194,7 +1194,7 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
             .collect();
         let feet: Vec<_> = ts
             .iter()
-            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).unwrap())
+            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).best.unwrap())
             .collect();
         let mut knots = vec![t0];
         knots.extend(&ts);
@@ -1232,8 +1232,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
 /// On `knots_u = [0.1, 0.1, 0.2, 0.3, 0.3]`, `0.2 + 0.2` is not
 /// `0.1 + 0.3` in ℝ, so a carrier on the row's own knots with its net
 /// reversed is not the row run back: no row candidate is offered for
-/// it, and the rim falls through to the `General` image the wall's
-/// foot schedule measures, which certifies against the cap plane.
+/// it, and the rim falls through to the `General` image, the wall's
+/// foot path of it, which certifies against the cap plane.
 /// (The shape a STEP file writes: decimal knots, a rim oriented
 /// against the row.)
 #[test]
@@ -1297,10 +1297,9 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
         Ok(Pcurve::General(image)) => image,
         other => panic!("the rim falls through to the General image: {other:?}"),
     };
-    geom_brep::PcurveCache::certify_general(
-        image,
-        t0,
-        t1,
+    geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(image),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart)),
         band(),

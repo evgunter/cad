@@ -1185,7 +1185,7 @@ fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
     chamfers(&body, &edges, 0.1, "the larger setback it names");
 }
 
-/// **`RepeatedEdge` advises "request each edge once", and the request
+/// **`Repeated` advises "request each edge or contact once", and the request
 /// it names builds.**
 ///
 /// Same shape as the row above and the same table row: no constant is
@@ -1198,13 +1198,13 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
     repeated.push(edges[0]);
     let err = refusal(&body, &repeated, 0.1, "a repeated edge", false);
     assert!(
-        matches!(err, BlendError::RepeatedEdge { edge } if edge == edges[0]),
+        matches!(err, BlendError::Repeated { meet } if meet == sweep::blend::Meet::Edge(edges[0])),
         "the repeat is named, got {err:?}"
     );
     carries_no_named_recourse(&err, "a repeated edge");
     assert!(
         err.render(geom_brep::recourse::Reading::Build)
-            .contains("request each edge once"),
+            .contains("request each edge or contact once"),
         "and it advises anyway: {err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );

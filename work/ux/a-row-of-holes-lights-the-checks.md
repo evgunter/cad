@@ -168,41 +168,64 @@ but only as four unproven-coincidence cautions (item 1); none says
 that a member of the tool removes nothing, or that it only grazes the
 part.
 
+## 2026-12-21 — the bottom-plane cautions are gone (COINCIDE)
+
+`work/coincide/two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero.md` closed on `coincide/flush-caps-on-one-plane`: the door now proves a cap flush with another on one plane where one is bounded by a circle. The item 1 script, re-run through `crates/viewer/examples/drive.rs` on that branch, reads `checks: 1 warning, 4 cautions, 1 note`. The four cautions left are member 3 grazing the plate's side wall (item 4); the warning is unchanged. (COINCIDE, cross-program sitting)
+
 ## Design (PR 9153)
 
-Weighed by two designers in four rounds, and converged. The decision document is the `[ev]` PR's body.
+Weighed by two designers in seven rounds, the last three after Ev's
+first answer (2026-12-14). They agree. The decision document is the
+PR's body.
 
-**What the drive's part should read.** Three findings:
-- a caution that the fourth pin only grazes the plate's side;
-- a caution that the fourth pin cuts nothing;
-- the existing note that the result is not in the product.
+**What the drive's part should read** once this is built, with the four
+bottom-plane cautions already gone (below): the fourth pin grazing the
+plate's side, and the note that the result is not in the product.
 
 **The changes.**
-- **Connectedness reads what the document says is separate** (`crates/editor-core/CHECKS.md` DS6).
-  - Its subjects are each `⊔`'s arrivals and the product.
-  - Its count is derived from the `⊔`s: a construction states what it built, so only an operation can yield more pieces than its inputs state.
-  - The finding is located at the earliest such operation and reads as a caution.
-  - `ChecksConfig::expected_components` goes, with the Python binding's keyword. A deliberate count is `assert(solids(x) = n)`.
-  - This also resolves `work/coincide/expected-components-is-intent-outside-the-document.md`, and bears on `work/coincide/connectedness-counts-outer-shells-where-it-could-count-solids.md`.
-- **"Takes nothing"** (CHECKS.md, before the at-rest resident).
-  - An operand an operation did nothing with is reported at that operation, as a caution, with no product needed: a cut's tool piece that removes nothing, or a `∪` operand that meets no other.
-  - A `∪` over a family read whole whose copies no two meet is exempt.
-  - Where it accounts for extra pieces, connectedness names it rather than restating it.
-- **The combine re-targets instead of stacking a copy** (viewer README, the Place paragraph).
-  - An operand in another space comes in by re-targeting the placement it stands in, its values kept, where nothing else in that space reads it.
-  - Only a lone free body gets a placement written, named for what it places.
-  - The commit says which in one line.
-- **A member pick in a list seat reads the family whole** (viewer README, "Each operand is the body read the pick reached"). This carries `subtracting-a-pattern-takes-only-the-member-clicked`.
-- **The bottom-plane cautions belong to COINCIDE.** Under `[intent.structural]` two caps on one plane are established, and the door fails to prove them. No rule changes. The repro and the rung-1 gap are filed there.
+- **Connectedness reads what the document says is separate**
+  (`crates/editor-core/CHECKS.md` DS6). Approved by Ev on 2026-12-14 and
+  built in its own PR from `ux/connectedness`, which carries the text.
+  It reads one way: only more pieces than the inputs state is a finding,
+  and fewer, or none, is not.
+- **The piece-count finding offers the assertion that quiets it**,
+  `solids(x) = n`, by one press, through the door the coincidence
+  findings use (`checks::quieting::Quieting`,
+  `SessionOp::AssertQuieting`). DESIGN `[assertions.quiet]` has to admit
+  a count, which is question 1 on the PR.
+- **A relation between two spaces is written only by a press whose
+  control names it** (viewer README, the Place paragraph). Question 2 on
+  the PR.
+- **One selection rule at every seat that takes a family** (viewer
+  README, "Each operand is the body read the pick reached"): the
+  intersect exception PR 9212 added goes.
+- **An operation whose result is empty says why** on its status ("empty:
+  its operands share no material", "empty: the tool removes all of it"),
+  and the toolbar's `product:` entry says when the product is empty.
 
 **Rejected.**
-- Narrowing which bodies the check reads, which would keep the per-run expected count.
-- A note-level "takes nothing": a note says nothing is wrong.
-- A finding on a fused family whose copies all stand apart. It says nothing the person would act on; a preview of whether the copies meet belongs in the Pattern tool.
-- One count per outer loop as a construction's count: it reads an island in a hole as 1 where the sweep builds 2.
+- A finding for an operand that contributes nothing. That two bodies
+  stand apart is a definite verdict, and a lint on those has no edge.
+  For a row over a plate of variable width the honest answer is "it may
+  miss", which no assertion records.
+- A finding for an empty result. CHECKS.md DS6 keeps a legitimate ∅
+  clean, and DESIGN `[topology.conventions]` makes existence the
+  author's claim.
+- A combine that moves an operand's placement by itself. PR 6600 had
+  already ruled it out.
+- Narrowing which bodies the check reads, which would keep the per-run
+  expected count.
+- One count per outer loop as a construction's count: it reads an island
+  in a hole as 1 where the sweep builds 2.
 
 **Build notes.**
-- `Escalated`, `Unsupported` and `NotAtRest` evidence currently rides the connectedness resident. Give it a home, or move it with the resident.
-- `check_severity` in the viewer's `frame.rs` and the `None` recourse arm in `recourse.rs` lose a variant.
-- The `StaleExpectation` finding goes with the per-run input. Check that nothing else consumed it.
-- Ev is asked whether "takes nothing" joins the consumed-feature lint ruled op-agnostic on PR 4963, or sits beside it.
+- `Escalated`, `Unsupported` and `NotAtRest` evidence rides the
+  connectedness resident. Give it a home, or move it with the resident.
+- `SessionOp::AddBoolean` and `SessionOp::EachMember`'s subtract should
+  carry the placements they write, as `SessionOp::Place` carries its
+  target, so the door refuses what no control named.
+- A body dragged by free-move is drawn away from where the model has it.
+  Placing it by the identity would jump it, so the offer says so or is
+  not made (`a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`).
+- `SessionOp::AddBoolean`'s doc still says a copy placed by values alone
+  is re-targeted in place. The code refuses it.

@@ -252,7 +252,9 @@ fn an_edge_along_the_axis_holds_a_quarter_of_the_cones_top() {
 /// `y = 0.55` less the slab `z₀` thick, `V·0.45³/4 − z₀·tan α·0.45²/2`,
 /// and `cone ∖ box` the rest, each to the band times the cut's area. Box first, `∩` and `box ∖ cone` refuse
 /// `EdgeUndescribed`: the section edge beside the apex certifies to no
-/// analytic bound (`AnalyticRung3`'s `KernelLimit`).
+/// analytic bound (`AnalyticRung3`'s `KernelLimit`), on the `Cleared`
+/// stop: limb 2's rounds clear on the composite's spans, and the bound
+/// read over the edge's parts does not.
 #[test]
 fn an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
@@ -285,7 +287,8 @@ fn an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first() {
                 ("box ∖ cone", subtract(&b, &c, tol())),
             ] {
                 let named = matches!(&got, Err(topo::BooleanError::EdgeUndescribed { .. }))
-                    && format!("{got:?}").contains("AnalyticRung3(KernelLimit");
+                    && format!("{got:?}").contains("AnalyticRung3(KernelLimit")
+                    && format!("{got:?}").contains("stop: Cleared");
                 assert!(
                     named,
                     "{what}, {op}: EdgeUndescribed at the analytic rung, got {got:?}"

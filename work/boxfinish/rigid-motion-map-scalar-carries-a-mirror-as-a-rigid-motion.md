@@ -2,10 +2,11 @@
 id: rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion
 kind: issue
 title: RigidMotion::map_scalar carries each axis through any closure, so a point inversion or a NaN frame is typed as a rigid motion
-status: open
+status: closed
 opened: 2026-11-28
 priority: P2
 cost: M
+closed: 2026-12-13
 ---
 
 
@@ -99,3 +100,14 @@ closure is not measured. (gather-carries lane)
     could be deleted with the type then holding the fact. Its callers
     that need anything but a lift are not measured.
   (gather-carries lane)
+- 2026-12-13: closed by `boxfinish/two-doors` (PR 9104). `RigidMotion::map_scalar` is gone. A motion now crosses between scalars only by its record map's walk, which is sealed: the projection, which reads a dual's value channel, and the inclusion, which encloses an `f64` frame's polar factor at `Interval`. Neither negates or scales an entry, so no shipped door types a mirror or a NaN frame as a `RigidMotion`. The walk's body is `geom_core`-private (`walk_by`). Its other caller is `squared_as_stated`, which reads a frame minted at `f64` into the scalar (owed to `f64-data-left-lifted-when-the-built-at-t-unit-closed`).
+  - The guard goes with the door: `finish::reads_proper` and the `⊔` carry's handedness condition are deleted.
+  - The guard's rows: `a_gather_through_an_inversion_derives_and_refuses_its_image` and `a_gather_through_a_box_of_reflections_is_not_carried` are deleted. Each built its improper frame by negating every entry through the door, which a shipped build no longer has. A test build's `RigidMotion::fixture_at` can still build one, so a row could still make one, but it would be testing a frame no door makes.
+  - `a_gather_under_a_wide_box_of_turns_still_carries` now also carries the ±0.8 rad turn and the four joints of ±0.3 rad, the two the guard used to lose. The guard's cost recorded above is gone.
+- 2026-12-19: a correction to the closing note, found by PR 9104's review of `48c54bb062`.
+  - "No shipped door types a mirror or a NaN frame as a `RigidMotion`" was false as written. The mirror half held. The NaN half did not: the named reads (`geom_core::scalar_map::Reads`) were then implemented for every record with a map. So `lower_ends`, `bracket_middles`, `point_values` and `certified_points` of a frame or direction at `Interval` walked it across witness kinds into `f64`. That fails a debug assertion and answers a frame of NaNs in a release build (`unit_vec.rs`'s and `rigid_motion.rs`'s walks). `certified_points_whole` even answered `Some` of it.
+  - `finish::reads_proper`'s not-a-number half was deleted on the strength of that sentence.
+  - The PR's fix pass closes it by type.
+    - The reads are opt-in per record, and the `f64` shadows also ask for `HoldsNoDirection`, which no record holding a direction or a frame has. A shadow read of one does not compile (`compile_fail` pins in `geom_core::scalar_map` and `geom`'s `scalar_lift`).
+    - The one read such a record has into `f64` is `lower_ends_at_a_point` / `certified_points_at_a_point`. It answers `None` at an enclosure, so the walk's poison arm has no shipped caller.
+  - A NaN frame minted from NaN numbers is still a `RigidMotion`, as it was before the guard. The session box refuses a moved image whose points are no finite number (above, PR 7723), so it does not reach a finished body.

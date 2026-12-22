@@ -2,10 +2,12 @@
 id: a-profile-on-a-face-is-hard-to-start
 kind: issue
 title: starting a profile on a face takes a pick, then a button whose effect is a grey line, and the empty profile it makes fails
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-13
+pr: 8981
 ---
 ## Finding (Ev, in chat, 2026-12-10)
 
@@ -72,3 +74,24 @@ or folds it, and an empty profile on a face is the quiet "no loops
 yet" state the XY profile has. Simpler still, "New profile on a face"
 could appear beside the selection while a planar face is selected, the
 way `Extrude` and `Revolve` appear beside a selected profile.
+
+## Landed (`ux/viewport`)
+
+- A flat face clicked while the form is open is latched as the face
+  drawn on, with no button pressed, each later one re-pointing it
+  (`Drafts::selection_landed`); a curved one is not latched and the form
+  says it is curved, until it is latched as the face to trace.
+- An edge or a vertex picked says "an edge is picked: pick a face".
+- The latch button comes first and the latched face is said in normal
+  weight after it, wrapping, so a long name no longer pushes the button
+  out of the pane; a disabled button says "click a face in the viewport
+  first" on hover.
+- `trace` reads `trace (optional)` with a hover saying what it is.
+- The withheld commit says "no face to draw on picked yet: click one in
+  the viewport".
+- An empty profile on a face evaluates (editor-core `loops_reach`: a
+  profile with no loop reaches nowhere, so its lever is zero).
+
+Not done: offering "New profile on a face" beside a selected planar
+face (the row's "simpler still"), which is the one-path question the
+layout rows hold.

@@ -60,13 +60,23 @@
 //! denominator decided positive) is read off the scalar's bracket
 //! ([`SpanLocate::structure_positive`]), so it holds for every member.
 //!
+//! # Second derivative
+//!
+//! [`Pcurve::second_rate_box`] encloses `(u″(t), v″(t))` over a piece for
+//! the forms whose second derivative is closed: a harmonic image's
+//! `−pa·cos t − pb·sin t`, boxed as its rate is; an iso line's zero.
+//! Every other form answers [`NoSecondRate::NoClosedForm`]: an arc rim's
+//! too, whose image is a straight segment, so its second derivative off
+//! its own line is zero and along it changes only its speed, which no
+//! reader asks.
+//!
 //! The rows that pin each form's box against its image are `rate_rows`.
 
 use geom_core::spline::{ParamRange, SpanLocate};
 use geom_core::{Point2, Real, Vec2};
 
 use super::speed::NoSpeedBound;
-use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_form_of, harmonic_span_box};
+use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_rates_of, harmonic_span_box};
 
 /// A range `(lo, hi)` in the scalar.
 pub(super) type Range<T> = (T, T);
@@ -169,7 +179,9 @@ impl<T: SpanLocate> Pcurve<T> {
     /// spiric off the two-oval regime or a focal section whose `|β|` is
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
-    /// or whose azimuth is read off a pole end's reduced radial;
+    /// or whose azimuth is read off a pole end's or an apex end's reduced
+    /// radial (over every span of such an image, its end span's included:
+    /// this box reads the carrier's own radial);
     /// `NetUnbounded` for a net whose stretch has no positive weight.
     ///
     /// A net read at a point (`t₀ = t₁`) holds both one-sided derivatives
@@ -209,7 +221,7 @@ impl<T: SpanLocate> Pcurve<T> {
         }
         match self {
             Pcurve::Harmonic { u, v } => {
-                let (_, pa, pb, pl) = harmonic_form_of(*u, *v);
+                let (pa, pb, pl) = harmonic_rates_of(*u, *v);
                 Ok(harmonic_rate(pa, pb, pl, t0, t1))
             }
             Pcurve::IsoLine { line, rate, .. } => {
@@ -257,6 +269,47 @@ impl<T: SpanLocate> Pcurve<T> {
             | Pcurve::Fitted(_)
             | Pcurve::General(_)
             | Pcurve::Projected(_) => false,
+        }
+    }
+
+    /// **The image's second derivative on each chart axis over
+    /// `[t₀, t₁]`**: a box holding `(u″(t), v″(t))` for every `t` in the
+    /// span, in chart units per unit of the carrier's parameter squared,
+    /// for the forms whose second derivative has a closed form read here
+    /// (module docs of `rate`, "Second derivative"). A point span reads the
+    /// second derivative at that parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSecondRate`]: `NotASpan` for a span with no forward bracket;
+    /// `NoClosedForm` for an arc rim, a spiric, a focal section, a
+    /// projected, general or fitted image.
+    pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
+        match (t0.structure_bracket(), t1.structure_bracket()) {
+            (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
+            _ => return Err(NoSecondRate::NotASpan),
+        }
+        match self {
+            Pcurve::Harmonic { u, v } => {
+                let (pa, pb, _) = harmonic_rates_of(*u, *v);
+                let zero = Vec2::new(T::zero(), T::zero());
+                let origin = Point2::new(T::zero(), T::zero());
+                Ok(harmonic_span_box(
+                    origin,
+                    zero - pa,
+                    zero - pb,
+                    zero,
+                    t0,
+                    t1,
+                ))
+            }
+            Pcurve::IsoLine { .. } => Ok(window((T::zero(), T::zero()), (T::zero(), T::zero()))),
+            Pcurve::IsoArc { .. }
+            | Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_)
+            | Pcurve::General(_)
+            | Pcurve::Fitted(_) => Err(NoSecondRate::NoClosedForm),
         }
     }
 }
@@ -314,6 +367,17 @@ pub(super) fn iso_arc_g_rate<T: Real>(angle: T, spans: usize, ends: &[T]) -> Ran
     let least = T::one() / (four * m * tan_q) / skew;
     let most = skew / (two * m * (angle / (two * m)).sin());
     (least, most)
+}
+
+/// Why an image has no second-derivative box ([`Pcurve::second_rate_box`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoSecondRate {
+    /// The span is not one: reversed, or not finite.
+    NotASpan,
+    /// A form whose second derivative is read by no closed form here: an
+    /// arc rim, a spiric, a focal section, a projected, general or fitted
+    /// image.
+    NoClosedForm,
 }
 
 /// A spiric image's rate box (module docs).
@@ -378,10 +442,11 @@ fn focal_rate_box<T: SpanLocate>(
     }
     let u = scale(div_pos((num, num), den), image.sense);
     let zero = T::zero();
+    let [va, vb, vl] = image.second.rates();
     let second = harmonic_rate(
-        Vec2::new(zero, image.va),
-        Vec2::new(zero, image.vb),
-        Vec2::new(zero, image.vl),
+        Vec2::new(zero, va),
+        Vec2::new(zero, vb),
+        Vec2::new(zero, vl),
         t0,
         t1,
     );
@@ -494,17 +559,22 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
 }
 
 impl<T: Real> Pcurve<T> {
-    /// **The same image at another scalar**, every number crossed by
-    /// `lift` and every structure (an angle channel's winding, a held
-    /// line's axis, a NURBS image's or a projected image's knots and
-    /// branch centres, a wall's torus, a cone's nappe) kept: a row read at
-    /// the scalar its reader encloses at, as a carrier is
-    /// ([`geom::Curve3::map_scalar`]). The lift is sealed, so a reader
-    /// crossing a row through it is told of every value that does not
-    /// certify. Poison travels.
+    /// **A test's fixture row built at `U`**, every number through
+    /// `lift` ([`Self::walk`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        let f = |x: T| lift.of(x);
+    pub fn fixture_at<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        self.walk(&geom_core::lift::Stated(|x| lift.of(x)))
+    }
+
+    /// **The same image at another scalar**, by a record map's walk:
+    /// every number through it and every structure (an angle channel's
+    /// winding, a held line's axis, a NURBS image's or a projected
+    /// image's knots and branch centres, a wall's torus, a cone's nappe)
+    /// kept. Poison travels.
+    fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Pcurve<W::To> {
+        use geom_core::scalar_map::MapScalar;
+        let f = |x: T| w.of(x);
         let p2 = |p: Point2<T>| Point2::new(f(p.x), f(p.y));
         let v2 = |v: Vec2<T>| Vec2::new(f(v.x), f(v.y));
         let channel = |c: super::Channel<T>| match c {
@@ -518,6 +588,7 @@ impl<T: Real> Pcurve<T> {
                 b: f(b),
                 l: f(l),
             },
+            super::Channel::Along(p) => super::Channel::Along(p.walked(w)),
         };
         let line = |l: super::ChartLine<T>| super::ChartLine {
             axis: l.axis,
@@ -528,8 +599,8 @@ impl<T: Real> Pcurve<T> {
                 u: channel(*u),
                 v: channel(*v),
             },
-            Pcurve::Fitted(n) => Pcurve::Fitted(std::sync::Arc::new(n.map_scalar(f))),
-            Pcurve::General(n) => Pcurve::General(std::sync::Arc::new(n.map_scalar(f))),
+            Pcurve::Fitted(n) => Pcurve::Fitted(n.walked(w)),
+            Pcurve::General(n) => Pcurve::General(n.walked(w)),
             Pcurve::IsoLine { line: l, at0, rate } => Pcurve::IsoLine {
                 line: line(*l),
                 at0: f(*at0),
@@ -583,23 +654,23 @@ impl<T: Real> Pcurve<T> {
             Pcurve::FocalSection(i) => Pcurve::FocalSection(FocalImage {
                 u0: f(i.u0),
                 t0: f(i.t0),
-                v0: f(i.v0),
-                va: f(i.va),
-                vb: f(i.vb),
-                vl: f(i.vl),
+                second: channel(i.second),
                 beta: f(i.beta),
                 sense: f(i.sense),
             }),
-            Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
+            Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.walk(w))),
         }
     }
 }
 
-/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
-/// ([`Pcurve::map_scalar`]).
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own walk.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
     type At<U: Real> = Pcurve<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        Pcurve::map_scalar(self, lift)
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Pcurve<W::To> {
+        self.walk(lift)
     }
 }
+
+/// **A row's image read by name** ([`geom_core::scalar_map::Reads`]):
+/// geometry, which holds no certificate (the row's sits on its cache).
+impl<T: Real> geom_core::scalar_map::Reads<T> for Pcurve<T> {}

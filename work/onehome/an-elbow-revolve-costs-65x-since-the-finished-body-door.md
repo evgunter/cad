@@ -13,7 +13,7 @@ on main's first-parent line.
 
 ## What
 
-`sweep::all pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling`
+`sweep::all pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling`
 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`): the unit circle
 turned about an axis outside it, in its plane or tilted 0.3 rad out of it,
 authored from every 45° and in both senses, every spelling built.

@@ -12,11 +12,12 @@
 //! # Whose notation
 //!
 //! A told quantity is held in metres or radians and rendered in a
-//! [`Notation`]: [`Tell::tell`] takes one, and `Display` is that
-//! rendering in [`Notation::CANONICAL`]. A sentence that quotes told
-//! quantities implements [`Tell`] once and its `Display` forwards, so
-//! its text is written once and reads in any notation
-//! ([`Tell::told_in`]).
+//! [`Notation`]: [`Tell::tell`] takes one. A [`Told`] has no `Display`,
+//! so a quantity is formatted only through a notation
+//! ([`Tell::told_in`]); a `{}` on one does not compile. A sentence that
+//! quotes told quantities implements [`Tell`] once and its `Display`
+//! forwards to [`Notation::CANONICAL`], so its text is written once and
+//! reads in any notation.
 //!
 //! Every rule below holds **in the unit rendered**, and every unit says
 //! every quantity. The number written is a decimal of that unit, and
@@ -39,6 +40,11 @@
 //! - **computed**: the exact number of the unit rounded to the *grid*;
 //! - **offered**: that number rounded on the grid toward the side that
 //!   works when typed, and never past a far edge the builder states;
+//! - a number told **round** ([`Told::about`], [`Told::at_most_figures`]):
+//!   the computed or offered spelling at no more than the figures the
+//!   builder names, in the reader's unit, so a round number reads round
+//!   in every notation; a float within its own rounding of a round
+//!   number on the grid is offered as that number;
 //! - **compared** ([`Told::beside`]): both numbers at the first
 //!   precision, from the grid up, at which they read in their true
 //!   order.
@@ -87,6 +93,14 @@ use quantity::{Decimal, InUnit, Notation, ROUND_TRIP_FIGURES, Rounding, UnitDef,
 
 use crate::Real;
 use crate::tolerance::DEFAULT_EPS;
+
+/// How near, relative to it, a float lies to a round number when the
+/// difference is its own rounding and no length: the float's own
+/// spacing, one machine epsilon of it. An offered bound snapped to the
+/// round number crosses its side by no more than that; anything wider
+/// is a real length at a fine enough tolerance (at ε 1e-12, a relative
+/// 1e-12 of a 12 m room is ten tolerances).
+const NOISE: f64 = f64::EPSILON;
 
 /// The significant figures of the grid where no length governs.
 const GRID_FIGURES: i64 = 4;
@@ -319,6 +333,9 @@ struct Quantity {
     /// Told in the canonical unit in every notation
     /// ([`Told::of_the_tolerance`]).
     names_the_tolerance: bool,
+    /// At most this many significant figures in the reader's unit, for
+    /// a number told round ([`Told::about`], [`Told::at_most_figures`]).
+    figures: Option<usize>,
 }
 
 impl Quantity {
@@ -338,6 +355,7 @@ impl Quantity {
             held: Held::Offered { bound, side, edge },
             dimension,
             names_the_tolerance: false,
+            figures: None,
         }
     }
 
@@ -399,7 +417,12 @@ impl Quantity {
             Held::Given(Read::Unreadable) | Held::Computed(Read::Unreadable) => return None,
             Held::Computed(Read::Value(_)) => {
                 let x = first.as_ref()?;
-                Spelled::One(x.nearest(x.figures(extra)))
+                // A round number gains figures where a comparison asks
+                // for them (`extra`), as the grid does.
+                let figures = self.figures.map_or(x.figures(extra), |cap| {
+                    (cap + extra).min(x.figures(extra)).max(1)
+                });
+                Spelled::One(x.nearest(figures))
             }
             Held::Computed(Read::Enclosure { .. }) => {
                 let (lo, hi) = (first.as_ref()?, second.as_ref()?);
@@ -407,6 +430,27 @@ impl Quantity {
                     lo.toward(lo.figures(extra), Side::AtMost),
                     hi.toward(hi.figures(extra), Side::AtLeast),
                 )
+            }
+            Held::Offered { side, edge, .. } if self.figures.is_some() => {
+                let figures = self.figures.unwrap_or(ROUND_TRIP_FIGURES);
+                let x = first.as_ref()?;
+                // A bound a float's rounding put a hair below a round
+                // number reads as that number: past the float's own
+                // spacing, no length sits between them.
+                let snapped = x.nearest(x.figures(extra));
+                let start = (figures + extra).min(x.figures(extra)).max(1);
+                let offer = if (snapped.read_back(unit) - x.x).abs() <= NOISE * x.x.abs() {
+                    Float::of(snapped.read_back(unit), unit, self.dimension).toward(start, side)
+                } else {
+                    x.toward(start, side)
+                };
+                let typed = offer.read_back(unit);
+                let within = edge.is_none_or(|edge| !side.holds(typed, edge) || typed == edge);
+                if within {
+                    Spelled::One(offer)
+                } else {
+                    Spelled::One(x.toward(ROUND_TRIP_FIGURES, side))
+                }
             }
             Held::Offered { side, edge, .. } => {
                 let x = first.as_ref()?;
@@ -483,6 +527,27 @@ impl Told {
             Side::AtLeast,
             None,
         ))
+    }
+
+    /// [`Told::at_most`], spelled at no more than `figures` significant
+    /// figures of the reader's unit, rounded down: a round number to
+    /// type back, below the bound in every notation. A bound within a
+    /// float's rounding of a round number on the grid is that number.
+    #[must_use]
+    pub fn at_most_figures<T: Real>(bound: &T, dimension: Dimension, figures: usize) -> Self {
+        let mut told = Self::at_most_reading(bound.told_reading(), dimension, None);
+        told.0.figures = Some(figures);
+        told
+    }
+
+    /// [`Told::computed`], spelled at no more than `figures` significant
+    /// figures of the reader's unit, to nearest: a number a sentence
+    /// describes, never one it offers or compares.
+    #[must_use]
+    pub fn about<T: Real>(x: &T, dimension: Dimension, figures: usize) -> Self {
+        let mut told = Self::computed(x, dimension);
+        told.0.figures = Some(figures);
+        told
     }
 
     /// A bound the person is asked to type back, where every value not
@@ -599,6 +664,7 @@ impl Told {
             held: Held::Given(reading.0),
             dimension,
             names_the_tolerance: false,
+            figures: None,
         })
     }
 
@@ -608,6 +674,7 @@ impl Told {
             held: Held::Computed(reading.0),
             dimension,
             names_the_tolerance: false,
+            figures: None,
         })
     }
 
@@ -788,12 +855,6 @@ impl fmt::Debug for Sentence {
 impl Tell for Told {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.write(f, notation, 0)
-    }
-}
-
-impl fmt::Display for Told {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.tell(Notation::CANONICAL, f)
     }
 }
 
@@ -1186,7 +1247,9 @@ mod tests {
     fn a_given_number_reads_back_as_itself_at_every_magnitude() {
         for x in magnitudes(32) {
             for dimension in DIMENSIONS {
-                let said = Told::given(&x, dimension).to_string();
+                let said = Told::given(&x, dimension)
+                    .told_in(Notation::CANONICAL)
+                    .to_string();
                 assert_eq!(read_back(&said).to_bits(), x.to_bits(), "{x:e}: {said}");
                 assert_eq!(number(&said), Readable(x).to_string(), "{x:e}");
             }
@@ -1200,7 +1263,9 @@ mod tests {
     fn a_computed_number_is_on_the_grid_and_never_reads_zero() {
         for x in magnitudes(64) {
             for dimension in DIMENSIONS {
-                let said = Told::computed(&x, dimension).to_string();
+                let said = Told::computed(&x, dimension)
+                    .told_in(Notation::CANONICAL)
+                    .to_string();
                 let y = read_back(&said);
                 assert!(y != 0.0, "{x:e} reads {said}");
                 assert_eq!(y.is_sign_negative(), x.is_sign_negative(), "{x:e}: {said}");
@@ -1217,7 +1282,9 @@ mod tests {
             }
         }
         assert_eq!(
-            Told::computed(&f64::MAX, Dimension::Angle).to_string(),
+            Told::computed(&f64::MAX, Dimension::Angle)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "1.797e308 rad"
         );
     }
@@ -1228,17 +1295,29 @@ mod tests {
     /// size.
     #[test]
     fn the_tolerance_caps_a_lengths_grid_and_no_other() {
-        let length = |x: f64| Told::computed(&x, Dimension::Length).to_string();
+        let length = |x: f64| {
+            Told::computed(&x, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(length(1_234.500_000_000_4), "1234.5000000004 m");
         assert_eq!(length(0.008_000_000_000_000_002), "0.008 m");
         assert_eq!(length(0.361_629_480_311_458), "0.3616294803 m");
         assert_eq!(length(1.234_567_89e-7), "1.235e-7 m");
         assert_eq!(length(3.3e-13), "3.3e-13 m");
         assert_eq!(length(f64::from_bits(1)), "5e-324 m");
-        let angle = |x: f64| Told::computed(&x, Dimension::Angle).to_string();
+        let angle = |x: f64| {
+            Told::computed(&x, Dimension::Angle)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(angle(1_234.500_000_000_4), "1235 rad");
         assert_eq!(angle(core::f64::consts::PI), "3.142 rad");
-        let ratio = |x: f64| Told::computed(&x, Dimension::Dimensionless).to_string();
+        let ratio = |x: f64| {
+            Told::computed(&x, Dimension::Dimensionless)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(ratio(0.1 + 0.2), "0.3");
         assert_eq!(ratio(1.0004), "1");
         for x in magnitudes(16) {
@@ -1262,13 +1341,19 @@ mod tests {
                     Told::at_least(&zero, dimension),
                     Told::at_most(&zero, dimension),
                 ] {
-                    assert_eq!(number(&told.to_string()), "0", "{told:?}");
+                    assert_eq!(
+                        number(&told.told_in(Notation::CANONICAL).to_string()),
+                        "0",
+                        "{told:?}"
+                    );
                 }
             }
         }
         let straddle = Interval::from_bounds(-0.0, 1.0);
         assert_eq!(
-            Told::computed(&straddle, Dimension::Length).to_string(),
+            Told::computed(&straddle, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "[0, 1] m"
         );
     }
@@ -1286,8 +1371,12 @@ mod tests {
                 } else {
                     4
                 };
-                let up = Told::at_least(&x, dimension).to_string();
-                let down = Told::at_most(&x, dimension).to_string();
+                let up = Told::at_least(&x, dimension)
+                    .told_in(Notation::CANONICAL)
+                    .to_string();
+                let down = Told::at_most(&x, dimension)
+                    .told_in(Notation::CANONICAL)
+                    .to_string();
                 let (hi, lo) = (read_back(&up), read_back(&down));
                 assert!(hi >= x, "at least {x:e} reads {up}");
                 assert!(lo <= x, "at most {x:e} reads {down}");
@@ -1300,13 +1389,21 @@ mod tests {
                 assert!(past(-x) || self::figures(&down) <= figures, "{x:e}: {down}");
             }
         }
-        let at_most = |x: f64| Told::at_most(&x, Dimension::Length).to_string();
+        let at_most = |x: f64| {
+            Told::at_most(&x, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(at_most(5e-10), "5e-10 m");
         assert_eq!(at_most(5.000_49e-10), "5e-10 m");
         assert_eq!(at_most(4.999_95e-10), "4.999e-10 m");
         // Below a power of ten the grid is ten times as dense.
         assert_eq!(at_most(9.999_95e-10), "9.999e-10 m");
-        let at_least = |x: f64| Told::at_least(&x, Dimension::Length).to_string();
+        let at_least = |x: f64| {
+            Told::at_least(&x, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(at_least(0.300_000_000_04), "0.3000000001 m");
         assert_eq!(at_least(0.3), "0.3 m");
     }
@@ -1330,7 +1427,7 @@ mod tests {
                         x,
                     ),
                 ] {
-                    let said = told.to_string();
+                    let said = told.told_in(Notation::CANONICAL).to_string();
                     let y = read_back(&said);
                     assert!(lo <= y && y <= hi, "{x:e} within {reach:e}: {said}");
                 }
@@ -1339,14 +1436,23 @@ mod tests {
         // An edge on the wrong side states no window.
         let within = |edge: f64| Told::at_least_within(&1.000_04, &edge, Dimension::Angle);
         assert_eq!(within(0.5).pinned_edge(), None);
-        assert_eq!(within(0.5).to_string(), "1.001 rad");
+        assert_eq!(
+            within(0.5).told_in(Notation::CANONICAL).to_string(),
+            "1.001 rad"
+        );
         assert_eq!(within(1.000_05).pinned_edge(), Some(1.000_05));
         assert_eq!(
             Told::at_most_within(&1.000_04, &1.5, Dimension::Angle).pinned_edge(),
             None
         );
-        assert_eq!(within(1.000_05).to_string(), "1.00004 rad");
-        assert_eq!(within(1.0005).to_string(), "1.0001 rad");
+        assert_eq!(
+            within(1.000_05).told_in(Notation::CANONICAL).to_string(),
+            "1.00004 rad"
+        );
+        assert_eq!(
+            within(1.0005).told_in(Notation::CANONICAL).to_string(),
+            "1.0001 rad"
+        );
     }
 
     /// An enclosure's spelled ends read back as floats that contain its
@@ -1363,7 +1469,9 @@ mod tests {
                 }
                 let enclosure = Interval::from_bounds(lo, hi);
                 for dimension in DIMENSIONS {
-                    let said = Told::computed(&enclosure, dimension).to_string();
+                    let said = Told::computed(&enclosure, dimension)
+                        .told_in(Notation::CANONICAL)
+                        .to_string();
                     let ends = said
                         .trim_end_matches(" m")
                         .trim_end_matches(" rad")
@@ -1381,11 +1489,15 @@ mod tests {
         }
         let third = Interval::from_bounds(1.0 / 3.0, 2.0 / 3.0);
         assert_eq!(
-            Told::computed(&third, Dimension::Dimensionless).to_string(),
+            Told::computed(&third, Dimension::Dimensionless)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "[0.3333, 0.6667]"
         );
         assert_eq!(
-            Told::given(&third, Dimension::Dimensionless).to_string(),
+            Told::given(&third, Dimension::Dimensionless)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "[0.3333333333333333, 0.6666666666666666]"
         );
     }
@@ -1433,25 +1545,35 @@ mod tests {
     fn every_scalar_reads_as_a_value_or_an_enclosure() {
         let dual = Dual::variable(0.008_000_000_000_000_002_f64);
         assert_eq!(
-            Told::computed(&dual, Dimension::Length).to_string(),
+            Told::computed(&dual, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.008 m"
         );
         let point = Interval::from_f64(0.25);
         assert_eq!(
-            Told::computed(&point, Dimension::Length).to_string(),
+            Told::computed(&point, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "0.25 m"
         );
         let dual_interval = Dual::variable(Interval::from_bounds(1.0, 2.0));
         assert_eq!(
-            Told::computed(&dual_interval, Dimension::Angle).to_string(),
+            Told::computed(&dual_interval, Dimension::Angle)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "[1, 2] rad"
         );
         assert_eq!(
-            Told::at_least(&dual_interval, Dimension::Length).to_string(),
+            Told::at_least(&dual_interval, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "2 m"
         );
         assert_eq!(
-            Told::at_most(&dual_interval, Dimension::Length).to_string(),
+            Told::at_most(&dual_interval, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "1 m"
         );
         for told in [
@@ -1459,14 +1581,18 @@ mod tests {
             Told::given(&Interval::from_f64(f64::NAN), Dimension::Length),
             Told::at_most(&f64::NAN, Dimension::Length),
         ] {
-            assert_eq!(told.to_string(), "NaN m");
+            assert_eq!(told.told_in(Notation::CANONICAL).to_string(), "NaN m");
         }
         assert_eq!(
-            Told::given(&f64::INFINITY, Dimension::Dimensionless).to_string(),
+            Told::given(&f64::INFINITY, Dimension::Dimensionless)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "inf"
         );
         assert_eq!(
-            Told::computed(&f64::NEG_INFINITY, Dimension::Length).to_string(),
+            Told::computed(&f64::NEG_INFINITY, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "-inf m"
         );
     }
@@ -1564,8 +1690,14 @@ mod tests {
         // No order to state: each reads as it does alone.
         let (wide, inside) = (enclosure(1.0, 2.0), enclosure(1.25, 1.75));
         let pair = wide.beside(&inside);
-        assert_eq!(pair.first().to_string(), wide.to_string());
-        assert_eq!(pair.second().to_string(), inside.to_string());
+        assert_eq!(
+            pair.first().to_string(),
+            wide.told_in(Notation::CANONICAL).to_string()
+        );
+        assert_eq!(
+            pair.second().to_string(),
+            inside.told_in(Notation::CANONICAL).to_string()
+        );
         let pair = wide.beside(&length(1.5));
         assert_eq!(pair.first().to_string(), "[1, 2] m");
         assert_eq!(pair.second().to_string(), "1.5 m");
@@ -1658,7 +1790,9 @@ mod tests {
         );
         let unbounded = Interval::from_bounds(1.0, f64::INFINITY);
         assert_eq!(
-            Told::computed(&unbounded, Dimension::Length).to_string(),
+            Told::computed(&unbounded, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "[1, inf] m"
         );
         for told in [
@@ -1670,10 +1804,16 @@ mod tests {
             Told::at_least(&f64::INFINITY, Dimension::Length),
             Told::at_most_within(&f64::NAN, &1.0, Dimension::Length),
         ] {
-            assert_eq!(told.to_string(), "NaN m", "{told:?}");
+            assert_eq!(
+                told.told_in(Notation::CANONICAL).to_string(),
+                "NaN m",
+                "{told:?}"
+            );
         }
         assert_eq!(
-            Told::at_most(&unbounded, Dimension::Length).to_string(),
+            Told::at_most(&unbounded, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string(),
             "1 m"
         );
     }
@@ -1684,7 +1824,11 @@ mod tests {
     /// spelled.
     #[test]
     fn a_large_length_is_told_no_finer_than_its_floats() {
-        let length = |x: f64| Told::computed(&x, Dimension::Length).to_string();
+        let length = |x: f64| {
+            Told::computed(&x, Dimension::Length)
+                .told_in(Notation::CANONICAL)
+                .to_string()
+        };
         assert_eq!(length(3e6 * (0.1 + 0.2) / 0.3), "3000000 m");
         assert_eq!(length(600_000.1 + 0.2), "600000.3 m");
         assert_eq!(length(12_345_678.9 + 1e-9), "12345678.9 m");
@@ -1829,7 +1973,11 @@ mod tests {
                     Told::computed(&x, dimension).of_the_tolerance(),
                 ] {
                     let canonical = told.told_in(Notation::CANONICAL).to_string();
-                    assert_eq!(told.to_string(), canonical, "{told:?}");
+                    assert_eq!(
+                        told.told_in(Notation::CANONICAL).to_string(),
+                        canonical,
+                        "{told:?}"
+                    );
                     let pair = told.beside(&Told::computed(&near, dimension));
                     for (member, at) in [(pair.first(), "first"), (pair.second(), "second")] {
                         assert_eq!(
@@ -1935,7 +2083,7 @@ mod tests {
             for notation in NOTATIONS {
                 assert_eq!(
                     tolerance.told_in(notation).to_string(),
-                    tolerance.to_string(),
+                    tolerance.told_in(Notation::CANONICAL).to_string(),
                     "{x:e}"
                 );
                 // Beside a length it alone is in metres.

@@ -74,7 +74,7 @@ fn rectangle(
 /// The face's area and flux against the product form, relative.
 fn errors(r: f64, u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
     let (surface, edges) = rectangle(r, u, v);
-    let fc = curved_face(&surface, &edges, true, band())
+    let fc = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("r {r}, u {u:?}, v {v:?}: refused {e:?}"));
     let area = r * (u.1 - u.0) * (v.1 - v.0);
     let flux = r * area;
@@ -208,8 +208,13 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
         [2.0 * s, s, -2.0 * s],
     );
     let (u, v) = ((0.2, 1.1), (40.0, 40.004));
-    let fc = curved_face(&surface, &build(u, v, true, 0), true, band())
-        .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
+    let fc = curved_face(
+        &surface,
+        &build(u, v, true, 0),
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
     let area = 0.7 * (u.1 - u.0) * (v.1 - v.0);
     assert!(
         ((fc.area - area) / area).abs() <= 1e-12,
@@ -227,8 +232,13 @@ fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
     let (surface, build) = framed(1.0, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let outer = build((0.0, 1.0), (0.0, 1.0), true, 0);
     let hole = build((0.3, 0.6), (0.3, 0.6), false, 10);
-    let fc = geom_brep::props::curved_face_loops(&surface, &[&outer, &hole], true, band())
-        .unwrap_or_else(|e| panic!("the holed face was refused: {e:?}"));
+    let fc = geom_brep::props::curved_face_loops(
+        &surface,
+        &[&outer, &hole],
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("the holed face was refused: {e:?}"));
     let area = 1.0 - 0.09;
     assert!(
         ((fc.area - area) / area).abs() <= 1e-12,
@@ -236,7 +246,12 @@ fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
         fc.area
     );
     let reversed = build((0.3, 0.6), (0.3, 0.6), true, 10);
-    let got = geom_brep::props::curved_face_loops(&surface, &[&outer, &reversed], true, band());
+    let got = geom_brep::props::curved_face_loops(
+        &surface,
+        &[&outer, &reversed],
+        geom_brep::FaceSense::ALONG,
+        band(),
+    );
     assert!(
         matches!(got, Err(geom_brep::props::PropsError::RingWoundWithFace)),
         "a ring wound with its face must refuse: {got:?}"
@@ -278,7 +293,7 @@ fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
             loops[b] = &bottom;
             loops[t] = &top;
             loops[h] = hole;
-            curved_face_loops(&surface, &loops, true, band())
+            curved_face_loops(&surface, &loops, geom_brep::FaceSense::ALONG, band())
         };
         let fc = order(&against)
             .unwrap_or_else(|e| panic!("the hole at {h}: the holed band was refused: {e:?}"));

@@ -157,8 +157,9 @@
 use core::fmt;
 
 use crate::spline::SpanLocate;
-use crate::told::{self, Dimension, Told};
+use crate::told::{self, Dimension, Tell, Told};
 use crate::tolerance::{Tol, eps_min};
+use quantity::Notation;
 
 /// The **default** ambiguity multiplier K = 10, re-exported from the
 /// tolerance module: a band's `escalate` threshold is K times its
@@ -459,6 +460,12 @@ pub struct Band {
     /// sign.
     escalate: f64,
 }
+
+/// **A band crosses a record unchanged** ([`crate::scalar_map::HoldsNoScalar`]):
+/// its two thresholds are the run's tolerance, stated in `f64` whatever
+/// the record's scalar, and no proof: a reading taken at one scalar is
+/// read at its projection against the same band.
+impl crate::scalar_map::HoldsNoScalar for Band {}
 
 /// **A width the run's tolerance fixes**: a band's zero or its
 /// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
@@ -938,7 +945,7 @@ impl Band {
 /// an entrance. [`Lever::max`] folds two reads into a read of their
 /// union; [`Lever::min`] keeps the shorter of two arms.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, crate::MapScalar)]
 pub struct Lever<T>(T);
 
 /// **A fixture's length as a lever arm**: a test's arm with no geometry
@@ -1022,14 +1029,6 @@ impl<T: crate::real::Real> Lever<T> {
     #[must_use]
     pub fn length(self) -> T {
         self.0
-    }
-
-    /// **This arm without its tangent**, for a reading taken on the
-    /// value channel ([`crate::real::Real::without_tangent`]): the same
-    /// arm, of the same source.
-    #[must_use]
-    pub fn without_tangent(self) -> Lever<T::Value> {
-        Lever(self.0.without_tangent())
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
@@ -1973,6 +1972,23 @@ pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     crate::to_the_files_writer!()
 );
 
+/// **A decision's story** (DESIGN `[tolerance.recourse]` (i)), written
+/// once per decision in the kernel that decides it: the *headline*, one
+/// line in the decision's lever comparing things the person made; the
+/// *account*, the mechanism, beside it; and the *levers*, the closed
+/// set of things the person can change, first the one the headline is
+/// in, as data each door spells for itself. Its numbers are told
+/// quantities, said in whatever notation the reader's door chooses.
+#[derive(Clone, Debug)]
+pub struct Story<L> {
+    /// The one line.
+    pub headline: crate::told::Sentence,
+    /// The mechanism.
+    pub account: crate::told::Sentence,
+    /// What can be changed, the headline's lever first.
+    pub levers: Vec<L>,
+}
+
 /// **The recourse, labelled**: `Recourse: {action}`, the one spelling
 /// of the label a refusal's way through opens with.
 #[derive(Clone, Copy, Debug)]
@@ -2159,7 +2175,8 @@ impl Shows {
         match self {
             Self::Offer(v) => format!(
                 "Recourse: {lever}, or, if this {size} is intended, tighten the tolerance below \
-                 {v}"
+                 {}",
+                v.told_in(Notation::CANONICAL)
             ),
             Self::NoSize | Self::Refused => match refused {
                 RefusedReading::AsShown => lever_recourse(lever, no_size),
@@ -2233,8 +2250,9 @@ impl FileCoincidence {
         otherwise: &str,
     ) -> String {
         let eps_in = self.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let recourse = "Recourse: re-export the file more precisely";
         let within = match miss {
             MissReading::Banded(margin, band) => match margin.magnitudes() {
@@ -2495,6 +2513,17 @@ impl MarginDiag {
         }
     }
 
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -2521,6 +2550,17 @@ impl MarginDiag {
                 }
             }
             _ => Self::INVALID,
+        }
+    }
+
+    /// **Whether the reading reaches zero**: a value at it, or an
+    /// enclosure from at or below it to at or above it. A question of the
+    /// reading's sign, never its number; `false` where it was poisoned.
+    pub(crate) fn holds_zero(self) -> bool {
+        match self.0 {
+            Reading::Value(m, ..) => m == 0.0,
+            Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
+            Reading::Invalid => false,
         }
     }
 
@@ -2759,8 +2799,9 @@ impl MarginDiag {
             ..
         } = words;
         let eps_in = file.eps_in;
-        let eps_shown =
+        let eps_told =
             Told::given_reading(told::Reading::value(eps_in), Dimension::Length).of_the_tolerance();
+        let eps_shown = eps_told.told_in(Notation::CANONICAL);
         let (Some((near, _)), Some(within)) = (self.magnitudes(), self.within(eps_in)) else {
             return self.sized_recourse(band, words);
         };
@@ -2780,8 +2821,9 @@ impl MarginDiag {
                  with its uncertainty declared below {} and tighten the tolerance below \
                  {}",
                 Told::at_most_reading(told::Reading::value(near), Dimension::Length, None)
-                    .of_the_tolerance(),
-                below
+                    .of_the_tolerance()
+                    .told_in(Notation::CANONICAL),
+                below.told_in(Notation::CANONICAL)
             ),
             Shows::Floor => format!("{untold} Recourse: {lever}; {}", floor_note(size)),
             // Decided at this tolerance already, yet a size the file cannot
@@ -2804,6 +2846,24 @@ impl MarginDiag {
             (_, far) if far <= eps_in => Some(Within::Wholly),
             (near, _) if near <= eps_in => Some(Within::Partly),
             _ => None,
+        }
+    }
+
+    /// [`Indeterminate::edge_reach`] of this reading against `band`.
+    fn edge_reach(self, band: Band) -> EdgeReach {
+        let (lo, hi) = match self.0 {
+            Reading::Value(m, ..) => (m, m),
+            Reading::Enclosure { lo, hi, .. } => (lo, hi),
+            Reading::Invalid => {
+                return EdgeReach {
+                    below: true,
+                    above: true,
+                };
+            }
+        };
+        EdgeReach {
+            below: lo <= -band.escalate,
+            above: hi >= band.escalate,
         }
     }
 
@@ -3459,7 +3519,46 @@ impl fmt::Display for IndeterminatePayload<'_> {
     }
 }
 
+/// **Which escalation edges of its band an undecided reading reaches**
+/// ([`Indeterminate::edge_reach`]): on each side, whether some value
+/// the reading holds stands at or past the edge the classifier held it
+/// against. A verdict, read as two bits, never the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeReach {
+    /// Some value lies at or below `-escalate`.
+    pub below: bool,
+    /// Some value lies at or above `escalate`.
+    pub above: bool,
+}
+
+impl EdgeReach {
+    /// Neither edge is reached: every value the reading holds lies
+    /// strictly inside the band.
+    #[must_use]
+    pub const fn inside(self) -> bool {
+        !self.below && !self.above
+    }
+}
+
 impl Indeterminate {
+    /// **Which of the band's escalation edges this reading reaches**
+    /// ([`EdgeReach`]): whether it is undecided for lying in the band, or
+    /// for spanning past it. A point margin the classifier left undecided
+    /// reaches neither. An enclosure reaches the side its end stands on
+    /// at or past the edge: a box wider than the band, or a straddle (a
+    /// bound decided past the band beside a datum decided zero,
+    /// [`crate::ladder::data_beneath_sum`]), whose hull is no set of
+    /// values but whose upper end the band does not answer for. A
+    /// poisoned reading holds nothing, and reaches both.
+    ///
+    /// It differs from [`crate::ladder::in_band`], the subdivision
+    /// question, on an enclosure straddling zero inside both edges: every
+    /// value lies in the band, and a finer reading may still decide it.
+    #[must_use]
+    pub fn edge_reach(&self) -> EdgeReach {
+        self.margin.edge_reach(self.band)
+    }
+
     /// Attaches a predicate's static name, so an escalation names the
     /// *decision* that classified the margin rather than just the numbers.
     /// A leaf predicate attaches its own name at its definition site:
@@ -3856,18 +3955,20 @@ pub trait Decide: SpanLocate {
         None
     }
 
-    /// **Limb 2's identity door** (ERROR-DESIGN E12 at C2's limb 2):
-    /// this margin, carrying as its symbolic identity the residual
-    /// `identity` builds from a FREE parameter.
+    /// **A carrier limb's identity door** (ERROR-DESIGN E12 at C2's
+    /// limb 2 and C7's touch): this margin, carrying as its symbolic
+    /// identity the residual `identity` builds from a FREE parameter.
     ///
     /// `identity` is handed a minting function: given the value at
     /// which a carrier is read, it returns that value as the identity's
     /// free variable. The identity is the residual of the carrier's own
-    /// description against a surface, written in that variable: zero as
-    /// a form exactly when the carrier lies on the surface at every one
-    /// of its parameters, for every member of the box, which is what
-    /// limb 2's margin (a bound on the carrier's distance from the
-    /// surface) is zero for.
+    /// description against its surfaces, written in that variable: zero
+    /// as a form only where the carrier lies on them at every one of its
+    /// parameters, for every member of the box. Its zero form must imply
+    /// that the margin's real is zero at every member: limb 2's margin
+    /// (a bound on the carrier's distance from one surface) and the
+    /// touch's (the pair's signed separation along the carrier) are.
+    /// The converse need not hold; where it does not, the number decides.
     ///
     /// At every scalar but [`crate::Sym`] this is `self`, and
     /// `identity` is never called: the margin is its numeric channel.
@@ -3880,10 +3981,12 @@ pub trait Decide: SpanLocate {
     /// the same), so no decision read can certify a sign over it: it
     /// reaches the zero test and nothing else.
     ///
-    /// The door's one caller is limb 2 (`geom_brep::edge_nurbs`;
-    /// `scripts/gates/free-identity-allowlist.sh`): the identity is a
-    /// claim about the margin, and only the limb that formed both can
-    /// make it.
+    /// The identity is a claim about the margin, so it is minted only
+    /// where both are formed: one site, limb 2's and the touch's bracket
+    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
+    /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
+    /// scalar it returns is free; its number is the bound, not its node's
+    /// value.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
@@ -4636,7 +4739,9 @@ mod tests {
         let typed = band.offer_deciding(above).unwrap();
         let told = format!("{} m", Readable(typed));
         assert!(EPS_MIN < typed && typed <= offered, "{told}");
-        let unfloored = Told::at_most(&offered, Dimension::Length).to_string();
+        let unfloored = Told::at_most(&offered, Dimension::Length)
+            .told_in(Notation::CANONICAL)
+            .to_string();
         let on_the_grid: f64 = unfloored.trim_end_matches(" m").parse().unwrap();
         assert!(
             on_the_grid <= EPS_MIN,
@@ -4985,7 +5090,7 @@ mod tests {
                  declared below {} m and tighten the tolerance below {}",
                 head(eps_in, partly),
                 Readable(near),
-                band.offer_told(near).unwrap()
+                band.offer_told(near).unwrap().told_in(Notation::CANONICAL)
             )
         };
         let both = |eps_in: f64, near: f64| offer(eps_in, near, false);

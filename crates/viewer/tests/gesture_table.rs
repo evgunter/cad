@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 79;
+const OP_COUNT: usize = 81;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -367,6 +367,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             shape: pncad::document::BoundShape::AtMost,
         },
+        SessionOp::DrawFree { node },
         SessionOp::Repick {
             node,
             slot: pncad::document::OperandSlot::Target,
@@ -424,6 +425,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             traced: Vec::new(),
             chains: Vec::new(),
         },
+        SessionOp::DrawOnDatum { datum: node },
         SessionOp::SetProduct {
             bodies: vec![node.into()],
         },
@@ -606,6 +608,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A display operation, as `SetBodyOn` is: the picture the
         // re-pick tool picks on.
         SessionOp::ShowBefore { .. } => (78, true),
+        SessionOp::DrawFree { .. } => (79, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -634,6 +637,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetProduct { .. } => (56, false),
         // An insert door, fenced with every other one.
         SessionOp::DrawOnFace { .. } => (57, false),
+        SessionOp::DrawOnDatum { .. } => (80, false),
         // The fork re-identifies every state of the history the drag
         // previews against.
         SessionOp::SaveAsNewDocument(_) => (58, false),
@@ -731,8 +735,8 @@ fn every_op_behaves_as_the_table_says() {
 /// target, at both value-gesture doors.
 ///
 /// `g1::Slot::begin` validates only once the slot is known free, so a
-/// begin arriving under an open drag is answered *finish the drag
-/// first* rather than told about a field it was never going to open.
+/// begin arriving under an open drag is answered that a drag is still
+/// open rather than told about a field it was never going to open.
 /// That ordering is the whole of what moving the answer down had to
 /// preserve: with the mid-gesture table's rows gone, the two doors'
 /// own checks — a driven slot, a variable the document does not
@@ -1171,6 +1175,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddMate { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::EditProfile { .. }
@@ -1196,6 +1201,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -2343,8 +2349,8 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
 ///
 /// `strand_the_distance_drag` leaves a drag open with no pointer
 /// behind it and its own field undrawn. Every document move then
-/// refuses *"finish the drag first"* — a remedy the toolbar's cancel
-/// door delivers and the panel does not — so the reader's other move
+/// refuses with *a drag is still open*, naming the toolbar's cancel
+/// door, which the panel does not offer — so the reader's other move
 /// is to drag something else. That drag's begin is refused and its
 /// preview and its release are refused with it, which is the whole of
 /// what this row adds to the two above: the state they assert the rule

@@ -2,10 +2,11 @@
 id: main-red-the-tie-bar-turned-refuses-departure-across-its-torus-wall-edge
 kind: issue
 title: main red: the tie bar turned refuses Uncertified Departure on 1v9 x 3v1 across 6v7
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-13
 ---
 
 
@@ -29,3 +30,9 @@ The same refusal is EMBEDSMOOTH's
 8821 and fixed on `embedsmooth/tie-bar` (`run_params` reads a run's
 share of a coordinate line off the span). This row closes with that
 PR.
+
+## Closed (2026-12-13, EMBEDSMOOTH orchestrator)
+
+Fixed by PR 9115 (merged): bisected to PR 8821; `run_params` reads a
+run's share of an affine coordinate line off the edge's span, exact at
+the vertex. Tracked on `work/embedsmooth/the-tie-bar-turned-refuses-departure-on-main.md`.

@@ -3,7 +3,7 @@ id: a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-de
 kind: issue
 title: A pair whose extent no rate can lever past the departure threshold is halved to the depth floor
 status: parked
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 opened: 2026-12-07
 priority: P1
 cost: M
@@ -87,3 +87,7 @@ No design fork is needed here: Ev has already ruled on the lever. On PR 8452 (20
 EMBED's unit `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs` (PR 8408, in flight) builds those asks and takes out the extent lever this row's pairs fail on.
 
 This row waits on that unit. When it lands, re-run the split-ground census (`embedwalk/split-ground-instrument-2`, or its successor on the new reading) on the ball-and-donut asks, then either close this row or re-scope it to what still reaches the floor.
+
+## Re-parked (2026-12-20, EMBED orchestrator)
+
+PR 8408 landed the asks, but it kept main's certificate gate and the extent lever this row's pairs fail on. `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` (PR 8537) takes the lever out, so the row now waits on that. Re-run the split-ground census there, as above.

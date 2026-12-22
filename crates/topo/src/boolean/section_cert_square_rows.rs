@@ -19,6 +19,7 @@ use super::section_cert_rows::{p, v};
 use super::square_search::{Class, Ring, Wall, class_of, mismatches, resolution, trace, window};
 use super::*;
 use geom_core::Vec3;
+use geom_core::exact::two_sum;
 
 /// A torus about `z` at the origin.
 fn ring(big_r: f64, r: f64) -> Ring {
@@ -440,14 +441,6 @@ fn the_square_reading_is_levered_by_the_tori_ball() {
     }
 }
 
-/// `a − b` as its rounded value and the rounding's error, exactly
-/// (Knuth's two-sum).
-fn two_diff(a: f64, b: f64) -> (f64, f64) {
-    let s = a - b;
-    let bv = s - a;
-    (s, (a - (s - bv)) + (-b - bv))
-}
-
 /// **A pipe laid along the core's tangent: every fold the arm answers
 /// lies within the band of its true fold, or the arm refuses R-tan.** A
 /// torus about `z` at a centre well off the origin, `R ∈ {1, 30, 1000}`,
@@ -500,9 +493,9 @@ fn a_pipe_along_the_cores_tangent_places_its_folds_within_the_band() {
                     continue;
                 }
                 // `W − K`'s centre and `W − T₊`'s, in `Π`'s `(y, z)`.
-                let k = [two_diff(w.y, o.y), two_diff(w.z, o.z)].map(|(h, l)| h + l);
-                let (ty, ty_err) = two_diff(w.y, c.y);
-                let (tz, tz_err) = two_diff(w.z, c.z);
+                let k = [two_sum(w.y, -o.y), two_sum(w.z, -o.z)].map(|(h, l)| h + l);
+                let (ty, ty_err) = two_sum(w.y, -c.y);
+                let (tz, tz_err) = two_sum(w.z, -c.z);
                 assert!(
                     ty >= big_r / 2.0 && ty <= 2.0 * big_r,
                     "{what}: the fold {w:?} is on T₊"

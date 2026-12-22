@@ -1,5 +1,26 @@
 # GERM plane × torus — the boolean join's germ frame for a plane × torus pair (unit spec)
 
+> **Retired in part (PR 9507).** The closed poses (meridian, concentric,
+> spiric, tangent) are now the section value's
+> (`geom_brep::PlaneTorusPose::Closed`), as the general pose already was
+> (§1.2). The operation's section table holds them, and a germ inside
+> both faces rides the carried lane. So §1.1's frame arms
+> (`pt_germ_frame` and the `σ`, `ρ − R` loop picks) and the chord's
+> two-loop pick (`chord_section_loop` on the torus arm, U-T3) no longer
+> serve a germ of these poses. A tangent circle or a miss is refused on
+> the carried lane, not as `FrameError::Desync`. Read the rest as the
+> record of the frame lane these replace.
+>
+> **Retired whole (PR 9734).** The frame lane is gone: no germ reads a
+> section loop's axis, a turn, a half-turn or `nearer_along`. A germ
+> along a conic edge is ordered by its foot on the edge's closed conic
+> (`boolean::join`'s `edge_facing`), a one-site loop's antipode is the
+> conic's point half a period on from its site's foot (`EdgeLoop::antipode`,
+> no centre read), and a straight pair is proven by
+> `pair_section_straight_at` (was `pair_section_frame_at`), which
+> answers `StraightError` (was `FrameError`). The line numbers and names
+> below are the record's.
+
 This spec carries what GERM still owes on
 `work/secttorus/c5-plane-torus-cone-cylinder-arms.md` (P1, H): the germ frame
 for a plane × torus germ pair, which `boolean::join`'s

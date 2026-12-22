@@ -71,19 +71,11 @@ by this doc; what this doc fixes is the shape they graduate *into*.
 `editor_core::checks::run_checks` / `enforce_checks` (exported via
 `pncad::document`, mixed_pins' reports-never-gates posture), resident
 `CheckId::Connectedness`, kind Certified, default Warn; components =
-count of `Outer` shells per subject via `topo::classify_shells`. Its
-subjects are what the document says is separate: each `⊔`'s arrivals
-and the product (Ev's framing of #328, LONGTERM-IDEAS I1(0b): assembly
-structure marks expected disconnection). A subject's expected count is
-derived from the document, never supplied per run: a construction
-states what it built, so only an operation (a `∪`, a cut, an `∩`) can
-yield more pieces than its inputs state, and the finding is located at
-the earliest operation whose result does. A deliberate count is said
-in the document, `assert(solids(x) = n)`; there is no per-run
-expected-components input, and no generic waiver machinery (the waiver
-vocabulary above stays paper until a resident needs it). The viewer
-reads the finding as a caution: it holds at today's values, and it
-reports and never refuses. Two corrections earned on contact:
+count of `Outer` shells per (root, output) subject via
+`topo::classify_shells`; the expected-components input is the
+resident's acknowledgment mechanism (no generic waiver machinery
+shipped — the waiver vocabulary above stays paper until a resident
+needs it). Two corrections earned on contact:
 
 - **I1(0b)'s "exact/combinatorial" narrowed to the COUNT.** The void
   exclusion (a cavity is not a component) is a decided orientation
@@ -112,19 +104,6 @@ reports and never refuses. Two corrections earned on contact:
   existing subjects, so a legitimate ∅ with nothing stated stays
   clean. The waiver rule's staleness clause above is thereby
   confirmed by its first resident within one review cycle.
-
-**An operand an operation did nothing with is reported at that
-operation**: a cut's tool piece that removes nothing, or a `∪` operand
-that meets no other. It reads the operation's own evaluation, so it
-reports as soon as the operation is drawn, before anything reaches a
-`⊔` or the product, and the viewer reads it as a caution (at other
-values the pin notches the plate, the boss meets its base). A `∪` over
-a family read whole whose copies no two meet is exempt: that is the
-group boolean's normal case (editor-core README, #496, "a body of one
-solid per copy"); a family where some copies meet and one meets none is
-reported. Where this finding accounts for a subject's extra pieces,
-connectedness names it rather than restating it, which leaves the
-count for a cut that severs a body.
 
 **The at-rest resident: `CheckId::AtRest`.** Kind Certified, it reads
 the census each `⊔` ran over its arrivals (ASSEMBLY A5), the product's

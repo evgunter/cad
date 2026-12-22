@@ -573,7 +573,7 @@ fn spline_island_rehome(
             section_spec(pair, pieces[n - 1].clone(), true),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -713,7 +713,7 @@ fn a_cylinder_island_closed_by_a_ruling_winds_by_a_path() {
             let e2 = body.mev(fan(e1.he_minus), corners[3], last, tol()).unwrap();
             let run = (e0.he_plus, e2.he_plus);
             let radial_ccw = !reverse;
-            let want = if radial_ccw == outward {
+            let want = if radial_ccw == outward.same_sense() {
                 Sign::Positive
             } else {
                 Sign::Negative
@@ -771,7 +771,7 @@ fn node_chord(
     let (u1, u2) = (vertex_at(&body, from), vertex_at(&body, to));
     let mut ctx = CarriedCtx {
         component,
-        partner,
+        partner: crate::SurfaceSlot::plain(partner).unwrap(),
         partner_key: None,
         // The unit wall's radius, the scale its sections turn on.
         lever: geom_core::Lever::curvature_radius(1.0),

@@ -61,7 +61,8 @@ Write-up:
 `work/atrest/sense-inversion-is-invisible-to-tier-3-on-arc-capped-lofts.md`.
 The exemption itself is a RECORDED residual, not news —
 `work/verdict/m6-sense-gate-recorded-residuals.md` residual 4 has held
-it since 2026-08-07, and residual 3 holds the spline-chart half. What
+it since 2026-08-07, and residual 3 held the spline-chart half (check 6
+reads spline faces since `boxfinish/spline-sense-gate`, PR 9650). What
 is new is that a body carries both over its whole face population, and
 that a downstream crate's posture is written against the refusal.
 

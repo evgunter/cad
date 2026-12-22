@@ -236,6 +236,7 @@ fn standing<T: geom_brep::ScalarLanes>(
         return false;
     };
     let off = |e: EdgeKey| {
+        // cover-reader: refuses — a curved edge's cover's support must lie definitely off the plane: a looser cover asks more of the edge and refuses a pair that is apart
         let Ok(cover) = edge_cover(body, e) else {
             return false;
         };

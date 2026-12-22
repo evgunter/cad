@@ -121,8 +121,8 @@ fn interval_described_net_carrying_poison_is_refused_on_its_face() {
         })
         .collect();
     let net = NurbsSurface::new(
-        Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 4],
     )
@@ -136,7 +136,7 @@ fn interval_described_net_carrying_poison_is_refused_on_its_face() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

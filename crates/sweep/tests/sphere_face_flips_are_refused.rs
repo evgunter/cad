@@ -13,6 +13,7 @@ test_utils::gated_to![
     "crates/topo/src/validate.rs",
     "crates/topo/src/props.rs",
     "crates/geom-brep/src/props/curved.rs",
+    "crates/sweep/tests/common/",
     "crates/sweep/tests/seam_region_common/",
 ];
 
@@ -184,26 +185,14 @@ fn every_sphere_face_flip_is_refused_and_named() {
 /// valid ball split so (review of PR 5516, R2's `p2`): the door reads
 /// their seam regions as tier 3 does, the bodies themselves included.
 /// Fixed fixtures, so a row of their own beside the search.
+///
+/// Tier 3 is read beside check 12
+/// ([`crate::common::latitude_seam::but_check_12`]): a split by hand
+/// leaves faces the merge glues, which tier 3 refuses at rest, and the
+/// split ball is valid at rest but for that.
 #[test]
 fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door() {
-    // Pinned red at every ε: the finish refuses the split ball and the
-    // raw door measures it. Bisected to PR 7941 (tier 3 checks maximal
-    // faces); which finding the finish raises is not traced
-    // (`work/strut/the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the split ball and the split double cover",
-        &[
-            "the split ball and the split double cover: 1 failures",
-            "split ball: tier 3 passes = false, the door measures = true",
-        ],
-        a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door_row,
-    );
-}
-
-/// The row [`a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door`] runs, under its pin.
-fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door_row() {
+    use crate::common::latitude_seam::but_check_12;
     use crate::seam_region_common::{
         split_faces_at_equator, split_meridians_at_equator, split_outside, v,
     };
@@ -227,8 +216,12 @@ fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door_row()
     split_faces_at_equator(&mut cover, tol);
     for (name, body) in [("split ball", &control), ("split double cover", &cover)] {
         flips(name, body, &mut failures);
+        let tier3 =
+            but_check_12(body, topo::test_support::validate_completed(body, tol)).is_empty();
+        if name == "split ball" && !tier3 {
+            failures.push(format!("{name}: refused at rest beyond check 12"));
+        }
         let at_rest = topo::finish(topo::Built::of(topo::Body::clone(body)), tol);
-        let tier3 = at_rest.is_ok();
         let door = match &at_rest {
             Ok(finished) => {
                 topo::mass_properties(finished, tol, topo::test_support::pinned_resolution(tol))

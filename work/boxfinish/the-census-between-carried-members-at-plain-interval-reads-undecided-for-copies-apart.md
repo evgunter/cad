@@ -34,3 +34,28 @@ puts to its owner (a design question in that queue). Nothing here is
 built; this row is where the census's reading over a box is recorded.
 Not measured: `Sym<Interval>`'s census on the same document.
 (gather-carries lane)
+
+- 2026-12-13 — `boxfinish/plain-box-lane` (PR 8496): plain `Interval`
+  no longer binds a box of width, so this reading cannot be built at
+  that scalar. **At `Sym<Interval>` it reads the same**: over the
+  joint's box, in a session at the shipped dials, the census holds only
+  undecided findings in both places. In one place, 55 `CensusEscalated`
+  and 7 `CensusUndecidable { reason: MayOverlap }`; 6 cm apart, 7
+  `CensusEscalated`, on `pm_census_ee_parallel` (e.g. `[0, 0.0308]`),
+  `curve_carrier_gap` and `curve_pair_pose_tilt`. The row is re-cut
+  there:
+  `a_gather_carries_its_finished_members::at_the_pair_the_census_between_carried_members_reads_undecided_in_one_place_and_apart` (renamed below).
+- 2026-12-20 — `boxfinish/nightly-1220`: **the read door (PR 8459)
+  reads this census.** Over the joint's box at `Sym<Interval>`, in a
+  session at the shipped dials (read door open), on main `984fda1259`
+  and at every ε row: in one place the census holds one
+  `SameSideInterference` (faces `1v1`/`7v1`, the overlap `f64` finds)
+  beside 6 `CensusUndecidable`. 6 cm apart it holds nothing. With the
+  door shut both places read only undecided findings, as above. The
+  residual the row names, a margin definite at every member whose value
+  reads the box twice, is what the door reads on its expression, so the
+  census now tells the two apart. The row's test is re-cut as
+  `at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart`
+  and pins both sessions. What is left: the 6 undecided findings beside
+  the overlap in one place. Whether that is still this row is the
+  orchestrator's call.

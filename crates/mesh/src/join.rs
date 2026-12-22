@@ -43,7 +43,6 @@ use crate::boundary::edge_key;
 use crate::cert;
 use crate::chart_table::ChartRow;
 use crate::nurbs_cert::FaceBounds;
-use crate::sizing::Eps;
 use crate::tessellate::PatchVertex;
 use crate::types::TessellateError;
 
@@ -285,12 +284,11 @@ pub(crate) struct Corner {
 type Piece = [(Point3<f64>, [f64; 2], bool); 3];
 
 /// What [`split`] reads of the run: the body, the chord pass's spline
-/// cell tables, δ and the run's ε (the certificate's verdict).
+/// cell tables and δ.
 pub(crate) struct Run<'a> {
     pub(crate) body: &'a Body<f64>,
     pub(crate) bounds: &'a FaceBounds,
     pub(crate) delta: f64,
-    pub(crate) eps: Eps,
 }
 
 /// **Splits `sides` in a placed patch**, in order: each at the point of
@@ -510,8 +508,7 @@ fn held(
         let (tri, uv, singular) = (piece.map(|c| c.0), piece.map(|c| c.1), piece.map(|c| c.2));
         #[cfg(test)]
         tests::HELD.with(|n| n.set(n.get() + 1));
-        let (bound, scale) = row.cert(tri, uv, singular);
-        verdict.read(bound, run.delta, scale, run.eps);
+        verdict.read(row.cert(tri, uv, singular), run.delta);
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
         a_fold |= folded(normal, tri, singular);
     }
@@ -613,17 +610,21 @@ fn point_at(
         return chart;
     }
     match *surface {
+        // atan2: chart — the chart's own closed form
         Surface::Cylinder { .. } => [copy(Real::atan2(y, x), chart[0]), h],
         Surface::Cone { .. } => {
             // The mirror nappe (`v < 0`) runs along −radial(u).
             let nappe = if h < 0.0 { -1.0 } else { 1.0 };
+            // atan2: chart — the chart's own closed form
             [
                 copy(Real::atan2(nappe * y, nappe * x), chart[0]),
                 nappe * Real::sqrt(rho.powi(2) + h.powi(2)),
             ]
         }
+        // atan2: chart — the chart's own closed form
         Surface::Sphere { .. } => [copy(Real::atan2(y, x), chart[0]), Real::atan2(h, rho)],
         Surface::Torus { ring, .. } => {
+            // atan2: chart — the chart's own closed form
             let v = copy(Real::atan2(h, rho - ring.major_radius()), chart[1]);
             let quarter = 0.25 * turn;
             if (a[1] - b[1]).abs() >= half
@@ -632,6 +633,7 @@ fn point_at(
             {
                 return chart;
             }
+            // atan2: chart — the chart's own closed form
             [copy(Real::atan2(y, x), chart[0]), v]
         }
         _ => chart,
@@ -700,7 +702,11 @@ fn landing(
     let stray = triangles.iter().flatten().any(|&h| {
         !corners.contains(&h)
             && (at(h) - point).norm()
-                <= cert::rounding_allowance(cert::coordinate_scale([at(h), point, point]))
+                <= crate::validate::rounding_allowance(crate::validate::coordinate_scale([
+                    at(h),
+                    point,
+                    point,
+                ]))
     });
     match apexes[..] {
         _ if stray => Err(TessellateError::Triangulation { face }),
@@ -767,7 +773,6 @@ mod tests {
     use crate::boundary::edge_key as side;
     use crate::chart_table::ChartRow;
     use crate::nurbs_cert::FaceBounds;
-    use crate::sizing::Eps;
     use crate::types::TessellateError;
 
     std::thread_local! {
@@ -963,7 +968,6 @@ mod tests {
             body: &body,
             bounds: &bounds,
             delta,
-            eps: Eps::at(Tol::witness()),
         };
         // Which winding is outward is the face's sense: read it.
         let n = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
@@ -1346,7 +1350,6 @@ mod tests {
             body: &body,
             bounds: &bounds,
             delta: 1e9,
-            eps: Eps::at(Tol::witness()),
         };
         let sense = body.get_face(face).unwrap().sense;
         let row = ChartRow::of(&body, face, surface, &bounds).unwrap();
@@ -1421,7 +1424,6 @@ mod tests {
             body: &body,
             bounds: &bounds,
             delta: 0.1,
-            eps: Eps::at(Tol::witness()),
         };
         let got = super::split(
             face,
@@ -1552,7 +1554,6 @@ mod tests {
             body: &body,
             bounds: &bounds,
             delta: 0.1,
-            eps: Eps::at(Tol::witness()),
         };
         for order in [[side(0, 1), side(1, 2)], [side(1, 2), side(0, 1)]] {
             let (mut positions, mut triangles, splits) = across_the_pole();

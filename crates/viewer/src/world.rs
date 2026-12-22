@@ -249,7 +249,9 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// dispatch [`crate::sketch::committed`] draws by and every display
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
-/// once. Drawn whenever its value landed, whatever reads it.
+/// once. It is drawn whatever reads it: from its value where that
+/// landed, and for a profile that failed, as the loops it wrote
+/// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
@@ -267,7 +269,7 @@ pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
 pub enum OutlineKind {
     /// A profile's loops.
     Profile,
-    /// A datum's square ([`crate::sketch::DATUM_HALF`]).
+    /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
@@ -374,6 +376,10 @@ impl RunStanding {
                 .copied()
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
+                // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
+                // value, or a family evaluated once per member); the tree's re-read moves a
+                // standing between failed and poisoned, never to or from a value, and the hover on
+                // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
@@ -1605,9 +1611,11 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
+                    // by the document that raised it
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
         let spaces = match said.split_last() {

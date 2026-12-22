@@ -554,21 +554,22 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
     // the bytes main pinned before it.
     let pinned: [u64; 11] = [
-        0x4a35_f95f_f08f_36d8,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x8c29_c3ac_f78d_03d8,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x7280_b0aa_a2c6_f48a,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x31e9_8633_2fee_b8c4,
         0x8dae_5c35_b89e_6abb,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x79b5_1250_0c91_ede6,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x01c7_caeb_70a1_ab9a,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x83bd_f2fa_2ba6_b96a,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0xa812_21f7_18fc_e776,
         // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
         0x5a19_4c21_9b16_36bd,
         0x2c6f_7c0d_2fd5_66bf,
         // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
         0xae22_6cab_820a_b8a4,
-        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
-        0x6d9e_3276_a89f_4ba8,
+        // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+        0x9643_97bd_4052_f0d0,
         0x758d_081e_2182_e9dd,
         0x1867_9531_1a91_e0a1,
     ];

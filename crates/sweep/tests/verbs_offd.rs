@@ -238,7 +238,7 @@ fn every_face_of_a_tube_offsets_in_turn() {
         let sense = body.get_face(face).unwrap().sense;
         // Inward is against the chart normal on a positively-sensed
         // face and with it on a reversed one.
-        let d = if sense { -0.02 } else { 0.02 };
+        let d = sense.signed(-0.02);
         topo::replace_face_offset(&mut body, face, d, Tol::witness()).unwrap_or_else(|e| {
             panic!(
                 "{face:?} at d = {d}: {e_at}",
@@ -499,9 +499,7 @@ fn a_fitted_charts_iso_row_carries_the_fits_spline_space() {
 
     let approx = geom_brep::approx_offset_surface_at(base.clone(), d, ENGINE_FIT_TARGET, band())
         .expect("the wall's own offset fits");
-    let Surface::Approx(a) = &approx else {
-        panic!("the fit door mints the variant")
-    };
+    let a = &approx;
     let row = geom_brep::boundary_iso_u(a.fit(), false).expect("the fit's u = 0 row extracts");
 
     assert_eq!(

@@ -22,7 +22,7 @@
     clippy::print_stdout
 )]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Notation, Point2, Tell, Tol};
 use profile::path::CornerReason;
 use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
 
@@ -109,10 +109,13 @@ fn tag(e: &PathError<f64>) -> String {
             radius, corners, ..
         } => {
             let entries: Vec<String> = corners.iter().map(|c| entry_tag(&c.reason)).collect();
-            format!("Pair(r={radius},[{}])", entries.join(" "))
+            format!(
+                "Pair(r={},[{}])",
+                radius.told_in(Notation::CANONICAL),
+                entries.join(" ")
+            )
         }
         PathError::NoCornerForFillet { reason, .. } => format!("NoCorner({reason:?})"),
-        PathError::FilletOffsetLeverTooShort { .. } => "LeverShort".to_string(),
         other => format!("{other:?}").chars().take(60).collect(),
     }
 }
@@ -126,7 +129,9 @@ fn entry_tag(reason: &CornerReason) -> String {
             offset_radius,
             largest_tangent_radius,
         } => format!(
-            "Encloses({side:?},R={carrier_radius},rho={offset_radius},bound={largest_tangent_radius:?})"
+            "Encloses({side:?},R={},rho={},bound={largest_tangent_radius:?})",
+            carrier_radius.told_in(Notation::CANONICAL),
+            offset_radius.told_in(Notation::CANONICAL)
         ),
         CornerReason::NoTangentCircle(reason) => format!("NoTangent({reason:?})"),
         CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
@@ -136,6 +141,10 @@ fn entry_tag(reason: &CornerReason) -> String {
             )
         }
         CornerReason::OutsideAnchors(window) => format!("Outside({window:?})"),
+        CornerReason::CoincidesWithLegCarrier { side, .. } => format!("Coincides({side:?})"),
+        CornerReason::NearHalfTurn { radius, .. } => {
+            format!("HalfTurn({radius:?})")
+        }
     }
 }
 
@@ -429,7 +438,7 @@ fn p6_unequal_carriers_bound_is_two_step() {
         "the endorsed bound {bound} is not below the class bound"
     );
     assert!(
-        go(0.99 * bound).is_ok(),
+        crate::common::below_the_bound(bound, &go).is_ok(),
         "the endorsed radius must build, or the recourse is dead again"
     );
     crate::common::assert_corners(&e2, &[(c.x, c.y)], "r=0.3: the drawn corner");

@@ -84,10 +84,11 @@
 //!   or write fields tier 1 does not constrain. **The closure property
 //!   is the claim; a count of the doors is not** — an enumeration
 //!   frozen into this sentence is what rots as doors are added, and
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   checks the property against the real surface rather than against
-//!   this list, both spellings included, and a scope opened and never
-//!   closed fails there by name. `ring_move`'s case is the least
+//!   `scripts/gates/mutation-doors.sh` checks the property against the
+//!   real surface rather than against this list, both spellings
+//!   included (a door that does neither says why tier 1 survives it,
+//!   `// tier1: survives — WHY`), and a scope opened and never closed
+//!   fails there by name. `ring_move`'s case is the least
 //!   obvious of the asserting doors: it re-glues the per-shell
 //!   component partition, and the separating-curve argument lives in
 //!   its docs.
@@ -138,8 +139,8 @@
 //! description + carrier cache + parameter interval) and run the D4 ¶2
 //! certification gate *before mutating*: the spec is certified against
 //! the edge's endpoint points and the body's surfaces through the
-//! scalar's edge door ([`crate::AtRestPolicy::attach_edge`]: certified
-//! in full where the scalar certifies, minted where it never does), and
+//! edge door ([`geom_brep::EdgeCurve::attach`]: certified in full where
+//! the scalar certifies, minted where it never does), and
 //! a failure is a typed [`EulerOpError::DescriptionUncertified`] with the body
 //! untouched (atomicity extends over the geometry gate). Face-minting operators take the new
 //! face's surface as a [`FaceSurface`] spec (inherit the split face's
@@ -150,7 +151,7 @@
 //! - `mvfs`/`mev` insert the given [`Point3`] as a new point (only
 //!   vertex-creating operators carry coordinates — Mäntylä ch. 11).
 //!   `mvfs`'s seed face gets a pending surface slot
-//!   ([`crate::SurfaceSlot::Pending`]) — "no description yet" (a sweep's
+//!   ([`crate::SurfaceSlot::pending`]) — "no description yet" (a sweep's
 //!   seed face becomes a cap whose plane exists only later; attach it via
 //!   [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)). Legal mid-construction; the tier-3
 //!   validator rejects it at rest.
@@ -170,9 +171,9 @@
 //! - Chord-line sugar for polyhedral construction and the migrated M1
 //!   suites: [`Body::mev_line`](crate::construction::Construct::mev_line), [`Body::mef_chord`](crate::construction::Construct::mef_chord),
 //!   [`Body::mekr_chord`](crate::construction::Construct::mekr_chord) derive the spec from the site's endpoint
-//!   points ([`geom_brep::EdgeCurveSpec::line_between`]; self-loop
-//!   sites use the canonical scaffolding circle,
-//!   [`geom_brep::EdgeCurveSpec::self_loop_circle_at`]).
+//!   points ([`geom_brep::EdgeCurveSpec::line_between`]); at a self-loop
+//!   site the new edge has no carrier until it is described
+//!   ([`crate::null`]).
 //! - The new face joins the old face's shell (membership plus
 //!   back-pointer).
 //!
@@ -214,7 +215,7 @@
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
 //! // The skeletal body: one face whose outer loop is a lone vertex.
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // Grow the lone vertex into a segment edge v → w (chord-line sugar;
 //! // a sweep would pass its own EdgeCurveSpec).
 //! let seg = body.mev_line(
@@ -281,19 +282,29 @@ pub enum FaceSurface<T: Real> {
     /// Mint a new surface for the new face (the sweep's usual case —
     /// e.g. a sweep's cap, its station's frame).
     New {
-        /// The surface to mint.
+        /// The surface to mint: not an approximating one
+        /// ([`EulerOpError::ApproxUncertified`]; [`FaceSurface::Slot`]).
         surface: Surface<T>,
         /// The material side against `surface`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
+    },
+    /// Mint the new face's surface slot as `slot`, which its own door
+    /// made ([`crate::SurfaceSlot`]): the one way an approximating
+    /// surface, with its certificate, reaches a new face.
+    Slot {
+        /// The slot to mint.
+        slot: SurfaceSlot<T>,
+        /// The material side against the slot's chart normal.
+        sense: geom_brep::FaceSense,
     },
     /// Mint a pending surface slot for the new face
-    /// ([`crate::SurfaceSlot::Pending`]): the face
+    /// ([`crate::SurfaceSlot::pending`]): the face
     /// waits for a describing door to give it a surface (a sweep's
     /// transient disc, killed before the body finishes).
     Pending {
         /// The provisional material side; a pending slot has no chart
         /// normal to state it against.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Share an existing surface key (identical-by-construction
     /// surfaces keep one key — the ratified no-face-merging story's
@@ -302,7 +313,7 @@ pub enum FaceSurface<T: Real> {
         /// The existing surface key.
         key: SurfaceKey,
         /// The material side against `key`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
 }
 
@@ -515,7 +526,7 @@ pub(crate) struct ResolvedFace {
     /// ([`Body::same_chart`]) — the answer the pcurve rows take too.
     pub(crate) on_parent_chart: bool,
     /// The bit the face carries.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
 }
 
 /// Where [`Body::mev`](crate::construction::Construct::mev) acts: the site addressing for "make edge,
@@ -731,13 +742,18 @@ pub(crate) enum MevCurveMint<T: Real> {
 pub(crate) enum NewCurve<T: Real> {
     /// The caller's spec.
     Given(EdgeCurveSpec<T>),
-    /// The caller's spec, a copy of an edge whose locus certificate the
-    /// caller holds, which the edge door reads where its support is the
-    /// spec's ([`Body::certify_edge_spec`]).
-    Kept(EdgeCurveSpec<T>, geom_brep::LocusCertificate<T>),
-    /// The chord line between the endpoints' points, or the canonical
-    /// scaffolding circle when both endpoints are one vertex.
+    /// The caller's spec, a copy of an edge whose certificate the caller
+    /// holds, whose locus the edge door reads where its support is the
+    /// spec's ([`Body::certify_edge_spec`]); at a dual the certificate is
+    /// `Uncertified`, kept and never opened ([`geom_brep::EdgeCurve::attach`]).
+    Kept(EdgeCurveSpec<T>, T::Carries<geom_brep::Certificate<T>>),
+    /// The chord line between the endpoints' points; where both
+    /// endpoints are one vertex, a self-loop with no carrier until it
+    /// is described ([`crate::null::NoCarrier::SelfLoop`]).
     Chord,
+    /// A null joint ([`crate::null::NoCarrier::Joint`]): no carrier,
+    /// between two vertices on one stored point.
+    Joint,
 }
 
 impl<T: Real> From<EdgeCurveSpec<T>> for NewCurve<T> {
@@ -747,40 +763,91 @@ impl<T: Real> From<EdgeCurveSpec<T>> for NewCurve<T> {
 }
 
 impl<T: Real> NewCurve<T> {
-    /// The spec to certify from `p_from` to `p_to`; `one_vertex` is
-    /// structural key equality of the endpoints, never a scalar
-    /// comparison.
+    /// The spec to certify from `p_from` to `p_to`, or `None` where the
+    /// new edge has no carrier; `one_vertex` is structural key equality
+    /// of the endpoints, never a scalar comparison.
     pub(crate) fn spec(
         self,
         one_vertex: bool,
         p_from: Point3<T>,
         p_to: Point3<T>,
-    ) -> EdgeCurveSpec<T> {
+    ) -> Result<EdgeCurveSpec<T>, crate::null::NoCarrier> {
         match self {
-            Self::Given(spec) | Self::Kept(spec, _) => spec,
-            Self::Chord if one_vertex => EdgeCurveSpec::self_loop_circle_at(p_from),
-            Self::Chord => EdgeCurveSpec::line_between(p_from, p_to),
+            Self::Given(spec) | Self::Kept(spec, _) => Ok(spec),
+            Self::Chord if one_vertex => Err(crate::null::NoCarrier::SelfLoop),
+            Self::Chord => Ok(EdgeCurveSpec::line_between(p_from, p_to)),
+            Self::Joint => Err(crate::null::NoCarrier::Joint),
         }
     }
 
-    /// The caller's spec, held with the locus certificate of the edge it
+    /// [`NewCurve::spec`] of an edge to a vertex `mev` mints on a point
+    /// of its own: every such edge has a carrier.
+    ///
+    /// # Panics
+    ///
+    /// On [`NewCurve::Joint`]: a joint runs between two vertices on one
+    /// stored point, which `mef` and `mekr` join and `mev` never makes.
+    #[track_caller]
+    pub(crate) fn two_vertex_spec(self, p_from: Point3<T>, p_to: Point3<T>) -> EdgeCurveSpec<T> {
+        self.spec(false, p_from, p_to).unwrap_or_else(|kind| {
+            unreachable!(
+                "mev was handed a curve with no carrier ({kind:?}); its new vertex has a point of \
+                 its own, so a joint never reaches it"
+            )
+        })
+    }
+
+    /// The caller's spec, held with the certificate of the edge it
     /// copies where the caller holds one.
     pub(crate) fn keeping(
         spec: EdgeCurveSpec<T>,
-        locus: Option<geom_brep::LocusCertificate<T>>,
+        kept: Option<T::Carries<geom_brep::Certificate<T>>>,
     ) -> Self {
-        match locus {
-            Some(locus) => Self::Kept(spec, locus),
+        match kept {
+            Some(kept) => Self::Kept(spec, kept),
             None => Self::Given(spec),
         }
     }
 
-    /// The locus certificate the caller holds for the spec, where it
-    /// holds one.
-    pub(crate) fn kept(&self) -> Option<geom_brep::LocusCertificate<T>> {
+    /// The certificate the caller holds for the spec, where it holds
+    /// one.
+    pub(crate) fn kept(&self) -> Option<T::Carries<geom_brep::Certificate<T>>> {
         match self {
-            Self::Kept(_, locus) => Some(locus.clone()),
-            Self::Given(_) | Self::Chord => None,
+            Self::Kept(_, kept) => Some(kept.clone()),
+            Self::Given(_) | Self::Chord | Self::Joint => None,
+        }
+    }
+}
+
+/// Where `mev`'s new vertex sits: at a point of its own, or on the old
+/// vertex's stored point, a copy of it.
+#[derive(Clone, Copy)]
+pub(crate) enum NewVertexAt<T: Real> {
+    /// A new stored point at these coordinates.
+    Point(Point3<T>),
+    /// The old vertex's own stored point.
+    Copy,
+}
+
+/// The predicate of the move's decision ([`Body::join_vertices_onto`]):
+/// the distance between two stored points, read in the band.
+pub(crate) const VERTICES_JOIN: &str = "vertices_join";
+
+/// What a make operator's gate made of its [`NewCurve`]: a certified
+/// carrier, or no carrier ([`crate::null`]).
+pub(crate) enum NewEdge<T: Real> {
+    /// The certified carrier.
+    Certified(EdgeCurve<T>),
+    /// No carrier, of this kind.
+    NoCarrier(crate::null::NoCarrier),
+}
+
+impl<T: Real> NewEdge<T> {
+    /// The certified carrier, where the edge has one.
+    pub(crate) fn certified(&self) -> Option<&EdgeCurve<T>> {
+        match self {
+            Self::Certified(curve) => Some(curve),
+            Self::NoCarrier(_) => None,
         }
     }
 }
@@ -838,7 +905,7 @@ impl EdgeSubject {
 impl fmt::Display for EdgeSubject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Keyed(edge) => write!(f, "edge {edge:?}"),
+            Self::Keyed(edge) => write!(f, "edge {edge}"),
             Self::Minted => f.write_str("the minted edge"),
         }
     }
@@ -909,8 +976,8 @@ pub enum EulerOpError {
     },
     /// [`Body::mev`](crate::construction::Construct::mev)'s fan site, or either kill door's fan merge
     /// ([`Body::kev`](crate::construction::Construct::kev), [`Body::kev_describing`](crate::construction::Construct::kev_describing)), would move one end of
-    /// a **null edge**
-    /// ([`crate::CurveGeom::NullScaffold`]) onto another vertex and not
+    /// an **edge with no carrier**
+    /// ([`crate::CurveGeom::NoCarrier`]) onto another vertex and not
     /// the other: the moved run holds exactly one of its half-edges.
     /// The re-basing gate refuses it because it cannot ask whether the
     /// moved end lands on the other end's point (the reason, and the
@@ -921,13 +988,13 @@ pub enum EulerOpError {
     /// moves nothing is [`Body::mev_null`](crate::construction::Construct::mev_null), and a merge that moves
     /// nothing is a kill of a null edge.
     ///
-    /// Not [`EulerOpError::NullScaffoldCurve`], which is an operation
+    /// Not [`EulerOpError::NoCarrierCurve`], which is an operation
     /// that needs a carrier meeting an edge that has none: this arm is
-    /// about the run's shape, one half of a null edge in it and the
-    /// other not, and no operation here asks the null edge for a
+    /// about the run's shape, one half of a carrier-less edge in it and
+    /// the other not, and no operation here asks that edge for a
     /// carrier.
-    RebasedNullEdge {
-        /// The null edge the run would re-base.
+    RebasedNoCarrier {
+        /// The carrier-less edge the run would re-base.
         edge: EdgeKey,
     },
     /// [`Body::kev`](crate::construction::Construct::kev)'s fan merge would re-base these certified edges —
@@ -1134,6 +1201,38 @@ pub enum EulerOpError {
         /// The single vertex both its endpoints name.
         vertex: VertexKey,
     },
+    /// A null joint ([`crate::null`]) between two vertices on two stored
+    /// points: a joint decides nothing, so its ends sit on one
+    /// `PointKey`. Two stored points are joined by a move
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) first.
+    JointAcrossPoints {
+        /// The joint's start vertex.
+        from: VertexKey,
+        /// Its end vertex, on another stored point.
+        to: VertexKey,
+    },
+    /// A move of a vertex onto another stored point
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) whose two points are decided apart
+    /// in the band: they are two points, not one.
+    PointsApart {
+        /// The vertex the move would rebind.
+        vertex: VertexKey,
+        /// The vertex whose stored point it would take.
+        onto: VertexKey,
+        /// The decided distance's margin.
+        margin: geom_core::MarginDiag,
+    },
+    /// A move of a vertex onto another stored point
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) whose distance between the two
+    /// points escalates: inside the band, neither one point nor two.
+    PointsUndecided {
+        /// The vertex the move would rebind.
+        vertex: VertexKey,
+        /// The vertex whose stored point it would take.
+        onto: VertexKey,
+        /// The escalated margin's diagnostics.
+        diag: geom_core::Indeterminate,
+    },
     /// Two distinct loops are required but one loop was found:
     /// [`Body::mekr`](crate::construction::Construct::mekr)'s target and ring anchors name the same loop
     /// (`mekr` joins two *distinct* loops of a face), or
@@ -1226,16 +1325,17 @@ pub enum EulerOpError {
         /// How many faces it has (≠ 1).
         faces: usize,
     },
-    /// An operation requiring a certified carrier met M3 null-edge
-    /// scaffolding ([`crate::null`]): the referenced curve entry is
-    /// [`crate::CurveGeom::NullScaffold`], which has no carrier by
+    /// An operation requiring a certified carrier met an edge with no
+    /// carrier ([`crate::null`]): the referenced curve entry is
+    /// [`crate::CurveGeom::NoCarrier`] (a null edge, a null joint or a
+    /// self-loop with no circle stated), which has no carrier by
     /// type. Fired by [`Body::split_edge`](crate::construction::Construct::split_edge) (nothing to split), by
     /// the sweep upgrade paths (nothing to upgrade), and by
-    /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed null edge (a
-    /// null edge's first description mints its rows, which is
+    /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed carrier-less edge
+    /// (its first description mints its rows, which is
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s).
-    NullScaffoldCurve {
-        /// The scaffolding curve entry.
+    NoCarrierCurve {
+        /// The carrier-less curve entry.
         curve: CurveKey,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge)'s parameter is **definitely not interior**
@@ -1292,6 +1392,17 @@ pub enum EulerOpError {
         /// The edge being split.
         edge: EdgeKey,
         /// The sagitta's diagnostic.
+        diag: geom_core::Indeterminate,
+    },
+    /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair):
+    /// every station of the must-carry rule over a child reads the join
+    /// smooth, and the kernel holds no bound that carries that class
+    /// across the child between them ([`geom_brep::MustCarryRung::Span`]):
+    /// a limit of the kernel, which no move of the faces reaches.
+    SplitSmoothUnspanned {
+        /// The edge being split.
+        edge: EdgeKey,
+        /// The reading's diagnostic.
         diag: geom_core::Indeterminate,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
@@ -1455,6 +1566,11 @@ pub enum EulerOpError {
         /// The bit the operator derives on that chart.
         derived: bool,
     },
+    /// A [`FaceSurface::New`] spec names an approximating surface: one
+    /// reaches a face only with its certificate, through
+    /// [`FaceSurface::Slot`] ([`crate::SurfaceSlot`]'s doors). Raised in
+    /// the plan phase, so the body is untouched.
+    ApproxUncertified,
 }
 
 impl EulerOpError {
@@ -1482,8 +1598,8 @@ impl EulerOpError {
                 "re-based edge {edge:?} would keep a carrier its endpoint left: {}",
                 read_at(error, at)
             ),
-            Self::RebasedNullEdge { edge } => format!(
-                "the moved run re-bases one end of null edge {edge:?} and not the other, \
+            Self::RebasedNoCarrier { edge } => format!(
+                "the moved run re-bases one end of carrier-less edge {edge:?} and not the other, \
                  and the re-basing gate cannot ask whether the moved end lands on the \
                  other's point (the split that moves nothing is mev_null; the merge that \
                  moves nothing is a kill of the null edge itself)"
@@ -1567,6 +1683,24 @@ impl EulerOpError {
                  needs distinct end vertices (kill a self-loop edge with kef \
                  or kemr)"
             ),
+            Self::JointAcrossPoints { from, to } => format!(
+                "a null joint from {from:?} to {to:?} runs between two stored points; a joint's \
+                 ends sit on one, and two are joined by a move first"
+            ),
+            Self::PointsApart {
+                vertex,
+                onto,
+                margin,
+            } => format!(
+                "{vertex:?} and {onto:?} are two points, decided apart (margin {margin:e}): \
+                 they are not joined. {}",
+                geom_core::move_recourse!("so the two points meet")
+            ),
+            Self::PointsUndecided { vertex, onto, diag } => format!(
+                "whether {vertex:?} and {onto:?} are one point is not decided: {}. {}",
+                diag.payload(),
+                geom_core::move_recourse!("so the two points meet or stand clearly apart")
+            ),
             Self::SameLoop { r#loop } => format!(
                 "two distinct loops required, but both sides name loop \
                  {loop:?} (mekr joins two loops of a face; kef on an edge \
@@ -1609,9 +1743,9 @@ impl EulerOpError {
                 "kvfs: shell {shell:?} has {faces} faces, not the skeletal \
                  single face"
             ),
-            Self::NullScaffoldCurve { curve } => format!(
-                "curve {curve:?} is null-edge scaffolding (no carrier by \
-                 type); the operation requires a certified carrier"
+            Self::NoCarrierCurve { curve } => format!(
+                "curve {curve:?} has no carrier (by type); the operation \
+                 requires a certified carrier"
             ),
             // The split's two interiority arms are one decision, so both
             // end in its one ending; every door that splits an edge at a
@@ -1649,6 +1783,18 @@ impl EulerOpError {
                     diag.ending(crate::split::SMOOTH_PIECE_LEVER),
                 )
                 .to_string(),
+            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether a piece of a split smooth edge stays smooth between the points it is \
+                 read at",
+                at.map(|at| {
+                    geom_brep::recourse::not_yet(
+                        geom_brep::recourse::RefusedArm::Undecided(diag),
+                        at,
+                    )
+                }),
+            )
+            .to_string(),
             Self::SplitSmoothBendEscalated { diag, .. } => diag
                 .undecided(
                     "whether the faces of a piece of a split smooth edge curve apart along it \
@@ -1688,6 +1834,8 @@ impl EulerOpError {
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
                 // door that reports the split.
+                // reads-at: build — a stored row re-certified over a child is the split's
+                // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))
             ),
             Self::SplitJointUndecided {
@@ -1747,6 +1895,7 @@ impl EulerOpError {
                 "the face-surface spec lands on face {face:?}'s chart and states sense \
                  {stated}, where the operator derives {derived} on that chart"
             ),
+            Self::ApproxUncertified => crate::UncertifiedApprox.to_string(),
         }
     }
 }
@@ -1781,6 +1930,14 @@ pub enum BadArgument {
         /// The second half-edge.
         he2: HalfEdgeKey,
     },
+    /// [`Body::fuse`](crate::construction::Construct::fuse)'s `keep` is
+    /// neither end of its joint.
+    NotAJointEnd {
+        /// The vertex the caller named to keep.
+        keep: VertexKey,
+        /// The joint's two ends.
+        ends: [VertexKey; 2],
+    },
 }
 
 impl fmt::Display for BadArgument {
@@ -1800,7 +1957,14 @@ impl fmt::Display for BadArgument {
             }
             Self::NotMates { he1, he2 } => write!(
                 f,
-                "half-edges {he1:?} and {he2:?} are not the two halves of one edge"
+                "half-edges {he1} and {he2} are not the two halves of one edge"
+            ),
+            Self::NotAJointEnd {
+                keep,
+                ends: [from, to],
+            } => write!(
+                f,
+                "vertex {keep} is neither end of the joint from {from} to {to}"
             ),
         }
     }
@@ -1875,7 +2039,7 @@ pub(crate) fn every_euler_op_error_once()
             edge: ek,
             error: CertifyError::Unimplemented,
         },
-        EulerOpError::RebasedNullEdge { edge: ek },
+        EulerOpError::RebasedNoCarrier { edge: ek },
         EulerOpError::MergeRebasesCarriers { edges: vec![ek] },
         EulerOpError::NotMergedMember { edge: ek },
         EulerOpError::DuplicateRedescription { edge: ek },
@@ -1941,6 +2105,22 @@ pub(crate) fn every_euler_op_error_once()
             edge: ek,
             vertex: vk,
         },
+        EulerOpError::JointAcrossPoints { from: vk, to: vk },
+        EulerOpError::PointsApart {
+            vertex: vk,
+            onto: vk,
+            margin: geom_core::MarginDiag::value(5e-8),
+        },
+        EulerOpError::PointsUndecided {
+            vertex: vk,
+            onto: vk,
+            diag: geom_core::Indeterminate {
+                margin: geom_core::MarginDiag::value(5e-9),
+                band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: Some(VERTICES_JOIN),
+                terminal_sliver: false,
+            },
+        },
         EulerOpError::SameLoop { r#loop: lp },
         EulerOpError::NotSameFace {
             target: lp,
@@ -1962,7 +2142,7 @@ pub(crate) fn every_euler_op_error_once()
             shell: ShellKey::default(),
             faces: 2,
         },
-        EulerOpError::NullScaffoldCurve {
+        EulerOpError::NoCarrierCurve {
             curve: CurveKey::default(),
         },
         EulerOpError::SplitParamNotInterior {
@@ -1995,6 +2175,15 @@ pub(crate) fn every_euler_op_error_once()
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
                 predicate: Some("tangent_second_order"),
+                terminal_sliver: false,
+            },
+        },
+        EulerOpError::SplitSmoothUnspanned {
+            edge: ek,
+            diag: geom_core::Indeterminate {
+                margin: geom_core::MarginDiag::value(-0.5),
+                band: Band::new(1e-9, 1e-8).unwrap(),
+                predicate: Some("wedge_chart_span"),
                 terminal_sliver: false,
             },
         },
@@ -2078,6 +2267,7 @@ pub(crate) fn every_euler_op_error_once()
             stated: true,
             derived: false,
         },
+        EulerOpError::ApproxUncertified,
     ];
     for (i, kind) in EulerOpErrorKind::iter().enumerate() {
         assert_eq!(kind as usize, i, "EnumIter order is the discriminant order");
@@ -2196,10 +2386,11 @@ fn is_endpoint_residual(error: CertifyError) -> bool {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::mvfs`](crate::construction::Construct::mvfs) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator
     pub(crate) fn mvfs(
         &mut self,
         point: Point3<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MvfsCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -2281,6 +2472,14 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev`](crate::construction::Construct::mev) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator: on every face that its two new halves join whose
+    // rows were complete, or whose only gaps a null edge holds open, re-mints the loops it rewires
+    // that run through no null edge before it mutates and keeps the rest (`pcurves::site_rows`), so
+    // no row it could have staled survives; the face leaves as it was found — complete, or complete
+    // but for the loops a null edge holds open — or rowless where the closed-form lane cannot mint
+    // it; where the pass would refuse, this clears and returns `Ok`. An unminted face, or one
+    // half-minted any other way, which the pass would mint, is left as found; a spline chart
+    // refuses typed on a complete face and leaves a held-open one as found
     pub(crate) fn mev(
         &mut self,
         site: MevSite,
@@ -2293,10 +2492,41 @@ impl<T: Decide> Body<T> {
     {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
-        let created = self.mev_with(site, point, NewCurve::Given(curve), tol)?;
+        let created =
+            self.mev_with(site, NewVertexAt::Point(point), NewCurve::Given(curve), tol)?;
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEV, "mev");
         Ok(created)
+    }
+
+    /// The door [`Construct::mev_copy`](crate::construction::Construct::mev_copy) forwards to;
+    /// documented there.
+    // pcurve-posture: Maintains — Euler operator (`mev` with its new vertex on the old one's point)
+    pub(crate) fn mev_copy(
+        &mut self,
+        site: MevSite,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<MevCreated, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        #[cfg(debug_assertions)]
+        let before = self.arena_counts();
+        let created = self.mev_with(site, NewVertexAt::Copy, NewCurve::Given(curve), tol)?;
+        #[cfg(debug_assertions)]
+        self.assert_euler_postcondition(before, ArenaDelta::MEV, "mev_copy");
+        Ok(created)
+    }
+
+    /// The stored point `mev`'s new vertex sits on: a new one at
+    /// [`NewVertexAt::Point`], or `old`, the old vertex's, at
+    /// [`NewVertexAt::Copy`].
+    fn new_vertex_point(&mut self, at: NewVertexAt<T>, old: PointKey) -> PointKey {
+        match at {
+            NewVertexAt::Point(point) => self.add_point(point),
+            NewVertexAt::Copy => old,
+        }
     }
 
     /// [`Body::mev`](crate::construction::Construct::mev)'s plan and surgery, with its curve as a
@@ -2305,7 +2535,7 @@ impl<T: Decide> Body<T> {
     fn mev_with(
         &mut self,
         site: MevSite,
-        point: Point3<T>,
+        point: NewVertexAt<T>,
         curve: NewCurve<T>,
         tol: Tol,
     ) -> Result<MevCreated, EulerOpError>
@@ -2320,6 +2550,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mev_line`](crate::construction::Construct::mev_line) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (sugar over `mev`)
     pub(crate) fn mev_line(
         &mut self,
         site: MevSite,
@@ -2331,7 +2562,7 @@ impl<T: Decide> Body<T> {
     {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
-        let created = self.mev_with(site, point, NewCurve::Chord, tol)?;
+        let created = self.mev_with(site, NewVertexAt::Point(point), NewCurve::Chord, tol)?;
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEV, "mev");
         Ok(created)
@@ -2405,6 +2636,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef`](crate::construction::Construct::mef) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a run re-parenting: the run `[he1 .. he2)` it
+    // moves onto the new face keeps its rows where that face is on the old face's chart
+    // (`Body::same_chart`) and the same side of it (`Body::sides_agree`) and loses them where it is
+    // not (`Body::drop_rows`). The two halves it mints get their rows at the site, as `mev`'s do:
+    // the old face is re-minted when the site mint selects it, and so is the new face, its run
+    // walked in the new face's chart; a spline chart other than the old face's keeps the drop
     pub(crate) fn mef(
         &mut self,
         site: MefSite,
@@ -2444,6 +2681,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mef_chord`](crate::construction::Construct::mef_chord) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator (sugar over `mef`)
     pub(crate) fn mef_chord(&mut self, site: MefSite, tol: Tol) -> Result<MefCreated, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
@@ -2526,7 +2764,7 @@ impl<T: Decide> Body<T> {
             EdgeSubject::Minted,
             None,
             curve.kept().as_ref(),
-            curve.spec(false, p_old, point),
+            curve.two_vertex_spec(p_old, point),
             p_old,
             point,
             faces,
@@ -2542,7 +2780,7 @@ impl<T: Decide> Body<T> {
         site: MevSite,
         he1: HalfEdgeKey,
         he2: HalfEdgeKey,
-        point: Point3<T>,
+        at: NewVertexAt<T>,
         curve: NewCurve<T>,
         tol: Tol,
     ) -> Result<MevCreated, EulerOpError>
@@ -2550,6 +2788,13 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions and geometry gate: no mutation yet. ----
+        let point = match at {
+            NewVertexAt::Point(point) => point,
+            NewVertexAt::Copy => {
+                let (_, he1_data) = self.resolve_half_edge_live(he1, Arg("he1"))?;
+                self.resolve_vertex_point(he1_data.start, link(EntityId::HalfEdge(he1), "start"))
+            }
+        };
         let (plan, certified) = self.mev_fan_gate(he1, he2, point, curve, tol)?;
         // ---- The pcurve rows the new halves need (still no mutation). ----
         let rows = self.plan_site_rows(
@@ -2559,7 +2804,7 @@ impl<T: Decide> Body<T> {
             tol,
         )?;
         // ---- Mutation (infallible from here on). ----
-        let point_key = self.add_point(point);
+        let point_key = self.new_vertex_point(at, plan.point);
         Ok(self.mev_fan_execute(
             plan,
             point_key,
@@ -2780,7 +3025,7 @@ impl<T: Decide> Body<T> {
         &mut self,
         site: MevSite,
         loop_key: LoopKey,
-        point: Point3<T>,
+        at: NewVertexAt<T>,
         curve: NewCurve<T>,
         tol: Tol,
     ) -> Result<MevCreated, EulerOpError>
@@ -2788,8 +3033,12 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions. ----
-        let (v, _) = self.mev_lone_plan(loop_key)?;
+        let (v, old_key) = self.mev_lone_plan(loop_key)?;
         let p_old = self.resolve_vertex_point(v, link(EntityId::Loop(loop_key), "boundary"));
+        let point = match at {
+            NewVertexAt::Point(point) => point,
+            NewVertexAt::Copy => p_old,
+        };
         let face = proven(&self.loops, loop_key, EntityId::Loop).face;
         // ---- Geometry gate (still no mutation). ----
         let certified = self.certify_edge_spec(
@@ -2797,7 +3046,7 @@ impl<T: Decide> Body<T> {
             EdgeSubject::Minted,
             None,
             curve.kept().as_ref(),
-            curve.spec(false, p_old, point),
+            curve.two_vertex_spec(p_old, point),
             p_old,
             point,
             [face; 2],
@@ -2816,7 +3065,7 @@ impl<T: Decide> Body<T> {
             tol,
         )?;
         // ---- Mutation (infallible from here on). ----
-        let point_key = self.add_point(point);
+        let point_key = self.new_vertex_point(at, old_key);
         Ok(self.mev_lone_execute(
             loop_key,
             v,
@@ -2836,6 +3085,9 @@ impl<T: Decide> Body<T> {
         loop_key: LoopKey,
     ) -> Result<(VertexKey, PointKey), EulerOpError> {
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -2935,6 +3187,30 @@ impl<T: Decide> Body<T> {
     // mef implementation
     // ------------------------------------------------------------------
 
+    /// [`MefSite::Chords`]' refusals of its site, read and written
+    /// nowhere: both half-edges resolve, in one loop.
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`], [`EulerOpError::NotSameLoop`].
+    pub(crate) fn chords_site(
+        &self,
+        he1: HalfEdgeKey,
+        he2: HalfEdgeKey,
+    ) -> Result<ChordsSite, EulerOpError> {
+        let (he1_live, he1_data) = self.resolve_half_edge_live(he1, Arg("he1"))?;
+        let (he2_live, he2_data) = self.resolve_half_edge_live(he2, Arg("he2"))?;
+        let r#loop =
+            shared_loop(&he1_data, &he2_data).ok_or(EulerOpError::NotSameLoop { he1, he2 })?;
+        Ok(ChordsSite {
+            he1_live,
+            he1_data,
+            he2_live,
+            he2_data,
+            r#loop,
+        })
+    }
+
     /// [`MefSite::Chords`] — precondition block, then the loop-split
     /// surgery.
     fn mef_chords(
@@ -2950,12 +3226,15 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions. ----
-        let (he1_live, he1_data) = self.resolve_half_edge_live(he1, Arg("he1"))?;
+        let ChordsSite {
+            he1_live,
+            he1_data,
+            he2_live,
+            he2_data,
+            r#loop: loop_key,
+        } = self.chords_site(he1, he2)?;
         let (u1, he1_prev) = (he1_data.start, he1_data.prev);
-        let (he2_live, he2_data) = self.resolve_half_edge_live(he2, Arg("he2"))?;
         let (u2, he2_prev) = (he2_data.start, he2_data.prev);
-        let loop_key =
-            shared_loop(&he1_data, &he2_data).ok_or(EulerOpError::NotSameLoop { he1, he2 })?;
         let loop_data = linked(
             &self.loops,
             loop_key,
@@ -3021,18 +3300,12 @@ impl<T: Decide> Body<T> {
         )?;
         let carried = resolved.on_parent_chart;
         let after = Slot::of_spec(&surface, inherit_surface);
-        let kept = curve.kept();
-        let spec = curve.spec(u1 == u2, p1, p2);
-        require_chord_adjacent(&spec, (inherit_surface, after))?;
-        let certified = self.certify_edge_spec(
-            Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            kept.as_ref(),
-            spec,
-            p1,
-            p2,
+        let new = self.gate_new_edge(
+            curve,
+            (u1, p1),
+            (u2, p2),
             [face_key; 2],
+            |spec| require_chord_adjacent(spec, (inherit_surface, after)),
             tol,
         )?;
         self.vouch_move(
@@ -3042,12 +3315,12 @@ impl<T: Decide> Body<T> {
             self.run_edges(&run),
             |he, _, _| run.contains(&he),
             carried,
-            Some(&certified),
+            new.certified(),
         )?;
         // ---- The pcurve rows the new halves need (still no mutation).
         // The old loop becomes `he_plus` then he2's side, the new loop
         // `he_minus` then the run; both are re-anchored at the new half.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[loop_key],
             |body| {
                 let (old_side, new_side) = if he1 == he2 {
@@ -3076,7 +3349,7 @@ impl<T: Decide> Body<T> {
                 )?;
                 Ok(vec![old, new])
             },
-            &certified,
+            &new,
             tol,
         )?;
 
@@ -3085,7 +3358,7 @@ impl<T: Decide> Body<T> {
         // curve, edge, loop, face, he_plus, he_minus.
         let provenance = Provenance::Mef { site };
         let surface = self.mint_face_surface(surface, inherit_surface);
-        let curve = self.add_curve(certified);
+        let curve = self.add_new_edge_curve(new);
         let edge = self.mint_edge(curve, &provenance);
         let (new_loop, new_face) =
             self.mint_loop_and_face(surface, resolved.sense, shell_key, &provenance);
@@ -3173,6 +3446,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -3204,18 +3480,12 @@ impl<T: Decide> Body<T> {
             ParentSide::With,
         )?;
         let after = Slot::of_spec(&surface, inherit_surface);
-        let kept = curve.kept();
-        let spec = curve.spec(true, anchor, anchor);
-        require_chord_adjacent(&spec, (inherit_surface, after))?;
-        let certified = self.certify_edge_spec(
-            Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            kept.as_ref(),
-            spec,
-            anchor,
-            anchor,
+        let new = self.gate_new_edge(
+            curve,
+            (v, anchor),
+            (v, anchor),
             [face_key; 2],
+            |spec| require_chord_adjacent(spec, (inherit_surface, after)),
             tol,
         )?;
         let carried = resolved.on_parent_chart;
@@ -3226,11 +3496,11 @@ impl<T: Decide> Body<T> {
             [],
             |_, _, _| false,
             carried,
-            Some(&certified),
+            new.certified(),
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // each half is a one-half-edge loop of its own face.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[loop_key],
             |body| {
                 let old = body.site_face(face_key, &[(loop_key, vec![SiteHalf::NewPlus])], None);
@@ -3243,7 +3513,7 @@ impl<T: Decide> Body<T> {
                 )?;
                 Ok(vec![old, new])
             },
-            &certified,
+            &new,
             tol,
         )?;
 
@@ -3252,7 +3522,7 @@ impl<T: Decide> Body<T> {
         // edge, loop, face, he_plus, he_minus.
         let provenance = Provenance::Mef { site };
         let surface = self.mint_face_surface(surface, inherit_surface);
-        let curve = self.add_curve(certified);
+        let curve = self.add_new_edge_curve(new);
         let edge = self.mint_edge(curve, &provenance);
         let (new_loop, new_face) =
             self.mint_loop_and_face(surface, resolved.sense, shell_key, &provenance);
@@ -3746,10 +4016,85 @@ impl<T: Decide> Body<T> {
         }
     }
 
+    /// **A make operator's gate on its new edge**, from `u` at `p_u`
+    /// to `w` at `p_w` in `faces`: the spec `curve` states, held to
+    /// `adjacent` and certified ([`Body::certify_edge_spec`]); or no
+    /// carrier, where `curve` is the chord sugar at one vertex (a
+    /// self-loop until described) or a null joint, which sits on one
+    /// stored point by structure and is refused
+    /// [`EulerOpError::JointAcrossPoints`] across two. An edge with no
+    /// carrier asks nothing of any geometry, the session box included
+    /// ([`crate::null`]). Pure.
+    pub(crate) fn gate_new_edge(
+        &self,
+        curve: NewCurve<T>,
+        (u, p_u): (VertexKey, Point3<T>),
+        (w, p_w): (VertexKey, Point3<T>),
+        faces: [FaceKey; 2],
+        adjacent: impl FnOnce(&EdgeCurveSpec<T>) -> Result<(), EulerOpError>,
+        tol: Tol,
+    ) -> Result<NewEdge<T>, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let kept = curve.kept();
+        match curve.spec(u == w, p_u, p_w) {
+            Ok(spec) => {
+                adjacent(&spec)?;
+                self.certify_edge_spec(
+                    Origin::Callers,
+                    EdgeSubject::Minted,
+                    None,
+                    kept.as_ref(),
+                    spec,
+                    p_u,
+                    p_w,
+                    faces,
+                    tol,
+                )
+                .map(NewEdge::Certified)
+            }
+            Err(crate::null::NoCarrier::Joint) => {
+                let key = |v| proven(&self.vertices, v, EntityId::Vertex).point;
+                if key(u) == key(w) {
+                    Ok(NewEdge::NoCarrier(crate::null::NoCarrier::Joint))
+                } else {
+                    Err(EulerOpError::JointAcrossPoints { from: u, to: w })
+                }
+            }
+            Err(kind) => Ok(NewEdge::NoCarrier(kind)),
+        }
+    }
+
+    /// [`Body::plan_site_rows`] for a make operator's new edge: none
+    /// where it has no carrier, whose halves hold their loops open
+    /// until the door that releases them mints their rows, as
+    /// [`Body::mev_null`](crate::construction::Construct::mev_null)'s do.
+    pub(crate) fn plan_new_site_rows(
+        &self,
+        touched: &[LoopKey],
+        faces: impl FnOnce(&Self) -> Result<Vec<SiteFace<T>>, EulerOpError>,
+        edge: &NewEdge<T>,
+        tol: Tol,
+    ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
+        match edge {
+            NewEdge::Certified(curve) => self.plan_site_rows(touched, faces, curve, tol),
+            NewEdge::NoCarrier(_) => Ok(Vec::new()),
+        }
+    }
+
+    /// Inserts a make operator's new edge's curve entry.
+    pub(crate) fn add_new_edge_curve(&mut self, edge: NewEdge<T>) -> CurveKey {
+        self.curves.insert(match edge {
+            NewEdge::Certified(curve) => crate::null::CurveGeom::Certified(curve),
+            NewEdge::NoCarrier(kind) => crate::null::CurveGeom::NoCarrier(kind),
+        })
+    }
+
     /// The attachment gate (D4 ¶2 at operation time): certifies an
     /// [`EdgeCurveSpec`] against its endpoint points, with surface keys
     /// resolved from this body's arena, through the scalar's edge door
-    /// ([`crate::AtRestPolicy::attach_edge`]), as `origin`'s data
+    /// ([`geom_brep::EdgeCurve::attach`]), as `origin`'s data
     /// ([`Origin`]).
     /// `edge` is the existing edge whose stored image and certificate
     /// the spec is read against (a re-description, a split child, a
@@ -3766,7 +4111,7 @@ impl<T: Decide> Body<T> {
     /// (tier 3's re-certification and check 4). The locus certificate
     /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
     /// copies), are read where their support is the spec's, and derived
-    /// again where it is not ([`geom_brep::EdgeCurve::certify_carrying`]).
+    /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -3778,7 +4123,7 @@ impl<T: Decide> Body<T> {
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
-        kept: Option<&geom_brep::LocusCertificate<T>>,
+        kept: Option<&T::Carries<geom_brep::Certificate<T>>>,
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
@@ -3808,9 +4153,9 @@ impl<T: Decide> Body<T> {
         let own = edge
             .and_then(|edge| self.edge(edge))
             .and_then(crate::live::EdgeView::certified)
-            .and_then(geom_brep::EdgeCurve::locus_certificate);
+            .map(geom_brep::EdgeCurve::certificate);
         let kept: Vec<_> = kept.into_iter().chain(own).collect();
-        crate::policy_lane::certify_stated(
+        crate::policy_lane::attach(
             origin,
             spec,
             p_start,
@@ -3912,7 +4257,7 @@ impl<T: Decide> Body<T> {
     /// What moving `run` makes of `edge` before any band is asked: its
     /// certified carrier, which the move re-bases; `None` for a null
     /// edge with BOTH halves in the run, which moves whole and stays
-    /// one vertex by structure; and [`EulerOpError::RebasedNullEdge`]
+    /// one vertex by structure; and [`EulerOpError::RebasedNoCarrier`]
     /// for a null edge with one half in it
     /// ([`Body::certify_rebased_run`] says why). The null arm of both
     /// re-basing gates and of [`Body::kev`](crate::construction::Construct::kev)'s keys-only one. Pure.
@@ -3924,13 +4269,13 @@ impl<T: Decide> Body<T> {
         let edge_data = self.proven_edge(edge);
         match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
-            crate::null::CurveGeom::NullScaffold(_)
+            crate::null::CurveGeom::NoCarrier(_)
                 if run.contains(&edge_data.record().he_plus)
                     && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)
             }
-            crate::null::CurveGeom::NullScaffold(_) => Err(EulerOpError::RebasedNullEdge { edge }),
+            crate::null::CurveGeom::NoCarrier(_) => Err(EulerOpError::RebasedNoCarrier { edge }),
         }
     }
 
@@ -3978,8 +4323,8 @@ impl<T: Decide> Body<T> {
     /// one.) Every other refusal is unconditional.
     ///
     /// **A null edge is refused where the run moves one of its ends and
-    /// not the other** ([`EulerOpError::RebasedNullEdge`]). It carries
-    /// no certificate ([`crate::CurveGeom::NullScaffold`]); what it has
+    /// not the other** ([`EulerOpError::RebasedNoCarrier`]). It carries
+    /// no certificate ([`crate::CurveGeom::NoCarrier`]); what it has
     /// instead is the F9 shape [`Body::mev_null`](crate::construction::Construct::mev_null) minted, a zero-length
     /// edge at ONE point. Where the run holds BOTH its halves (a null
     /// self-loop at the moved vertex), both ends move onto the one new
@@ -4011,8 +4356,8 @@ impl<T: Decide> Body<T> {
     /// Every other doc that meets this question points here.
     ///
     /// **Each edge is certified again through the scalar's edge door**
-    /// ([`crate::AtRestPolicy::reattach_edge`]): every check where the
-    /// scalar certifies (its locus read by its support), its mint where it
+    /// ([`geom_brep::EdgeCurve::reattach`]): every check where the
+    /// scalar certifies (its locus read by its support), nothing where it
     /// never does. A run
     /// moving one half of a null edge is refused at the old point at
     /// every scalar, an over-refusal of a move that moves nothing. A fan split that
@@ -4057,7 +4402,7 @@ impl<T: Decide> Body<T> {
             let reach = reach_read.bounds();
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
-                crate::policy_lane::recertify(origin, curve, start, end, surfaces, reach, band)
+                crate::policy_lane::reattach(origin, curve, start, end, surfaces, reach, band, None)
             };
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
@@ -4076,6 +4421,73 @@ impl<T: Decide> Body<T> {
                 edge: edge_key,
                 error,
             });
+        }
+        Ok(())
+    }
+
+    /// **The move that joins vertices on two stored points**: each of
+    /// `vertices` rebound onto `onto`'s stored point.
+    ///
+    /// That two stored points are one point is a coincidence, which its
+    /// margin decides whatever their bits (`[verdicts]`): the distance
+    /// between each vertex's point and `onto`'s, decided in the band,
+    /// joins at Zero, refuses [`EulerOpError::PointsApart`] apart and
+    /// [`EulerOpError::PointsUndecided`] in the band. The rebind moves the
+    /// vertex up to the band, so every edge ending at a moved vertex is
+    /// certified again with its ends where the move leaves them
+    /// ([`Body::certify_rebased_run`] over the moved vertices' fans,
+    /// read as one run, so an edge between two of them moves at both
+    /// ends). A vertex already on `onto`'s point moves nothing and is
+    /// asked nothing. Each refusal comes before any write, so it leaves
+    /// the body untouched; on `Ok` each old point no vertex sits on any
+    /// longer is freed ([`Body::share_point`]).
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::Argument`] where `onto` or a vertex does not
+    /// resolve; the two above; [`Body::certify_rebased_run`]'s.
+    pub(crate) fn join_vertices_onto(
+        &mut self,
+        vertices: &[VertexKey],
+        onto: VertexKey,
+        tol: Tol,
+    ) -> Result<(), EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
+        let target = lookup(&self.vertices, onto, EntityId::Vertex, Arg("onto"))?.point;
+        let p_onto = self.resolve_vertex_point(onto, Arg("onto"))?;
+        let mut moved = Vec::with_capacity(vertices.len());
+        for &vertex in vertices {
+            let key = lookup(&self.vertices, vertex, EntityId::Vertex, Arg("vertices"))?.point;
+            if key == target {
+                continue;
+            }
+            let p = self.resolve_vertex_point(vertex, Arg("vertices"))?;
+            match geom_core::k_stats::decide_magnitude_reported(
+                VERTICES_JOIN,
+                geom_core::Margin::norm3(p - p_onto),
+                band,
+            ) {
+                Ok((geom_core::k_stats::Magnitude::Zero, _)) => moved.push(vertex),
+                Ok((geom_core::k_stats::Magnitude::Positive, margin)) => {
+                    return Err(EulerOpError::PointsApart {
+                        vertex,
+                        onto,
+                        margin,
+                    });
+                }
+                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag }),
+            }
+        }
+        let run: Vec<HalfEdgeKey> = moved
+            .iter()
+            .flat_map(|&v| self.vertex_orbit_linked(v))
+            .collect();
+        self.certify_rebased_run(&run, p_onto, tol)?;
+        if self.share_point(&moved, target).is_none() {
+            unreachable!("every vertex the move rebinds, and `onto`, resolved above");
         }
         Ok(())
     }
@@ -4112,13 +4524,20 @@ impl<T: Decide> Body<T> {
         &self,
         spec: &FaceSurface<T>,
         parent: FaceKey,
-        (parent_surface, parent_sense): (SurfaceKey, bool),
+        (parent_surface, parent_sense): (SurfaceKey, geom_brep::FaceSense),
         side: ParentSide,
     ) -> Result<ResolvedFace, EulerOpError> {
         if let FaceSurface::Shared { key, .. } = spec
             && !self.surfaces.contains_key(*key)
         {
             return Err(Arg("surface").miss_geometry(GeomRef::Surface(*key)));
+        }
+        if let FaceSurface::New {
+            surface: Surface::Approx(_),
+            ..
+        } = spec
+        {
+            return Err(EulerOpError::ApproxUncertified);
         }
         let on_parent_chart = self.same_chart_spec(parent_surface, spec);
         let derived = match side {
@@ -4128,13 +4547,14 @@ impl<T: Decide> Body<T> {
         let sense = match *spec {
             FaceSurface::Inherit => derived,
             FaceSurface::New { sense, .. }
+            | FaceSurface::Slot { sense, .. }
             | FaceSurface::Shared { sense, .. }
             | FaceSurface::Pending { sense } => {
                 if on_parent_chart && sense != derived {
                     return Err(EulerOpError::SenseContradictsChart {
                         face: parent,
-                        stated: sense,
-                        derived,
+                        stated: sense.same_sense(),
+                        derived: derived.same_sense(),
                     });
                 }
                 sense
@@ -4158,7 +4578,8 @@ impl<T: Decide> Body<T> {
     ) -> SurfaceKey {
         match spec {
             FaceSurface::Inherit => inherit,
-            FaceSurface::New { surface, .. } => self.add_surface(surface),
+            FaceSurface::New { surface, .. } => self.add_slot(plain_resolved(surface)),
+            FaceSurface::Slot { slot, .. } => self.add_slot(slot),
             FaceSurface::Pending { .. } => self.add_pending_surface(),
             FaceSurface::Shared { key, .. } => key,
         }
@@ -4422,6 +4843,7 @@ impl<T: Decide> Body<T> {
         // stated one, or the one the door's topology derives.
         let sense = match *surface {
             FaceSurface::New { sense, .. }
+            | FaceSurface::Slot { sense, .. }
             | FaceSurface::Shared { sense, .. }
             | FaceSurface::Pending { sense } => sense,
             FaceSurface::Inherit => match side {
@@ -4435,8 +4857,10 @@ impl<T: Decide> Body<T> {
                 .surface_slot(*key)
                 .cloned()
                 .ok_or_else(|| Arg("surface").miss_geometry(GeomRef::Surface(*key)))?,
-            FaceSurface::New { surface, .. } => SurfaceSlot::Described(surface.clone()),
-            FaceSurface::Pending { .. } => SurfaceSlot::Pending,
+            FaceSurface::New { surface, .. } => SurfaceSlot::plain(surface.clone())
+                .map_err(|crate::UncertifiedApprox| EulerOpError::ApproxUncertified)?,
+            FaceSurface::Slot { slot, .. } => slot.clone(),
+            FaceSurface::Pending { .. } => SurfaceSlot::pending(),
         };
         Ok(SiteFace {
             rows_from: from,
@@ -4484,7 +4908,7 @@ impl<T: Decide> Body<T> {
     fn mint_loop_and_face(
         &mut self,
         surface: SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         shell: ShellKey,
         provenance: &Provenance,
     ) -> (LoopKey, FaceKey) {
@@ -4869,6 +5293,16 @@ pub(crate) fn shared_loop(a: &HalfEdge, b: &HalfEdge) -> Option<LoopKey> {
     (a.parent_loop == b.parent_loop).then_some(a.parent_loop)
 }
 
+/// What [`Body::chords_site`] proves of a [`MefSite::Chords`]: its two
+/// half-edges, live, and the one loop they share.
+pub(crate) struct ChordsSite {
+    he1_live: Live,
+    he1_data: HalfEdge,
+    he2_live: Live,
+    he2_data: HalfEdge,
+    r#loop: LoopKey,
+}
+
 /// A half-edge, its edge and its mate, as [`Body::proven_mate`] proves
 /// them.
 pub(crate) struct ProvenMate<'a> {
@@ -4988,7 +5422,9 @@ mod tests {
     #[test]
     fn mvfs_creates_the_skeletal_body() {
         let mut body = Body::<f64>::new();
-        let c = body.mvfs(Point3::new(1.0, 2.0, 3.0), true).unwrap();
+        let c = body
+            .mvfs(Point3::new(1.0, 2.0, 3.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
 
         let vertex = body.get_vertex(c.vertex).unwrap();
@@ -5027,7 +5463,7 @@ mod tests {
     #[test]
     fn lone_mev_grows_a_segment() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -5084,7 +5520,7 @@ mod tests {
     #[test]
     fn strut_mev_splices_plus_then_minus_before_he1() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5137,7 +5573,7 @@ mod tests {
     /// the plus half of one spoke, minted in that order).
     fn four_spoke_star() -> (Body<f64>, MvfsCreated, [MevCreated; 4]) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {
@@ -5255,7 +5691,9 @@ mod tests {
     /// body that can hold a `Chart` or an `Intersection` description.
     fn described_pillow(tol: Tol) -> (Body<f64>, MevCreated, crate::construction::MefCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5284,7 +5722,7 @@ mod tests {
                 ),
                 FaceSurface::New {
                     surface: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -5334,14 +5772,14 @@ mod tests {
         let s_plus = body.get_face(split.face).unwrap().surface;
         let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
         let s_seed = body.get_face(seed_face).unwrap().surface;
-        body.surfaces[s_seed] = geom::Surface::Plane {
+        body.surfaces[s_seed] = crate::SurfaceSlot::plain(geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-        }
-        .into();
+        })
+        .unwrap();
         *body.surface_mut(s_plus).unwrap() = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -5381,12 +5819,16 @@ mod tests {
     fn the_gate_carries_and_refuses_a_circle_under_a_scaffold_description() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Lone {
                     r#loop: seed.r#loop,
                 },
+                crate::test_support_fixtures::unit_circle_from(Point3::new(0.0, 0.0, 0.0)),
+                FaceSurface::Inherit,
                 tol,
             )
             .unwrap();
@@ -5400,7 +5842,9 @@ mod tests {
     fn null_strut_on_a_segment() -> (Body<f64>, MevCreated, MevCreated) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -5450,7 +5894,7 @@ mod tests {
         for p_new in [Point3::new(99.0, 99.0, 99.0), Point3::new(1.0, 0.0, 0.0)] {
             assert_eq!(
                 body.certify_rebased_run(&[nul.he_plus], p_new, tol),
-                Err(EulerOpError::RebasedNullEdge { edge: nul.edge }),
+                Err(EulerOpError::RebasedNoCarrier { edge: nul.edge }),
                 "one half of a null edge in the run at {p_new:?}"
             );
         }
@@ -5473,7 +5917,7 @@ mod tests {
         let before = deep_snapshot(&body);
         for (point, spec) in [
             (far, geom_brep::EdgeCurveSpec::line_between(here, far)),
-            (here, geom_brep::EdgeCurveSpec::self_loop_circle_at(here)),
+            (here, crate::test_support_fixtures::unit_circle_from(here)),
         ] {
             let site = MevSite::Fan {
                 he1: nul.he_plus,
@@ -5481,7 +5925,7 @@ mod tests {
             };
             assert_eq!(
                 body.mev(site, point, spec, tol).map(|_| ()),
-                Err(EulerOpError::RebasedNullEdge { edge: nul.edge }),
+                Err(EulerOpError::RebasedNoCarrier { edge: nul.edge }),
                 "mev to {point:?}"
             );
             assert_eq!(deep_snapshot(&body), before, "mev to {point:?}");
@@ -5496,7 +5940,7 @@ mod tests {
     /// body, the null edge and the strut's half at `v`.
     ///
     /// **No door builds this.** The kill moves ONE end of the null
-    /// edge, which both kill doors refuse (`RebasedNullEdge`, the
+    /// edge, which both kill doors refuse (`RebasedNoCarrier`, the
     /// re-basing gate's null arm) — and a null edge only ever joins its
     /// minting vertex to a fresh one, so there is no other way to close
     /// one onto a single vertex. The fixture takes the kill's ungated
@@ -5506,7 +5950,7 @@ mod tests {
         let tol = Tol::witness();
         let here = Point3::new(1.0, 2.0, 3.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(here, true).unwrap();
+        let seed = body.mvfs(here, geom_brep::FaceSense::ALONG).unwrap();
         let nul = body
             .mev_null(
                 MevSite::Lone {
@@ -5521,7 +5965,7 @@ mod tests {
                     he1: nul.he_minus,
                     he2: nul.he_plus,
                 },
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+                crate::test_support_fixtures::unit_circle_from(here),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -5596,7 +6040,7 @@ mod tests {
     fn a_fan_mev_refuses_in_run_order_between_a_null_edge_and_a_moved_carrier() {
         // `mev`'s precondition list is per edge of the moved run IN RUN
         // ORDER: a run whose first member is one half of a null edge
-        // refuses `RebasedNullEdge`, and a run whose first member is a
+        // refuses `RebasedNoCarrier`, and a run whose first member is a
         // chord the move breaks refuses `RebasedCarrier`, though each
         // run holds both. `v1` carries the segment's far end, the null
         // strut and a second chord strut.
@@ -5629,7 +6073,7 @@ mod tests {
                 tol,
             )
             .map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         // Run [o2, o0]: a chord first, the null half second.
@@ -5728,12 +6172,12 @@ mod tests {
         let before = deep_snapshot(&body);
         assert_eq!(
             body.kev(seg.he_plus).map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         assert_eq!(
             body.kev_describing(seg.he_plus, &[], tol).map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         assert_eq!(end_point_bits(&body, nul.edge), ends);
@@ -5837,16 +6281,17 @@ mod tests {
 
     #[test]
     fn a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it() {
-        // Pinned red: the pcurve pass reports the split circle's in-band
-        // `General` image ahead of the pillow's unminted face
+        // Pinned red: the pcurve pass reports the split circle's image,
+        // which the wall misses at the cap of its chain at this ε, ahead
+        // of the pillow's unminted face
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
             &[1e-12],
             "the fan mev split",
             &[
-                "Escalated { check: GeneralLane",
-                "ssi_hull_value_chart",
+                "FittedCertificate { limb: Some(ImageMiss)",
+                "at the cap of the chain",
                 "Pcurve { finding: Unminted",
             ],
             a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it_row,
@@ -5873,7 +6318,7 @@ mod tests {
             .mev(
                 site,
                 here,
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+                crate::test_support_fixtures::unit_circle_from(here),
                 tol,
             )
             .expect("the M7-8 edge re-certifies where nothing moves");
@@ -5916,7 +6361,7 @@ mod tests {
         assert_eq!(carrier_bits(&body, edge), carrier_before);
         body.set_edge_curve(
             created.edge,
-            geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+            crate::test_support_fixtures::unit_circle_from(here),
             tol,
         )
         .unwrap();
@@ -5924,7 +6369,8 @@ mod tests {
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(crate::validate::validate_closed(&body), Ok(()));
         // Tier 3 does not. Over the pillow's own at-rest reading it
-        // adds two, both on the new edge: its circle's description is
+        // adds two, both on the new edge, and a third above 1e-12
+        // (below): its circle's description is
         // the scaffolding door's, which is transient and not at rest
         // (`ScaffoldAtRest`), and the circle leaves the plane face it
         // bounds (`PlanarBoundaryResidual`). No
@@ -5962,10 +6408,41 @@ mod tests {
                 },
             ],
         );
-        assert_eq!(
-            crate::validate::validate_geometric(&body, tol),
-            Err(expected)
+        // The pillow's edges 1 and 2 meet at the M7-8 edge's start as a
+        // tie tier 3 cannot read (`TiedVertexUnread`). The split moves
+        // that edge onto the new vertex, so the two no longer meet there:
+        // the start now joins edge 1 to the new edge, the new vertex the
+        // new edge to the M7-8 edge, and no tie is read at either.
+        let start = pillow.get_half_edge(hp).unwrap().start;
+        expected.retain(|e| {
+            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
+        });
+        // A third finding on the new edge differs by ε. At the default
+        // ε and at 1e-6 the circle leaves the patch it bounds by enough
+        // that the sign of the wedge between its faces is read at a
+        // margin of rounding, and escalates (`WedgeCheck::Sign`). At
+        // 1e-12 no sign is read: the new edge's image on the spline face
+        // does not derive (its `General` lane escalates, the pinned red
+        // of `pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-
+        // general-lane-at-1e-12`), so the fold stops at the image
+        // (`WedgeCheck::Image`) before any station is read.
+        let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
+        let third = if Tol::witness().eps() <= 1e-12 {
+            crate::validate::WedgeCheck::Image
+        } else {
+            crate::validate::WedgeCheck::Sign
+        };
+        let at = found.iter().position(|e| {
+            matches!(
+                e,
+                crate::ValidationError::SliverDihedral { edge, check, .. }
+                    if *edge == created.edge && *check == third
+            )
+        });
+        found.remove(
+            at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        assert_eq!(found, expected);
     }
 
     #[test]
@@ -5992,7 +6469,7 @@ mod tests {
         );
         assert_eq!(
             crate::validate::validate_closed(&body),
-            Err(vec![crate::ValidationError::NullEdgeAtRest {
+            Err(vec![crate::ValidationError::NoCarrierAtRest {
                 edge: created.edge
             }])
         );
@@ -6017,7 +6494,7 @@ mod tests {
                     he2: d.he_plus,
                 },
                 p_old,
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(p_old),
+                crate::test_support_fixtures::unit_circle_from(p_old),
                 tol,
             )
             .unwrap();
@@ -6070,7 +6547,7 @@ mod tests {
         body.mev(
             MevSite::Fan { he1: stale, he2 },
             p_old,
-            geom_brep::EdgeCurveSpec::self_loop_circle_at(p_old),
+            crate::test_support_fixtures::unit_circle_from(p_old),
             tol,
         )
         .unwrap();
@@ -6145,7 +6622,7 @@ mod tests {
         // doctest): at the seed vertex v the orbit is [p, hp2] with p in
         // the new face's loop and hp2 in the old loop.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -6210,7 +6687,7 @@ mod tests {
     #[test]
     fn self_loop_mef_makes_a_one_edge_circular_face() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -6260,7 +6737,7 @@ mod tests {
         // Mäntylä Fig. 9.8(b): lone dot ⇒ circle through the dot — one
         // self-loop edge, two one-half-edge loops, two faces.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circ = body
             .mef_chord(
                 MefSite::Lone {
@@ -6404,7 +6881,7 @@ mod tests {
         let surface_c = body.add_pending_surface();
         let face_c = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface: surface_c,
                 outer: loop_c,
                 rings: vec![],
@@ -6685,7 +7162,7 @@ mod tests {
     /// vertex, through `seg+`, which starts at the segment's other end.
     fn torn_strutted_segment() -> (Body<f64>, MevCreated, MevCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -6737,7 +7214,12 @@ mod tests {
             b.mev_line(site, at + geom_core::Vec3::new(0.5, 0.0, 0.0), tol)
         });
         assert_torn_op_panics("mev", body, premise, |b| {
-            b.mev(site, at, EdgeCurveSpec::self_loop_circle_at(at), tol)
+            b.mev(
+                site,
+                at,
+                crate::test_support_fixtures::unit_circle_from(at),
+                tol,
+            )
         });
     }
 
@@ -6939,8 +7421,13 @@ mod tests {
                     body.mev_null(site, crate::construction::NewVertexSide::Above)
                         .unwrap()
                 } else {
-                    body.mev(site, at, EdgeCurveSpec::self_loop_circle_at(at), tol)
-                        .unwrap()
+                    body.mev(
+                        site,
+                        at,
+                        crate::test_support_fixtures::unit_circle_from(at),
+                        tol,
+                    )
+                    .unwrap()
                 };
                 assert_eq!(validate(&body), Ok(()), "{door}");
                 for &h in &halves {
@@ -7071,7 +7558,7 @@ mod tests {
         body: &mut Body<f64>,
         with_failures: bool,
     ) -> (MvfsCreated, MevCreated, MefCreated, MevCreated, MefCreated) {
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         if with_failures {
             // Stale loop key.
             let err = body
@@ -7666,6 +8153,17 @@ mod removal_census {
             for read in *reads {
                 assert!(body.contains(read), "`{key}`: `{helper}` reads `{read}`");
             }
+        }
+    }
+}
+
+/// A [`FaceSurface::New`] surface's slot, after the plan phase refused
+/// an approximating one ([`Body::resolve_face_surface`]).
+pub(crate) fn plain_resolved<T: Real>(surface: Surface<T>) -> SurfaceSlot<T> {
+    match SurfaceSlot::plain(surface) {
+        Ok(slot) => slot,
+        Err(crate::UncertifiedApprox) => {
+            unreachable!("the plan phase refuses an approximating `FaceSurface::New`")
         }
     }
 }

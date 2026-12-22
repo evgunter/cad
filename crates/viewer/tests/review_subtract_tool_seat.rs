@@ -53,7 +53,7 @@ fn every_member_is_said_at_the_tool_seat_only() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, holes);
     tool.pick(&doc, plate);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     eprintln!("family at the kept body: {line}");
     assert!(
         !line.contains("every member"),
@@ -62,12 +62,12 @@ fn every_member_is_said_at_the_tool_seat_only() {
     tool.clear();
     tool.pick(&doc, plate);
     tool.pick(&doc, holes);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "the tool seat: {line}");
     // A union's member seat says it too.
     let mut union = BooleanTool::new();
     union.pick(&doc, holes);
-    let line = union.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&union.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "a member seat: {line}");
 }
 
@@ -85,8 +85,10 @@ fn a_vanished_tool_among_several_drops_alone_and_the_labels_follow() {
     tool.pick(&doc, plate);
     tool.pick(&doc, raw);
     tool.pick_at(&doc, holes, Some(1));
+    // The member row narrows the pick to member 1.
+    tool.choose_member(2, vec![1]);
     assert_eq!(tool.picks(), [plate, raw, holes]);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("body removed 1:") && line.contains("body removed 2:"),
         "{line}"
@@ -107,7 +109,7 @@ fn a_vanished_tool_among_several_drops_alone_and_the_labels_follow() {
     );
     assert_eq!(tool.picks(), [plate, holes]);
     tool.respeak(session.committed_doc());
-    let line = tool.line(Speaker::of(session.committed_doc()));
+    let line = viewer::tree::said(&tool.line(Speaker::of(session.committed_doc())));
     assert!(
         !line.contains("body removed 1") && line.contains("body removed"),
         "one tool left is called by its role alone: {line}"
@@ -197,7 +199,7 @@ fn a_copy_kept_and_its_pattern_as_the_tool() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick_at(&doc, holes, Some(0));
     tool.pick(&doc, holes);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     eprintln!("copy kept, pattern removed: {line}");
     let spec = tool.spec().expect("seated");
     assert_eq!(

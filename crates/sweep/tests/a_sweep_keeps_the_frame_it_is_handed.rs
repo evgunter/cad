@@ -30,7 +30,7 @@
 use core::f64::consts::FRAC_PI_2;
 use core::ops::Deref;
 
-use geom::Surface;
+use geom::{Curve3, Surface};
 use geom_core::sym::with_session;
 use geom_core::{
     Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
@@ -39,8 +39,8 @@ use geom_core::{
 use profile::test_support::bulge_loop;
 use profile::{ConstructedLoop, ConstructedProfile, Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{
-    ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind, extrude, loft_body,
-    revolve,
+    ExtrudeError, ExtrudeSide, Extruded, Extrusion, Revolution, RevolveAxis, RevolvedKind,
+    SideWall, extrude, loft_body, revolve,
 };
 use topo::{Body, FaceKey};
 
@@ -520,16 +520,18 @@ fn rect<T: geom_core::Decide>(w: T) -> ProfileLoop<T> {
     ])
 }
 
-/// **A slab whose width carries a box**: the caps and the wall at
-/// `x = 0`, whose ends the box does not move, store exact unit normals,
-/// from the frame. The other three walls each have an end that carries
-/// the box, and take their sketch directions from their ends, so they
-/// store the box's width in the sketch plane and none across it; the
-/// enclosure holds every member's normal. The profile records each
-/// side's director, minted as the axis here, and a door that read it
-/// would store these walls exact; the doors do not yet
-/// (`work/boxfinish/a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners.md`).
-/// The box is a leaf's, as for every profile-vertex box here.
+/// **A slab whose width carries a box stores every face's frame
+/// exact**: the caps, and all four walls' normals and `u_ref`s, exact
+/// unit vectors, in an eager session; the enclosure holds every
+/// member's normal. The fixture is a table (`bulge_loop`), so every
+/// side's stride is the one validation mints: the axis wherever the
+/// tier proves the other component zero (`0 − 0` and `1 − 1` as
+/// literals, and the moving side `(W, 0) → (W, 1)`'s `W − W` as an
+/// identity), and the walls read it through the frame. Red when the
+/// line wall reads its chord again (`extrude::side_surface` turned onto
+/// `b − a` over its own length): the three walls the box moves then
+/// store the box's width in the sketch plane. The box is a leaf's, as
+/// for every profile-vertex box here.
 #[test]
 fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls() {
     let (lo, hi) = (1.0 - vertex_box(), 1.0 + vertex_box());
@@ -545,12 +547,10 @@ fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_wal
         let walls = &boxed_slab.walls[0];
         let (_, fixed, _) = plane(body, walls[3].face);
         assert_exact_unit("width box wall x = 0 normal", fixed);
-        for wall in &walls[..3] {
-            let (_, moving, _) = plane(body, wall.face);
-            assert!(
-                width(moving.z) <= ROUNDING,
-                "a wall the box moves takes no width across the sketch plane: {moving:?}"
-            );
+        for (k, wall) in walls[..3].iter().enumerate() {
+            let (_, moving, u_ref) = plane(body, wall.face);
+            assert_exact_unit(&format!("width box moving wall {k} normal"), moving);
+            assert_exact_unit(&format!("width box moving wall {k} u_ref"), u_ref);
         }
         assert_holds_its_members("a width box", &boxed_slab, members, None);
     });
@@ -825,56 +825,426 @@ fn a_slab_over_a_two_parameter_box_holds_every_member() {
     });
 }
 
-/// **The vector arm keeps the width this unit removed elsewhere**
-/// (`work/boxfinish/a-boxed-vector-extrusions-walls-carry-the-vectors-width.md`).
-/// A slab extruded along a boxed vector `(0, 0, [0.95, 1.05])` stores
-/// exact caps (the sketch frame), but its line walls' normals are
-/// `place(d) × v/‖v‖` normalized, a division by a length the box moves,
-/// so every wall's normal stores the vector's width though the truth
-/// is fixed. The row states today's truth on both sides: the caps exact
-/// to rounding, the walls holding every member and at least
-/// [`VECTOR_WALL_WIDTH`] wide. It goes red when the arm is fixed, and
-/// that is the row's purpose: re-cut it then.
-const VECTOR_WALL_WIDTH: f64 = 0.3;
+/// A unit-square slab extruded along `v`, at either scalar.
+fn along_vector<T: Decide + topo::AtRestPolicy>(v: Vec3<T>) -> Extruded<T> {
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![quad(T::one(), T::zero())])
+        .validate(tol())
+        .unwrap();
+    extrude(&profile, Extrusion::Vector(v), tol()).expect("an admitted vector extrudes")
+}
 
+/// **A slab along a boxed vector normal to its sketch stores exact caps
+/// and exact walls.** Along `(0, 0, [0.95, 1.05])` the vector's length
+/// moves and nothing else: the door sweeps along the signed sketch
+/// normal leaned by the vector's in-plane part per unit of its rise,
+/// which is zero here, so every wall is the sketch frame turned, as on
+/// the depth arm, and every member's wall lies in it.
 #[test]
-fn a_slab_along_a_boxed_vector_stores_exact_caps_and_wide_walls() {
+fn a_slab_along_a_boxed_vector_stores_exact_caps_and_walls() {
     let (lo, hi) = (0.95, 1.05);
-    let along = |z: f64| {
-        let profile = Profile::new(SketchPlane::xy(), vec![quad(1.0, 0.0)])
-            .validate(tol())
-            .unwrap();
-        extrude(&profile, Extrusion::Vector(Vec3::new(0.0, 0.0, z)), tol()).unwrap()
-    };
-    let members: Vec<Extruded<f64>> = members(lo, hi).iter().map(|&z| along(z)).collect();
+    let members: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| along_vector(Vec3::new(0.0, 0.0, z)))
+        .collect();
     in_session(|| {
-        let profile = Profile::new(SketchPlane::<S>::xy(), vec![quad(lit(1.0), lit(0.0))])
-            .validate(tol())
-            .unwrap();
-        let z = boxed(0x9d1, lo, hi);
-        let b = extrude(
-            &profile,
-            Extrusion::Vector(Vec3::new(lit(0.0), lit(0.0), z)),
-            tol(),
-        )
-        .expect("a boxed vector extrudes");
+        let b = along_vector(Vec3::new(lit(0.0), lit(0.0), boxed(0x9d1, lo, hi)));
         for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
             let (_, n, u) = plane(&b.body, face);
             assert_exact_unit(&format!("vector {name} cap normal"), n);
             assert_exact_unit(&format!("vector {name} cap u_ref"), u);
         }
         for (i, wall) in b.walls[0].iter().enumerate() {
-            let (_, n, _) = plane(&b.body, wall.face);
+            let (_, n, u) = plane(&b.body, wall.face);
+            assert_exact_unit(&format!("vector wall {i} normal"), n);
+            assert_exact_unit(&format!("vector wall {i} u_ref"), u);
             for m in &members {
                 let (_, mn, _) = plane(&m.body, m.walls[0][i].face);
                 assert_holds(&format!("vector wall {i} normal"), n, mn);
             }
-            let w = width(n.x).max(width(n.y)).max(width(n.z));
-            assert!(
-                w >= VECTOR_WALL_WIDTH,
-                "vector wall {i}'s normal is {w:e} wide, today's truth on this arm"
-            );
         }
+    });
+}
+
+/// **A slab along a boxed vector that leans stores the lean's own width
+/// on the walls it tilts, and no more.** Along `(ε/2, 0, [0.95, 1.05])`
+/// (admitted: its in-plane part is under ε) the lean per unit of rise is
+/// `ε/(2z)`, so the two walls whose normal is `±x` tilt about their own
+/// direction by an angle that moves with `z`: their normals' `z`
+/// component spans about `ε/2 · (1/0.95 − 1/1.05)` over the box, the
+/// truth's own spread, and the stored enclosure holds every member's
+/// within [`SLACK`] of it. The two walls whose normal is `±y` hold the
+/// lean in their plane, so they are exact, and every wall's `u_ref`, the
+/// axis the tilt turns about, is exact.
+#[test]
+fn a_slab_along_a_boxed_leaning_vector_stores_its_tilt_and_no_more() {
+    let (lo, hi) = (0.95, 1.05);
+    let lean = 0.5 * tol().eps();
+    let members: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| along_vector(Vec3::new(lean, 0.0, z)))
+        .collect();
+    in_session(|| {
+        let b = along_vector(Vec3::new(lit(lean), lit(0.0), boxed(0x9d2, lo, hi)));
+        for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
+            let (_, n, u) = plane(&b.body, face);
+            assert_exact_unit(&format!("leaning {name} cap normal"), n);
+            assert_exact_unit(&format!("leaning {name} cap u_ref"), u);
+        }
+        let mut tilted = 0;
+        for (i, wall) in b.walls[0].iter().enumerate() {
+            let (_, n, u) = plane(&b.body, wall.face);
+            assert_exact_unit(&format!("leaning wall {i} u_ref"), u);
+            let ms: Vec<Vec3<f64>> = members
+                .iter()
+                .map(|m| plane(&m.body, m.walls[0][i].face).1)
+                .collect();
+            if ms[0].x.abs() > 0.5 {
+                tilted += 1;
+                assert_encloses(&format!("leaning wall {i} normal"), n, &ms, (0.0, 0.0));
+                let spread = ms.iter().map(|m| m.z).fold(f64::NEG_INFINITY, f64::max)
+                    - ms.iter().map(|m| m.z).fold(f64::INFINITY, f64::min);
+                assert!(
+                    spread > 0.0,
+                    "leaning wall {i}: the members' tilt moves with the rise, or the row \
+                     reads nothing"
+                );
+            } else {
+                assert_exact_unit(&format!("leaning wall {i} normal"), n);
+                for m in &ms {
+                    assert_holds(&format!("leaning wall {i} normal"), n, *m);
+                }
+            }
+        }
+        assert_eq!(tilted, 2, "the lean tilts the two walls facing along it");
+    });
+}
+
+// ---- The vector arm off the unit square (the review of PR 9690): a
+// profile with no edge along a sketch axis and a loop of each winding,
+// a vector on either side of the plane leaning in both sketch
+// coordinates, the struts, and a plane no axis of which is a world
+// axis. ----
+
+/// A quad and a hole in it, neither with an edge along a sketch axis,
+/// so a lean in either coordinate tilts every wall; the hole is wound
+/// against the quad.
+const SKEW: [[(f64, f64); 4]; 2] = [
+    [(0.0, 0.0), (2.0, 0.0), (2.5, 1.5), (0.3, 2.0)],
+    [(0.8, 0.6), (0.9, 1.1), (1.3, 1.2), (1.4, 0.7)],
+];
+
+/// The holed skew quad on `plane`, extruded along the plane's frame
+/// turning `local`: a vector written in sketch coordinates. `flipped`
+/// writes both loops the other way round.
+fn skew_along<T: Decide + topo::AtRestPolicy>(
+    plane: SketchPlane<T>,
+    flipped: bool,
+    local: Vec3<T>,
+) -> Result<Extruded<T>, ExtrudeError> {
+    let v = plane.frame().transform_vec(local);
+    let loops = SKEW
+        .iter()
+        .map(|corners| {
+            let mut chain: Vec<_> = corners.iter().map(|&(x, y)| (p(x, y), T::zero())).collect();
+            if flipped {
+                chain.reverse();
+            }
+            bulge_loop(chain)
+        })
+        .collect();
+    let profile = Profile::new(plane, loops).validate(tol()).unwrap();
+    extrude(&profile, Extrusion::Vector(v), tol())
+}
+
+/// A wall's stored normal and `u_ref`, and the stored direction of the
+/// strut it begins at.
+fn wall_and_strut<T: Real>(body: &Body<T>, wall: &SideWall) -> [Vec3<T>; 3] {
+    let (_, normal, u_ref) = plane(body, wall.face);
+    let edge = body.get_edge(wall.strut).expect("a live strut");
+    let curve = body
+        .get_curve_geom(edge.curve)
+        .and_then(|g| g.certified())
+        .expect("a certified strut");
+    let Curve3::Line(line) = curve.carrier() else {
+        panic!("a strut is a line")
+    };
+    [normal, u_ref, line.dir.get()]
+}
+
+/// The vectors the rows below extrude along, in sketch coordinates:
+/// the in-plane part in ε, and the rise's box. A rise of a few `Kε`
+/// under an in-plane part near ε is the steepest lean the gates admit,
+/// about `1/(2K)` here.
+fn skew_vectors() -> [(&'static str, [f64; 2], (f64, f64)); 6] {
+    let low = tol().k() * tol().eps();
+    [
+        ("up", [0.0, 0.0], (0.95, 1.05)),
+        ("down", [0.0, 0.0], (-1.05, -0.95)),
+        ("leaning up", [0.55, -0.45], (0.95, 1.05)),
+        ("leaning down", [0.55, -0.45], (-1.05, -0.95)),
+        ("leaning steeply up", [0.55, -0.45], (1.5 * low, 2.5 * low)),
+        (
+            "leaning steeply down",
+            [0.55, -0.45],
+            (-2.5 * low, -1.5 * low),
+        ),
+    ]
+}
+
+/// **A vector slab's walls hold its vector and face out of the
+/// material, and its struts run along it**, at `f64`, against a truth
+/// the door did not compute: the vector as written, and the side of each
+/// wall its loop's material lies on. On `xy` and on a tilted plane, with
+/// the loops written either way round, for a vector on either side of
+/// the plane, normal to it or leaning in both sketch coordinates.
+///
+/// The rows that compare a box's enclosure with its members' `f64`
+/// builds cannot see a wall that is wrong the same way in both. This one
+/// is red where the wall's spin about its segment has the wrong sign,
+/// where the wall drops the lean, and where the lean is read per unit of
+/// the signed normal component rather than of the rise (a downward
+/// vector then leans the other way).
+#[test]
+fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
+    /// A wall's normal against its vector, both unit: rounding.
+    const ACROSS: f64 = 5e-14;
+    let e = tol().eps();
+    for on in ["xy", "tilted"] {
+        let sketch = || match on {
+            "xy" => SketchPlane::<f64>::xy(),
+            _ => tilted(),
+        };
+        for flipped in [false, true] {
+            for (name, [a, b], (lo, _)) in skew_vectors() {
+                let what = format!("{name} on {on}, flipped {flipped}");
+                let frame = sketch().frame();
+                let v = frame.transform_vec(Vec3::new(a * e, b * e, lo));
+                let along = v * (1.0 / v.norm());
+                let slab = skew_along(sketch(), flipped, Vec3::new(a * e, b * e, lo))
+                    .unwrap_or_else(|err| panic!("{what}: {err:?}"));
+                assert_eq!(slab.walls.len(), 2, "{what}: the quad and its hole");
+                for (l, walls) in slab.walls.iter().enumerate() {
+                    let (cx, cy) = SKEW[l]
+                        .iter()
+                        .fold((0.0, 0.0), |(x, y), c| (x + c.0 / 4.0, y + c.1 / 4.0));
+                    let centre = frame.transform_point(Point3::new(cx, cy, 0.0)) + v * 0.5;
+                    for (i, wall) in walls.iter().enumerate() {
+                        let (origin, _, _) = plane(&slab.body, wall.face);
+                        let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                        let tag = format!("{what}, loop {l} wall {i}");
+                        assert!((n.norm() - 1.0).abs() <= ROUNDING, "{tag}: a unit normal");
+                        assert!(
+                            n.dot(along).abs() <= ACROSS,
+                            "{tag}: the wall holds the vector, its normal across it: {:e}",
+                            n.dot(along)
+                        );
+                        assert!(n.dot(u).abs() <= ACROSS, "{tag}: u_ref lies in the wall");
+                        assert!(
+                            u.dot(along).abs() <= 1.0 / tol().k(),
+                            "{tag}: u_ref runs along the segment, across the vector"
+                        );
+                        // Out of the material: away from the quad's
+                        // middle, and into the hole's.
+                        let out = n.dot(origin - centre);
+                        assert!(
+                            if l == 0 { out > 0.05 } else { out < -0.05 },
+                            "{tag}: the normal faces out of the material ({out})"
+                        );
+                        assert!(
+                            strut.cross(along).norm() <= ACROSS && strut.dot(along) > 0.0,
+                            "{tag}: the strut runs along the vector: {:e}",
+                            strut.cross(along).norm()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A holed slab along a boxed vector holds every member's walls and
+/// struts, and no more than the truth's spread.** On `xy`, over a box on
+/// the rise, for each of [`skew_vectors`]: every wall's `u_ref` is exact;
+/// a vector normal to the sketch stores exact normals and exact strut
+/// directions; a leaning one stores normals and strut directions that
+/// hold every member's and are within [`SLACK`] of the members' spread,
+/// at the lean an ε in-plane part gives a unit rise and at the steepest
+/// the gates admit (measured: 1.77× on a normal, 1.00× on a strut, at
+/// both).
+///
+/// Red where a strut's direction is the vector over its boxed length
+/// (the box then refuses at the strut's `carrier_endpoint_end`), and
+/// where a wall or a strut widens past the truth.
+#[test]
+fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
+    let e = tol().eps();
+    for (k, (name, [a, b], (lo, hi))) in skew_vectors().into_iter().enumerate() {
+        let leans = a != 0.0 || b != 0.0;
+        let builds: Vec<Extruded<f64>> = members(lo, hi)
+            .iter()
+            .map(|&z| {
+                skew_along(SketchPlane::xy(), false, Vec3::new(a * e, b * e, z))
+                    .unwrap_or_else(|err| panic!("{name} at {z}: {err:?}"))
+            })
+            .collect();
+        in_session(|| {
+            let rise = boxed(0x9e0 + k as u64, lo, hi);
+            let slab = skew_along(
+                SketchPlane::<S>::xy(),
+                false,
+                Vec3::new(lit(a * e), lit(b * e), rise),
+            )
+            .unwrap_or_else(|err| panic!("{name} over its box: {err:?}"));
+            let mut spread = 0.0_f64;
+            for (l, walls) in slab.walls.iter().enumerate() {
+                for (i, wall) in walls.iter().enumerate() {
+                    let what = format!("{name}, loop {l} wall {i}");
+                    let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                    let of: Vec<[Vec3<f64>; 3]> = builds
+                        .iter()
+                        .map(|m| wall_and_strut(&m.body, &m.walls[l][i]))
+                        .collect();
+                    let pick = |j: usize| -> Vec<Vec3<f64>> { of.iter().map(|m| m[j]).collect() };
+                    assert_exact_unit(&format!("{what} u_ref"), u);
+                    for m in pick(1) {
+                        assert_holds(&format!("{what} u_ref"), u, m);
+                    }
+                    if leans {
+                        assert_encloses(&format!("{what} normal"), n, &pick(0), (0.0, 0.0));
+                        assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
+                        spread = spread.max((of[0][0] - of[4][0]).norm());
+                    } else {
+                        assert_exact_unit(&format!("{what} normal"), n);
+                        assert_exact_unit(&format!("{what} strut"), strut);
+                        for m in &of {
+                            assert_holds(&format!("{what} normal"), n, m[0]);
+                            assert_holds(&format!("{what} strut"), strut, m[2]);
+                        }
+                    }
+                }
+            }
+            assert!(
+                !leans || spread > 0.0,
+                "{name}: the members' walls move with the rise, or the row reads nothing"
+            );
+        });
+    }
+}
+
+/// **Off `SketchPlane::xy()` a slab along a boxed vector normal to its
+/// sketch stores exact walls.** On the [`tilted`] plane, along
+/// `n · [0.95, 1.05]`, the vector's sketch coordinates `v · u` and
+/// `v · v` are products of the boxed rise with frame components that
+/// cancel in the expression and not in the value (an enclosure of zero
+/// about 0.07 wide), so the door spells a coordinate its expression
+/// proves zero as zero, and every wall is the sketch frame turned:
+/// exact, and holding every member's.
+#[test]
+fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
+    let (lo, hi) = (0.95, 1.05);
+    let builds: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| skew_along(tilted(), false, Vec3::new(0.0, 0.0, z)).unwrap())
+        .collect();
+    in_session(|| {
+        let slab = skew_along(
+            tilted::<S>(),
+            false,
+            Vec3::new(lit(0.0), lit(0.0), boxed(0x9f1, lo, hi)),
+        )
+        .expect("a boxed vector normal to the tilted plane extrudes");
+        for (l, walls) in slab.walls.iter().enumerate() {
+            for (i, wall) in walls.iter().enumerate() {
+                let what = format!("tilted loop {l} wall {i}");
+                let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                assert_exact_unit(&format!("{what} normal"), n);
+                assert_exact_unit(&format!("{what} u_ref"), u);
+                assert_exact_unit(&format!("{what} strut"), strut);
+                for m in &builds {
+                    let [mn, mu, ms] = wall_and_strut(&m.body, &m.walls[l][i]);
+                    assert_holds(&format!("{what} normal"), n, mn);
+                    assert_holds(&format!("{what} u_ref"), u, mu);
+                    assert_holds(&format!("{what} strut"), strut, ms);
+                }
+            }
+        }
+    });
+}
+
+/// **Off `SketchPlane::xy()` a leaning vector over a boxed rise builds
+/// and stores its tilt and no more**: on the [`tilted`] plane,
+/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates passes the obliquity
+/// gate (the uncancelled product in `v · v` is proved zero and spelled
+/// so), every wall's `u_ref` is exact, and every wall's normal and strut
+/// hold every member's within [`SLACK`] of the members' spread.
+#[test]
+fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
+    let (lo, hi) = (0.95, 1.05);
+    let lean = 0.5 * tol().eps();
+    let builds: Vec<Extruded<f64>> = members(lo, hi)
+        .iter()
+        .map(|&z| skew_along(tilted(), false, Vec3::new(lean, 0.0, z)).expect("a member builds"))
+        .collect();
+    in_session(|| {
+        let slab = skew_along(
+            tilted::<S>(),
+            false,
+            Vec3::new(lit(lean), lit(0.0), boxed(0x9f2, lo, hi)),
+        )
+        .expect("the box builds");
+        for (l, walls) in slab.walls.iter().enumerate() {
+            for (i, wall) in walls.iter().enumerate() {
+                let what = format!("tilted leaning loop {l} wall {i}");
+                let [n, u, strut] = wall_and_strut(&slab.body, wall);
+                let of: Vec<[Vec3<f64>; 3]> = builds
+                    .iter()
+                    .map(|m| wall_and_strut(&m.body, &m.walls[l][i]))
+                    .collect();
+                let pick = |j: usize| -> Vec<Vec3<f64>> { of.iter().map(|m| m[j]).collect() };
+                assert_exact_unit(&format!("{what} u_ref"), u);
+                for m in pick(1) {
+                    assert_holds(&format!("{what} u_ref"), u, m);
+                }
+                assert_encloses(&format!("{what} normal"), n, &pick(0), (0.0, 0.0));
+                assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
+            }
+        }
+    });
+}
+
+/// **A vector leaning across the tilted plane's turning axis, over a
+/// boxed rise, is still refused.** The row above leans along sketch `x`,
+/// which on the [`tilted`] plane is the world axis it was turned about,
+/// so that coordinate is the lean itself and the other is proved zero.
+/// A lean along sketch `y`, `(0, ε/2, [0.95, 1.05])`, reads `v · v` as
+/// the lean plus the same uncancelled products of the boxed rise: not
+/// zero, so not spelled, and its enclosure is as wide as before
+/// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
+/// and for either coordinate on a plane turned about a generic axis).
+/// Every member builds at `f64`. Today's truth
+/// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
+/// the row goes red when a coordinate that is not zero is read without
+/// the products that cancel, and is then re-cut to hold its members.
+#[test]
+fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuses_at_the_obliquity_gate()
+ {
+    let (lo, hi) = (0.95, 1.05);
+    let lean = 0.5 * tol().eps();
+    for z in members(lo, hi) {
+        skew_along(tilted(), false, Vec3::new(0.0, lean, z)).expect("every member builds");
+    }
+    in_session(|| {
+        let refused = skew_along(
+            tilted::<S>(),
+            false,
+            Vec3::new(lit(0.0), lit(lean), boxed(0x9f3, lo, hi)),
+        )
+        .expect_err("today the box is refused");
+        assert!(
+            matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
+                if source.predicate == Some("extrusion_obliquity")),
+            "{refused:?}"
+        );
     });
 }
 
@@ -1013,11 +1383,28 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// alike: 527 / 466, and 489 / 612. A partial turn then ends with the
 /// closing merge (`revolve/partial.rs`, `closing_merge`; Ev's PR 7891
 /// ruling), whose adjacency scan reads the turn's pairs: four numeric
-/// decisions more, all on the partial washer, 489 / 616.
+/// decisions more, all on the partial washer, 489 / 616. A cylinder's
+/// rim is then read on the chart's axial class gate whatever its axial
+/// terms (`pcurve_cylinder_chart_axial`), where terms exactly zero
+/// skipped the decision, so the family a rim lies on stands on the
+/// gate's Zero: eight readings on each washer's rims, each a theorem,
+/// 535 / 466 and 497 / 616. Each edge's certification then asks the
+/// session box of the edge first, numeric only: the full washer
+/// 466 → 502, the partial 616 → 640. A full revolve then mints each
+/// copied vertex on its original's stored point (`Construct::mev_copy`)
+/// and spells its three joints through `Construct::fuse`, whose move
+/// decides nothing with the copy already on the key (PR 9413): the full
+/// washer reads 291 / 394, symbolic and numeric both lower, none moved
+/// from the first count to the second; the partial is unchanged. The
+/// faces' contact along each edge is then read once over the whole
+/// edge (C7, `geom_brep::contact`), by the joint's wedge fold
+/// (`edge_wedge::fold`) and again by the certificate's crease check
+/// (`certify::edge_contact`): signs of definite crease margins, numeric
+/// only, the full washer 394 → 570 and the partial 640 → 872.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 527, 466), "the full washer");
-    assert_eq!(washer_counts(false), (true, 489, 616), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
+    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1147,10 +1534,12 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's carrier-end check then reads the placed arc's end
-/// against its vertex at one rounding of a coordinate there, inside the
-/// band, and refuses typed
-/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// the extrude's first edge then reaches about 9e6 m past the session
+/// box, and certification's ask of the box refuses it there
+/// (`OutsideSessionBox`), before the carrier-end check reads the placed
+/// arc's end against its vertex at one rounding of a coordinate there
+/// (`EndpointEnd`, where it refused before the ask;
+/// `work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
 /// Measured at the default tolerance only.
 #[test]
 fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
@@ -1189,7 +1578,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         .map_err(|e| format!("{e:?}"));
     let refusal = got.expect_err("the door refuses the far arc's end");
     assert!(
-        refusal.contains("EndpointEnd") && refusal.contains("carrier_endpoint_end"),
+        refusal.contains("DescriptionUncertified") && refusal.contains("OutsideSessionBox"),
         "{refusal}"
     );
 }
@@ -1269,11 +1658,11 @@ fn wide_box() -> f64 {
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
-    ("split circle", ["finished", ""], ["door", "MappedSource"]),
+    ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
         "bulge cw",
-        ["door", "MappedSource"],
+        ["finished", ""],
         ["validation", "gate: ArcSpan"],
     ),
     ("via", ["finished", ""], ["validation", "gate: ArcSpan"]),
@@ -1298,7 +1687,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "fillet",
         ["validation", "gate: CanonicalOrderX"],
-        ["validation", "gate: CarrierLineCircle"],
+        ["validation", "gate: LineSpan"],
     ),
     (
         "arc len",
@@ -1324,22 +1713,28 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// every rim circle's is a unit through the tier (its squared length
 /// less one is the zero form, a theorem and not an enclosure inside the
 /// band), and every member's `f64` build lies in the stored enclosures.
-/// Three fixtures stop short there: the clockwise bulge's mapped-source
-/// residual reads a hair over the band at the door, the fillet's
-/// four-fold loop ties its canonical order over any box, and the
-/// `Radius` arrival's fillet leaves a tangent point validation's span
-/// reader cannot place
+/// Two fixtures stop short there: the fillet's four-fold loop ties its
+/// canonical order over any box, and the `Radius` arrival's fillet
+/// leaves a tangent point validation's span reader cannot place
 /// (`work/boxfinish/the-fillet-reads-two-signs-off-numbers-into-what-it-stores.md`).
+/// The clockwise bulge's mapped-source residual read a hair over the band
+/// at the door until the symbolic tier kept its forms in lowest terms
+/// (PR 8960); it now decides there, and the slab finishes.
 ///
 /// Over a wide box the circle alone passes the door, and its
 /// finish stops at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
-/// The split circle's door refuses its mapped-source residual (its
-/// recorded radials are rounded sines and cosines, a unit to rounding
-/// and not through the tier), and every verb drawn beside a line stops
-/// in validation's span readers
-/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`),
-/// and the `Radius` arrival in its two circles' internal reading.
+/// The split circle's door refuses (its recorded radials are rounded
+/// sines and cosines, a unit to rounding and not through the tier): at
+/// its mapped-source residual until PR 8960's lowest terms, and since
+/// then at an edge's description, whose chart residual escalates
+/// in band. Every verb drawn beside a line stops in validation's span
+/// readers
+/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+/// That includes the fillet, which since PR 8960 escalates at its first
+/// line's span where it was refused at its line and circle's carrier
+/// reading. The `Radius` arrival stops in its two circles' internal
+/// reading.
 ///
 /// Red under the circle verb storing `radius.abs()`
 /// (`profile::path::circle_loop`): the circle's door refuses over the

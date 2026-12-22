@@ -24,8 +24,8 @@ Reading the bracket there means writing `Decide + Bounds` on
 `gate_unverdicted`, `wound_negative` and their callers in
 `crates/topo/src/boolean/reduce.rs`, `crates/topo/src/splitting/mod.rs`,
 `crates/topo/src/splitting/section.rs`, `crates/topo/src/lib.rs` and
-`crates/sweep/src/blend/build.rs` — compound bounds in files
-`scripts/gates/bounds-allowlist.sh` does not ratify. So the fix waits on
+`crates/sweep/src/blend/build.rs` — compound bounds no ruling covers,
+so `scripts/gates/bounds-allowlist.sh` has no marker to accept there. So the fix waits on
 a ratification under `geom-core/src/real.rs`'s `Bounds` scope rule: an
 entry naming those doors as reporting a bracket end and deciding
 nothing with it (the rule's "a bracket may … be reported"), with the
