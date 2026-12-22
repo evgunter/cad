@@ -53,7 +53,7 @@ The tie is named by a third `TiePoint`, beside `Vertex` and `Meeting`. It is gra
 
 - **`embedgate/pinned-two-face-pair`.** The cut cap and the punctured plate share the point alone, and the cap's rim leaves along the plate. That branch's `sign_at` reads it: order one across the rim, order two along it, off the plate's plane. On the gate nothing does.
 - **The fact it is held to.** That branch certifies a tangent edge only where tier 3 kept a tie between it and an edge of the other face (`held_to_ties`). Here the other side is a face with no edge at the point, so it has to take an edge–face fact too. Its `inside_corner` also finds no corner at a puncture, so today the pair would split to the floor rather than refuse `TangencyUnread`.
-- **The same reading at a vertex** is the P1 row `work/embedgate/tier-3-reads-no-edge-tangent-to-a-face-inside-its-corner-at-a-vertex.md` (on `embedgate/pinned-two-face-pair` and main): `read_tie`'s bounds with "the second edge's curvature replaced by the face's normal curvature along the ray". One function serves both, and whichever lands first writes it.
+- **The same reading at a vertex** is the P1 row `work/embedgate/tier-3-reads-no-edge-tangent-to-a-face-inside-its-corner-at-a-vertex.md` (on `embedgate/pinned-two-face-pair`, not yet on main): `read_tie`'s bounds with "the second edge's curvature replaced by the face's normal curvature along the ray". One function serves both, and whichever lands first writes it.
 
 ### A choice, or one obvious reading
 
