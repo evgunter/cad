@@ -63056,6 +63056,132 @@ mod posed_rows {
         assert_eq!(convex_alone, 4 * 2 * 2, "every convex corner alone read");
     }
 
+    /// **A sphere's quadrant is not read where its reach reaches a pole**
+    /// ([`chart_regular`] in [`quadrant`]): [`meridian_corner`]'s convex
+    /// corner a hair north of the south pole, its walls leaving north, read
+    /// at the vertex alone, on the stored chart ([`present_chart`]). The cell
+    /// short of the pole is presented as its quadrant; the same cell down to
+    /// the pole, which holds no vertex there for [`reach_holds_only`] to
+    /// refuse, is left to a smaller cell. (The circle's own pose, whose
+    /// chart is regular there, presents it: [`present`] asks the poses.)
+    /// Red, presented, with the guard off.
+    #[test]
+    fn a_spheres_quadrant_reaching_its_pole_is_not_read() {
+        use core::f64::consts::FRAC_PI_2;
+        let (phi, lat) = (0.7, -1.45);
+        let b = meridian_corner(phi, lat, (1.0, -0.4), geom_brep::FaceSense::ALONG);
+        let u = (phi - 0.03, phi + 0.02);
+        let s = sphere();
+        let stored = |cell: ((f64, f64), (f64, f64))| {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            present_chart(&piece, &[], &[vertex(1)], band()).map(|p| match p {
+                Presentation::Of(q) => Some(q.zero.clone()),
+                _ => None,
+            })
+        };
+        assert!(
+            matches!(
+                stored((u, (lat - 0.02, lat + 0.03))),
+                Ok(Some(Zero::Point(Side::XLo, Side::YLo, v))) if v == vertex(1)
+            ),
+            "short of the pole"
+        );
+        assert_eq!(
+            stored((u, (-FRAC_PI_2, lat + 0.03))).err(),
+            Some(Unpresented::Local(None)),
+            "down to the pole"
+        );
+    }
+
+    /// [`meridian_corner`]'s `b` with its edges and its vertices 2 and 4
+    /// keyed `off` on: a second face sharing vertex 1 alone.
+    fn rekeyed(mut b: Boundary, off: u64) -> Boundary {
+        let key = |v: VertexKey| {
+            [2, 4]
+                .into_iter()
+                .find(|&n| v == vertex(n))
+                .map_or(v, |n| vertex(n + off))
+        };
+        for (k, rim) in b.edges.iter_mut().enumerate() {
+            rim.key = edge(k as u64 + 1 + off);
+            rim.ends = rim.ends.map(key);
+        }
+        b.vertices = b.vertices.into_iter().map(|(v, p)| (key(v), p)).collect();
+        b.with_runs()
+    }
+
+    /// **Two sphere corners at a vertex they share alone are never
+    /// certified where their sectors meet** ([`certify_pair_in`] over
+    /// [`present_vertex_corner`]): [`meridian_corner`]'s convex corner at
+    /// `(0.7, 0.2)` against a second face on the same sphere, its corner
+    /// at the same vertex, west of the meridian with its great circle
+    /// arriving the other way (the two sectors overlapping about the
+    /// meridian's heading), and against one east of the meridian (the two
+    /// sharing the meridian's heading). Both pairs lie on one carrier
+    /// through a common sector or ray at the vertex, so no separator parts
+    /// them strictly: neither is certified. Red, certified, if a quadrant
+    /// is read on the wrong side.
+    #[test]
+    fn two_sphere_corners_whose_sectors_meet_at_a_vertex_alone_are_not_certified() {
+        let s = sphere();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let (phi, lat) = (0.7, 0.2);
+        let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
+        fn piece<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a Boundary,
+            n: u64,
+            (local, ball): (&'a Local, Ball),
+            (u, v): ((f64, f64), (f64, f64)),
+        ) -> Piece<'a> {
+            Piece {
+                face: face(n),
+                surface: s,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local,
+                ball,
+            }
+        }
+        let a = meridian_corner(phi, lat, (1.0, 0.4), geom_brep::FaceSense::ALONG);
+        let (la, ba) = reach(&s, &a, cell);
+        for (other, what) in [
+            (
+                meridian_corner(phi, lat, (1.0, -0.4), geom_brep::FaceSense::ALONG),
+                "overlapping west of the meridian",
+            ),
+            (
+                meridian_corner(phi, lat, (-1.0, 0.4), geom_brep::FaceSense::AGAINST),
+                "east of the meridian, beside it",
+            ),
+        ] {
+            let other = rekeyed(other, 10);
+            let (lo, bo) = reach(&s, &other, cell);
+            let got = certify_pair(
+                &piece(&s, &a, 1, (&la, ba), cell),
+                &piece(&s, &other, 2, (&lo, bo), cell),
+                &near,
+                band(),
+            );
+            assert!(!matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+        }
+    }
+
     /// **A sphere's parallel corner is read across the azimuth's cut, on
     /// the copy through the vertex** ([`leaves_line`]'s copies): at
     /// `V = (−1, 0, 0)`, azimuth `π` on the cut, the equator leaving east
