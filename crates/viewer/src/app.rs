@@ -11349,6 +11349,516 @@ mod properties_pane_tests {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    /// One frame's record: passes, whether egui's warning was painted,
+    /// whether a repaint was asked for at once, every visible foreground
+    /// area's rect, the viewport and the runs painted.
+    #[derive(Clone, Debug)]
+    struct Shot {
+        passes: u64,
+        warned: bool,
+        asks: bool,
+        areas: Vec<egui::Rect>,
+        viewport: egui::Rect,
+        runs: Vec<(String, egui::Rect)>,
+        reasons: Vec<String>,
+        /// The dots a drawn callout's leader starts from.
+        dots: Vec<egui::Pos2>,
+    }
+
+    fn shot(driven: &mut Driven, scale: f32, dt: f64, events: Vec<egui::Event>) -> Shot {
+        driven.time += dt;
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, driven.window)),
+            time: Some(driven.time),
+            events,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(scale);
+        eframe::App::raw_input_hook(&mut driven.app, &driven.ctx, &mut input);
+        let before = driven.ctx.cumulative_pass_nr();
+        let (app, frame) = (&mut driven.app, &mut driven.frame);
+        let mut output = driven
+            .ctx
+            .run_ui(input, |ui| eframe::App::ui(app, ui, frame));
+        output.textures_delta.clear();
+        let passes = driven.ctx.cumulative_pass_nr() - before;
+        let runs: Vec<(String, egui::Rect)> = crate::app::drive::landed_in(&output.shapes)
+            .into_iter()
+            .map(|landed| (landed.text, landed.allocated))
+            .collect();
+        let viewport = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Callback(callback) => Some(callback.rect),
+                _ => None,
+            })
+            .unwrap_or(egui::Rect::NOTHING);
+        // A callout holds its put-away control, the overflow line its
+        // own words; a stand-in's caption, in the same order, neither.
+        let ours = |area: &egui::Rect| {
+            !runs.iter().any(|(run, rect)| {
+                run.starts_with("showing ")
+                    && area.expand(1.0).contains(rect.min)
+                    && (area.width() - rect.width()).abs() < 40.0
+            })
+        };
+        let areas = driven.ctx.memory(|memory| {
+            memory
+                .layer_ids()
+                .filter(|layer| {
+                    layer.order == egui::Order::Foreground && memory.areas().is_visible(layer)
+                })
+                .filter_map(|layer| memory.area_rect(layer.id))
+                .filter(ours)
+                .collect()
+        });
+        let dots = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle) if circle.radius == 4.0 => Some(circle.center),
+                _ => None,
+            })
+            .collect();
+        Shot {
+            passes,
+            dots,
+            warned: runs.iter().any(|(run, _)| run.contains("PERF WARNING")),
+            asks: output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+                < std::time::Duration::from_millis(50),
+            areas,
+            viewport,
+            runs,
+            reasons: output
+                .platform_output
+                .request_discard_reasons
+                .iter()
+                .map(|cause| cause.to_string())
+                .collect(),
+        }
+    }
+
+    fn line_of(shot: &Shot) -> String {
+        shot.runs
+            .iter()
+            .find(|(run, _)| run.starts_with("and ") && run.contains(" more failure"))
+            .map_or_else(|| "no line".to_owned(), |(run, _)| run.clone())
+    }
+
+    /// Everything wrong once `driven` is left alone, frames drawn only
+    /// while one is asked for, as a real window is.
+    fn left_alone(driven: &mut Driven, scale: f32, at: &str) -> Vec<String> {
+        let mut faults = Vec::new();
+        let mut last = shot(driven, scale, 0.016, Vec::new());
+        let mut drawn = 1;
+        for (i, a) in last.areas.iter().enumerate() {
+            for b in &last.areas[i + 1..] {
+                let over = a.intersect(*b);
+                if over.width() > 1.0 && over.height() > 1.0 {
+                    faults.push(format!("{at}: FIRST frame overlaps {a:?} {b:?}"));
+                }
+            }
+        }
+        let mut trace = vec![(last.passes, last.areas.clone(), line_of(&last))];
+        while last.asks && drawn < 60 {
+            last = shot(driven, scale, 0.016, Vec::new());
+            drawn += 1;
+            trace.push((last.passes, last.areas.clone(), line_of(&last)));
+        }
+        let passes: Vec<u64> = trace.iter().map(|(passes, ..)| *passes).collect();
+        if longest(&passes) >= 2 {
+            let shown = if longest(&passes) >= 3 { 5 } else { 0 };
+            faults.push(format!(
+                "{at}: STREAK{} {passes:?} {:?}",
+                longest(&passes),
+                &trace[..shown.min(trace.len())]
+            ));
+        }
+        if drawn == 60 {
+            faults.push(format!(
+                "{at}: REPAINTS for 60 frames, passes {}, {:?}",
+                last.passes, last.reasons
+            ));
+        }
+        let rested = last.clone();
+        for k in 0..6 {
+            let next = shot(driven, scale, 1.0, Vec::new());
+            if next.passes != 1 {
+                faults.push(format!(
+                    "{at}: LOOPS frame {k} {} passes, {} ({:?})",
+                    next.passes,
+                    line_of(&next),
+                    next.reasons
+                ));
+            }
+            if next.warned {
+                faults.push(format!("{at}: WARNED frame {k}"));
+            }
+            last = next;
+        }
+        let near = |a: &egui::Rect, b: &egui::Rect| {
+            (a.min - b.min).length() < 1.0 && (a.max - b.max).length() < 1.0
+        };
+        // A different set of callouts, not one shifted by a pixel or two.
+        if line_of(&last) != line_of(&rested) || last.areas.len() != rested.areas.len() {
+            faults.push(format!(
+                "{at}: SWAPPED at rest: {} {:?} then {} {:?}",
+                line_of(&rested),
+                rested.areas,
+                line_of(&last),
+                last.areas
+            ));
+        }
+        if last.areas.len() != rested.areas.len()
+            || !last
+                .areas
+                .iter()
+                .all(|a| rested.areas.iter().any(|b| near(a, b)))
+        {
+            faults.push(format!(
+                "{at}: RESTED on another layout: {:?} then {:?}",
+                rested.areas, last.areas
+            ));
+        }
+        for area in &last.areas {
+            for dot in last.dots.iter().filter(|dot| area.contains(**dot)) {
+                faults.push(format!(
+                    "{at}: DOT {dot:?} under {area:?} {}",
+                    line_of(&last)
+                ));
+            }
+        }
+        for (i, a) in last.areas.iter().enumerate() {
+            for b in &last.areas[i + 1..] {
+                let over = a.intersect(*b);
+                if over.width() > 1.0 && over.height() > 1.0 {
+                    faults.push(format!("{at}: OVERLAP {a:?} {b:?} {}", line_of(&last)));
+                }
+            }
+            if !last.viewport.expand(1.0).contains_rect(*a) {
+                faults.push(format!(
+                    "{at}: OUTSIDE {a:?} of {:?} {}",
+                    last.viewport,
+                    line_of(&last)
+                ));
+            }
+        }
+        faults
+    }
+
+    struct Dice(u64);
+    impl Dice {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        }
+        fn below(&mut self, n: u64) -> usize {
+            usize::try_from(self.next() % n).expect("small")
+        }
+        fn unit(&mut self) -> f32 {
+            (self.next() % 1_000_000) as f32 / 1.0e6
+        }
+        fn name(&mut self, i: usize) -> String {
+            const WORDS: &[&str] = &[
+                "elbow",
+                "tube",
+                "the",
+                "left",
+                "bracket",
+                "intake",
+                "manifold",
+                "runner",
+                "a",
+                "Ø",
+                "колено",
+                "трубка",
+                "полый",
+                "肘管",
+                "中空",
+                "继手",
+                "أنبوب",
+                "कोहनी",
+                "straight",
+                "ii",
+                "WWW",
+                "hollow",
+            ];
+            let mut out = match self.below(5) {
+                0 => "Donaudampfschifffahrtsgesellschaft".repeat(1 + self.below(4)),
+                1 => "肘".repeat(10 + self.below(60)),
+                _ => (0..=self.below(8))
+                    .map(|_| WORDS[self.below(WORDS.len() as u64)])
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            };
+            if self.below(2) == 0 {
+                out.push_str(&format!(" {i}"));
+            }
+            out
+        }
+    }
+
+    /// Every fault ([`left_alone`]) over `seeds`' layouts: failures, names,
+    /// windows, views and themes drawn at random, at the common scales or,
+    /// `zoomed`, at egui's zoom steps over them.
+    fn seeded(seeds: &[u64], zoomed: bool) -> Vec<String> {
+        let mut faults = Vec::new();
+        let (mut layouts, mut lines) = (0, 0);
+        for &seed in seeds {
+            let mut dice = Dice(seed.wrapping_mul(7919) + 13);
+            let (fillets, docked) = (dice.below(5), dice.below(6));
+            if fillets + docked == 0 {
+                continue;
+            }
+            let mut driven = failing(WINDOW, fillets, docked);
+            for _ in 0..2 {
+                let names: Vec<String> = (0..fillets + docked).map(|i| dice.name(i)).collect();
+                label_failures(&mut driven, &names);
+                for _ in 0..4 {
+                    shot(&mut driven, 1.0, 1.0, Vec::new());
+                }
+                for _ in 0..8 {
+                    let scale = if zoomed {
+                        // egui's zoom steps over the common monitors.
+                        [1.0, 1.25, 1.5, 1.75, 2.0][dice.below(5)]
+                            * [0.7, 0.8, 0.9, 1.1, 1.2, 1.3, 1.4, 1.6][dice.below(8)]
+                    } else {
+                        [1.0, 1.0, 1.25, 1.5, 1.1, 0.77, 2.0, 1.3333, 2.625, 3.0][dice.below(10)]
+                    };
+                    driven.window = match dice.below(4) + 2 * usize::from(zoomed) {
+                        0 => egui::vec2(120.0 + 350.0 * dice.unit(), 150.0 + 800.0 * dice.unit()),
+                        1 => egui::vec2(420.0 + 100.0 * dice.unit(), 250.0 + 800.0 * dice.unit()),
+                        _ => egui::vec2(600.0 + 1100.0 * dice.unit(), 250.0 + 800.0 * dice.unit()),
+                    };
+                    if dice.below(3) == 0 {
+                        let op = match dice.below(3) {
+                            0 => crate::camera::CameraOp::Orbit {
+                                yaw: f64::from(dice.unit()) * 6.0,
+                                pitch: f64::from(dice.unit()) - 0.5,
+                            },
+                            1 => crate::camera::CameraOp::Pan {
+                                right: f64::from(dice.unit()) * 0.1 - 0.05,
+                                up: f64::from(dice.unit()) * 0.1 - 0.05,
+                            },
+                            _ => crate::camera::CameraOp::Dolly {
+                                factor: 0.5 + f64::from(dice.unit()),
+                            },
+                        };
+                        driven.app.camera =
+                            crate::camera::apply(&driven.app.camera, &op).expect("a move");
+                    }
+                    if dice.below(4) == 0 {
+                        driven.ctx.set_theme(if dice.below(2) == 0 {
+                            egui::Theme::Dark
+                        } else {
+                            egui::Theme::Light
+                        });
+                    }
+                    let at = format!(
+                        "seed {seed} {fillets}+{docked} {:?} x{scale}",
+                        driven.window
+                    );
+                    faults.extend(left_alone(&mut driven, scale, &at));
+                    layouts += 1;
+                    lines +=
+                        usize::from(overflows(&shot(&mut driven, scale, 1.0, Vec::new()).runs));
+                }
+            }
+        }
+        assert!(
+            lines > 0 && lines < layouts,
+            "the premise: {lines} of {layouts}"
+        );
+        faults
+    }
+
+    fn told(faults: &[String], kinds: &[&str]) {
+        let of_kind: Vec<&String> = faults
+            .iter()
+            .filter(|fault| kinds.iter().any(|kind| fault.contains(kind)))
+            .collect();
+        assert!(of_kind.is_empty(), "{} faults: {of_kind:#?}", of_kind.len());
+    }
+
+    /// Green at b95503d262, red on main: no seeded layout loops, asks for
+    /// repaints without end, or draws egui's warning.
+    #[test]
+    fn reviewer_no_seeded_layout_takes_a_second_pass_at_rest() {
+        told(
+            &[seeded(&[0, 1, 102], false), seeded(&[3104], true)].concat(),
+            &["LOOPS", "REPAINTS", "WARNED"],
+        );
+    }
+
+    /// **Red at b95503d262, and on main**: the overflow line stands over
+    /// the point a drawn callout's leader starts from.
+    #[test]
+    fn reviewer_the_overflow_line_covers_no_anchor() {
+        told(&seeded(&[3011], true), &["DOT"]);
+    }
+
+    /// **Red at b95503d262**: a picture at rest is what the next frame,
+    /// the pointer still, draws again. Sizes off by under the half point
+    /// `measure` forgives add up down a stack of callouts.
+    #[test]
+    fn reviewer_a_rested_callout_takes_no_step_on_the_next_frame() {
+        told(&seeded(&[3011, 3014], true), &["RESTED", "SWAPPED"]);
+    }
+
+    /// **Red at b95503d262**: the frame a window's change is drawn in
+    /// paints the overflow line over no callout. Green on main for this
+    /// seed; main overlaps in others.
+    #[test]
+    fn reviewer_the_first_frame_of_a_new_window_overlaps_nothing() {
+        told(&seeded(&[3116], true), &["FIRST"]);
+    }
+
+    /// Ev's document: the elbow fails with equal radii, the plate placed
+    /// into its space and mated to its edge; `more` further failures.
+    fn ev_document() -> (Driven, RecipeNodeId, RecipeNodeId) {
+        use pncad::document::pose::{PoseDef, RoleRead};
+        use pncad::document::{Mate, MateSense, Operand, Sensed, SlotId, TubeWindow};
+        use pncad::prelude::StableName;
+        let mut driven = Driven::with(Vec::new());
+        driven.perform(SessionOp::AddHollowTube {
+            major_radius: crate::test_support::len(0.02),
+            window: TubeWindow::Arc {
+                t0: crate::test_support::ang(0.0),
+                t1: crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            },
+            minor_radius: crate::test_support::len(0.005),
+            wall: crate::test_support::len(0.001),
+        });
+        driven.settle();
+        let elbow = driven.the_one(|node| matches!(node, Node::HollowTube { .. }));
+        let rim = |driven: &Driven, node, role: &str| -> StableName {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, node)
+                .into_iter()
+                .find(|name| format!("{name:?}").contains(role))
+                .expect("an edge")
+        };
+        let axis = |node, edge| {
+            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Axis {
+                of: Operand::select(Operand::Node(node), vec![edge]),
+            })))
+        };
+        let on = axis(extrude(), rim(&driven, extrude(), "RimEdge"));
+        let to = axis(elbow, rim(&driven, elbow, "Meridian"));
+        let doc = driven.app.session.committed_doc();
+        let space = doc.node_space(elbow).expect("the elbow's space");
+        driven.perform(SessionOp::Place {
+            body: Operand::Node(extrude()),
+            target: Operand::Var(space),
+            name: Some(pncad::document::VarName::from_static("straight")),
+        });
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let copy = doc
+            .placements()
+            .into_iter()
+            .find(|&copy| doc.node_space(copy) == Some(space))
+            .expect("the tube is placed");
+        driven.perform(SessionOp::AddMate {
+            placement: copy,
+            mate: Box::new(Mate {
+                on,
+                to,
+                sensed: Some(Sensed::new(MateSense::Same)),
+            }),
+            values: Vec::new(),
+        });
+        driven.perform(SessionOp::SetSlot {
+            node: elbow,
+            slot: SlotId::TubeMajorRadius,
+            value: crate::props::SlotValue::Continuous(0.005),
+        });
+        driven.settle();
+        (driven, elbow, copy)
+    }
+
+    /// The longest run of frames in a row that took a second pass.
+    fn longest(passes: &[u64]) -> usize {
+        passes
+            .split(|&passes| passes == 1)
+            .map(<[u64]>::len)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// **Ev's document loops on main**, one failure and no other: red on
+    /// main at these windows, green at b95503d262. The elbow is named, or
+    /// the viewport is narrow enough for its own name to wrap.
+    #[test]
+    fn reviewer_evs_document_in_a_narrow_viewport_is_still() {
+        let (mut driven, _, _) = ev_document();
+        let mut faults = Vec::new();
+        driven.window = egui::vec2(204.0, 700.0);
+        faults.extend(left_alone(&mut driven, 1.0, "its own name"));
+        label_failures(
+            &mut driven,
+            &["the hollow elbow, first bend of the run".to_owned()],
+        );
+        driven.window = egui::vec2(460.0, 900.0);
+        for kind in [None, Some(crate::tools::ToolKind::Place)] {
+            if let Some(kind) = kind {
+                driven.app.tools.open(kind);
+            }
+            faults.extend(left_alone(&mut driven, 1.5, "named"));
+        }
+        told(&faults, &["LOOPS", "WARNED", "REPAINTS"]);
+    }
+
+    /// **The same window, reached two ways, says the same failures in the
+    /// overflow line**, every callout having been drawn and measured first.
+    /// **Red at b95503d262**. Green on main for this seed; over seven
+    /// seeds main fails in 2 windows of 56 and b95503d262 in 8.
+    #[test]
+    fn reviewer_the_line_names_the_same_failures_by_every_route() {
+        let mut faults = Vec::new();
+        let mut pairs = 0;
+        for seed in [24_u64] {
+            let mut dice = Dice(seed.wrapping_mul(15_485_863) + 3);
+            let (fillets, docked) = (dice.below(5), 1 + dice.below(5));
+            let mut driven = failing(WINDOW, fillets, docked);
+            for _ in 0..8 {
+                let window = egui::vec2(700.0 + 800.0 * dice.unit(), 300.0 + 500.0 * dice.unit());
+                let mut by = |routes: &[egui::Vec2]| {
+                    for stop in routes.iter().chain([&window]) {
+                        driven.window = *stop;
+                        left_alone(&mut driven, 1.0, "");
+                    }
+                    let last = shot(&mut driven, 1.0, 1.0, Vec::new());
+                    (last.areas.len(), last.passes, line_of(&last))
+                };
+                let wide = by(&[egui::vec2(1600.0, 1200.0)]);
+                let narrow = by(&[egui::vec2(1600.0, 1200.0), egui::vec2(460.0, 400.0)]);
+                let nudged = by(&[window + egui::vec2(1.0, 0.0)]);
+                pairs += 1;
+                if (&wide.0, &wide.2) != (&narrow.0, &narrow.2)
+                    || (&nudged.0, &nudged.2) != (&narrow.0, &narrow.2)
+                {
+                    faults.push(format!(
+                        "seed {seed} {fillets}+{docked} {window:?}: from wide {wide:?}, from narrow {narrow:?}, nudged a point {nudged:?}"
+                    ));
+                }
+            }
+        }
+        assert!(
+            faults.is_empty(),
+            "{} of {pairs}: {faults:#?}",
+            faults.len()
+        );
+    }
+
     /// A failure's site is drawn under the marks
     /// of a pick, so a picked site edge reads as picked.
     #[test]
