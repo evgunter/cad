@@ -4195,7 +4195,9 @@ impl<T: Real> Core<T> {
     ) -> Result<Vec<(crate::structure::Piece, program::PieceEmission<T>)>, PathError<T>> {
         let fills = self.agreement()?.pieces();
         if fills.len() != self.drawn.len() {
-            return Err(disagrees("a replay left a piece its schedule names unfilled"));
+            return Err(disagrees(
+                "a replay left a piece its schedule names unfilled",
+            ));
         }
         let (mut segment, mut undrawn) = (0, self.undrawn.iter());
         fills

@@ -3697,9 +3697,7 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
                 .pieces
                 .iter()
                 .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
-                .map(|(piece, (start, segment))| {
-                    (*piece, PieceEmission::of(*start, *segment))
-                })
+                .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
                 .collect()
         }),
     };
