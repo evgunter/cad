@@ -4988,6 +4988,201 @@ Both sessions are archived.
 - The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
 - Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
 
+## 2026-12-21 02:40 — PR 9696 fix pass in, delta read out
+
+- Head `7d79b777c7`, gate and closure green. What changed:
+  - Once per reference is said truly in four texts. The reviewer's row is flipped to pin it.
+  - `Depth` and drive-side `Resolution` refusals naming a `Failed` node are pinned (`e6_split_reads_interval`).
+  - One type, `Deciding { node, unsettled }`, across `Bisect`, `ReadsNoVariable` and `Budget`. `Unsplit::refusal` is the one conversion, used by drive and range.
+  - The parts row now costs 11.8 s, down from about 56 s.
+  - `docs/ERROR-DESIGN.md`'s drive sketch names the node, as a re-wording that follows the code.
+- The reviewer reads the delta.
+
+## 2026-12-21 02:55 — PR 9696 merged
+
+- Delta read: APPROVE.
+  - `Unsplit::refusal` changes nothing but the node: the same arm order, and a byte-identical goldening for `reads_no_variable`.
+  - The subnormal-width `Resolution` row is a real path, `bisect`'s grid arm. It cannot go silent: a change to it turns it red.
+  - The ERROR-DESIGN edit is a re-wording that follows the code. The body lacked the provenance sentence, so I added it: the line dates from the draft `c249851f5f`, and its sibling `ReadsNoVariable` landed the same way in `581b4e1090`.
+- Merged `de61ee7575` at `a451823d0b`. That head adds the two rows closed, and the body edit, over the green `7d79b777c7`. Both sessions are archived.
+- Dependency to know: the `Failed` deciding node in `e6_split_reads_interval`'s budget row, and in its three `arc_loft` siblings, is the arc loft's open INLANE defect (`an-enclosure-carrier-holds-point-weights-and-knots`). When that lands, those rows go red together and need another failing node.
+## 2026-12-21 04:10 — PR 9653 merged on Ev's answer; two units out
+
+- Ev answered question 1 on PR 9653 (03:59Z): *"i think this is good, but i'm not sure whether the narrowing because of what the reviewers found is a sign that the premise should be revisited. i think no, but am not sure."*
+- My reply on the thread agrees the premise stands. The narrowing is the chosen/found distinction applied more carefully: five found steps went back to unknowns, the three chosen steps stay places, and the junction measurement is unchanged (440 Zero, 0 invalid).
+- What the narrowing shows is that the split is held by which door a caller picks. Filed as `a-chosen-place-and-a-found-value-are-told-apart-by-convention-not-by-type` (P2 M). Logged as a class: a distinction the code depends on, held by a convention that the author got wrong five times in eight.
+- `[ev]` is off the title, and the body's top records the answer. The junction row goes back to `open` at its narrowed stops. The experiment row (drafted by a subagent from the record, two fields filled by me) is the last commit.
+- Merged `757ccdb040` at `a9fc5d90b7`: docs and tracker over the green `84d8479bb0`. Three sessions are archived; unsubscribed.
+- Dispatched:
+  - **The plate past the junction** (P1 M, `session_013QoYWVPepGqGjGvZhvPPhF`, brief `unit-plate-past-the-junction.md` @ `454b0a249e`): trace the row's three remaining stops (`positive_volume_exact` 17, `props_meridian_on_surface` 9, `carrier_line_circle` 5). Fix what loses a cancellation, file what is another program's, and name a true straddle. Tier set on its report, by what it changes. The switch deletion stays parked on this row.
+  - **The rounding bound reads no place** (P2 E, `session_013QoYWUPHDQt2qKsSpwVC2v`, orchestrator's read). The row's close condition looks met: PR 9016 landed, and `certify_role` reaches `rounding_bound` only where `quad_lane` is `None` (the duals, whose `anchor_place` is `None`). The lane confirms that, makes it hold by construction, and removes the one licensed "NOT admitted" `#[expect]`. Tail work this context makes cheap.
+
+## 2026-12-21 05:10 — PR 9698 delta reads out; PR 9716 read
+
+- **PR 9698:** the fix pass is in at `e33037882c`, gate and closure green.
+  - Tiles now read the window in the chart's cover, and a piece is metered at the tiles its control box meets.
+  - `TILE_READS = 64`.
+  - Folds are exempt by name (`ChartSideUnread::Fold`; 0 in the corpus).
+  - Quartering is on one `CHART_RUNGS` array, by what costs the margin.
+  - 21 mutants are each red under a topo row. Every former `NoLever` decides, with no sign change.
+  - Filed: the curved rational chart's width (P2, the global-ceiling class).
+  - Delta reads went to both reviewers with identical briefs (`probe/briefs/delta-collapsed-side-lever.md` @ `69eaf7a203`) on the frozen head `e33037882c`.
+- **PR 9716 (the rounding bound reads no place), orchestrator's read:**
+  - The lane confirmed that `rounding_bound`'s one production caller reaches it only where `quad_lane()` is `None` (the duals, with no place).
+  - It now takes no place. The cylinder's lever is `anchored_at(origin, Forgets::Axis, anchor)`, the place-free slide. The other kinds read as before, and the "NOT admitted" `#[expect]` and its ledger paragraph are gone.
+  - A new row pins the dual bound equal to `f64`'s bit for bit at slides 0 and 1e6. Main's slide gives the same bits there.
+  - I read the diff and agree. I added a dated note to the anchor-unknowns row (P3), whose two premises moved with PRs 9716 and 9653.
+  - Merge on closure green.
+
+## 2026-12-21 05:30 — PR 9716 merged
+- PR 9716 (the rounding bound reads no place) merged at 186fb36ad5 once gate and closure were green on 68f42b2321. Its lane is archived and the worktree is removed.
+
+## 2026-12-21 06:15 — PR 9698 delta reads adjudicated; second fix pass out
+- Both delta reads on `e33037882c` are NOT-MERGEABLE-AS-IS. The seam fix and per-piece metering held under both. The fix pass opened two regressions against main on honest faces:
+  - the tile cap also caps the first tiling, so a window over more than 64 cells reads `NoLever` and its flipped top passes check 6 (found by both);
+  - the `f64` outward rounding loses a far-side face by one ulp on a domain that starts away from zero (found by one).
+- `Fold` is wrong in both directions. Honest walls read `Fold` when the budget runs out or the element vanishes at a corner, and a fold beside a collapsed side reads a side. The cap's row holds only in a debug build.
+- The second fix list is the union, `probe/briefs/fix2-collapsed-side-lever.md` @ 53ff2e96ac. Both reviewers hold. Its adjudication is in the experiment record.
+
+## 2026-12-21 06:20 — PR 9693 fix pass in; delta read out
+- The fix pass reported at `187089470e` (gate and closure green). It made one reading (`aligned_area`), with separation by `faces_apart`, one cause classifier shared with `flush_pairs`, and one de-duplication helper for both sites. All 9 mutants are caught.
+- It made a judgement call against the fix list. `MayOverlap` and a kernel fault are always named. `ThinInBand`, unbuilt and not-searched are named only where a cell escalates, because naming them regardless refused two honest bodies that pass on main. This is the delta read's first claim to falsify.
+- It filed a GREEN main red (the roster reads the collapse consts). The delta read is out to the reviewer: `probe/briefs/delta-same-side-overlap-undecided.md` @ 792c4b6641.
+
+## 2026-12-21 06:50 — The plate past the junction stops at a design fork; two designers out
+- PR 9719 (`ab452380ec`, gate and closure green) fixes two of the three stops, each with a row red on main:
+  - a ray that straddles a chosen carrier: a one-circle loop is read as its disc (PROFILE's ground);
+  - a perfect-square decision read term by term: it is now read through its root (SYM's ground).
+- The third stop is check 7's `positive_volume_exact`, now 31 first escalations. The plain-`Interval` re-derivation reads each face about a corner that moves with the box, and lifts each flux to a bare interval before summing. It reads `[−1.80, 4.72]` against a true `[1.29, 1.64]`; the planes carry 17.2 of the 19.56 width.
+- The lane stopped rather than choose what certifies check 7 at a box scalar, since that changes it for every box-scalar body. I take it as a fork.
+- Draw at 06:49:12Z, bytes 111, 242: two designers, record `analysis/design-fork/check-7-volume-over-a-box`. The brief, `probe/briefs/designer-check-7-volume-over-a-box.md` @ 910f212c83, gives the problem only, without the lane's options or prototype. The implementer holds.
+
+## 2026-12-21 07:05 — Check 7's fork decided without Ev; the plate lane builds it
+- Both designers agree in their first reports (A 06:57Z, B 07:00Z; record `analysis/design-fork/check-7-volume-over-a-box`).
+- The decision: at an enclosing scalar (`Interval`, `Sym<Interval>`), check 7 reads the role walk's own sum at that scalar through its ordinary sign read, which at `Sym<Interval>` is the read door. The interval re-derivation certifies only at scalars that round (`f64`, `Sym<f64>`), as PRs 3844 and 3977 built it.
+- Why no ratified text changes: E12, as amended by Ev's PRs 7852 and 8421, already forbids reading a bracket of a box value as the only read, and `QuadLane::lift` over a box is one. PR 7344's soundness argument for walked curved faces is not specific to curved faces. The last sentence of `[geom-brep.face-anchored.plane]` narrows to scalars that round, a re-wording that lands with the code.
+- Both designers rejected the framing as a new fork: it is the parked third question of `check-7s-volume-reading-is-loose-over-a-box`, and an instance of READREACH's bracket-reads row. Not a design-fork row (rule 1).
+- Open, decided by measurement: whether to meet the walk with the re-derivation at an enclosing scalar. The mutant runs across the slow sets at three ε.
+- One premise to check first: whether the plate's 31 stops are refused finishes, or finishes that passed by aimed rays while the drive bisects on a logged escalation. The latter is a second defect, to be filed.
+- Brief: `probe/briefs/plate-check-7-decided.md` @ 4787c88d63, sent to the plate lane. Both designers are archived.
+- **Review tier, logged before the draw: dual, letter H.** PR 9719 changes what certifies check 7 for every body at an enclosing scalar, and touches profile containment and the symbolic decision read.
+
+## 2026-12-21 07:10 — PR 9693 delta read: APPROVE-WITH-FIXES; second fix list out
+- The delta read of `187089470e` closes the first MAJOR for its case. Separation is sound on what was run: 2,698 randomized bodies against a computed truth, with no thick overlap read clean. All 9 mutants are caught.
+- Taken as fixes:
+  - d1 (MINOR, DEMONSTRATED): a brick clear of a hole's rim by 1.05–3.39 widths is newly refused. The separation clears only past band + 2 pads, while the region door escalates whatever the distance for a swallowed face.
+  - d2: that rejection is the ring deduction, but it reads as a band meeting.
+  - d4: a pair named alone is not a standing finding, so the README's "blocks" is untrue of it.
+  - S1: `flush_pairs` keeps a hand-written copy of the classifier.
+- d3, the implementer's call that `ThinInBand`, `Unbuilt` and typed `Region` are named only on an escalation, is accepted. `ThinInBand` is proved by `thin_overlap`. For the other two, silence rests on arm 2's and arm 1's completeness, as on main. The lane states that argument and files the residue as a P2 row.
+- d5: the census panics (`held.check`, `held_on_carrier` Indeterminate) on 2 of 1,200 posed bodies. To be filed as a P1 row after a run on main.
+- Brief `probe/briefs/fix2-same-side-overlap-undecided.md` @ 00dafbbc22. The orchestrator reads the delta; the reviewer holds.
+
+## 2026-12-21 08:30 — The plate's measurements: the name ruled; the parting is held for a trace
+- M-B: the premise holds. All 31 leaves end `NotFinished{OrientationUndecided{reading: Volume}}`, so check 7 refuses and there is no second defect.
+- M-A, partial (runners died in editor-core): the mutant stops at "anything else turns red".
+  1. A leaf at `Sym<Interval>` recorded check 7 under the walk's name while its `f64` witness recorded `positive_volume_exact`, so drives parted on the name alone. My brief had said an enclosing scalar reads under the walk names, and that was wrong. Ruled: `positive_volume_exact` names check 7's certified sign at every certifying scalar, whichever read certifies it. A record names the predicate, not the method.
+  2. Deciding the volume unmasks a latent parting at the subtract in the tilted-cut family, which a row's doc already attributes to ATTEMPTS' pair walk. One row goes from certified 16 to 0, and no verdict flips. Held: the lane traces each row under the name fix before I rule whether BOXFINISH takes the pair-walk row first.
+  3. A filleted-box pin now reads `Ok(Outer)`.
+- The draft build certifies the plate whole with the switch on and off (certified 1, splits 0). The drum reads [1.741, 2.422], as the designers predicted.
+
+## 2026-12-21 08:40 — PR 9698 second fix pass in; second delta reads out
+- Head `d7676ab601`, gate and closure green.
+  - The cap now counts only quarter reads past the first tiling.
+  - `held_domain` rounds the domain outward with the box, so a far-side face reads.
+  - New `Spent`: `Fold` needs evidence, opposite normals across a shared edge.
+  - The fold beside a collapsed side is closed for c ≥ 0.1. The rest is filed P2 (`a-fold-the-tiles-do-not-resolve-reads-a-side`), and claim 3 is narrowed.
+  - Corpus: every former `NoLever` reads a side except 12 elbow reads, which end `Spent`. No read changed sign.
+- The mutant table was not re-run. Both reviewers read the delta concurrently on identical briefs (`delta2-collapsed-side-lever.md` @ e3f3213eb4). The implementer holds.
+
+## 2026-12-21 09:30 — PR 9693 second fix pass read; merging on closure green
+- Head `1199238c00`.
+  - The swallowed face's ring deduction is its own cause (`Deduced`), and the faces' own reading (`face_interiors_meet`) answers it at the band. That closes d1 (a clear brick in a hole reads no overlap past one band width) and d2 (its text).
+  - The plug set exactly now reads no shared interior, and arm 2 names the body `{Solid, Solid, MayOverlap}`. The row asserts that.
+  - Naming runs before arm 2, so `blocks` reads it (d4). `flush_pairs` goes through the one classifier (S1).
+  - The d3 argument is in `AreaUnread::named`'s doc and the README. Filed P2 `an-unbuilt-or-region-refused-aligned-area-is-not-named-alone`.
+  - d5 is red on main: filed P1 `the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier`. `held.rs` is in no program's territory.
+- I read the delta and agree. One mutant is uncaught: removing the `faces_apart` fallback, which no row now holds alone. I filed P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` on the unit branch with the row's close-out (`fd260a25b9`, pushed after closure is green).
+
+## 2026-12-21 09:30 — PR 9693 merged; the opposed-pair unit is out
+- PR 9693 merged at e5137ad373, once closure was green on `1199238c00` and the work-only close-out `fd260a25b9` was added. The row is closed, and P3 `the-aligned-arms-separation-fallback-has-no-row-it-alone-decides` is filed. Implementer and reviewer are archived; the worktree is removed.
+- Dispatched the P1 opposed-pair unit, `an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band`: impl `session_013QoYWYcmScidPTTAvkG8z5`, branch `boxfinish/opposed-pair-thin-over-a-box`, brief `probe/briefs/unit-opposed-pair-thin-over-a-box.md`. Tier: single FULL Fable review.
+
+## 2026-12-21 10:05 — PR 9698 second delta reads adjudicated; third fix pass out
+- Both reads of `d7676ab601` are NOT-MERGEABLE-AS-IS on the same MAJOR, found by both. `speeds_over` tests a box in held coordinates, then moves it back to chart coordinates to match tiles, so a far-side piece on an off-zero domain meets no tile. One read found 50 of 250 domes, the other 4 of 150 domains; main reads all of them. One reviewer's earlier `dome_on` helper had baked the rounding into its knots, so the PR's far-side row tested other domains than it named.
+- The cap, `Spent`, the seam and `held_domain` hold. No former side moved and no sign changed.
+- Taken:
+  - the MAJOR, fixed at its cause (one box, one coordinate system);
+  - the rational far side, fixed if it falls out, else filed P2;
+  - the honest crease or cone into a collapsed side that spends the budget on the fold test, filed P2 as a class (main read them `NoLever`);
+  - unpinned terms get rows, and the mutant table is re-run;
+  - the cost goes in the body.
+- Brief `fix3-collapsed-side-lever.md` @ aa2a05bb5f. Both reviewers hold for a confirming read.
+- Class, one more instance: a value held about an origin and moved back loses the far end, at a coarser ulp than the end's own, where the end is near zero. It already bit twice in this unit (the open-channel test, then tile matching). The lane is told to read in one coordinate system.
+- 2026-12-21 10:50 — The opposed pair thin over a box: PR 9731 open at df0e078efd (gate green; closure running). `within_band` splits a reading undecided in band from one undecided over a wide box; opposed wide → `MayOverlap`, aligned wide → `aligned_unread` with no region door. Single FULL review out on that head (brief `review-opposed-pair-thin-over-a-box.md` @ c0c6aff921).
+- 2026-12-21 11:10 — PR 9698 third fix pass in at 46e4be7f88 (gate and closure green): `speeds_over` reads the box against tiles held about the same origin as the domain; 250/250 domes and 150/150 two-channel domains read their side. Rational far side and fold evidence filed P2. Confirming delta reads out to both reviewers (brief `delta3-collapsed-side-lever.md` @ 7a594b77d0). PR 9731 closure green.
+- 2026-12-21 12:25 — Fable usage exhausted (resets 2026-12-26 15:00 UTC). PR 9731's FULL review (stopped 11:38) and both of PR 9698's confirming reads (stopped ~11:40) are halted with no report. Neither is low-risk, and 9698 is an experiment unit (protocol clause 12), so both PRs carry `[ev]`: proceed on Opus, or pause until the reset. PR 9719's review waits on the same answer. Implementers hold.
+- 2026-12-21 12:30 — PR 9698 conflicts with main: RESTFRONT's PR 9729 (merged 10:45, 6a4fd33e3c) added a strip form for closed-channel spline walls inside `chart_side`, metered by the lever this PR replaces. Implementer merges main and meters the strip form through the tiling (one metering for every form), with a row where a wound strip reads through the tiling. The confirming reads, whichever model Ev picks, cover the merge.
+- 2026-12-21 13:00 — Plate (PR 9719) interim 2, under check 7's decided read (scratch ref `boxfinish/plate-check7-build` f853b95645; PR held at ab452380ec). Hosted M-A could not run: the editor-core runners died for memory, and the three-crate runs hit the 180-min limit. Locally, four fillet/die rows are killed by the OOM at 13.6 GB (suspect: the read door over a large volume expression). The base peak is being measured. Ruled: check 7 reads an enclosing scalar's bracket as one value (its hull) at its own read, so a witness and its point replay record one check alike. Awaiting: the base peaks, the pair-walk parting's before/after counts per row, a trace of the filleted-box pin now `Ok(Outer)`, and the m10_2 seam mark.
+- 2026-12-21 13:05 — PR 9698 merged main (head 04203a1f66, gate and closure green). PR 9729's strip form is now metered through the tiling: one metering for both area forms; the old lever is gone. New row: a wound band beside a collapsed side (a decagonal pyramid closed in u) reads its side through the tiles. Mutants on the merged code are red, the old defect among them. The confirming read's frozen head moves to 04203a1f66 and covers the merge.
+- 2026-12-21 15:15 — Plate (PR 9719) report 3. Memory: the base dies at the same 13.6 GB peak (the container's limit), so the OOM is not this change. Parity fixed as ruled (the hull, read as one value at check 7's own read). The filleted-box pin and the m10_2 seam mark read the same on the merge base 8e57f74293, so neither is this change. Both pass on the hosted nightly: the filleted-box verdict depends on the machine, so an issue is to be filed. Ruled on C: land with the reach loss named. Six tilted-cut rows lose certified leaves to `Parted` at the subtract (ATTEMPTS' pair walk, P1, E6), with no flips; the rows are re-pinned and named as live reproducers on the ATTEMPTS row. BOXFINISH does not stack that row (another program's P1; a separate decision). The build goes onto PR 9719; its dual review waits on Ev's Opus-or-pause answer.
+- 2026-12-21 16:20 — Ev on PR 9698 (16:13): continue on Opus. Applied to all three halted reviews; `[ev]` taken off 9698 and 9731, bodies rewritten, one comment on each. The stopped Fable sessions are archived.
+  - PR 9698: two fresh Opus reviewers confirm `d7676ab601..04203a1f66` (the third fix pass and the merge bringing PR 9729): -3 `session_013QoYWVJhQigkoFQVwgnrUu`, -4 `session_013QoYWXAkEHvFuV7oL3YHkU`; brief `delta3b-collapsed-side-lever.md` @ 1a85386e28. Clause 12: no experiment row for this unit (noted on sr-csl).
+  - PR 9731: a fresh FULL review on Opus, `session_013QoYWV6wyRurjnQfLS2ctU`, with the same brief (@ c0c6aff921) on df0e078efd.
+  - PR 9719: its DUAL H review runs on Opus when due, with no draw and no row.
+- 2026-12-21 17:50 — PR 9698 confirming read -3: APPROVE, no MAJOR or MINOR. The fix holds: 140 built shaped pairs and 400 seeded pairs read their side. The merge holds: the tube on five domains, wound bands on pyramids. No lever survives on `chart_side`'s path. NOTEs: `held_out`'s outward rounding at a bracketed origin has no row (inert while the origin is a stated knot); a 12-gon pyramid at period 0.5 off zero reads `Undecided` (main `NoLever`; covered by the fold-evidence row's cost item). Rows at `boxfinish/review-collapsed-side-lever-3` @ 87596b3b67. Held for -4.
+- 2026-12-21 17:55 — Plate PR 9719 final: head 5255664810 (main merged). CI 50853876957 is green but for the slow set's `certified_endpoint_census` (main's GREEN-held drift alone); closure 50853876832 green. Six rows re-pinned (reach loss named in the body); the plate's row and `check-7s-volume-reading-is-loose-over-a-box` closed; `delete-the-box-scalar-sweep-leaf-switch` opened (its blocker closed); GREEN P2 filed for the filleted box's machine-dependent verdict. Dual review (H) dispatched on Opus with no draw and no row (outage; Ev's 16:13 answer): -1 `session_013QoYWVh7nwgVdJp5scbFSU`, -2 `session_013QoYWYPYwihPfdHMgMgrwN`, identical brief `review-plate-past-the-junction.md` @ 1e7dc18870, frozen head 5255664810.
+
+**2026-12-21 18:25Z — PR 9698: both Opus confirming reads in; fix pass out.**
+- Read -3 is APPROVE and read -4 is APPROVE-WITH-FIXES; neither raises a MAJOR.
+- Adjudicated union, TAKEN:
+  - one home for the `Spent` fact: the Spent and chart_winding_by docs were narrower than the code, and validate.rs is right;
+  - stale pre-fix prose (area_rows' far-side *Breaks if*, the rational issue's `held_out` wording);
+  - the wound-band row's overclaiming *Breaks if*;
+  - validate.rs citing a closed RESTFRONT issue;
+  - one home for directed outward rounding (`held_out`/`moved_out` twin);
+  - held tile rects stored on the tiling;
+  - the test-only `chart_winding` wrapper deleted;
+  - a row pinning `held_out`'s outward rounding at a bracketed origin (mutant M3 survived every row);
+  - the Strip anchor-bias claim given a guard or a reason;
+  - the module header names the tiling;
+  - the 12-gon Undecided evidence added to the fold-evidence row.
+- Filing, as a class finding: fixtures refuse a spline channel short and far from zero (`pcurve_spline_chart_straddle`, 88/228 and 15/64 shaped pairs across the two reviews) and the Interval tube off [0,1] (`pcurve_spline_chart_foot`).
+- ARGUED DOWN:
+  - isometric stated-chain rows: the merged reviewer rows meter the strip form through real cells;
+  - the budget constructor row: it goes red if `Tiling::of` charges.
+- Both review branches merge into the PR.
+- Read -4 does the delta read of the fix pass. Read -3 is archived.
+
+**2026-12-21 19:05Z — PR 9698 fix pass in.**
+- Head is 2e052a2300; gate and closure are green.
+- All 12 TAKEN items are done. The outward shift now has one home, `shifted_out`, and leaves store their held rects.
+- Filed on PCERT: `a-spline-chart-short-and-far-from-zero-fails-pcurve-certification` (P3).
+- Delta read sent to -4.
+
+**2026-12-21 19:15Z — PR 9731: Opus FULL review in at APPROVE-WITH-FIXES, no MAJOR; fix pass out.**
+
+TAKEN:
+- **MINOR-1.** The aligned (`SameOriented`) gate has no row that can go red. Pin it, or state at the site why none can be built.
+- **MINOR-2.** A box wide only on its gap side over-refuses against main: MayOverlap, and validate aborts. The offset is read as a magnitude; read the sinking side instead.
+- **MINOR-3.** The slow-filter entries rest on dev-profile timings.
+- **MINOR-4.** The refusal text over a wide box names tolerance as the cause, not box width.
+- **NOTE-6.** Door 1's docs omit the wide-enclosure route.
+- **NOTE-7.** `one_carrier` and `confirm_face_pair` are the sweep's blind spot: fix, or file.
+- **NOTE-5, filed as a class.** ThinInBand's certificate holds to e + zero, not e. This predates the PR; the ratified README sentence is untouched.
+- **Style S1/S2.** "in band" names several sets: rename `within_band`.
+- **Style S3.** One home for `short_of_escalation`.
+- **Style S5.** Straddle ≠ members.
+
+ARGUED DOWN:
+- S4: the probe evidence goes through the `unread` reasons, which is adequate.
+
+Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta read.
+
+**2026-12-21 20:30Z — PR 9698 merged** (a4f3352501).
+- Row closed on the PR branch.
+- Impl and -4 archived; unsubscribed from the PR.
+- The second-reviewer record notes that this unit records no row.
 **2026-12-22 01:55Z — PR 9719 lands.** I read the last pass at d348f89a75.
 - The plate row now holds the read door's enclosure of the sum through a test-only door (`volume_role_door_reading`), with each box's outcome pinned at three ε. Both bracket mutants red it.
 - `Round::own_sum` is factored out of `certify` with the same logic. `Rederived`'s unreachable arm states its reason (DESIGN row 4).
@@ -5000,11 +5195,189 @@ Both sessions are archived.
 - Row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it` closed.
 - No experiment row: reviews were dispatched during the Fable outage (protocol clause 12).
 
+**2026-12-21 20:35Z — dispatched `the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier`.**
+- P1, M, red on main. Branch `boxfinish/census-held-panic`; impl session_013QoYWUnp5BQo5bu9zYnQLz.
+- Tier: single FULL review, on Opus during the Fable outage (Ev's 16:13 answer). Reason: a loud-failure fix whose rule — refuse typed, or read within the band — needs a reader to believe, not just read.
+- The 9698 lane freed the slot.
+- Still parked: `delete-the-box-scalar-sweep-leaf-switch`, which waits on 9719's review, since that review can still reshape it.
+
+**2026-12-21 20:50Z — PR 9719: both Opus reviews in, union adjudicated, fix pass out (19 items).**
+- Both reviews APPROVE-WITH-FIXES; neither has a MAJOR. Own-sum soundness held in both differentials.
+- TAKEN, soundness and taxonomy:
+  - The own sum reads a quadrature face off a rebuilt mid ± pad rounded to nearest. That can miss the stored enclosure by one ulp (684/200k in a simulation). Read the stored enclosure instead, add a row, and sweep the `mid_pad` users. **This is a class: an interval rebuilt from mid ± pad at round-to-nearest.**
+  - The OwnSum arm drops the SignLimit (Quadrature/WorldOrigin → Open), a silent move of the failure taxonomy.
+  - An f64 re-derivation refusal is swallowed by `outward_volume`'s `.ok()`.
+  - `MassProperties::enclosure`'s contract is now false.
+  - The OwnSum doc overclaims, and the reported bracket widened on the plate box.
+  - The loosened sphere row is restored to its closed-form assertion.
+- TAKEN, structure:
+  - `VOLUME_SIGN` is derived from `Real::WITNESS`/`quad_lane`, and read by `match`.
+  - The `interval_volume` gate gets one home, and the certify read mapping one home.
+  - `square_tightened` meets rather than replaces.
+  - `one_circle`'s pair check.
+- TAKEN, text: four rows named for the opposite of what they assert; the README re-wording; READREACH's dated note; a stale audit citation; the GREEN row head; body wording.
+- Both review branches merge, with overlapping rows deduped.
+- -2 is archived; -1 does the delta read.
+- `delete-the-box-scalar-sweep-leaf-switch` waits for the fix pass, because item 7 reshapes the policy it would build on.
+
+**2026-12-21 21:15Z — census held-panic: PR 9742 up; review out.**
+- Head is e9c79474ae, and `gate ok` is green.
+- The fix is one line: the touch of a confirmed pair is held `in_band`, not `constructed`. That premise was false; the debug check itself was right.
+- Filed:
+  - ONECOPY `the-boolean-holds-another-cells-point-on-a-carrier-by-construction` (P2), seven sites with the same false premise;
+  - CENSUSREAD `a-tangent-pairs-touch-in-band-can-read-definitely-off-the-other-carrier-and-panic` (P3).
+- Single Opus FULL review, session_013QoYWYEA9ZjdEnVdkFh8ub.
+- **Class:** a point held on a carrier "by construction" when only a band decision put it there.
+
+**2026-12-21 21:55Z — PR 9731 fix pass in (6d705b64b9). Delta read out to the same reviewer.**
+- Gate is green except the slow set. Its two reds are inherited from main and held by GREEN rows: `main-red-a-withdrawn-offer-meets-a-march-refusal…` and `main-red-the-square-wall-arm-search-mismatches…`.
+- The pass adds real logic: `opposed_sink`, which reads each polygon face's deepest corner through the reader door. It answers MINOR-2 (the gap-side over-refusal) and, for polygon faces, the e + zero slack.
+- The aligned gate is removed, with the reason stated at the site.
+- Filed on CENSUSREAD: `an-opposed-pair-with-a-curved-edge-reads-thin-off-door-ones-offset-to-the-band-plus-zero` (P2).
+
+**2026-12-21 22:00Z — PR 9742 review: APPROVE-WITH-FIXES, no MAJOR; fix pass out.**
+- **The class is wider than the unit.** A tangent-pair touch panics `census::placed` at the escalate edge: the gap is decided on distance, then re-read on the implicit residual, which reads g + g²/2r, a systematic excess and not an ulp. That panics at ε = 1e-9 and 1e-6.
+- The ruling: fix it in this PR at its cause, claiming CENSUSREAD's row. If that cannot be done cleanly, re-band the row P1 with the case.
+- Also TAKEN:
+  - the claim that "release runs no check" is false, since release builds keep debug assertions;
+  - a third panic route, via `station_place`;
+  - a sweep of the other `in_band` sites on curved carriers;
+  - `strut_in_run`'s premise;
+  - `placed` takes one premise;
+  - docs, renames, and the reproducers asserting their finding.
+- **Class note:** a point whose position was decided on one quantity, then checked on another (distance against residual), at either edge of the band.
+
+**2026-12-21 22:55Z — PR 9742 fix pass in (f6438d4d7b, gate green). Delta read out to the same reviewer.**
+- The tangent-pair panic is fixed at its cause. `in_overlap_closure` holds a touch that was only read in band on neither carrier, so `placement` claims nothing of it.
+- CENSUSREAD's row was claimed and closed in the PR.
+- `station_place` was argued safe: its locus was decided Zero. Not filed.
+- Main merged to clear the conflict.
+
+**2026-12-21 23:05Z — PR 9719 fix pass in (4efb2bfec2). Delta read out to -1.**
+- CI: gate is green except the slow set's `certified_endpoint_census`, which is main's GREEN-held drift only. Closure is green.
+- All 19 items are done:
+  - `mid_pad` rounds outward, and the sweep found and fixed `carried`;
+  - the Quadrature limit is kept;
+  - the f64 refusal propagates again;
+  - `volume_sign::<T>()` is derived from the scalar's own facts;
+  - `one_circle`'s re-ask is kept, argued as already decided by `judge_joints`.
+
+**2026-12-21 23:20Z — PR 9742 delta read: APPROVE-WITH-FIXES, text only. A last pass is out; the orchestrator reads it.**
+- The code holds:
+  - the "neither carrier" hold admits no wrong verdict;
+  - `station_place` is safe;
+  - the rule held at K down to 1.05;
+  - the mutants red.
+- **MINOR (the one to watch):** the "off the carrier → outside the closure" wording is false for planar faces, which decide no margin. The removed `Held::check` was the only guard there. The wording is fixed, with a plane check restored where it is true.
+- Other fixes: one leftover "release has no check" doc, and the body saying the cure is the escalation, not the new arm.
+
+**2026-12-21 23:25Z — PR 9731 delta read: APPROVE, no MAJOR. A last short pass is out; the orchestrator reads it.**
+- `opposed_sink` is sound: no ThinInBand where any member sinks a face past e. Shown on NOTE-5's tilts at c = 0.5 and 1 and at the f64 edge; corner sufficiency holds by inspection.
+- To pin:
+  - the "any Shallow wins" branch (MINOR-D, mutant reds 0);
+  - the item-6 escalation arms (MINOR-A, revert reds 0): a row, or a P3 on CENSUSREAD.
+- Texts: the box-caused escalation still reads IN_BAND's "cannot be read at this tolerance", the rest of MINOR-4's class.
+
+**2026-12-21 23:35Z — PR 9719 delta read (-1): APPROVE-WITH-FIXES, no MAJOR. A last short pass is out; the orchestrator reads it.**
+- Item 1 (outward `mid_pad`) is proven and simulated: 0 misses in 1.48 M inputs, where the old pad missed 296 693.
+- Items 2, 7 and 11 hold. Item 2 has one exception, a walk with no faces, where Interval reads Open.
+- Fixes:
+  - the plate sweep row holds only the loose value channel and survives both bracket mutants (D1);
+  - one row doc overclaims (D2).
+- Filed, pre-existing:
+  - `quad/net.rs` `widen` rounds to nearest (D3), the same class as the 20:50 line;
+  - if uncovered, the read door's enclosure, which no row holds against members (D6).
+
 **2026-12-21 23:50Z — PR 9742 lands.** I read the text pass at 726117620e: renames and docs only, and true.
 - No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
 - The row and the claimed CENSUSREAD row are closed.
 - No experiment row: Opus review during the Fable outage, clause 12.
 
+**2026-12-22 00:10Z — PR 9731 last pass (fe89f210b4) read by the orchestrator.**
+- The code change only picks the unread cause and text (Spread wherever Door 1's reading spans past the edge, and a new SPREAD_BUT_THIN). No verdict moves.
+- The "any Shallow wins" branch is pinned by a new row.
+- The item-6 arms are filed on CENSUSREAD (P3): `the-census-reads-of-a-coincidence-spanning-past-the-band-at-the-crossing-rung-and-the-confirm-pass-have-no-row`.
+- Waiting on a merge of main: the PR conflicts since 9742.
+- 00:15Z: closure is red at fe89f210b4 on the PR's own text. `refusal_concision_at_rest` caps a finding at 75 words, and the lengthened SPREAD texts render 81–93. Sent back, to be fixed together with the merge of main.
 **2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
 - The slow set's two reds are main's, held by GREEN and annotated on the PR.
 - Row closed. No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 02:20Z — PR 9719 MERGED (838c8ba9b1). Switch deletion dispatched.**
+- 9719: main was merged into the PR (564b8cff10), with no conflict. On that head kernel, app and closure are green. The slow set's one red is main's endpoint-census drift, held on EMBED. The impl and both reviewers are archived. No sr-csl record exists for 9719: it was dispatched in the outage, so no draw was taken.
+- `delete-the-box-scalar-sweep-leaf-switch` (P1) is out to an Opus impl, `session_013QoYWWQvF5ntwgMK9V6toh`, branch `boxfinish/delete-sweep-leaf-switch`.
+  - Its last blocker, the plate, closed with 9719.
+  - The parked moved-`⊔` row rides with it.
+  - The impl measures with the arm off and reports the red table before deleting.
+  - DESIGN's leaf exception goes as the retirement Ev ruled on PR 6371.
+  - Review tier: dual, at the PR.
+- 02:25Z: correction. 9719 was merged while its `sym instrument` job (the contradiction check over the measured documents) was still running, and the merge cancelled it. Kernel, app and closure were green. Main's push run does not run that job, so tonight's nightly is the check. Read it for `sym instrument` at the next sitting.
+
+**2026-12-22 03:50Z — The switch deletion found a defect the switch was hiding (class c). Ruling: A; the deletion parks.**
+- With the switch gone, a `⊔`'s census runs at the box scalars. Over spline edges at `Sym<Interval>`, `curve_pair::walk::meet` (through `census_with` → `pair_curved_edge_edge`) grows memory without bound: about 150 MB/s, 7 GB in 45 s.
+- Two `onehome_switch_parity_interval` rows hang.
+- It is on main already: `product_recorded` reaches it at 4.3 GB in 30 s.
+- Options weighed:
+  - B, a lazy census at the box scalars: rejected, since it gives back what the moved-`⊔` row closes;
+  - C, landing with the rows red: rejected, since it lands a hang.
+- The walk is to be filed P1 in BOXFINISH, and the deletion's `blocked_on` gains it. Its fix goes to a fresh implementer as its own unit.
+- The deletion stays as WIP on `boxfinish/delete-sweep-leaf-switch`.
+- Step 1's table so far:
+  - re-cuts with named causes: m10_8, asm2a, kstats_bracket, localizing;
+  - corpus finishes 372 → 318, with the cause being named;
+  - one node-record red open;
+  - the moved-`⊔` parting is fixed by the deletion.
+
+**2026-12-22 04:20Z — The census walk is out.** The row is `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (P1, cost H), filed on the deletion branch.
+- Dispatched to a fresh Opus implementer, `session_013QoYWUVGsR8j2Xj5nivhvV`, branch `boxfinish/boxed-loft-census-walk`, working off main.
+- The brief: measure under a memory cap and report before fixing; fix at the cause, with no cap and no timeout; any semantic choice comes back as a fork.
+- The deletion implementer finishes step 1 into the deletion row and hands over.
+
+**2026-12-22 04:55Z — Switch deletion step 1 is in the row (6919d0f687); a second blocker is out.**
+- **Figures:**
+  - the tour's first drive takes 38–39 s on main and 55 s with the deletion, with the same certification (211 leaves, 94.9069%);
+  - corpus finishes fall 372 → 318, of which 52 are gathers of sweeps now carrying their verdicts;
+  - the node-record red is a fixture change, not a defect.
+- **Unsettled, for the resumed unit:**
+  - five reds that are green on main have no named cause: m10_10, m10_3, m10_sym_profile ×2, revalue_declared_tangency. Not to be re-cut until named;
+  - about eight count pins are inferred, not traced;
+  - the m10_6 golden is not diffed;
+  - shards died, and mutants, the tour export and pncad-py are unrun.
+- **Second blocker:** CHARTTAIL's `a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes`. It goes live with the deletion: msolve14's range search proves no ground.
+  - Claimed into BOXFINISH as P1.
+  - Out to a fresh Opus impl, `session_013QoYWU2QM497mHN3L5WYC7`, on branch `boxfinish/chart-region-tilt-lanes`.
+- The deletion impl is archived.
+- Note: the deletion branch also edits the CHARTTAIL row (P1, a trace). The resumed deletion takes main's moved copy when it merges.
+
+**2026-12-22 05:20Z — Census walk, step 1. A+B go; the fork goes to F1 under C5, without Ev or designers.**
+- **The walk is bounded but impractical.** It needs about 68 walks a census, an estimated 10 min and 40–50 GB at `Sym<Interval>`, against 0.5 s at f64.
+- **What grows:** the session's per-node tables. The cost sits in the foot search before bisection: `at_place` enters an f64 place as an unknown, so up to 48 widening brackets climb the ladder each time.
+- **The fix:**
+  - A: the held end is read as `T` holds it;
+  - B: witnesses keep their own parameter, the closed-form side is read first, and a contiguous run gives one seed.
+  - Prototype on boxed rail × line: 12.3 s / 1.27 GB → 0.31 s / 35 MB, with the same answer.
+  - B lands only if no f64 suite turns a hit into an escalation.
+- **The fork: what two coincident spline rails read as.** C5 already answers it: a meeting may be "a shared run … one curve over both spans", and a stretch holding more than one meeting escalates. So today's `EdgeEdgeCross` at f64 is off the clause, and F1 (equal basis, control points within the zero band → one run) is the current means. Its soundness is a convex combination of the control-point differences. Not a design fork. F2 drops meetings; F3 keeps the off-clause answer.
+- Residue to file: reversed or re-knotted copies.
+
+**2026-12-22 05:35Z — Chart-region tilt, step 1: four lane splits on the bolted ⊔, all ruled into this unit.**
+- **Trace:** over ±1e-9, f64 logs 13,488 decisions and the box 14,728. Aligning all four splits in a scratch build made the logs equal (14,080 each).
+- **The splits:**
+  1. `declared_chart`'s bit gate. A: planes and cylinders go to authorities 2 and 3. The gate stays for sphere, cone and torus (one-sided, f64 answers and the box refuses); that residue gets a P2 row.
+     - The clause is re-worded in the PR, not sent as `[ev]`: per PR 9181, "bit-identical" is clause 1's current means, not its principle. The text came verbatim from DESIGN at 56851aa0cf.
+  2. `overlap_of_regions`'s bit-equal trims. B: decided in band over every matched edge, with the area read less a perimeter × gap bound (D10).
+  3. `Span::read` at an edge's end. C: the end is read first, per C5's order. `Foot::on_carrier` is left to ATTEMPTS' design row.
+  4. `EdgeReach::placed_at`. D: both bounds always, by structure; the count pins that move get re-cut with their reason.
+- **Collision watch:** both this lane and the census walk touch `curve_pair`, so the two were told about each other.
+- **Review:** dual Opus.
+
+**2026-12-22 07:40Z — PR 9750 (census walk) is up; dual Opus FULL review dispatched.**
+- **Head:** 09bba97029, gate green.
+- **Cost:** the row's document ends in 25 s / 0.8 GB (it was an estimated 10 min / 40–50 GB). Boxed rail × line: 12.3 s → 0.32 s. Boxed coincident rails: 74 s and a refusal → 1.3 ms and one run.
+- **B's condition:** met on 12,000 random f64 reads, old against new. No refusal was added, no meeting was lost, and 40 `Exhausted` became answers.
+- **F1:** 4 of 33 f64 findings on the document move from Cross to Overlap. No existing row was re-cut. The implementer added a condition: a run is claimed only where a common parameter lies inside both spans.
+- **Filed:**
+  - `coincident-spline-copies-on-two-nets-walk-to-the-piece-budget` (P3);
+  - `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` (P2, design, turns on DL5.2).
+- **Reviewers:** `session_013QoYWUrt9CAj2n7fWEbwZ5` (emphasis: F1's and A's soundness) and `session_013QoYWY2d7GMsjDVNudRbtu` (B's walk, the cost mechanism, and the deletion's two hanging rows run on a scratch merge).
+- **Inherited reds, checked against main's probe run 50996024969:** all 8 sweep reds and the pncad north-star audit are red on main too. Six sweep loft rows had no live row, so I filed `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2` (P1, GREEN). Its cause is untraced.

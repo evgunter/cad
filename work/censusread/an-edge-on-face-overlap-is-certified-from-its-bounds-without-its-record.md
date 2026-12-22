@@ -44,3 +44,40 @@ What would settle it: read the lane against the README's records
 sentence. Then either the lane demands the edge–face record, with a row
 (an untied slit with recorded ends reads `UnrecordedContact`), or the
 README says why backed bounds suffice.
+
+## Evidence: between two solids the backed run is read only through its bounds (2026-12-22)
+
+From HONEONE's `arm-twos-line-touches-are-read-by-the-touch-analysis-where-pass-five-reads-the-wedges`
+(branch `honeone/arm-two-reads-the-wedges`), which asked whether a
+RECORDED edge-in-face overlap between two solids is read for sides
+anywhere. Read on that branch:
+
+- `ef_overlap_lane` on a backed cell calls `edge_in_own_face`, which
+  answers `None` for an edge and a face of two solids: no finding.
+- Arm 2 (`sweep_cross_solid_backstop`) reads as sites the `vf` and `vv`
+  records and every point two solids share a key at (its `recorded` and
+  `shared`), never a vertex-on-edge or edge–edge record.
+- So the run's sides are read through its bounds where a bound is a
+  vertex-on-face or vertex–vertex record or a shared key (the whole link
+  there holds the edge's two faces, and on planar faces the edge's wedge
+  is the same all along it), and nowhere where both bounds are a face
+  vertex recorded on the edge (`ef_bound_backed`'s `ve_recorded` arm) or a
+  boundary crossing (its `CutAt::Crossing` arm). No body has been built
+  that reaches the second case with no pierce or vertex inside to refuse
+  the pair another way.
+
+The options, which this row's own question decides between:
+
+1. The lane demands the edge–face record (this row's first answer).
+   A recorded run is then a record arm 2 can read as a site, as it reads
+   `vf` and `vv` ones: `TouchSite::EdgeInFace` already reads it,
+   by `edge_in_face_sides` cell by cell.
+2. Backed bounds suffice (the README says why), and the backed run is
+   read for sides where it is certified, as pass 5 reads a certified
+   collinear pair inline: `edge_in_face_sides` without the same-solid
+   gate, with a finding for two solids (none fits today:
+   `FaceThroughEdgeWedge` is "of its own solid", and arm 2's decided
+   one, `TouchInterference`, is arm 2's to push).
+3. Arm 2 reads vertex-on-edge and edge–edge crossing records as sites
+   too, which reads the run at its bounds whatever backs them, and moves
+   every two-solid body carrying such records.
