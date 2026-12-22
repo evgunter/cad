@@ -185,9 +185,10 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// chart, placed by its point door ([`place`]) at the band its trim's
 /// certified error sets ([`placement_band`]), names the side of a set
 /// step 1 decided clear of every stop. The station lies in that set, so
-/// it lies past every stop's error: a door that places it on the trim
-/// (`OnEdge`, `OnVertex`) contradicts step 1, and names no side, so the
-/// set is undecided; so is a door that does not read it.
+/// it lies past each stop's own error. The door reads it at the worst of
+/// those errors, so where they differ it may still place the station on
+/// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
+/// is undecided; so it is where the door does not read the station.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
