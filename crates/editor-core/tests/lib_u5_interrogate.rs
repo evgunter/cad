@@ -308,7 +308,7 @@ fn entity_pose_is_the_pose_a_definition_reads() {
     let ev = eval(&doc);
     let gives = |node, name: &StableName, kind| entity_pose(&ev, node, name, kind, tol);
     assert!(
-        reads.len() >= 6 + 12 + 1,
+        reads.len() > 6 + 12,
         "the box's faces and edges and the ring's: {}",
         reads.len()
     );
