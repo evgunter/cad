@@ -2,7 +2,7 @@
 id: the-slotted-pyramid-floors-at-eps-1e-12
 kind: issue
 title: Main's slotted pyramid is refused at ε = 1e-12: the walk reaches the depth floor on pairs other than the needle's
-status: dispatched
+status: review
 opened: 2026-12-22
 priority: P2
 cost: E
@@ -76,3 +76,17 @@ Ruled local by the orchestrator (2026-12-22):
 A reading of a cell holding a whole short edge with both its corners, or a
 different depth floor, stays closed unless these two do not certify the
 pyramid at `1e-12`.
+
+Fix 1 alone certifies the pyramid at `1e-12`, so the hint (2) is not
+built: the ruling held it open only for the case where 1 did not certify.
+`geom_brep::newell_plane` now sums the cross products about the
+polygon's first vertex, `(p − p0) × (next − p0)`. Each term is exact in
+the inputs' own differences, so no inexact centroid enters the sum. The
+needle's normal then reads its `y` tight (about `1e-15` wide, not
+`1.3e-6`), as does its `u_ref`. Its base vertices sit apart in its chart,
+and the walk certifies the pyramid without reaching the floor. The
+centroid is still the frame's origin; only the normal's sum changed.
+
+Rows: `geom-brep newell::tests::a_needles_normal_is_read_tight_at_the_interval_lane`
+(red on the centroid form). The pyramid row now asserts that the finish
+certifies at every ε, 1e-12 included.
