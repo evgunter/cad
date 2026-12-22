@@ -5460,3 +5460,15 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - The "fast path" stale-prose class; `one_key` asked once; `Place::End` dead arm; `point_value` in `Spread::weighted` measured.
 - **Carried to the deletion (reviewer 2, MINOR-2):** msolve14_run_scalar.rs:2455's new gather row calls `.holding()`, which the deletion removes. It needs re-aiming, not a rename. `ops_over_an_overlapping_assemble.rs` conflicts; the fix is `value.finished()`.
 - **Governance (reviewer 2, NOTE-7):** README clause 1's re-wording goes ahead without an `[ev]`. The bit-identity parenthetical was written in a code WIP commit (c6e9e3d95b, 2026-10-09) and moved verbatim at 56851aa0cf; no ratification of the detail was found, in a shallow clone. The principle stands; PR 9181.
+
+**2026-12-22 14:15Z — PR 9750 held on a new MAJOR (reviewer 2, d3); PR 9751 in its fix pass.**
+- **PR 9750, at 065c7655d1:**
+  - d1 is closed at f64 (6,000 aimed draws).
+  - n1 is done as ruled: `Along` carries `alone`, and only the record carry refuses on it.
+  - The ring choice is sound under C5.
+- **d3 (MAJOR): at plain Interval, every partial run refuses and a false `beside` crossing appears.**
+  - `near_runs` and `returns` compare parameters with `same`, and an ulp-wide midpoint makes `same(x, x)` undecided, so adjacent pieces never join.
+  - Ruling: adjacency is structural (the shared split point), not numeric. Rows from p10 at Interval, with w = 0 and with enclosure cuts.
+- **Class line:** a numeric equality used to say "these are the same split point" is a point-scalar shortcut. Wherever a structure is known by construction, carry it; don't re-decide it numerically.
+- **Fuzz holes:** unshared 5e-9 copies are uncounted (M2's class); the floor is loose, so the un-aimed draws get a tight one; the CPAIR skip drops a whole answer.
+- **PR 9751:** the mid-pass head ee9a3996fd reds two `census_g2_carrier` witness-rung rows. Told the impl: re-cut only with what each now asserts, keeping what they check.
