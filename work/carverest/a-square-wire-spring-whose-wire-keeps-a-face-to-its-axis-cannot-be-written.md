@@ -68,3 +68,17 @@ answered, so the cell lands with the answer, or lands first with the
 twist-free spring alone.
 
 Moved from `work/issues/` to `work/carverest/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## A second case of the same need (2026-12-22, from PR 9154)
+
+Ev, on two squares turned against each other: "something like 'always a
+square cross section but rotating'" may want "a different tool". It does,
+and it is this one. A square that stays the same square while it turns is
+a sweep along a straight line whose section turns about the path, and its
+corners run along helices. The rotation-minimizing frame turns about no
+tangent, so no sweep writes it. A loft can't either: a loft states its two
+ends, and its seams run straight between them, so halfway up a 45° turn
+its square is 8% smaller (`cos 22.5°`).
+
+So whatever answers this row should cover both: how a section turns as it
+goes, as something the author states.
