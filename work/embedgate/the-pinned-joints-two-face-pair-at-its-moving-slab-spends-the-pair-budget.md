@@ -2,10 +2,11 @@
 id: the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget
 kind: issue
 title: The pinned joint at v-degree 1, its self pairs certified at order two, spends the pair budget on two-face pairs at the pinned apex, beside the pinned slab's collapsed sides
-status: dispatched
+status: closed
 opened: 2026-12-21
 priority: P1
 refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate, a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it]
+closed: 2026-12-22
 ---
 
 **It blocks EMBEDGATE's landing on main.** Main builds this pin; the gate refuses it.
@@ -159,6 +160,27 @@ The gate was measured on all nine at the default ε, and on 3 m at 0.0001 ε and
 - **A hug whose far end is still in the band** (the parabola alone, 4 m long) is refused by checks that do see it, with and without the prototypes: `BoundaryMeetsItself` at 0.3 ε, and `Sliver` at 3 ε (default ε only).
 
 The test `an_edge_that_hugs_the_face_it_left_is_not_certified`, ignored, in the same file, holds the 3 m hug at 0.0001 ε and 0.3 ε on both bodies. It passes today at the three ε settings, in about 70 s. It is a row the build must keep green.
+
+## Built (2026-12-22, on PR 9753's ruling)
+
+Three readings, in `crates/topo/src/injective.rs`:
+- **The corner of a collapsed side and a shared edge, one chart order down** (`leaves_past_collapse`). The side and its sine come from `n·S_ttb`. The reach `ρ = t₀·sup|S_t|` is read off the enclosure of `n·S_tb` on the side and decided within ε, beside the regular side's own offset. A cell off the shared edge is read on its rectangle grown to it (`grown_to_arc`).
+- **A side tangent to the other face's own surface at a vertex the pair shares alone** (`sign_at`, `bent`): order one across it, order two along it, DESIGN's depth within ε. It certifies only where every tie tier 3 keeps for the tangent edge agrees (`held_to_ties`). The second arc of a cap is read over the rectangle's columns.
+- **An edge tangent to a plane face inside its corner, with no tie, refuses** `EngineRefusal::TangencyUnread` at the vertex, naming the edge (`unread_tangency`).
+
+**A first derivative at a vertex is read by its size, not by whether its enclosure holds zero.** At a point scalar it is a rounding such as `6e-17`, which has a sign. The depth bounds it whichever way it points. An edge is tangent, and owed a tie, where its sine at the pair's extent is not decided past the band.
+
+**Tier 3's reading of an edge inside a face's corner is not built here.** It is not cheap beside `read_tie`: it needs a finding of its own (`TiedVertexUnread` names two edges), a reading of a ray inside a corner that holds at a collapsed apex, where the face has no normal of its chart's, and the coincidence rule for an edge lying in another face. It would also add refusals to every body's tier 3. So the blade is refused at its vertex until `tier-3-reads-no-edge-tangent-to-a-face-inside-its-corner-at-a-vertex` lands. Where the other face is not a plane, such a pair still splits until the walk stops.
+
+| Body | Before | Now |
+|---|---|---|
+| the pinned joint | refused after about 250 s | builds, 0.7 s |
+| the full turn, the sub-arc joint | refused | build, 1.3 s and 2.3 s |
+| two feet, the second clear of the band | refused | builds |
+| two feet, the second in the band | `Sliver` | `Sliver` |
+| the blade, at any height, and the blade hugging the floor | the walk is exhausted | `TangencyUnread`, under 0.3 s |
+| the horn, its edge back in the band | the walk is exhausted | the walk is exhausted |
+| the horn hugging the floor for 3 m | `TiedVertexUnread` | `TiedVertexUnread` |
 
 ## Spec for weighing: order two in the two-face separators
 

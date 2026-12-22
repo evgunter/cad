@@ -374,66 +374,73 @@ fn blade(edge: Edge) -> Solid<'static> {
     }
 }
 
-/// **An edge that comes back within the band of the face it left refuses,
-/// tied at the vertex or not.** At 0.3 ε and at 3 ε each body refuses the
-/// embedding question by exhausting the walk: at the depth floor, or at
-/// the pair budget. Red if a body certifies: a reading that parts the two
-/// faces beside the origin does not answer for the dip.
+/// What the import of `solid` refuses at rest.
+fn refused(solid: &Solid<'_>, tol: Tol) -> Vec<topo::ValidationError> {
+    match import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol) {
+        Err(StepImportError::TierInvalid { errors, .. }) => errors,
+        other => panic!("refuses at rest: {other:?}"),
+    }
+}
+
+/// Whether `errors` is the one refusal of an edge tangent to a face inside
+/// its corner, which tier 3 does not read.
+fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
+    matches!(
+        errors,
+        [topo::ValidationError::EmbeddingUncertified {
+            refusal: topo::clearance::EngineRefusal::TangencyUnread { .. },
+            ..
+        }]
+    )
+}
+
+/// **A tied edge that comes back within the band of the face it left is not
+/// certified.** At 0.3 ε and at 3 ε the horn refuses the embedding question by
+/// exhausting the walk: at the depth floor, or at the pair budget. Red if it
+/// certifies: a reading that parts the two faces beside the origin does not
+/// answer for the dip.
 #[test]
-#[ignore = "20 s, and 5 min at 1e-6: \
-            cargo nextest run -p step-import --test all --run-ignored all --ignore-default-filter -E 'test(an_edge_back_within)'"]
 fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
     use topo::ValidationError::EmbeddingUncertified;
     use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
     let tol = Tol::witness();
-    for (name, body) in [
-        ("horn", horn as fn(Edge) -> Solid<'static>),
-        ("blade", blade),
-    ] {
-        for bands in [0.3, 3.0] {
-            let file = body(quartic(bands * tol.eps())).step(tol.eps());
-            let out = import_step(&file, &ImportOptions::default(), tol);
-            let Err(StepImportError::TierInvalid { errors, .. }) = &out else {
-                panic!("{name}, {bands} ε: refuses at rest: {out:?}");
-            };
-            assert!(
-                matches!(
-                    errors.as_slice(),
-                    [EmbeddingUncertified {
-                        refusal: EngineRefusal::Uncertified {
-                            shared: SharedCell::Vertex(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        } | EngineRefusal::Budget {
-                            stop: CellBudget::Pairs { .. },
-                            ..
-                        },
+    for bands in [0.3, 3.0] {
+        let errors = refused(&horn(quartic(bands * tol.eps())), tol);
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [EmbeddingUncertified {
+                    refusal: EngineRefusal::Uncertified {
+                        shared: SharedCell::Vertex(_),
+                        arm: CertificateArm::Departure,
                         ..
-                    }]
-                ),
-                "{name}, {bands} ε: the walk is exhausted: {errors:?}"
-            );
-        }
+                    } | EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    },
+                    ..
+                }]
+            ),
+            "{bands} ε: the walk is exhausted: {errors:?}"
+        );
     }
 }
 
-/// **The blade with its dip clear of the band builds**, from 30 ε to 0.2 m:
-/// what the row above refuses is the dip, not the slot closing at the
-/// origin. Refused today at the origin, where no reading parts the blade's
-/// faces from the floor
-/// (`work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md`).
+/// **An edge that leaves a vertex along a face, inside its corner, is
+/// refused at the vertex** (`docs/DESIGN.md` `[topology.tiers]`: "Where tier 3
+/// has not read a tangency of the body, the question refuses, naming the
+/// vertex or edge"): the blade, whose edge no other is tied to, with its dip
+/// in the band and clear of it alike. The clear ones are valid bodies, refused
+/// until tier 3 reads an edge against a face
+/// (`work/embedgate/tier-3-reads-no-edge-tangent-to-a-face-inside-its-corner-at-a-vertex.md`).
+/// Red if one is certified with no fact of tier 3's, or is left to the walk.
 #[test]
-#[ignore = "red until order two is read at a vertex two faces share alone: \
-            cargo nextest run -p step-import --test all --run-ignored all --ignore-default-filter -E 'test(an_edge_back_within)'"]
-fn a_blade_whose_dip_is_clear_of_the_band_builds() {
+fn a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor() {
     let tol = Tol::witness();
-    for dip in [30.0 * tol.eps(), 1e3 * tol.eps(), 0.2] {
-        let out = import_step(
-            &blade(quartic(dip)).step(tol.eps()),
-            &ImportOptions::default(),
-            tol,
-        );
-        assert!(out.is_ok(), "{dip:e}: {:?}", out.err());
+    let eps = tol.eps();
+    for dip in [0.3 * eps, 3.0 * eps, 30.0 * eps, 0.2] {
+        let errors = refused(&blade(quartic(dip)), tol);
+        assert!(unread_tangency(&errors), "{dip:e}: {errors:?}");
     }
 }
 
@@ -442,31 +449,21 @@ fn a_blade_whose_dip_is_clear_of_the_band_builds() {
 /// and at most 0.3 ε, off the floor for 3 m, so its contact at the origin is
 /// of order two with nothing conceded, and one cell can hold all of the
 /// hug. On the horn tier 3 refuses the tie's bend; on the blade no edge is
-/// tied, and the embedding question refuses. Red if a sign of the bend
-/// certifies whatever its size.
+/// tied, and the embedding question refuses at the vertex. Red if a sign of
+/// the bend certifies whatever its size.
 #[test]
-#[ignore = "70 s, the walk run to its pair budget: \
-            cargo nextest run -p step-import --test all --run-ignored all --ignore-default-filter -E 'test(an_edge_back_within)'"]
 fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
-    use topo::ValidationError::{EmbeddingUncertified, TiedVertexUnread};
     let tol = Tol::witness();
     for bands in [1e-4, 0.3] {
-        let refused = |solid: Solid<'_>| {
-            let out = import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol);
-            match out {
-                Err(StepImportError::TierInvalid { errors, .. }) => errors,
-                other => panic!("{bands} ε: refuses at rest: {other:?}"),
-            }
-        };
-        let tied = refused(horn(hugging(3.0, bands * tol.eps())));
+        let tied = refused(&horn(hugging(3.0, bands * tol.eps())), tol);
         assert!(
-            matches!(tied.as_slice(), [TiedVertexUnread { .. }]),
+            matches!(
+                tied.as_slice(),
+                [topo::ValidationError::TiedVertexUnread { .. }]
+            ),
             "the horn, {bands} ε: {tied:?}"
         );
-        let untied = refused(blade(hugging(3.0, bands * tol.eps())));
-        assert!(
-            matches!(untied.as_slice(), [EmbeddingUncertified { .. }]),
-            "the blade, {bands} ε: {untied:?}"
-        );
+        let untied = refused(&blade(hugging(3.0, bands * tol.eps())), tol);
+        assert!(unread_tangency(&untied), "the blade, {bands} ε: {untied:?}");
     }
 }

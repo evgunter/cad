@@ -1074,8 +1074,6 @@ fn on_two_feet(height: f64, tol: Tol) -> Result<(), LoftError> {
 /// second foot. Red if a certificate beside the vertex answers for the
 /// whole pair.
 #[test]
-#[ignore = "4 s, and its control does not build yet: \
-            cargo nextest run -p sweep --test all --run-ignored all --ignore-default-filter -E 'test(second_foot)'"]
 fn a_second_foot_within_the_band_of_the_other_cap_is_a_sliver() {
     use topo::clearance::{EngineRefusal, NearPart, SharedCell, StrangerPart};
     let tol = Tol::witness();
@@ -1116,12 +1114,9 @@ fn a_second_foot_within_the_band_of_the_other_cap_is_a_sliver() {
 /// **The same caps with the second foot clear of the band build**, from
 /// 30 ε to 0.2 m: what
 /// [`a_second_foot_within_the_band_of_the_other_cap_is_a_sliver`] refuses is
-/// the foot, not the pinned corner. Refused today at that corner, which no
-/// reading parts
-/// (`work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md`).
+/// the foot, not the pinned corner. Red where the caps are not parted at the
+/// vertex they share, where each has an edge tangent to the other's plane.
 #[test]
-#[ignore = "red until order two is read at a vertex two faces share alone: \
-            cargo nextest run -p sweep --test all --run-ignored all --ignore-default-filter -E 'test(second_foot)'"]
 fn a_second_foot_clear_of_the_band_builds() {
     let tol = Tol::witness();
     for height in [30.0 * tol.eps(), 1e3 * tol.eps(), 0.2] {

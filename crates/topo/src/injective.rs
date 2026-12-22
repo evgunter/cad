@@ -326,6 +326,17 @@
 //!   bounds the crossing at `ε/(4K)`; the run levered here
 //!   ([`extent_of`]) may be longer.
 //!
+//! - **Where a side is tangent to the other face's own surface** at a
+//!   vertex the pair shares alone ([`sign_at`]), the first-order term is
+//!   read at the vertex and what it could carry the side across, DESIGN's
+//!   depth, decided within ε ([`bent`]). How far the two part is not read
+//!   there: it is tier 3's tie, which the reading is held to.
+//!
+//! Beside a chart's collapsed side a corner's sine is read one chart order
+//! down where the mixed partial holds zero on the side, and the reach that
+//! partial could turn is conceded, decided within ε
+//! ([`leaves_past_collapse`]).
+//!
 //! A point within reach of those two terms goes unread: one whose
 //! distance off the separator, or off the other curve, is less than they
 //! add over its distance from the shared cell.
@@ -1224,6 +1235,26 @@ impl Boundary {
 
 #[cfg(test)]
 impl Boundary {
+    /// A face's boundary of `edges` and `vertices`, with no facts, no
+    /// extent and its chart's own sense: the rows' own fill the rest.
+    pub(crate) fn of_cells(
+        edges: Vec<Rim>,
+        vertices: BTreeMap<VertexKey, Point3<Interval>>,
+    ) -> Self {
+        Self {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges,
+            vertices,
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+    }
+
     /// **A fixture's boundary with the runs tier 3 keeps on every
     /// face**: the face's run from each of its edges, through the doors
     /// tier 3 reads them by ([`geom_brep::BoundaryStations`]), raised as
@@ -3868,12 +3899,12 @@ impl Zero {
     ///
     /// Asked only of a presentation the carrier arm has signed
     /// ([`departure`]), which is [`sign_on`] with no partner. That reads
-    /// no side or curve run on past the shared cell and no side through a
-    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
-    /// and a past [`Curved`] never arrive here and no turn is checked on
-    /// one: the first two answer `false` with the zeros that lie along
-    /// nothing, and a curve answers by its edges whether it is read past
-    /// them or not.
+    /// no side run on past the shared cell and no side through a vertex
+    /// ([`past_read`], [`through_read`]), so a `Past` and a `Through` never
+    /// arrive here, and answer `false` with the zeros that lie along
+    /// nothing. A curve run on past a vertex arrives only where the pair
+    /// shares that vertex alone ([`Departs::Tangent`]), so near no shared
+    /// edge a turn is held on; it answers by its edges, as any curve does.
     fn along(&self, edge: EdgeKey) -> bool {
         let on = |a: &Along| a.vertex.is_none() && a.edges.contains(&edge);
         match self {
@@ -21754,7 +21785,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 
 /// **The departure arm.** The separators, in the order tried (the one
 /// place they are listed):
-/// 1. one face's carrier with the other presented ([`implicit_of`]);
+/// 1. one face's carrier with the other presented ([`implicit_of`]). At a
+///    vertex the pair shares alone, a side of the other tangent to the
+///    carrier is read at order two, and held to tier 3's ties there
+///    ([`sign_at`], [`held_to_ties`]);
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
@@ -21766,6 +21800,11 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
 ///    two tied sides read apart at second order ([`tied_apart`]).
+///
+/// Where none parts a pair at a vertex the two share alone, and a face
+/// collapses a side of its chart to it, separators 1 to 3 are read again on
+/// the two rectangles grown to an edge the faces share there
+/// ([`grown_to_arc`]).
 ///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]). Across a seam the arm is read
@@ -21799,6 +21838,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// share, where no cell pair under this one can be certified at that
 /// vertex, refuses `OpensWithinBand` naming it at once
 /// ([`opens_within_band`], whose argument is at its site).
+///
+/// **An edge tangent to a plane face inside its corner, with no tie**: a
+/// pair at a vertex the two share alone refuses `TangencyUnread` at once,
+/// naming the vertex and the edge ([`unread_tangency`], whose argument is at
+/// its site): only an order-two reading parts it, and that is held to a fact
+/// tier 3 does not keep.
 ///
 /// Everywhere else a pair that would split splits, as the arm says: the
 /// arm, or the first-order separators in a smaller cell, may part it.
@@ -35521,6 +35566,216 @@ mod presentation_rows {
         );
     }
 
+    /// A tie between the edges `edges`, each from its start, along `+x`,
+    /// parting along `±z`.
+    fn tie_up(edges: [u64; 2], up: f64) -> Tie {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        Tie {
+            edges: edges.map(edge),
+            ends: [End::Start; 2],
+            ray: v3(1.0, 0.0, 0.0),
+            parting_dir: v3(0.0, 0.0, up),
+            arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+        }
+    }
+
+    /// The boundary `b` with tier 3's `ties` at vertex 1.
+    fn tied_at_1(mut b: Boundary, ties: &[Tie]) -> Boundary {
+        b.facts.get_or_insert_with(Facts::default).ties =
+            BTreeMap::from([(vertex(1), ties.to_vec())]);
+        b
+    }
+
+    /// **A side proved tangent to the other face's surface is held to every
+    /// tie tier 3 keeps for its edge** ([`held_to_ties`]): a face in
+    /// `y = 0` whose edge 3 leaves vertex 1 along the floor's edge 5, proved
+    /// above the floor. Held where every tie of edge 3 with an edge of the
+    /// floor puts it above, stored either way round; not held where tier 3
+    /// keeps none, keeps one with another face's edge alone, keeps one that
+    /// puts it below, or keeps two that disagree. Its edge 2, square to the
+    /// floor, is owed none. Red if a missing tie passes, if one agreeing tie
+    /// is enough, or if the stored order is dropped.
+    #[test]
+    fn a_tangent_side_is_held_to_every_tie_of_its_edge() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+        let extent = Some(geom_core::test_support::fixture_lever(iv0(1.0)));
+        let read = |ties: &[Tie], side: Sign| {
+            let b = tied_at_1(
+                corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]),
+                ties,
+            );
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            held_to_ties(
+                &of,
+                &sep,
+                &psi,
+                (vertex(1), origin()),
+                side,
+                (extent, band()),
+            )
+        };
+        // From edge 3 to the floor's edge 5 is down: edge 3 is above.
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let turned = tie_up([5, 3], 1.0);
+        let up = Sign::Positive;
+        assert_eq!(read(&[above], up), Tangency::Held);
+        assert_eq!(read(&[turned], up), Tangency::Held, "stored the other way");
+        assert_eq!(read(&[above, turned], up), Tangency::Held, "two that agree");
+        for (what, ties) in [
+            ("no tie", vec![]),
+            ("a tie with another face's edge", vec![tie_up([3, 9], -1.0)]),
+            ("a tie that puts it below", vec![below]),
+            ("two that disagree", vec![above, below]),
+        ] {
+            assert_eq!(read(&ties, up), Tangency::Unheld(edge(3)), "{what}");
+        }
+        assert_eq!(
+            read(&[above], Sign::Negative),
+            Tangency::Unheld(edge(3)),
+            "proved below"
+        );
+        // A tie at the edge's other end is not the edge's here.
+        let far = Tie {
+            ends: [End::Finish, End::Start],
+            ..above
+        };
+        assert_eq!(read(&[far], up), Tangency::Unheld(edge(3)), "the other end");
+    }
+
+    /// **A face with no edge along the other's surface is owed no tie and is
+    /// not read tangent to it** ([`Tangency::NoEdge`]), and an edge is
+    /// tangent up to the band at the pair's extent: one leaving at a sine
+    /// decided past it is not. Red if the angle is not levered, or an edge
+    /// off the surface is asked for a tie.
+    #[test]
+    fn an_edge_is_tangent_up_to_the_band_at_the_extent() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+        for (sine, tangent) in [
+            (0.0, true),
+            (0.5 * band().zero(), true),
+            (4.0 * band().escalate(), false),
+        ] {
+            let b = corner_at_vertex_1(
+                [(1.0 - sine * sine).sqrt(), 0.0, sine],
+                [0.0, 0.0, 1.0],
+                [2, 3],
+            );
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let extent = Some(geom_core::test_support::fixture_lever(iv0(1.0)));
+            let got: Vec<EdgeKey> = tangent_edges(&of, &psi, (vertex(1), origin()), extent, band())
+                .into_iter()
+                .map(|(e, ..)| e)
+                .collect();
+            let want = if tangent { vec![edge(3)] } else { vec![] };
+            assert_eq!(got, want, "a sine of {sine:e}");
+            let held = held_to_ties(
+                &of,
+                &sep,
+                &psi,
+                (vertex(1), origin()),
+                Sign::Positive,
+                (extent, band()),
+            );
+            assert_eq!(
+                held == Tangency::NoEdge,
+                !tangent,
+                "a sine of {sine:e}: {held:?}"
+            );
+        }
+    }
+
+    /// **An edge that leaves a vertex along a plane face inside its corner,
+    /// with no tie, refuses naming the vertex and the edge**
+    /// ([`EngineRefusal::TangencyUnread`]), in either order of the pair; one
+    /// tier 3 tied to an edge of the face, one along the face's own edge, and
+    /// one outside the corner do not. Red if the refusal is dropped, or
+    /// taken where the ray is not inside the corner.
+    #[test]
+    fn an_edge_inside_a_faces_corner_with_no_tie_refuses_at_its_vertex() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let quarter = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for (what, ray, tie, refused) in [
+            ("inside the corner", [h, h, 0.0], None, true),
+            (
+                "inside it and tied",
+                [h, h, 0.0],
+                Some(tie_up([3, 5], -1.0)),
+                false,
+            ),
+            ("along the face's edge", [1.0, 0.0, 0.0], None, false),
+            ("outside the corner", [-h, h, 0.0], None, false),
+        ] {
+            let side = [-ray[1], ray[0], 0.0];
+            let wall = plane_through_origin([-side[0], -side[1], 0.0], ray);
+            let ties: Vec<Tie> = tie.into_iter().collect();
+            let b = tied_at_1(corner_at_vertex_1(ray, [0.0, 0.0, 1.0], [2, 3]), &ties);
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let sep = about_vertex_1(&floor, &quarter, &local, 0.5);
+            for got in [
+                certify_pair(&of, &sep, &near, band()),
+                certify_pair(&sep, &of, &near, band()),
+            ] {
+                let named = matches!(
+                    got,
+                    Outcome::Refuse(EngineRefusal::TangencyUnread { vertex: v, edge: e, .. })
+                        if v == vertex(1) && e == edge(3)
+                );
+                assert_eq!(named, refused, "{what}: {got:?}");
+            }
+        }
+    }
+
+    /// **Which rays run inside a plane face's corner** ([`inside_corner`]):
+    /// the quarter between `+x` and `+y`, the three quarters its loop run the
+    /// other way bounds, and the quarter again under the reversed sense and
+    /// normal. A ray along an edge is in neither. Red if a reflex corner is
+    /// read as its complement, or the sense is dropped.
+    #[test]
+    fn a_ray_is_inside_a_corner_by_the_loops_turn_about_the_outward_normal() {
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let quarter = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [2, 3]);
+        let rest = corner_at_vertex_1([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [2, 3]);
+        let mut against = quarter.clone();
+        against.sense = geom_brep::FaceSense::AGAINST;
+        for (what, ray, inside, along) in [
+            ("in the quarter", [1.0, 1.0], true, false),
+            ("across from it", [-1.0, -1.0], false, false),
+            ("beside it", [-1.0, 1.0], false, false),
+            ("on its first edge", [1.0, 0.0], false, true),
+            ("on its second edge", [0.0, 1.0], false, true),
+        ] {
+            let ray = Vec3::new(ray[0], ray[1], 0.0);
+            let read = |b: &Boundary, n: Vec3<f64>| inside_corner(b, vertex(1), n, ray);
+            assert_eq!(read(&quarter, up), inside, "{what}: the quarter");
+            assert_eq!(
+                read(&rest, up),
+                !inside && !along,
+                "{what}: the rest of the turn"
+            );
+            assert_eq!(
+                read(&against, up * -1.0),
+                inside,
+                "{what}: the sense reversed"
+            );
+        }
+    }
+
     /// The cell `(u, v)` of a wall of `surface` through vertex 1.
     fn wall_at_vertex_1<'a>(
         surface: &'a Surface<Interval>,
@@ -43684,6 +43939,187 @@ mod presentation_rows {
             bends.iter().map(|&g| p(heading(g) + g)).collect(),
         ];
         collapse_net(side, &[0.0, 1.0], &rows)
+    }
+
+    /// The plane `z = 0`.
+    fn level() -> Psi {
+        Psi::Linear {
+            n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            q: pt3(0.0, 0.0, 0.0),
+        }
+    }
+
+    /// The corner of a [`bent_net`]'s collapsed side and its side at `r = 0`,
+    /// over `t ≤ reach` and all of `r`, off `z = 0`.
+    fn collapsed_corner(side: Side, bends: &[Vec3<f64>], tilt: f64, reach: f64) -> Option<Departs> {
+        let (s, _) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), bends, tilt);
+        let across = if side.low() {
+            (0.0, reach)
+        } else {
+            (1.0 - reach, 1.0)
+        };
+        let ((x, y), regular) = match side.axis() {
+            Axis::U => ((across, (0.0, 1.0)), Side::YLo),
+            Axis::V => (((0.0, 1.0), across), Side::XLo),
+        };
+        let edge = Along {
+            edges: vec![edge(1)],
+            on_edges: true,
+            ..Along::default()
+        };
+        let p = Presented {
+            surface: &s,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::Corner((regular, edge), (side, Along::at(vertex(3)))),
+            corner: true,
+            cache: Cache::default(),
+            origin_edge: None,
+        };
+        sign_on(&level(), None, &p, None, band())
+    }
+
+    /// **The corner of a collapsed side and a regular one is signed off the
+    /// first derivative the collapse does not make zero**
+    /// ([`leaves_past_collapse`]), on each of the four sides and to either
+    /// side of the plane: a wall whose rulings leave the point in one heading,
+    /// in the plane at `r = 0`, rising off it as `t²·r`. Its rate is the sine
+    /// the face leaves the regular side at, `0.6/√0.36`, one. Red if the
+    /// corner is read at the mixed partial alone (it holds zero, and no cell
+    /// reads), or if the high sides are read as the low.
+    #[test]
+    fn a_corner_at_a_collapsed_side_is_signed_one_chart_order_down() {
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            for (up, want) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+                let bends = [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.6 * up)];
+                let got = collapsed_corner(side, &bends, 0.0, 0.5);
+                assert!(
+                    matches!(got, Some(Departs::At(read, sine))
+                        if read == want && (sine.lo() - 1.0).abs() < 1e-9),
+                    "{side:?}, {up}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A corner whose wall crosses the plane beside the point is not
+    /// signed**: it rises off the plane and falls back through it along the
+    /// collapsed side, at every `t`. Red if the sign is read at one end of the
+    /// side.
+    #[test]
+    fn a_wall_that_crosses_the_plane_beside_its_collapsed_side_is_not_signed() {
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let bends = [
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.6),
+                Vec3::new(0.0, 1.0, -0.6),
+            ];
+            let got = collapsed_corner(side, &bends, 0.0, 0.25);
+            assert!(got.is_none(), "{side:?}: {got:?}");
+        }
+    }
+
+    /// **The mixed partial on the collapsed side is read, and what it could
+    /// turn is conceded only within ε** ([`leaves_past_collapse`]'s reach): a
+    /// wall whose rulings fan by `φ` against its bend reads the other side out
+    /// to `t₀ = |φ|`, about `|φ|` metres from the point. At a third of the
+    /// band it is conceded, at four times it is not; fanned as far toward its
+    /// bend it concedes nothing. Red if the partial is taken as zero, if the
+    /// reach is not decided, or if a high side's is read with its sign turned.
+    #[test]
+    fn a_collapsed_corner_concedes_the_reach_its_mixed_partial_could_turn() {
+        let zero = band().zero();
+        let bends = [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.6)];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            for (fan, signed) in [
+                (-zero / 3.0, true),
+                (-4.0 * zero, false),
+                (4.0 * zero, true),
+            ] {
+                let got = collapsed_corner(side, &bends, fan, 0.5);
+                assert_eq!(got.is_some(), signed, "{side:?}, fan {fan:e}: {got:?}");
+                assert!(
+                    got.is_none_or(|d| d.side() == Sign::Positive),
+                    "{side:?}, fan {fan:e}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A wall's cell at its collapsed side and off the shared edge is read
+    /// grown to the edge** ([`grown_to_arc`]), against the plane face the
+    /// edge is on, on each of the four sides; a wall that crosses the plane
+    /// between the edge and the cell is not. Red if the growth is dropped (the
+    /// cell's one zero is the point, which no first derivative leaves), or if
+    /// the grown rectangle is not the one signed.
+    #[test]
+    fn a_cell_at_a_collapsed_side_is_read_grown_to_the_shared_edge() {
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(
+                pt3(0.0, 0.0, 0.0),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let g = |z: f64| Vec3::new(0.0, 1.0, z);
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            for (what, bends, certified) in [
+                ("rising", vec![g(0.0), g(0.3), g(0.6)], true),
+                ("through the plane", vec![g(0.0), g(-0.3), g(0.6)], false),
+            ] {
+                let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &bends, 0.0);
+                // The wall's edge at `r = 0`, the one the plane holds.
+                let shared = b
+                    .edges
+                    .iter()
+                    .find(|e| {
+                        e.ends.contains(&vertex(3))
+                            && e.uses[0]
+                                .iso
+                                .is_some_and(|i| i.held == side.axis().other() && i.at.hi() == 0.0)
+                    })
+                    .expect("the wall's edge at the point");
+                let cap = Boundary::of_cells(vec![shared.clone()], b.vertices.clone())
+                    .with_runs()
+                    .with_vertex_runs(&[vertex(3)]);
+                let local = Local {
+                    edges: Vec::new(),
+                    vertices: vec![vertex(3)],
+                };
+                let across = if side.low() { (0.0, 0.25) } else { (0.75, 1.0) };
+                let (u, v) = match side.axis() {
+                    Axis::U => (across, (0.75, 1.0)),
+                    Axis::V => ((0.75, 1.0), across),
+                };
+                let of = |surface, boundary, u, v| Piece {
+                    face: FaceKey::default(),
+                    surface,
+                    whole: false,
+                    boundary,
+                    u,
+                    v,
+                    local: &local,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                let near = Near {
+                    edges: Vec::new(),
+                    vertices: vec![vertex(3)],
+                };
+                let half = (-0.5, 0.5);
+                let (wall, floor) = (of(&s, &b, u, v), of(&floor, &cap, half, half));
+                for got in [
+                    certify_pair(&wall, &floor, &near, band()),
+                    certify_pair(&floor, &wall, &near, band()),
+                ] {
+                    assert_eq!(
+                        matches!(got, Outcome::Certified { .. }),
+                        certified,
+                        "{side:?}, {what}: {got:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// A bend fan turning a quarter turn square to the heading `x`.
@@ -68285,6 +68721,259 @@ mod tied_rows {
             Zero::Point(Side::YHi, Side::XLo, key(1)),
         );
         assert!(parted(&x, &y, &tie(1.0)), "the control");
+    }
+
+    /// A spline face `(u, v) ↦ (u, v, f(u) + rise·v)` over the unit square,
+    /// `f(u) = c₁u + c₂u² + c₃u³`, its chart's `u` run backward on a high
+    /// side, so the corner at the origin is at `u = 1`.
+    fn graph_face([c1, c2, c3]: [f64; 3], rise: f64, high: bool) -> Surface<Interval> {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = |p: usize| {
+            let k = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+            Knots::from(KnotVector::clamped(k, p).unwrap()).lift(Interval::from_f64)
+        };
+        let heights = [0.0, c1 / 3.0, (2.0 * c1 + c2) / 3.0, c1 + c2 + c3];
+        let mut rows: Vec<[Point3<Interval>; 2]> = heights
+            .iter()
+            .zip([0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0])
+            .map(|(&z, x)| [p3(x, 0.0, z), p3(x, 1.0, z + rise)])
+            .collect();
+        if high {
+            rows.reverse();
+        }
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(3), knots(1), rows.concat(), vec![iv0(1.0); 8]).unwrap(),
+        ))
+    }
+
+    /// The side of the plane `z = 0`, the other face's own surface, read of
+    /// [`graph_face`] over `u ≤ reach` at its corner at the origin, which the
+    /// pair shares alone (`shared`) or does not.
+    fn off_the_floor(
+        c: [f64; 3],
+        rise: f64,
+        high: bool,
+        reach: f64,
+        shared: bool,
+    ) -> Option<Departs> {
+        let s = graph_face(c, rise, high);
+        let (x, corner) = if high {
+            ((1.0 - reach, 1.0), Side::XHi)
+        } else {
+            ((0.0, reach), Side::XLo)
+        };
+        let p = piece(&s, x, (0.0, 1.0), Zero::Point(corner, Side::YLo, key(1)));
+        let node = shared.then(|| (key(1), p3(0.0, 0.0, 0.0)));
+        sign_at(&floor(), None, &p, None, node, band())
+    }
+
+    /// The plane `z = 0` as a face's own surface.
+    fn floor() -> Psi {
+        Psi::Carrier(Implicit::Plane {
+            o: p3(0.0, 0.0, 0.0),
+            n: v3(0.0, 0.0, 1.0),
+        })
+    }
+
+    /// **A corner with one side tangent to the other face's surface is read
+    /// at order two along that side and at order one across it**, at a low
+    /// and a high side of the chart and to either side of the surface. Red if
+    /// the tangent axis is read at order one alone, or the two axes are
+    /// exchanged.
+    #[test]
+    fn a_side_tangent_to_the_other_faces_surface_is_read_by_its_bend() {
+        for high in [false, true] {
+            for (toward, side) in [(1.0, Sign::Positive), (-1.0, Sign::Negative)] {
+                let got = off_the_floor([0.0, toward, 0.0], 0.5 * toward, high, 1.0, true);
+                assert!(
+                    matches!(got, Some(Departs::Tangent(read)) if read == side),
+                    "high {high}, toward {toward}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **What the tangent reading does not read**: a side that bends away
+    /// from the side the face leaves to; one whose bend changes sign over the
+    /// cell; one of order three, whose bend is zero at the vertex; a face
+    /// tangent along both its sides; and any corner where the pair does not
+    /// share the vertex alone. Red if the bend's sign is not held to the
+    /// other axis's, is read at the vertex alone, or is not asked to be
+    /// decided.
+    #[test]
+    fn a_side_that_does_not_bend_one_way_off_the_surface_is_not_read() {
+        for high in [false, true] {
+            for (what, c, rise, shared) in [
+                ("bends the other way", [0.0, -1.0, 0.0], 0.5, true),
+                ("the bend turns in the cell", [0.0, 1.0, -1.0], 0.5, true),
+                ("order three", [0.0, 0.0, 1.0], 0.5, true),
+                ("tangent along both sides", [0.0, 1.0, 0.0], 0.0, true),
+                (
+                    "the vertex is not shared alone",
+                    [0.0, 1.0, 0.0],
+                    0.5,
+                    false,
+                ),
+            ] {
+                let got = off_the_floor(c, rise, high, 1.0, shared);
+                assert!(got.is_none(), "high {high}, {what}: {got:?}");
+            }
+        }
+        // The turning bend is one sign in the cell short of its turn.
+        let got = off_the_floor([0.0, 1.0, -1.0], 0.5, false, 0.25, true);
+        assert!(
+            matches!(got, Some(Departs::Tangent(Sign::Positive))),
+            "{got:?}"
+        );
+    }
+
+    /// **The tangent reading concedes its depth within ε, and no more**: a
+    /// side leaving at the rate `g` against its bend `2` stands `g²/4` past
+    /// the surface at most, conceded at half the band's zero and not at
+    /// twice it. Red if the depth is not decided, or is halved or doubled.
+    #[test]
+    fn a_tangent_side_concedes_its_depth_within_the_band() {
+        let zero = band().zero();
+        for (depth, read) in [(0.5 * zero, true), (2.0 * zero, false)] {
+            let g = 2.0 * depth.sqrt();
+            for high in [false, true] {
+                let got = off_the_floor([-g, 1.0, 0.0], 0.5, high, 1.0, true);
+                assert_eq!(got.is_some(), read, "high {high}, depth {depth:e}: {got:?}");
+            }
+        }
+    }
+
+    /// An arc of a unit circle tangent to the ray `±x` at the origin, two
+    /// radians long, in the plane through the ray leaning `lean` rad up from
+    /// `y`: centred `up` (`±1`) along that plane, and its chart curve
+    /// `(x, w)` in it.
+    fn arc_at_the_origin(way: f64, up: f64, lean: f64) -> (Form, (f64, f64)) {
+        let (sin, cos) = lean.sin_cos();
+        let w = v3(0.0, cos, sin);
+        let pair = |x: f64, y: f64| [iv0(x), iv0(y)];
+        let form = Form::Harmonic {
+            chart: ChartCurve::harmonic_for_tests(Harmonic {
+                p0: pair(0.0, up),
+                pa: pair(0.0, -up),
+                pb: pair(way, 0.0),
+                pl: pair(0.0, 0.0),
+            }),
+            image: Box::new(Trig {
+                c: p3(0.0, 0.0, 0.0) + w * iv0(up),
+                a: w * iv0(-up),
+                b: v3(way, 0.0, 0.0),
+            }),
+        };
+        (form, (0.0, 2.0))
+    }
+
+    /// **A curve read on past a vertex along the next edge is read tangent by
+    /// both its arcs**: two arcs that leave the vertex along opposite rays,
+    /// each bending up off `z = 0`, are; where the next one bends down, or
+    /// the first does, neither is. The next arc runs past a quarter turn,
+    /// where its bend off the plane turns, and is read over the rectangle's
+    /// columns: over the whole edge it does not read. Red if the
+    /// next arc is not read, or is read over its whole span.
+    #[test]
+    fn a_curve_run_on_past_the_vertex_is_read_along_both_its_arcs() {
+        let lean = 0.5;
+        let plane = plane(v3(1.0, 0.0, 0.0), v3(0.0, lean.cos(), lean.sin()));
+        let read = |first: f64, second: f64, reach: f64| {
+            let (form, _) = arc_at_the_origin(1.0, first, lean);
+            let (next, t) = arc_at_the_origin(-1.0, second, lean);
+            let curved = Curved {
+                form,
+                t: (0.0, 0.5),
+                along: Along::default(),
+                past: Some(key(1)),
+                run: Some(RunOn {
+                    edge: key(2),
+                    end: End::Start,
+                }),
+                next: Some(Box::new(NextImage { form: next, t })),
+            };
+            let p = piece(&plane, (-reach, 0.5), (0.0, 1.0), Zero::None);
+            curve_bends_to(
+                &floor(),
+                &p,
+                (Side::YLo, &curved),
+                (key(1), p3(0.0, 0.0, 0.0)),
+                Sign::Positive,
+                band(),
+            )
+        };
+        assert!(read(1.0, 1.0, 0.5), "both arcs bend up");
+        assert!(!read(1.0, -1.0, 0.5), "the next arc bends down");
+        assert!(!read(-1.0, 1.0, 0.5), "the first arc bends down");
+        assert!(!read(1.0, 1.0, 2.0), "the next arc past its quarter turn");
+    }
+
+    /// **Every tie between two faces at a vertex is tried**
+    /// ([`tied_apart`]): the control pair, whose boundaries keep a second tie
+    /// between the same two edges that does not part them, stored first. Red
+    /// if the pair is read at the first tie alone.
+    #[test]
+    fn a_pair_is_read_at_whichever_of_its_ties_parts_it() {
+        let (w, b) = (wall(), bore(v3(1.0, 0.0, 0.0), 1.0));
+        let v: VertexKey = key(1);
+        let point = p3(0.0, 0.0, 0.0);
+        let good = tie(1.0);
+        // Along the other ray, on the plane square to the control's.
+        let other = Tie {
+            ray: v3(0.0, 0.0, 1.0),
+            parting_dir: v3(1.0, 0.0, 0.0),
+            ..good
+        };
+        let local = Local {
+            edges: Vec::new(),
+            vertices: vec![v],
+        };
+        let bounds = |edge: u64, ties: &[Tie]| {
+            let rim = Rim {
+                key: key(edge),
+                ..Rim::bare()
+            };
+            let mut b = Boundary::of_cells(vec![rim], BTreeMap::from([(v, point)]));
+            b.facts.get_or_insert_with(Facts::default).ties = BTreeMap::from([(v, ties.to_vec())]);
+            b
+        };
+        let read = |ties: &[Tie]| {
+            let (bx, by) = (bounds(1, ties), bounds(2, ties));
+            let of = |surface, boundary| Piece {
+                face: FaceKey::default(),
+                surface,
+                whole: false,
+                boundary,
+                u: (0.0, 1.0),
+                v: (0.0, 1.0),
+                local: &local,
+                ball: Ball::holding(point, point),
+            };
+            let x = piece(
+                &w,
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Zero::Point(Side::YLo, Side::XLo, v),
+            );
+            let y = piece(
+                &b,
+                (0.0, 0.5),
+                (-1.0, 0.0),
+                Zero::Point(Side::YHi, Side::XLo, v),
+            );
+            let near = Near {
+                edges: Vec::new(),
+                vertices: vec![v],
+            };
+            tied_apart(&of(&w, &bx), &of(&b, &by), &near, &x, &y, band())
+        };
+        assert!(read(&[good]), "the control");
+        assert!(!read(&[other]), "the other tie does not part them");
+        assert!(read(&[other, good]), "the second tie does");
+        assert!(
+            read(&[good, other]),
+            "and the first, whichever is stored first"
+        );
     }
 
     /// **Two faces on one side of the plane, neither leaning past the
