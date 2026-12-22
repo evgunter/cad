@@ -1280,7 +1280,7 @@ fn zz_probe_5_rows_under_mutants() {
     ];
     let mut out = String::new();
     std::panic::set_hook(Box::new(|_| {}));
-    for m in [0_u8, 11, 12, 13, 14, 15, 16, 21, 22, 23] {
+    for m in [0_u8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23] {
         let mut red = Vec::new();
         for (name, row) in rows {
             zz_mutant(m);

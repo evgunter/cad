@@ -625,6 +625,8 @@ pub(super) struct ApexEnds<T: Real> {
     /// The first end span (the net leaves the apex there, or its one span
     /// holds both ends) and the last (the net arrives there).
     spans: [Option<ApexSpan<T>>; 2],
+    /// REVIEW PROBE: a two-span net's first span read as a span that is both.
+    review_both: Option<ApexSpan<T>>,
 }
 
 impl<T: Real> Default for ApexEnds<T> {
@@ -632,6 +634,7 @@ impl<T: Real> Default for ApexEnds<T> {
         Self {
             stated: SingularEnds::default(),
             spans: [None, None],
+            review_both: None,
         }
     }
 }
@@ -700,7 +703,25 @@ impl<T: SpanLocate> ApexEnds<T> {
             })
         })()
         .unwrap_or([None, None]);
-        Self { stated, spans }
+        let review_both = (|| {
+            let (d0, d1) = held_domain(net)?;
+            let values = net.knot_values().values();
+            let k1 = values
+                .iter()
+                .find_map(|&k| held_point(k).filter(|&k| k > d0))?;
+            let kl = values
+                .iter()
+                .rev()
+                .find_map(|&k| held_point(k).filter(|&k| k < d1))?;
+            (stated.start && stated.end && k1 == kl)
+                .then(|| ApexSpan::of(net, (d0, k1), Dropped::Both))
+                .flatten()
+        })();
+        Self {
+            stated,
+            spans,
+            review_both,
+        }
     }
 }
 
@@ -711,6 +732,12 @@ impl<T: Real> ApexEnds<T> {
     /// spans, where the azimuth reads the carrier's own radial.
     pub(super) fn holding(&self, (lo, hi): (f64, f64)) -> Option<&ApexSpan<T>> {
         let [first, last] = &self.spans;
+        if probe(10)
+            && lo == hi
+            && let Some(both) = self.review_both.as_ref().filter(|b| lo == b.span.1)
+        {
+            return Some(both);
+        }
         first
             .as_ref()
             .filter(|end| hi <= end.span.1)
@@ -730,6 +757,7 @@ impl<T: Real> ApexEnds<T> {
                 self.spans[0].as_ref().map(span),
                 self.spans[1].as_ref().map(span),
             ],
+            review_both: self.review_both.as_ref().map(span),
         }
     }
 }
@@ -3536,8 +3564,7 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// REVIEW PROBE: a mutant selector (0: none). Each nextest test is its own process.
-pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 =
-    core::sync::atomic::AtomicU8::new(30);
+pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 /// REVIEW PROBE: whether mutant `k` is on.
 fn probe(k: u8) -> bool {
     PROBE_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
