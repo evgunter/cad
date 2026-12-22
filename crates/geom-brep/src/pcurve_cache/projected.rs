@@ -3527,29 +3527,37 @@ const APEX_GRADE: u32 = 60;
 ///
 /// **The share is the envelope of every apex edge, not a schedule
 /// alone.** The apex part's whole bound is about `2.4·R` (`|v_P| + R`,
-/// `R` its reach), which a true apex end's carrier stands nowhere near
-/// (its miss there is rounding, about `1e-16`), and every other term of
-/// these edges' envelopes reads far less, so each such edge reports an
-/// envelope of about `2.4·APEX_SHARE` band zeros, `0.05` to `0.07·ε`,
-/// whatever its true error. Measured on `apex_end_rows`' 108 carriers
-/// at ε 1e-9 (the PR 9745 review): `4.8e-11` to `7.3e-11` at this share,
-/// linear in it (`3.8e-13` to `5.7e-13` at `1/1024`, `3.8e-10` to
-/// `5.9e-10` at `1`), and `1e-22` to `3e-15` with the apex bound zeroed;
-/// every share from `1/1024` to `1` certifies all of them at ε 1e-9 and
-/// 1e-12. The share is not derived: a smaller one reports a smaller
-/// envelope at the cost of more halvings ([`APEX_GRADE`]) and of the
-/// knots' float resolution ([`apex_cuts`]), and `1/8` leaves the rest of
-/// the band three quarters of the zero.
+/// `R` its reach, under the share of the zero), which a true apex end's
+/// carrier stands nowhere near (its miss there is rounding, about
+/// `1e-16`), and every other term of these edges' envelopes reads far
+/// less, so each such edge reports an envelope of a few tenths of the
+/// zero whatever its true error: `0.14` to `0.29` band zeros on
+/// `apex_end_rows`' 108 carriers at ε 1e-9 and 1e-12 (`1.4e-10` to
+/// `2.9e-10` at 1e-9). The share is not derived. A smaller one reports a
+/// smaller envelope, linearly (measured by the PR 9745 review on those
+/// carriers under the earlier speed-bound schedule, which graded past
+/// the share: `3.8e-13` to `5.7e-13` at `1/1024`, `4.8e-11` to `7.3e-11`
+/// at `1/8`, `3.8e-10` to `5.9e-10` at `1`, and `1e-22` to `3e-15` with
+/// the apex bound zeroed, every share from `1/1024` to `1` certifying
+/// all of them at ε 1e-9 and 1e-12), at the cost of more halvings
+/// ([`APEX_GRADE`]) and of the knots' float resolution ([`apex_cuts`]);
+/// `1/8` leaves the rest of the band about three quarters of the zero.
 const APEX_SHARE: f64 = 1.0 / 8.0;
 
 /// **The cuts that grade a net's apex end spans toward the apex**, for
 /// check 4 of an image with an apex end (module docs, "An end on the
 /// apex"): each end span `[a, b]` is cut at `a + (b − a)·2⁻ʲ`
 /// (leaving; `b − (b − a)·2⁻ʲ` arriving), `j = 1…J`, `J` the first
-/// halving at which a schedule's estimate of the apex part's reach, the
-/// span's Bernstein speed bound `n·max|Qᵢ − Q_e|` (weighted by the
-/// span's weight ratio) times its length share, reads under
-/// [`APEX_SHARE`] of the band's zero, and at most [`APEX_GRADE`]. The
+/// halving at which the apex part's reach off its own controls (their
+/// farthest from the apex control `Q_e`, which bounds the part's points'
+/// by the convex hull, its weights positive) reads under
+/// [`APEX_SHARE`] of the band's zero, and at most [`APEX_GRADE`]. (A
+/// Bernstein speed bound times the length share, `n·max|Qᵢ − Q_e|` times
+/// the weight ratio, over-reads the reach by that ratio on a rational
+/// span: on weights `3ⁱ` of degree 4 it graded the apex part `81` times
+/// past its share, so at ε 1e-12 on the turned cone the part after it
+/// stood within its coordinates' rounding of the axis and its floor
+/// escalated, the fix pass's two-span row.) The
 /// graded parts each keep their `|v|`-over-`ρ` ratio near the ruling's,
 /// so the parts past the apex part read their levers and Lipschitz
 /// bounds as any part off the axis does. A schedule: the bounds are
@@ -3586,20 +3594,19 @@ fn apex_cuts<T: Decide>(
             continue;
         };
         let (a, b) = end.span;
-        let speed = ParamRange::new(a, b).and_then(|span| {
-            let q = piece_controls(twin_net, span);
+        // The part's reach off its own controls: their farthest from the
+        // apex control (the convex hull's, the weights positive), read at
+        // its bracket's upper end; `None` where it reads none.
+        let reach = |part: (f64, f64)| {
+            let q = piece_controls(twin_net, ParamRange::new(part.0, part.1)?);
             let e = if leaves { q.first()? } else { q.last()? }.0;
-            let hi = |x: T| x.structure_bracket().map(|(_, hi)| hi.abs());
-            let (mut w_lo, mut w_hi, mut far) = (f64::INFINITY, 0.0_f64, 0.0_f64);
-            for (c, w) in &q {
-                let w = hi(*w)?;
-                (w_lo, w_hi) = (w_lo.min(w), w_hi.max(w));
-                far = far.max(hi((*c - e).norm())?);
-            }
-            #[allow(clippy::cast_precision_loss)]
-            let degree = (q.len() - 1) as f64;
-            Some(degree * far * w_hi / w_lo)
-        });
+            q.iter().try_fold(0.0_f64, |far, (c, _)| {
+                (*c - e)
+                    .norm()
+                    .structure_bracket()
+                    .map(|(_, hi)| far.max(hi.abs()))
+            })
+        };
         let target = band.zero() * APEX_SHARE;
         for j in 1..=APEX_GRADE {
             let share = 0.5_f64.powi(i32::try_from(j).unwrap_or(i32::MAX));
@@ -3612,7 +3619,8 @@ fn apex_cuts<T: Decide>(
                 break;
             }
             cuts.push(cut);
-            if speed.is_some_and(|v| v * share <= target) {
+            let part = if leaves { (a, cut) } else { (cut, b) };
+            if reach(part).is_some_and(|r| r <= target) {
                 break;
             }
         }
