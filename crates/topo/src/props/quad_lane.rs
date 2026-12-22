@@ -25,7 +25,10 @@ use crate::body::Body;
 use crate::entity::HalfEdgeKey;
 
 /// Enclosure midpoint and half-width (the [`super::MassProperties`]
-/// pad decomposition).
+/// pad decomposition), the half-width rounded up from both ends, so
+/// `mid ± pad` holds `[lo, hi]`: a half-width rounded to nearest can
+/// leave an end an ulp outside, and a sum read off `mid ± pad` is a
+/// certified enclosure at a scalar whose sums are enclosures.
 ///
 /// A refused enclosure has no midpoint and no width, and answers
 /// `NaN` for both — which is what every consumer of this pair
@@ -38,7 +41,10 @@ pub(super) fn mid_pad(x: Interval) -> (f64, f64) {
     if !x.is_certified() {
         return (f64::NAN, f64::NAN);
     }
-    (geom::mid_param(x.lo(), x.hi()), (x.hi() - x.lo()) * 0.5)
+    let (lo, hi) = (x.lo(), x.hi());
+    let mid = geom::mid_param(lo, hi);
+    let pad = geom_core::interval::add_up(hi, -mid).max(geom_core::interval::add_up(mid, -lo));
+    (mid, pad)
 }
 
 /// **The carrier of a harmonic image, as the cylinder lane reads it**: a
@@ -3682,6 +3688,37 @@ mod tests {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains("a ring") => {}
                 other => panic!("a ring refuses: {other:?}"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mid_pad_rows {
+    use super::mid_pad;
+    use geom_core::interval::Interval;
+
+    /// **`mid ± pad` holds the enclosure it was read off**, its ends
+    /// rebuilt in interval arithmetic: on enclosures where a half-width
+    /// rounded to nearest, `(hi − lo)·½`, leaves the low end or the high
+    /// end an ulp outside (found by an exact-rational search).
+    #[test]
+    fn mid_plus_or_minus_pad_holds_the_enclosure() {
+        for (lo, hi) in [
+            (0.840_811_422_411_517_7, 1.874_867_653_513_096),
+            (-0.555_095_128_477_667_3, -0.055_770_339_481_059_97),
+            (-2.174_618_942_546_717_7, -1.881_877_249_111_732),
+            (-4.560_847_759_856_657, -3.752_172_494_037_313),
+        ] {
+            let (mid, pad) = mid_pad(Interval::from_bounds(lo, hi));
+            let rebuilt = Interval::from_bounds(mid, mid) + Interval::from_bounds(-pad, pad);
+            let (r_lo, r_hi) = (
+                geom_core::Bounds::lo(rebuilt),
+                geom_core::Bounds::hi(rebuilt),
+            );
+            assert!(
+                r_lo <= lo && hi <= r_hi,
+                "[{lo}, {hi}] rebuilt as [{r_lo}, {r_hi}]"
+            );
         }
     }
 }
