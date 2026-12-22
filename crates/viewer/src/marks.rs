@@ -864,6 +864,8 @@ fn plane_legs(corners: &[Point3<f64>], normal: Vec3<f64>, rim: bool) -> Vec<[f32
         let v = normal.cross(u);
         let round: Vec<Point3<f64>> = (0..=CIRCLE_SIDES)
             .map(|i| {
+                // period: angle — an angle by construction at f64, where Period::angle() would
+                // read the same τ
                 let turn = core::f64::consts::TAU * i as f64 / CIRCLE_SIDES as f64;
                 centre + u * Real::cos(turn) + v * Real::sin(turn)
             })
