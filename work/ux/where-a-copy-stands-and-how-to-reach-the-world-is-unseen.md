@@ -43,8 +43,7 @@ today's rule, so a change to that rule is an `[ev]` PR). Related:
 Weighed by two designers in two rounds, and they agree. The rules are
 three paragraphs of the viewer README: a placement's target, "Bodies
 mated together in one space enter another together", and "A button that
-answers a fault clears it". The decision document is the `[ev]` PR's
-body.
+answers a fault clears it". The decision document is PR 9783's body.
 
 **The cause.** "These two stand together, there" is DESIGN's sub-assembly
 (`[placement.spaces]`: a body written with `⊔` in its space, placed as
