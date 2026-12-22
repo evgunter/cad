@@ -4,6 +4,8 @@ kind: issue
 title: Limb 3's second reading of a chart, on the certificate's grid, proves in no row: 9,815 rows hold with the step removed
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

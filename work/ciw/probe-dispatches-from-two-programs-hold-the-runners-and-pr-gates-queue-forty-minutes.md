@@ -4,7 +4,7 @@ kind: issue
 title: Probe dispatches from two programs hold the runners, and PR gates queue for forty minutes
 status: open
 opened: 2026-12-15
-priority: P2
+priority: P0
 cost: M
 refs: [9312, 9329]
 ---
@@ -30,6 +30,26 @@ Read from the runs list by the TESSLANE orchestrator. The same two programs stil
 - `CI` on `tesslane/ev-rim-chord-fold` at `94872fec08` was created at 05:59:22Z. Its first gate job started at 06:08Z, `lint` got a runner at 06:54:01Z, and its last job finished at 07:07:14Z: sixty-eight minutes for a run whose longest job ran thirty minutes.
 
 So the first reading was not one bad half hour, and the first of this row's unknowns has part of an answer: the probes that started at 05:41Z and 05:48Z are long by themselves, ninety minutes and still running.
+
+## A third reading (2026-12-22 20:58Z, UX orchestrator), and the band
+
+Read from the Actions API.
+
+- **Running:** 21 `probe` runs held a runner each: ten on `embedwalk/*`,
+  five on `embedgate/*`, three on `splice/*`, two on `embedsmooth/*` and
+  one on `oneround/*`. Ten more were queued. Six were opened up: each was
+  in its test step, on a whole `topo` or `sweep` suite, and the two oldest
+  had started at 19:39Z.
+- **Waiting:** 100 runs were queued in all. Of 24 unfinished pull-request
+  `CI` runs, the oldest was 83 minutes old, and several had not started
+  their first job (`change filter`), which is seconds of work.
+- **The alarm:** the nightly's `PR CI latency (alarm)` failed on each of
+  its last five runs (2026-12-18 21:45Z to 2026-12-22). The last three
+  medians were 25.6, 21.7 and 20.7 minutes against its limit of 20.
+
+So this is P0 by `work/README.md`: pull-request CI is slower than its
+alarm. GREEN's `pr-runs-queue-behind-the-twenty-job-cap` holds the same
+queue seen from the cap's side.
 
 ## Why it matters
 
