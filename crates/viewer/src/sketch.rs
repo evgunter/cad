@@ -152,7 +152,7 @@ pub fn fresh_arc(mode: ArcMode) -> ArcData<f64> {
         },
         ArcMode::Center => ArcData::Center {
             c: Point2::origin(),
-            winding: ArcSweep::Ccw,
+            winding: pncad::profile::ArcSweep::Ccw,
             target,
         },
         ArcMode::Sweep => ArcData::Sweep {
@@ -2059,7 +2059,8 @@ pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64
 }
 
 /// [`replay_recording`] counted ([`counted`]): the replay every
-/// spelling of the provisional close is run through, so the perf test
+/// spelling of the close asked after is run through
+/// ([`profile::path::prefix::provisional_close`]), so the perf test
 /// counts the close's replays with the rest.
 fn counted_recording(steps: &[Step<f64>], tol: Tol) -> Recorded {
     counted(|| replay_recording(steps, tol))
@@ -2957,7 +2958,7 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
 #[cfg(test)]
 thread_local! {
     /// Replays run on this thread by [`replayable_prefix`] and
-    /// [`open_prefix`], the provisional close's included (each spelling
+    /// [`open_prefix`], those that ask the close included (each spelling
     /// it tries is one), read by the perf test.
     pub(crate) static PREFIX_REPLAYS: core::cell::Cell<usize> =
         const { core::cell::Cell::new(0) };
@@ -3409,7 +3410,7 @@ pub fn replaced(
 
 /// **How a loop stands under its preview**, worst last: what a placing
 /// may not make worse ([`placed`]). A chain that has not closed yet,
-/// or whose provisional close cannot be had, is still being written,
+/// or that no close can finish as it stands, is still being written,
 /// and stands clean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Standing {
@@ -5750,6 +5751,225 @@ mod tests {
             super::heading(&[[-f64::MAX, 0.0], [f64::MAX, 0.0]], 0, false),
             None,
             "a separation whose component overflows has no direction"
+        );
+    }
+
+    /// What each prefix of `steps` draws, longest last: per drawn leg,
+    /// the step that drew it and its points; empty where it draws
+    /// nothing. An unfinished prefix that draws is open, says it is
+    /// unfinished and holds no refusal of a written step.
+    fn written_step_by_step(steps: &[Step<f64>]) -> Vec<Vec<(usize, Vec<[f64; 2]>)>> {
+        (1..=steps.len())
+            .map(|end| match previewed(vec![steps[..end].to_vec()]) {
+                Ok(drawn) => {
+                    let lp = &drawn.loops[0];
+                    if end < steps.len() {
+                        assert!(lp.end.is_unfinished(), "{end} steps: {:?}", lp.end);
+                        assert!(!lp.end.closes(), "{end} steps");
+                    }
+                    let owners = lp.legs().expect("every leg is some step's");
+                    (owners.iter().enumerate())
+                        .map(|(leg, &owner)| (owner, super::leg_points(lp, leg)))
+                        .collect()
+                }
+                Err(refused) => {
+                    assert!(refused.is_unfinished(), "{end} steps: {refused}");
+                    Vec::new()
+                }
+            })
+            .collect()
+    }
+
+    /// Whether two points are one, to rounding.
+    fn same(a: [f64; 2], b: [f64; 2]) -> bool {
+        libm::hypot(a[0] - b[0], a[1] - b[1]) < 1.0e-12
+    }
+
+    /// **An outline written a step at a time draws each side as soon as
+    /// it is settled, and nothing drawn disappears** — with every corner
+    /// filleted, with an arc between two filleted sides, and opening on
+    /// a fused arc and its fillet. At each step, which step drew each leg
+    /// is written out; and from one step to the next every leg but the
+    /// last stands to the bit, and the last keeps where it starts: the
+    /// step that ends its side only moves its far end. The seam's close
+    /// is the one step that moves an earlier leg, the first side, whose
+    /// near end its fillet trims.
+    ///
+    /// Red if a pending fillet blanks the chain or drops the side before
+    /// it, if a leg changes hands, or if a side is drawn before both its
+    /// binders are written.
+    #[test]
+    fn an_outline_is_drawn_side_by_side_as_it_is_written() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let p = Point2::new;
+        let f = Step::Fillet { radius: 0.002 };
+        let arc_side = vec![
+            Step::At(p(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::FilletArc {
+                radius: 0.002,
+                spec: ArcData::Center {
+                    c: p(0.02, 0.01),
+                    winding: pncad::profile::ArcSweep::Ccw,
+                    target: Target::Point(p(0.04, 0.01)),
+                },
+            },
+            Step::ArcFillet {
+                spec: ArcData::Radius {
+                    r: 0.02,
+                    side: ArcSide::Left,
+                },
+                radius: 0.002,
+            },
+            Step::At(p(0.01, 0.02)),
+            Step::Angle(PI),
+            f,
+            Step::At(p(-0.01, 0.01)),
+            Step::Angle(-FRAC_PI_2),
+            f,
+            Step::CloseTo,
+        ];
+        let fused = test_support::fused_entry_then(Step::LineTo(Target::Start));
+        type Row = (&'static str, Vec<Step<f64>>, Vec<Vec<usize>>);
+        let rows: Vec<Row> = vec![
+            (
+                "every corner filleted",
+                rounded_square(),
+                vec![
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![],
+                    vec![2, 2, 4],
+                    vec![2, 2, 4],
+                    vec![2, 2, 4],
+                    vec![2, 2, 5, 5, 7],
+                    vec![2, 2, 5, 5, 7],
+                    vec![2, 2, 5, 5, 7],
+                    vec![2, 2, 5, 5, 8, 8, 10],
+                    vec![2, 2, 5, 5, 8, 8, 10],
+                    vec![2, 2, 5, 5, 8, 8, 11, 11],
+                ],
+            ),
+            (
+                "an arc between filleted sides",
+                arc_side,
+                vec![
+                    vec![],
+                    vec![],
+                    vec![2, 2, 2],
+                    vec![2, 2, 2],
+                    vec![2, 2, 2],
+                    vec![2, 2, 2, 3, 3, 5],
+                    vec![2, 2, 2, 3, 3, 5],
+                    vec![2, 2, 2, 3, 3, 5],
+                    vec![2, 2, 2, 3, 3, 6, 6, 8],
+                    vec![2, 2, 2, 3, 3, 6, 6, 8],
+                    vec![2, 2, 2, 3, 3, 6, 6, 9, 9],
+                ],
+            ),
+            (
+                "opening on a fused arc and its fillet",
+                fused,
+                vec![
+                    vec![],
+                    vec![],
+                    vec![0, 0, 2],
+                    vec![0, 0, 2, 3],
+                    vec![0, 0, 2, 3, 4],
+                ],
+            ),
+        ];
+        for (name, steps, owners) in rows {
+            let drawn = written_step_by_step(&steps);
+            for (at, (legs, want)) in drawn.iter().zip(&owners).enumerate() {
+                let got: Vec<usize> = legs.iter().map(|(owner, _)| *owner).collect();
+                assert_eq!(&got, want, "{name}: after step {at}");
+            }
+            for (at, pair) in drawn.windows(2).enumerate() {
+                let step = at + 1;
+                let [before, after] = pair else {
+                    unreachable!("windows of two")
+                };
+                for (leg, (was, now)) in before.iter().zip(after).enumerate() {
+                    let what = format!("{name}: leg {leg} at step {step}");
+                    let (from, to) = (&was.1, &now.1);
+                    let closes_at_seam = matches!(steps[step], Step::CloseTo);
+                    if leg == 0 && closes_at_seam {
+                        assert!(
+                            same(from[from.len() - 1], to[to.len() - 1]),
+                            "{what}: the seam's fillet trims the first side's near end alone"
+                        );
+                    } else if leg + 1 < before.len() {
+                        assert_eq!(was, now, "{what}: a settled leg stands");
+                    } else {
+                        assert_eq!(from[0], to[0], "{what}: the last leg starts where it did");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The last side is drawn as far as its written anchor**, whole,
+    /// while its fillet is pending, and each fillet drawn is the arc the
+    /// finished outline has. Red if the pending fillet trims its side,
+    /// if the drawing goes past the anchor, or if a fillet is fitted to
+    /// anything but the two sides written.
+    #[test]
+    fn a_pending_side_ends_at_its_anchor_and_a_drawn_fillet_is_the_finished_one() {
+        let steps = rounded_square();
+        let drawn = written_step_by_step(&steps);
+        let finished = drawn.last().expect("the outline");
+        for (end, anchor) in [(5, [0.02, 0.01]), (8, [0.01, 0.02]), (11, [0.0, 0.01])] {
+            for legs in &drawn[end - 1..=end] {
+                let (_, last) = legs.last().expect("draws");
+                assert!(same(last[1], anchor), "{end} steps: {last:?}");
+                for (leg, (owner, points)) in legs.iter().enumerate() {
+                    if points.len() > 2 {
+                        assert_eq!(points, &finished[leg].1, "{end} steps: step {owner}'s arc");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A fillet too big for its sides refuses where its second side is
+    /// written, and leaves what stood before it**: the sides and fillets
+    /// already drawn, the side it was to trim whole, and the refusal
+    /// naming the fillet's own step. Until then nothing says it does not
+    /// fit. A path that opens on `fillet` has no side to round, draws
+    /// nothing, and says that.
+    ///
+    /// Red if the refusal blanks the drawing, or is said a step early.
+    #[test]
+    fn a_fillet_too_big_leaves_the_sides_before_it() {
+        let mut steps = rounded_square();
+        steps[5] = Step::Fillet { radius: 1.0 };
+        let before = previewed(vec![steps[..7].to_vec()]).expect("draws");
+        assert!(before.loops[0].end.is_unfinished(), "nothing refuses yet");
+        let (after, refused) = refused_loop(vec![steps[..8].to_vec()]);
+        assert!(
+            matches!(refused, PreviewError::Geometry { step: 5, .. }),
+            "the fillet's own step: {refused}"
+        );
+        assert_eq!(after.points, before.loops[0].points);
+        assert_eq!(after.legs(), Some(&[2, 2, 4][..]));
+
+        let opens = [
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::Fillet { radius: 0.002 },
+        ];
+        let refused = previewed(vec![opens.to_vec()]).expect_err("no side to round");
+        assert!(
+            matches!(
+                refused,
+                PreviewError::Transition {
+                    step: 1,
+                    verb: Some(Verb::Fillet),
+                    ..
+                }
+            ),
+            "{refused}"
         );
     }
 

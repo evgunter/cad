@@ -99,8 +99,8 @@ The text this implements is `docs/PATHS-DESIGN.md` as PR 7251 leaves it
   `Tangent, LineTo(target)` where it emitted `ContinueTo(target)`. The
   module doc's "is `continue_to` and not `.tangent().line(len)`"
   paragraph is re-worded.
-- **The viewer**: `replay_provisionally_closed`
-  (`crates/viewer/src/sketch.rs`) appends `Tangent, LineTo(start)` for
+- **The viewer**: `provisional_close`
+  (`crates/profile/src/path/prefix.rs`) appends `Tangent, LineTo(start)` for
   the straight-on close, which is two steps where it was one. Check
   the step indices it reports refusals at.
   `crates/viewer/src/drafts.rs`'s and `sketch.rs`'s `ContinueTo`

@@ -1260,10 +1260,20 @@ pub(crate) fn preview_verdict(
                 return;
             }
         },
+        Err(error) if error.is_unfinished() => (
+            format!("{}; {NOTHING_DRAWN_YET}", error.told_in(notation)),
+            error.tone(),
+        ),
         Err(error) => (error.told_in(notation).to_string(), error.tone()),
     };
     crate::widgets::message_toned(ui, sentence, &theme, tone);
 }
+
+/// Why the picture is empty while a loop is still being written: a
+/// loop none of whose sides is settled has nothing to draw, and
+/// [`sketch::preview`] then draws none.
+pub(crate) const NOTHING_DRAWN_YET: &str =
+    "nothing is drawn until every loop has a side with both its ends written";
 
 /// What the preview of a profile with no loops says: it draws nothing.
 pub(crate) const NO_LOOPS: &str = "no loops yet, so nothing is drawn";
@@ -2693,7 +2703,9 @@ mod tests {
             "{error}"
         );
         let (painted, voices) = drawn(&ended);
-        assert_eq!(find(&painted, &error.to_string()).ink, Some(voices.weak));
+        // The picture is empty, and the sentence says why.
+        let said = format!("{error}; {}", super::NOTHING_DRAWN_YET);
+        assert_eq!(find(&painted, &said).ink, Some(voices.weak));
     }
 
     /// **A refusal that blames a written step is loud**: an ill-typed
@@ -2776,8 +2788,10 @@ mod tests {
     /// open chain's sentence, which asks for a close the tip cannot
     /// take.
     ///
-    /// Red if the preview draws nothing for such a tip, if it drops the
-    /// tip's refusal or says the open chain's sentence, or if that
+    /// A tip whose side is written draws that side too, to its anchor.
+    ///
+    /// Red if the preview draws nothing for such a tip, if a written side
+    /// is left out or runs past its anchor, if it drops the tip's refusal or says the open chain's sentence, or if that
     /// refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
@@ -2797,6 +2811,15 @@ mod tests {
             };
             let steps = [legs.clone(), way_in].concat();
             let steps_len = steps.len();
+            // The one such tip whose side is settled: a fillet, then the
+            // next side's anchor and heading. It draws that far.
+            let anchor = match (state, steps[steps_len - 2]) {
+                (TipState::DirectedPlain, Step::At(anchor)) => Some(anchor.to_array()),
+                (TipState::DirectedPlain, other) => {
+                    panic!("the way in binds its side at an anchor: {other:?}")
+                }
+                _ => None,
+            };
             let unclosable = PreviewError::Transition {
                 loop_: 0,
                 step: steps.len(),
@@ -2807,10 +2830,18 @@ mod tests {
             let Ok(prefix) = &preview else {
                 panic!("{state:?}: the legs before the tip draw: {preview:?}")
             };
-            assert_eq!(
-                prefix.loops[0].points, open.loops[0].points,
-                "{state:?}: the legs, and only those"
-            );
+            let (points, legs_alone) = (&prefix.loops[0].points, &open.loops[0].points);
+            match anchor {
+                None => assert_eq!(points, legs_alone, "{state:?}: the legs, and only those"),
+                Some(anchor) => {
+                    assert!(points.starts_with(legs_alone), "{state:?}: {points:?}");
+                    let end = points.last().expect("it draws");
+                    assert!(
+                        (end[0] - anchor[0]).hypot(end[1] - anchor[1]) < 1e-9,
+                        "{state:?}: the written side ends at its anchor {anchor:?}: {end:?}"
+                    );
+                }
+            }
             let LoopEnd::Unfinished(Some(cut)) = &prefix.loops[0].end else {
                 panic!("{state:?}: cut at its tip: {:?}", prefix.loops[0].end)
             };
