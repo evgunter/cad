@@ -5445,3 +5445,18 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - **PR 9751.** Reviewer 2 measured the fillet SIGKILL alone, under an 8 GB cap: main runs out of memory at 301 s and the PR at 308 s, with the same allocation. It is main's.
   - msolve14 is green on a scratch merge into the deletion branch.
   - Reviewer 2's probes are still running. The impl is diffing 8 slow-set reds against main.
+
+**2026-12-22 12:30Z — PR 9751: both full reviews adjudicated.**
+- **Reviewer 2: no MAJOR.**
+  - B's bound is sound, checked on 28,637 star-shaped pairs (worst ratio 0.9986).
+  - The SIGKILL is main's: 300.7 s against 307.8 s, at 8 GB, on the same allocation.
+  - The deletion is unblocked: msolve14 is green on a merge into 6919d0f687, and red in the control without this PR.
+- **The impl's pass:**
+  - MAJOR-1 (the witness goes into the door).
+  - `wrap_band` is either folded in at its cause or raised to P1 blocking the deletion; texts corrected either way.
+  - The seam-adjacent cylinder pair's `Ok(Empty)` → `TouchingBoundary` is accepted as truer; row added, body corrected.
+  - The f64 decision figures go in the body.
+  - A rotation stops at its first decided-out gap.
+  - The "fast path" stale-prose class; `one_key` asked once; `Place::End` dead arm; `point_value` in `Spread::weighted` measured.
+- **Carried to the deletion (reviewer 2, MINOR-2):** msolve14_run_scalar.rs:2455's new gather row calls `.holding()`, which the deletion removes. It needs re-aiming, not a rename. `ops_over_an_overlapping_assemble.rs` conflicts; the fix is `value.finished()`.
+- **Governance (reviewer 2, NOTE-7):** README clause 1's re-wording goes ahead without an `[ev]`. The bit-identity parenthetical was written in a code WIP commit (c6e9e3d95b, 2026-10-09) and moved verbatim at 56851aa0cf; no ratification of the detail was found, in a shallow clone. The principle stands; PR 9181.
