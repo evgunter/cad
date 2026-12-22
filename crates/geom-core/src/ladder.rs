@@ -50,6 +50,7 @@
 //! ladder's difference supersedes its kept rungs the same way. Every run
 //! is spliced in rung order.
 
+use crate::decision::Names;
 use crate::k_stats::{
     Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
     splice_superseded,
@@ -326,12 +327,12 @@ impl<A, E> From<Kept<E>> for Rung<A, E> {
 /// # Errors
 ///
 /// The reading, kept.
-pub fn decided<T: Decide>(
-    name: &'static str,
+pub fn decided<T: Decide, N: Names>(
+    name: N,
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, Kept<Indeterminate>> {
-    banded(margin, |m| decide_reported(name, m, band))
+    banded(margin, |m| decide_reported(name, m, band).map_err(N::erase))
 }
 
 /// `margin` read by `read`, the non-finite rule ([`decided`]) applied
@@ -354,7 +355,7 @@ impl<A> Rung<A, Indeterminate> {
     /// `answer` returns one and passing where it returns `None`; kept
     /// where the band decides nothing.
     pub fn decide<T: Decide>(
-        name: &'static str,
+        name: impl Names,
         margin: Margin<T>,
         band: Band,
         answer: impl FnOnce(Decided) -> Option<A>,
@@ -369,13 +370,15 @@ impl<A> Rung<A, Indeterminate> {
     /// norm, a fraction of one): its reading is a [`Magnitude`], and a
     /// definite `Negative` panics in the one place
     /// ([`decide_magnitude_reported`]) that states the precondition.
-    pub fn decide_magnitude<T: Decide>(
-        name: &'static str,
+    pub fn decide_magnitude<T: Decide, N: Names>(
+        name: N,
         margin: Margin<T>,
         band: Band,
         answer: impl FnOnce(Magnitude, MarginDiag) -> Option<A>,
     ) -> Self {
-        match banded(margin, |m| decide_magnitude_reported(name, m, band)) {
+        match banded(margin, |m| {
+            decide_magnitude_reported(name, m, band).map_err(N::erase)
+        }) {
             Ok((magnitude, at)) => answer(magnitude, at).map_or(Self::Passes, Self::Answers),
             Err(kept) => kept.into(),
         }
@@ -950,8 +953,8 @@ impl IdentityLadder {
 /// (`NameCarrier::Const`: sweep's `LOFT_RIM_PINNED`, topo's
 /// `BOOL_WRAP_RIM`), under its door's prefix where the roster keys doors
 /// by prefix (topo's).
-pub fn read_identity<T: Decide>(
-    data: impl IntoIterator<Item = (&'static str, Margin<T>)>,
+pub fn read_identity<T: Decide, N: Names>(
+    data: impl IntoIterator<Item = (N, Margin<T>)>,
     band: Band,
 ) -> IdentityLadder {
     let mut joint: Option<MarginDiag> = None;
@@ -996,14 +999,14 @@ pub fn read_identity<T: Decide>(
 /// Where `upper` decided `Zero`, the caller's one carrier, or
 /// `Negative`, which a sum of magnitudes never reads
 /// ([`crate::k_stats::straddle`]'s panic).
-pub fn data_beneath_sum(
-    straddle: &'static str,
+pub fn data_beneath_sum<N: Names>(
+    straddle: N,
     data: MarginDiag,
     upper: Result<Decided, Indeterminate>,
     band: Band,
 ) -> Indeterminate {
     match upper {
-        Ok(upper) => crate::k_stats::straddle(
+        Ok(upper) => N::erase(crate::k_stats::straddle(
             straddle,
             Decided {
                 sign: Sign::Zero,
@@ -1011,7 +1014,7 @@ pub fn data_beneath_sum(
             },
             upper,
             band,
-        ),
+        )),
         Err(diag) => diag,
     }
 }
@@ -2289,5 +2292,74 @@ mod tests {
             escalations.is_empty(),
             "the covered reading is superseded: {escalations:?}"
         );
+    }
+
+    /// **An undecided reading reaches the band's edge on the side its end
+    /// stands at or past** ([`Indeterminate::edge_reach`]). A point in the
+    /// sliver band, an enclosure inside it, and one straddling zero inside
+    /// both edges reach neither; an enclosure ending on the edge, one past
+    /// it on one side, a box past both, and a poisoned reading reach what
+    /// they touch. The straddle of zero is where inside parts from
+    /// [`super::in_band`]. Red if the verdict reads the subdivision
+    /// question, reads the edge as inside, or reads one side for both.
+    #[test]
+    fn an_undecided_reading_reaches_the_edge_its_end_stands_at() {
+        use crate::{Decide, EdgeReach, Interval};
+        let band = band();
+        let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
+        let (e, mid) = (band.escalate(), 0.5 * (band.zero() + band.escalate()));
+        let reach = |below, above| EdgeReach { below, above };
+        let cases = [
+            (
+                "a point in the sliver band",
+                5e-9_f64.sign_within(band).expect_err("in the sliver band"),
+                reach(false, false),
+                true,
+            ),
+            (
+                "an enclosure inside the sliver band",
+                undecided(Interval::from_bounds(2e-9, mid)),
+                reach(false, false),
+                true,
+            ),
+            (
+                "an enclosure straddling zero inside both edges",
+                undecided(Interval::from_bounds(-mid, mid)),
+                reach(false, false),
+                false,
+            ),
+            (
+                "an enclosure ending on the upper edge",
+                undecided(Interval::from_bounds(-mid, e)),
+                reach(false, true),
+                false,
+            ),
+            (
+                "an enclosure past the lower edge alone",
+                undecided(Interval::from_bounds(-3.0 * e, 0.5 * e)),
+                reach(true, false),
+                false,
+            ),
+            (
+                "a box past both edges",
+                undecided(Interval::from_bounds(-1e-3, 1e-3)),
+                reach(true, true),
+                false,
+            ),
+            (
+                "a poisoned reading",
+                f64::NAN.sign_within(band).expect_err("poison"),
+                reach(true, true),
+                false,
+            ),
+        ];
+        for (label, diag, edges, subdivision) in cases {
+            assert_eq!(diag.edge_reach(), edges, "{label}: the edges reached");
+            assert_eq!(
+                super::in_band(&diag),
+                subdivision,
+                "{label}: in band for subdivision"
+            );
+        }
     }
 }

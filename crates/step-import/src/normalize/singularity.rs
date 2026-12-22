@@ -662,6 +662,7 @@ fn first_hit(
                 curve_pair::Meetings {
                     shared: why.shared,
                     points: why.found,
+                    beside: why.beside,
                 },
                 true,
             ),
@@ -732,6 +733,8 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
+        // The ray is a meridian, a line or a circle, which meets no curve
+        // beside a run of itself ([`curve_pair::Meetings::beside`]).
         return (out, undecided);
     }
     for m in &met.points {
