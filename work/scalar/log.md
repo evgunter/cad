@@ -1765,3 +1765,24 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - 2026-12-14 — (PICKUP orchestrator) Claimed `main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective` (unbanded, open since 2026-12-03) by `git mv` into `work/pickup/`, to close it with branch `pickup/two-topo-source-gates`. That branch folds both of its sites through the doors: `battery.rs`'s `plane_normal` via `OutwardNormal::from_chart`, and `injective.rs`'s `turn_read` via `face_normal::chart_outward_normal`. GREEN's row on the same gate was the one claimed for work; this one is its duplicate.
 - 2026-12-18 — (ONEROUND, `oneround/spline-drift`, PR 9012) Struck `Carry` from `the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`'s list of `spline_incidence.rs`'s `pub(crate)` items: PR 9012 deletes it. The row's argument stands with the other five names.
 - 2026-12-19 — (SPARE orchestrator, PR 9494) Filed `an-interval-with-double-double-ends` here (P2, H, design: true): an outward-rounded interval with `geom_core::exact::Dd` ends, the use ONEROUND's 17 grazing-circle carriers would need. PR 9494 adds `Dd` to `geom_core::exact`; it touches no SCALAR path except `scripts/gates/interval-square-allowlist.sh`'s `ALLOWLISTED_HOMES`, which gains `exact.rs` and two `conic_oracle` test-support files (their `x * x` are `f64`/`Dd` products).
+
+## 2026-12-22 19:16Z — resumed after the pause; the trim unit dispatched
+
+- **Resumed** at the user's word at about 19:08Z, after the pause that began 2026-12-14. Main moved about 5,000 commits in that time.
+- **What changed in the binding docs** since the pause (re-read):
+  - `docs/prompts/ev-pr.md` is new (Ev, PR 9304): how an `[ev]` PR reads. Designers' reports are no longer pasted into its body; the body is one decision document written from the reconciled reports.
+  - CLAUDE.md: a PR is its body and its comments.
+  - `docs/prompts/designer.md`: the report is for the orchestrator.
+- **The two paused lanes** were woken at 19:11Z, each told to push its local-only commits first:
+  - 9245's lane (`f5218a160`, `442b58956`);
+  - the recorded-end lane (`aa4bc305`).
+
+  Both containers read "disconnected" with `unpushed_work`, so the commits may not have survived.
+- **Dispatched** (19:13Z): `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1), the trim unit 9181 ruled.
+  - Brief `briefs/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge.md` @ `a9fd9ee2e41`; lane `session_013mPGJ4EitMubN7oFtQ4VWk`; branch `scalar/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge`, from main.
+  - **Tier DUAL, letter H**, a concurrent pair: two crates, a new refusal class, three readers.
+  - The refusal-zone count comes before landing, with a stop if it is wide.
+- **The slate now**: three P1 lanes (9245, the recorded end, the trim unit).
+  - `from-computed-claims-a-zero-tangent-at-a-dual` is a parent that closes with its children.
+  - The pcurve door is parked.
+  - The 9181 siblings are P2 and wait on these. The span-end row is also coupled to the recorded-end lane's ground.
