@@ -3099,3 +3099,13 @@ lands with the change. The one-reader lane goes on to 9782's build.
 A software graphics device installs in one command
 (`apt-get install -y mesa-vulkan-drivers`), so the four graphics rows lanes
 had listed as "no adapter" run locally. `briefs/local-gate.md` says so.
+
+**22:39Z. PR 9819 (group-pick) out for review.** From a click on a piece of a
+placed group a person reaches that member's own placement, and a mate held
+between two spaces can place the picked body here instead. It is one half of
+9783's approved design; the group's own button is the other lane's.
+
+Three more lanes were sitting on the hosted queue with messages unread
+(mate-marks, ev-holes-checks, spaces-said); they were interrupted at 22:35Z.
+Every review I send out now goes with a message to its lane: finish the local
+run, add it to the body, end the turn.
