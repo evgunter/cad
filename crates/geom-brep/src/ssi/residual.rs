@@ -827,12 +827,13 @@ mod tests {
     /// the value, gradient and Hessian enclosures hold the closed forms;
     /// the distance to the double cone, `|ρ cos α − |z| sin α|` in closed
     /// form, is at least the floor's magnitude and at most the ceiling at
-    /// the point's `|f|`. The ceiling at the box's own middle, read over
-    /// the middle alone, is within twice the distance there, so it does not
-    /// stay large where the quotient's divisor vanishes. Red against the
-    /// axial term's sign flipped in any of the three, against the form
-    /// read as the opening nappe's, and against a ceiling without its
-    /// `√|f|`.
+    /// the point's `|f|`, itself at most `√|f|`. The ceiling at the box's
+    /// own middle, read over the middle alone, is within twice the
+    /// distance there, so it does not stay large where the quotient's
+    /// divisor vanishes. Red against the axial term's sign flipped in any
+    /// of the three, against the form read as the opening nappe's, and
+    /// against a ceiling without its `√|f|`, which refuses over a box that
+    /// holds the apex.
     #[test]
     fn a_cones_form_and_metres_hold_over_a_box_at_every_scale() {
         use geom_core::Interval;
@@ -911,6 +912,11 @@ mod tests {
                     assert!(
                         d <= ceiling + slack,
                         "{what}: ceiling {ceiling:e} below {d:e}"
+                    );
+                    let root = (at.abs() + 1e-14 * reach * reach).sqrt();
+                    assert!(
+                        ceiling <= root * (1.0 + 1e-9),
+                        "{what}: ceiling {ceiling:e} past the root {root:e}"
                     );
                 }
                 let point = form.framed_point(Point3::new(mid[0], mid[1], mid[2]));

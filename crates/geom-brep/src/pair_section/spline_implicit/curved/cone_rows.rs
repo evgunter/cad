@@ -127,8 +127,7 @@ fn sector((z0, z1): (f64, f64), off: f64) -> Surface<f64> {
 /// the certified empty. The patch from the apex up has a side collapsed
 /// onto the apex, a point of the cone: rounding holds its hull off a
 /// coincidence, and the door refuses the side by name, before the sweep.
-/// Red against the hull skipped, and against a cone composite whose
-/// axial term is dropped or added.
+/// Red against a cone composite whose axial term is dropped or added.
 #[test]
 fn an_exact_cone_patch_lies_on_its_cone() {
     let k = cone();
@@ -189,9 +188,8 @@ fn a_wall_across_the_axis_meets_either_nappe_in_a_loop() {
 /// as small as its offset.** The bowed wall `10⁻⁴` above the apex and
 /// `10⁻⁴` below it: a loop about `5·10⁻⁵` across, on the opening nappe
 /// and on the mirror's, its critical point beside the apex decided past
-/// the band and the loop listed. Red against a metres reading that is not
-/// small with the distance at the apex (the ceiling's quotient, whose
-/// divisor vanishes there, refuses or over-reads).
+/// the band and the loop listed. Red against the form
+/// read as one nappe's, and against its Hessian read as zero.
 #[test]
 fn a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop() {
     let xy = (Vec3::unit_x(), Vec3::unit_y());
@@ -212,9 +210,8 @@ fn a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop() {
 /// low `z` side to its low `y` side; the wall `x = 10⁻⁴ + s²/10 + t²/10`
 /// over `y ∈ [−1, 1]`, `z ∈ [−0.9, 1.1]` meets both nappes, an arc on
 /// each, both ends of the first on the low `z` side and of the second on
-/// the high. Neither order moves the answer. Red against the pass's
-/// crossings dropped, and against the mirror nappe unread (the low side
-/// then unnamed).
+/// the high. Neither order moves the answer. Red against a cone composite
+/// whose axial term is dropped or added.
 #[test]
 fn a_wall_beside_the_axis_reaches_the_sides_it_crosses() {
     let k = cone();
@@ -258,8 +255,9 @@ fn a_wall_beside_the_axis_reaches_the_sides_it_crosses() {
 /// the tangent plane a metre up a ruling; and the flat wall and the bowed
 /// one square to the axis through the apex, which meet the double cone
 /// there alone. Each lists one point, a tangency decided Zero. Red
-/// against the cone's `frame_hessian` with its axial term's sign
-/// dropped, and against a touch at the apex left undecided.
+/// against the cone's gradient with its axial term's sign flipped, its
+/// Hessian read as zero, and a ceiling without its `√|f|`, which leaves
+/// the touch at the apex undecided.
 #[test]
 fn a_wall_resting_on_the_cone_is_one_touch() {
     let xy = (Vec3::unit_x(), Vec3::unit_y());
@@ -299,8 +297,8 @@ fn a_wall_resting_on_the_cone_is_one_touch() {
 /// **A wall holding a ruling of the cone and tangent along it refuses.**
 /// The tangent plane as a flat wall, away from the apex and through it:
 /// the surfaces touch along the whole ruling, which the boundary pass
-/// meets as a graze of the wall's sides. Red against either answered as
-/// a section.
+/// meets as a graze of the wall's sides. Red against a cone
+/// composite whose axial term is dropped.
 #[test]
 fn a_wall_tangent_along_a_ruling_refuses() {
     let (p, frame) = flank();
@@ -319,9 +317,12 @@ fn a_wall_tangent_along_a_ruling_refuses() {
 /// up a ruling: `φ`'s Hessian there is the saddle's less the cone's
 /// curvature across the ruling, indefinite, so the point is a node
 /// decided Zero, listed where the wall rests on the cone, with four arcs
-/// ending at it, each naming one of its four rays. Red against the
-/// cone's `frame_hessian` read as zero or with its radial term's sign
-/// flipped, which moves the lines the arcs are matched to.
+/// ending at it, each naming one of its four rays. The wall stands
+/// `s·t + κt²/2` off the cone there, `κ = 1/(10·tan α)` the cone's
+/// curvature across the ruling, so one line is the ruling and the other
+/// leans off the parallel by `κ/2`. Red against the cone's Hessian read
+/// as zero, or with its radial term's sign flipped, which straightens or
+/// reverses that lean.
 #[test]
 fn a_saddle_on_the_flank_lists_its_node_and_arcs() {
     let (p, frame) = flank();
@@ -335,6 +336,15 @@ fn a_saddle_on_the_flank_lists_its_node_and_arcs() {
         panic!("one node: {:?}", s.nodes());
     };
     assert!(node.point.distance(at) <= 1e-6, "{:?}", node.point);
+    let (ruling, across) = frame;
+    let lean = (across - ruling * (0.5 / (10.0 * ALPHA.tan()))).normalize();
+    for want in [ruling, lean] {
+        assert!(
+            node.lines.iter().any(|l| l.cross(want).norm() <= 1e-6),
+            "no line of the node along {want:?}: {:?}",
+            node.lines
+        );
+    }
     let Components::Counted(c) = s.components() else {
         panic!("a counted section: {:?}", s.components());
     };
