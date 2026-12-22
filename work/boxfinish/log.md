@@ -5541,3 +5541,13 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - **E2:** the match's `Escalated` report hides the walk's `TouchingBoundary`, so `same_side_overlap` loses its route to `face_interiors_meet` for in-band carriers with an in-band gap. Accepted as option (iii): stated in the body, with a P3 row. Going on past `Escalated` would widen ATTEMPTS' "callers answer past a refusal" class.
 - **Class:** when a door's refusal kind changes, the harness at the door can't see a caller that routes on the kind. Measure at the callers.
 - 2026-12-22: closed `a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes` (PR 9751 at cafe9f6f49). Both blockers of the switch's deletion are now closed.
+
+**2026-12-22 21:50Z — PR 9751 merged (070c2daef1); the switch's deletion is resumed.**
+- **9751 at the end:** E1 was fixed and confirmed by both reviewers. Hosted CI passed at cafe9f6f49. The merged head adds main, and geom-brep and topo pass on it at 4f212d551a, 8,900 of 8,900. Both reviewers are archived; the impl is deleting its probe branches.
+- **The roster unit is dropped:** main declared `OPPOSED_SINK_CORNER` in 7370c6be5b (GREEN's sitting).
+- **Deletion:** a fresh Opus impl, `session_013QoYWViSuoMSZJXK2LgbBa`, on `boxfinish/delete-sweep-leaf-switch`.
+  - Step 1: merge main, re-run the red list, and name the cause of the five uncaused reds by trace, then report before any re-cut.
+  - Step 2: re-cuts with causes, mutants, timings, the tour's export, viewer, pncad-py, clippy, and the PR.
+- **Tier: dual, letter M.** It changes what every sweep door returns at the box scalars, and it is hard to undo once readers rely on finished leaves. Both reviewers run on Opus while Fable is out (Ev, PR 9698), so there is no draw and no row (`docs/REVIEWER-COMPARE-PROTOCOL.md` rule 12).
+- **Not an `[ev]` question:** DESIGN's exception names the deletion row as its end, on Ev's ruling in PR 6371.
+- **Process:** the second-reviewer experiment has concluded on main, and the reviewer comparison replaces it (`docs/REVIEWER-COMPARE-PROTOCOL.md`). It governs review dispatch from here.
