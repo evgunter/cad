@@ -1,41 +1,37 @@
-DESIGNER B — corner fork, round 22 reply (brief `corner-r22.md` @ 290bfa1831; the lane's three round-21 notes read whole). Nothing run.
+DESIGNER B — corner fork, round 23 reply (brief `corner-r23.md` @ e27d87b648; lane's `wedge-cause-0103.md` read whole). Nothing run.
 
 ## For Ev
 
-**N1 is the state I would land, with its key named as the current means. A line read twice is repeated work, not a hole, as far as I can reason it; the third key is the right principle but is unmeasured and has one case I cannot answer, so it is filed.**
+**The bullet's sentence "an enclosure that holds the value is read as the same value" is wrong as a general rule, and this body is the case that shows it. The rule should be: where the enclosure holds the value, a reader may claim only what is true of every value the enclosure holds.** For a cell's side that gives a definite reading, with no slack and no width test, and it is the one the lane's run Q already carried.
 
-**1. A line read twice: redundant, and where it errs it errs toward refusing** (likely).
-- *What is read twice:* the first `6.4e-16` of the turn, once in the cells at the window's start and once, a turn on, in the last cells before its outward end. Both are true: the face is periodic and really is there on both sheets.
-- *What could go wrong in principle,* and why I think it does not here:
-  - *A count taken twice* (a parity, a number of crossings along a parallel). I know of no reader on this path that counts. The cover (`covered`, `run_on`, `line_ranges`) takes a union of ranges with their turn copies; a union does not change when a range appears twice. If the lane knows a counting reader on the certify arms, that is the one to check.
-  - *A cell that sees one line as two.* It cannot: a line is placed on the turn copy nearest the cell (`placed`, `wrap`), one copy per cell. The start cells see the line; the end cells see its copy.
-  - *The end cell misreading the copy.* The copy of anything in the strip is an enclosure about an ulp of 2π wide, `[…586, …587]`, and it holds the window's end, so the plain reader reads it as on the side. For the nodes' wide lines the copy's near part lies inside the last cell; that is the wedge–collar's shape, which presents more face than there is and can only refuse.
-  - *`sheets`.* A cell meeting two copies of a bounded extent is refused as local and split. These faces are free on `u`, so it is not asked.
-  - *A face against itself.* Two cells holding the same points could read as a face touching itself. That is a refusal or a "violated", never "embedded".
-- So the direction of every error I can construct is toward refusing, and the lane measures none: all 63 face-legs pass. What I cannot rule out from here is a counting reader I do not know of.
+**1. What a side reads when it lies at or inside a line's enclosure** (likely).
+- *What the exact value can be.* The line is one value `t` in `[a, b]`. Here the cell lies below the line and its side sits at `b`. So `t` is at the side or inside the cell, by anything up to the width (`1.1e-14` here).
+- *What each reading claims.*
+  - "On the side" claims `t` equals the side. That is true of one value in the enclosure, `t = b`. For every other value the line, and the corner it makes with the rim, lie inside the cell, and the corner is presented in the wrong place. The departure then cannot certify. It fails safe, but it refuses.
+  - "A clip inside the cell" claims the face in this cell stops at a line somewhere in `[a, b]`. That is true of every value, `t = b` included (a clip that happens to lie on the side).
+- *The rule for a side.* A line is on a cell's side only when no value of it lies inside the cell and it touches the side: its bound nearest the cell equals the side. If any value may lie inside the cell, it is a clip in the cell, read as its enclosure. If every value lies beyond the side, it is outside. "Past" reads the same end.
+- *The bullet.* Three ways still: certainly before, certainly past, or the enclosure holds the value. But "holds" does not mean "equal". The bullet reads it as equal and calls the difference a concession of the enclosure's width. That is harmless when the width is a rounding and the reader's claim survives it; it is false when a reader builds a corner on it. The sentence should say that in the third case the reader takes the claim that holds for every value. For some readers that claim is "the same" (the reach's certain span and the cover's possible span are already this rule, one from each side). For the side reader it is not.
+- *Against round 22's principle?* Beside it, and it shows that principle is a convenience and not the foundation. "A window end does not lie inside a line's enclosure" avoids the case by moving the side. The walk cannot always avoid it: a cut at a wide line's bound serves one child and leaves the other with the width inside it. So the reader has to be right when it happens.
 
-**2. The key: N1's, as the current means; the third key filed** (likely).
-- The third key (seam-start wherever a line's enclosure overlaps the strip read twice) is the rule stated for its reason, and it would cover the cone without leaning on which function made the window. As a principle I prefer it to mine.
-- I would not land it now, for three reasons.
-  - It has no measured need. Under N1 nothing fails for lack of it.
-  - It would move the windows of 63 face-legs that pass today. The last time a seam start moved a window that was working, it cost the mirrored vertex.
-  - The nodes' lines straddle 0 by up to `±3.7e-14`. By the rule, the window starts at the line's bound on the face's side and ends at the near bound of its copy, so it is short of a turn by the line's full width. That is a concession only if the line is one value. If those lines are posed (a hull of many), the bullet forbids conceding their width, and the rule has no start to give. I do not know which they are.
-- *What would change my answer:* the third key built and green on the full list, the mirrored vertex and nodes included, with the nodes' lines shown to be one value each; or any leg where a twice-read line gives a wrong verdict, which would make it this unit's and urgent.
-- A's key, as measured, misses the cone because the cone's lines sit just inside the start and not on it. That is the result I said in round 21 would decide it.
+**2. Where the fault sits** (likely).
+- *The reading: this is the fault.* `line_on_side` and the departure's past reading both take the line's far end, each claiming something true of only some values. The lane's bisect agrees: putting either back to main clears the body.
+- *The walk:* it puts the side at the line's far bound. A cut at the near bound would make this child right and the other child wrong. Not the place to fix it.
+- *The presentation and the departure:* they refuse a corner they are shown in the wrong place. That is correct behaviour. Teaching them to certify it would mean accepting a corner known only to the line's width, which is the concession I would not make.
+- *What the change costs:* the equality form is run Q's reader. The lane reported that Q differs from the plain reader at a few sites per leg (nodes 102, the wedge–collar 32, the cone top 7), all one ulp, with no verdict changed. But that report came from the probe where this test's assertions were prints, so every "no verdict changed" in it is open until the lane's re-read. The legs I would watch are those three and the notched half donut, where a line a rounding inside a side becomes a clip one ulp from the side.
 
-**3. The landing state.**
-- *Readers:* the bullet's three-way reading at touch, reach, cover's span, corner cut and sheets, on main's extent. The plain reader at a side (an enclosure that holds the side is at the side). No near-end reader, no line cut.
-- *`sheets`:* a copy's end is read as an enclosure only where it is one value; the plain outward bound at a pole, an apex, a posed boundary; a boundary without facts reads a turn axis as unknown.
-- *Windows:* main's, with the turn starting at 0. One exception, stated as principle then means. Principle: a window end does not lie inside the enclosure of a line of the face. Current means: where the window would be the canonical turn and the face uses one edge twice on that axis, the window runs from that seam's near bound to the near bound of its copy a turn on.
-- *Slack kept and named in PR 9588's body,* each with the row that removes it: the vacuous touch's `few_ulps`; the cover's `inward`.
-- *Pins:* rows 2 and 3 with their mutants; the two-poles pin as "one turn wide"; main's own revolved-ball clause kept (holds, and splits), since the lunes split again; the lane's half-turn clause dropped.
-- *Filed:* the strip read twice and the third key, with the nodes' straddling lines as its open case; the line cut, with the corner on a held line and the equality near end; the turn held as a count; one value per line at mint; the full `sheets` end type through `extent_of`; the issue already filed on a face presented in no cell.
-- *Before it lands:* the eight bodies at four tolerances and the hosted slow set on the real code. Neither has been run on N1. Any pinned `Interval` refusal that now embeds is a pin to update, not a regression.
+**3. The landing state** (likely).
+- N1 as listed in round 22, with one change: the side readers take the near end in equality form (on the side only if the line's bound nearest the cell equals the side; past only if no value of the line is short of the far side; posed lines as they are). I withdraw "the plain reader at a side" from that list.
+- PR 9588's bullet changes as in point 1. That is ratified-text-in-waiting, so it is yours: the PR's diff and body should carry the new sentence and this body as the reason.
+- *What would change my answer:*
+  - if N1 with the equality reader, assertions restored, still refuses the wedge through the collar at `Interval`: then the clip presentation does not certify a wide clip near a side either, and the fault is deeper than the reader. I would then keep main's reading at that site as a third named slack and file the reader.
+  - if the equality reader moves any leg that the plain reader holds (the cone top first): then the two readers conflict on natural bodies, and that is a question for you with both bodies named.
+  - if the lane's re-read finds other legs that only passed on prints: each is a new case and the landing waits for all of them.
 
-**Confidence.** Likely on all three. The weakest point is 1: it is reasoning about readers, not a measurement, and it rests on there being no counting reader.
+**Confidence.** Likely on the rule: it is the only reading here whose claim is true of every value. Unsure on the measurement, because the one run that carried this reader on this body was masked.
 
 ## For the orchestrator
 
-- One read for the lane, cheap: is there any reader on the certify path that counts lines or crossings across a window (a parity or winding count) and so could count a line and its copy? If yes, name it and I will look at it; if no, point 1 stands.
-- For the filed strip row, the facts to carry: every window is `u (0, 6.283185307179587)`; the strip is `[0, 6.4e-16]`; 63 face-legs, all passing; A's key catches lines exactly at 0, N1's catches faces on the canonical turn with a twice-used edge, neither catches the nodes.
-- On `oneround/corner-readings-land`: I have not read it. If you want a designer's read of the key function or the `sheets` end before the PR, send me the sha.
+- For the lane, in order: restore the two assertions; run N1 with the equality side readers on the wedge through the collar (five poses, both scalars); then the cone top, nodes, the notched half donut at the two tight tolerances, the mirrored vertex; then the full list. Report verdicts from assertions only.
+- My own record on this point, so it is not lost: round 13 I proposed the near end; round 15 I withdrew it on a mechanism that round 18 showed was the lane's unbounded form, not the near end; round 19 I chose the plain reader because Q "changed no verdict". That last step rested on the masked test. The equality form I gave in round 18 is the reader I now recommend.
+- A's cut for wide lines (round 15) is not needed for this: the line inside the cell is read as a clip, which the presentation already handles on main.
+- I can read `oneround/corner-readings-land` at a sha if you want the side reader and the `corner_cut` doc sentence ("the presentation reads") checked against this.
