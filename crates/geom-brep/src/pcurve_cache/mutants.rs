@@ -24,13 +24,10 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 64] = [
+pub(super) const SITES: [&str; 61] = [
     "class-circle",
-    "described-fit-admitted",
     "beside-placed-as-stated",
-    "earned-refuses-a-fit",
     "fit-held-as-stated",
-    "split-child-unchecked",
     "seam-fit-unpadded",
     "seam-fit-symmetric-pad",
     "zero-winding",
@@ -522,13 +519,6 @@ pub(crate) fn fit_held_as_stated() -> bool {
     on("fit-held-as-stated")
 }
 
-/// A split child's held fit is checked, and its row stored, over the
-/// fit's whole knot domain instead of the child's own sub-span
-/// (`PcurveCache::certify_stated_image`; its rows are `fitted_arm_rows`).
-pub(crate) fn split_child_unchecked() -> bool {
-    on("split-child-unchecked")
-}
-
 /// The seam's dihedral reads a point a fit placed at the caller's band,
 /// unpadded (`dihedral::classify_seam`; its rows are `fitted_arm_rows`).
 pub(crate) fn seam_fit_unpadded() -> bool {
@@ -552,18 +542,3 @@ pub(crate) fn beside_placed_as_stated() -> bool {
     on("beside-placed-as-stated")
 }
 
-/// A description stating a fit taken through the description door as a
-/// stated image, where the door refuses it (`certify::canonical_of`; its
-/// row is topo `pcurves::fitted_arm_rows`'
-/// `a_described_fit_is_refused_at_the_description_door`; review R1).
-pub(crate) fn described_fit_admitted() -> bool {
-    on("described-fit-admitted")
-}
-
-/// A row crossed as no image (a fit) refused at the target where its lane
-/// would fit its own (`RowImage::earned`; its row is topo
-/// `pcurves::fitted_arm_rows`' `a_fit_crossed_is_fitted_again_at_the_target`;
-/// review R1).
-pub(crate) fn earned_refuses_a_fit() -> bool {
-    on("earned-refuses-a-fit")
-}

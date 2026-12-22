@@ -143,10 +143,10 @@ impl<T: Decide> PcurveCache<T> {
         if image.certifying_door() == CertifyingDoor::ClosedForm {
             return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
         }
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         let (t0, t1) = match image {
             // The fit read over its own net's domain, not the span asked.
-            Pcurve::Fitted(held) if super::mutants::split_child_unchecked() => {
+            Pcurve::Fitted(held) if super::dependent_mutants::split_child_unchecked() => {
                 super::held_net::<T>(held).knot_values().domain()
             }
             _ => (t0, t1),

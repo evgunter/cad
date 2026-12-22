@@ -5999,8 +5999,8 @@ impl<T: Decide> RowImage<T> {
                 band,
                 fitted,
             ),
-            #[cfg(test)]
-            (None, Some(_)) if mutants::earned_refuses_a_fit() => {
+            #[cfg(any(test, feature = "test-support"))]
+            (None, Some(_)) if dependent_mutants::earned_refuses_a_fit() => {
                 Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })
             }
             (None, Some(lane)) => lane.general_image(carrier, self.params, surface, band),
@@ -15951,6 +15951,8 @@ mod line_incidence;
 mod line_incidence_rows;
 #[cfg(test)]
 pub(crate) mod mutants;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod dependent_mutants;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod placement_rows;

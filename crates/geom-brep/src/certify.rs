@@ -5356,9 +5356,9 @@ fn canonical_of<T: Decide>(
                 // door that holds this (`StatedChart`).
                 // A fit is the lane's proposal, which no description
                 // states (DL5.3): the door refuses it.
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 Some(p @ crate::Pcurve::Fitted(_))
-                    if crate::pcurve_cache::mutants::described_fit_admitted() =>
+                    if crate::pcurve_cache::dependent_mutants::described_fit_admitted() =>
                 {
                     p.clone()
                 }
