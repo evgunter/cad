@@ -33,28 +33,49 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
 ## Rules
 
 1. **Population.** Every implementation unit the review tiers
-   (`memories/orchestration-model.md`) send to a SINGLE review enters,
-   the easy ones included. Units on the orchestrator's read do not,
-   nor do designers, specs, rulings or the orchestrator's own work.
-   DUAL-tier units belong to the second-reviewer experiment
-   (`docs/SECOND-REVIEWER-PROTOCOL.md`) and get no draw and no row
-   here; rule 7 says how its pairs are read. Which tier a unit gets is
-   decided before the draw, and never changed because of an arm.
+   (`memories/orchestration-model.md`) send to a SINGLE or DUAL review
+   enters, the easy ones included. Units on the orchestrator's read do
+   not, nor do designers, specs, rulings or the orchestrator's own
+   work. Which tier a unit gets is decided before the draw, and never
+   changed because of an arm.
 2. **Spec first, then the draw.** The difficulty letter (H / M / L /
    S, as the dual-review protocol logs it) and the review tier are
    logged where the unit lives BEFORE the draw. The draw is one
-   `/dev/urandom` byte at the review's dispatch: even → **Opus**, odd
-   → **Fable**, 1:1. The implementer is not drawn: it runs on the
-   model `memories/orchestration-model.md` assigns.
+   `/dev/urandom` byte at the first review's dispatch: even → **Opus**,
+   odd → **Fable**, 1:1. The implementer is not drawn: it runs on the
+   model `memories/orchestration-model.md` assigns. The byte says:
+   - for a **SINGLE-review unit**, the **reviewer's model**;
+   - for a **DUAL-tier unit lettered M or S**, the **first reviewer's
+     model**: the unit runs SEQUENTIALLY. One review on a frozen head;
+     if it raises any MAJOR, a second review runs after the fix pass,
+     on the fix pass's head, by the OTHER model, briefed with the same
+     claims to falsify plus the adjudicated findings whose fixes it
+     confirms, and reviewing the whole unit, not only the delta. A
+     first review that raises no MAJOR is the unit's only review. The
+     row records each review's model, verdict and findings, whether
+     the second ran, and what it raised that the first did not. Such a
+     unit counts through its first review, like a single review;
+   - for a **DUAL-tier unit lettered H or L**, the **slot order**: its
+     two reviewers are one Opus and one Fable, dispatched CONCURRENTLY
+     on the SAME FROZEN HEAD (named in both briefs and the row), and
+     the byte says which model is R1. R1/R2 are dispatch-order labels
+     and nothing else. The pair runs on the instrument of
+     `docs/DUAL-REVIEW-PROTOCOL.md` (paused 2026-11-10), carried over
+     unchanged: identical briefs, lane isolation on the read side (its
+     rule 3), the fair-pair rule (its rule 4), the verdict ladder, the
+     BILATERAL / UNILATERAL coding and tally criteria (its rule 6), and
+     blinded coding (its rule 7, A/B re-randomised by a recorded byte).
+     The fix pass runs off the adjudicated union of both reviews'
+     findings.
 
    Each byte, its arm and the date are committed at once to a branch
    under `analysis/reviewer-compare/`, never to the unit's branch.
    Changing the ratio is a protocol change.
-3. **What an arm covers.** The arm is the one review; a re-review
+3. **What an arm covers.** The arm is one reviewer; a re-review by it
    after the fix pass, where the tier calls for one, is the same arm.
    If the reviewer's agent is lost, the re-dispatch is on the SAME arm
    and the row records the loss; a re-dispatch on the other model, or
-   a harness fallback to another model, makes the row unfair (rule 8).
+   a harness fallback to another model, makes that review unfair (rule 8).
 4. **Model version, always.** Every agent the row names — the
    implementer, the fix pass, each reviewer, the orchestrator —
    carries its model's exact version ("Fable 5.2"), never the family
@@ -79,13 +100,14 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
      lands. Re-read the PR thread immediately before briefing a
      reviewer. A leak is flagged on the EXPOSURE, whether or not a
      reviewer says it noticed.
-   - **The review report does not name its model**, and reviewer lane
+   - **No report names its model**, and reviewer lane
      commits carry no Co-Authored-By trailer either, so the fix pass
-     reads findings, not a model. The orchestrator dispatches the
-     review and so knows its arm: its adjudication is UNBLINDED, and
+     and the blind coder read findings, not a model. The orchestrator
+     dispatches the reviews and so knows the arms: its adjudication is UNBLINDED, and
      the row says so. The question therefore leans on what does not
      pass through that judgement (rule 7).
-   - **Every brief is identical across arms**: the same claims to
+   - **Every brief is identical across arms and across a pair's two
+     slots**: the same claims to
      falsify, the same pointer to
      `docs/prompts/reviewer-style-lane.md`, the same rubric.
 6. **What a row records.** One file,
@@ -127,27 +149,35 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
    unblinded, are a secondary measure, and a readout says which it
    leans on.
 
-   The same code read by both models is stronger evidence than two
-   different units, and the second-reviewer experiment's Fable + Opus
-   concurrent pairs are exactly that. A readout of this question shows
-   those of them whose two reviewers are the era's versions, as a
-   separate stratum beside this log's rows, never merged into one
-   count with them.
+   A concurrent pair is a paired observation, the same code read by
+   both models, and the strongest evidence here: a readout reads from
+   it what each reviewer raised that the other did not, by severity,
+   DEMONSTRATED or not. It is shown apart from the single and first
+   reviews, never merged into one count with them. Because a
+   reviewer's own severity label is part of what is measured, both
+   attribution-stripped reports (`A.md`, `B.md`) and the blind coding
+   are committed to the unit's `analysis/reviewer-compare/` branch,
+   beside its bytes, when the coding is done.
 8. **Fair rows.** A change to one arm's method — a narrowed scope, a
    lifted battery, a permitted substitution, a re-dispatch on the
    other model, an interrupted or truncated phase — is written into
-   the row naming the agent and its arm. A row whose reviewer ran
+   the row naming the agent and its arm. A review that ran
    under a method the other arm would not have had is recorded in full
-   and excluded from the counts; the test is "would the other arm have
+   and excluded from the counts, and takes its pair out of the paired
+   counts; the test is "would the other arm have
    been permitted the same". Unrecoverable figures are missing data,
    never zeros. A review on Opus because Fable is unavailable is not
    this rule's case: rule 12 governs it.
 9. **Record at merge.** The row rides the unit's own PR as its LAST
    commit, after every review is delivered, since it names the arm and
-   reviewers read `git log`; a missing field blocks the row.
+   reviewers read `git log`; a missing field blocks the row. A
+   concurrent pair's row also carries the correspondence (the bilateral
+   headline, the unilateral findings each way with severity, the tally
+   candidates), the blind coder's byte and result, and where the two
+   reports are kept (rule 7).
 10. **Later escapes.** When a defect is later traced to a unit in this
     log (an issue, a red row, a fix PR), append a line to its row
-    naming it, the arm, and whether the review raised it.
+    naming it, the arms, and whether any review raised it.
 11. **Readouts are off-file**, on the standing A/B rule: a directional
     result creates expectancy effects on triage, adjudication and
     dispatch. They live on a branch under `analysis/reviewer-compare/`;
@@ -158,7 +188,10 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
     result.
 12. **When Fable is unavailable.** While the account's Fable usage
     limit is exhausted, `memories/orchestration-model.md` says which
-    single reviews run on Opus and which wait for Ev. No draws are
+    single reviews run on Opus and which wait for Ev. For a dual-tier
+    unit the orchestrator asks Ev, with the reset time, whether to
+    proceed on Opus or pause, and dispatches nothing in a Fable
+    reviewer's place until Ev answers. No draws are
     taken during the outage, and **no row is recorded for any unit
     whose review was dispatched, or cut off, during it**: such a row
     would be an Opus row with no Fable row to match it. A draw already

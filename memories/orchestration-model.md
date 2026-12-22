@@ -23,8 +23,7 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`,
-  `docs/REVIEWER-COMPARE-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/REVIEWER-COMPARE-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
@@ -79,9 +78,9 @@ Ev's standing instructions for implementation work:
     it, the review carries the correctness claims too.
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
-    would be hard to change later. Who its reviewers are and how they
-    run is `docs/SECOND-REVIEWER-PROTOCOL.md`'s alone ([[experiments]]),
-    so read it at dispatch.
+    would be hard to change later. Its two reviewers are one Opus and
+    one Fable, and how they run is `docs/REVIEWER-COMPARE-PROTOCOL.md`'s
+    alone ([[experiments]]), so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
   elaborations of a ratified plan) self-merge with their full writeups;

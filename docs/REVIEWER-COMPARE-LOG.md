@@ -22,6 +22,10 @@ changes, readouts' rulings and the close.
   d633e813ce6:docs/MODEL-COMPARE-PROTOCOL.md`), not a continuation of
   it: every Opus row there is Opus 5.5, and no row there is pooled
   with these. What differs from the original: the implementer is not
-  drawn; dual-tier units stay with the second-reviewer experiment; and
-  the protocol names no version, a release starting a new era that is
+  drawn, and the protocol names no version, a release starting a new era that is
   analysed apart. The opening era is Opus 5.6 and Fable 5.2.
+- **Dual tier included (Ev, in-chat, 2026-12-22, on second-reviewer
+  readout 1), before any row was recorded.** That experiment concludes
+  (`docs/doc-ledger/second-reviewer-experiment-concludes.md`), and its
+  dual-tier units come here under rule 2, as they did in the model
+  comparison. Its rows are not pooled with these.
