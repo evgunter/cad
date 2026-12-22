@@ -7259,8 +7259,8 @@ mod lane_rows {
     /// **A flush pair that is answered leaves no escalation**, so a leaf
     /// certifies on it. Two tops from one edge, the second longer by `g`:
     /// over boxes of `g` that hold zero and at an `f64` `g` in band, each
-    /// logs what the pair a millimetre apart does. Red where an undecided
-    /// match is a reading of the pair and the witness answers past it.
+    /// logs what the pair a millimetre apart does. Red where the witness is
+    /// read outside the pair's one question, past an undecided match.
     #[test]
     fn a_flush_pair_that_is_answered_certifies_over_a_box() {
         // bounds: chart-region — the door under test, at its own bound
