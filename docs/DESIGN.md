@@ -1155,7 +1155,10 @@ tiers".
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
   changes that. The next order is then read. Orders one and two are
-  read; a contact of order three or more is not.
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
 
   At order two the conceded distance is the **depth**. Take the
   derivatives of the piece's distance off the separator. The depth is
@@ -1193,12 +1196,15 @@ tiers".
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
   tied vertex). How far the faces part is asked by the distances
-  between faces that meet, listed above. Where tier 3 holds no fact,
-  the two readings are the only ones.
+  between faces that meet, listed above. Where tier 3 has not read a
+  tangency of the body, the question refuses, naming the vertex or
+  edge and the reading tier 3 lacks.
 
   **The proof's tangency.** A cell is tangent to a separator the proof
   chose, and shares its leaving ray with no other cell. The body is
   valid whichever way the cell bends, so tier 3 keeps no fact of it.
+  At the proof's tangency, where tier 3 holds no fact, the two
+  readings are the only ones.
   Where the side does not resolve, the proof reads the cell another
   way. Where no reading presents the cell or a smaller one, the
   question refuses, naming the two faces and what they share. It does
