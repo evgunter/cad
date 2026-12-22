@@ -143,7 +143,7 @@ fn at_f64(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Built, String>
     let finished = value.finished();
     Ok(Built {
         solids: value.body().solids().count(),
-        volume: topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume,
+        volume: topo::test_support::pinned_volume("the value", finished, Tol::witness()).volume,
         records: value.records().clone(),
     })
 }

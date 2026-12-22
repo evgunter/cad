@@ -79,7 +79,7 @@ fn a_keel_ring_names_its_two_edges_apart() {
     let tol = Tol::witness();
     for (what, b, v) in [("above", above, 16.0 - 0.3), ("below", below, 16.0)] {
         let finished = b.finished();
-        let got = topo::test_support::pinned_volume("the measured body", &finished, tol).volume;
+        let got = topo::test_support::pinned_volume("the measured body", finished, tol).volume;
         assert!((got - v).abs() < 1e-9 * v, "{what}: volume {got}, not {v}");
     }
     let ring: Vec<topo::EdgeKey> = above

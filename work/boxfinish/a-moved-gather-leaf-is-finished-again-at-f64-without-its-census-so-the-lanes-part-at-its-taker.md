@@ -2,12 +2,13 @@
 id: a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker
 kind: issue
 title: A moved ⊔ leaf is finished again at f64 from values, without its census, so a drive's two lanes log different vectors at its taker
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: E
 rides_with: delete-the-box-scalar-sweep-leaf-switch
 blocked_on: [delete-the-box-scalar-sweep-leaf-switch]
+branch: boxfinish/delete-sweep-leaf-switch
 ---
 
 Found by both re-reviews of PR 7723 (gather-carries) and filed by that

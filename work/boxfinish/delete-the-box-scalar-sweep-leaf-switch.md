@@ -2,11 +2,12 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P1
 cost: M
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
+branch: boxfinish/delete-sweep-leaf-switch
 ---
 
 The final state Ev ruled on PR 6371 (2026-11-02): "keep aiming for
