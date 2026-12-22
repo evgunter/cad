@@ -1302,7 +1302,7 @@ fn crossing_turn<T: Decide>(
         .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok((false, lines[1])),
-        Sign::Negative => Ok((true, -lines[1])),
+        Sign::Negative => Ok((false, lines[1])),
         Sign::Zero => Err(SectionError::Unordered {
             predicate: CROSSING_TURN,
         }),
