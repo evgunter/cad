@@ -10,10 +10,12 @@
 //! To a reader that relates two operands (a measure, a clearance, a
 //! carrier verdict) a seat moves nothing: each datum it takes is mapped
 //! at the reading, and no question of the moved body is asked there.
-//! The one door that builds data out of a seated body is the placed
-//! graft ([`crate::boolean::graft_placed`]): an aggregate's image is the
-//! aggregate's data, so that door moves the body whole and asks the
-//! session box of the image, as every move does.
+//! The one door that builds data out of a seated body is a `⊔`'s graft
+//! ([`crate::Assembled::graft_finished`], [`crate::Assembled::graft_leaf`]):
+//! an aggregate's image is the aggregate's data, so that door takes the
+//! arrival's placed image ([`crate::FinishedBody::placed_image`]), which
+//! moves the body whole and asks the session box of the body that holds
+//! the verdict.
 
 use geom_core::{RigidMotion, RigidMotionError, UnitVec3};
 

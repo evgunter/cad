@@ -659,7 +659,7 @@ impl<T: Decide> Corner<T> {
     pub(crate) fn convexity(
         &self,
         station: &Station<T>,
-        senses: [bool; 2],
+        senses: [crate::FaceSense; 2],
         band: Band,
     ) -> Result<(Convexity, geom_core::MarginDiag), WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
@@ -701,7 +701,7 @@ impl<T: Decide> Tangency<T> {
     /// [`Corner::convexity`] is: an edge's pairing is its whole wedge's.
     pub(crate) fn pairing(
         &self,
-        senses: [bool; 2],
+        senses: [crate::FaceSense; 2],
         band: Band,
     ) -> Result<MaterialPairing, WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
@@ -713,7 +713,7 @@ impl<T: Decide> Tangency<T> {
 impl<T: Real> Reading<T> {
     /// The two unit normals turned outward by their faces' sense bits,
     /// as [`crate::implicit::implicit_outward_normal`] reads each.
-    fn outward(&self, [plus, minus]: [bool; 2]) -> [OutwardNormal<T>; 2] {
+    fn outward(&self, [plus, minus]: [crate::FaceSense; 2]) -> [OutwardNormal<T>; 2] {
         let [a, b] = self.gradients;
         [
             OutwardNormal::from_chart(a.normalize(), plus),
@@ -849,7 +849,9 @@ pub enum WedgeRung {
     /// there; and a seam or a wedge end there, unread, which no span
     /// carries
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-    /// The kernel certifies no class there.
+    /// Or the contact reader decides over the whole edge a class the
+    /// stations do not read (`"wedge_contact_stations"`): the two readings
+    /// disagree, each decided. The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
@@ -961,9 +963,10 @@ impl From<LeverEscalation> for WedgeEscalation {
 }
 
 /// **The rungs the must-carry rule can raise**
-/// ([`must_carry_over_edge`]): the first-order arm and wedge, and the
-/// second-order bend. It reads no sign, pairing or end, so a reader of
-/// its escalation matches these three and no others.
+/// ([`must_carry_over_edge`]): the first-order arm and wedge, the
+/// class over the span, and the second-order bend. It reads no sign,
+/// pairing or end, so a reader of its escalation matches these four and
+/// no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MustCarryRung {
     /// [`WedgeRung::Arm`].
@@ -972,6 +975,11 @@ pub enum MustCarryRung {
     Wedge,
     /// [`WedgeRung::Bend`].
     Bend,
+    /// [`WedgeRung::Span`]: the stations' class not proved over the whole
+    /// edge ([`crate::contact`]), or the contact reader deciding another
+    /// class over it than the stations read (`"wedge_contact_stations"`),
+    /// a disagreement of two decided readings.
+    Span,
 }
 
 impl From<MustCarryRung> for WedgeRung {
@@ -980,6 +988,7 @@ impl From<MustCarryRung> for WedgeRung {
             MustCarryRung::Arm => Self::Arm,
             MustCarryRung::Wedge => Self::Wedge,
             MustCarryRung::Bend => Self::Bend,
+            MustCarryRung::Span => Self::Span,
         }
     }
 }
@@ -1184,8 +1193,9 @@ fn seam_face_reading<T: Decide>(
     let net_reach = crate::ExtentBall::of_cover_from(net.as_ref(), p).lever();
     let jet =
         crate::regular_jet(chart, uv, net_reach.length(), band).map_err(SeamEscalation::Crease)?;
-    let (normal, _) = crate::chart_normal_at(chart, true, &jet, uv, net_reach, band)
-        .map_err(SeamEscalation::Crease)?;
+    let (normal, _) =
+        crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
+            .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
         lo: crate::chart_curvature_arm(lane, chart, p, reach),
@@ -1883,18 +1893,14 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// answered `Transverse` or `Mixed` from an earlier station would
 /// refuse an edge in other words than tier 3 does.
 ///
-/// **Why the extra stations never disagree on the joins this kernel
-/// mints**, stated because it is an argument and not a licence to read
-/// fewer: an extruded wall is ruled in the sweep direction and the
-/// strut is one of its rulings, along which both surfaces' Hessians
-/// and the transverse direction are constant — so `κ_rel` is constant
-/// along it; an extruded cap rim that reads smooth is a line between
-/// two planes, whose normals are constant along it; and a revolve's
-/// latitude join carries a circle coaxial with both surfaces of
-/// revolution, along which the configuration is carried by a symmetry
-/// flow of both — so `κ_rel` is constant there too. Each fact holds
-/// for the pairs ONE caller mints, while this walk must hold for every
-/// pair it is handed, so none licenses reading one station.
+/// **The stations refute; the contact reader establishes** (C7). A
+/// class the stations agree on is the edge's only where one reading of
+/// the faces' contact over the whole edge proves it
+/// ([`crate::WedgeWalk`]'s contact class, [`crate::contact`]): on a line
+/// or a conic carrier the faces' gradients composed with it, an identity
+/// that decides either class; elsewhere a crease's turn bound, and no
+/// reading of a tangency, which answers `InBand` at
+/// [`MustCarryRung::Span`] as tier 3's fold leaves it unread.
 ///
 /// **The one home of the EDGE-level rule** — gate and verdict policy,
 /// over the stations [`interior_stations`] owns and the walk
@@ -1923,9 +1929,22 @@ pub fn must_carry_over_edge<T: Decide>(
         .iter()
         .map(|read| (read.sample, matches!(read.dihedral, Dihedral::Corner(_))))
         .collect();
-    if class.iter().any(|&(_, corner)| corner) {
-        return MixedStations::class(&class)
-            .map_or(MustCarryVerdict::Transverse, MustCarryVerdict::Mixed);
+    let crease = class.iter().any(|&(_, corner)| corner);
+    if let Some(mixed) = MixedStations::class(&class) {
+        return MustCarryVerdict::Mixed(mixed);
+    }
+    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
+        .map_err(|refusal| refusal.wedge(band))
+    {
+        Ok(_) if crease => return MustCarryVerdict::Transverse,
+        Ok(_) => {}
+        Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
+        Err(crate::WedgeRefusal::InBand(escalation)) => {
+            return MustCarryVerdict::InBand(MustCarryEscalation::at(
+                MustCarryRung::Span,
+                escalation.diag(),
+            ));
+        }
     }
     let bend = match second_order_walk(
         reads.into_iter().map(|read| (read.station, read.faces, ())),
@@ -1947,6 +1966,39 @@ pub fn must_carry_over_edge<T: Decide>(
         Settled::Tangency { demanded: true } => MustCarryVerdict::JetDeterminate,
         _ => MustCarryVerdict::UnderDetermined,
     }
+}
+
+/// **Two analytic faces' contact class over their whole edge** (C7):
+/// [`crate::WedgeWalk`]'s contact class on the walk of `s1` and `s2`,
+/// each read through its own implicit normal, along `carrier` over
+/// `span`, at the stations [`interior_stations`] owns. `tangency` is
+/// the class the stations read: a touch where `true`, a crease where
+/// `false`. The must-carry rule and the edge certificate's
+/// `Intersection` and `TangentIntersection` arms read an edge through
+/// this one door.
+///
+/// # Errors
+///
+/// As [`crate::WedgeWalk`]'s contact class.
+pub(crate) fn pair_contact_class<T: Decide>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    tangency: bool,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+    let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
+    let stations: Vec<_> = interior_stations(carrier, t0, t1)
+        .map(|(i, station)| (i, station, faces))
+        .collect();
+    let side = |surface| crate::SideFace {
+        surface,
+        sense: crate::FaceSense::ALONG,
+    };
+    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
+        .contact_class(tangency, &stations, reach, band)
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
@@ -2052,6 +2104,19 @@ pub enum MixedStations {
         /// Its neighbour, which read the slit.
         slit: u32,
     },
+    /// The contact reader ([`crate::contact`]) read the faces crossing on
+    /// one side of a stretch of the edge and touching, or crossing the
+    /// other way, on the other: the contact turns inside it, a point no
+    /// station need have read.
+    Turn {
+        /// Where the stretch starts on the reader's cover.
+        from: crate::contact::CoverPoint,
+        /// Where it ends.
+        to: crate::contact::CoverPoint,
+        /// Crossings of opposite sign on its two sides, rather than a
+        /// crossing beside a touch.
+        sign: bool,
+    },
 }
 
 /// **The first neighbouring readings that disagree**, over readings in
@@ -2091,7 +2156,10 @@ impl MixedStations {
     /// material verdict along a tangency, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
-        matches!(self, Self::Class { .. } | Self::Sign { .. })
+        matches!(
+            self,
+            Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
+        )
     }
 }
 
@@ -2118,6 +2186,18 @@ impl core::fmt::Display for MixedStations {
                 "two smoothly meeting faces close a cusp at sample {cusp} and a slit at \
                  sample {slit}"
             ),
+            Self::Turn { from, to, sign } => {
+                let sides = if sign {
+                    "at a convex corner on one side and a concave one on the other"
+                } else {
+                    "at a corner on one side and smoothly on the other"
+                };
+                write!(
+                    f,
+                    "the faces meet {sides} of the stretch of the edge from {from} to {to} of \
+                     its contact reading, so they turn tangent inside it, too near to classify"
+                )
+            }
         }
     }
 }
@@ -2589,7 +2669,7 @@ pub fn gradient_alignment<T: Decide>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     p: Point3<T>,
-    [sense1, sense2]: [bool; 2],
+    [sense1, sense2]: [crate::FaceSense; 2],
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<AlignmentReading, Indeterminate> {
@@ -2732,8 +2812,8 @@ fn pairing_at_wedge<T: Decide>(
 /// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
 /// the void and the material is everything else
 /// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: bool) -> T {
-    if sense_plus { -kappa_rel } else { kappa_rel }
+pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+    (!sense_plus).signed(kappa_rel)
 }
 
 #[cfg(test)]
@@ -3671,10 +3751,13 @@ mod tests {
             let b = Band::new(1e-9, 1e-8).unwrap();
             let refused = |theta: f64, arm: f64| {
                 smooth_pairing(
-                    OutwardNormal::from_chart(Vec3::unit_z().map(T::from_f64), true),
+                    OutwardNormal::from_chart(
+                        Vec3::unit_z().map(T::from_f64),
+                        crate::FaceSense::ALONG,
+                    ),
                     OutwardNormal::from_chart(
                         Vec3::new(0.0, theta.sin(), theta.cos()).map(T::from_f64),
-                        true,
+                        crate::FaceSense::ALONG,
                     ),
                     fixture_lever(T::from_f64(arm)),
                     b,
@@ -3729,7 +3812,7 @@ mod tests {
         let up = plane(Vec3::unit_z(), Vec3::unit_x());
         let down = plane(-Vec3::unit_z(), Vec3::unit_x());
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
-        let at = |s2: &Surface<f64>, senses: [bool; 2], lever: f64| {
+        let at = |s2: &Surface<f64>, senses: [crate::FaceSense; 2], lever: f64| {
             gradient_alignment(
                 "t",
                 &up,
@@ -3741,34 +3824,52 @@ mod tests {
             )
         };
         for (what, s2, senses, alignment, pairing) in [
-            ("one way", &up, [true, true], Same, Some(Aligned)),
+            (
+                "one way",
+                &up,
+                [crate::FaceSense::ALONG, crate::FaceSense::ALONG],
+                Same,
+                Some(Aligned),
+            ),
             (
                 "one way, both reversed",
                 &up,
-                [false, false],
+                [crate::FaceSense::AGAINST, crate::FaceSense::AGAINST],
                 Same,
                 Some(Aligned),
             ),
             (
                 "one way, one reversed",
                 &up,
-                [true, false],
+                [crate::FaceSense::ALONG, crate::FaceSense::AGAINST],
                 Reversed,
                 Some(Opposed),
             ),
-            ("opposite", &down, [true, true], Reversed, Some(Opposed)),
+            (
+                "opposite",
+                &down,
+                [crate::FaceSense::ALONG, crate::FaceSense::ALONG],
+                Reversed,
+                Some(Opposed),
+            ),
             (
                 "opposite, one reversed",
                 &down,
-                [false, true],
+                [crate::FaceSense::AGAINST, crate::FaceSense::ALONG],
                 Same,
                 Some(Aligned),
             ),
-            ("square", &wall, [true, true], Perpendicular, None),
+            (
+                "square",
+                &wall,
+                [crate::FaceSense::ALONG, crate::FaceSense::ALONG],
+                Perpendicular,
+                None,
+            ),
             (
                 "square, one reversed",
                 &wall,
-                [true, false],
+                [crate::FaceSense::ALONG, crate::FaceSense::AGAINST],
                 Perpendicular,
                 None,
             ),
@@ -3782,7 +3883,12 @@ mod tests {
             }
         }
         for lever in [(b.zero() * b.escalate()).sqrt(), b.zero() * 0.5] {
-            let refused = at(&wall, [true, true], lever).expect_err("a lever not decided positive");
+            let refused = at(
+                &wall,
+                [crate::FaceSense::ALONG, crate::FaceSense::ALONG],
+                lever,
+            )
+            .expect_err("a lever not decided positive");
             assert_eq!(
                 refused.predicate,
                 Some(GRADIENT_ALIGNMENT_LEVER),
@@ -4053,7 +4159,13 @@ mod tests {
         )
         .unwrap()
         {
-            Dihedral::Tangent(t) => t.pairing([sense1, sense2], band()),
+            Dihedral::Tangent(t) => t.pairing(
+                [
+                    crate::FaceSense::of_same_sense(sense1),
+                    crate::FaceSense::of_same_sense(sense2),
+                ],
+                band(),
+            ),
             Dihedral::Corner(_) => panic!("the faces read a corner at {p:?}"),
         }
     }
@@ -4139,13 +4251,13 @@ mod tests {
         // Plus = the inner cylinder, whose outward normal (sense bit
         // clear) points down: the crescent is the material ⇒ cusp.
         assert!(
-            material_kappa_rel(jet.kappa_rel, false) > 0.0,
+            material_kappa_rel(jet.kappa_rel, crate::FaceSense::AGAINST) > 0.0,
             "kappa_rel {} in the material frame",
-            material_kappa_rel(jet.kappa_rel, false)
+            material_kappa_rel(jet.kappa_rel, crate::FaceSense::AGAINST)
         );
         // Revert: every outward normal negates, the crescent becomes
         // the void, and the same edge is the slit.
-        assert!(material_kappa_rel(jet.kappa_rel, true) < 0.0);
+        assert!(material_kappa_rel(jet.kappa_rel, crate::FaceSense::ALONG) < 0.0);
     }
 
     /// Osculation: one surface against a coincident copy of itself.
@@ -4162,7 +4274,10 @@ mod tests {
             MaterialPairing::Opposed
         );
         let jet = crate::tangent_jet(&s1, &s2, p, Vec3::unit_y());
-        assert_eq!(material_kappa_rel(jet.kappa_rel, true), 0.0);
+        assert_eq!(
+            material_kappa_rel(jet.kappa_rel, crate::FaceSense::ALONG),
+            0.0
+        );
         // **The bit SELECTS a negation; it does not scale by a `±1`**,
         // and a zero is where the two spellings part: `-(κ · ±1.0)`
         // answers `-0.0` on the clear bit and `+0.0` on the set one,
@@ -4171,12 +4286,12 @@ mod tests {
         // pin is the exactness the door's contract claims, on the one
         // input where an inexact spelling is visible.
         assert_eq!(
-            material_kappa_rel(0.0_f64, false).to_bits(),
+            material_kappa_rel(0.0_f64, crate::FaceSense::AGAINST).to_bits(),
             0.0_f64.to_bits(),
             "the clear bit returns its argument unchanged, sign bit included"
         );
         assert_eq!(
-            material_kappa_rel(0.0_f64, true).to_bits(),
+            material_kappa_rel(0.0_f64, crate::FaceSense::ALONG).to_bits(),
             (-0.0_f64).to_bits(),
             "the set bit negates, and negating +0.0 gives -0.0"
         );
@@ -5066,28 +5181,33 @@ mod bend_rows {
         let side = |surface, sense| crate::SideFace { surface, sense };
         let (pipe, bend) = (pipe(), bend());
         let read = |sense| {
-            let walk =
-                crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, sense), &rim, t0, t1);
+            let walk = crate::WedgeWalk::along_edge(
+                side(&pipe, crate::FaceSense::ALONG),
+                side(&bend, sense),
+                &rim,
+                t0,
+                t1,
+            );
             crate::edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
         };
         assert!(
             matches!(
-                read(false),
+                read(crate::FaceSense::AGAINST),
                 crate::WedgeVerdict::Mixed(MixedStations::End { .. })
             ),
             "opposed, the end flips at the neutral point: {:?}",
-            read(false)
+            read(crate::FaceSense::AGAINST)
         );
         assert!(
             matches!(
-                read(true),
+                read(crate::FaceSense::ALONG),
                 crate::WedgeVerdict::Seam {
                     bend: crate::Bend::UnderDetermined,
                     ..
                 }
             ),
             "aligned, the seam: {:?}",
-            read(true)
+            read(crate::FaceSense::ALONG)
         );
     }
 
@@ -5127,7 +5247,13 @@ mod bend_rows {
         let (pipe, bend) = (pipe(), bend());
         let side = |surface, sense| crate::SideFace { surface, sense };
         let walk = |sense| {
-            crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, sense), &rim, t0, t1)
+            crate::WedgeWalk::along_edge(
+                side(&pipe, crate::FaceSense::ALONG),
+                side(&bend, sense),
+                &rim,
+                t0,
+                t1,
+            )
         };
         let routed = |sense| {
             crate::rim_routing_wedge(
@@ -5137,20 +5263,20 @@ mod bend_rows {
             )
         };
         let folded = crate::edge_wedge_over(
-            &walk(true),
+            &walk(crate::FaceSense::ALONG),
             crate::ReachBounds::exact(fixture_lever(1.0)),
             band(),
         );
         assert!(
             matches!(
-                routed(true),
+                routed(crate::FaceSense::ALONG),
                 crate::WedgeVerdict::Seam {
                     bend: crate::Bend::UnderDetermined,
                     ..
                 }
             ),
             "aligned, the routing's seam: {:?}",
-            routed(true)
+            routed(crate::FaceSense::ALONG)
         );
         assert!(
             matches!(folded, crate::WedgeVerdict::InBand(e) if e.rung() == crate::WedgeRung::Bend),
@@ -5158,11 +5284,11 @@ mod bend_rows {
         );
         assert!(
             matches!(
-                routed(false),
+                routed(crate::FaceSense::AGAINST),
                 crate::WedgeVerdict::InBand(e) if e.rung() == crate::WedgeRung::Bend
             ),
             "opposed, undecided on the bend: {:?}",
-            routed(false)
+            routed(crate::FaceSense::AGAINST)
         );
     }
 
@@ -5184,8 +5310,13 @@ mod bend_rows {
             (FRAC_PI_2 - 0.05, 3.0 * FRAC_PI_2 + 0.05),
             (FRAC_PI_2 - 0.3, 3.0 * FRAC_PI_2 + 0.3),
         ] {
-            let walk =
-                crate::WedgeWalk::along_edge(side(&pipe, true), side(&bend, false), &rim, t0, t1);
+            let walk = crate::WedgeWalk::along_edge(
+                side(&pipe, crate::FaceSense::ALONG),
+                side(&bend, crate::FaceSense::AGAINST),
+                &rim,
+                t0,
+                t1,
+            );
             let v = crate::edge_wedge_over(
                 &walk,
                 crate::ReachBounds::exact(fixture_lever(1.0)),

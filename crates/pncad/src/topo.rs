@@ -37,7 +37,7 @@
 //! ```compile_fail,E0624
 //! // Nor is an Euler operator on a body the façade hands out.
 //! fn grow(body: &mut pncad::topo::Body<f64>) {
-//!     let _ = body.mvfs(pncad::geom_core::Point3::new(0.0, 0.0, 0.0), true);
+//!     let _ = body.mvfs(pncad::geom_core::Point3::new(0.0, 0.0, 0.0), pncad::geom_brep::FaceSense::ALONG);
 //! }
 //! ```
 //!

@@ -162,6 +162,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Tessellate,
+        // reads-at: at_rest — the tessellator reads the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )

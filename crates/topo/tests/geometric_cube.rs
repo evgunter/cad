@@ -132,8 +132,13 @@ fn without_the_top_cap_tier3_rejects_the_nurbs_seed() {
     let t = geometric_cube::<f64>(Tol::witness());
     let mut body = t.body;
     let seed_face = t.seed.face;
-    body.set_face_surface(seed_face, FaceSurface::Pending { sense: true })
-        .unwrap();
+    body.set_face_surface(
+        seed_face,
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     assert_eq!(validate_closed(&body), Ok(()));
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
@@ -152,7 +157,9 @@ fn wrong_cache_is_rejected_at_attachment() {
     // untouched.
     let eps = Tol::witness().get().eps;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let edges_before = body.edges().count();
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
@@ -260,8 +267,9 @@ fn dual_lane_decisions_match_f64_bit_for_bit() {
     // The dual goes through the `_structural` door, which is where every
     // certificate compared below is produced — all eleven checks run, checks
     // 7 and 10 through the closed form (the cube is planar, so it computes
-    // at a dual with a zero pad; the cube's one shell skips check 10), and
-    // none of them reads a certified lane. The
+    // at a dual with a zero pad; the cube's one shell skips check 10); check
+    // 7's sign is read at the dual's base, on the body copied out, every
+    // edge of which is certified there at f64. The
     // f64 lane's own composed-door rows are elsewhere in this file.
     use geom_core::Dual64;
     let mut f = geometric_cube::<f64>(Tol::witness());
@@ -295,7 +303,9 @@ fn near_tangent_intersection_attachment_escalates() {
     let eps = Tol::witness().get().eps;
     let theta = 3.0 * eps;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -320,7 +330,7 @@ fn near_tangent_intersection_attachment_escalates() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -337,7 +347,7 @@ fn near_tangent_intersection_attachment_escalates() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -373,7 +383,9 @@ fn near_tangent_intersection_attachment_escalates() {
 fn a_minted_chords_refusal_names_the_minted_edge() {
     let eps = Tol::witness().get().eps;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -404,7 +416,7 @@ fn a_minted_chords_refusal_names_the_minted_edge() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -426,7 +438,9 @@ fn totality_no_panics_on_poison_inputs() {
     // NaN coordinates, poison specs, Nurbs carriers: every failure is a
     // typed error — never a panic (D9).
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let nan = f64::NAN;
     assert!(matches!(
         body.mev_line(

@@ -84,3 +84,21 @@ its cut to `Tracked::placed` and the knot refinement.
 Ev has chosen, and `FROM_COMPUTED_PLACE_STEPS` lists one home (or one
 per crate under answer 2) with one meaning table and one pin, the
 `spline_wall.rs` and `spline_trim.rs` entries gone from the list.
+
+**2026-12-20 (`boxfinish/place-node`).** The place steps now call
+`Real::from_place`, not `from_computed`: at `Sym` a place is a node of
+its own (`SymOp::Place`) that reads as its point over the box that chose
+it. `from-computed-sites.sh` retired its `place-step` class and holds
+`from_place` to the eight steps it names (`FROM_PLACE_STEPS`), so the
+duplication this row is about is now of `from_place` steps.
+
+**2026-12-20, after PR 9653's review (`boxfinish/place-node`).** Four
+steps remain place steps (`from_place`): `dihedral_side::at_place`,
+`extent::anchor_step`, `spline_incidence` `Cell::split_at`, `spline_trim`
+`Patch::split`. Four went back to `from_computed` under a `found` class,
+since they enter values found by iteration (feet, iterates):
+`geom::places::at_place`, `edge_nurbs` `Schedule::station`,
+`spline_trim::refined`, `spline_wall::at_place`
+(`FROM_COMPUTED_FOUND_STEPS`). The step's per-scalar meaning is now
+written five times: `Real::from_place`'s doc (`real.rs`), `places.rs`,
+`dihedral_side.rs`, `spline_wall.rs` and `extent.rs`.

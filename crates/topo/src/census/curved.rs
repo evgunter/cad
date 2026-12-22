@@ -87,6 +87,7 @@ pub(super) fn decided_as<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Sign> {
+    // reader_door: refusal — the escalation is pushed as the census's finding
     geom_core::k_stats::decide(name, margin, band)
         .map_err(|cause| errors.push(ValidationError::CensusEscalated { cause }))
         .ok()
@@ -612,6 +613,10 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
 pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -680,11 +685,12 @@ fn meetings_of<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    let all = |points: &[Meeting<T>], shared: Option<_>| -> Vec<Interior<T>> {
-        let overlap = shared.is_some();
-        points
-            .iter()
-            .filter_map(|m| match (m.on_a, m.on_b) {
+    // A shared run's witnesses first, then the meetings beside it, which
+    // are points and no overlap.
+    let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
+        let run = points.iter().map(|m| (m, shared.is_some()));
+        run.chain(beside.iter().map(|m| (m, false)))
+            .filter_map(|(m, overlap)| match (m.on_a, m.on_b) {
                 (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
                     point: m.point,
                     margin,
@@ -693,13 +699,13 @@ fn meetings_of<T: geom::StoresFoot>(
                 }),
                 _ => None,
             })
-            .collect()
+            .collect::<Vec<_>>()
     };
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, band) {
-        Ok(met) => return Some((all(&met.points, met.shared), true)),
+        Ok(met) => return Some((all(&met.points, &met.beside, met.shared), true)),
         Err(refusal) => {
-            let found = all(&refusal.found, refusal.shared);
+            let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {
                 return Some((found, false));
             }
@@ -985,7 +991,7 @@ mod tests {
         let mut body = Body::<f64>::new();
         let edges = spans.map(|(t0, t1)| {
             let (t0, t1) = (t0.to_radians(), t1.to_radians());
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1047,7 +1053,7 @@ mod tests {
         let (quarter, turn) = (core::f64::consts::FRAC_PI_2, 1.8 * tol.eps());
         let v = Point3::new(1.0, 0.9 * tol.eps(), 0.0);
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(v, true).unwrap();
+        let born = body.mvfs(v, geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev(
                 MevSite::Lone {
@@ -1113,7 +1119,7 @@ mod tests {
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
         let mut arc = |c: &Curve3<f64>, (t0, t1): (f64, f64)| {
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -1541,7 +1547,7 @@ mod tests {
                     Vec3::unit_x(),
                 );
                 let (t0, t1) = (t0.to_radians(), t1.to_radians());
-                let born = body.mvfs(c.eval(t0), true).unwrap();
+                let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
                 body.mev(
                     MevSite::Lone {
                         r#loop: born.r#loop,
@@ -1646,6 +1652,40 @@ mod tests {
         );
     }
 
+    /// **A crossing beside a shared run is a meeting and no overlap**: two
+    /// edges along one self-crossing cubic share a run and cross where the
+    /// cubic crosses itself. Pass 5′'s reading lists the run first, an
+    /// overlap, then the crossing, a point. Red where the crossing is
+    /// dropped, and where the run's overlap is claimed of it.
+    #[test]
+    fn a_crossing_beside_a_shared_run_is_a_meeting_and_no_overlap() {
+        let cubic = || {
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+                    control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+                    vec![1.0; 4],
+                )
+                .unwrap(),
+            ))
+        };
+        let (a, b) = (read(cubic(), (0.0, 0.6)), read(cubic(), (0.4, 1.0)));
+        let mut errors = Vec::new();
+        let met = super::meetings_of(&Body::new(), &a, &b, band(), &mut errors);
+        let Some((all, true)) = met else {
+            panic!("the pair settles: {errors:?}")
+        };
+        let [run, crossing] = all.as_slice() else {
+            panic!("a run and a crossing: {}", all.len())
+        };
+        assert!(run.overlap, "the run first");
+        assert!(!crossing.overlap, "the crossing is no overlap");
+        let off = (crossing.point - Point3::new(0.5, 0.375, 0.0)).norm();
+        assert!(off < 1e-8, "at the cubic's crossing: {:?}", crossing.point);
+    }
+
     /// **An arc ending tangent on a line's interior meets it at no
     /// interior point**, nor does a line leaving the arc's end along its
     /// tangent (the slot's joint). Near the arc's end the two stay within
@@ -1710,7 +1750,9 @@ mod tests {
         );
         let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
         let mut body = crate::body::Body::<T>::new();
-        let born = body.mvfs(circle.eval(T::zero()), true).unwrap();
+        let born = body
+            .mvfs(circle.eval(T::zero()), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let a = body
             .mev(
                 MevSite::Lone {

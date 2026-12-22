@@ -153,7 +153,9 @@ impl core::fmt::Display for Unstated {
         match self {
             Self::Pair { a, b } => write!(
                 f,
-                "a {a:?}×{b:?} section states no crossing-angle floor in closed form"
+                "a {}×{} section states no crossing-angle floor in closed form",
+                a.word(),
+                b.word()
             ),
             Self::Pose(why) => write!(f, "the section states no bounds for this pose: {why}"),
         }
@@ -790,7 +792,7 @@ fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Opti
     if !(lo < hi) {
         return None;
     }
-    let lifted = carrier.map_scalar(Interval::from_certified);
+    let lifted = geom_core::scalar_map::Reads::read_brackets(carrier);
     let p = lifted.eval(Interval::point(geom::mid_param(lo, hi)));
     [p.x, p.y, p.z]
         .iter()

@@ -669,6 +669,7 @@ impl SaidFinding<'_> {
             ),
             CheckEvidence::Escalated { source } => {
                 write!(f, "the component count is unknowable: {}", source.payload())?;
+                // reads-at: at_rest — the component-count check reads its escalation at rest
                 match source.recourse(geom_brep::recourse::Reading::AtRest) {
                     Some(recourse) => write!(f, ". {recourse}"),
                     None => Ok(()),
@@ -679,6 +680,7 @@ impl SaidFinding<'_> {
                 "the component count cannot be computed for this body: {}",
                 // The shell door's reading, at a build, as the component
                 // count's check reads it.
+                // reads-at: build — the shell door's refusal, read at the build the check ran
                 source.render(geom_brep::recourse::Reading::Build)
             ),
             CheckEvidence::NotAtRest { errors } => match errors.as_slice() {
@@ -689,12 +691,14 @@ impl SaidFinding<'_> {
                 [first] => write!(
                     f,
                     "the component count is not read: the body does not pass validation: {}",
+                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest)
                 ),
                 [first, rest @ ..] => write!(
                     f,
                     "the component count is not read: the body does not pass validation: {} \
                      (and {} more)",
+                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
                     first.render(geom_brep::recourse::Reading::AtRest),
                     rest.len()
                 ),

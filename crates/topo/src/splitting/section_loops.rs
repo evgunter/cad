@@ -17,9 +17,9 @@ use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Indeterminate, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use super::PlaneSide;
-use super::containment::{LoopContainment, point_in_loop};
 use crate::body::Body;
 use crate::chord_join::ring_representative;
+use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EntityId, LoopBoundary, LoopKey};
 use crate::live::{CycleLoop, EdgeMember, NoCycle};
 use crate::unresolved::Unresolved;
@@ -79,8 +79,8 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 /// On a loop of one corner whose edge is not a whole section conic,
 /// which is a kernel bug. That edge is a self-loop chord, and
 /// [`crate::chord_join`] mints one only as the whole conic or as a lone
-/// site's placeholder; the join refuses a loop of placeholders alone
-/// (`DegenerateSection`) before any frame is read.
+/// site's self-loop with no carrier; the join refuses a loop of those
+/// alone (`DegenerateSection`) before any frame is read.
 pub(super) fn chord_u_ref<T: Decide>(
     body: &Body<T>,
     l: LoopKey,
@@ -121,15 +121,15 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
     let Some(principal) = whole_conic_principal(body, first) else {
         unreachable!(
             "section loop {l:?} has one corner and no whole section conic: the join refuses a \
-             loop of lone-site placeholders before it is charted"
+             loop of lone-site self-loops with no carrier before it is charted"
         )
     };
     principal
 }
 
 /// The principal direction (`u_ref`) of the section conic the cycle at
-/// `first` is, when that cycle is one edge on a section conic that is no
-/// placeholder ([`crate::chord_join::lone_site_placeholder`]).
+/// `first` is, when that cycle is one edge on a section conic (an edge
+/// with no carrier has none).
 fn whole_conic_principal<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
@@ -138,8 +138,7 @@ fn whole_conic_principal<T: Real>(
     let curve = body
         .linked_edge(he.edge, crate::entity::EntityId::HalfEdge(first), "edge")
         .certified()?;
-    let end = body.half_edge_end(first)?;
-    if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
+    if he.next != first {
         return None;
     }
     curve.carrier().conic().map(|k| k.plane_basis().0)
@@ -231,6 +230,9 @@ impl<H> From<Torn> for NestFault<H> {
 /// goes to it; two such would be two outlines each enclosing the other,
 /// which disjoint outlines cannot be ([`NestFault::Contradiction`]).
 ///
+/// An outline holds no hole of another of the operand's `solids`
+/// ([`may_hold`]).
+///
 /// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: an
 /// outline edge on a spiric or NURBS carrier, whose contacts nothing
 /// here decides, and a containment or contact reading in the band. A
@@ -250,12 +252,15 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     holes: Vec<(H, LoopKey)>,
     plane: geom::Frame<T>,
     band: geom_core::Band,
+    solids: Option<&super::OperandSolids>,
 ) -> Result<Nesting<O, H>, NestFault<H>> {
     // Disjointness is proved first, so the two loops are nested or apart
     // and one point of `inner` reads which: not a containment reading
     // ([`crate::loop_side`]'s module docs).
     let encloses = |outer: LoopKey, inner: LoopKey| -> Result<bool, Torn> {
-        if !outlines_disjoint(body, outer, inner, plane.axis(), band)? {
+        if !may_hold(body, solids, outer, inner)?
+            || !outlines_disjoint(body, outer, inner, plane.axis(), band)?
+        {
             return Ok(false);
         }
         let q = ring_representative(body, inner).map_err(Torn)?;
@@ -294,6 +299,29 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
         }
     }
     Ok(Nesting { regions, unplaced })
+}
+
+/// **Whether section outline `outer` may hold loop `inner`**, a hole or
+/// a slit of the section: not where they lie in two of the operand's
+/// `solids` ([`super::OperandSolids::of_loop`]). The split's operand
+/// solids are separate pieces, overlapping or not, so a loop of one is
+/// never a ring of another's section, and two such loops need not be
+/// disjoint. With no `solids`, any.
+///
+/// # Errors
+///
+/// [`Torn`] where a loop or its face does not resolve.
+pub(super) fn may_hold<T: Real>(
+    body: &Body<T>,
+    solids: Option<&super::OperandSolids>,
+    outer: LoopKey,
+    inner: LoopKey,
+) -> Result<bool, Torn> {
+    let Some(solids) = solids else {
+        return Ok(true);
+    };
+    let of = |l| solids.of_loop(body, l).map(Some).map_err(Torn);
+    Ok(!crate::pieces::apart(of(outer)?, of(inner)?))
 }
 
 /// **A hole of a section with no place in it**: the section nesting rule
@@ -770,5 +798,85 @@ mod far_clear_rows {
             "cleared wrongly past the touch's placement: {got:?}; {}",
             test_utils::fuzz::replay()
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod operand_solids_row {
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::nest;
+    use crate::body::Body;
+    use crate::entity::{LoopBoundary, LoopKey, SolidKey};
+    use crate::splitting::OperandSolids;
+    use crate::test_support_fixtures::brick;
+
+    /// The outer loop of `solid`'s face on the plane z = `z`.
+    fn top(body: &Body<f64>, solid: SolidKey, z: f64) -> LoopKey {
+        body.faces_of_solid(solid)
+            .unwrap()
+            .into_iter()
+            .map(|f| body.get_face(f).unwrap().outer)
+            .find(|&l| {
+                let LoopBoundary::Cycle { first } = body.get_loop(l).unwrap().boundary else {
+                    return false;
+                };
+                body.loop_cycle(first).unwrap().into_iter().all(|he| {
+                    let v = body.get_half_edge(he).unwrap().start;
+                    let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    p.z == z
+                })
+            })
+            .unwrap()
+    }
+
+    /// **An outline holds no loop of another operand solid**: two
+    /// bricks, the second's top square inside the first's on z = 4. Read
+    /// as one solid's section the inner square nests in the outer; with
+    /// the two bricks' solids named apart it has no place, and each
+    /// square may hold only a loop of its own brick.
+    #[test]
+    fn an_outline_never_holds_a_loop_of_another_operand_solid() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        for [x, y] in [[(0.0, 4.0), (0.0, 4.0)], [(1.0, 3.0), (1.0, 3.0)]] {
+            crate::graft_disjoint_all_keyed(&mut body, &brick(x, y, (0.0, 4.0), tol)).unwrap();
+        }
+        let solids = OperandSolids::of(&body).expect("two solids");
+        let keys: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
+        let (outer, inner) = (top(&body, keys[0], 4.0), top(&body, keys[1], 4.0));
+        let plane = geom::Frame::new(Point3::new(0.0, 0.0, 4.0), Vec3::unit_z(), Vec3::unit_x());
+        let read = |solids| {
+            let nesting = nest(
+                &body,
+                vec![(0, outer)],
+                vec![(1, inner)],
+                plane,
+                band,
+                solids,
+            )
+            .unwrap_or_else(|_| panic!("the nesting reads"));
+            (nesting.regions, nesting.unplaced)
+        };
+        assert_eq!(read(None), (vec![(0, vec![1])], vec![]), "one solid's");
+        assert_eq!(
+            read(Some(&solids)),
+            (vec![(0, vec![])], vec![1]),
+            "two solids'"
+        );
+        for (a, b, held) in [
+            (outer, outer, true),
+            (outer, inner, false),
+            (inner, outer, false),
+        ] {
+            assert_eq!(
+                super::may_hold(&body, Some(&solids), a, b).ok(),
+                Some(held),
+                "{a:?} holding {b:?}"
+            );
+        }
+        assert!(super::may_hold(&body, None, outer, inner).ok().unwrap());
     }
 }

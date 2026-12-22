@@ -3255,3 +3255,32 @@ It is one type change with Q7b, so the unit is parked on
 `census-decided-names-are-a-closed-type`; the three requirements on
 Q7b's type are in the unit file. Filed on the way:
 `spline-nappe-gap-is-raised-under-the-wrong-decision`.
+
+## 2026-12-16 — engine privacy: the sort, and four clusters merged
+
+`census-engine-items-are-private-to-their-engine`: the 1,559 sites sort
+into a few patterns (the table is in the unit file), so the unit went
+ahead without returning to Ev. Merged: PR 9473 (containment and arc
+readers to the root; closes `onedoor/chord-joins-ring-side-reads-the-
+splitting-engines-loop-containment`), PR 9476 (`quad_prism`), PR 9477
+(`test_support` levers into the engines), PR 9478 (the cone fuzz into
+the boolean). The counter fell to 977. Main reds evidenced on the PRs:
+`face_normal::tests::no_source_file_folds_the_bit_by_hand`
+(`offset_axial.rs`, the `Face::sense` lane's), `the_football_revolves::
+a_thin_lemons_lune_and_half_take_no_row` and `lily::review_probes::
+finding_13_tessellation_table_reproduces`, beside the known three.
+What remains is in the unit file.
+
+## 2026-12-18 — the nightly build job's memory cgroup (PR 9593)
+
+From the test-speed task (outside CIW's lanes), with GREEN's agreement:
+PR 9593 changes `.github/workflows/nightly.yml`, CIW's ground. The
+full-suite build step runs in its own cgroup (`memory.high` 12 GiB,
+`memory.max` 14 GiB), and the job's swap is 20 GB, after the build lost its
+runner on 12-17 and 12-18. Measured on dispatched nightly 50394791717. The
+same lever is noted on `the-nightlys-1e-12-legs-lose-their-runner-mid-suite`
+for the 1e-12 legs, unapplied. Earlier the same day: PR 9587 (a main merge's
+new-test tokens leave out what it carries in from main; closed the P0
+`a-main-merge-into-an-integration-branch-reruns-...` and the P3
+`a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
+`CLEAR`: a test at twice its bar is not re-timed).

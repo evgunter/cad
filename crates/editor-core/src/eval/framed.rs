@@ -233,6 +233,20 @@ impl<T: topo::AtRestPolicy> Held<T> {
             .map_err(topo::MoveError::under_a_motion)
     }
 
+    /// **Whether it is in the session box standing under `motion`**
+    /// ([`topo::FinishedBody::asked_at`], [`topo::LeafBody::asked_at`]):
+    /// asked of the body that holds its verdict, at a dual its base's.
+    ///
+    /// # Errors
+    ///
+    /// As [`topo::session_box_at`].
+    pub fn asked_at(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<(), topo::MoveError> {
+        match self {
+            Self::Finished(body) => topo::FinishedBody::asked_at(&**body, motion, tol),
+            Self::Leaf(body) => topo::LeafBody::asked_at(&**body, motion, tol),
+        }
+    }
+
     /// **The contact records its body holds**
     /// ([`topo::FinishedBody::records`], [`topo::LeafBody::records`]).
     #[must_use]
@@ -416,8 +430,8 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     /// **This value, its placement asked the session box** (D4 ¶4,
     /// `[placement.frame]`): where it stands in its space under a map,
     /// the box asked of it there with no body moved
-    /// ([`topo::session_box_at`], the question a move asks of its image,
-    /// read off the same data). A copy's placement is asked by the door
+    /// ([`Held::asked_at`], the question a move asks of its image, read
+    /// off the same data, of the body that holds the verdict). A copy's placement is asked by the door
     /// that places it, not by the readers that read it: a placement
     /// ([`super::wire`]'s `place`), a profile's sketch frame
     /// ([`super::ProfileValue::framed`]) and a mirror of a placed copy
@@ -444,7 +458,8 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         T: geom_core::Decide,
     {
         if let Some(map) = self.frame.map() {
-            topo::session_box_at(self.body(), map, tol)
+            self.holding()
+                .asked_at(map, tol)
                 .map_err(|e| super::NodeErrorKind::stood(stood)(e.under_a_motion()))?;
         }
         Ok(self)

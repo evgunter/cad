@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 57] = [
+pub(super) const SITES: [&str; 56] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -50,8 +50,6 @@ pub(super) const SITES: [&str; 57] = [
     "ruling-unplaced",
     "meridian-standoff-unread",
     "spline-floor-net",
-    "spline-charge-dropped",
-    "spline-cut-uncharged",
     "spline-on-cut-short",
     "spline-shown-unread",
     "spline-refine-neighbour-run",
@@ -82,6 +80,7 @@ pub(super) const SITES: [&str; 57] = [
     "net-entry-unchecked",
     "pair-enters-one-image",
     "exact-tube-unrefused",
+    "sector-nearest-edge-only",
 ];
 
 fn on(site: &str) -> bool {
@@ -230,19 +229,6 @@ pub(super) fn skip_incidence() -> bool {
 /// lies on (its rows are `spline_incidence_rows`).
 pub(super) fn spline_floor_net() -> bool {
     on("spline-floor-net")
-}
-
-/// A spline chart's floor read at `f64` with no rounding charge at all:
-/// a sample a band past a far or large patch reads off a patch it lies
-/// within the band of (its rows are `spline_incidence_rows`).
-pub(super) fn spline_charge_dropped() -> bool {
-    on("spline-charge-dropped")
-}
-
-/// A spline chart's floor charged the read's rounding but not the cut's
-/// (its rows are `spline_incidence_rows`).
-pub(super) fn spline_cut_uncharged() -> bool {
-    on("spline-cut-uncharged")
 }
 
 /// A spline chart's walk stopped four cells past its first point read in
@@ -444,11 +430,13 @@ pub(super) fn arc_rim_tangent_under() -> bool {
     on("arc-rim-tangent-under")
 }
 
-/// The mint's `General` image keyed on its carrier's class rather than
-/// its measured miss: `Some(false)` for a carrier that is straight or a
-/// spline, which takes the degree-1 image unclimbed and whose refusal
-/// keeps its own term, and `Some(true)` for any other (its rows are
-/// `general_climb_rows`).
+/// A minted `General` image's refusal keyed on its carrier's class:
+/// `Some(false)` for a carrier that is straight or a spline, whose
+/// refusal then keeps its own term where the lane's gap ends it "not
+/// yet" (`minted_refusal`), and `Some(true)` for any other. The site
+/// is the refusal's relabelling alone: the image is one function of
+/// the carrier whatever its class, with no class to key on (its rows
+/// are `carrier_image_rows`).
 pub(crate) fn general_image_class_gate<T: Real>(carrier: &geom::Curve3<T>) -> Option<bool> {
     on("general-image-class-gate")
         .then(|| carrier.is_curved() && !matches!(carrier, geom::Curve3::Nurbs(_)))
@@ -506,4 +494,11 @@ pub(crate) fn pair_enters_one_image() -> bool {
 /// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
 pub(crate) fn exact_tube_unrefused() -> bool {
     on("exact-tube-unrefused")
+}
+
+/// A spline end's sector is read on the domain edge nearest its foot
+/// alone (`curve_face::spline_face`'s `Pair::sector`; its row is
+/// `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge`).
+pub(crate) fn sector_nearest_edge_only() -> bool {
+    on("sector-nearest-edge-only")
 }

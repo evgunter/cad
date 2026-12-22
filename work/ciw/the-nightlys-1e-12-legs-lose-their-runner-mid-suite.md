@@ -92,3 +92,17 @@ Lane `heldrecords/crossings-one-key` (PR 8734) ran sweep's slow set at
   runners lost communication with the server about 65 minutes in.
 
 The fast set at 1e-12 runs green in about 90 s (3068 rows).
+
+## 2026-12-18: the build job's lever, and whether it applies here
+
+PR 9593 (from the test-speed task, not CIW's lanes) runs the nightly's
+`full suite, build once` step in a cgroup v2 of its own, with `memory.high`
+12 GiB and `memory.max` 14 GiB, after that job lost its runner on 12-17 and
+12-18 the way these legs do. On dispatched nightly 50394791717 the capped
+build kept at least 2.8 GB available to the runner (500 MB on 12-16), and
+`memory.events` read `high 49837`, `oom 0`. The same lever fits these legs:
+the multi-GB rows would page themselves out inside the cap, or a row would
+take a logged OOM kill at `memory.max`, instead of the agent losing its
+server and leaving no log. It is not applied here yet, since a leg's tests
+are judged on time and throttling slows the heavy rows. Measure one
+dispatched 1e-12 leg under the cap first.

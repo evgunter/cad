@@ -1243,7 +1243,7 @@ fn an_oversized_carrier_fillet_refuses_as_the_enclosing_class() {
         bound < carrier_radius,
         "the endorsed bound must sit below the class bound"
     );
-    lens(0.99 * bound).expect("the endorsed radius must build");
+    crate::common::below_the_bound(bound, lens).expect("the endorsed radius must build");
     assert!(
         lens(1.01 * bound).is_err(),
         "above the endorsed bound the lens must not round"

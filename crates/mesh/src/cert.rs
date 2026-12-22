@@ -346,9 +346,7 @@ pub(crate) fn worse(a: f64, b: f64) -> f64 {
 /// `f64`), and `sin(d + e) = sin d + e·cos d` to `e²`. `sin d` is the
 /// platform-shared `libm`'s (D9), within an ulp of its value at any `d`.
 fn sin_between(a: f64, b: f64) -> f64 {
-    let d = a - b;
-    let from_a = d + b;
-    let e = (a - from_a) - (b - (from_a - d));
+    let (d, e) = geom_core::exact::two_sum(a, -b);
     let (sin, cos) = <f64 as geom_core::Real>::sin_cos(d);
     sin + e * cos
 }
@@ -460,9 +458,13 @@ fn abs_radial_max(major: f64, minor: f64, v0: f64, v1: f64) -> f64 {
     let mut m = (major + minor * geom_core::Real::cos(v0))
         .abs()
         .max((major + minor * geom_core::Real::cos(v1)).abs());
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if geom::periodic_window_may_hold((0.0, 0.0), (v0, v1), TAU) {
         m = m.max(major + minor);
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if geom::periodic_window_may_hold((PI, PI), (v0, v1), TAU) {
         m = m.max((major - minor).abs());
     }

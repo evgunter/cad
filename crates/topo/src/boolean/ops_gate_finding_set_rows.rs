@@ -48,6 +48,8 @@ fn r2_gate_answers_the_finish_set_where_completion_refuses() {
             let el = body.joint(he).unwrap().deck();
             body.attach_joint(
                 he,
+                // chart-branch: maker — a row that states a stale element, a period off, for
+                // completion to keep and the gate to refuse with the finish's finding set
                 crate::joint::JointElement(crate::joint::Deck {
                     u: el.u + shift,
                     ..el
@@ -157,6 +159,8 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
             let el = body.joint(he).unwrap().deck();
             body.attach_joint(
                 he,
+                // chart-branch: maker — a row that states a stale element, a period off, for
+                // completion to keep and the gate to refuse with the finish's finding set
                 crate::joint::JointElement(crate::joint::Deck {
                     u: el.u + shift,
                     ..el

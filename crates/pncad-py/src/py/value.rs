@@ -429,6 +429,7 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Validation(ValidationRefusal::MassProperties),
+        // reads-at: at_rest — mass properties read the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )
@@ -977,6 +978,7 @@ impl Body {
                 failures.len(),
                 failures
                     .iter()
+                    // reads-at: at_rest — the validator's findings are the at-rest gate's
                     .map(|e| e.render(pncad::geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>()
                     .join("; ")
@@ -1195,10 +1197,16 @@ pub(crate) struct Verdict {
     refusal: Option<&'static str>,
     /// The pair that decided a clearance: closer than its lower bound
     /// (`Violated`), or within its upper bound (`Holds`). `None` for a
-    /// value claim, a refusal, and a clearance decided over every pair
-    /// at once (a lower bound holding, an upper bound exceeded).
+    /// value claim, a refusal, a clearance decided over every pair at
+    /// once (a lower bound holding, an upper bound exceeded), and one
+    /// decided by the seats sharing material (`buried`).
     #[pyo3(get)]
     pair: Option<ClearancePair>,
+    /// A point of one seat that lies in the other seat's material, when
+    /// the seats sharing material decided a clearance (`Violated` below
+    /// its lower bound, `Holds` within its upper one). `None` otherwise.
+    #[pyo3(get)]
+    buried: Option<(Length, Length, Length)>,
     /// Where the body crosses itself, a face passing through another
     /// from one side of it to the other (`Violated`). `None` otherwise.
     #[pyo3(get)]
@@ -1284,13 +1292,13 @@ pub(crate) struct ClearancePair {
 }
 
 impl ClearancePair {
-    fn of(witness: &a::Witness) -> Self {
-        let g = &witness.geometry;
-        Self {
+    fn of(witness: &a::Witness) -> Option<Self> {
+        let g = witness.pair()?;
+        Some(Self {
             a: lengths(g.a_point),
             b: lengths(g.b_point),
             distance: Length(pncad::quantity::Length::from_meters(g.distance)),
-        }
+        })
     }
 }
 
@@ -1529,6 +1537,7 @@ impl Value {
             d::AssertionVerdict::Unevaluated { reason } => (
                 None,
                 None,
+                // reads-at: at_rest — an assertion reads its measurement at rest
                 Some(reason.render(pncad::geom_brep::recourse::Reading::AtRest)),
                 None,
                 None,
@@ -1538,12 +1547,24 @@ impl Value {
                 | a::ClearanceVerdict::Exceeded
                 | a::ClearanceVerdict::Crosses(_) => (None, None, None, None, None),
                 a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
-                    (None, None, None, None, Some(ClearancePair::of(w)))
+                    (None, None, None, None, ClearancePair::of(w))
                 }
                 a::ClearanceVerdict::Refused(r) => {
                     (None, None, Some(r.to_string()), Some(r.name()), None)
                 }
             },
+        };
+        let buried = match verdict {
+            d::AssertionVerdict::Clearance(report) => match report.verdict() {
+                a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
+                    match &w.evidence {
+                        a::Evidence::Buried(b) => Some(lengths(b.point)),
+                        a::Evidence::Pair(_) => None,
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
         };
         let side_change = match verdict {
             d::AssertionVerdict::Clearance(report) => match report.verdict() {
@@ -1560,6 +1581,7 @@ impl Value {
             reason,
             refusal,
             pair,
+            buried,
             side_change,
         })
     }
@@ -2362,6 +2384,7 @@ pub(crate) fn compose_err(
         ErrorClass::Export,
         format!(
             "the body could not be composed into its space: {}",
+            // reads-at: build — the composition is a map the export runs: a build
             err.render(pncad::geom_brep::recourse::Reading::Build)
         ),
         &fields,

@@ -254,12 +254,14 @@ fn an_unminted_face_beside_a_minted_one_stays_rowless() {
 #[test]
 fn a_lone_vertex_face_on_a_minting_chart_stays_unminted() {
     let (mut body, _, _) = wall();
-    let seed = body.mvfs(at(0.6, 0.2), true).unwrap();
+    let seed = body
+        .mvfs(at(0.6, 0.2), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {
             surface: CylFrame::canonical(1.0).surface(geom_core::Tol::witness()),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -859,7 +861,7 @@ fn a_null_edges_first_description_completes_the_wall() {
 }
 
 /// **A carrier off the chart leaves the wall rowless, never
-/// half-minted.** Described by the scaffolding circle through the tip,
+/// half-minted.** Described by a unit circle through the tip,
 /// which leaves the cylinder, the wall has no closed-form row set, and
 /// the description gives it the answer an Euler operator gives it: it
 /// stores nothing.
@@ -867,12 +869,8 @@ fn a_null_edges_first_description_completes_the_wall() {
 fn a_null_edge_described_off_the_chart_leaves_the_wall_rowless() {
     let (mut body, face, m) = wall();
     let (null, p) = null_strut_at_tip(&mut body, face, m);
-    body.set_edge_curve(
-        null.edge,
-        geom_brep::EdgeCurveSpec::self_loop_circle_at(p),
-        tol(),
-    )
-    .unwrap();
+    body.set_edge_curve(null.edge, topo::test_support::unit_circle_from(p), tol())
+        .unwrap();
     assert_eq!(rows_of(&body, face), (0, 9));
     loud_at_rest(&mut body);
 }

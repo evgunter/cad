@@ -905,9 +905,12 @@ impl OffsetFitError {
             Self::WindowUnsupported { window } => write!(
                 f,
                 "the offset certificate was asked for over part of the face's surface \
-                 (u {:?}, v {:?}), and it covers only the whole surface. Recourse: ask \
-                 for it over the whole surface",
-                window.u, window.v
+                 (u [{}, {}], v [{}, {}]), and it covers only the whole surface. Recourse: \
+                 ask for it over the whole surface",
+                geom_core::Readable(window.u.0),
+                geom_core::Readable(window.u.1),
+                geom_core::Readable(window.v.0),
+                geom_core::Readable(window.v.1)
             ),
             Self::Limb {
                 limb,

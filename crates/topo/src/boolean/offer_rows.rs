@@ -43,7 +43,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::reduce::{ContactAcc, CurvedEvent, curved_face_arm};
-use super::super::sectors::{BoundSupport, NO_CURVATURE, side_code, tangent_relative_side};
+use super::super::sectors::{
+    BoundSupport, NO_CURVATURE, SecondArm, side_code, tangent_relative_side,
+};
 use super::super::{BooleanError, BooleanErrorKind, Glue, GluedPair, GluedPairs, Operand};
 use super::tests::every_decision;
 use super::*;
@@ -513,14 +515,14 @@ const GATE_SITE: Door = Door::Site(
 /// A corner's bound `dir` read against the face `z = 0` (outward `+z`),
 /// behind it `reach`, at arm 1.
 fn sector_side(dir: Vec3<f64>, reach: BoundSupport<f64>) -> Result<(), BooleanError> {
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     side_code(dir, reach, n, NO_CURVATURE(), band()).map(|_| ())
 }
 
 /// A bisector of reach ½ leaving a face of bend radius 1 at the slope
 /// `s` whose peak separation from the face, `s²·R/4`, is `margin`.
 fn pierce_curvature(margin: f64) -> Result<(), BooleanError> {
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     let c = 2.0 * margin.sqrt();
     let dir = Vec3::new((1.0 - c * c).sqrt(), 0.0, c);
     side_code(
@@ -539,7 +541,7 @@ fn pierce_curvature(margin: f64) -> Result<(), BooleanError> {
 fn conic_bend(margin: f64) -> Result<(), BooleanError> {
     use super::super::sectors::pierce_side;
     use geom_brep::{BendBounds, ConicBend};
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     let extent = 2.0 * (margin / 2.0).sqrt().asin();
     let bend = ConicBend {
         curvature: Vec3::new(0.0, 0.0, 1.0),
@@ -555,6 +557,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         Vec3::new(1.0, 0.0, 0.0),
         BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(extent),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(extent)),
             bend,
             arc: None,
         },
@@ -625,7 +628,7 @@ fn resting_cylinder(side: f64) -> geom::Surface<f64> {
 /// sagitta is `D`, or the arm gate at an arm of `D`.
 fn tangent_side(arm_gate: bool) -> Result<(), BooleanError> {
     let (p, d) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     let ball = resting_cylinder(-1.0);
     let floor = crate::test_support_fixtures::plane(
         &[p, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
@@ -644,7 +647,10 @@ fn tangent_side(arm_gate: bool) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        (
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
+        ),
         read,
         band(),
     )
@@ -994,7 +1000,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
             st.face,
             crate::euler::FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1024,7 +1030,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         face,
         at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
             start.cross(end),
-            true,
+            geom_brep::FaceSense::ALONG,
         )),
         arm: geom_core::test_support::fixture_lever(arm),
         bend: crate::bound_side::FaceBend::Plane,
@@ -1071,7 +1077,7 @@ fn pierce_germ_line() -> Result<(), BooleanError> {
         face: crate::entity::FaceKey::default(),
         at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
             Vec3::new(0.0, 0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         )),
         arm: geom_core::test_support::fixture_lever(1.0),
         bend: crate::bound_side::FaceBend::Plane,
@@ -1124,7 +1130,7 @@ fn within_a_quarter(dir: Vec3<f64>) -> Result<(), BooleanError> {
         face: crate::entity::FaceKey::default(),
         at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
             Vec3::new(0.0, 0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         )),
         arm: geom_core::test_support::fixture_lever(1.0),
         bend: crate::bound_side::FaceBend::Plane,
@@ -1136,7 +1142,7 @@ fn within_a_quarter(dir: Vec3<f64>) -> Result<(), BooleanError> {
 /// the side `side` (`+1` above), at the arm whose sagitta is `D`.
 fn tangent_side_of(side: f64) -> Result<(), BooleanError> {
     let (p, d) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     let ball = resting_cylinder(side);
     let floor = crate::test_support_fixtures::plane(
         &[p, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)],
@@ -1151,7 +1157,10 @@ fn tangent_side_of(side: f64) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        (
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
+        ),
         read,
         band(),
     )
@@ -1169,7 +1178,7 @@ fn at_degrees(degrees: f64, len: f64) -> Vec3<f64> {
 /// vertex neighbourhood walk reads it.
 fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), BooleanError> {
     use geom_brep::sector_shape::{SectorFault, sector_shape};
-    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+    let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
     let o = geom_core::Point3::origin();
     let reach = |v| geom_brep::EdgeReach::of_chord(o, o + v);
     let arm = geom_brep::sector_shape::CornerArm::of(reach(own), reach(next));
@@ -1406,7 +1415,7 @@ fn vertex_near_a_sheet_corner() -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut y, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol);
     cyl_wall_sheet(
         &mut y,
         CylFrame::canonical(1.0),
@@ -1446,7 +1455,7 @@ fn germ_facing(lean: f64) -> Result<(), BooleanError> {
     let (p1, p2) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let g1 = germ(Vec3::new(lean, 1.0, 0.0).normalize());
     let g2 = germ(Vec3::new(-1.0, 0.0, 0.0));
-    super::super::join::germs_face_each_other(None, &g1, &g2, p1, p2, band()).map(|_| ())
+    super::super::join::germs_face_each_other(&g1, &g2, p1, p2, band()).map(|_| ())
 }
 
 /// The membership tie on two prisms' shared side plane `x = 1`, each
@@ -1490,7 +1499,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
         face,
         at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
             start.cross(end),
-            true,
+            geom_brep::FaceSense::ALONG,
         )),
         arm: geom_core::test_support::fixture_lever(arm),
         bend: crate::bound_side::FaceBend::Plane,
@@ -1588,7 +1597,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
                 along,
                 up * theta.cos() + along.cross(up) * theta.sin(),
             ),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -2148,6 +2157,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SplitLineage
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
+        | BooleanErrorKind::SeamUnspanned
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted

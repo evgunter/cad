@@ -16,10 +16,12 @@
 //!   `Δ > 0` over the whole turn is two loops, one per sheet; a crossing
 //!   tangency is a node every walk through it passes, the loops cut into
 //!   arcs that end there;
-//! - **cuts them by the domain**: a cut end is a certified root where a
-//!   sheet crosses the boundary of the ball the march ends at, in a cell
-//!   where that sheet is monotone against the ball and its two ends lie
-//!   on opposite sides; the stretches between cut ends that lie inside
+//! - **cuts them by the domain**: a cut end stands where a sheet crosses
+//!   the boundary of the ball the march ends at, a point of the sheet in
+//!   the cell that isolates that crossing, one where the sheet is
+//!   monotone against the ball and its two ends lie on opposite sides,
+//!   placed within the band's escalation edge of the boundary plus its
+//!   reading's own width ([`Sweeper::settle`]); the stretches between cut ends that lie inside
 //!   the ball are the open components, and a loop no root cuts is one
 //!   component inside the ball or none;
 //! - **witnesses** each component it lists at a point decided inside the
@@ -94,6 +96,8 @@ const BUDGET: usize = 1 << 15;
 /// cell's ends still differ by thousands of ulps of the angle, so its
 /// cosine and sine are read on two distinct points.
 #[allow(clippy::cast_precision_loss)]
+// period: owed — should read its carrier's or chart's period; filed in
+// work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
 const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// The bisections that place a cut end in its isolating cell: 2⁻⁴⁸ of
 /// the cell, below the band at any lever the sweep reads before the
@@ -480,6 +484,8 @@ impl<T: Real> Cell<T> {
         let (sb, cb) = T::from_computed(hi).sin_cos();
         let (mut cos, mut sin) = (Iv::of(ca, cb), Iv::of(sa, sb));
         let holds = |e: f64| lo <= e && e <= hi;
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         if holds(0.0) || holds(TAU) {
             cos.hi = T::one();
         }
@@ -1288,10 +1294,18 @@ impl<T: Real> RuledCone<T> {
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
         Crossing {
             point,
+            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
+            // census not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             normal: (gradient * kappa.unit_sign()).normalize(),
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            steps: [dv * t, v],
+            gradient: gradient.norm(),
+            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
+            // not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             outward: kappa.unit_sign(),
         }
     }
@@ -1316,6 +1330,12 @@ pub(crate) struct Crossing<T: Real> {
     pub(crate) slopes: [T; 2],
     /// `[A, B, C]`.
     pub(crate) form: [T; 3],
+    /// The images of a unit step in `φ` and in `t` there, `t·v′` and
+    /// `v`: a step `(δφ, δt)` moves `δφ·t·v′ + δt·v` along the cone.
+    pub(crate) steps: [Vec3<T>; 2],
+    /// The norm of the partner's residual's gradient there, which turns
+    /// the form's values into metres off the partner.
+    pub(crate) gradient: T,
     /// `+1` where the partner's form grows outward (a cylinder), `−1`
     /// where it shrinks (a cone).
     pub(crate) outward: T,
@@ -1386,8 +1406,8 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Swept<T: Real> {
     /// Its two ends in the order the sweep walks it, where it is open:
-    /// each a certified root where it crosses the ball's boundary, or a
-    /// node it ends at.
+    /// each where it crosses the ball's boundary, placed in the cell that
+    /// isolates that root ([`Sweeper::settle`]), or a node it ends at.
     pub(crate) ends: Option<[End<T>; 2]>,
     /// A point of it decided inside the ball (module docs: where).
     pub(crate) witness: Point3<T>,
@@ -1914,6 +1934,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     fn tiled(&mut self) -> Result<Vec<(Cell<T>, Disc)>, SweepRefusal> {
         let mut cells = Vec::new();
         #[allow(clippy::cast_precision_loss)]
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let width = core::f64::consts::TAU / START as f64;
         // Each first cut where `Δ`'s side decides ([`Self::decided_at`]),
         // the last the first's turn on, so the cells tile the turn. A cut
@@ -1937,6 +1959,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             ));
         };
         for (k, &lo) in cuts.iter().enumerate() {
+            // period: owed — should read its carrier's or chart's period; filed in
+            // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
             let hi = cuts
                 .get(k + 1)
                 .copied()
@@ -2538,11 +2562,13 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     /// **A cut end placed in its cell** by bisection on the sides of the
-    /// meetings, stopping where the midpoint's reading lies within the
-    /// band of the boundary: a selection within the isolating cell, whose
-    /// root it narrows to the band. A midpoint whose reading straddles the
-    /// band, its enclosure wider than the band about the boundary, cannot
-    /// place the root there, and escalates on the cut's row.
+    /// meetings, stopping where the midpoint's side no longer decides
+    /// past the band's escalation edge: a selection within the isolating
+    /// cell, standing within that edge (`K·ε`, not the band's zero) of
+    /// the boundary, plus its reading's own width. A midpoint whose
+    /// reading straddles the band, its enclosure wider than the band
+    /// about the boundary, cannot place the root there, and escalates on
+    /// the cut's row.
     fn settle(
         &self,
         cell: &Cell<T>,
@@ -2918,8 +2944,21 @@ const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
-/// The cells [`coverage`] reads before it gives up.
+/// The cells [`coverage`] reads before it gives up, at the least.
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
+/// The cells [`coverage`] reads per tube box before it gives up, where
+/// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
+/// meetings' enclosure fits one box, so a chain of more boxes takes more
+/// cells, the more the narrower the tube. A measurement: a cone pair's
+/// two arcs through its apex at ε `1e-12` (cone axis `(1, 1, 1)`, a
+/// sphere through the apex tilted near the critical, `8 426` and `12 189`
+/// boxes) close within 34 cells a box and run past `COVERAGE_CELLS`; a
+/// cone's crossing tangency whose lines close on the generator, and a
+/// narrow cone pair's crossing moved off the frames, at ε `1e-12`, run
+/// past 128 a box beside the crossing and close within 1 024 (hosted
+/// probe, run 50225216657: the first row `728` s in debug, a row that
+/// never ran past 128 no slower than at 128).
+pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -2948,8 +2987,9 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// # Errors
 ///
 /// The first cell it could not cover within [`COVERAGE_DEPTH`] halvings
-/// and [`COVERAGE_CELLS`] cells, `[lo, hi]`; the whole turn for a pair it
-/// does not read.
+/// and [`COVERAGE_CELLS`] cells, or [`COVERAGE_CELLS_PER_BOX`] a tube box
+/// where that is more, `[lo, hi]`; the whole turn for a pair it does not
+/// read.
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
@@ -2958,6 +2998,8 @@ pub(crate) fn coverage(
 ) -> Result<Coverage, [f64; 2]> {
     use crate::ssi::enclose::Box3;
     use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
     // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
     //   lifted to concrete Interval, a constant embed spelled as computed
@@ -3074,17 +3116,20 @@ pub(crate) fn coverage(
     let mut hint = 0usize;
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let cut = |k: i32| core::f64::consts::TAU * f64::from(k) / f64::from(COVERAGE_START);
     // The last cut first, as the walk has always read them.
     let roots = (0..COVERAGE_START)
         .rev()
         .map(|k| (cut(k), cut(k + 1), 0u32));
-    // `COVERAGE_CELLS` is a wall in cells read, but it stays in the visit
+    // The cell wall is a wall in cells read, but it stays in the visit
     // (`read.cells`) rather than being the walk's `Budget`: its refusal
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
     // cannot. The walk halves only while it has cells left, so the reads
     // that implies never bind first.
-    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, COVERAGE_CELLS);
+    let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
+    let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         read.cells += 1;
         read.depth = read.depth.max(depth);
@@ -3103,13 +3148,40 @@ pub(crate) fn coverage(
                 .all(|sign| {
                     // Each root by the form whose divisor stands off zero:
                     // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
-                    // zero (a ruling along an asymptotic direction). Where
+                    // zero (a ruling along an asymptotic direction), and
+                    // by both where both do, the root in each, so in
+                    // their meet: the first form cancels where the root
+                    // nears the ruling's base, a cone's apex on its
+                    // partner, which the second reads without. Where
                     // neither does, the root stands at least
                     // `|−B + σ√D|/|A|` along the ruling, and is clear where
                     // that puts it past the ball.
                     let root = disc.sqrt().scale(sign);
                     let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) {
+                    let t = if apart(big_a) && apart(narrow) {
+                        // Each form's hull, its ends as points: the
+                        // meet of two enclosures of one root, which
+                        // `Iv::meet` reads exactly where its ends are.
+                        let flat = |i: Iv<Interval>| {
+                            let h = hull(i);
+                            Iv {
+                                lo: Interval::from_bounds(h.lo(), h.lo()),
+                                hi: Interval::from_bounds(h.hi(), h.hi()),
+                            }
+                        };
+                        let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
+                        // Both enclose the same root, so they share a
+                        // value: an empty meet is a wrong enclosure, not
+                        // a cell to read (`Iv::meet` would read their
+                        // hull).
+                        debug_assert!(
+                            !(hull(one).is_certified() && hull(other).is_certified())
+                                || one.lo.lo() <= other.hi.hi() && other.lo.lo() <= one.hi.hi(),
+                            "the ruling's two forms of one root enclose no common value \
+                             over the cell [{lo}, {hi}]: {one:?} and {other:?}"
+                        );
+                        one.meet(other)
+                    } else if apart(big_a) {
                         wide.quotient(big_a)
                     } else if apart(narrow) {
                         qc.quotient(narrow)
@@ -3138,7 +3210,7 @@ pub(crate) fn coverage(
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= COVERAGE_CELLS {
+        if depth >= COVERAGE_DEPTH || read.cells >= most {
             return Step::Stop([lo, hi]);
         }
         let mid = geom::mid_param(lo, hi);

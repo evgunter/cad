@@ -71,12 +71,12 @@ pub(crate) fn prov() -> Provenance {
 
 /// A certified scaffolding curve for raw-insertion fixtures (M2 PR 3:
 /// the curve arena holds certified `EdgeCurve`s and nothing else): the
-/// canonical self-loop circle at `anchor` — deterministic, honest data,
+/// unit circle stated from `anchor` — deterministic, honest data,
 /// no geometric claims about the fixture's topology (raw fixtures make
 /// no validity promises anyway; the anchor keeps snapshots
 /// per-call-site distinct like the M0 placeholder anchors did).
 pub(crate) fn test_curve(anchor: Point3<f64>, tol: Tol) -> geom_brep::EdgeCurve<f64> {
-    let spec = geom_brep::EdgeCurveSpec::self_loop_circle_at(anchor);
+    let spec = crate::test_support_fixtures::unit_circle_from(anchor);
     geom_brep::EdgeCurve::certify(
         spec,
         anchor,
@@ -562,7 +562,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_a = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_a,
             outer: loop_a,
             rings: vec![],
@@ -572,7 +572,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_b = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_b,
             outer: loop_b,
             rings: vec![],
@@ -637,7 +637,9 @@ pub(crate) fn pillow(tol: Tol) -> NgonPillow {
 /// seed face is the shell's first face.
 pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<FaceKey>) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -684,7 +686,11 @@ pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<Fa
             Tol::witness(),
         )
         .unwrap();
-        promoted.push(body.mfkrh_plug(kill.ring, true).unwrap().face);
+        promoted.push(
+            body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+                .unwrap()
+                .face,
+        );
     }
     assert_eq!(body.get_shell(seed.shell).unwrap().faces[0], seed.face);
     (body, seed.shell, seed.face, promoted)
@@ -866,7 +872,7 @@ pub(crate) fn raw_prism(n: usize, tol: Tol) -> RawPrism {
     let mut face = |surface: SurfaceKey, outer: LoopKey| {
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -1001,7 +1007,7 @@ pub(crate) fn mvfs_state() -> MvfsState {
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lone_loop,
             rings: vec![],
@@ -1348,7 +1354,9 @@ pub(crate) fn ops_strut_cube(tol: Tol) -> OpsStrutCube {
 /// `Lone` site to `(1, 0, 0)` — one loop `[he_plus, he_minus]`.
 pub(crate) fn ops_segment(tol: Tol) -> (Body<f64>, MvfsCreated, MevCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -1460,7 +1468,7 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
 /// the RUN's tolerance — the smallest subject that reaches the
 /// offset-fit door — read at `T`.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
-    geom::ApproxSurface::new(bowed_offset_fitted().surface().spec_at(T::from_f64))
+    bowed_offset_fitted().surface().fixture_at(T::from_f64)
 }
 
 /// The bowed patch's offset as the fit door hands it back, with the
@@ -1478,7 +1486,10 @@ pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         created.face,
@@ -1487,7 +1498,7 @@ pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
                 &bowed_offset_fitted(),
                 geom_core::Tol::witness(),
             ),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");
@@ -1582,7 +1593,7 @@ mod tests {
                 "face",
                 Box::new(|b| {
                     let face = Face {
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                         surface: s.surface,
                         outer: s.lone_loop,
                         rings: vec![],

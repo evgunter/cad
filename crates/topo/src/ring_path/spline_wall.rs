@@ -35,33 +35,30 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, 
 use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
 
-/// **The step from a place on the wall's chart to the wall's scalar**: a
+/// **The step from a foot on the wall's chart to the wall's scalar**: a
 /// foot's parameter, or an end of the span between two feet. Private,
 /// and called only by [`SplineWall::normal`] and [`SplineWall::piece`]
 /// (`the_walls_step_to_a_place_is_this_files_own` pins both), at a
-/// scalar that carries no tangent, so the place has none to claim.
+/// scalar that carries no tangent, so the foot has none to claim.
 ///
-/// It is `geom::places::at_place` written a second time, since that one
-/// is private to its file and the evaluators the wall hands a place to
-/// (`geom_brep::interior_iso_u`, the curve-pair table's spans) take a
-/// scalar: `work/scalar/a-place-step-has-a-home-in-each-crate-that-steps-one.md`
-/// owns making them one. What it means at each scalar the bound admits
-/// is what that one means:
+/// A foot is found by iteration, so this is not `geom::places::at_place`
+/// written a second time: what it means at each scalar the bound admits
+/// is
 ///
 /// - `f64` and the probe: the number itself.
 /// - `Interval`: the point `[x, x]`; an iso curve cut there, a normal
 ///   read there and a span ended there enclose the wall's exact ones at
 ///   that point.
-/// - `Sym`: its own unknown. The foot was found at the nominal values,
-///   so it is no function of the document's unknowns anything tracks; a
-///   re-valuation of what is read there at other values has no foot to
-///   read at and refuses.
+/// - `Sym`: its own unknown ([`Real::from_computed`]). A foot is found by
+///   iteration and stands in for each member's own foot, so it is no
+///   place the code chose (DL5.2): no read over the box takes its number
+///   as its enclosure, the identity test keeps it an unknown, and a
+///   re-valuation of what is read there at other values refuses.
 ///
 /// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
-    // from_computed: place-step — spline_wall::at_place: a foot's parameter or a span end between
-    //   two feet, stepped inside the wall's own readings, which exist only at a scalar with no
-    //   tangent (V: Real<Value = V>)
+    // from_computed: found — spline_wall::at_place: a projection run's foot, or a span end
+    //   between two feet, found by iteration and read at, never held
     V::from_computed(x)
 }
 
@@ -99,7 +96,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         let wall = Self {
             chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(chart.map_scalar(V::value_channel)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -118,18 +115,20 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         geom_brep::interior_iso_u(net, at).ok().map(Arc::new)
     }
 
-    /// The chart parameters of `p`'s foot on the wall; `None` where the
-    /// projection settles on none, as from a point with no one value.
+    /// The chart parameters of the projection run's best iterate for `p`,
+    /// whatever stopped the run; `None` where it holds no iterate, as
+    /// from a point with no one value. [`Self::paths`] reads it against
+    /// `p` at the band before anything is built on it.
     fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.shadow.project(p).ok().map(|foot| (foot.u, foot.v))
+        self.shadow.project(p).best.map(|foot| (foot.u, foot.v))
     }
 
-    /// Whether the projection settles on a foot for `p`, which is not
+    /// Whether the projection run for `p` holds an iterate, which is not
     /// read against `p` here (a path to `p` reads it, [`Self::paths`]).
     pub(crate) fn has_foot(&self, p: Point3<V>) -> bool {
         self.foot(p).is_some()
@@ -244,7 +243,11 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// The path's arrival, its arm, and the left normal of a chord that
     /// travels along `travel` where the path arrives, on a face of sense
     /// `sense`: the face's outward normal there crossed with `travel`.
-    pub(super) fn arriving(&self, sense: bool, travel: Vec3<V>) -> (Vec3<V>, Vec3<V>, Lever<V>) {
+    pub(super) fn arriving(
+        &self,
+        sense: geom_brep::FaceSense,
+        travel: Vec3<V>,
+    ) -> (Vec3<V>, Vec3<V>, Lever<V>) {
         let outward = geom_brep::OutwardNormal::from_chart(self.normal, sense).vec();
         (self.arrival, outward.cross(travel), self.reach)
     }

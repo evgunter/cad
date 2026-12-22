@@ -5,10 +5,7 @@
 //! and no forwarder that hands its parameter to a decide site without
 //! being declared a carrier.
 //!
-//! The `STEP_*` consts the band funnels are handed are declared below,
-//! so the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) resolves a reference
-//! to one against step-import's census.
+//! The `STEP_*` consts the band funnels are handed are declared below.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -29,6 +26,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("STEP_COLLAPSED_SIDE"),
     NameCarrier::Const("STEP_BAND_SEAM_VERTEX"),
     NameCarrier::Const("STEP_BUILT_SENSE"),
+    NameCarrier::Const("STEP_SPLINE_FOOT"),
     NameCarrier::Const("STEP_EDGE_ON_DESCRIPTION"),
     NameCarrier::Const("STEP_ISO_CIRCLE"),
     NameCarrier::Const("STEP_ISO_ENDS"),

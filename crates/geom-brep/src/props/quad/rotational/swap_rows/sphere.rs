@@ -352,7 +352,7 @@ fn sphere_face(
             let iv = Interval::from_certified;
             rationals.push(
                 rational_edge_q(
-                    &n.map_scalar(iv),
+                    &n.fixture_at(iv),
                     pt(0.0),
                     pt(1.0),
                     e.arc.forward,

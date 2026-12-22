@@ -7,10 +7,8 @@
 //!   nothing.
 //! - The three bodies built at `Dual<Interval>` copy out to their
 //!   `Interval` builds.
-//! - An approximated face's certificate in the copy, read against the
-//!   source's, and whether the two bodies' comparison reads it. RED on
-//!   the reviewed head (`1bf887b6e0`): the copy's round count reads 0
-//!   against the build's 7 and `stored_differences` names no surface.
+//! - An approximated cap's copy earns its certificate on its own slot,
+//!   and the two bodies' comparison reads it.
 //! - A box at the symbolic scalar copies out and finishes.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

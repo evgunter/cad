@@ -94,7 +94,7 @@ fn vessel_cavity() -> topo::Body<f64> {
             let sense = quarter.get_face(faces[0]).expect("face").sense;
             topo::ChartMove {
                 faces,
-                distance: if sense { -1.0 / 128.0 } else { 1.0 / 128.0 },
+                distance: sense.signed(-1.0 / 128.0),
             }
         })
         .collect();

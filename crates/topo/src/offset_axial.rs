@@ -536,6 +536,9 @@ impl<T: Decide> Profile<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — the axial spelling of `offset_planes_together`, on the same terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_charts_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -1058,11 +1061,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense {
-            T::one()
-        } else {
-            -T::one()
-        };
+        let out = body.proven_face(face).record().sense.signed(T::one());
         caps.push((face, c, (m0, c0), (m, cn), moves, out));
     }
     // Each plane's support, read where a pair's cut first asks for it,
@@ -1114,6 +1113,10 @@ type Cap<'c, T> = (
 /// plane's support into `support` when a pair's cut first asks for it,
 /// and the planes the pair last read asked of into `asked`.
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+)]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (scope, rows, caps): (
@@ -2070,10 +2073,9 @@ fn solve_corner<T: Decide>(
             let delta = cos_d.acos();
             // The two roots are `separation` apart and that length has
             // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared. Not
-            // the decided argmin (`scripts/gates/argmin-folds.tsv`, pair):
-            // two candidates read by one comparison, whose tie and whose
-            // undecided reading are each this site's own refusal.
+            // keeps IS determined — and it is decided, not compared.
+            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
+            // whose tie and whose undecided reading are each this site's own refusal.
             let mut p = {
                 let (s, cph) = (base + delta).sin_cos();
                 frame.place(rho, h, e_old * cph + w * s)
@@ -3664,9 +3666,10 @@ fn reauthor<T: Decide>(
             let (a, b) = (flat(p_start), flat(p_end));
             geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
                 segment: match segment {
-                    geom_brep::SketchSegment::Line { .. } => {
-                        geom_brep::SketchSegment::Line { a, b }
-                    }
+                    geom_brep::SketchSegment::Line(_) => geom_brep::SketchSegment::Line(
+                        geom_brep::SketchLine::through(a, b)
+                            .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
+                    ),
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(
@@ -4548,7 +4551,7 @@ mod tests {
                 dir: {
                     let len = 1.16_f64.sqrt();
                     geom_core::UnitVec3::checked(Vec3::new(1.0 / len, 0.4 / len, 0.0))
-                        .map_scalar(&lift)
+                        .fixture_at(&lift)
                         .through_isometry(place.linear)
                         .0
                 },
@@ -4590,7 +4593,7 @@ mod tests {
             ),
             axis: geom::Line {
                 origin: p3(axis.origin),
-                dir: axis.dir.map_scalar(iv),
+                dir: axis.dir.fixture_at(iv),
             },
             angle: iv(angle),
         })
@@ -4912,6 +4915,64 @@ mod tests {
         }
     }
 
+    /// **A sketch line re-authored between two ends that coincide is
+    /// refused, typed** ([`ReplaceFaceError::DeclaredLineCollapses`]):
+    /// the line between them has no direction; between two ends whose
+    /// difference overflows too
+    /// ([`ReplaceFaceError::DeclaredLineBeyondRange`]). An end that is
+    /// not finite reaches the sketch plane as NaN through the
+    /// placement's inverse (`0·∞`), and refuses as not apart. Two ends apart re-author
+    /// a whole line through them, the start verbatim.
+    #[test]
+    fn a_line_re_authored_onto_one_point_is_refused() {
+        let line = geom_brep::MappedCurve::whole(geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Line(
+                geom_brep::SketchLine::through(
+                    geom_core::Point2::new(1.0, 0.0),
+                    geom_core::Point2::new(1.0, 2.0),
+                )
+                .expect("two distinct points"),
+            ),
+            place: Affine3::identity(),
+        });
+        let carrier = Curve3::line(Point3::new(1.5, 0.0, 0.0), geom_core::UnitVec3::exact_y());
+        let p = Point3::new(1.5, 1.0, 0.0);
+        let edge = EdgeKey::default();
+        assert!(
+            matches!(
+                reauthor(line, &carrier, (p, p), edge, band()),
+                Err(ReplaceFaceError::DeclaredLineCollapses { .. })
+            ),
+            "both ends on one point"
+        );
+        assert!(
+            matches!(
+                reauthor(
+                    line,
+                    &carrier,
+                    (Point3::new(1.5, -1e308, 0.0), Point3::new(1.5, 1e308, 0.0)),
+                    edge,
+                    band()
+                ),
+                Err(ReplaceFaceError::DeclaredLineBeyondRange { .. })
+            ),
+            "two ends whose difference overflows"
+        );
+        let q = Point3::new(1.5, 2.5, 0.0);
+        let moved = reauthor(line, &carrier, (p, q), edge, band())
+            .expect("two ends apart re-author a line");
+        let start = moved.eval(0.0);
+        assert_eq!(
+            [start.x, start.y, start.z],
+            [p.x, p.y, p.z],
+            "the start, verbatim"
+        );
+        assert!(
+            moved.eval(1.0).distance(q) <= 4.0 * f64::EPSILON * 2.5,
+            "the end, to its rounding"
+        );
+    }
+
     /// **A restricted arc re-authors on the turn its edge covers.** A
     /// 1.9π sketch arc restricted to `[0.1, 0.35]` covers 0.475π; offset
     /// concentrically, its moved ends subtend that same 0.475π at the
@@ -5159,7 +5220,10 @@ mod frame_extent_rows {
         for face in rest {
             body.set_face_surface(
                 face,
-                crate::construction::FaceSurface::Shared { key, sense: true },
+                crate::construction::FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .unwrap();
         }
@@ -5168,12 +5232,12 @@ mod frame_extent_rows {
             Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
-        let seed = body.mvfs(top, true).unwrap();
+        let seed = body.mvfs(top, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

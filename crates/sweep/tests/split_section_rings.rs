@@ -43,7 +43,7 @@ fn sections(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<(bool, usize)> {
         .iter()
         .map(|&f| {
             let face = half.get_face(f).unwrap();
-            (face.sense, face.rings.len())
+            (face.sense.same_sense(), face.rings.len())
         })
         .collect()
 }

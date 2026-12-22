@@ -38,13 +38,15 @@ fn bicylinder(flip: bool) -> Body<f64> {
     let (sa, sb, e1, e2) = pair();
     let mut body = Body::new();
     let (np, nm) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
-    let seed = body.mvfs(np, !flip).unwrap();
+    let seed = body
+        .mvfs(np, geom_brep::FaceSense::of_same_sense(!flip))
+        .unwrap();
     let kb = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: sb,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -52,7 +54,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
     let sp = SurfacePair::new(ka, kb);
     let on_b = || FaceSurface::Shared {
         key: kb,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let e1_hi = body
         .mev(
@@ -117,7 +119,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
                 f,
                 FaceSurface::Shared {
                     key: ka,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

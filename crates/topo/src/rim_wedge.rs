@@ -79,6 +79,18 @@ impl<T: Real> Rim<T> {
         self.circle.frame().origin()
     }
 
+    /// The rim as the site a region's range is read about
+    /// ([`geom::cover::Cover::range_about`]): its core circle.
+    pub(crate) fn around(&self) -> geom::cover::Around<T> {
+        geom::cover::Around::Circle(geom::cover::Core {
+            axis: geom::Line {
+                origin: self.center(),
+                dir: self.axis(),
+            },
+            radius: self.radius(),
+        })
+    }
+
     /// The unit axis.
     pub(crate) fn axis(&self) -> UnitVec3<T> {
         self.circle.axis_unit()
@@ -1295,6 +1307,7 @@ pub(crate) fn face_boundary_arcs<T: Real>(
         return out;
     };
     for member in f.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };
@@ -1344,6 +1357,10 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
     };
     let mut on_rim = 0usize;
     for member in f.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it has none on the rim for
+        // the certificate to read; the rim itself was found among the face's edges (shared_rim),
+        // and an edge the walk meets that carries no certified curve answers false rather than
+        // passing over
         let crate::live::BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -1489,6 +1506,9 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     view.surface().ok()?.spline_chart()?;
     let mut riding = None;
     for member in view.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it cannot ride the rim; the
+        // image is the face's one closed edge riding it, and a face that rides it on no edge reads
+        // no image, so the station escalates at its normal rather than passing over
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };
@@ -1792,11 +1812,11 @@ mod redfirst {
         let same = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             equator,
             [None, None],
@@ -1808,11 +1828,11 @@ mod redfirst {
         let opposed = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cylinder,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             equator,
             [None, None],
@@ -1868,11 +1888,11 @@ mod redfirst {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             rim,
             [None, None],
@@ -1888,11 +1908,11 @@ mod redfirst {
         let flipped = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &plane,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             rim,
             [None, None],
@@ -1974,11 +1994,11 @@ mod r2_probes {
         let got = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2010,11 +2030,11 @@ mod r2_probes {
         let up = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],
@@ -2025,11 +2045,11 @@ mod r2_probes {
         let down = classify_shared_rim(
             geom_brep::SideFace {
                 surface: &sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             geom_brep::SideFace {
                 surface: &cut_plane(-1.0),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             cut_rim(),
             [None, None],

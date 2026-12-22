@@ -84,7 +84,7 @@
 //! let mut body = Body::<f64>::new();
 //!
 //! // The seed: solid + shell + one face holding lone vertex A.
-//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // The bottom rim A → B → C → D, grown by three mev …
 //! let e_ab = body.mev_line(MevSite::Lone { r#loop: seed.r#loop }, pt(1.0, 0.0, 0.0), tol)?;
 //! let strut = |he| MevSite::Fan { he1: he, he2: he };
@@ -135,6 +135,16 @@
 /// else.
 mod lane_seal {
     pub trait Sealed {}
+
+    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
+    /// can name it, so only this crate's role reader asks the base.
+    pub struct Token(pub(crate) ());
+
+    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
+    /// refusal per selection, in their order.
+    pub struct BaseRoles(
+        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
+    );
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -165,7 +175,16 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod containment;
 pub mod copy_out;
+mod over_base;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_delta_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_review_rows;
+pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -184,10 +203,14 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+#[cfg(test)]
+mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
+#[cfg(test)]
+mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
@@ -243,7 +266,10 @@ pub(crate) mod one_record;
 pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
+pub(crate) mod pieced_arc;
 pub mod pieces;
+#[cfg(test)]
+mod pieces_dual_rows;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -292,7 +318,9 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
+pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -379,6 +407,20 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The side a spline face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// `Ok(sign)` where it decides a side, else why not
+    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spline_chart_side<T: geom_core::Decide>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> Result<geom_core::Sign, String> {
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
@@ -396,7 +438,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 
@@ -445,7 +489,8 @@ pub mod test_support {
         };
         let spec = approx
             .surface()
-            .spec_at(geom_core::test_support::fixture::<T>);
+            .fixture_at(geom_core::test_support::fixture::<T>)
+            .spec();
         crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 
@@ -472,7 +517,7 @@ pub mod test_support {
             crate::one_record::Wearer {
                 record: face.surface,
                 face: f,
-                facing: face.sense,
+                facing: face.sense.same_sense(),
                 moves: crate::one_record::moved_closure(body, &[f]),
             }
         };
@@ -685,7 +730,8 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
+        quadrature_rounds, read_points, region_carries_of, shell_references,
+        volume_role_door_reading, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]
@@ -697,11 +743,13 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
-        wedge_on_a_block_top,
+        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
-    pub use crate::test_support_fixtures::{Stored, seamless_drum};
+    pub use crate::test_support_fixtures::{
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+    };
     pub use crate::test_support_impl::ArenaCounts;
 
     /// **A placement the census decided overlaps**: a finding
@@ -715,6 +763,28 @@ pub mod test_support {
         e: &crate::ValidationError,
     ) -> bool {
         crate::census_interference_solids(body, e).is_some()
+    }
+
+    /// **The face a finding of tier 3's check 9 names**, `None` for a
+    /// finding of any other check: the one list of check 9's words the
+    /// rows that collect them filter by, so a new word reaches all of
+    /// them.
+    #[must_use]
+    pub fn check_9_face(e: &crate::ValidationError) -> Option<crate::FaceKey> {
+        use crate::ValidationError as V;
+        match e {
+            V::RingMeetsOuter { face, .. }
+            | V::RingContactEscalated { face, .. }
+            | V::RingOutsideOuter { face, .. }
+            | V::RingNestingUndecided { face, .. }
+            | V::RingMeetsRing { face, .. }
+            | V::RingPairContactEscalated { face, .. }
+            | V::RingInsideRing { face, .. }
+            | V::RingPairNestingUndecided { face, .. }
+            | V::PinchCornerCrossed { face, .. }
+            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            _ => None,
+        }
     }
 
     /// **The census's verdicts on where two solids sit**: each decided
@@ -795,6 +865,11 @@ pub mod test_support {
     /// Every shell's stored face list rotated left by `k` (modulo its
     /// length): the same solid stored in another face order, which the
     /// tiers do not read. Each shell's face count, in arena order.
+    // pcurve-posture: Neither — a test-support door that rotates each shell's stored face list; no
+    // face, loop or carrier moves, so every row stands as found
+    // tier1: survives — a datum write that moves no cell: a test-support door that rotates each
+    // shell's stored face list; tier 1 reads a shell's faces as a set with back-pointers, which a
+    // rotation keeps
     pub fn rotate_shell_faces<T: Real>(body: &mut Body<T>, k: usize) -> Vec<usize> {
         body.shells
             .iter_mut()
@@ -900,6 +975,11 @@ pub mod test_support {
     /// axis) builds the body and then restates its carrier. Returns
     /// whether `key` was live.
     #[allow(clippy::panic)]
+    // pcurve-posture: Neither — a test-support door that overwrites one surface datum and leaves
+    // every row as found; a row the new datum stales is the tier-3 pass's to report
+    // tier1: survives — a datum write that moves no cell: a test-support door that overwrites one
+    // surface datum in place; no vertex, edge, loop, face or shell is touched, so tier 1 holds as
+    // it found it
     pub fn restate_surface<T: Real>(
         body: &mut Body<T>,
         key: crate::SurfaceKey,
@@ -974,6 +1054,11 @@ pub mod test_support {
     /// # Errors
     ///
     /// As [`Body::merge_coplanar_faces`].
+    // pcurve-posture: Transfers — test support: calls `merge_coplanar_faces_unjoined`, which drops
+    // the merged faces' rows, as `merge_coplanar_faces` does
+    // tier1: survives — a pipeline of asserting operators: test support: calls
+    // `merge_coplanar_faces_unjoined`, which runs `merge_coplanar_faces_staged` and asserts tier 1
+    // through its surgery scope
     pub fn merge_unjoined<T: crate::AtRestPolicy>(
         body: &mut Body<T>,
         tol: geom_core::Tol,
@@ -1021,11 +1106,9 @@ pub mod test_support {
         }
     }
 
-    /// A replay is a dual's finished body and a box scalar's leaf
-    /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
-    /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
-    /// each take).
+    /// A replay is a box scalar's leaf ([`crate::AtRestPolicy::leaf`]):
+    /// taken through the one taker door ([`crate::take`]), which finishes
+    /// it (a `⊔`'s gate once per value, relogged at each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1036,6 +1119,24 @@ pub mod test_support {
         #[track_caller]
         fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
             match crate::take::<T>(&std::sync::Arc::new(self), tol) {
+                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
+                Err(e) => panic!("{what} is not a finished body: {e:?}"),
+            }
+        }
+    }
+
+    /// A dual's leaf ([`crate::OverBase`]): taken through the one taker
+    /// door, the base's taker on its base leaf.
+    impl<S, B> Finishing for crate::OverBase<S, B>
+    where
+        S: crate::AtRestPolicy<Leaf = Self>,
+    {
+        type Scalar = S;
+
+        #[allow(clippy::panic)]
+        #[track_caller]
+        fn finished(self, what: &str, tol: geom_core::Tol) -> S::Finished {
+            match crate::take::<S>(&std::sync::Arc::new(self), tol) {
                 Ok(body) => std::sync::Arc::unwrap_or_clone(body),
                 Err(e) => panic!("{what} is not a finished body: {e:?}"),
             }
@@ -1330,6 +1431,7 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
+        // reads-at: build — an offer's key is the build's refusal text
         let words = err.render(geom_brep::recourse::Reading::Build);
         let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
             || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
@@ -1531,10 +1633,14 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod loop_joints;
+pub use loop_joints::{
+    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+};
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1598,7 +1704,7 @@ pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
     census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
     census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest,
+    record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -1628,6 +1734,7 @@ pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
     Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
+pub use fuse::{Fused, Joint};
 pub use geom::Curve3;
 pub use geom::Surface;
 pub use geom_brep::{
@@ -1646,7 +1753,7 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
-pub use null::CurveGeom;
+pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
@@ -1667,6 +1774,10 @@ pub use pcurves::{LoopWinding, PcurveMintError, SiteRowRefusal, loop_windings, p
 ///
 /// As the pass's.
 #[cfg(any(test, feature = "test-support"))]
+// pcurve-posture: Maintains — IS the pass: clears the map, then re-mints every row of the body it
+// is given
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches only; no topology
+// touched
 pub fn mint_pcurves<T: AtRestPolicy>(
     body: &mut Body<T>,
     tol: geom_core::Tol,
@@ -1681,6 +1792,13 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 ///
 /// As the pass's.
 #[cfg(any(test, feature = "test-support"))]
+// pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
+// rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
+// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
+// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
+// carry why
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
+// no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],
@@ -1695,7 +1813,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.
@@ -1703,6 +1821,10 @@ pub use carve::{CarveError, NotOneSolid};
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
+};
+pub use containment::{
+    Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
+    Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{
@@ -1738,13 +1860,11 @@ pub use shell::{
     ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
-    BoundClass, Escalation, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite,
-    LoopContainment, LoopDecision, NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide,
-    PointInLoopError, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
+    BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
+    PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
     SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings, Uncrossable,
-    UncrossableCarrier, classify_neighborhood, plane_section, point_in_loop, split, split_reduce,
-    vertex_sides,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
+    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
