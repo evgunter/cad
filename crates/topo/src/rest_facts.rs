@@ -239,6 +239,64 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) meetings: Vec<MeetingTie<T>>,
 }
 
+impl<T: geom_core::Real> RecordTies<T> {
+    /// **The faces of `body` the question reads under one of these
+    /// ties**: each face a tie names, each side of an edge it names, and
+    /// each face holding a vertex it names or one on that vertex's point
+    /// key, which the question reads by one class with it
+    /// (`clearance::PointTies::of_tied`). What the question answered of
+    /// such a face it answered beside the tie.
+    pub(crate) fn faces_read(&self, body: &Body<T>) -> std::collections::BTreeSet<FaceKey> {
+        // Every kind of tie by name: a new one is read here or does not
+        // compile.
+        let Self {
+            vertices,
+            edges,
+            on_edges,
+            on_faces,
+            spans,
+            slits,
+            meetings,
+        } = self;
+        let mut faces: std::collections::BTreeSet<FaceKey> = on_faces
+            .iter()
+            .map(|&(_, f)| f)
+            .chain(slits.iter().map(|s| s.face))
+            .collect();
+        let named_edges = (edges.iter().flatten().map(|&(e, _)| e))
+            .chain(on_edges.iter().map(|&(_, e)| e))
+            .chain(spans.iter().flat_map(|s| s.edges))
+            .chain(slits.iter().map(|s| s.edge))
+            .chain(meetings.iter().flat_map(|m| m.edges));
+        faces.extend(
+            named_edges
+                .filter_map(|e| body.edges.get(e))
+                .flat_map(|e| [e.he_plus, e.he_minus])
+                .filter_map(|he| body.face_of_half_edge(he)),
+        );
+        let points: std::collections::BTreeSet<crate::PointKey> =
+            (vertices.iter().flatten().copied())
+                .chain(on_edges.iter().map(|&(v, _)| v))
+                .chain(on_faces.iter().map(|&(v, _)| v))
+                .chain(spans.iter().flat_map(|s| s.ends))
+                .chain(slits.iter().flat_map(|s| s.ends))
+                .filter_map(|v| Some(body.vertices.get(v)?.point))
+                .collect();
+        if !points.is_empty() {
+            faces.extend(body.face_views().filter_map(|f| {
+                f.boundary()
+                    .any(|m| {
+                        body.vertices
+                            .get(m.vertex())
+                            .is_some_and(|v| points.contains(&v.point))
+                    })
+                    .then(|| f.key())
+            }));
+        }
+        faces
+    }
+}
+
 impl<T: geom_core::Real> Default for RecordTies<T> {
     fn default() -> Self {
         Self {
