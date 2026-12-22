@@ -2723,3 +2723,5 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   - your 9688 sentence: what an end owns is `cross`'s answer.
 - **Not touched:** an end the band reads in its gap, the question of your `[ev]` PR 9733. The lane is told to stop if its change would decide one.
 - The PR will announce the seam.
+
+2026-12-22 — **Ev answered `[ev]` PR 9733: refuse** ("yes, this is good", 2026-12-22T20:03Z). The C5 sentence lands with it; the design-fork row carries the decision and the label mapping. The gap-band unit is dispatched next.
