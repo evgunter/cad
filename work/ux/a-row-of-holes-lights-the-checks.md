@@ -192,10 +192,10 @@ plate's side, and the note that the result is not in the product.
   `solids(x) = n`, by one press, through the door the coincidence
   findings use (`checks::quieting::Quieting`,
   `SessionOp::AssertQuieting`). DESIGN `[assertions.quiet]` has to admit
-  a count, which is question 1 on the PR.
+  a count. Approved by Ev on 2026-12-22; `ux/connectedness` builds it.
 - **A relation between two spaces is written only by a press whose
-  control names it** (viewer README, the Place paragraph). Question 2 on
-  the PR.
+  control names it** (viewer README, the Place paragraph). Approved by
+  Ev on 2026-12-22 and built on this PR's branch.
 - **One selection rule at every seat that takes a family** (viewer
   README, "Each operand is the body read the pick reached"): the
   intersect exception PR 9212 added goes.
