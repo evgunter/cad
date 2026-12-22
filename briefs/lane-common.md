@@ -27,3 +27,6 @@ You are an implementer lane for the UX program's orchestrator (session `session_
 
 ---
 
+## Your review, in full
+
+My rulings on a review are short. The reviewer's whole report is on this branch as `reviews/<PR number>.md`: `git fetch origin ux/briefs && git show origin/ux/briefs:reviews/<PR>.md`. Where the two differ, the ruling governs. A finding I don't mention is yours to judge: fix it where it is small, and say in the PR body what you left.
