@@ -3640,7 +3640,7 @@ pub enum Emission<T: Real> {
 /// the chain emitted them.
 #[derive(Clone, Debug)]
 pub struct PrefixEmission<T: Real> {
-    pieces: Vec<(crate::structure::Piece, PieceEmission<T>)>,
+    pieces: Emitted<T>,
 }
 
 impl<T: Real> PrefixEmission<T> {
@@ -3708,9 +3708,11 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
 /// pieces it emitted. Shared with the chain's guide, so the report
 /// outlives the core its close consumes.
 #[derive(Clone, Debug)]
-pub(crate) struct Emitting<T: Real>(
-    std::sync::Arc<std::sync::Mutex<Option<Vec<(crate::structure::Piece, PieceEmission<T>)>>>>,
-);
+pub(crate) struct Emitting<T: Real>(std::sync::Arc<std::sync::Mutex<Option<Emitted<T>>>>);
+
+/// Every piece a chain emitted, in its order, with its start and
+/// carrier.
+pub(crate) type Emitted<T> = Vec<(crate::structure::Piece, PieceEmission<T>)>;
 
 impl<T: Real> Default for Emitting<T> {
     fn default() -> Self {
@@ -3720,14 +3722,14 @@ impl<T: Real> Default for Emitting<T> {
 
 impl<T: Real> Emitting<T> {
     /// The closing chain emitted `pieces`.
-    pub(crate) fn put(&self, pieces: Vec<(crate::structure::Piece, PieceEmission<T>)>) {
+    pub(crate) fn put(&self, pieces: Emitted<T>) {
         *self
             .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pieces);
     }
 
-    fn take(&self) -> Option<Vec<(crate::structure::Piece, PieceEmission<T>)>> {
+    fn take(&self) -> Option<Emitted<T>> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

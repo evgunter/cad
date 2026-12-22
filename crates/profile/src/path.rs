@@ -4190,9 +4190,7 @@ impl<T: Real> Core<T> {
     /// it starts and what it runs along: a drawn piece read off its
     /// stored segment as it stands, an undrawn one off its construction
     /// ([`program::prefix_emission`]).
-    fn emitted(
-        &self,
-    ) -> Result<Vec<(crate::structure::Piece, program::PieceEmission<T>)>, PathError<T>> {
+    fn emitted(&self) -> Result<program::Emitted<T>, PathError<T>> {
         let fills = self.agreement()?.pieces();
         if fills.len() != self.drawn.len() {
             return Err(disagrees(
