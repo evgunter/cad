@@ -5293,3 +5293,6 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - The item-6 arms are filed on CENSUSREAD (P3): `the-census-reads-of-a-coincidence-spanning-past-the-band-at-the-crossing-rung-and-the-confirm-pass-have-no-row`.
 - Waiting on a merge of main: the PR conflicts since 9742.
 - 00:15Z: closure is red at fe89f210b4 on the PR's own text. `refusal_concision_at_rest` caps a finding at 75 words, and the lengthened SPREAD texts render 81–93. Sent back, to be fixed together with the merge of main.
+**2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
+- The slow set's two reds are main's, held by GREEN and annotated on the PR.
+- Row closed. No experiment row: Opus review during the Fable outage, clause 12.

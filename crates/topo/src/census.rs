@@ -2449,7 +2449,8 @@ enum PairContact<T: Real> {
 enum OneCarrier {
     /// One carrier, the two faces' materials on one side of it where
     /// `aligned`, on its two sides otherwise. A coincidence the ladder
-    /// left undecided reads here by the orientation it decided first.
+    /// left undecided inside the band reads here by the orientation it
+    /// decided first; one spanning past the band is [`Self::Unread`].
     Same {
         /// The two faces face the same way.
         aligned: bool,
@@ -2468,8 +2469,12 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
     fy: FaceKey,
     band: Band,
 ) -> OneCarrier {
-    use geom_brep::{CarrierEqError, CarrierRelation};
+    use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
     match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
+        Ok(Err(CarrierEqError::Undecided {
+            coincidence: CoincidenceMeasure::Undecided(diag),
+            ..
+        })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
             Ok(CarrierRelation::SameOpposite)
             | Err(CarrierEqError::Undecided {
@@ -7371,6 +7376,16 @@ pub(crate) enum UnreadOf {
     /// Door 1 did not decide one carrier: it read the two in band, or
     /// escalated, or read a datum it could not.
     Carrier,
+    /// Door 1 left two opposed carriers undecided, and a corner of one
+    /// face is decided sunk into the other's solid past the band
+    /// ([`Sink::Past`]).
+    Sunk,
+    /// Door 1 did not decide the carriers, and how far the two stand
+    /// apart, or one sinks into the other, reads only to within a span
+    /// wider than the band ([`Sink::Spread`]): a box of positions, or a
+    /// bound that does not close. The span, not the tolerance, keeps it
+    /// from reading.
+    Spread,
     /// Door 1 decided one carrier, the faces facing the same way, and
     /// the area the two share did not read, for this cause.
     Area(AreaUnread),
@@ -7510,20 +7525,46 @@ const IN_BAND_MAY_OVERLAP: &str = "whether they lie on one plane, and so whether
     overlap behind them, cannot be read at this tolerance. Recourse: move one of them clear of \
     the band, or onto the other's plane";
 
+/// What the census says of an opposed pair a corner of which sinks into
+/// the other's part past the band ([`UnreadOf::Sunk`]).
+const SUNK_PAST_THE_BAND: &str = "their planes lie within the tolerance band of each other, but \
+    a corner of one sinks into the other's part deeper than the band, so the parts may overlap \
+    behind them. Recourse: move one of them clear of the other, or onto the other's plane";
+
+/// What the census says of a pair whose reading spans past the band
+/// and may hide an overlap ([`UnreadOf::Spread`]).
+const SPREAD_PAST_THE_BAND: &str = "how far they stand apart reads only to within a range \
+    wider than the tolerance band (a range of parameter values, or an open bound), and part of \
+    that range may overlap. Recourse: narrow that range, or move one of them clear of the other";
+
+/// What the census says of a pair whose reading spans past the band
+/// but which shares no area thicker than it ([`UnreadOf::Spread`],
+/// [`Undecidable::ThinInBand`]).
+const SPREAD_BUT_THIN: &str = "how far they stand apart reads only to within a range wider \
+    than the tolerance band (a range of parameter values, or an open bound); they share no area \
+    thicker than the band, but where their boundaries meet cannot be read. Recourse: narrow \
+    that range, or move one of them clear of the other";
+
 /// **An unread pair's one finding** (`[assertions]`): it names the two
 /// faces, what did not read and why, and whether it may hide an overlap
 /// of the two solids ([`Undecidable`]).
 fn unread_finding(pair: &UnreadPair) -> ValidationError {
+    let undecidable = |what| ValidationError::CensusUndecidable {
+        a: EntityId::Face(pair.a),
+        b: EntityId::Face(pair.b),
+        what,
+        reason: pair.reason,
+    };
     match &pair.read {
-        UnreadOf::Carrier => ValidationError::CensusUndecidable {
-            a: EntityId::Face(pair.a),
-            b: EntityId::Face(pair.b),
-            what: match pair.reason {
-                Undecidable::ThinInBand => IN_BAND,
-                Undecidable::MayOverlap => IN_BAND_MAY_OVERLAP,
-            },
-            reason: pair.reason,
-        },
+        UnreadOf::Carrier => undecidable(match pair.reason {
+            Undecidable::ThinInBand => IN_BAND,
+            Undecidable::MayOverlap => IN_BAND_MAY_OVERLAP,
+        }),
+        UnreadOf::Sunk => undecidable(SUNK_PAST_THE_BAND),
+        UnreadOf::Spread => undecidable(match pair.reason {
+            Undecidable::ThinInBand => SPREAD_BUT_THIN,
+            Undecidable::MayOverlap => SPREAD_PAST_THE_BAND,
+        }),
         UnreadOf::Area(cause) => area_unread_finding(pair.a, pair.b, cause, pair.reason),
     }
 }
@@ -7539,6 +7580,24 @@ pub(crate) fn unread_sample(a: FaceKey, b: FaceKey, reason: Undecidable) -> Vali
         reason,
         read: UnreadOf::Carrier,
     })
+}
+
+/// [`unread_finding`] of the pair `a`, `b` for each depth cause that is
+/// a text of its own ([`UnreadOf::Sunk`], [`UnreadOf::Spread`]): one
+/// sample per text (`test_support_samples`).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn depth_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, ValidationError)> {
+    [
+        ("sunk", UnreadOf::Sunk, Undecidable::MayOverlap),
+        ("spread", UnreadOf::Spread, Undecidable::MayOverlap),
+        ("spread/thin", UnreadOf::Spread, Undecidable::ThinInBand),
+    ]
+    .into_iter()
+    .map(|(name, read, reason)| {
+        let pair = UnreadPair { a, b, reason, read };
+        (name, unread_finding(&pair))
+    })
+    .collect()
 }
 
 /// [`area_unread_finding`] of the pair `a`, `b` for each cause that is a
@@ -7651,7 +7710,9 @@ fn door_one<T: geom_brep::ScalarLanes>(
 ///   one finding where its faces' cells escalate ([`Declared::absorb`]).
 ///   An opposed pair in band ([`Undecidable::ThinInBand`]) hides no
 ///   overlap thicker than the band: its two materials lie on either
-///   side. Aligned, both materials lie behind both faces, so the area
+///   side, and no corner of one sinks into the other's past the band
+///   ([`opposed_sink`]); one that may sink past, as over a box wider
+///   than the band, may hide one ([`undecided_carriers`]). Aligned, both materials lie behind both faces, so the area
 ///   they share decides: a positive area is an overlap as above, read
 ///   on Door 1's in-band premise ([`crate::chart_region::CarrierPremise::InBand`]);
 ///   an empty one hides none
@@ -7699,13 +7760,13 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
                 DoorOne::One { aligned, margin } => (aligned, margin),
                 DoorOne::Undecided(err) => {
-                    let unread = |reason| UnreadPair {
+                    let unread = |reason, read| UnreadPair {
                         a: fa.key,
                         b: fb.key,
                         reason,
-                        read: UnreadOf::Carrier,
+                        read,
                     };
-                    match in_band_reading(
+                    match undecided_carriers(
                         body,
                         geo,
                         |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
@@ -7715,12 +7776,14 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                         err,
                         band,
                     ) {
-                        InBand::Overlap(margin) => found.same_side.push(FoundPair {
+                        UndecidedCarriers::Overlap(margin) => found.same_side.push(FoundPair {
                             a: fa.key,
                             b: fb.key,
                             margin,
                         }),
-                        InBand::Unread(reason) => found.unread.push(unread(reason)),
+                        UndecidedCarriers::Unread(reason, read) => {
+                            found.unread.push(unread(reason, read));
+                        }
                     }
                     continue;
                 }
@@ -7897,24 +7960,38 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     out
 }
 
-/// What [`in_band_reading`] makes of a pair Door 1 read in band.
-enum InBand {
+/// What [`undecided_carriers`] makes of a pair whose carriers Door 1
+/// did not decide.
+enum UndecidedCarriers {
     /// Two aligned faces sharing a positive area: an overlap of the two
     /// solids, at Door 1's in-band margin.
     Overlap(MarginDiag),
-    /// A pair the census cannot look at, for this reason.
-    Unread(Undecidable),
+    /// A pair the census cannot look at: what it may hide, and what did
+    /// not read.
+    Unread(Undecidable, UnreadOf),
 }
 
-/// **A pair Door 1 did not decide** ([`planar_face_pairs`]'s in-band
-/// arm): opposed in band is [`Undecidable::ThinInBand`]; aligned in band
-/// is an overlap where the region door reads a positive area,
-/// `ThinInBand` where it reads none or where the two share no area
-/// thicker than the band ([`thin_overlap`]: the region door's carrier
-/// gate refuses a pair standing off in band), and
-/// [`Undecidable::MayOverlap`] where neither is read; anything else
-/// Door 1 refused may hide an overlap.
-fn in_band_reading<T: geom_brep::ScalarLanes>(
+/// **A pair whose carriers Door 1 did not decide** ([`planar_face_pairs`]'s
+/// undecided arm).
+///
+/// - Opposed, each face's material lies on the far side of the other,
+///   so the pair hides an overlap only where one face sinks into the
+///   other's solid. It is [`Undecidable::ThinInBand`] where no corner
+///   sinks past the band's edge ([`opposed_sink`]), and
+///   [`Undecidable::MayOverlap`] where one does, or where the reading of
+///   how deep spans past the edge, as over a box wider than the band.
+/// - Aligned, it is an overlap where the region door reads a positive
+///   area on the in-band premise, `ThinInBand` where it reads none, and
+///   what [`aligned_unread`] reads where it reads neither. A Door 1
+///   reading that spans past the band's edge never reaches the region
+///   door's answer: its carrier gate decides the two planes one only
+///   where every value of their standoff lies in the zero band.
+/// - Anything else Door 1 refused may hide an overlap.
+///
+/// A pair whose Door 1 reading spans past the band's edge (a box wider
+/// than the band, or a straddle) is read as [`UnreadOf::Spread`], so its
+/// finding names the span rather than the tolerance.
+fn undecided_carriers<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     read: impl Fn(
@@ -7925,26 +8002,146 @@ fn in_band_reading<T: geom_brep::ScalarLanes>(
     (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
     door_one: geom_brep::CarrierEqError,
     band: Band,
-) -> InBand {
+) -> UndecidedCarriers {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
+    let unread = |reason, read| UndecidedCarriers::Unread(reason, read);
+    // A reading that spans past the band's edge, other than a poisoned
+    // one: its finding names the span, not the tolerance.
+    let of = |diag: &Indeterminate| {
+        if !diag.margin.is_invalid() && !diag.edge_reach().inside() {
+            UnreadOf::Spread
+        } else {
+            UnreadOf::Carrier
+        }
+    };
     let CarrierEqError::Undecided {
         coincidence: CoincidenceMeasure::Undecided(diag),
         relation,
     } = door_one
     else {
-        return InBand::Unread(Undecidable::MayOverlap);
+        return unread(Undecidable::MayOverlap, of(&door_one.reported()));
     };
     match relation {
-        CarrierRelation::SameOpposite => InBand::Unread(Undecidable::ThinInBand),
+        CarrierRelation::SameOpposite => match opposed_sink(body, geo, (fa, fb), &diag, band) {
+            Sink::Shallow => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
+            Sink::Past => unread(Undecidable::MayOverlap, UnreadOf::Sunk),
+            Sink::Spread => unread(Undecidable::MayOverlap, UnreadOf::Spread),
+        },
         CarrierRelation::SameOriented => {
             let premise = crate::chart_region::CarrierPremise::InBand;
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {
-                Ok(true) => InBand::Overlap(diag.margin),
-                Ok(false) => InBand::Unread(Undecidable::ThinInBand),
-                Err(_) => InBand::Unread(aligned_unread(geo, fa, fb, band)),
+                Ok(true) => UndecidedCarriers::Overlap(diag.margin),
+                Ok(false) => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
+                Err(_) => unread(aligned_unread(geo, fa, fb, band), of(&diag)),
             }
         }
-        CarrierRelation::Distinct => InBand::Unread(Undecidable::MayOverlap),
+        CarrierRelation::Distinct => unread(Undecidable::MayOverlap, UnreadOf::Carrier),
+    }
+}
+
+/// How deep an opposed pair may sink one face into the other's solid
+/// ([`opposed_sink`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sink {
+    /// No corner sinks past the band's edge.
+    Shallow,
+    /// A corner is decided sunk past the band's edge.
+    Past,
+    /// The reading of how deep spans past the edge: some of what it
+    /// holds sinks past, some may not.
+    Spread,
+}
+
+/// The reader-door question [`opposed_sink`] asks: whether some face of
+/// an opposed pair reads no deeper into the other's solid than the band.
+const OPPOSED_SINK: &str = "pm_census_opposed_sink";
+/// The reading each of its attempts takes: one face's deepest corner.
+const OPPOSED_SINK_CORNER: &str = "pm_census_opposed_sink_corner";
+
+/// **How deep an opposed planar pair Door 1 left undecided may sink one
+/// face into the other's solid.** A point of one face lying behind the
+/// other's plane, against that face's outward normal, lies inside the
+/// other's solid, and the overlap there is as thick as it lies deep. The
+/// depth is linear along the face, so over the area the two share it is
+/// no deeper than at the deepest corner of either polygon.
+///
+/// The two faces are the attempts of one question, read in turn
+/// ([`geom_core::k_stats::read_in_turn`]), each reading its deepest
+/// corner once. A face whose deepest corner is decided no deeper than
+/// zero answers [`Sink::Shallow`]. A face that does not answer reports
+/// why: decided past the band's edge ([`Sink::Past`]); undecided with no
+/// value at or past the upper edge ([`geom_core::EdgeReach`]), so no
+/// deeper than the band ([`Sink::Shallow`]); or undecided spanning past
+/// it ([`Sink::Spread`]). Where no face answers, the pair is shallow if
+/// some face reported so, and otherwise the first face's cause. Two
+/// faces with a curved edge, whose corners do not bound them, read Door
+/// 1's own coincidence reading on the same edge instead.
+fn opposed_sink<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
+    door_one: &Indeterminate,
+    band: Band,
+) -> Sink {
+    use geom_core::k_stats::{AttemptEnd, Ended};
+    let deepest = |x: &FaceGeo<T>, y: &FaceGeo<T>| -> Option<T> {
+        let n = crate::face_normal::face_outward_normal(body, y.key)?.vec();
+        let mut depths = x
+            .boundary
+            .iter()
+            .map(|v| geo.vmap.get(v).map(|&p| -(p - y.origin).dot(n)));
+        let first = depths.next()??;
+        depths.try_fold(first, |deepest, depth| Some(deepest.max(depth?)))
+    };
+    let faces: Vec<T> = [(fa, fb), (fb, fa)]
+        .into_iter()
+        .filter(|(x, _)| x.polygon)
+        .filter_map(|(x, y)| deepest(x, y))
+        .collect();
+    if faces.is_empty() {
+        return if door_one.edge_reach().inside() {
+            Sink::Shallow
+        } else {
+            Sink::Spread
+        };
+    }
+    let attempt = |depth: T| -> Result<Sign, Ended<Sink>> {
+        let decided =
+            geom_core::k_stats::decide_reported(OPPOSED_SINK_CORNER, Margin::of(depth), band)
+                .map_err(|diag| Ended {
+                    report: if diag.edge_reach().above {
+                        Sink::Spread
+                    } else {
+                        Sink::Shallow
+                    },
+                    ending: AttemptEnd::Undecided(diag),
+                })?;
+        match decided.sign {
+            Sign::Positive => Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: Sink::Past,
+            }),
+            sign @ (Sign::Zero | Sign::Negative) => Ok(sign),
+        }
+    };
+    let read = geom_core::k_stats::read_in_turn(OPPOSED_SINK, faces, |depth| {
+        Ok::<_, core::convert::Infallible>(attempt(depth))
+    });
+    let unanswered = match read {
+        Ok(Ok(_)) => return Sink::Shallow,
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    // reader_door: refusal — the pair's one finding (`unread_finding`), whose words the reports choose; no answer is read off them
+    let reports: Vec<Sink> = unanswered
+        .into_attempts()
+        .into_iter()
+        .map(|(_, r)| r)
+        .collect();
+    if reports.contains(&Sink::Shallow) {
+        Sink::Shallow
+    } else {
+        reports.first().copied().unwrap_or(Sink::Spread)
     }
 }
 
@@ -9154,6 +9351,8 @@ fn escalated(errors: &[ValidationError]) -> Vec<&'static str> {
 }
 #[cfg(test)]
 mod held_tangent_touch_rows;
+#[cfg(test)]
+mod opposed_box_review_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod same_side_review_rows;
@@ -12499,8 +12698,17 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         return;
     }
     // A carrier the ladder calls one, or one within the band, is a
-    // patch, which the patch door reads (and refuses in band).
+    // patch, which the patch door reads (and refuses in band). A
+    // coincidence read over a span past the band is no patch: its
+    // escalation is the finding.
     match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
+        Ok(Err(geom_brep::CarrierEqError::Undecided {
+            coincidence: geom_brep::CoincidenceMeasure::Undecided(diag),
+            ..
+        })) if !diag.edge_reach().inside() => {
+            errors.push(ValidationError::CensusEscalated { cause: diag });
+            return;
+        }
         Ok(Ok(geom_brep::CarrierRelation::Distinct))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
