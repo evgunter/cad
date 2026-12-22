@@ -1430,6 +1430,14 @@ mod tests {
         }
     }
 
+    geom_core::decisions! {
+        /// The spine token's test decides under a family of its own, as
+        /// the blend that mints it does.
+        enum SpineRow {
+            Regular,
+        }
+    }
+
     /// **The token mints exactly on `Positive`, and its ring is its own
     /// radii**: a spine wider than its tube by past the band mints and
     /// hands its `(s, r)` to the ring; one the tube swallows, or one
@@ -1438,15 +1446,15 @@ mod tests {
     fn the_spine_token_mints_on_positive_only() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let size = |x: f64| geom_core::Size::new(x).unwrap();
-        let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
-            .expect("s > r mints");
+        let token =
+            SpineRegular::regular_as(SpineRow::Regular, 2.0, size(0.5), band).expect("s > r mints");
         let ring = RingTorus::of_regular_spine(token);
         assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
         for (s, want) in [
             (0.5, geom_core::Sign::Zero),
             (0.25, geom_core::Sign::Negative),
         ] {
-            match SpineRegular::regular_as("fillet3_spine_regularity", s, size(0.5), band) {
+            match SpineRegular::regular_as(SpineRow::Regular, s, size(0.5), band) {
                 Err(SpineMiss::Folds { margin, verdict }) => {
                     assert_eq!(verdict, Ok(want), "s = {s}");
                     assert_eq!(margin, 0.5 - 0.25 / s, "s = {s}: the margin it decided");
@@ -1456,12 +1464,7 @@ mod tests {
         }
         assert!(
             matches!(
-                SpineRegular::regular_as(
-                    "fillet3_spine_regularity",
-                    f64::INFINITY,
-                    size(0.5),
-                    band
-                ),
+                SpineRegular::regular_as(SpineRow::Regular, f64::INFINITY, size(0.5), band),
                 Err(SpineMiss::Spine(geom_core::SizeRefusal::Unbounded { .. }))
             ),
             "an infinite spine reads the tube's margin and is no size"

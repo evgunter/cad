@@ -1483,7 +1483,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
 /// still a sliver.** The planted-flip box `20ε ± 40ε` covers the
 /// ambiguity band on both sides of zero — `(ε, Kε)` and `(−Kε, −ε)` —
 /// and a leaf whose depth enclosure sits wholly inside either is
-/// deciding `extrusion_normal_component` on a quantity that IS in the
+/// deciding `sweep::ExtrusionRead::NormalComponent` on a quantity that IS in the
 /// band, so no refinement moves it out. That escalation does not
 /// surface as `NodeErrorKind::Escalated`: the extrude op wraps it in
 /// its own `ExtrudeError` first. The driver reads the node's
@@ -1523,7 +1523,9 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
         })
         .collect();
     assert!(
-        slivers.iter().all(|p| *p == "extrusion_normal_component"),
+        slivers
+            .iter()
+            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.key()),
         "every sliver here is the extrude's normal component: {slivers:?}"
     );
     let sliver_mass = v

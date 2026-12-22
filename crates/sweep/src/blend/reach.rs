@@ -1323,7 +1323,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             core.push(cap.clone());
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
-                // (`fillet3_corner_independence`, levered at the size), so
+                // (`BlendDecision::CornerIndependence`, levered at the size), so
                 // the end face's plane crosses the spine.
                 let Some(along) = crossing(n, tau.get()).map(|a| a.abs()) else {
                     return Err(BlendError::SurgeryInvariant {

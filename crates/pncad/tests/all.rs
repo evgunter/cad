@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: "fillet3_size",
+            predicate: sweep::blend::BlendDecision::Size.key(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: "fillet3_support_coaxiality",
+                predicate: sweep::blend::BlendDecision::SupportCoaxiality.key(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -5888,7 +5888,11 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         Some(NodeResult::Ok(value)) => value
             .verdicts
             .iter()
-            .filter(|v| pncad::geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate))
+            .filter(|v| {
+                pncad::geom::RadiusMint::ALL
+                    .iter()
+                    .any(|m| m.key() == v.predicate)
+            })
             .count(),
         _ => 0,
     };

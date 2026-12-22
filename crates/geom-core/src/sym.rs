@@ -917,18 +917,18 @@
 //! `carrier_endpoint_start` and `carrier_endpoint_end` (56/16 each),
 //! `carrier_matches_mapped_source` (288/72), `carrier_on_surface_1` and
 //! `carrier_on_surface_2` (216/72 each), `carrier_circles_identity`
-//! (6/0), `side_cylinders_cosurface` (4/0), `carrier_cyl_axis_parallel`
-//! (3/0), and `side_planes_cosurface` at 0/8. The rest carry their site,
+//! (6/0), `sweep::CosurfaceRead::SideCylinders` (4/0), `carrier_cyl_axis_parallel`
+//! (3/0), and `sweep::CosurfaceRead::SidePlanes` at 0/8. The rest carry their site,
 //! and many run at `f64` over no parameter box at all — a fact about
 //! this repository's fixtures rather than about their margins.
 //!
-//! `side_planes_cosurface`'s 0/8 is not a miss: consecutive walls of a
+//! `sweep::CosurfaceRead::SidePlanes`'s 0/8 is not a miss: consecutive walls of a
 //! rectangle are genuinely NOT cosurface, so all eight are definite
 //! non-coincidences. Its margin,
 //! `perp_dot(normalize(prev.b − prev.a), next.b − prev.a)`
 //! (`sweep/src/swept.rs`), is a quotient of polynomials and the form
 //! reaches it wherever the walls really are cosurface — which is what
-//! `side_cylinders_cosurface` at 4/0 on the plate's holes shows.
+//! `sweep::CosurfaceRead::SideCylinders` at 4/0 on the plate's holes shows.
 //!
 //! # What the census CANNOT see, and it is the expensive part
 //!

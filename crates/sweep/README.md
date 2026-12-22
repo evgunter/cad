@@ -58,7 +58,7 @@ it, wholly inside it, or crossing it. A feature wholly inside the reach
 goes with that material, as a feature wholly inside a Boolean's tool goes
 with the tool: the carve that consumes it takes its faces, edges and
 rings, and the verdict is logged in the blend node's verdict log (under
-`fillet3_face_clearance` and `fillet3_ring_clearance`), so that a later
+`BlendDecision::FaceClearance` and `BlendDecision::RingClearance`), so that a later
 reader of one of its names resolves `Vanished` with the blend's verdict
 as the cause (`PredicateFlip`). The carve is built at a straight
 band's cut-off: the ruled fillet's, and the plane–plane fillet's and
@@ -472,9 +472,9 @@ The module is `sweep::blend` (`BlendRequest`, `BlendError`,
 `BlendNaming`, `blend::surgery::blend_surgery`); `sweep::fillet` and
 `sweep::chamfer` re-export their door and result alias and nothing
 else; ball-specific identifiers (`corner_ball`, spine and torus
-language) keep their names. Three fences stay fillet-named on purpose:
-the `fillet3_*` predicate names (a K-corpus family; renaming would fuse
-telemetry buckets), the persisted `RoleSeg`/`RimSupport` role vocabulary
+language) keep their names. The battery's decisions are the closed
+`BlendDecision`, which both verbs meter under. Two fences stay
+fillet-named on purpose: the persisted `RoleSeg`/`RimSupport` role vocabulary
 in `crates/editor-core/src/names/`, and `OpGroup::Fillet` there, whose
 name under-describes what it groups (the chamfer reuses the same roles;
 the minting node tells the two apart).
@@ -498,7 +498,7 @@ are the strip's, read in the meridian sheet: the plane's one setback off the
 rim radially, the cylinder's one setback along the axis. Its
 generator is the segment between them, its half-angle a quarter
 turn's half at equal setbacks, and the plane–cylinder pair is decided
-coaxial under `fillet3_support_coaxiality` as the fillet's curved
+coaxial under `BlendDecision::SupportCoaxiality` as the fillet's curved
 rows are. The band crosses its supports at a definite angle, so its
 trims are described as plain intersections, as the strip's are; its
 slit is the generator through the closure crossing, described as the
@@ -526,7 +526,7 @@ carries both (`link_sense` in `surgery::blend_surgery`).
 **A3-1 — the sphere×sphere arm is a row of the coaxial family.** Two
 spheres on distinct centres always meet in a circle whose axis is the
 line through the centres, so the pair is coaxial by construction and
-`fillet3_support_coaxiality` is zero there rather than measured.
+`BlendDecision::SupportCoaxiality` is zero there rather than measured.
 `coaxial_arm` maps `(Sphere, Sphere)` to `BlendArm::SphereSphereTorus`;
 the centre is the crossing of the two offset circles in the meridian
 sheet through the rim (`Meridian::trace`), material sides read from
@@ -569,7 +569,7 @@ crossings: the rim branch keeps the one that returns the rim as
 line runs along the circle), so that selector reads an exact zero.
 There `arms::Branch::Knife` keeps the crossing on the side both faces
 leave the edge by, the `he_plus` face's inward unit (`arms::inward_unit`,
-read off the traversal). `fillet3_knife_room` decides first that the
+read off the traversal). `BlendDecision::KnifeRoom` decides first that the
 crossing exists — the offset traces' secant margin, in meters: two
 tubes kissing externally always have room, a lune between internally
 tangent cylinders has it while `r < R_big − R_small` — and a radius
@@ -603,7 +603,7 @@ by geometry, not by surface key: predicate 6 decides, in one reading
 per end, the two caps' distances from the touch and their tilts off
 square levered at the farther cap's reach from it, summed where the
 caps lie on two stored planes and the larger where they lie on one
-(`fillet3_contact_caps_one_plane`), so every point of either cap lies
+(`BlendDecision::ContactCapsOnePlane`), so every point of either cap lies
 within the band of the other's plane, and of the one plane square to
 the line through the touch. A one-cap end is that reading with its one
 cap, levered at the farther of the cap's reach and the running wall
@@ -613,10 +613,10 @@ that left them on two coplanar stored planes builds as one that left
 them on one, and caps that are not one plane over their extent refuse.
 A side's sheet is smooth (a face, or
 a seam of one surface), so the touch is tangent and each crescent is a
-slit's, read by the knife's arm and room (`fillet3_knife_room`); the
+slit's, read by the knife's arm and room (`BlendDecision::KnifeRoom`); the
 chamfer meets `ChamferArmUnsupported` there as at every knife.
 Predicates 1 and 3 read the link along its line, and predicate 6 decides
-each cap square to it (`fillet3_cap_transverse`). Predicate 2's reach
+each cap square to it (`BlendDecision::CapTransverse`). Predicate 2's reach
 reads a contact's link as a straight link's (`reach::straight_reach`),
 its window between the line's two end points and capped by the plane its
 caps share; the two crescents read as one chain, so neither meters the
@@ -646,7 +646,7 @@ the touch before the other crescent's foot, an end arc's the run that
 holds a touch vertex. Making a support one face again across an edge
 another contact's record holds carries that record onto the merged
 face, as the coplanar merge does. A self-touching cap's two faces
-are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
+are told apart by `BlendDecision::ContactCapRing`, each loop's turn about the
 cap's plane read as a length (twice its area over its length). The contact's cells and its
 end records' cells are read as removed in the source, so the carry
 consumes those records. A transverse touch, an oblique or curved cap, a
@@ -654,7 +654,7 @@ touch that is not straight, a contact without two recorded ends or one
 running on past an end along a seam of its piece, a contact sharing a
 piece with another meet in the same request, a foot on a seam of its
 rim, a seam of a running wall between the line and a foot of the trim
-across it (`fillet3_ring_clearance`), and a carried record the census cannot read on
+across it (`BlendDecision::RingClearance`), and a carried record the census cannot read on
 the merged face refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
 still a seam of its own solid, and its blend is the identity.
 
@@ -664,7 +664,7 @@ returns the rim as `r → 0`, and past some radius the offsets do not
 cross: a ball inside a sphere and resting on the plane through its
 centre has no path along the rim past half the sphere's radius, and
 two convex spheres' offsets part once the ball outgrows the lens
-between them. `fillet3_ball_room` decides the crossing when the link
+between them. `BlendDecision::BallRoom` decides the crossing when the link
 resolves, on the offsets' room in meters, each offset's radius signed
 by the ball's side (`arms::plane_sphere_room` for the plane–sphere
 arm; `arms::offset_room` in the sheet, the knife's margin too, where
@@ -710,7 +710,7 @@ recourse states**: the rim is its WHOLE outer cycle. A RING of the host
 is not a second condition but a clearance — the band's host trim
 becomes that face's new outer boundary, so a ring carries through
 exactly when the trim CONTAINS it, metered before any mutation under
-`fillet3_ring_clearance` (`blend/surgery.rs`'s ring carry-through
+`BlendDecision::RingClearance` (`blend/surgery.rs`'s ring carry-through
 pass, which meters every ring of every touched support face against
 every blend trimline in closed form (but a plane–plane link's
 trimline, against which a ring carrying a plane–plane link's
@@ -724,7 +724,7 @@ on its end face, on either side, against the sliver it removes; every
 edge a planar band's local carve leaves on a support's outer cycle, or
 on a ring carrying a plane–plane link's requested edge, is metered
 against the strip it removes under predicate 2's
-`fillet3_face_clearance`, the closed form of its sampled screen). A
+`BlendDecision::FaceClearance`, the closed form of its sampled screen). A
 merged cap that is an ANNULUS
 therefore carves on both its rims, one call each. A full revolve's plane
 wall is such a host as built: one face with no seam, a ONE-EDGE rim its
@@ -764,7 +764,7 @@ and the other two alone end as below.
   it (`BandEnd::CutOff`). A
   chamfer ends in a chord at any angle; a fillet in a circle when the
   end face is perpendicular to the edge and an ellipse otherwise,
-  `fillet3_cap_transverse` deciding which (one kind per configuration,
+  `BlendDecision::CapTransverse` deciding which (one kind per configuration,
   D3). The end face gains the curve and loses the sliver between the
   curve and the old vertex on either side, cut away on the convex side
   and covered by the fill on the concave side; the two unrequested
@@ -831,7 +831,7 @@ edge lies in its foot is where that face's two trimlines cross, and on
 `E` running between the two, so `E` takes two struts and that arc and
 the fusion four struts. The patch meets each band along that band's
 section, a row of both charts. It builds where every link is
-plane–plane and `E` is square to the odd edge (`fillet3_cap_transverse`
+plane–plane and `E` is square to the odd edge (`BlendDecision::CapTransverse`
 decides it, as for `cap_transverse`'s circle). An oblique `E` refuses
 `ObliqueMixedCorner { vertex, odd, margin }`, carrying the lean that
 decision read, for either verb (the fillet's link would be a canal surface, the
@@ -1006,7 +1006,7 @@ and so does a frustum, predicate 6 asking the open-chain door's own test
 (`admit::open_link`) of a link that is neither plane–plane nor ruled
 before it reads a corner at its end.
 A straight link's two ends put their feet on each trimline in order,
-metered before any mutation under `fillet3_cut_off_feet` where one is a
+metered before any mutation under `BlendDecision::CutOffFeet` where one is a
 junction. A torus or frustum link's strips are metered within its own window, as a
 mixed rim's link is. Two consecutive links on one support pair meet
 as inside a closed mixed chain: across the cut between two faces of
@@ -1073,7 +1073,7 @@ and one inside only their union crosses each and refuses as a crossing
 The battery's other Zero verdicts are coincidences decided from values
 too, and record the same way: a junction chain G1 reads tangent is a
 `Tangent` row between its two links' edges, arriving then leaving, and
-a curved pair's `fillet3_support_coaxiality` is a row between its two
+a curved pair's `BlendDecision::SupportCoaxiality` is a row between its two
 supports: `Coaxial` for the axis a torus band is minted on, `CoRuled`
 for the ruling a cylinder band is. A self-closed
 link's own seam is one cell, not two, and records nothing.
@@ -1090,7 +1090,7 @@ step, and the inner corner of an L-shaped rim, where the shared face's
 sector is reflex); two band ends whose feet along one edge cross or
 coincide (`FeetCross`, naming that edge: two cut-offs on one rim, or a
 straight link too short for its two ends), metered before any mutation
-by `fillet3_cut_off_feet` (feet apart only within the band escalate);
+by `BlendDecision::CutOffFeet` (feet apart only within the band escalate);
 an overrun's far foot past L's far end, as for any cut-off, and an
 overrun whose near requested edge ends before band `k`'s trimline on
 the shared face reaches it, the other foot of `k`'s sliver landing
@@ -1133,7 +1133,7 @@ ruled link (`CylinderPlaneCylinder`, `CylinderCylinderCylinder`: a
 cylinder band about a straight spine, both trimlines lines along the
 ruling) ends where its supports do, at a vertex whose two unrequested
 edges lie in one plane face — a cut-off (`BandEnd::CutOff`), its section
-picked by `fillet3_cap_transverse` (the cap normal's departure from
+picked by `BlendDecision::CapTransverse` (the cap normal's departure from
 the ruling, in meters at the link's own extent, the lever the
 shared-ruling hypothesis is metered at): Zero where the cap is
 perpendicular to the ruling, definite where it is oblique. The band
@@ -1147,7 +1147,7 @@ near-circular, its axes' difference `r·(sec θ − 1)` second order in
 the tilt. An oblique cap whose three face normals are dependent — a
 cap that nearly contains the ruling — refuses
 `UnbuiltEnd::DependentNormals` under
-`fillet3_corner_independence`, as a plane–plane end does. The carve
+`BlendDecision::CornerIndependence`, as a plane–plane end does. The carve
 (`blend/open/ruled.rs`, beside the planar band's
 `blend/open/planar.rs`, both cutting off through `blend/open/end_face.rs`;
 the rim phases stay in `blend/surgery.rs`)
@@ -1185,7 +1185,7 @@ enclosure meets zero is skipped rather than spread over the edge.
 A circle or ellipse edge must clear one face whole.
 The meter is
 the same ring carry-through pass under the same
-`fillet3_ring_clearance`. The region contains the sliver, so it answers
+`BlendDecision::RingClearance`. The region contains the sliver, so it answers
 only "clear": a cycle with an edge not definitely clear of it is read
 against the sliver itself, bounded by the arc and the two rim pieces
 (on the plane–plane chamfer's chord end, the triangle, above). A cycle with a sampled point certainly inside and

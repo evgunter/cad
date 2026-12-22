@@ -1217,7 +1217,7 @@ fn survives_near_tangent_arc_join_classification() {
 
 /// **The same join against the axis refuses at the arc's reach of
 /// the axis**: centred near (1, 1) at radius ≈ 1, the arc's carrier
-/// crosses the axis by a few ε, which `axis_arc_reach` reads
+/// crosses the axis by a few ε, which `sweep::ClearanceDecision::ArcReach` reads
 /// before the revolve reaches the dihedral. The join turns 0.8ε, so
 /// the profile reads it tangent and the revolve is reached.
 #[test]

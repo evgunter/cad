@@ -23,14 +23,15 @@
 //! hundred units out, spends the pair budget (`Pairs 1v1/2v1`, the caps,
 //! not an end face). Which of these an on-edge placement reads moves with
 //! the `ε` row (at `1e-12` the turned slab refuses at the `f64` extrude
-//! door, `extrusion_obliquity`), so only the default row pins them; every
+//! door, `sweep::ExtrusionRead::Obliquity`), so only the default row pins them; every
 //! row pins the as-built slab embedded and no refusal naming an end face. At `Interval` the extrude door refuses every slab:
-//! the shear `ε` against the band's zero (`extrusion_obliquity`), or,
+//! the shear `ε` against the band's zero (`sweep::ExtrusionRead::Obliquity`), or,
 //! turned, the height `Kε` against its escalation
-//! (`extrusion_normal_component`).
+//! (`sweep::ExtrusionRead::NormalComponent`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::decision::Decision as _;
 use geom_core::{Band, Interval, Point2, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{Extrusion, extrude};
@@ -82,31 +83,31 @@ const VERDICTS: [&str; 50] = [
     "(1.5, 1.1) a hundred units out, at f64: Embedded",
     "(1.5, 1.1) at non-dyadic coordinates, at f64: Embedded",
     "(1.5, 1.1) mirrored across a generic plane, at f64: Embedded",
-    "(1.002, 1.0) as built, at Interval: extrusion_obliquity",
-    "(1.002, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
-    "(1.002, 1.0) a hundred units out, at Interval: extrusion_obliquity",
-    "(1.002, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
-    "(1.002, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
-    "(1.1, 1.0) as built, at Interval: extrusion_obliquity",
-    "(1.1, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
-    "(1.1, 1.0) a hundred units out, at Interval: extrusion_obliquity",
-    "(1.1, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
-    "(1.1, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
-    "(1.5, 1.0) as built, at Interval: extrusion_obliquity",
-    "(1.5, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
-    "(1.5, 1.0) a hundred units out, at Interval: extrusion_obliquity",
-    "(1.5, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
-    "(1.5, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
-    "(1.002, 1.01) as built, at Interval: extrusion_obliquity",
-    "(1.002, 1.01) turned about a generic axis, at Interval: extrusion_obliquity",
-    "(1.002, 1.01) a hundred units out, at Interval: extrusion_obliquity",
-    "(1.002, 1.01) at non-dyadic coordinates, at Interval: extrusion_obliquity",
-    "(1.002, 1.01) mirrored across a generic plane, at Interval: extrusion_obliquity",
-    "(1.5, 1.1) as built, at Interval: extrusion_obliquity",
-    "(1.5, 1.1) turned about a generic axis, at Interval: extrusion_obliquity",
-    "(1.5, 1.1) a hundred units out, at Interval: extrusion_obliquity",
-    "(1.5, 1.1) at non-dyadic coordinates, at Interval: extrusion_obliquity",
-    "(1.5, 1.1) mirrored across a generic plane, at Interval: extrusion_obliquity",
+    "(1.002, 1.0) as built, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.0) turned about a generic axis, at Interval: sweep::ExtrusionRead::NormalComponent",
+    "(1.002, 1.0) a hundred units out, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.0) at non-dyadic coordinates, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.0) mirrored across a generic plane, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.1, 1.0) as built, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.1, 1.0) turned about a generic axis, at Interval: sweep::ExtrusionRead::NormalComponent",
+    "(1.1, 1.0) a hundred units out, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.1, 1.0) at non-dyadic coordinates, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.1, 1.0) mirrored across a generic plane, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.0) as built, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.0) turned about a generic axis, at Interval: sweep::ExtrusionRead::NormalComponent",
+    "(1.5, 1.0) a hundred units out, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.0) at non-dyadic coordinates, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.0) mirrored across a generic plane, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.01) as built, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.01) turned about a generic axis, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.01) a hundred units out, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.01) at non-dyadic coordinates, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.002, 1.01) mirrored across a generic plane, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.1) as built, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.1) turned about a generic axis, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.1) a hundred units out, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.1) at non-dyadic coordinates, at Interval: sweep::ExtrusionRead::Obliquity",
+    "(1.5, 1.1) mirrored across a generic plane, at Interval: sweep::ExtrusionRead::Obliquity",
 ];
 
 /// A refusal as a word: its kind and the faces it names, read off its
@@ -120,7 +121,7 @@ fn refusal_word(debug: &str) -> String {
         "Depth",
         "Uncertified",
         "Crosses",
-        "extrusion_obliquity",
+        sweep::ExtrusionRead::Obliquity.key(),
     ]
     .into_iter()
     .find(|k| debug.contains(k))
@@ -249,7 +250,7 @@ fn a_verdict_the_slab_may_read(row: &str) -> bool {
         || slab.starts_with("(1.1, 1.0)")
         || slab.starts_with("(1.5, 1.0)");
     verdict == "Embedded"
-        || verdict.starts_with("extrusion_")
+        || sweep::ExtrusionRead::of_key(verdict).is_some()
         || (on_edge && verdict.ends_with(" 1v1/2v1") && !verdict.starts_with("Crosses"))
 }
 

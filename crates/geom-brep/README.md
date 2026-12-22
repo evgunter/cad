@@ -2200,7 +2200,7 @@ sphere octant; the chamfer's plane through the three feet), where the
 three edges round one way. One: the cut-off — the band ends in the end face's plane section
 of it, a chord for a chamfer, and for a fillet a circle where the end
 face is perpendicular to the edge and an ellipse otherwise
-(`fillet3_cap_transverse` picks the kind). Two: the mitre — each band is
+(`BlendDecision::CapTransverse` picks the kind). Two: the mitre — each band is
 cut off by the other's support, so the two meet along their
 intersection, a line for a chamfer and a planar ellipse for a fillet;
 where the shared face's

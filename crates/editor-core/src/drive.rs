@@ -3906,7 +3906,10 @@ mod tests {
         let last = one.0.last().expect("the extrude decided before failing");
         assert_eq!(
             (last.predicate, last.sign),
-            ("extrusion_normal_component", geom_core::Sign::Zero),
+            (
+                sweep::ExtrusionRead::NormalComponent.key(),
+                geom_core::Sign::Zero
+            ),
             "the record ends at the decision the failure followed: {:?}",
             one.0
         );

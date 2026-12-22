@@ -591,7 +591,10 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         .map(|v| v.predicate)
         .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
         .collect();
-    let rows = [geom::RadiusMint::BlendCylinder.key(), geom::RadiusMint::Convention.key()];
+    let rows = [
+        geom::RadiusMint::BlendCylinder.key(),
+        geom::RadiusMint::Convention.key(),
+    ];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
@@ -769,7 +772,11 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
         // `E` leans off the odd edge `+x` by `|n̂ × x̂| = 1/√5`, levered by
         // the odd link's extent, two metres: a reading that drops the
         // lever, or reads another link's, shows.
-        assert_eq!(margin.predicate, "fillet3_cap_transverse", "{verb:?}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::CapTransverse.key(),
+            "{verb:?}"
+        );
         assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");
         let lean = margin
             .reading

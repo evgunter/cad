@@ -2205,7 +2205,7 @@ fn an_unproven_row_says_why_the_replay_left_it() {
 /// **What the door proves on the tour's composed dies**: nothing, as
 /// theorems. Each pip's wall is one band (a full revolve), so its rim is
 /// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `fillet3_chain_g1` margin for the door to cancel
+/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
 /// (where a rim of two seam-split arcs had two joints, which proved). The
 /// dies' booleans decide vertex identities, each a point minted on an
 /// edge (a pip's meridian seam edge against a face of the die),

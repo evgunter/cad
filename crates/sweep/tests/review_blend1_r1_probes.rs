@@ -196,7 +196,7 @@ fn r1_tilted_cap_is_tier2_valid_and_tier3_names_the_tilt() {
 /// **The battery reaches the coaxiality question before tier 3
 /// would refuse the body**, which is the premise the trio row rests
 /// on: the departure the fixture writes is read by
-/// `fillet3_support_coaxiality`, not swallowed by an earlier
+/// `sweep::blend::BlendDecision::SupportCoaxiality`, not swallowed by an earlier
 /// predicate. Both non-zero legs classify on that predicate; the
 /// zero leg builds.
 #[test]
@@ -216,7 +216,10 @@ fn r1_the_coaxiality_predicate_is_the_first_to_speak_on_the_tilted_cap() {
             decision: sweep::blend::BlendDecision::SupportCoaxiality,
             source,
         }) => {
-            assert_eq!(source.predicate, Some("fillet3_support_coaxiality"));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::blend::BlendDecision::SupportCoaxiality.key())
+            );
             let geom_core::ErrorTextReading::Value(v) =
                 source.margin.diagnostic_f64_for_error_text()
             else {
@@ -519,7 +522,7 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
     let escalated = whole(in_band()).unwrap_err();
     assert!(
         matches!(&escalated, BlendError::Escalated { site: BlendSite::Chain, decision: sweep::blend::BlendDecision::SupportCoaxiality, source }
-            if source.predicate == Some("fillet3_support_coaxiality")),
+            if source.predicate == Some(sweep::blend::BlendDecision::SupportCoaxiality.key())),
         "{escalated:?}"
     );
     let definite = whole(1e-3).unwrap_err();

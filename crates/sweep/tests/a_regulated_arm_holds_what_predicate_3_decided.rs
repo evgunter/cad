@@ -14,7 +14,7 @@ use sweep::blend::arms::{
     ArmRecord, BandRecord, Unregulated, chamfer_strip, plane_plane_blend, plane_sphere_blend,
 };
 
-const P3: &str = "fillet3_spine_regularity";
+const P3: &str = sweep::blend::BlendDecision::SpineRegularity.key();
 /// Predicate 3 on a straight spine: the band cylinder's radius decided
 /// positive (`geom::RadiusMint::BlendCylinder`).
 const CYLINDER: &str = geom::RadiusMint::BlendCylinder.key();

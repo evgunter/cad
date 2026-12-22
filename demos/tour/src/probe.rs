@@ -186,8 +186,8 @@ pub fn run(out: Option<String>, tol: Tol) {
         tol,
     );
     // The chamfer verb's own K row. What this scene actually meters is
-    // `fillet3_{chain_arm, convexity_sign, face_clearance,
-    // corner_independence}` — NOT `fillet3_chain_g1`, which fires only
+    // `BlendDecision::{ChainArm, ConvexitySign, FaceClearance,
+    // CornerIndependence}` — NOT `sweep::blend::BlendDecision::ChainG1`, which fires only
     // at a vertex where exactly two requested links meet, and a v1
     // chamfer request that can be granted has none (every corner is
     // trivalent and fully requested, so every chain is one link and
@@ -384,7 +384,7 @@ pub fn run(out: Option<String>, tol: Tol) {
     };
     sweep(s, t, u, "lily", lily, tol);
     // The curved-support fillet arms' own K row, and the ONLY scene that
-    // reaches `fillet3_support_coaxiality`: every other filleted or
+    // reaches `sweep::blend::BlendDecision::SupportCoaxiality`: every other filleted or
     // chamfered body in this corpus has plane supports, and that
     // predicate is metered only on a CURVED pair. The `spacer`
     // precedent, one verb over.

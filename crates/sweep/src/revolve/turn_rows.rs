@@ -11,6 +11,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use crate::revolve::RevolveRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -61,7 +62,7 @@ fn defects(band: Band, rate: f64) -> Vec<(f64, f64)> {
 /// **The oracle**: the revolve's partial angle as it was spelled.
 fn old_revolve<T: Decide>(t: T, r_max: T, band: Band) -> Outcome {
     let reverse = match decide(
-        "revolve_angle",
+        RevolveRead::Angle,
         Margin::metered(t, InfSpeed::new(r_max)),
         band,
     ) {
@@ -71,7 +72,7 @@ fn old_revolve<T: Decide>(t: T, r_max: T, band: Band) -> Outcome {
         Ok(Sign::Negative) => false,
     };
     let headroom = Margin::metered(T::tau() - t.abs(), InfSpeed::new(r_max));
-    match decide("revolve_angle_headroom", headroom, band) {
+    match decide(RevolveRead::AngleHeadroom, headroom, band) {
         Err(cause) => escalated(cause),
         Ok(Sign::Positive) => Outcome::Admitted(if reverse { 1.0 } else { 0.0 }),
         Ok(Sign::Zero | Sign::Negative) => Outcome::FullRange,

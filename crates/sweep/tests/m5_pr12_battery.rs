@@ -167,7 +167,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 1 — fillet3_radius_headroom.
+// Predicate 1 — BlendDecision::RadiusHeadroom.
 // ---------------------------------------------------------------------
 
 /// A disc of radius 0.5 cannot host a rolling ball of radius 0.9 on
@@ -178,7 +178,7 @@ fn the_battery_passes_on_a_pip_rim_as_a_closed_chain() {
 /// inside the sphere does not witness it: on the plane through the
 /// centre the ball has no room past half the radius, and on a plane at
 /// distance `d` from the centre its room `R − r − |d ± r|` is at most
-/// `|d| − R < 0` once `r ≥ R`, so `fillet3_ball_room` answers first.)
+/// `|d| − R < 0` once `r ≥ R`, so `BlendDecision::BallRoom` answers first.)
 #[test]
 fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
     let body = keyed::disc_of_arcs(2, 0.5, 1.0, Tol::witness());
@@ -194,7 +194,7 @@ fn p1_radius_headroom_refuses_on_a_ball_tighter_than_the_blend() {
             margin,
             radius,
         }) => {
-            assert_eq!(margin.predicate, "fillet3_radius_headroom");
+            assert_eq!(margin.predicate, BlendDecision::RadiusHeadroom.key());
             assert_eq!(
                 query::face_surface_kind(&body, face),
                 Some(SurfaceKind::Cylinder),
@@ -235,7 +235,7 @@ fn p1_a_ball_outside_a_pips_sphere_has_no_headroom_limit() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 2 — fillet3_face_clearance (the conservative screen).
+// Predicate 2 — BlendDecision::FaceClearance (the conservative screen).
 // ---------------------------------------------------------------------
 
 /// A 1 × 1 × 1 box at radius 0.6: each face's two OPPOSITE edges set
@@ -253,7 +253,7 @@ fn p2_face_clearance_refuses_when_two_blends_meet_across_a_face() {
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
-            assert_eq!(margin.predicate, "fillet3_face_clearance");
+            assert_eq!(margin.predicate, BlendDecision::FaceClearance.key());
             assert!(
                 margin
                     .reading
@@ -294,7 +294,7 @@ fn p2_face_clearance_passes_just_under_the_half_side() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 3 — fillet3_spine_regularity.
+// Predicate 3 — BlendDecision::SpineRegularity.
 // ---------------------------------------------------------------------
 
 /// A shallow pip (a 0.5-radius ball dipped 0.02 deep) has a rim so
@@ -314,7 +314,7 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
     };
     match run_battery(&req, band()) {
         Err(BlendError::SpineIrregular { margin, radius }) => {
-            assert_eq!(margin.predicate, "fillet3_spine_regularity");
+            assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
             assert!(
                 margin
                     .reading
@@ -383,7 +383,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
                     .count()
         };
         assert!(
-            decided("fillet3_spine_regularity") >= 1,
+            decided(BlendDecision::SpineRegularity.key()) >= 1,
             "r = {r}: predicate 3 decided the spine"
         );
         assert_eq!(
@@ -613,7 +613,7 @@ fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 4 — fillet3_chain_g1.
+// Predicate 4 — BlendDecision::ChainG1.
 // ---------------------------------------------------------------------
 
 /// Two ADJACENT box edges, requested alone: exactly two links meet at
@@ -689,7 +689,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
     };
     match run_battery(&req, band()) {
         Err(BlendError::ChainNotG1 { margin, arm, .. }) => {
-            assert_eq!(margin.predicate, "fillet3_chain_g1");
+            assert_eq!(margin.predicate, BlendDecision::ChainG1.key());
             assert!(
                 margin
                     .reading
@@ -763,7 +763,7 @@ fn p5_convexity_sign_flip_refuses_across_the_notch() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 6 — fillet3_corner_independence, and the OQ6 vocabulary.
+// Predicate 6 — BlendDecision::CornerIndependence, and the OQ6 vocabulary.
 // ---------------------------------------------------------------------
 
 /// The notch's reflex vertical edge ends at vertices where two convex

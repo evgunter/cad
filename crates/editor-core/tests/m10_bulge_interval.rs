@@ -310,7 +310,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("dihedral_arm", [0, 224]),
     ("dihedral_sign", [0, 112]),
     ("dihedral_wedge", [0, 224]),
-    ("extrusion_normal_component", [0, 2]),
+    (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
     ("interval_span_forward", [0, 36]),
     ("interval_span_winding", [0, 12]),
     (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
@@ -344,8 +344,8 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     ("session_box_reach", [0, 37]),
-    ("side_cylinders_cosurface", [2, 0]),
-    ("side_planes_cosurface", [0, 2]),
+    (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
+    (sweep::CosurfaceRead::SidePlanes.key(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
     // the extrude mints each curved wall's radius through it
     // (`sweep::extrude`), two numeric decisions per document.
@@ -555,7 +555,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("dihedral_arm", [0, 140]),
             ("dihedral_sign", [0, 70]),
             ("dihedral_wedge", [0, 140]),
-            ("extrusion_normal_component", [0, 2]),
+            (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
             ("interval_span_forward", [0, 24]),
             ("interval_span_winding", [0, 12]),
             (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
@@ -588,7 +588,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             ("session_box_reach", [0, 25]),
-            ("side_cylinders_cosurface", [2, 0]),
+            (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
             // (`sweep::extrude`), two numeric decisions per document.
