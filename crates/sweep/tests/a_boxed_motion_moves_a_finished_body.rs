@@ -27,7 +27,7 @@ fn iv(x: f64) -> Interval {
 
 /// A cylinder of radius 1, one unit tall, at `Interval`: the sweep
 /// door's leaf, a replay.
-fn cylinder_leaf() -> topo::Replay<Interval> {
+fn cylinder_leaf() -> topo::AtRestBody<Interval> {
     let rim = RawLoop::new([(
         Point2::new(iv(1.0), iv(0.0)),
         Segment::Arc(Arc2 {
@@ -58,10 +58,8 @@ fn cylinder() -> topo::AtRestBody<Interval> {
 /// on for a later taker to find.
 #[test]
 fn a_box_scalar_leaf_moved_past_the_box_refuses_at_the_box() {
-    use topo::LeafBody as _;
     let far = RigidMotion::translation(Vec3::new(iv(2000.0), iv(0.0), iv(0.0))).unwrap();
-    let refusal = cylinder_leaf()
-        .moved(&far, tol())
+    let refusal = topo::LeafBody::moved(&cylinder_leaf(), &far, tol())
         .expect_err("a leaf moved past the session box refuses");
     let shown = refusal.to_string();
     assert!(

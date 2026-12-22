@@ -9818,40 +9818,34 @@ impl AtRestPolicy for geom_core::interval::Interval {
         certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = true;
+    type Leaf = crate::AtRestBody<Self>;
+    const TAKE_FINISHES: bool = false;
 
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::box_leaf::assembled(assembled)
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
-    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        None
+    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        Some(leaf)
     }
 
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
+        _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::box_leaf::take(leaf, tol)
-    }
-
-    fn leaf_census(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        crate::finish::box_leaf::census(leaf, tol)
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(
@@ -9991,40 +9985,34 @@ where
         certifying::finish_assembled(assembled, tol)
     }
     /// The switch's box-scalar arm ([`AtRestPolicy::leaf`]).
-    type Leaf = crate::Replay<Self>;
-    const TAKE_FINISHES: bool = true;
+    type Leaf = crate::AtRestBody<Self>;
+    const TAKE_FINISHES: bool = false;
 
+    /// The switch's held arm ([`crate::finish::held_leaf`]).
     fn leaf_completed(
         body: crate::Completed<Self>,
         records: crate::ContactRecords,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::finish::held_leaf::completed(|| Self::finish_completed(body, records, tol))
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
-        _tol: Tol,
+        tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        crate::finish::box_leaf::assembled(assembled)
+        crate::finish::held_leaf::assembled(assembled, tol)
     }
 
-    fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
-        None
+    fn leaf_as_finished(leaf: &Self::Leaf) -> Option<&Self::Finished> {
+        Some(leaf)
     }
 
     fn take(
         leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
+        _tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        crate::finish::box_leaf::take(leaf, tol)
-    }
-
-    fn leaf_census(
-        leaf: &std::sync::Arc<Self::Leaf>,
-        tol: Tol,
-    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        crate::finish::box_leaf::census(leaf, tol)
+        crate::finish::held_leaf::take(leaf)
     }
 
     fn census_at_rest(

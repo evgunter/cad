@@ -22,7 +22,7 @@ type Boxed = Sym<Interval>;
 
 /// The slab's leaf, as the extrude door hands it on, over a depth in
 /// `[lo, hi]`.
-fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::Replay<Boxed> {
+fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::AtRestBody<Boxed> {
     let at = |x: f64, y: f64| Point2::new(Boxed::from_f64(x), Boxed::from_f64(y));
     let square = RawLoop::new([
         (at(0.0, 0.0), Segment::Line),
@@ -49,7 +49,7 @@ fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::Replay<Boxed> {
 }
 
 /// Runs `read` on the slab's leaf under a symbolic session.
-fn over_slab<R>(lo: f64, hi: f64, read: impl FnOnce(topo::Replay<Boxed>, Tol, Band) -> R) -> R {
+fn over_slab<R>(lo: f64, hi: f64, read: impl FnOnce(topo::AtRestBody<Boxed>, Tol, Band) -> R) -> R {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let budget = SymBudget {
