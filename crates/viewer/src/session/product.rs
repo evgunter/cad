@@ -7,8 +7,7 @@
 //! offers one asks the act itself whether it lands
 //! ([`DocSession::lands`]) and what it leaves ([`DocSession::clears`]).
 //!
-//! Module kind: **vocabulary** — it names no driver type and no
-//! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
+//! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use std::collections::BTreeSet;
 
@@ -22,21 +21,8 @@ use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
 };
 use crate::group::{self, Group, InWorld};
+use crate::recourse::Answers;
 use crate::world::{self, RunStanding};
-
-/// **A failure an act answers**, as [`DocSession::clears`] looks for it
-/// after the act.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answers {
-    /// The product makes no body.
-    Product,
-    /// The node failed.
-    Node(RecipeNodeId),
-    /// Nothing uses the node's body.
-    Unused(RecipeNodeId),
-    /// The body stands where the free-move probe moves nothing.
-    Probe,
-}
 
 /// **The product door on one body**, as its control says it.
 #[derive(Debug, Clone, PartialEq)]
@@ -271,12 +257,11 @@ impl DocSession {
             let was = world::product_reads(run.doc());
             let mut product = was.clone();
             while let Some(read) = next(run.doc(), &product) {
-                let left = world::strays_of(run.doc(), &product).len();
                 let door = Door::of(run.doc(), &standing, &product, read)?;
                 product =
                     self.write_door(run, door, read, product, held, (&mut moved, &mut seed))?;
                 assert!(
-                    left == 0 || world::strays_of(run.doc(), &product).len() < left,
+                    !world::strays_of(run.doc(), &product).contains(&read),
                     "the product door brings the body it is asked for into the world"
                 );
             }
@@ -610,6 +595,8 @@ impl DocSession {
         let failed = |doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>| -> BTreeSet<RecipeNodeId> {
             doc.ids()
                 .into_iter()
+                // failure-read: admitted — asks only which nodes of a scratch run failed, and
+                // says none of them.
                 .filter(|&id| crate::tree::own_error(id, ev).is_some())
                 .collect()
         };
@@ -631,6 +618,8 @@ impl DocSession {
         }
         // The product makes a body, or fails on a node that had failed:
         // that node's own failure is what is left to answer.
+        // standing-read: admitted — a scratch run's product, asked for its kind of refusal
+        // alone and drawn nowhere.
         let gather = product_recorded(doc, &after, self.tol)
             .err()
             .map(|e| e.kind());

@@ -40,7 +40,6 @@ use pncad::document::{
 use pncad::workspace::WorkspaceError;
 
 use crate::parts::Standing;
-use crate::session::product::Answers;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
 /// **One act drawn beside a failure.**
@@ -392,6 +391,20 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         | CheckEvidence::AtRest { .. } => None,
     };
     assertion.into_iter().chain(product).collect()
+}
+
+/// **A failure an act answers**, as [`crate::session::DocSession::clears`] looks for it
+/// after the act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answers {
+    /// The product makes no body.
+    Product,
+    /// The node failed.
+    Node(RecipeNodeId),
+    /// Nothing uses the node's body.
+    Unused(RecipeNodeId),
+    /// The body stands where the free-move probe moves nothing.
+    Probe,
 }
 
 /// **The act `op` as the answer to `answers`**: a button only where one

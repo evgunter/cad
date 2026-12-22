@@ -633,7 +633,7 @@ pub struct DocSession {
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per generation: every frame's offers ask,
     /// and an answer is a scratch evaluation.
-    asked: crate::generation::GenerationList<(SessionOp, Option<product::Answers>), bool>,
+    asked: crate::generation::GenerationList<(SessionOp, Option<crate::recourse::Answers>), bool>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -2409,11 +2409,12 @@ impl DocSession {
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
         // A copy of a `⊔` holds one component per body listed, which is
         // what it is and no finding.
+        let standing = crate::world::RunStanding::of(&done.evaluation);
         let cfg = ChecksConfig {
             expected_components: doc
                 .copies()
                 .into_iter()
-                .filter(|&copy| done.evaluation.built(copy).is_ok())
+                .filter(|&copy| !standing.lacks(copy))
                 .flat_map(|copy| crate::world::pieces_copied(doc, copy))
                 .collect(),
             ..ChecksConfig::default()

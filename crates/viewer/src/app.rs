@@ -21106,6 +21106,325 @@ mod properties_pane_tests {
         }
     }
 
+    /// **A straight tube mated to an elbow outside the world, brought
+    /// into it together**: the session a person has, through the app.
+    mod into_the_world_together {
+        use super::Driven;
+        use crate::session::{DocSession, Selection, SessionOp};
+        use crate::test_support::{inserted, len};
+        use pncad::document::{
+            Dimension, Formula, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId, SlotId,
+            TubeWindow, VarId, VarKind,
+        };
+
+        /// A straight tube and an elbow, each in a space of its own.
+        fn bodies() -> (DocSession, RecipeNodeId, RecipeNodeId) {
+            let tol = pncad::tolerance::witness();
+            let circle = |r: f64| LoopProgram::<Formula>::circle(0.0, 0.0, r).expect("a circle");
+            let angle = |by| Formula::literal(by, Dimension::Angle).expect("a finite angle");
+            let doc = pncad::document::Doc::empty_derived("into-the-world-together", tol);
+            let (doc, ring) = inserted(
+                &doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![circle(0.005), circle(0.004)],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+                tol,
+            );
+            let (doc, tube) = inserted(
+                &doc,
+                Node::Extrude {
+                    profile: ring.into(),
+                    distance: len(0.04),
+                },
+                tol,
+            );
+            let mut session = DocSession::inline(doc, tol);
+            let elbow = session
+                .perform(SessionOp::AddHollowTube {
+                    major_radius: len(0.02),
+                    window: TubeWindow::Arc {
+                        t0: angle(0.0),
+                        t1: angle(core::f64::consts::FRAC_PI_2),
+                    },
+                    minor_radius: len(0.005),
+                    wall: len(0.001),
+                })
+                .made
+                .expect("an elbow");
+            session.pump();
+            (session, tube, elbow)
+        }
+
+        /// The circle round an end of `node`, picked where it is drawn on
+        /// `on`.
+        fn end_of(driven: &Driven, node: RecipeNodeId, on: RecipeNodeId) -> Selection {
+            let eval = driven.app.session.evaluation().expect("landed");
+            let name = pncad::select::all_edges(eval, node)
+                .into_iter()
+                .find(|name| {
+                    let path = format!("{:?}", name.path);
+                    path.contains("RimEdge(") || path.contains("Meridian(End")
+                })
+                .unwrap_or_else(|| panic!("{:?}", pncad::select::all_edges(eval, node)));
+            Selection::Edge(crate::session::EdgeSelection {
+                name,
+                node: on,
+                body: 0,
+            })
+        }
+
+        /// The document saved, and opened again.
+        fn reopened(driven: &mut Driven) {
+            let dir = std::env::temp_dir().join(format!(
+                "pncad-into-the-world-together-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            std::fs::create_dir_all(&dir).expect("a directory");
+            let path = dir.join("tube.pncad");
+            driven.perform(SessionOp::Save(path.clone()));
+            driven.perform(SessionOp::Open(path));
+            std::fs::remove_dir_all(&dir).expect("removable");
+            driven.quiet();
+        }
+
+        /// Where the one placement of the product stands its copy of
+        /// `member`, whose own placement is in the group's space: the
+        /// member's own solved pose, since the group is placed where it
+        /// stands.
+        fn stands(driven: &Driven, member: RecipeNodeId) -> [f64; 3] {
+            let (doc, ev) = driven.app.session.landed_pair().expect("landed");
+            pncad::document::SolvedPoses::of(doc, ev)
+                .relative(member)
+                .expect("the tube stands")
+                .translation
+        }
+
+        fn drawn(driven: &Driven) -> Vec<RecipeNodeId> {
+            let session = &driven.app.session;
+            crate::world::Picture::showing(
+                session.committed_doc(),
+                &session.run_standing(),
+                &session.display().picture_shown(),
+            )
+            .nodes()
+        }
+
+        /// The tube placed, its axis then the elbow's picked, and the
+        /// copy taken into the elbow's space; and the copy.
+        ///
+        /// `in_product` adds the tube's copy to the product before the
+        /// mate, so the mate leaves the product reading a body outside
+        /// the world.
+        fn mated(in_product: bool) -> (Driven, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+            let (session, tube, elbow) = bodies();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.app.tools.open(crate::tools::ToolKind::Place);
+            driven.perform(SessionOp::Place {
+                body: tube.into(),
+                target: Operand::Var(VarId::WORLD),
+                name: None,
+            });
+            let [placed] = driven.app.session.committed_doc().placements()[..] else {
+                panic!("one placement")
+            };
+            if in_product {
+                driven.perform(SessionOp::AddToProduct {
+                    node: placed,
+                    body: None,
+                });
+            }
+            driven
+                .app
+                .tools
+                .placement_mut()
+                .expect("the editor opens on what Place made")
+                .add_mate(VarKind::Axis);
+            let on = end_of(&driven, tube, placed);
+            driven.select(on);
+            let to = end_of(&driven, elbow, elbow);
+            driven.select(to);
+            let into = driven
+                .quiet()
+                .into_iter()
+                .map(|(run, _)| run)
+                .find(|run| run.starts_with("Into "))
+                .expect("the elbow's space is offered");
+            driven.click(&into);
+            driven.quiet();
+            let doc = driven.app.session.committed_doc();
+            assert_eq!(
+                doc.node_space(placed),
+                doc.node_space(elbow),
+                "the copy stands in the elbow's space"
+            );
+            let editor = driven.app.tools.placement().expect("open");
+            assert!(!editor.holds_changes(), "the mate landed");
+            driven.app.tools.close();
+            driven.quiet();
+            (driven, tube, elbow, placed)
+        }
+
+        /// **One more press puts both in the world**, the mate landed and
+        /// no fault, held change or stray body left; the document is
+        /// saved and opened before the press and after it, and the press
+        /// is one undo. The elbow's own radius then moves the tube.
+        ///
+        /// With the tube already in the product (`in_product`) the press is
+        /// the fault's own button in the toolbar; with it out, the elbow's
+        /// door in Properties.
+        ///
+        /// Red if either press leaves a body behind, writes to a member,
+        /// or places a copy that does not follow the elbow.
+        fn one_press_brings_both_and_the_tube_follows(in_product: bool) {
+            let (mut driven, _, elbow, placed) = mated(in_product);
+            reopened(&mut driven);
+            assert_eq!(
+                !crate::world::strays(driven.app.session.committed_doc()).is_empty(),
+                in_product
+            );
+            let before = driven.app.session.committed_doc().clone();
+            let label = if in_product {
+                let offers = crate::test_support::product_commits(driven.app.session.current());
+                let [offer] = &offers[..] else {
+                    panic!("one offer: {offers:?}")
+                };
+                offer.label.clone()
+            } else {
+                driven.select(Selection::Node(elbow));
+                driven
+                    .app
+                    .session
+                    .product_act(elbow, None)
+                    .expect("the door")
+                    .label
+            };
+            for member in [elbow, placed] {
+                let said = crate::tree::spelled(&before.spoken(member));
+                assert!(label.contains(&said), "{label} names {said}");
+            }
+            driven.quiet();
+            driven.click(&label);
+            let painted = driven.quiet();
+            assert!(
+                !painted.iter().any(|(run, _)| *run == label),
+                "answered: {painted:?}"
+            );
+            let session = &driven.app.session;
+            assert!(session.product_fault().is_none());
+            assert!(driven.app.tools.open_kind().is_none(), "nothing is held");
+            let doc = session.committed_doc();
+            // The tube is flush on the elbow's end, and the at-rest
+            // check cannot yet judge a designed contact of curved
+            // faces: that is all it may say.
+            let findings = &session
+                .current()
+                .and_then(crate::session::Current::checks)
+                .expect("the checks ran")
+                .findings;
+            assert!(
+                findings
+                    .iter()
+                    .all(|finding| finding.check == pncad::document::CheckId::AtRest),
+                "{findings:#?}"
+            );
+            for id in before.ids() {
+                assert!(doc.node(id) == before.node(id), "{id:?} is as it was");
+            }
+            let [read] = crate::world::product_reads(doc)[..] else {
+                panic!("one body")
+            };
+            let copy = doc.operation_of(read).expect("a placement");
+            assert_eq!(doc.node_space(copy), Some(VarId::WORLD));
+            assert_eq!(drawn(&driven), [copy], "the group's copy alone is drawn");
+            driven.perform(SessionOp::Undo);
+            assert!(driven.app.session.committed_doc().bit_eq(&before));
+            driven.perform(SessionOp::Redo);
+            reopened(&mut driven);
+            assert!(driven.app.session.product_fault().is_none());
+
+            let was = stands(&driven, placed);
+            driven.perform(SessionOp::SetSlot {
+                node: elbow,
+                slot: SlotId::TubeMajorRadius,
+                value: crate::props::SlotValue::of(Dimension::Length, 0.03).expect("finite"),
+            });
+            let now = stands(&driven, placed);
+            let moved = was
+                .iter()
+                .zip(now)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            assert!(
+                (moved - 0.01).abs() < 1e-6,
+                "the tube follows the elbow's end: {was:?} {now:?}"
+            );
+            assert!(driven.app.session.product_fault().is_none());
+            assert_eq!(drawn(&driven), [copy]);
+        }
+
+        #[test]
+        fn the_faults_button_brings_the_tube_and_the_elbow() {
+            one_press_brings_both_and_the_tube_follows(true);
+        }
+
+        #[test]
+        fn the_elbows_door_brings_the_tube_and_the_elbow() {
+            one_press_brings_both_and_the_tube_follows(false);
+        }
+
+        /// **A click on the tube after the press reaches the placement
+        /// its mate is on**: the mate is a row of the editor the piece
+        /// opens.
+        ///
+        /// Red if a piece of the group's copy opens the group's placement
+        /// alone.
+        #[test]
+        fn a_click_on_the_tube_after_the_press_reaches_its_mate() {
+            use crate::pane::properties::EDIT_PLACEMENT;
+            let (mut driven, tube, _, placed) = mated(true);
+            driven.perform(SessionOp::ProductIntoWorld);
+            let doc = driven.app.session.committed_doc();
+            let [read] = crate::world::product_reads(doc)[..] else {
+                panic!("one body")
+            };
+            let copy = doc.operation_of(read).expect("a placement");
+            let group = doc
+                .copied_read(copy)
+                .map(|read| doc.through_sources(read).read)
+                .and_then(|read| doc.operation_of(read))
+                .expect("the `⊔`");
+            let edit = format!(
+                "{EDIT_PLACEMENT} of {}",
+                crate::tree::spelled(&doc.spoken(tube))
+            );
+            let Selection::Edge(edge) = end_of(&driven, tube, copy) else {
+                unreachable!("a rim is an edge")
+            };
+            let piece = Selection::Edge(crate::session::EdgeSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Edge,
+                    node: group,
+                    path: vec![pncad::prelude::RoleSeg::From {
+                        read: doc.output(placed, 0).expect("a body"),
+                        of: editor_core::NameRef::new(edge.name),
+                    }],
+                },
+                ..edge
+            });
+            driven.select(piece);
+            driven.quiet();
+            driven.click(&edit);
+            driven.quiet();
+            let editor = driven.app.tools.placement().expect("the editor opens");
+            assert_eq!(editor.door().map(|door| door.placement), Some(placed));
+            assert_eq!(editor.rows().len(), 1, "its mate");
+        }
+    }
+
     /// The seated tools' values on the node's rows: the index's count
     /// row, and the mirror tool's label.
     mod seated_homed {

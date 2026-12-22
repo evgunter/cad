@@ -485,7 +485,7 @@ that decision's members of it, not the file's whole inventory (so
 | Decision | Modules |
 |---|---|
 | G1 layer 2 (document as a value, `DocEdit` + pure `apply`, evaluation service, hit-testing) | `crates/editor-core` (`crates/editor-core/README.md`) |
-| G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
+| G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below) with the product's door in `session::product`, `src/world.rs` (which bodies are drawn, and where each stands) and `src/group.rs` (which bodies are mated together, and what holds them in the world), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
 | G3 mate definition | `src/placement.rs` |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
@@ -558,12 +558,13 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fifteen modules — and the table counts MODULES.** The
+**Two drivers, sixteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
 split for size across fourteen of the rows below (*The app driver, split for
-size*), so the roster is fifteen rows long. A reader who
+size*) and the session driver across two, so the roster is sixteen rows
+long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fifteen**.
+count that answers to it is **sixteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -573,7 +574,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **15**, one per row below; drop the `| wc -l` and it names
+which prints **16**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -581,6 +582,7 @@ above as well, and neither is a header edit alone.
 | Module | Is |
 |---|---|
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
+| `session::product` | the product's door: every act that brings a body into the product or takes one out, and whether an act answers the fault it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app in a context with no window, driven by label (behind `test-support`) |
 | `pane` | the pane bodies' parent |
@@ -3388,6 +3390,15 @@ in the world, that placement is re-pointed onto the `⊔`. A pick on a
 piece of a placed `⊔` reaches that member's own placement, and a member
 is taken out on the `⊔`'s list.
 
+A member is the drawn body it has become: a fillet of the elbow, a
+pattern's whole family, and not the elbow. Taking out the last member
+but one leaves a `⊔` of that one behind the same placement, so nothing
+that names the group's copy moves and adding the body back is the same
+press again; taking out the last takes the group's copy out of the
+product and leaves its placement. Where no one press brings the group
+together the control is greyed and says the steps: two members the world
+holds apart, or a copy there of a member as it was before a feature.
+
 **A button that answers a fault clears it.** It asks its own act's check
 first, as the re-point offer does, and is drawn only where one press
 lands, clears that fault and raises no other. Where no single press
@@ -3435,8 +3446,11 @@ values measured where the copy stands; the op writes the same draft. `SessionOp:
 space of its own — a `new_space()`, the placement re-targeted into it
 by the target edit, its values kept, held in its placement editor with
 the target set to a new space where its own constraints read the space
-it leaves, as Add to the product's move is — which the Properties pane offers beside the free-move
-probe's refusal for a copy in the world.
+it leaves — which the Properties pane offers beside the free-move
+probe's refusal for a copy in the world, where one press of it lands and
+fails nothing; where it would not (the product reads the copy, its own
+mate reads the world, another copy rests on it), the pane says the steps
+instead.
 
 **The rule reads the document alone.** The mate reads poses off
 geometry and its values are numbers the person supplies; the viewer's
