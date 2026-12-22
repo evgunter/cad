@@ -1787,3 +1787,11 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - No second re-review.
   - Hosted CI is green except the main red in closure, which is filed.
   - The WIP branch `sectarms/teapot-tour-cost-layout-wip` is still on origin; deleting it needs Ev.
+
+- **~12:25Z — wall 3 fix lane dispatched; bisect narrowed to the plate.**
+  - Plate boundary so far: green at 9688 (7f6357936d8), red by 9742.
+  - An Opus fix lane gets the wall 3 1e-6 red (brief `fix-wall3.md`, branch `sectarms/teapot-wall3-eps6`). It is to:
+    - verify on main, which now has 9744;
+    - find the mechanism and fix it soundly, or refuse typed;
+    - STOP if the fix belongs in props or needs a contract change.
+  - The bisect lane's wall 3 steps 3 and 4 have moved to the fix lane.
