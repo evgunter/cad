@@ -311,6 +311,10 @@ Today's means are three matches.
 - `struts`: the author's own list. Each end is a vertex, a station, or
   a side and a fraction along it by arc length.
 
+What is not built: a loft holds no match yet. It pairs the sections'
+pieces in written order and refuses unequal counts
+(`work/loftmatch/plan.md`).
+
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
 rational-quadratic sub-arcs joined at a double knot, and the compatible
 net carries every section's joints in every row, so a segment's skinned

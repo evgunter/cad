@@ -6,9 +6,7 @@ status: open
 opened: 2026-12-13
 priority: P1
 cost: H
-design: true
-branch: ux/ev-loft-circle
-pr: 9154
+refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
 ---
 
 
@@ -70,7 +68,7 @@ The kernel half (`crates/sweep/src/skin.rs`) is CARVEREST/INLANE/LATHE ground.
 ## Design (PR 9154)
 
 Weighed by three designers, in rounds after each of Ev's two answers.
-They agree. The rule is the sweep README's paragraph on a loft's
+They agree, and Ev approved it on 2026-12-22. The rule is the sweep README's paragraph on a loft's
 correspondence, and the decision document is the PR's body. Ev asked
 (2026-12-14) for the build to leave the UX program, so the row moved
 here.
