@@ -280,9 +280,9 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// `Interval`. A counterexample search.
 ///
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
-/// 1.237e-12, a torus spline at seed `0xe36d1e24280147a5`; a ceiling
-/// across seeds), counted, not certified; any other refusal is a
+/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
+/// across seeds; a torus spline at [`EXACTNESS_FRAME_COST_SEED`] drew
+/// one), counted, not certified; any other refusal is a
 /// failure. Its cause was the stored frame read as its polar enclosure
 /// with the frame's distance charged on a re-squared twin (decision 1,
 /// #7131; mutant A alone certified every such draw, and the bracket
