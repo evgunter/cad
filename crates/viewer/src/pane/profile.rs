@@ -3975,7 +3975,8 @@ mod tests {
     /// Landed and reloaded over its own program, the removal is made.
     #[test]
     fn a_waiting_click_is_made_over_its_landed_op_or_said_dropped() {
-        use crate::drafts::{Change, DropWhy};
+        use crate::drafts::Change;
+        use crate::offer::DropWhy;
         use crate::session::SessionOp;
 
         let waiting = |session: &crate::session::DocSession, drafts: &mut Drafts| {

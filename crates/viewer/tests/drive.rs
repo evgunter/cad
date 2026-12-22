@@ -1711,7 +1711,10 @@ mod one_reader {
         click(&mut d, "pick a verb");
         click(&mut d, "line to");
         let dump = d.dump();
-        assert!(dump.contains("pending"), "the premise: a held draft: {dump}");
+        assert!(
+            dump.contains("pending"),
+            "the premise: a held draft: {dump}"
+        );
         click(&mut d, "Draw on…");
         let dump = d.dump();
         assert!(
@@ -1735,9 +1738,7 @@ mod one_reader {
         click(&mut d, "Blend tool…");
         // The first edge of the plate a scan of the picture meets.
         let picked = (5..95).any(|i| {
-            let at = d
-                .in_viewport(0.35, i as f32 / 100.0)
-                .expect("the viewport");
+            let at = d.in_viewport(0.35, i as f32 / 100.0).expect("the viewport");
             d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
                 .expect("clicked");
             d.settle().expect("settles");
@@ -1759,12 +1760,9 @@ mod one_reader {
         d.key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("entered");
         d.settle().expect("settles");
-        let size = viewer::props::slot_literal(
-            d.session().doc(),
-            blend,
-            pncad::document::SlotId::Radius,
-        )
-        .expect("a literal size");
+        let size =
+            viewer::props::slot_literal(d.session().doc(), blend, pncad::document::SlotId::Radius)
+                .expect("a literal size");
         assert!(
             (size - 0.0003).abs() < 1e-12,
             "the typed size replaced the default: {size}"

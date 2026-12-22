@@ -124,7 +124,8 @@ wraps. An entry that cannot apply now is greyed and its hover says
 what it waits for: **Extrude** and **Revolve** wait for a selected
 profile with a loop. The Properties pane is the inspector of the
 focus, top to bottom: the open tool, if one is open (its prompt, its
-picks, Commit and Cancel); the selected node's name, renamed in place,
+picks, Commit and Cancel, or Close for the Place tool, whose changes
+land as they are made); the selected node's name, renamed in place,
 its status and **Delete**; the acts that take it (**Extrude**,
 **Revolve**, **Add to the product**), enabled only while they would
 produce something and reading the same admission as the menu bar; the
@@ -1175,7 +1176,7 @@ it from the landed document (`DocSession::landed_pair`), the one whose
 ids it is spelled in: `frame::pick_refusal`, `frame::index_badge`,
 `frame::held_edges_badge`, `frame::tool_notice` (through
 `ToolNotice::said`), `Disagreement::notice`, the blend panel's target
-line and the profile-on-a-face form's latch readouts. A value carried past the frame
+line and the profile-on-a-face tool's latch readouts. A value carried past the frame
 that made it keeps the document it is spelled in (`frame::Spelled`),
 and is said in words from any other, its tags on hover: the held-edge refusal the
 viewport leaves for the next frame's toolbar is one, since an `Open`
@@ -1197,9 +1198,8 @@ spoke it (`DocSession::selection_said`, through `Speaker::or_held`),
 and so is a selected node deleted since, in the pane's heading: the
 selection speaks its nodes when it is made and again from the shown
 document after every operation, so a deleted node keeps the last label
-it had. The profile-on-a-face form's latches keep their own
-(each a `tree::HeldPick`), since they outlive the selection, and so
-does the open tool for each node it holds (`ViewerApp::respeak_held`
+it had. The open tool keeps its own for each node it holds, since its
+picks outlive the selection (`ViewerApp::respeak_held`
 after every operation): a seat's drop, the blend tool's lost target,
 and the placement editor's drop say a node the document no longer holds by the
 last label it had. A label the tool kept is used only for a node the
@@ -2453,13 +2453,15 @@ is its preview.
   profile editor on it; **New profile on a face** does the same on a
   latched face's chart (`Recording::draw_on_face`), and with a second
   face latched to trace, its one chain runs onto that face's trace and
-  along it. While that form is open, a flat face selected in the
-  viewport is the face drawn on, latched where the selection lands and
-  re-pointed by each later one (`Drafts::selection_landed`), as is a
-  flat face selected when the form opens, which it says; a curved face
-  is not latched and says so, and the trace's button takes the face it
+  along it. Its form is a tool like the others
+  (`tools::ToolKind::ProfileOnFace`, `onface::OnFaceTool`), so opening
+  it closes the tool that was open and one click reaches one of them.
+  While it is open, a flat face picked in the viewport is the face
+  drawn on, re-pointed by each later pick (`OnFaceTool::pick`), as is a
+  flat face selected when it opens, which it says; a curved face
+  is let go of once a run says it is curved, and it says so, and the trace's button takes the face it
   latches back from the face drawn on. The form draws on a datum too
-  (`Drafts::latch_on_datum`): a datum selected when it opens ("drawing
+  (`OnFaceTool::latch_datum`): a datum selected when it opens ("drawing
   on the selected datum"), or selected or picked while it is open, is
   latched in place of a face, and the `on` row's button reads **use the
   picked datum** while one is selected. A datum latched over a face
@@ -2467,8 +2469,9 @@ is its preview.
   which. A datum traces nothing, so the trace row is hidden while one
   is latched, and the commit is `SessionOp::DrawOnDatum`: an empty
   profile drawn on the datum's frame. A latched datum the document no
-  longer holds is let go and said (`Drafts::survive`, beside the open
-  tool's survival step). A
+  longer holds is let go and said (`OnFaceTool::reconcile`). What it was
+  drawn on is kept while it is closed, so the next opening starts there
+  (`OnFaceTool::at_rest`); the face traced is kept for one profile. A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2567,7 +2570,7 @@ of the node they insert, or a pick.
 
 **A creation tool's commit waiting on a pick is withheld and names
 the pick.** The seated tools', the blend tool's, the shell tool's and
-the profile-on-a-face form's commits are drawn by one row
+the profile-on-a-face tool's commits are drawn by one row
 (`pane::create`'s `withheld_commit_row`), which takes the op as the
 tool's door forms it and reads the fault off it: a pick not held — a
 `seats::SeatError`, its role named the way the panel line names it.
@@ -3135,6 +3138,18 @@ changed (an undo, a redo, an edit from elsewhere) reloads, said
 (`PlacementEvent::Reloaded`), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
+
+**One leaving rule**: `Tools` holds the open tool and has one writer of
+it (`Tools::put`), so however the editor closes — its **Close**, another
+tool or another placement opened, a finding's or a refusal's lead, a
+datum made, a document replaced — a draft whose changes land nowhere is
+let go of there and said on the status line with why
+(`offer::Dropped`, the profile editor's drops said the same way).
+`PlacementEditor::closing_loses` is what counts: a change already taken
+lands with the editor closed, and a mate row nothing was picked for holds
+nothing. The Place tool's button reads **Close**, since its landed
+changes stay, and its hover says what goes while something would; every
+other tool's reads **Cancel**, since nothing it holds has landed.
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

@@ -66,8 +66,13 @@ use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGest
 use crate::sketch;
 use crate::theme::Theme;
 
-/// What every open form's and tool's closing button says.
+/// What an open form's or tool's closing button says where nothing it
+/// did has landed: it drops what the form holds, and that is all of it.
 pub(crate) const CANCEL: &str = "Cancel";
+
+/// What a live editor's closing button says: its changes landed as they
+/// were made and stay, so closing it cancels nothing.
+pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
 /// `label` names, drawn while it is closed. Every door in the chrome is
