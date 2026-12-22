@@ -342,6 +342,10 @@ impl Pair {
                 predicate.is_none_or(|p| IN_BAND.contains(&p)),
                 "{label}: refused on {predicate:?}"
             );
+            assert!(
+                predicate.is_none() || self.class() != Class::Clear,
+                "{label}: spans clear of each other refused on {predicate:?}"
+            );
             let by_net = predicate == Some("curve_pair_walk_one_spline");
             assert!(by_net || !between, "{label}: refused on {predicate:?}");
             let gap = hi > lo && self.lift == 5e-9;
@@ -448,7 +452,10 @@ fn count(tally: &mut Tally, pair: &Pair, said: &Said) {
 ///   where the spans share parameters and the lift is in the band's gap,
 ///   where nothing else answers;
 /// - each class refuses no more than its share ([`Class`]), so a listed
-///   refusal that spreads to pairs it should settle shows.
+///   refusal that spreads to pairs it should settle shows;
+/// - two spans clear of each other refuse on the budget alone, one pair of a
+///   run at most: a short span against a long one can spend it
+///   (`work/cpair/the-curve-pair-walk-halves-its-two-pieces-in-turn-whichever-reach-holds-the-slack.md`).
 ///
 /// Red where the parts beside a run go unread, where a part that comes back
 /// to its cut's point is read there as the cut alone, and where the nets are
@@ -475,13 +482,18 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
         }
     }
     println!("{beside} meetings beside a run; read, refused: {tally:?}");
-    // The most each class refused of a seed's reads, over 24 seeds: a run 16
-    // in 100, one cut at a crossing 32, two spans clear of each other none
-    // (of 700), two across a crossing 10, two end to end 21.
+    let (read, refused) = tally[&Class::Clear];
+    assert!(
+        refused <= 2.max(read / 50),
+        "{refused} of {read} clear pairs refused ({})",
+        fuzz::replay()
+    );
+    // The most each class refused of a seed's reads, over 60 seeds: a run 18
+    // in 100, one cut at a crossing 38, two across a crossing 13, two end to
+    // end 33.
     for (class, most) in [
         (Class::Run, 0.25),
         (Class::AimedRun, 0.5),
-        (Class::Clear, 0.0),
         (Class::Crossing, 0.25),
         (Class::Abutting, 0.5),
     ] {
