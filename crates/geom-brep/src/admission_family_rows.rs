@@ -20,7 +20,8 @@ use geom_core::tolerance::{
 };
 use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
 use test_utils::admission::{
-    Draw, Floor, Held, Reading, V, at_corners, family, one, ring, within_the_reach,
+    Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, one, ring, up_to_the_box,
+    within_the_reach,
 };
 
 use crate::pair_section::ruling::{Cell, Iv};
@@ -68,7 +69,8 @@ fn both(
     }
 }
 
-/// A family held at the corners and printed within the reach.
+/// A family held at the corners, and printed within the reach and on
+/// stored extents anywhere in the box.
 fn read(
     label: &str,
     lengths: impl Fn(&mut test_utils::fuzz::Rng) -> [f64; 3],
@@ -90,6 +92,14 @@ fn read(
         Held::Printed,
         &lengths,
         |rng, l| within_the_reach(r, rng, l),
+        &reads,
+    );
+    family(
+        &f,
+        &format!("{label} in the box"),
+        Held::Printed,
+        up_to_the_box(&f, &lengths),
+        |rng, l| in_the_box(&f, rng, l),
         &reads,
     );
 }

@@ -16,7 +16,8 @@ use geom_core::tolerance::{
 };
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
 use test_utils::admission::{
-    Draw, Floor, Held, Reading, at_corners, family, one, within_the_reach,
+    Draw, Floor, Held, Reading, at_corners, family, in_the_box, one, up_to_the_box,
+    within_the_reach,
 };
 
 use crate::Segment;
@@ -88,6 +89,14 @@ fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal(
         Held::Printed,
         lengths,
         |rng, l| within_the_reach(r, rng, l),
+        reads,
+    );
+    family(
+        &f,
+        "segment_circle in the box",
+        Held::Printed,
+        up_to_the_box(&f, lengths),
+        |rng, l| in_the_box(&f, rng, l),
         reads,
     );
 }

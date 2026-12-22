@@ -17,6 +17,11 @@
 //! - [`within_the_reach`]: two stored points inside a rounding reach, on
 //!   opposite sides of the box's centre: carriers the reach door admits.
 //!   The rows print these, beside the budget, not held to it.
+//! - [`in_the_box`]: two stored points anywhere in the box shrunk by the
+//!   draw's lengths, half of them pushed to its faces and corners, the
+//!   lengths five times the held rows' (radii up to a kilometre,
+//!   [`up_to_the_box`]): every stored extent inside the box. The rows
+//!   print these, beside the budget, not held to it.
 
 use crate::fuzz::{self, Rng};
 
@@ -156,6 +161,42 @@ pub fn within_the_reach(reach: f64, rng: &mut Rng, lengths: [f64; 3]) -> Draw {
     about(rng, (d.map(|x| x * cp), d.map(|x| -x * cq)), lengths)
 }
 
+/// **Two stored points anywhere in the box**, each uniform in the box
+/// shrunk along every axis by the sum of the draw's lengths (a torus's
+/// `R + r` and more), so every stored extent lies inside the box; on
+/// half the draws each coordinate is pushed, with even odds, to the
+/// shrunk box's face, so its faces, edges and corners are read.
+pub fn in_the_box(floor: &Floor, rng: &mut Rng, lengths: [f64; 3]) -> Draw {
+    let e = (floor.extent - lengths.iter().sum::<f64>()).max(0.0);
+    let pushed = rng.below(2) == 0;
+    let mut coordinate = || {
+        if pushed && rng.below(2) == 0 {
+            if rng.below(2) == 0 { -e } else { e }
+        } else {
+            rng.range(-e, e)
+        }
+    };
+    let p = [coordinate(), coordinate(), coordinate()];
+    let q = [coordinate(), coordinate(), coordinate()];
+    about(rng, (p, q), lengths)
+}
+
+/// **A family's lengths five times over**, redrawn until their sum is a
+/// metre inside the box's half-extent: the held rows' radii up to 200 m
+/// become radii up to a kilometre, for [`in_the_box`].
+pub fn up_to_the_box(
+    floor: &Floor,
+    lengths: impl Fn(&mut Rng) -> [f64; 3],
+) -> impl Fn(&mut Rng) -> [f64; 3] {
+    let extent = floor.extent;
+    move |rng: &mut Rng| loop {
+        let l = lengths(rng).map(|x| 5.0 * x);
+        if l.iter().sum::<f64>() < extent - 1.0 {
+            return l;
+        }
+    }
+}
+
 /// A torus's two radii and a sphere's, up to 200 m.
 pub fn ring(rng: &mut Rng) -> [f64; 3] {
     let big = rng.log_uniform(1e-2, 2e2);
@@ -196,6 +237,7 @@ pub fn family(
 ) -> f64 {
     let mut rng = fuzz::start(label);
     let mut worst = 0.0_f64;
+    let mut worst_at = None;
     for i in 0..fuzz::scaled(4_000) {
         let l = lengths(&mut rng);
         let d = draw(&mut rng, l);
@@ -218,7 +260,10 @@ pub fn family(
                     fuzz::replay()
                 );
             }
-            worst = worst.max(s);
+            if s > worst || worst_at.is_none() {
+                worst = s;
+                worst_at = Some((k, r, d));
+            }
         }
     }
     let how = match held {
@@ -229,5 +274,8 @@ pub fn family(
         "[family] {label}: worst {worst:.2} u·D of {:.0} ({how})",
         floor.budget()
     );
+    if let Some((k, r, d)) = worst_at {
+        println!("[family] {label}: worst at reading {k} {r:?} on {d:?}");
+    }
     worst
 }

@@ -15,7 +15,9 @@ use geom_core::tolerance::{
     ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
 };
 use geom_core::{Bounds, Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
-use test_utils::admission::{Draw, Floor, Held, Reading, V, at_corners, family, within_the_reach};
+use test_utils::admission::{
+    Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, up_to_the_box, within_the_reach,
+};
 
 use crate::solid_contain::reach_reading;
 
@@ -123,5 +125,13 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         lengths,
         |rng, l| within_the_reach(r, rng, l),
         reads,
+    );
+    family(
+        &f,
+        "ray_reach clearance, terms in the box",
+        Held::Printed,
+        up_to_the_box(&f, lengths),
+        |rng, l| in_the_box(&f, rng, l),
+        held,
     );
 }
