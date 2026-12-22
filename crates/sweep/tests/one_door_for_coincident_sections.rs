@@ -134,8 +134,8 @@ fn sections_apart_whose_parameterization_cannot_step_refuse_without_claiming_coi
                 let msg = e.to_string();
                 assert!(
                     msg.contains(&format!(
-                        "Recourse: move section {at} away from section {}",
-                        at - 1
+                        "Recourse: move section {} away from section {at}",
+                        at + 1
                     )),
                     "{what}: the one lever is moving the named section: {msg}"
                 );
