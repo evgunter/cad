@@ -276,7 +276,6 @@ pub fn census(chain: &Chain, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -
         unproven_coincidence: Advisory::Off,
         unused: Advisory::Off,
         at_rest: Severity::Warn,
-        ..ChecksConfig::default()
     };
     let report = run_checks(doc, ev, &census_only, &Stop::default(), tol)
         .unwrap_or_else(|e| panic!("the at-rest check runs: {}", e.spoken(doc)));

@@ -731,7 +731,8 @@ gap_refs: tuple[QuietingRef, QuietingRef] | None = (
 claim: Quieting | None = findings[0].evidence.quieting
 if claim is not None:
     claim_measure: str = claim.measure
-    claim_refs: tuple[QuietingRef, QuietingRef] = claim.references
+    claim_bound: int = claim.bound
+    claim_refs: tuple[QuietingRef, ...] = claim.references
     claim_cell: tuple[Var, str | None, str | None] = (
         claim_refs[0].read,
         claim_refs[0].name,

@@ -526,7 +526,7 @@ fn an_annihilated_body_is_clean() {
 /// `CAD_AMBIGUITY_K`. For a unit-square slab of thickness `(1 + K)·ε`,
 /// `V/A ≈ dz/2 = ((1 + K)/2)·ε`, strictly inside `(ε, K·ε)` for every
 /// K > 1. Its one shell is its solid's outer shell by arity, so the
-/// count reads one component, the one expected: no finding.
+/// count reads one piece: no finding.
 #[test]
 fn a_thin_slab_counts_as_one_component() {
     let tol = Tol::witness();
@@ -542,7 +542,7 @@ fn a_thin_slab_counts_as_one_component() {
 /// thick, its `V/A` in band on the void side. A ray aimed at one of the
 /// cavity's faces reads it a cavity off its two faces, a definite pair
 /// (D10, Booleans), so the union builds one solid of two shells, and
-/// the count reads one component: no finding.
+/// the count reads one piece: no finding.
 ///
 /// The sheet is what a unit cube cavity leaves when a box filling all
 /// but its top `(1 + K)·ε` is united into it.

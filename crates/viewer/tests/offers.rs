@@ -14,6 +14,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use crate::common;
 use pncad::document::{
     AssertionRelation, CheckEvidence, CheckFinding, Doc, Node, PairMeasure, ProfileProgram,
     RecipeNodeId, Speaker,
@@ -162,6 +163,81 @@ fn a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it() {
         checked += 1;
     }
     assert!(checked >= 1, "the walls' contact offers its claim");
+}
+
+/// **A fused pattern whose copies stand apart is a caution that offers
+/// its own answer**: the Checks row is about the union, with no Rust name
+/// in it, and its one Commit asserts the two pieces. Taken,
+/// it is one step, the row is a note naming the assertion and offers
+/// nothing more.
+///
+/// Red if the finding reads as a warning, offers no Commit, or the
+/// assertion the Commit makes does not quiet it.
+#[test]
+fn a_body_in_pieces_is_a_caution_whose_commit_says_the_pieces_are_meant() {
+    fn row(session: &DocSession) -> viewer::frame::CheckRow {
+        let (landed, _) = session.landed_pair().expect("landed");
+        let mut rows = viewer::frame::check_rows(
+            session.checks().expect("checked"),
+            landed,
+            session.current(),
+        );
+        assert_eq!(rows.len(), 1, "one finding: {rows:?}");
+        rows.remove(0)
+    }
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(Doc::empty_derived("in-pieces", tol), tol);
+    let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let fused = common::session_insert(
+        &mut session,
+        SessionOp::AddFusedPattern {
+            input: block.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: len(0.05),
+            },
+        },
+    );
+    session.pump();
+    let shipped = session.perform(SessionOp::AddToProduct {
+        node: fused,
+        body: None,
+    });
+    assert!(shipped.refusal.is_none(), "{:?}", shipped.refusal);
+    session.pump();
+    let found = row(&session);
+    assert_eq!(
+        (found.severity, &found.select),
+        (
+            viewer::frame::CheckSeverity::Caution,
+            &viewer::session::Selection::Node(fused)
+        )
+    );
+    let said = found.sentence.to_string();
+    assert!(
+        said.contains("connectedness: Union ") && said.contains("2 separate pieces"),
+        "{said}"
+    );
+    assert!(!said.contains("::"), "no Rust name: {said}");
+    let [Offer::Commit(commit)] = &found.offers[..] else {
+        panic!("one Commit: {:?}", found.offers)
+    };
+    assert!(
+        commit.label.starts_with("Assert solids(") && commit.label.ends_with(") = 2"),
+        "{}",
+        commit.label
+    );
+    assert!(!said.contains("assert solids"), "not said twice: {said}");
+    let steps = session.history().len();
+    let assertion = performed(&mut session, commit.op.clone());
+    assert_eq!(session.history().len(), steps + 1, "one action");
+    let report = session.checks().expect("checked");
+    assert_eq!(report.findings.len(), 1, "{report}");
+    assert_eq!(report.findings[0].quiet, Some(assertion), "{report}");
+    let quieted = row(&session);
+    assert_eq!(quieted.severity, viewer::frame::CheckSeverity::Note);
+    assert!(quieted.offers.is_empty(), "{:?}", quieted.offers);
 }
 
 /// **The Checks window says the coincidence once**: where its Commit is

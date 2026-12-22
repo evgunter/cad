@@ -938,9 +938,7 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
     );
     let bare = report.to_string();
     assert!(
-        bare.contains(&format!("operation {p}:"))
-            && bare.contains(&b)
-            && !bare.contains("\"base\""),
+        bare.contains(&format!("operation {p}:")) && !bare.contains("\"base\""),
         "with no document at hand each placement is its tag: {bare}"
     );
 

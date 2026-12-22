@@ -26,7 +26,6 @@ fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFin
         at_rest: Severity::Off,
         unproven_coincidence: Advisory::Warn,
         unused: Advisory::Off,
-        ..ChecksConfig::default()
     };
     let report =
         editor_core::run_checks(doc, ev, &cfg, &editor_core::Stop::default(), Tol::witness())

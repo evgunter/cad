@@ -46,7 +46,7 @@ the document IS.
 `update_references` moves a pin at its sites.
 
 The advisory CHECKS registry is `run_checks`: a report over an
-evaluated document — component counts, unproven coincidences, and
+evaluated document — bodies in pieces, unproven coincidences, and
 whether it is valid at rest — that gates nothing. `evaluate` does not run it and no finding stops
 anything; `enforce_checks` is the one door that turns findings the
 caller marked `Severity.Error` into a refusal, which is how a program
@@ -7942,7 +7942,8 @@ class CheckKind:
 
 class CheckId:
     """Which check fired — the registry's closed set. `Connectedness`
-    counts a subject's components; `UnprovenCoincidence`
+    finds the operation that leaves a `⊔`'s arrival or the product in more
+    separate pieces than the document states; `UnprovenCoincidence`
     reports each coincidence a node decided from values that the
     coincidence door does not prove structural (it may still hold
     structurally by an argument the door does not yet make), an at-rest

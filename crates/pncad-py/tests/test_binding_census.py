@@ -4000,9 +4000,9 @@ MEMBERS_BOUND_AS = {
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
     # --- a one-of subject spelled as its arms' attributes ---------
-    # A finding is about one placement output or one node; Python reads the
-    # subject as three attributes, `None` for the arm it is not.
-    "CheckFinding::subject": ("CheckFinding.placement", "CheckFinding.output_ix", "CheckFinding.node"),
+    # A finding is about one body of a node's value or one node; Python
+    # reads the subject as two attributes, `output_ix` `None` for a node.
+    "CheckFinding::subject": ("CheckFinding.output_ix", "CheckFinding.node"),
     # --- a continuous arm spelled per dimension -------------------
     # A continuous free variable or value carries its dimension; Python
     # builds one per dimension, so the arm is the three constructors.

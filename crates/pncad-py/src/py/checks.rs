@@ -520,9 +520,9 @@ impl CheckEvidence {
     }
 }
 
-/// One finding of one check on one subject: a copy a placement defines,
-/// attributed as `(placement, output_ix)`; a node
-/// of the document (`node`) — the node that decided an unproven
+/// One finding of one check on one subject: a body of an operation's
+/// value, attributed as `(node, output_ix)`; a node
+/// of the document (`node` alone) — the node that decided an unproven
 /// coincidence, or an operation nothing uses; two copies (`copies`); the
 /// body a census at rest was taken over (`census`); or a named variable
 /// nothing uses (`var`). Whichever it is not answers `None`.

@@ -554,6 +554,7 @@ class TestTheChecksCouldNotRun(unittest.TestCase):
         self.assertAlmostEqual(
             pinned(evaluate(doc).value(union).body()).volume, 2.0, places=9
         )
+        assemble_world_copies(doc)
         doc.apply(DocEdit.set_var_value(VarName("apart"), FreeValue.length((1.0 + 2e-9) * m)))
         ev = evaluate(doc)
         with self.assertRaises(ChecksError) as caught:
@@ -616,7 +617,6 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         self.assertEqual(finding.check, CheckId.UnprovenCoincidence)
         self.assertEqual(finding.check.kind, CheckKind.Certified)
         self.assertEqual(finding.node, glued)
-        self.assertIsNone(finding.placement)
         self.assertIsNone(finding.output_ix)
         evidence = finding.evidence
         self.assertEqual(evidence.variant, "unproven_coincidence")

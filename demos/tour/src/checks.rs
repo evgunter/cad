@@ -25,13 +25,13 @@
 // the default half of the units exhibit, against `ring` (millimetres
 // and half-turns) and `diefillet` (millimetres and degrees).
 
-use pncad::prelude::AuthoredNode;
 use pncad::document::{
-    Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Severity, apply,
-    enforce_checks, evaluate, run_checks,
+    Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId,
+    EvalOptions, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    Severity, apply, enforce_checks, evaluate, run_checks,
 };
 use pncad::geom_core::Tol;
+use pncad::prelude::AuthoredNode;
 use pncad::topo::BooleanOp;
 
 /// Inserts a node and returns its minted id.
@@ -120,13 +120,7 @@ fn boolean_doc(
 }
 
 fn evaluated(doc: &ProfileDoc, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube

@@ -118,12 +118,12 @@ enum Read<'e, T: topo::AtRestPolicy + Decide> {
 /// The member a reader stands at, and its environment, bound where an
 /// indexed read first asks for it.
 struct Reader<T: Decide> {
-    at: Vec<(VarId, u32)>,
+    at: Member,
     env: OnceCell<crate::expr::VarEnv<T>>,
 }
 
 impl<T: Decide> Reader<T> {
-    fn at(at: Vec<(VarId, u32)>) -> Self {
+    fn at(at: Member) -> Self {
         Self {
             at,
             env: OnceCell::new(),
@@ -158,11 +158,12 @@ fn solids<T: topo::AtRestPolicy + Decide>(body: Option<&Framed<T>>) -> usize {
     body.map_or(0, |body| body.body().solids().count())
 }
 
+/// A member's indices, each at the value it stands at.
+type Member = Vec<(VarId, u32)>;
+
 /// `result`'s values, each at its member's indices: one, at none, for an
 /// operation no index reaches.
-fn members<T: topo::AtRestPolicy + Decide>(
-    result: &NodeResult<T>,
-) -> Vec<(Vec<(VarId, u32)>, &NodeValue<T>)> {
+fn members<T: topo::AtRestPolicy + Decide>(result: &NodeResult<T>) -> Vec<(Member, &NodeValue<T>)> {
     match (result.members(), result.value()) {
         (Some(family), _) => family
             .members
