@@ -2804,3 +2804,59 @@ Ctrl+Z of Add to the product). The file isn't on 9272's base yet.
 Friction: 9272's viewer app-feature job ran 13:46–14:05, 19.6 min,
 over the 15-min bar. It is the second instance today, after 9164's
 25 min, and the same job both times.
+
+## 2026-12-22 — resumed; 9149 merged; Ev answers on 9153 and 9154; seven lanes and nine designers out
+
+The track stopped on 12-14 at the account's weekly limit and was then
+paused. Main moved about 800 commits meanwhile.
+
+**Ev's answers (2026-12-14).**
+- **9149:** all six decisions approved; "hover-only sounds good" settles
+  the residual. The README already said so. Fork-log row filled, merged
+  as 5b023627c0. 9272 is retargeted to main; its lane merges main, and
+  the delta review of round 2, which had died at the limit, is re-run.
+- **9153:** 1 and 5 approved. 2 is to go through the existing
+  assertion-recording door rather than a path of its own, if it is
+  needed at all. 3 is to be an offer, not an automatic move. 4 was
+  unclear and is answered on the PR (it landed as 9212). The automatic
+  datum is dropped. The same two designers weigh 2 and 3 again.
+- **9154:** 3 approved. 1 was not a clear question and is restated on
+  the PR. 2: no implicit rule for circles alone; the three designers
+  weigh it again from profiles that are part straight, part curved. The
+  build leaves this program, as Ev asked.
+
+**My call of 12-13 on intersections is withdrawn.** On 9212 I ruled
+that a click at an intersection's member seat reads the member clicked,
+because a row intersected whole is empty and lands silently. Ev asked
+whether union and intersection need different selection logic. They do
+not: the silence of the empty result was the defect, and the exception
+made a click and a graph pick disagree at one seat. The exception
+(`Seat::IntersectMember`, `Seat::reads_a_click_whole`) goes with
+whatever 9153's question 2 decides about saying an empty result, not
+before it, so that no build lands the silent empty body again.
+
+**Slate.** Ev's own session on 12-18 filed two P0 and eight P1 rows
+here. Dispatched, one cloud lane each: `ux/still-callouts` (P0),
+`ux/into-the-world` (P0, within fork row 261), `ux/mate-rows` (three
+rows), `ux/mate-marks` (two rows, then the drawing half of
+`a-coaxial-mate-has-no-visible-path`), `ux/overconstrained`,
+`ux/web-files`, and `ux/connectedness` (9153's approved decision 1,
+carrying its CHECKS.md text). The briefs are on `ux/briefs`, which never
+merges, because a cloud lane cannot read this machine's files.
+
+**Rulings made alone.**
+- A torus face keeps offering the torus's own axis as a mate's axis: a
+  seat names something the face has. Showing the axis on hover is the
+  fix for picking the wrong one. Offering mate kinds by what was picked
+  is not built.
+- An offer that answers a fault leaves the document landed when
+  pressed; where no one press can, its words say what is still owed.
+
+**Two new forks for Ev, being weighed:**
+`the-properties-pane-edits-a-tool-and-a-node-at-once` and
+`where-a-copy-stands-and-how-to-reach-the-world-is-unseen`, two
+designers each (protocol e4f7f90fbd).
+
+**Triage.** The eight unranked rows are banded. One is P1:
+`an-unclosed-chain-of-filleted-sides-draws-nothing`, because the
+viewport stays empty while a person writes an ordinary rounded outline.

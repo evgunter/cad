@@ -2,11 +2,12 @@
 id: a-row-of-holes-lights-the-checks
 kind: issue
 title: a row of holes made with the Pattern and Boolean tools lights one warning and eight cautions, in kernel words, on a correct part
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
 design: true
+branch: ux/connectedness
 ---
 
 

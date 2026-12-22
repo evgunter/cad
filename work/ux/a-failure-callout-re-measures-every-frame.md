@@ -2,10 +2,11 @@
 id: a-failure-callout-re-measures-every-frame
 kind: issue
 title: a failure callout can be drawn at another size than it was placed at on every frame, so egui's red perf warning covers the toolbar, Undo included
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P0
 cost: M
+branch: ux/still-callouts
 ---
 
 

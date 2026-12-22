@@ -2,10 +2,11 @@
 id: clicking-in-a-mate-row-does-not-focus-it
 kind: issue
 title: a mate row is focused only by its 'mate N' radio, so it is unclear which row picks go to, and the focused row is not highlighted
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P1
 cost: E
+branch: ux/mate-rows
 ---
 
 

@@ -2,10 +2,11 @@
 id: changing-a-mates-kind-empties-its-seats-unsaid
 kind: issue
 title: changing a mate row's kind empties the seats the new kind cannot read, and says nothing, so the change looks as if it did not take
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P1
 cost: E
+branch: ux/mate-rows
 ---
 
 

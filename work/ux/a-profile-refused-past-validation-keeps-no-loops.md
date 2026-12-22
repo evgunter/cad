@@ -4,6 +4,8 @@ kind: issue
 title: a profile refused after it validates (its frame's carriage, a lane's second pass) keeps no loops, so it draws nothing
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 

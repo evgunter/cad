@@ -2,10 +2,11 @@
 id: an-overconstrained-mate-refusal-names-no-way-out
 kind: issue
 title: an axis mate beside a plane mate is refused as overconstrained in words that do not say what to do (a coaxial butt joint is one frame mate)
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P1
 cost: M
+branch: ux/overconstrained
 ---
 
 
