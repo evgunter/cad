@@ -12,11 +12,11 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Tol, Vec3};
 
+use crate::euler::{MefSite, MevSite};
 use crate::rest_facts::{Coincidences, SelfTouch};
 use crate::test_support_fixtures::{plane_every_face, prism};
 use crate::{
-    Body, Built, Cell, CensusContact, EdgeCurveSpec, EdgeKey, MefSite, MevSite, SelfMeetingUnread,
-    ValidationError, VertexKey,
+    Body, Built, Cell, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey,
 };
 
 fn tol() -> Tol {
@@ -75,7 +75,7 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
         let chart = body.get_face(face).unwrap().surface;
         body.set_edge_curve(
             edges[*edge],
-            EdgeCurveSpec {
+            geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
                 carrier: carrier.clone(),
                 param_start: *param_start,
@@ -430,20 +430,18 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
 
     let notch = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
     let p = prism::<f64>(&notch, 1.0, tol);
+    // Nothing else in tier 3 sees the crossing.
     let crossing = |errors: &[ValidationError]| {
-        errors
-            .iter()
-            .filter(|e| matches!(e, ValidationError::LoopCrossesItself { .. }))
-            .count()
+        assert!(
+            errors.len() == 2
+                && errors
+                    .iter()
+                    .all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
+            "one crossing per cap, and nothing else: {errors:?}"
+        );
     };
-    let bare = crate::validate_geometric(&p.body, tol).unwrap_err();
-    assert_eq!(crossing(&bare), 2, "{bare:?}");
+    crossing(&crate::validate_geometric(&p.body, tol).unwrap_err());
     let records = crate::test_support::records(&p.body, cells(on_caps(&p, 3, [0, 1])));
     let recorded = crate::finish(Built::of(p.body).recording(records), tol).unwrap_err();
-    assert_eq!(
-        crossing(recorded.as_slice()),
-        2,
-        "{:?}",
-        recorded.as_slice()
-    );
+    crossing(recorded.as_slice());
 }
