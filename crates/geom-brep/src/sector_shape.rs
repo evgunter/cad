@@ -173,7 +173,7 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// part where both run. Between curved bounds it is neither: the edges
 /// leave their tangents, so a definite sign or a Zero there is the
 /// tangents' turn at a far distance, no point's stand-off
-/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 /// A verdict used over more (a whole face, a whole edge) reads the
 /// extent it is used over, not this.
 ///
@@ -1123,7 +1123,7 @@ mod tests {
     /// **A lens thinner than the band reads definitely convex, a row at
     /// today's outcome, which is false**, on the merge base alike (the
     /// review's probe of the departure unit;
-    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
     /// Two circle arcs of radius 1000 from `V` to `W`, chord
     /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
     /// each within `2h` of the other, an in-band sliver, but the tangents'
