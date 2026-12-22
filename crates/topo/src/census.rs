@@ -5069,13 +5069,13 @@ fn edge_in_own_face<T: geom_brep::ScalarLanes>(
         return None;
     }
     match edge_in_face_sides(body, geo, e, face, p, band) {
-        Sides::Rest => None,
-        Sides::Crossing => Some(ValidationError::FaceThroughEdgeWedge {
+        TouchSides::Rest => None,
+        TouchSides::Crossing => Some(ValidationError::FaceThroughEdgeWedge {
             edge: e.key,
             face,
             witness: witness(p),
         }),
-        Sides::Unread(why) => Some(ValidationError::FaceThroughEdgeWedgeUndecided {
+        TouchSides::Unread(why) => Some(ValidationError::FaceThroughEdgeWedgeUndecided {
             edge: e.key,
             face,
             witness: witness(p),
@@ -5111,20 +5111,20 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     p: Point3<T>,
     band: Band,
-) -> Sides {
+) -> TouchSides {
     let planar = planar_face(geo, face).is_some();
     if planar && has_a_curved_face(geo, e) {
         return touch_reading(body, geo, e.key, face, p, band).into();
     }
     let floor = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
-        Ok(_) if is_pending(body, face) => return Sides::Unread(TouchUnread::PendingFace),
+        Ok(_) if is_pending(body, face) => return TouchSides::Unread(TouchUnread::PendingFace),
         Ok(Some(n)) => n.vec(),
         Err(crate::face_normal::NormalAtError::Escalated { .. }) => {
-            return Sides::Unread(TouchUnread::InBand);
+            return TouchSides::Unread(TouchUnread::InBand);
         }
-        Ok(None) => return Sides::Unread(TouchUnread::Curved(CurvedUnread::Unreadable)),
+        Ok(None) => return TouchSides::Unread(TouchUnread::Curved(CurvedUnread::Unreadable)),
         Err(why) => {
-            return Sides::Unread(match why.standing() {
+            return TouchSides::Unread(match why.standing() {
                 Err(row) => TouchUnread::NormalFault(row),
                 Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
             });
@@ -5132,8 +5132,8 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     };
     let w = match wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => w,
-        Err(WedgeRefusal::Undecided(_)) => return Sides::Unread(TouchUnread::InBand),
-        Err(WedgeRefusal::Unread(_, why)) => return Sides::Unread(why),
+        Err(WedgeRefusal::Undecided(_)) => return TouchSides::Unread(TouchUnread::InBand),
+        Err(WedgeRefusal::Unread(_, why)) => return TouchSides::Unread(why),
     };
     let behind = |sheet: Vec3<T>| {
         decide(
@@ -5146,26 +5146,26 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     };
     let sides = [behind(w.own), behind(w.next)];
     if sides.contains(&Ok(Sign::Negative)) {
-        return Sides::Crossing;
+        return TouchSides::Crossing;
     }
     let ray = floor.cross(e.dir.get()).normalize();
     let mut in_band = false;
     for v in [ray, -ray, -floor] {
         match strictly_inside(&w, v, band) {
-            Ok(true) => return Sides::Crossing,
+            Ok(true) => return TouchSides::Crossing,
             Ok(false) => {}
             Err(_) => in_band = true,
         }
     }
     if sides.iter().all(|s| *s == Ok(Sign::Positive)) {
         return if in_band {
-            Sides::Unread(TouchUnread::InBand)
+            TouchSides::Unread(TouchUnread::InBand)
         } else {
-            Sides::Rest
+            TouchSides::Rest
         };
     }
     if !planar {
-        return Sides::Unread(TouchUnread::InBand);
+        return TouchSides::Unread(TouchUnread::InBand);
     }
     touch_reading(body, geo, e.key, face, p, band).into()
 }
@@ -5484,13 +5484,12 @@ mod edge_in_face_agreement {
     /// Arm 2's line sites on `body` as its census finds them unrecorded,
     /// each with the wedge reading's verdict ([`TouchSite::verdict`]) and
     /// the touch analysis's ([`TouchSite::touch_verdict_at`]).
-    fn line_sites(body: &Body<f64>) -> Vec<(TouchSite, Sides, Sides)> {
+    fn line_sites(body: &Body<f64>) -> Vec<(TouchSite, TouchSides, TouchSides)> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let geo = snapshot(body);
-        let contacts = ContactRecords::default();
-        let findings = census_and_certify(body, &contacts, band, tol, None);
-        let ties = Ties::of(&Declared::index(&geo, &contacts), &findings);
+        let findings = census_and_certify(body, &Default::default(), band, tol, None);
+        let ties = Ties::of(&Declared::index(&geo, &Default::default()), &findings);
         findings
             .iter()
             .filter_map(|e| match e {
@@ -5550,9 +5549,9 @@ mod edge_in_face_agreement {
                 .collect();
             assert!(!of_kind.is_empty(), "{what}: an {kind} site: {sites:?}");
             let want = if crosses {
-                Sides::Crossing
+                TouchSides::Crossing
             } else {
-                Sides::Rest
+                TouchSides::Rest
             };
             for (site, new, old) in of_kind {
                 assert_eq!(*new, want, "{what}: the wedge reading of {site:?}");
@@ -9267,7 +9266,8 @@ impl Undecided {
 /// What a standing finding says, read by arm 2 against one solid pair.
 #[derive(Clone, Copy, Debug)]
 enum Said {
-    /// A planar touch, read through [`TouchSite::verdict_at`].
+    /// A planar touch, read through [`TouchSite::verdict_at`]: at a
+    /// point by the touch analysis, along a line by the wedge reading.
     Touch(TouchSite),
     /// An edge through a face's interior: a crossing.
     Pierce,
@@ -10225,9 +10225,9 @@ mod blocked_rows {
 
 #[cfg(test)]
 impl TouchVerdict {
-    /// What arm 2 reads of a verdict read at `at` ([`Sides::unrest`]).
+    /// What arm 2 reads of a verdict read at `at` ([`TouchSides::unrest`]).
     fn unrest<T: Real>(&self, at: Option<Point3<T>>) -> Option<Unrest<T>> {
-        Sides::from(self).unrest(at)
+        TouchSides::from(self).unrest(at)
     }
 
     fn is_rest(&self) -> bool {
@@ -10240,7 +10240,7 @@ impl TouchVerdict {
 /// along a line ([`line_wedges`], [`edge_in_face_sides`]), which mints
 /// no certificate of a rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Sides {
+enum TouchSides {
     /// The two materials' interiors are disjoint near the touch.
     Rest,
     /// They meet there, on decided readings.
@@ -10249,7 +10249,7 @@ enum Sides {
     Unread(TouchUnread),
 }
 
-impl From<&TouchVerdict> for Sides {
+impl From<&TouchVerdict> for TouchSides {
     fn from(verdict: &TouchVerdict) -> Self {
         match verdict {
             TouchVerdict::Rest(_) => Self::Rest,
@@ -10259,13 +10259,13 @@ impl From<&TouchVerdict> for Sides {
     }
 }
 
-impl From<TouchVerdict> for Sides {
+impl From<TouchVerdict> for TouchSides {
     fn from(verdict: TouchVerdict) -> Self {
         Self::from(&verdict)
     }
 }
 
-impl Sides {
+impl TouchSides {
     /// What arm 2 reads of a reading taken at `at`, a decided
     /// interference included, or `None` for a rest. A crossing with no
     /// point read is a kernel defect, refused as one.
@@ -10302,15 +10302,15 @@ impl Sides {
     }
 }
 
-/// [`line_wedges`]' reading of one pair as [`Sides`]: an overlap is a
+/// [`line_wedges`]' reading of one pair as [`TouchSides`]: an overlap is a
 /// crossing, a reading not taken unread for its reason (a sign in band
 /// as [`TouchUnread::InBand`]).
-fn wedge_sides(read: Result<Option<usize>, (usize, WedgeRefusal)>) -> Sides {
+fn wedge_sides(read: Result<Option<usize>, (usize, WedgeRefusal)>) -> TouchSides {
     match read {
-        Ok(None) => Sides::Rest,
-        Ok(Some(_)) => Sides::Crossing,
-        Err((_, WedgeRefusal::Undecided(_))) => Sides::Unread(TouchUnread::InBand),
-        Err((_, WedgeRefusal::Unread(_, why))) => Sides::Unread(why),
+        Ok(None) => TouchSides::Rest,
+        Ok(Some(_)) => TouchSides::Crossing,
+        Err((_, WedgeRefusal::Undecided(_))) => TouchSides::Unread(TouchUnread::InBand),
+        Err((_, WedgeRefusal::Unread(_, why))) => TouchSides::Unread(why),
     }
 }
 
@@ -10504,7 +10504,7 @@ impl TouchSite {
     /// verdict. Along a line between planar faces, the wedge reading
     /// tier 3′ takes of the same question inside one solid
     /// ([`Self::along_a_line`]). Elsewhere the touch analysis at the
-    /// point or points the site meets at ([`Sides::of_points`]): two
+    /// point or points the site meets at ([`TouchSides::of_points`]): two
     /// edges crossing, and a line touch with a curved face, which it
     /// refuses. With it, the point it was read at, where one read.
     fn verdict_at<T: geom_brep::ScalarLanes>(
@@ -10513,7 +10513,7 @@ impl TouchSite {
         geo: &Geo<T>,
         ties: &Ties,
         band: Band,
-    ) -> (Sides, Option<Point3<T>>) {
+    ) -> (TouchSides, Option<Point3<T>>) {
         if let Some(read) = self.along_a_line(body, geo, band) {
             return read;
         }
@@ -10529,17 +10529,17 @@ impl TouchSite {
         geo: &Geo<T>,
         ties: &Ties,
         band: Band,
-    ) -> (Sides, Option<Point3<T>>) {
+    ) -> (TouchSides, Option<Point3<T>>) {
         let pairs = match self.links(body, geo, ties, band) {
             Ok(pairs) => pairs,
             Err(v) => return (v.into(), None),
         };
-        Sides::of_points(
+        TouchSides::of_points(
             pairs
                 .into_iter()
                 .map(|pair| match pair {
                     (Ok(a), Ok(b)) => (rest::meet(&a, &b, band).into(), a.point().or(b.point())),
-                    (Err(v), _) | (_, Err(v)) => (Sides::Unread(v), None),
+                    (Err(v), _) | (_, Err(v)) => (TouchSides::Unread(v), None),
                 })
                 .collect(),
         )
@@ -10551,7 +10551,7 @@ impl TouchSite {
     /// ([`ee_overlap_sides`]); an edge lying in a planar face by
     /// [`edge_in_face_sides`] at the middle of every cell of the overlap,
     /// the cells being separate pieces of the face, so no one answers for
-    /// another ([`Sides::of_points`]). `None` for a site at a point, and
+    /// another ([`TouchSides::of_points`]). `None` for a site at a point, and
     /// for a line touch with a face that is not planar, which the touch
     /// analysis refuses (`crates/topo/README.md`, C2's exclusion step:
     /// any other touch a curved face takes part in refuses): the wedge
@@ -10562,7 +10562,7 @@ impl TouchSite {
         body: &Body<T>,
         geo: &Geo<T>,
         band: Band,
-    ) -> Option<(Sides, Option<Point3<T>>)> {
+    ) -> Option<(TouchSides, Option<Point3<T>>)> {
         match self {
             Self::EdgeEdge(a, b) => {
                 let (ea, eb) = (geo.line_edge(a)?, geo.line_edge(b)?);
@@ -10588,9 +10588,9 @@ impl TouchSite {
                 let mut refused = Vec::new();
                 let cells = ef_overlap_cells(body, edge, fg, geo, band, &mut refused);
                 if !refused.is_empty() {
-                    return Some((Sides::Unread(TouchUnread::InBand), None));
+                    return Some((TouchSides::Unread(TouchUnread::InBand), None));
                 }
-                Some(Sides::of_points(
+                Some(TouchSides::of_points(
                     cells
                         .iter()
                         .map(|c| {
@@ -10617,7 +10617,7 @@ impl TouchSite {
         geo: &Geo<T>,
         ties: &Ties,
         band: Band,
-    ) -> Sides {
+    ) -> TouchSides {
         self.verdict_at(body, geo, ties, band).0
     }
 
@@ -11753,8 +11753,10 @@ pub(crate) fn answered_in_band(
 ///    cover** is stated once, at the loop below. In short: the probe
 ///    finds any outer shell lying inside the other's material, and
 ///    every finding about the pair must be a REST — the two solids'
-///    whole links at the touch point read apart ([`rest::judge`], the
-///    one analysis for every planar touch kind, [`TouchSite`]). What
+///    whole links at the touch point read apart ([`rest::judge`]), or
+///    along a line between planar faces their wedges ([`line_wedges`],
+///    [`edge_in_face_sides`]), one reading per touch kind
+///    ([`TouchSite::verdict_at`]). What
 ///    the analysis cannot certify refuses typed: a sign in band, a face
 ///    meeting the point twice over, an escalation, and anything a curved
 ///    face takes part in — arm 1 refuses every cross-solid pair with a
@@ -12289,7 +12291,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     };
     let vertex_solid = |v: VertexKey| solid_of_entity(EntityId::Vertex(v));
     // ---- The clear's condition 3: every touch between the pair is a
-    // rest by the one local analysis ([`rest::judge`]).
+    // rest by its one reading ([`TouchSite::verdict_at`]).
     // One verdict per unit ([`TouchUnit`]): every finding and record at
     // a touch point reads the two solids' whole links there.
     let ties = Ties::of(declared, &errors[..standing]);
@@ -18573,7 +18575,7 @@ mod tests {
 
     /// The touch analysis's verdict on every touch finding of `body`,
     /// by kind — through [`TouchSite`], the census's own mapping.
-    fn touch_verdicts(body: &Body<f64>) -> Vec<(&'static str, Sides)> {
+    fn touch_verdicts(body: &Body<f64>) -> Vec<(&'static str, TouchSides)> {
         sites(body)
             .into_iter()
             .map(|(site, verdict)| {
@@ -18717,7 +18719,7 @@ mod tests {
             };
             let verdict = TouchSite::VertexVertex(corner, cone).verdict(&body, &geo, &ties, band);
             if crossing {
-                assert_eq!(verdict, Sides::Crossing);
+                assert_eq!(verdict, TouchSides::Crossing);
             } else {
                 assert!(verdict.is_rest(), "{verdict:?}");
             }
@@ -18799,7 +18801,7 @@ mod tests {
             let ok = if rest {
                 verdict.is_rest()
             } else {
-                verdict == Sides::Crossing
+                verdict == TouchSides::Crossing
             };
             if !ok {
                 bad.push(format!("pin {pin}, y turned {flip_y}: {verdict:?}"));
@@ -18875,7 +18877,7 @@ mod tests {
                 TouchSite::VertexVertex(mine, theirs).verdict(&body, &geo, &Ties::default(), band);
             let got = crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol);
             if label == "in band" {
-                assert_eq!(verdict, Sides::Unread(TouchUnread::InBand));
+                assert_eq!(verdict, TouchSides::Unread(TouchUnread::InBand));
                 assert!(
                     matches!(verdict.unrest(None::<Point3<f64>>), Some(Unrest::Undecided(got)) if got == Undecided::Touch(TouchUnread::InBand))
                 );
@@ -18901,13 +18903,13 @@ mod tests {
             let q = geo.vmap[v];
             (q - Point3::new(1.0, 1.0, 0.0)).norm() < 1e-12
         };
-        let got: Vec<Sides> = sites(&body)
+        let got: Vec<TouchSides> = sites(&body)
             .into_iter()
             .filter(|(site, _)| matches!(site, TouchSite::VertexVertex(a, _) if at(a)))
             .map(|(_, v)| v)
             .collect();
         assert!(
-            !got.is_empty() && got.iter().all(|v| *v == Sides::Crossing),
+            !got.is_empty() && got.iter().all(|v| *v == TouchSides::Crossing),
             "{got:?}"
         );
     }
@@ -18949,7 +18951,7 @@ mod tests {
                 "{kind} rests: {rests:?}"
             );
             assert!(
-                crossings.contains(&(kind, Sides::Crossing)),
+                crossings.contains(&(kind, TouchSides::Crossing)),
                 "{kind}: {crossings:?}"
             );
         }
@@ -19008,7 +19010,7 @@ mod tests {
                 [-e, 0.8, 0.0],
                 [0.0, 0.0, 0.3],
             );
-            let vf: Vec<Sides> = touch_verdicts(&body)
+            let vf: Vec<TouchSides> = touch_verdicts(&body)
                 .into_iter()
                 .filter(|&(k, _)| k == "VertexOnFace")
                 .map(|(_, v)| v)
@@ -19034,14 +19036,15 @@ mod tests {
             [e, 0.8, 0.0],
             [0.0, 0.0, 0.3],
         );
-        let vf: Vec<Sides> = touch_verdicts(&body)
+        let vf: Vec<TouchSides> = touch_verdicts(&body)
             .into_iter()
             .filter(|&(k, _)| k == "VertexOnFace")
             .map(|(_, v)| v)
             .collect();
         assert!(!vf.is_empty(), "{vf:?}");
         assert!(
-            vf.iter().all(|v| *v == Sides::Unread(TouchUnread::InBand)),
+            vf.iter()
+                .all(|v| *v == TouchSides::Unread(TouchUnread::InBand)),
             "{vf:?}"
         );
     }
@@ -19357,7 +19360,10 @@ mod tests {
         let got = sites(&body);
         assert!(!got.is_empty());
         assert!(got.iter().all(|(_, t)| !t.is_rest()), "{got:?}");
-        assert!(got.iter().any(|(_, t)| *t == Sides::Crossing), "{got:?}");
+        assert!(
+            got.iter().any(|(_, t)| *t == TouchSides::Crossing),
+            "{got:?}"
+        );
     }
 
     /// A prism over `profile`, `z` its extrusion, through `map`, into
@@ -19393,7 +19399,7 @@ mod tests {
         body
     }
 
-    fn sites(body: &Body<f64>) -> Vec<(TouchSite, Sides)> {
+    fn sites(body: &Body<f64>) -> Vec<(TouchSite, TouchSides)> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let geo = snapshot(body);
@@ -19501,7 +19507,7 @@ mod tests {
                     .any(|(s, _)| matches!(s, TouchSite::EdgeInFace(..))),
                 "{times}: {got:?}"
             );
-            let edges: Vec<Sides> = got
+            let edges: Vec<TouchSides> = got
                 .into_iter()
                 .filter(|(s, _)| matches!(s, TouchSite::EdgeInFace(..)))
                 .map(|(_, t)| t)
@@ -20037,7 +20043,7 @@ mod tests {
             });
             let geo = snapshot(&body);
             let got = sites(&body);
-            let corner: Vec<&Sides> = got
+            let corner: Vec<&TouchSides> = got
                 .iter()
                 .filter(|(site, _)| match site {
                     TouchSite::VertexOnFace(v, _) => geo
@@ -20118,7 +20124,7 @@ mod tests {
             crate::instance::graft_disjoint(&mut body, b).unwrap();
             body
         };
-        let crosses = |body: &Body<f64>| -> Vec<Sides> {
+        let crosses = |body: &Body<f64>| -> Vec<TouchSides> {
             sites(body)
                 .into_iter()
                 .filter(|(site, _)| matches!(site, TouchSite::EdgeCross(..)))
@@ -20130,7 +20136,7 @@ mod tests {
             &brick((1.0, 2.0), (0.0, 3.0), (0.0, 1.0)),
         ));
         assert!(!plus.is_empty());
-        assert!(plus.iter().all(|v| *v == Sides::Crossing), "{plus:?}");
+        assert!(plus.iter().all(|v| *v == TouchSides::Crossing), "{plus:?}");
         let bar = crosses(&pair(
             brick((0.0, 2.0), (0.0, 2.0), (0.0, 2.0)),
             &brick((0.5, 1.0), (-0.5, 2.5), (2.0, 2.2)),
@@ -20254,7 +20260,7 @@ mod tests {
             });
             let geo = snapshot(&body);
             let got = sites(&body);
-            let tip: Vec<&Sides> = got
+            let tip: Vec<&TouchSides> = got
                 .iter()
                 .filter(|(site, _)| match site {
                     TouchSite::VertexOnFace(v, _) => geo
@@ -20753,17 +20759,17 @@ mod tests {
                         .all(|v| *v == TouchVerdict::Unread(TouchUnread::InBand)),
                     "each cell reads the dip in band: {verdicts:?}"
                 );
-                let wedges: Vec<Sides> = cells
+                let wedges: Vec<TouchSides> = cells
                     .iter()
                     .map(|c| edge_in_face_sides(&body, &geo, e, top.key, c.mid, band))
                     .collect();
                 assert!(
-                    wedges.iter().all(|v| *v == Sides::Crossing),
+                    wedges.iter().all(|v| *v == TouchSides::Crossing),
                     "each cell's wedge reading crosses: {wedges:?}"
                 );
                 let site = TouchSite::EdgeInFace(e.key, top.key);
                 let verdict = site.verdict(&body, &geo, &Ties::default(), band);
-                assert_eq!(verdict, Sides::Crossing);
+                assert_eq!(verdict, TouchSides::Crossing);
             }
         }
 
