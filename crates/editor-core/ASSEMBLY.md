@@ -375,7 +375,7 @@ placement's frame is a rigid motion, handed in as a construction (an
 origin, an axis and a reference direction) and never as twelve numbers,
 in a saved layout and in a gesture alike: a mirror (det = −1), a scale
 or a shear has no spelling
-(`crates/geom-core/README.md`, "Float rounding", a stored frame). A
+(`crates/geom-core/README.md`, "A stored frame"). A
 mirror is not a placement: a
 reflection is not a pose, so a mirrored body is the construction
 `Mirror { body, plane }`, which defines a new `Body` (MIRROR-DESIGN

@@ -85,3 +85,7 @@ In both measured asks each two-fact read was decided through the composed sum of
 **Nothing in the suite re-takes these numbers.** The fast set holds the slotted plate, which takes the same reads at `Sym<Interval>` through tier 3's chain (`injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_{0,1}`), but no row asks the round hole.
 
 Open on this row: asks 13 and 19 (not measured), and the asks the first section traces to other causes.
+
+## Re-measured on main (dispatched 2026-12-22)
+
+`embed/moving-corner-remeasure` measures this again after PR 9706, with no test-only switch (brief `briefs/measure-moving-corner-after-part2.md` on `embed/w3-briefs`). It takes all 20 asks (EMBED orchestrator)

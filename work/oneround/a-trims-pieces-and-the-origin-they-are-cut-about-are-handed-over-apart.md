@@ -4,6 +4,8 @@ kind: issue
 title: Trim::from_pieces takes a trim's pieces and the origin they were cut about as two arguments nothing ties together
 status: open
 opened: 2026-12-18
+priority: P3
+cost: M
 ---
 
 Found by PR 9012's review (style item 11); filed by its fix pass, which
