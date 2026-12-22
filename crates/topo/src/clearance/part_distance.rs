@@ -1191,7 +1191,7 @@ fn piece_within(
         return true;
     }
     let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
-    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s).is_some_and(within)) {
+    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
     if within_by_surface(&s, w, region, level, band) {
@@ -1206,7 +1206,7 @@ fn piece_within(
         .vertices
         .values()
         .map(|v| farthest_from_vertex(v, &mid))
-        .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid)))
+        .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
         .chain(station_near(w, &s.mid, region, band).map(|x| hi(separation(&s.mid, &x))))
         .fold(f64::INFINITY, f64::min);
     // from_f64: concrete — two bounds from above, summed outward
@@ -1432,6 +1432,8 @@ fn foot_near(
 /// there, so `|E| ≤ 2λ(1 − λ)(t₁ − t₀) · sup|G|`, and
 /// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + ½(t₁ − t₀) · sup|D′ − D′(t̄)|`.
 /// Straight against straight, `D′` is constant and the two ends decide.
+/// (Any constant in place of `D′(t̄)` serves the argument; its enclosure
+/// at the middle is near all of `D′`.)
 ///
 /// Nothing of `s₀` and `s₁` is owed but their place in the span, which is
 /// decided here on the two `f64`s: they are the stretch's ends' feet on
@@ -1444,7 +1446,9 @@ fn foot_near(
 /// derivative does not evaluate. On a closed edge the seam is such an
 /// end: a stretch whose feet fall either side of it reads a map the whole
 /// way round, far too long, and is cut there; the stretch at the seam is
-/// its vertex's.
+/// its vertex's. `None` too once an end stands past `level`, which the
+/// caller holds the bound to: the bound is no less, and most of a face's
+/// edges are far from any one stretch.
 #[cfg_attr(
     not(test),
     expect(
@@ -1456,6 +1460,7 @@ fn farthest_from_edge(
     edge: &geom::Curve3<Interval>,
     span: (Interval, Interval),
     s: &Stretch<'_>,
+    level: f64,
 ) -> Option<f64> {
     let (a, b) = inside_span(span)?;
     let ends = s.ends();
@@ -1469,10 +1474,14 @@ fn farthest_from_edge(
     let s0 = seeds
         .into_iter()
         .find_map(|seed| inside(foot_near(edge, &ends[0], seed, (a, b))))?;
-    let s1 = inside(foot_near(edge, &ends[1], s0, (a, b)))?;
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let at = Interval::from_f64;
-    let (d0, d1) = (ends[0] - edge.eval(at(s0)), ends[1] - edge.eval(at(s1)));
+    let d0 = ends[0] - edge.eval(at(s0));
+    if hi(d0.norm()) > level {
+        return None;
+    }
+    let s1 = inside(foot_near(edge, &ends[1], s0, (a, b)))?;
+    let d1 = ends[1] - edge.eval(at(s1));
     let far = hi(d0.norm()).max(hi(d1.norm()));
     let Some((carrier, (t0, t1))) = s.over else {
         return Some(far);
@@ -3478,7 +3487,7 @@ mod rows {
         let read_over = |edge: &Curve3<Interval>,
                          span: (Interval, Interval),
                          (c, t): (Curve3<Interval>, (f64, f64))| {
-            farthest_from_edge(edge, span, &Stretch::of(&c, t).unwrap())
+            farthest_from_edge(edge, span, &Stretch::of(&c, t).unwrap(), f64::INFINITY)
         };
         let read = |edge: &Curve3<Interval>, (a, b): (f64, f64), of| {
             read_over(edge, (wide(a, 0.0), wide(b, 0.0)), of)
@@ -3591,8 +3600,8 @@ mod rows {
     /// does one astride the whole ellipse's seam.
     ///
     /// Red where the reading leaves out what a stretch does between its
-    /// ends (the chords), or is taken at one end or at its middle alone
-    /// (the tangents), or where an edge's span is not read.
+    /// ends (the chords), or is taken at its middle alone (the tangents),
+    /// or where an edge's span is not read, or at its ends too.
     #[test]
     fn a_piece_is_read_against_an_edge_on_any_carrier_from_above() {
         use super::{Stretch, farthest_from_edge};
@@ -3664,6 +3673,7 @@ mod rows {
                             &lifted,
                             (exact(a), exact(b)),
                             &Stretch::of(&c, (t0, t1)).unwrap(),
+                            f64::INFINITY,
                         );
                         let truth = (0..=8)
                             .map(|k| t0 + (t1 - t0) * f64::from(k) / 8.0)

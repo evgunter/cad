@@ -377,3 +377,92 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
 }
+
+/// **Every sampled point of every head of `lines` stands within the level
+/// of a point found on the face it is read against**, on faces and edges
+/// of any kind; how many were sampled. The point is found apart from the
+/// reading: a point of an edge of the face, searched from three starts, or
+/// the point's foot on the face's surface where the point door places it
+/// in the face.
+fn heads_hold(name: &str, body: &Body<f64>, lines: &[RestLine]) -> usize {
+    let arcs: BTreeMap<FaceKey, Vec<_>> = body
+        .faces()
+        .map(|(f, _)| {
+            let cycles = crate::test_support_meeting::cycles_of(body, f);
+            let arcs = cycles.into_iter().flatten().filter_map(|he| {
+                let edge = body.get_half_edge(he).unwrap().edge;
+                let curve = body.proven_edge(edge).certified()?;
+                Some((curve.carrier().clone(), curve.params()))
+            });
+            (f, arcs.collect())
+        })
+        .collect();
+    let near = |f: FaceKey, p: Point3<f64>| {
+        let within = |d: f64| d <= level() + ROUNDING;
+        let surface = body.face(f).unwrap().surface().unwrap();
+        let foot = surface.chart_point(p, band()).ok().filter(|c| !c.singular);
+        let in_face = foot.is_some_and(|c| {
+            within((surface.eval(c.uv.x, c.uv.y) - p).norm())
+                && crate::cell_region::station_region(body, f, (c.uv.x, c.uv.y), band())
+                    == Some(crate::FaceContainment::In)
+        });
+        in_face
+            || arcs[&f].iter().any(|(c, (t0, t1))| {
+                [0.0, 0.5, 1.0].iter().any(|x| {
+                    let start = t0 + (t1 - t0) * x;
+                    within(c.foot_within(p, (*t0, *t1), start, band()).gap())
+                })
+            })
+    };
+    let mut read = 0;
+    for l in lines {
+        for (end, head) in l.heads.iter().enumerate() {
+            let Some(head) = head else { continue };
+            let from = if end == 0 { l.span.0 } else { l.span.1 };
+            for x in samples(16) {
+                let t = from + (head.reached - from) * x;
+                // from_f64: concrete — a parameter place, an exact f64
+                let p = l.carrier.eval(Interval::from_f64(t));
+                let p = p.map(|x| 0.5 * (x.lo() + x.hi()));
+                assert!(
+                    near(l.faces.1, p),
+                    "{name}: {:?} against {:?}: the head point at {t} is within the level of no \
+                     point found: {head:?}",
+                    l.edge,
+                    l.faces.1
+                );
+                read += 1;
+            }
+        }
+    }
+    read
+}
+
+/// **No head of a curved body, or of a thin tongue, claims a point past
+/// the level** ([`heads_hold`]): the neck prism in band and clear, its
+/// wall a cylinder and its caps' edges arcs, and the control tongue; every
+/// one of their 180 heads sampled 115 times. Red where a head reads past its
+/// leave.
+#[test]
+fn no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level() {
+    let k = band().escalate();
+    let bodies = [
+        (
+            "the neck clear",
+            crate::rest_rows::neck::neck::<f64>(100.0 * k).body,
+        ),
+        (
+            "the neck in band",
+            crate::rest_rows::neck::neck::<f64>(0.5 * k).body,
+        ),
+        (
+            "the tongue",
+            crate::tongue_rows::at_f64::rows::the_tongue(5.0 * k, 1e-2, 0.2, 1.5).body,
+        ),
+    ];
+    let read: usize = bodies
+        .iter()
+        .map(|(name, body)| heads_hold(name, body, &rest_census(body, band(), STALL_CUTS)))
+        .sum();
+    assert_eq!(read, (48 + 48 + 84) * 115, "every head's points");
+}
