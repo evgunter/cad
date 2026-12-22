@@ -506,8 +506,8 @@ fn corners(
         let read = BodyRead::<Formula>::indexed(Operand::Var(read.read), at);
         (doc.through_sources(var).read, read.written_member(doc)?)
     };
-    // standing-read: admitted — a face whose corners do not read offers no frame mate; the
-    // refused draft states its own refusal beside where the offer would stand
+    // A face whose corners do not read offers no frame mate: the refused
+    // draft states its own refusal beside where the offer would stand.
     let found = pncad::select::face_corners(ev, var, &member, name).ok()?;
     Some(
         found
