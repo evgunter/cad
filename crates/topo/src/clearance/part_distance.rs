@@ -264,6 +264,15 @@ fn hi(x: Interval) -> f64 {
 /// unbounded `d` (a plane's reach, a bound not yet read) is past it,
 /// which the site's bracket of an infinite end does not decide.
 fn past_the_band(d: f64, band: Band) -> bool {
+    // REVIEW MUTANTS (probe branch only, env-gated, inert unset).
+    let d = if review::HALF.with(std::cell::Cell::get) && d.is_finite() {
+        d * 0.5
+    } else {
+        d
+    };
+    if review::mutant() == Some("strict") && d == band.escalate() {
+        return false;
+    }
     d == f64::INFINITY
         || matches!(
             crate::validate::decide(
@@ -1864,6 +1873,47 @@ pub(super) fn ask(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<EngineRefusal> {
+    if review::mutant() == Some("off") {
+        return None;
+    }
+    let names = (format!("{:?}", x.face), format!("{:?}", y.face));
+    let is = |a: &str, b: &str| {
+        (names.0 == a && names.1 == b) || (names.0 == b && names.1 == a)
+    };
+    let half = review::mutant() == Some("half") && is("FaceKey(1v1)", "FaceKey(3v1)");
+    review::HALF.with(|h| h.set(half));
+    let t0 = std::time::Instant::now();
+    let out = ask_inner((x, y), sh, region, band);
+    review::HALF.with(|h| h.set(false));
+    if std::env::var_os("THIN_PROBE").is_some() {
+        eprintln!(
+            "PROBE ask {}/{} {:.3}s -> {:?}",
+            names.0,
+            names.1,
+            t0.elapsed().as_secs_f64(),
+            out
+        );
+    }
+    out
+}
+
+/// Review-only mutant switches.
+mod review {
+    thread_local! {
+        pub(super) static HALF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    pub(super) fn mutant() -> Option<&'static str> {
+        static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        M.get_or_init(|| std::env::var("THIN_MUTANT").ok()).as_deref()
+    }
+}
+
+fn ask_inner(
+    (x, y): (&FaceRead<'_>, &FaceRead<'_>),
+    sh: &Shared,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<EngineRefusal> {
     // A shared cell no rule names (an edge index that does not resolve)
     // is named by the face, as the walk names it; the asks are asked all
     // the same.
@@ -1920,9 +1970,21 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            match ask_times::timed(ask_times::Kind::Part, || {
+            let t0 = std::time::Instant::now();
+            let read = ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
-            }) {
+            });
+            if std::env::var_os("THIN_PROBE").is_some() {
+                eprintln!(
+                    "PROBE part {:?} of {:?} vs {:?} {:.3}s -> {:?}",
+                    stranger,
+                    w.face,
+                    face.face,
+                    t0.elapsed().as_secs_f64(),
+                    read
+                );
+            }
+            match read {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {

@@ -9791,6 +9791,10 @@ fn present_plane<'a>(
     // Below twice the band a cell about one edge can still shed the far
     // one; the arm is then not asked.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
+        // REVIEW MUTANT (probe branch only, env-gated).
+        if review_mutant() == Some("nowhole") {
+            return None;
+        }
         let order = b.outer.as_ref()?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
             return None;
@@ -9818,7 +9822,10 @@ fn present_plane<'a>(
             }
             thin |= !leans
                 .iter()
-                .any(|&l| positive(l * Interval::from_f64(0.5), SELF_INTERSECTION_SPAN));
+                .any(|&l| {
+                    let factor = if review_mutant() == Some("factor1") { 1.0 } else { 0.5 };
+                    positive(l * Interval::from_f64(factor), SELF_INTERSECTION_SPAN)
+                });
         }
         if !thin {
             return None;
@@ -74409,4 +74416,10 @@ mod carrier_lap_rows {
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
     }
+}
+
+/// Review-only mutant switch (probe branch).
+fn review_mutant() -> Option<&'static str> {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("THIN_MUTANT").ok()).as_deref()
 }

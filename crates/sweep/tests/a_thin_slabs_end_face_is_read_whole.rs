@@ -202,6 +202,22 @@ macro_rules! asked {
 /// ([`the_loose_pairs`]).
 const LOOSE: [(&str, &str); 2] = [("1v1", "6v1"), ("2v1", "4v1")];
 
+/// REVIEW (probe branch only): test-side mutants by env.
+fn tmut(which: &str) -> bool {
+    std::env::var("THIN_TMUT").is_ok_and(|v| v == which)
+}
+
+/// REVIEW: the pairs asked alone, a mutant's where one is set.
+fn loose_asked() -> [(&'static str, &'static str); 2] {
+    if tmut("loose_atband") {
+        [("1v1", "5v1"), ("2v1", "6v1")]
+    } else if tmut("loose_clear") {
+        [("3v1", "5v1"), ("2v1", "4v1")]
+    } else {
+        LOOSE
+    }
+}
+
 /// Each slab in each placement and mirrored, its verdict at `$t`, an `f64`
 /// read into `$t` by `$c`; and for each mirrored on-edge slab the verdict
 /// of each of [`LOOSE`] asked alone. A slab no door builds panics.
@@ -255,7 +271,7 @@ macro_rules! verdicts {
                 .mirrored(&reflection, tol)
                 .expect("a mirror keeps it finished");
             if stands_at_the_band(fh.1) {
-                for (a, b) in LOOSE {
+                for (a, b) in loose_asked() {
                     let faces = mirrored
                         .faces()
                         .map(|(key, _)| key)
@@ -271,6 +287,9 @@ macro_rules! verdicts {
                 (OFF_GRID, off_grid),
                 (MIRRORED, mirrored),
             ] {
+                if tmut("drop_pose") && how == FAR && fh == (1.1, 1.0) {
+                    continue;
+                }
                 let faces = body.faces().map(|(key, _)| key).collect();
                 out.push(Reading {
                     slab: fh,
@@ -309,7 +328,7 @@ fn stands_at_the_band(h: f64) -> bool {
 /// which side is read, and either is right.
 fn a_verdict_the_slab_may_read(h: f64, verdict: &str) -> bool {
     verdict == "Embedded"
-        || (stands_at_the_band(h)
+        || ((stands_at_the_band(h) || tmut("widen"))
             && !verdict.starts_with("Crosses")
             && (verdict.ends_with(" 1v1/2v1") || verdict.ends_with(" 1v1/3v1")))
 }
