@@ -5972,18 +5972,20 @@ mod properties_pane_tests {
     }
 
     /// **The placement editor's panel, painted by the app**: a face pick
-    /// on the startup body survives the landed survival step and is said
-    /// the way the seated panels say a pick. The first pick only opens
-    /// the copy's placement; the second starts the mate.
+    /// on the startup body survives the landed survival step, so its seat
+    /// no longer asks for one, and the other side's still does. The first
+    /// pick only opens the copy's placement; the second starts the mate.
     #[test]
     fn the_placement_panel_shows_its_held_picks() {
         let (_, painted) = painted_with_tool(crate::tools::ToolKind::Place, |_| {
             let cap = Selection::Face(cap_of(pncad::prelude::CapEnd::End));
             vec![cap.clone(), cap]
         });
-        // A pick is the face in its words, on the copy clicked.
-        let line = "on: the end cap of Extrude, on Place; to: none picked".to_owned();
-        assert!(painted.contains(&line), "{line:?} in {painted:?}");
+        let row = ["on:", "plane", "to:", "plane: pick a face"];
+        assert!(
+            painted.windows(row.len()).any(|runs| runs == row),
+            "{row:?} in {painted:?}"
+        );
     }
 
     /// **The placement editor's value rows are fields**: the editor on
@@ -13055,14 +13057,20 @@ mod properties_pane_tests {
         ]);
         // The first cap only opens the copy's placement; the second is
         // the new row's on pick.
+        const UNLIT: [u32; crate::marks::PAIR_FACES] = [NONE; crate::marks::PAIR_FACES];
         let marked = driven.marks();
         assert_eq!(
-            (marked.highlight().selected, marked.highlight().held),
-            (NONE, [NONE, b_id, NONE])
+            (marked.highlight().selected, marked.highlight().pairs),
+            (NONE, [[b_id, NONE, NONE, NONE], UNLIT])
         );
+        assert_eq!(driven.held(), [NONE; 3], "a seat is marked as its role");
         driven.app.tools.close();
         driven.quiet();
-        assert_eq!(driven.held(), [NONE; 3], "a closed tool holds nothing");
+        assert_eq!(
+            driven.marks().highlight().pairs,
+            [UNLIT; 2],
+            "a closed tool holds nothing"
+        );
     }
 
     /// **The blend tool's held edges are drawn in the held lane**, not
