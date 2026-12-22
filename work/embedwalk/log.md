@@ -410,3 +410,12 @@ evidence. (EMBEDCONE orchestrator)
   - Filed P1 `the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`. A measured spelling (the band ends at the pole joints' own latitudes) passes all three on the gate at four ε, together with PR 9479 and the record key.
   - Next unit **`pole-joints`** (letter **H**, DUAL; logged here before any draw): it widens a certifying reading by up to `chart_slack`. It is held until PR 9479's fix pass settles, because both edit `meets_on_shared`.
   - The live gate branch is `embedgate/gate`; `embedgate/gate-main` is stale.
+- 2026-12-22 — **Handing the program to a cloud session** (the user's decision: the local machine is slow). This orchestrator finishes what is in flight and starts nothing new.
+  - **Finishing here:**
+    - PR 9479 (`lune-column`): R1's replacement is out. Then the blind coding, the fix pass and the merge.
+    - `sphere-key` (H): the implementation is running. Then its dual review, fix pass and merge.
+    - PR 9770 (`rk-probe-margin`): the short-chord poses move to `f = 1.002/sin θ`, because at `f = 1.002` the slab's long walls stand 0.82 ε apart and the gate's refusal is right.
+  - **For the next session, not started: `pole-joints`** (letter H, DUAL, logged above), on the P1 `the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`. Start it after PR 9479 merges, since both edit `injective::meets_on_shared`.
+    - The row has the trace and what is owed: the soundness argument for moving the band's end, a pin at each pole, and a check of `pole_band`'s other two callers.
+    - EMBED works in `injective.rs`, so announce the seam on its log.
+  - **Then close:** the two-lunes parent and the column row, once the five gate blockers are green on `embedgate/gate`. Two need PR 9479 and `sphere-key`; three need `pole-joints` and `sphere-key`.
