@@ -111,3 +111,15 @@ That branch holds no source change yet, so this is read off its row's spec and P
 | `read_apart` / `parts` | must keep the magnitude | skipped in its prototypes |
 
 **Build it after that branch, on its `sign_on` reading.** Built apart, there would be two copies of one reading. The one difference to carry across: there the reading answers to tier 3's tie; here there is no tie, and it must answer to the partner's lean instead.
+
+## Ruling (orchestrator, 2026-12-22)
+
+**Local, and it waits for `embedgate/pinned-two-face-pair`.** The condition above changes: the build does not rest on `parts`, and does not ask PR 8537 to keep it.
+
+Before the order-two reading, ask DESIGN's own condition for the proof's tangency, that the cell "shares its leaving ray with no other cell": does the rim's ray stand decided off the partner's corner, and the line's ray off the drum face's? Decided off, the two readings are the licence. In band or on, refuse, naming the vertex and the reading tier 3 lacks. The 0.3 ε slab then refuses for that reason, whatever becomes of `parts`.
+
+**The reading exists on that branch** (`de82a6ea16`, unfinished): `injective::tangent_edges` reads an edge's ray off the other face's surface at the vertex, levered at the pair's extent, and `unread_tangency` refuses `EngineRefusal::TangencyUnread { vertex, edge }`. A ray decided off the partner's surface is off its corner, which is all the pinned wedge needs, each way round.
+
+What it does not give: a ray in the partner's plane but decided outside its corner. `inside_corner` tells that at `f64` only, to choose between refusing and splitting, and certifies nothing. The build leaves such a pair refused.
+
+The bend check still owes a witness that goes red without it, or a unit row.

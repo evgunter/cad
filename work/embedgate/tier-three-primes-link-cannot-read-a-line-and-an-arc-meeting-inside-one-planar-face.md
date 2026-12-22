@@ -1,7 +1,7 @@
 ---
 id: tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face
 kind: issue
-title: Tier 3′'s link at a line and an arc meeting inside one planar face refuses Curved(Unreadable)
+title: Tier 3′'s link at a line and an arc tangent inside one planar face refuses Curved(Unreadable): the face is read as two half-planes where it is two horns, and no arm reads a horn between two sectors
 status: open
 opened: 2026-12-17
 priority: P1
@@ -9,47 +9,27 @@ priority: P1
 
 ## Finding
 
-`face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_tangent_typed`
-(`crates/sweep/tests/face_face_touch.rs:387`) bridges the rod on the
-plate. The bridge's floor `z = 0.6` is pinched where the rod's wall
-meets the plate's face. Two of its rim edges meet at (0, 2, 0.6),
-inside both and at no vertex: the plate's line and the rod's arc,
-tangent there. The door decides that meeting and records it.
+The rod is bridged on the plate (`crates/sweep/tests/face_face_touch.rs`). The bridge's floor `z = 0.6` is pinched where the rod's wall meets the plate's face: two of its rim edges, the plate's line and the rod's arc, are tangent at (0, 2, 0.6), inside both and at no vertex. The face there is two horns, one each way along the tangent. The door decides the meeting and records it.
 
-With the circle cut (`census::ties::cuttable`), the arc is an edge the
-question can cut: a circle on the floor's plane and a coordinate line
-of the rod's cylinder. Before the tangent refusal
-(`UnreadTie::EdgeMeetingTangent`) was added, tier 3′ tied that meeting
-and read its link at the point, and the link refused:
+Tier 3′ refuses the tie first (`EdgeMeetingTangent`, `work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`). Past that, its link at the point refuses:
 
 `BoundaryCrossesItselfUndecided { witness: "(0.0, 2.0, 0.6)", why: Curved(Unreadable) }`
 
-At the pinch, the floor holds both the line and the arc at the point.
-`FaceSector::cleared` (`crates/topo/src/link.rs:2912`) refuses a
-curved edge held, and two edges held at once, as
-`CurvedUnread::Unreadable`. The drum pin
-`record_ties::tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`
-reads a crossing meeting on a rim cleanly: each of its faces holds one
-of the two edges there, never both.
+Main's `[topology.tiers]` says of a cycle that meets itself: "the parts of the face beside the meeting (its sectors there) either lie apart, a **touch**, or two of them overlap, a **crossing**. Tier 3 refuses a crossing". The two horns lie apart, so this is a touch, which "tier 3 finds …, hands … to the gate", and "the gate reads the tie that states the touch".
 
-Today this limit sits behind the tangent refusal: the bridge's meeting
-is tangent, so tier 3′ refuses it `EdgeMeetingTangent` before reading
-the link. A line crossing an arc inside one planar face, at first
-order, would reach it.
+Two rim edges of one face cannot **cross** inside both on a valid body: that overlap is tier 3's to refuse (`work/restfront/tier3-never-checks-a-planar-loop-is-simple.md`). Until that lands on the gate, the link must keep refusing it.
 
 ## Next
 
-Read a planar face's sector at a point where it holds a line and an
-arc that meet there: the face's sector between the two edges'
-tangents, with the arc's curvature on the side it bends. The tangent
-cone reading (`FaceSector::tangent`) may carry it. Pin it with a line
-crossing an arc inside one planar face of a solid, tied.
+1. Read a face held inside two tangent edges as the corners between its passes, not as a half-plane per edge.
+2. Read a horn that lies between two sectors.
+3. Pin the bridge, and a one-loop face whose line and arc cross at first order, refused.
 
 ## Diagnosis (2026-12-22, at gate tip `9053a00a6d`; no fix built)
 
 Branch `embedgate/line-and-arc`. Probe row: `record_ties::line_and_arc::a_planar_face_holding_a_line_and_an_arc_at_a_point_is_refused`, ignored. Prototype: `probes/line-and-arc/prototype.patch`, throwaway.
 
-**The row's Next asks for a body that cannot be valid.** Its pin is "a line crossing an arc inside one planar face of a solid". Two rim edges of one face cannot cross at first order inside both. Beside each edge the face lies on one side along its whole length. Take the two quadrants on the face's side of the line: the arc runs between them, so the face lies on both sides of the arc there, and the arc bounds nothing. Only a tangent meeting can bound a face. So the reading this row needs is the second-order one, never a sector between two different tangents.
+**The row's Next, as first filed, asked for a body that cannot be valid.** Its pin is "a line crossing an arc inside one planar face of a solid". Two rim edges of one face cannot cross at first order inside both. Beside each edge the face lies on one side along its whole length. Take the two quadrants on the face's side of the line: the arc runs between them, so the face lies on both sides of the arc there, and the arc bounds nothing. Only a tangent meeting can bound a face. So the reading this row needs is the second-order one, never a sector between two different tangents.
 
 ### Does it reproduce
 
@@ -80,7 +60,7 @@ On the bridge the plate and the rod also touch along a line that ends at the poi
 ### Local or a fork
 
 - **The link reading is local**, in my view. DESIGN: "At the gate tier 3′ confirms each record and reads the sides at every tie". The argument against: step 2 is a new arm, not a tighter one, so it needs its own soundness argument in `crates/topo/README.md`.
-- **Whether the body is legal is an open fork, and it comes first.** DESIGN says of a face's boundary: "Its cycles are simple and disjoint". The bridge's floor is one loop that touches itself. `work/restfront/tier3-never-checks-a-planar-loop-is-simple.md` (`design: true`, PR 9602) holds that question and counts these four `face_face_touch` bodies among what it decides. Its option 2 refuses every self-contact, and this row would then have no body. Tier 3 already refuses the same tangency when the arc is on a second loop.
+- **Whether the body is legal is answered**: Ev, 2026-12-21, in the `[topology.tiers]` text quoted in the Finding. (This section first said it was open, off an older copy of main's DESIGN and the gate's copy of the RESTFRONT row.) Two loops of one face touching is still open, and tier 3 refuses it.
 
 ### Must-refuse neighbours
 
@@ -95,8 +75,50 @@ No test on its own. Three `face_face_touch` tests are red at the tip at every ε
 - `a_cut_reads_the_records_its_tools_solids_hold`
 - `a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes`
 
-The refusal pin `a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_tangent_typed` is the same body. All four need, in order: the RESTFRONT ruling, the tangent tie (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`), this link, and the `FaceFace` tie.
+The refusal pin `a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_tangent_typed` is the same body. All four need, in order: the tangent tie (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`), this link, and the `FaceFace` tie.
 
 ### Overlap with `embedgate/pinned-two-face-pair`
 
 None. This is `census.rs` (`tangent_sectors`), `link.rs` and `link/second_order.rs`. The tangent tie that must land before it is a different matter: its departure is an order-two contact at a shared vertex, which is that branch's ground.
+
+## Spec for weighing: the chain to three green `face_face_touch` tests (2026-12-22)
+
+Nothing here is built.
+
+### Two things to settle first
+
+**A. RESTFRONT's arm refuses this body.** Measured on `restfront/loop-crossing` (`f7f4328602`, unfinished): the three tests refuse `LoopCrossesItself { face: 19v1, parts: [Edge(31v3), Edge(42v1)] }`, and `the_void_and_material_pinches_read_alike_at_every_pose` fails too. Its row `two_interiors_tangent` pins the rule: "two voids kissing across the face cross". The floor is that shape. The same program's spec says every recorded self-touch still finishes, and names these tests.
+
+The cause is that it reads each pass's half-disc. The arc bends into the line's half-disc, so one holds the other. On this face the arc's void cuts that half-disc, and the face's parts at the point are two horns, which lie apart.
+
+The point alone cannot settle it. Two lobes that overlap, tangent at the point, pass it the same way, with the face covering the horns twice. What tells them apart is the face's winding beside the point: one here, two there. (My derivation, not tested.) So the arm needs that reading, and so does link 3 below.
+
+**B. The records decide whether two of the tests can pass as written.** The first half of `a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it` drops the bottom cap's edge–face record. The touch line's spec (`the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid`) refuses that body `FaceFaceEndUnrecorded`, so the test has to carry every record. The other tests have to be read for the same thing.
+
+### The links, in build order
+
+The order differs from the refusals' order, because link 3 needs link 2's cut.
+
+| | Link | Reads | Order | Existing reading | Refuses | Local? |
+|---|---|---|---|---|---|---|
+| 1 | The tangent tie (`ties::meeting_of`) | how the two edges part, each way along the tangent | two | `tied_vertex::read_tie`, on sides from RESTFRONT's `tied_vertex::leaving_inside` | a parting in band or zero, still `EdgeMeetingTangent` | **Narrows a refusal**, and tier 3′ keeps a new fact |
+| 2 | The touch line (`UnreadTie::FaceFace`) | where the plate's face and the rod's wall touch, and the side | two, across the line | `confirm_face_pair`'s chain; specified in its own row | as that row lists | **New reading**, specified, two designers agree |
+| 2b | The touch line's other end, (0, 2, 0.25): a cap circle touching the plate's face | that the point is one, and named by its record | two | none; `EdgeFaceOffPlanes`, its own P2 row | as today elsewhere | **New reading**, no spec |
+| 3 | The link's sectors (`census::tangent_sectors`) | the face's corners between its passes; the plate's and the wall's sectors cut at the touch line | one, and the cusp at two | `FaceSector::tangent`'s corner arm and `second_order::cusp` | passes that cross at first order (`Degenerate`, as today), or whose face winds twice there | The corners fix a misreading; the winding is A's |
+| 4 | The horn between two sectors | the void between the two sheets | two | likely `second_order::lenses` | as it does today | None needed if this holds |
+
+- **Link 4 may not be needed.** Cut at the touch line, each quarter of the plate's face faces a quarter of the wall. That is a lens closed by a horn at one end and a shared line at the other, and `lenses` already has both ends (`Close::Cap`, `Close::Pinch`). Not measured. A horn between two sectors at an angle would still refuse, but no body here has one.
+- **After the link**, the embedding question reads the point's two ties and the touch line. Its answer is unmeasured, and it needs `ties_between` from `embedgate/pinned-two-face-pair`.
+
+### What each link waits for
+
+- Link 1: `leaving_inside` is only on RESTFRONT's branch. Writing it here would be the second copy.
+- Link 3: A's answer. Reading the floor as horns with no winding check would take two overlapping lobes for a touch.
+
+### Rows it owes
+
+- The three tests, carrying every record.
+- One loop whose line and arc cross at first order: refused.
+- One loop with two overlapping lobes, tangent at a point: refused.
+- Two edges tangent whose parting is in band: refused `EdgeMeetingTangent`.
+- The tangent drum (`record_ties::tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`), which link 1 ties.

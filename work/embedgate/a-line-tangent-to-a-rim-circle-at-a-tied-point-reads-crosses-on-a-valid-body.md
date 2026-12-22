@@ -85,6 +85,6 @@ A parting in band, or two arcs that curve alike, keeps refusing. Not prototyped:
 
 I read it as licensing tier 3′ to read this, from: "At the gate tier 3′ confirms each record and reads the sides at every tie, point keys included, and the verdict keeps where the tie lies and how the sheets leave it; the injectivity question reads each tie as it reads a shared edge or vertex, from those facts". The order is licensed too: "Orders one and two are read".
 
-Two points against:
+One point against:
 - The sentence PR 9753 added says "Where **tier 3** has not read a tangency of the body, the question refuses". Tier 3 keeps its facts of an edge or a vertex, and this point is neither. Read to the letter, a fact kept by tier 3′ does not count.
-- Before any of it, the bridge's floor is one loop touching itself, and DESIGN says a face's "cycles are simple and disjoint". Whether that body is legal is open (`work/restfront/tier3-never-checks-a-planar-loop-is-simple.md`, `design: true`). Its option 2 refuses all three bodies, which main builds.
+- (First written with a second point, that the pinched floor's legality was open. It is answered: a cycle touching itself is legal, by main's `[topology.tiers]`, Ev 2026-12-21.)
