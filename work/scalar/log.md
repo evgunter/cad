@@ -1802,7 +1802,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - SPLICE's P0 on torus ends is on the conic doors, not the spline composite: no overlap.
 - **The old branch** `scalar/a-recorded-end-reads-its-run` (`8c58fa65b7`) stays as the record. Tier unchanged: DUAL M, sequential.
 
-## 2026-12-22 19:23Z — 9245's merge: how a held fit crosses under main's walks (ruled, not a fork)
+## 2026-12-22 19:19Z — 9245's merge: how a held fit crosses under main's walks (ruled, not a fork)
 
 - **The question.** While 9245 was paused, main rebuilt the scalar crossing (`scalar_map`, BOXFINISH `47a1cfe598e`): one infallible `MapScalar::walked<W: Walk<T>>` behind `projected` and `included`. Main ported `MapScalar for Pcurve`, mapping `Fitted` like `General`, and `SharedRow`/`PcurveCache` cross their images through it. 9245 makes `Fitted` hold `Real::Admits` and crosses a fit as no image. About 10 of the merge's 26 conflicts turn on it.
 - **Ruled from the ratified text.**
