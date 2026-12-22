@@ -2,11 +2,10 @@
 id: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
 kind: unit
 title: A definite sign of a datum that turns about a known line is levered from that line: the line site with the curve read, and PR 7619's text
-status: parked
+status: open
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [9514]
 refs: [7619, 7262, 8239]
 ---
 
@@ -20,3 +19,10 @@ Step 2 of the build Ev approved on PR 7619 (2026-11-24; the order is in the clos
 **What step 1 left for it** (from its reviews): the strip on a body at the dihedral wedge (both reviews of PR 7262, on the definite-sign row); the two doors that read a bound from below off a boundary not yet on its face (`two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`); the two edge reaches and both-bounds doors now on main beside `oneround/sector-departure`'s (`two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units`).
 
 **Re-scoped 2026-12-18** (`oneround/dsu-rescope` @ `9eaf9633ce`, `scoping/definite-sign-2026-12-18.md` §2, U3): it waits on PR 9514 (the embed-smooth contact reader), which rewrites `edge_wedge`'s `WedgeWalk` (`after_positive` included) and `must_carry_over_edge`, and on PR 9374's question 2. It needs no line form: a line hinge between plane faces reads a vertex against the other face's plane, so the sentence above that a stand-off from a line comes with this unit is wrong; the corners unit needs one.
+
+## Un-parked (2026-12-22)
+
+Both waits of the 2026-12-18 re-scoping are over: PR 9514 merged on
+2026-12-20, and Ev answered PR 9374's question 2 on 2026-12-17 (it merged
+on 2026-12-20). PR 7619 stays open on purpose: its text merges with the
+code this row builds.
