@@ -555,11 +555,11 @@ fn arc_pair_meets<T: geom::StoresFoot>(
     };
     let (a, b) = (Span::new(&x.carrier, x.span), Span::new(&y.carrier, y.span));
     match curve_pair::meet(&a, &b, band) {
-        Ok(met) => Ok(met.points.iter().any(off_shared)),
+        Ok(met) => Ok(met.points.iter().chain(&met.beside).any(off_shared)),
         Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
-                Ok(refusal.found.iter().any(off_shared))
+                Ok((refusal.found.iter().chain(&refusal.beside)).any(off_shared))
             }
         },
     }
