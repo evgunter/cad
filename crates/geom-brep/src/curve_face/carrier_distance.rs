@@ -10,9 +10,10 @@
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
-//! [`run_on`] ([`run_within`]) is the curve × face lane's reading of "a run everywhere
-//! decided on the other object", the premise of the end rule
-//! ([`crate::curve_pair::Span::place_root`]).
+//! [`run_reading`] ([`run_within_reading`]) is the curve × face lane's
+//! reading of a run against the other object, on, off or neither, which
+//! the end rule takes ([`crate::curve_pair::Span::place_root`]); [`run_on`]
+//! is its certificate alone.
 
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, decide};
@@ -157,7 +158,7 @@ pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T
     }
 }
 
-/// The most pieces [`run_on`] reads before it certifies nothing.
+/// The most pieces [`run_within_reading`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
 /// The meter a refusal names where a root's place turns on a run not
@@ -179,31 +180,12 @@ pub fn run_on<T: Decide>(
     run_reading(surface, carrier, run, band) == RunReading::On
 }
 
-/// **What a run of a carrier reads against a surface** ([`run_reading`]):
-/// on it throughout, a point of it decided off it, or neither.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RunReading {
-    /// Every point of the run decided within the band's zero of the
-    /// surface: the end rule's certificate.
-    On,
-    /// A point of the run decided past the band's zero of the surface,
-    /// either side; and a run with an end in the band's gap that its
-    /// pieces did not certify, read as not joined, which decides nothing
-    /// about the run ([`run_within_reading`]).
-    Off,
-    /// Neither: a point of the run read in the band's gap (with its
-    /// diagnosis), or the run not certified within [`RUN_BUDGET`] pieces
-    /// though every point read was within the band's zero (`None`).
-    Uncertified(Option<geom_core::Indeterminate>),
-    /// The surface has no distance here (a cone, a spline): no run is
-    /// read, and an end rule reads its chords alone, as it always has
-    /// there.
-    Unread,
-}
+pub use crate::curve_pair::RunReading;
 
 /// **[`run_on`], three ways** ([`RunReading`]): what an end rule owes an
 /// end turns on it, a meeting where the run is on, none where it is
-/// decided off, and a refusal where it is neither.
+/// decided off, and a refusal where it is neither and the root's place
+/// turns on it.
 pub fn run_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -493,28 +475,24 @@ pub fn run_within<T: Decide>(
 }
 
 /// **[`run_within`], three ways** ([`RunReading`]). The run's two ends
-/// are read first:
-/// - an end decided off the surface makes the run [`RunReading::Off`];
-/// - with both ends decided within the zero, the run is read three ways
-///   on its pieces, as below: an uncertified run is
-///   [`RunReading::Uncertified`], and the end rule refuses on it;
-/// - with an end in the band's gap, the run is read on its pieces too,
-///   and an uncertified run there reads as not joined
-///   ([`RunReading::Off`]): what such an end is owed is the open half of
-///   the issue named at that arm, which this reading leaves open.
-///
-/// On the pieces:
+/// are read first: an end decided off the surface makes the run
+/// [`RunReading::Off`]. The run is then read on its pieces:
 /// - a run a piece's middle of which is decided off is [`RunReading::Off`];
 /// - one a piece's middle of which reads in the band's gap is
 ///   [`RunReading::Uncertified`] with that reading's diagnosis, and one
 ///   with a point that has no distance is [`RunReading::Uncertified`]
 ///   with none;
-/// - a run whose every middle read within the band's zero but whose
-///   pieces the budget did not certify is [`RunReading::Uncertified`]
-///   with none.
+/// - a run whose pieces the budget did not certify is
+///   [`RunReading::Uncertified`]: with an end's diagnosis where that end
+///   reads in the band's gap, and with none where every point read was
+///   within the band's zero.
+///
+/// So [`RunReading::Off`] is a point decided off and nothing else. An end
+/// read alone in the gap does not stop the pieces: they may certify it
+/// within the zero, a closer reading than the end's own.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where it certifies, superseded where an end in the gap reads the run off instead"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where it certifies, superseded where it does not"
 )]
 pub fn run_within_reading<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
@@ -524,21 +502,15 @@ pub fn run_within_reading<T: Decide>(
     band: Band,
 ) -> RunReading {
     let run = super::ascending(run);
-    // The run's two ends, read first. An end decided off the surface makes
-    // the run off, whatever its middles read. An end decided within the
-    // zero reads the run three ways on its pieces. An end in the band's
-    // gap decides nothing either way: the run is read on its pieces, and
-    // an uncertified run there reads as not joined (below).
-    // What an end in the gap is owed is the open half of
-    // `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`,
-    // and this reading leaves it open.
-    let mut an_end_in_the_gap = false;
+    // The run's two ends, read first: an end decided off the surface makes
+    // the run off, whatever its middles read.
+    let mut gap_end = None;
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end)) {
             match end_at(dist, band) {
                 RunReading::Off => return RunReading::Off,
-                RunReading::On => {}
-                _ => an_end_in_the_gap = true,
+                RunReading::Uncertified(diag) => gap_end = gap_end.or(diag),
+                RunReading::On | RunReading::Unread => {}
             }
         }
     }
@@ -574,9 +546,8 @@ pub fn run_within_reading<T: Decide>(
         Ok(Some(stop)) => stop,
         Err(_) => RunReading::Uncertified(None),
     };
-    // An end in the gap: an uncertified run reads as not joined.
     let reading = match reading {
-        RunReading::Uncertified(_) if an_end_in_the_gap => RunReading::Off,
+        RunReading::Uncertified(None) if gap_end.is_some() => RunReading::Uncertified(gap_end),
         other => other,
     };
     if reading == RunReading::On {

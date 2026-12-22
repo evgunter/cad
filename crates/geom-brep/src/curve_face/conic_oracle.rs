@@ -282,23 +282,29 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
     t0 <= near && near <= t1
 }
 
-/// **Whether `cross`'s meetings on the arc `(t0, t1)` hold the settled
-/// standard** against the exact oracle `truth`, at the zero band `eps`,
+/// **Whether `cross`'s meetings on the arc `(t0, t1)` of `carrier` hold
+/// the settled standard** against the exact oracle `truth`, at `band`,
 /// each read by where the span holds it ([`crate::curve_face::OnSpan`]):
-/// - an inside meeting stands on the arc, its point within `eps`, and
+/// - an inside meeting stands on the arc, its point within `ε`, and
 ///   stands for a true root on the arc no other inside meeting stands
-///   for, the carrier within `eps` at seventeen points from one to the
+///   for, the carrier within `ε` at seventeen points from one to the
 ///   other;
 /// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
 ///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
-///   not a point of the arc: the end stands within `eps`, and the carrier
+///   not a point of the arc: the end stands within `ε`, and the carrier
 ///   from its parameter through the end to the true root it stands for is
-///   within `eps`, wherever the parameter lies; it accounts for every true
+///   within `ε`, wherever the parameter lies; it accounts for every true
 ///   root on the arc its run reaches so;
 /// - every true root on the arc is accounted for;
-/// - an end within `eps` whose stretch to the nearest true root (by
-///   angle, on the arc or off it) is within `eps` holds a meeting: C5's
-///   end rule owes it one.
+/// - an end within `ε` whose stretch to the nearest true root (by
+///   angle, on the arc or off it) is within `ε` holds a meeting: C5's
+///   end rule owes it one;
+/// - an end that stands within the band, not decided off the surface
+///   (within `Kε`), holds a meeting or has one within `Kε` of its point
+///   (C5: an end in the band's gap owns no meeting, and is owed one that
+///   holds it or lies within the band's escalation of it, or a refusal).
+///   An end within `10⁻³ Kε` of `Kε` is not judged so, since the band's
+///   reading of a distance that near its edge may fall either side.
 ///
 /// An off-arc parameter is accepted only on a meeting held at an end;
 /// where along the arc a root stands is not judged. `Err` names the first
@@ -306,11 +312,13 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 pub fn settled_meetings(
     meetings: &[crate::curve_face::cross::Meeting<f64>],
     truth: &exact::Truth,
+    carrier: &geom::Curve3<f64>,
     (t0, t1): (f64, f64),
-    eps: f64,
+    band: geom_core::Band,
 ) -> Result<(), String> {
     use crate::curve_face::cross::Place;
     use crate::curve_pair::SpanEnd;
+    let (eps, gap) = (band.zero(), band.escalate());
     let mid = geom::mid_param(t0, t1);
     let near = |t: f64| geom_core::period::Period::angle().near(t, mid);
     let within = |a: f64, b: f64| {
@@ -382,6 +390,22 @@ pub fn settled_meetings(
         if owed && !meetings.iter().any(|m| m.on_span.end() == Some(end)) {
             return Err(format!(
                 "the {end:?} stands on the surface joined to a root, and holds no meeting"
+            ));
+        }
+    }
+    for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
+        let off = truth.distance_at(e).abs();
+        if off > gap * (1.0 - 1e-3) {
+            continue;
+        }
+        let at = carrier.eval(e);
+        let held = meetings
+            .iter()
+            .any(|m| m.on_span.end() == Some(end) || (m.place.point() - at).norm() <= gap);
+        if !held {
+            return Err(format!(
+                "the {end:?} stands {off:e} m off, within the band, and no meeting holds it \
+                 or lies within the band's escalation of it"
             ));
         }
     }

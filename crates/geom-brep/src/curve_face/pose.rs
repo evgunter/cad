@@ -42,7 +42,7 @@ use geom_core::{
 
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
-use crate::curve_pair::Span;
+use crate::curve_pair::{RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
 /// **How a span sits against a surface** ([`super::pose()`]; module docs).
@@ -848,19 +848,18 @@ fn reaches<T: Decide>(
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    // The end rule, its runs read three ways (`super::cross::place_by_runs`):
-    // a root whose place turns on a run the band neither certifies nor
-    // decides off refuses, as one whose chord to an end is in the gap.
-    let place = super::cross::place_by_runs(span, g.at, on, band).map_err(|why| match why {
-        super::cross::PlaceWhy::End(diag) | super::cross::PlaceWhy::Unjoined(Some(diag), _) => {
-            in_band(diag)
-        }
-        super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
-            rung: PoseRung::Kappa,
-            row: super::carrier_distance::END_RUN_BUDGET,
-        },
-        _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
-    })?;
+    // The end rule, its runs read three ways (`Span::place_root`): a root
+    // whose place turns on a run the band neither certifies nor decides
+    // off refuses, as one whose chord to an end is in the gap.
+    let place = span
+        .place_root(g.at, |_, run| on(run), band)
+        .map_err(|why| match why {
+            RootUnplaced::Band(diag) | RootUnplaced::Run(Some(diag), _) => in_band(diag),
+            RootUnplaced::Run(None, _) => PoseRefusal::Meter {
+                rung: PoseRung::Kappa,
+                row: super::carrier_distance::END_RUN_BUDGET,
+            },
+        })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest

@@ -1724,12 +1724,24 @@ why.
 Implemented: the table (`curve_face::route`), the end rule
 (`curve_pair::Span::place_root`, which `cross` places every root by and
 the pose reads a graze's place by, its run read on a plane, a sphere, a
-cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
-on no cone or spline surface (a line's run from its root on a plane by
-the end's own offset, `line_run_from_a_root`: the offset is affine and
-zero at the root); a root so joined is `OnSpan::Joined`, its
-run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. The root is read on the
+cylinder and a ring torus three ways by
+`curve_face::carrier_distance::run_reading` (on; off, a point decided
+off; or neither, a point in the gap, an end included, or a certificate
+that ran out) and on no cone or spline surface (a line's run from its
+root on a plane by the end's own offset, `line_run_from_a_root`: the
+offset is affine and zero at the root); a root so joined is
+`OnSpan::Joined`, its run with it, so a root `50ε` inside the span from
+an end `0.5ε` off the surface is that end's meeting and no inside one.
+A run read neither way is read both ways, and a root whose place
+differs between them escalates over the run (`curve_pair::RootUnplaced`).
+Each span end is then read against the surface once
+(`carrier_distance::end_reading`, `cross`'s end pass) on every door
+whose surface has a distance: an end decided off is owed nothing; any
+other is held by a meeting at it or within the band's escalation of it,
+or refuses, escalated on its own reading where it is in the gap and on
+the meter `curve_face_end_owed` where it is decided on. The pass reads
+only an answer the placement left with no window on the span; on a cone
+or a spline surface it reads nothing. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
 region; where a side is undecided it is read in each region that side
 allows and answered where they agree, else it escalates on the side.

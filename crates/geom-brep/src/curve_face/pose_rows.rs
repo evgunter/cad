@@ -278,7 +278,7 @@ fn a_span_through_a_cones_apex_is_through() {
 /// ends hug the wall past what the run reader certifies within its
 /// budget: whether it joins either end turns on those runs, and the pose
 /// refuses there first, on `Kappa`, on the run budget's meter
-/// (`cross::place_by_runs`). A conic against a plane is never so: past
+/// (`Span::place_root`). A conic against a plane is never so: past
 /// the parallel gate its sagitta over its diameter is its whole swing
 /// `2R`, past `Kε`.
 #[test]
@@ -875,7 +875,7 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
 }
 
 /// **A line near-tangent to a wall, trimmed just short of the touch,
-/// refuses through the pose** (`pose`'s `reaches`, `cross::place_by_runs`):
+/// refuses through the pose** (`pose`'s `reaches`, `Span::place_root`):
 /// a unit wall, a line through `(1, 0, 0)` at a slope of 0.0175 off its
 /// axis (1°), touching the wall there; the span from 2.5 mm before the
 /// touch, where the line stands 0.99 ε off the wall, to 81 mm past it,

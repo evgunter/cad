@@ -60,7 +60,9 @@
 //!
 //! The run is the reader's to certify against its own object, since the
 //! span holds none: the curve × face lane reads the surface's distance
-//! over it ([`crate::curve_face::carrier_distance::run_on`]). A reader
+//! over it ([`crate::curve_face::carrier_distance::run_reading`]), on, off
+//! or neither ([`RunReading`]); a root whose place turns on a run read
+//! neither way escalates over it ([`Span::place_root`]). A reader
 //! with no object ([`Span::place_param`]: a bare parameter) or whose
 //! object is the point itself ([`Span::place`]) has no run longer than
 //! the chord, and reads the chords alone. Without the run's premise an
@@ -451,6 +453,67 @@ pub enum RootPlace<T> {
     Past,
 }
 
+/// **What a run of the carrier reads against the reader's object**
+/// ([`Span::place_root`]; `crate::curve_face::carrier_distance` reads it
+/// on a surface): on it throughout, a point of it decided off it,
+/// neither, or not read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RunReading {
+    /// Every point of the run decided within the band's zero of the
+    /// object: the end rule's certificate.
+    On,
+    /// A point of the run decided past the band's zero of the object,
+    /// either side.
+    Off,
+    /// Neither: a point of the run, an end or a middle, read in the band's
+    /// gap (with its diagnosis), or the run not certified within its
+    /// reader's budget though every point read was within the band's zero
+    /// (`None`).
+    Uncertified(Option<Indeterminate>),
+    /// The object has no distance here (a cone, a spline): no run is
+    /// read, and the end rule reads its chords alone.
+    Unread,
+}
+
+/// **Why [`Span::place_root`] could not place a root.**
+#[derive(Clone, Copy, Debug)]
+pub enum RootUnplaced<T> {
+    /// An end's chord, or a side, in the band's gap, or the turn rule
+    /// undecided (the chords' and sides' reading).
+    Band(Indeterminate),
+    /// The place turns on a run read neither on nor off
+    /// ([`RunReading::Uncertified`]): that reading's diagnosis, or `None`
+    /// where its certificate ran out, and the hull of every such run,
+    /// ascending (its parameters on the copy each was read on).
+    Run(Option<Indeterminate>, (T, T)),
+}
+
+/// **What a root's place says**, compared between readings of its runs
+/// ([`Span::place_root`]): joined to which ends, inside, past, or at an
+/// end by its chord; `None` where the place is undecided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RootShape {
+    Joined { start: bool, stop: bool },
+    Inside,
+    Past,
+    End(SpanEnd),
+}
+
+impl RootShape {
+    fn of<T: Copy>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        match place {
+            Ok(RootPlace::Joined(joins)) => Some(Self::Joined {
+                start: joins.start.is_some(),
+                stop: joins.stop.is_some(),
+            }),
+            Ok(RootPlace::Inside) => Some(Self::Inside),
+            Ok(RootPlace::Past) => Some(Self::Past),
+            Ok(RootPlace::End(end)) => Some(Self::End(*end)),
+            Err(_) => None,
+        }
+    }
+}
+
 /// **A root's certified run to one end** ([`RootPlace::Joined`]): the
 /// root's parameter on the copy the run is read from, and the run, the
 /// parameters from it to the end's, ascending. The one door every reader
@@ -488,6 +551,10 @@ impl<T: Copy> Joins<T> {
             .filter_map(|end| self.get(end).map(|run| (end, run)))
     }
 }
+
+/// A run [`Span::place_root`] read: by its end and its copy's turn, its
+/// parameters, and what it read.
+type RunRead<T> = ((SpanEnd, i32), (T, T), RunReading);
 
 /// The runs [`Span::place_root`] has read, by end and copy turn.
 type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
@@ -1039,29 +1106,107 @@ impl<'a, T: Decide> Span<'a, T> {
     /// on its parameter on the turn from the start (a turn back in a
     /// closed span's gap), which put it inside, past one end, or in the
     /// gap; and then its runs, the arcs from it to each end that pass no
-    /// other end. `joined(end, run)` answers whether the carrier over
-    /// `run`, from the root to `end`'s parameter, is everywhere decided on
-    /// the object the root is a root against. A run joining the root to an
-    /// end makes it that end's meeting ([`RootPlace::Joined`]), and in the
-    /// gap both ends' where both join it. Inside the span a root joined to
-    /// both is neither end's and reads by its chords. Where a side is
-    /// undecided, the root is read in each region the side allows, and
-    /// answered only where they agree.
+    /// other end. `read(end, run)` reads the carrier over `run`, from the
+    /// root to `end`'s parameter, against the object the root is a root
+    /// against ([`RunReading`]), each run once. A run on the object joins
+    /// the root to its end and makes it that end's meeting
+    /// ([`RootPlace::Joined`]), and in the gap both ends' where both join
+    /// it. Inside the span a root joined to both is neither end's and
+    /// reads by its chords. Where a side is undecided, the root is read in
+    /// each region the side allows, and answered only where they agree.
+    ///
+    /// A run read neither on nor off ([`RunReading::Uncertified`]) is read
+    /// both ways: not joined, and joined, each such end alone and all
+    /// together. Where every reading puts the root in one place, that is
+    /// its place; where they differ, the place turns on a run the band
+    /// does not read, and the root escalates over it
+    /// ([`RootUnplaced::Run`]). A run [`RunReading::Unread`] joins
+    /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
     ///
-    /// The undecided side's straddle where the regions disagree; the turn
-    /// rule's undecided reading (`curve_pair_span_whole_turn`) where an
-    /// undecided side asks whether a closed span leaves a gap; an end's
-    /// chord in the band's gap where the root is not that end's.
+    /// [`RootUnplaced::Band`]: the undecided side's straddle where the
+    /// regions disagree; the turn rule's undecided reading
+    /// (`curve_pair_span_whole_turn`) where an undecided side asks whether
+    /// a closed span leaves a gap; an end's chord in the band's gap where
+    /// the root is not that end's. [`RootUnplaced::Run`] as above.
+    pub fn place_root(
+        &self,
+        t: T,
+        mut read: impl FnMut(SpanEnd, (T, T)) -> RunReading,
+        band: Band,
+    ) -> Result<RootPlace<T>, RootUnplaced<T>> {
+        // Each run read once, by its end and its copy's turn: the rule
+        // reads the same runs whatever they answer, so every reading
+        // below asks for the runs the first one read.
+        let mut runs: Vec<RunRead<T>> = Vec::new();
+        let first = self.place_root_by(
+            t,
+            |key, run| {
+                let reading = read(key.0, run);
+                runs.push((key, run, reading));
+                reading == RunReading::On
+            },
+            band,
+        );
+        let uncertain: Vec<(SpanEnd, (T, T), Option<Indeterminate>)> = runs
+            .iter()
+            .filter_map(|&((end, _), run, reading)| match reading {
+                RunReading::Uncertified(diag) => Some((end, run, diag)),
+                RunReading::On | RunReading::Off | RunReading::Unread => None,
+            })
+            .collect();
+        if uncertain.is_empty() {
+            return first.map_err(RootUnplaced::Band);
+        }
+        let joining = |joins: &[SpanEnd]| {
+            self.place_root_by(
+                t,
+                |key, _| match runs.iter().find(|(k, ..)| *k == key).map(|r| r.2) {
+                    Some(RunReading::On) => true,
+                    Some(RunReading::Uncertified(_)) => joins.contains(&key.0),
+                    Some(RunReading::Off | RunReading::Unread) | None => false,
+                },
+                band,
+            )
+        };
+        let ends: Vec<SpanEnd> = [SpanEnd::Start, SpanEnd::Stop]
+            .into_iter()
+            .filter(|end| uncertain.iter().any(|&(e, ..)| e == *end))
+            .collect();
+        let mut readings = vec![joining(&ends)];
+        if ends.len() > 1 {
+            readings.extend(ends.iter().map(|&end| joining(&[end])));
+        }
+        let shape = RootShape::of(&first);
+        if shape.is_none() || readings.iter().all(|place| RootShape::of(place) == shape) {
+            return first.map_err(RootUnplaced::Band);
+        }
+        let diag = uncertain.iter().find_map(|&(.., diag)| diag);
+        let run = uncertain
+            .iter()
+            .map(|&(_, (a, b), _)| (a.min(b), a.max(b)))
+            .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
+            .unwrap_or_else(|| unreachable!("an uncertain run was read"));
+        Err(RootUnplaced::Run(diag, run))
+    }
+
+    /// [`Self::place_root`] with each run read as joined or not:
+    /// `joined((end, turn), run)` for the run to `end` read on the copy
+    /// `turn` turns from the root's naming. It reads the same runs, in the
+    /// same order, whatever they answer.
+    ///
+    /// # Errors
+    ///
+    /// [`RootUnplaced::Band`]'s.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each midpoint's side read in turn against its chord: a side the chord answers past leaves its run superseded"
     )]
-    pub fn place_root(
+    fn place_root_by(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
+        mut joined: impl FnMut((SpanEnd, i32), (T, T)) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1195,7 +1340,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, (at, to)).then(|| EndRun {
+            let got = joined((end, k), (at, to)).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });

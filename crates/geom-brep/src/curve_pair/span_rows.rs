@@ -1112,15 +1112,27 @@ fn witness() -> Band {
     Band::linear(geom_core::Tol::witness()).unwrap()
 }
 
+/// A two-valued run reading, as the end rule reads it.
+fn on_off(on: bool) -> super::RunReading {
+    if on {
+        super::RunReading::On
+    } else {
+        super::RunReading::Off
+    }
+}
+
 /// The end rule's reading of a root, for the table: its place's name.
-fn root(got: Result<super::RootPlace<f64>, geom_core::Indeterminate>) -> String {
+fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String {
     match got {
         Ok(super::RootPlace::Joined(joins)) => {
             let ends: Vec<String> = joins.ends().map(|(end, _)| format!("{end:?}")).collect();
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(super::RootUnplaced::Band(diag)) => {
+            format!("refused: {}", diag.predicate.unwrap_or("unnamed"))
+        }
+        Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
 }
 
@@ -1173,7 +1185,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
     let read = |t: f64, at: f64, sin: f64| {
         let normal = Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt());
         let plane = (Point3::new(at, 0.0, 0.0), normal);
-        let on = |_, run| run_on_plane(plane, &c, run, band);
+        let on = |_, run| on_off(run_on_plane(plane, &c, run, band));
         root(span.place_root(t, on, band))
     };
     let (near, far) = (0.5 * k * z, 5.0 * k * z);
@@ -1308,7 +1320,7 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
 /// What a root's place reads as, at any scalar: its place, the ends it is
 /// joined to with their runs at `f64`, or the predicate it escalates on.
 fn root_read<T: geom_core::Decide>(
-    got: Result<super::RootPlace<T>, geom_core::Indeterminate>,
+    got: Result<super::RootPlace<T>, super::RootUnplaced<T>>,
     mid: impl Fn(T) -> f64,
 ) -> String {
     match got {
@@ -1322,7 +1334,10 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(super::RootUnplaced::Band(diag)) => {
+            format!("refused: {}", diag.predicate.unwrap_or("unnamed"))
+        }
+        Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
 }
 
@@ -1343,11 +1358,11 @@ fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
     let (t0, t1) = (0.0, 1.5 * PI);
     let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
     for t in [1.75 * PI, -0.25 * PI] {
-        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| true, band());
+        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| super::RunReading::On, band());
         assert_eq!(root_read(f, |x| x), want, "f64, the root named {t}");
         let i = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1))).place_root(
             Interval::from_bounds(t - 1e-12, t + 1e-12),
-            |_, _| true,
+            |_, _| super::RunReading::On,
             band(),
         );
         assert_eq!(
@@ -1372,7 +1387,7 @@ fn a_root_past_an_end_has_one_run_to_that_end() {
         (1.5, "Joined(Stop (1.000000, 1.500000))"),
         (-0.5, "Joined(Start (-0.500000, 0.000000))"),
     ] {
-        let got = span.place_root(t, |_, _| true, band());
+        let got = span.place_root(t, |_, _| super::RunReading::On, band());
         assert_eq!(root_read(got, |x| x), want, "the root at {t}");
     }
 }
@@ -1399,7 +1414,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let span = Span::new(&c, (0.0, 1.0));
     let got = span.place_root(
         5.0 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, (a, b): (f64, f64)| on_off((a - b).abs() < 1e-3),
         band(),
     );
     assert_eq!(
@@ -1410,7 +1425,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let c = circle();
     let t1 = 1.5 * PI;
     let span = Span::new(&c, (0.0, t1));
-    let held = |_, (a, b): (f64, f64)| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
+    let held = |_, (a, b): (f64, f64)| on_off(a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6);
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
@@ -1434,7 +1449,7 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let span = Span::new(&c, (0.0, TAU));
     let got = span.place_root(
         2.5 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, (a, b): (f64, f64)| on_off((a - b).abs() < 1e-3),
         band(),
     );
     assert_eq!(
@@ -1490,18 +1505,20 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
             let on = |a: f64, b: f64| (a - b).abs() < 1e-3;
             let f = lane_log(|| {
                 root_read(
-                    Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on(a, b), band()),
+                    Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on_off(on(a, b)), band()),
                     |x| x,
                 )
             });
-            let i =
-                lane_log(|| {
-                    root_read(
-                        Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1)))
-                            .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
-                        m,
-                    )
-                });
+            let i = lane_log(|| {
+                root_read(
+                    Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1))).place_root(
+                        Interval::from_f64(t),
+                        |_, (a, b)| on_off(on(m(a), m(b))),
+                        band(),
+                    ),
+                    m,
+                )
+            });
             assert!(f.0.starts_with("Joined("), "{name}, t {t:e}: {f:?}");
             assert_eq!(f, i, "{name}, t {t:e}: the two lanes");
         }
@@ -1577,7 +1594,7 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     let (got, log) = lane_log(|| {
         span.place_root(
             2.5 * z,
-            |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+            |_, (a, b): (f64, f64)| on_off((a - b).abs() < 1e-3),
             band(),
         )
     });

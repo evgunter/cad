@@ -59,8 +59,8 @@ mod walk;
 
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
-    AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
-    SpanRefusal,
+    AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, RootUnplaced,
+    RunReading, Span, SpanEnd, SpanRefusal,
 };
 
 use geom::CurveKind;
@@ -515,7 +515,7 @@ fn ringed<T: Decide>(found: &[Meeting<T>], point: Point3<T>, band: Band) -> bool
 }
 
 /// [`ringed`] by the meetings at `found`.
-fn ringed_by<T: Decide>(
+pub(crate) fn ringed_by<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
     band: Band,
