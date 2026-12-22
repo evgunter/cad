@@ -3745,3 +3745,5 @@ Times in this entry are clock readings where given. The first three items happen
   - **PR 9580:** the lane is asked first for the domain-(d) measurement, since 9607, 9599 and 9031 wait on this PR.
   - **PR 9031:** fix pass 5 re-sent. **U1b:** asked again to open its PR; the review brief is drafted (`briefs/review-face-pair-door.md`).
   - The orchestrator's session is served by Opus 5.6 from today; it was Opus 5.5 to the 20th. The second-reviewer rows name both.
+- 2026-12-22 19:35Z — The orchestrator's standing rules re-read in full after the compaction. `plan.md`'s posture rewritten to today (it still had PRs 9013, 9596, 9017 and 7272 open).
+  - **Owed on the second-reviewer log (its rule 10):** PR 9591's slow-set reds are later escapes of a dual-reviewed unit. Its row (`docs/second-reviewer-log/rows/PR-9591.md`) gains a line for each that proves a defect, once the main-reds lane names the cause.
