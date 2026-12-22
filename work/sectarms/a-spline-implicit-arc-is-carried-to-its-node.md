@@ -7,6 +7,7 @@ opened: 2026-11-12
 priority: P1
 cost: H
 branch: sectarms/spline-node-at-rest
+pr: 9809
 ---
 
 
