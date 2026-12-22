@@ -3295,4 +3295,5 @@ while a CI job's median wait for a runner was 34 minutes. No actionlint
 release up to 1.7.12 knows `queue`, so `ci.yml`'s workflow lint ignores that
 one message until one does. Closes
 `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`.
-(PERF orchestrator)
+Letter **S**. Tier **single review, FULL**: a workflow key nobody here has
+used, and a wrong one cancels other programs' probes. (PERF orchestrator)
