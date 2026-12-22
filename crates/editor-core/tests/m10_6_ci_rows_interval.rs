@@ -371,7 +371,7 @@ fn half() -> f64 {
 /// The clearance entry row 1 is required to carry: its assertion reads
 /// the third state at the f64 witness build, and `Holds` over every
 /// certified leaf.
-fn min_clearance_neck() -> ProfileDoc {
+pub(crate) fn min_clearance_neck() -> ProfileDoc {
     let (doc, _) = neck_with(Distribution::Uniform {
         lo: -half(),
         hi: half(),
@@ -935,7 +935,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
 /// clearance anywhere. It is here because the review's point was
 /// that the key move is not confined to this unit's new primitive: it
 /// reaches every assertion-carrying document in the tree.
-fn plain_distance_doc() -> ProfileDoc {
+pub(crate) fn plain_distance_doc() -> ProfileDoc {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![

@@ -15,7 +15,7 @@ use geom_core::Tol;
 
 /// The corpus's finishes, per document in the registry's order.
 #[cfg(debug_assertions)]
-fn finishes() -> Vec<(&'static str, u64)> {
+pub(crate) fn finishes() -> Vec<(&'static str, u64)> {
     corpus::documents()
         .into_iter()
         .map(|d| {
