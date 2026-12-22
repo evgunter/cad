@@ -191,6 +191,13 @@ failure-output = "immediate-final"
 #    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
 #    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
 #    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
+# The failure callouts drawn still, over windows and failures (local
+# debug run alone):
+#    17.8 s  viewer app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest
+#    7.1 s  viewer app::properties_pane_tests::a_still_frame_with_failures_shown_takes_one_pass
+#    5.1 s  viewer app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport
+#    1.7 s  viewer app::properties_pane_tests::a_callout_near_each_edge_of_the_viewport_is_still
+#    1.2 s  viewer app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -1385,6 +1392,10 @@ failure-output = "immediate-final"
 #    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
 #    0.58 s  editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_over_a_widened_height
 #    0.40 s  editor-core::all lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width
+# The bolted document's gather finished at f64 and at Sym<Interval>, and a seated mate's sensitivities (hosted runner, alone, default ε):
+#    1.53 s  editor-core::all msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box
+#    0.32 s  editor-core::all msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate
+#    0.28 s  editor-core::all msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane
 #    0.37 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_value_encloses_the_mated_part
 #    0.36 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_standoff_encloses_the_mated_part
 # PR 8496's review round (alone, the CI profile, a local run, 4 vCPUs):
@@ -1825,6 +1836,7 @@ not (
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
   (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
   (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::a_still_frame_with_failures_shown_takes_one_pass) | test(=app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport) | test(=app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest) | test(=app::properties_pane_tests::a_callout_near_each_edge_of_the_viewport_is_still) | test(=app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_stated_bound_is_a_size_that_builds::on_holed_plates) | test(=a_stated_bound_is_a_size_that_builds::on_two_edge_requests) | test(=a_stated_bound_is_a_size_that_builds::a_stated_bound_is_near_the_largest_size_that_builds) | test(=a_stated_bound_is_a_size_that_builds::on_a_spike) | test(=a_stated_bound_is_a_size_that_builds::on_a_parallelogram) | test(=a_stated_bound_is_a_size_that_builds::on_a_plate) | test(=a_stated_bound_is_a_size_that_builds::on_an_l) | test(=a_stated_bound_is_a_size_that_builds::on_a_building_sized_plate) | test(=a_stated_bound_is_a_size_that_builds::a_refused_blends_verdicts_are_the_ones_its_own_size_took))) |
@@ -2291,7 +2303,7 @@ not (
   (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
-  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box) | test(=msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate) | test(=msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane) | test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
