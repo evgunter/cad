@@ -6139,7 +6139,17 @@ pub(crate) mod p24 {
     thread_local! {
         pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
         pub(crate) static DEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        pub(crate) static ARM: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        pub(crate) static SUB: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
         static SEEN: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
+    }
+    pub(crate) fn arm(n: u32) {
+        ARM.with(|a| a.set(n));
+    }
+    pub(crate) fn seen_always(k: &str) {
+        if SEEN.with(|m| m.borrow_mut().insert(k.to_string())) && SEEN.with(|m| m.borrow().len()) < 400 {
+            eprintln!("P24A {k}");
+        }
     }
     pub(crate) fn deep(p: &super::Piece<'_>) -> bool {
         let w = std::env::var("P24_TRACE").ok().and_then(|t| t.parse::<f64>().ok());
@@ -6578,7 +6588,22 @@ fn present_chart_in<'a>(
             return Err(Unpresented::Local(None));
         };
         if !meets_core(along.of((x, y)), &cores, lines.periodic[along.index()]) {
-            continue;
+            // Probe r24 (P24_POSS): a shared edge named over its possible
+            // span, its ends' enclosures counted ([`line_ranges`]).
+            let possible = std::env::var_os("P24_POSS").is_some()
+                && near_edges.contains(&ei)
+                && line_ranges(b, lines, &same, held, Some(ei)).is_some_and(|rs| {
+                    let want = along.of((x, y));
+                    let wide = std::env::var_os("P24_POSS_WIDE").is_some();
+                    rs.iter().any(|r| {
+                        turned_copies(*r, geom::mid_param(want.0, want.1), lines.periodic[along.index()])
+                            .any(|r| wide || (r.lo() < want.1 && want.0 < r.hi()))
+                    })
+                });
+            tr!("reach: edge {:?} certain nowhere; possible={possible}", b.edges[ei].key);
+            if !possible {
+                continue;
+            }
         }
         inside = true;
         if clips_it {
@@ -20199,9 +20224,21 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    p24::arm(0);
+    p24::SUB.with(|a| a.borrow_mut().clear());
     let got = first_order(x, y, near, band, two, faces);
     if p24::deep(x) || p24::deep(y) {
         eprintln!("P24D out {} / {} | {:?}", p24::cell(x), p24::cell(y), got);
+    }
+    if let Ok(want) = std::env::var("P24_ARM")
+        && matches!(got, Outcome::Certified { .. })
+        && format!("{:?}/{:?}", x.face, y.face) == want
+    {
+        let a = p24::ARM.with(|a| a.get());
+        let sub = p24::SUB.with(|a| a.borrow().join(" || "));
+        let sliver = [x, y].iter().any(|p| p.u.0 == 9.42477796076938 || p.u.1 == 9.42477796076938 || p.u.0 == 6.283185307179587 || p.u.1 == 6.283185307179587 || p.u.0 == 6.283185307179586 || p.u.1 == 6.283185307179586);
+        let detail = if sliver || std::env::var_os("P24_ARMALL").is_some() { sub } else { String::new() };
+        p24::seen_always(&format!("arm={a} near={:?} {} / {} :: {detail}", near.edges, p24::cell(x), p24::cell(y)));
     }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
@@ -20595,7 +20632,7 @@ fn first_order(
         }
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
-        return Outcome::Certified { corner: false };
+        p24::arm(1); return Outcome::Certified { corner: false };
     }
     // What tier 3 decided on the shared edges the pair is near, and the
     // extent the pair's parting is levered at: read, not decided.
@@ -20713,7 +20750,7 @@ fn first_order(
                     }
                 }
             }
-            return Outcome::Certified {
+            p24::arm(2); return Outcome::Certified {
                 corner: corner(&pieces),
             };
         }
@@ -20793,10 +20830,10 @@ fn first_order(
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {
-            return Outcome::Certified { corner: true };
+            p24::arm(3); return Outcome::Certified { corner: true };
         }
         if let Some(corner) = seamed() {
-            return Outcome::Certified { corner };
+            p24::arm(4); return Outcome::Certified { corner };
         }
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -20812,7 +20849,7 @@ fn first_order(
     let parted =
         |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
     if every_piece_pair(&qxs, &qys, parted) {
-        return Outcome::Certified {
+        p24::arm(5); return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
     }
@@ -20828,7 +20865,7 @@ fn first_order(
         if parted_at_its_vertex(x, y, near, &tx, &qys, Which::First, extent, band).is_some()
             || parted_at_its_vertex(x, y, near, &ty, &qxs, Which::Second, extent, band).is_some()
         {
-            return Outcome::Certified {
+            p24::arm(6); return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
         }
@@ -20902,7 +20939,7 @@ fn first_order(
             if let Some(corner_y) =
                 parted_at_its_vertex(x, y, near, &tagged, &[], Which::First, extent, band)
             {
-                return Outcome::Certified {
+                p24::arm(7); return Outcome::Certified {
                     corner: corner(&rxs) || corner_y,
                 };
             }
@@ -20919,10 +20956,10 @@ fn first_order(
         return Outcome::Cusp { shared };
     }
     if notched() {
-        return Outcome::Certified { corner: true };
+        p24::arm(8); return Outcome::Certified { corner: true };
     }
     if let Some(corner) = seamed() {
-        return Outcome::Certified { corner };
+        p24::arm(9); return Outcome::Certified { corner };
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
@@ -20980,11 +21017,22 @@ fn pieces_parted(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    planes_through(x, y, near, qx, qy)
+    let r = if planes_through(x, y, near, qx, qy)
         .into_iter()
         .any(|sep| read_apart(qx, qy, sep, extent, band))
-        || graphs_part(x, y, near, qx, qy, extent, band)
-        || tied_apart(x, y, near, qx, qy, band)
+    {
+        Some(51)
+    } else if graphs_part(x, y, near, qx, qy, extent, band) {
+        Some(52)
+    } else if tied_apart(x, y, near, qx, qy, band) {
+        Some(53)
+    } else {
+        None
+    };
+    if let Some(k) = r {
+        p24::SUB.with(|a| a.borrow_mut().push(format!("{k}: qx x=({},{}) y=({},{}) zero={:?} | qy x=({},{}) y=({},{}) zero={:?}", qx.x.0, qx.x.1, qx.y.0, qx.y.1, qx.zero, qy.x.0, qy.x.1, qy.y.0, qy.y.1, qy.zero)));
+    }
+    r.is_some()
 }
 
 /// **A torus face at a notch parted from its partner piece by piece**
