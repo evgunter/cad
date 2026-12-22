@@ -4,7 +4,7 @@ kind: issue
 title: The at-rest gate has no tie reading for a curved edge of one solid touching one of its faces at a point, and refuses SelfContactUnread (EdgeFaceOffPlanes)
 status: open
 opened: 2026-12-15
-priority: P2
+priority: P1
 cost: M
 refs: [the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid, the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid, the-gate-has-no-tie-reading-for-a-vertex-on-a-curved-or-tied-edge-inside-a-solid]
 ---
@@ -27,7 +27,7 @@ Spec it after the crossing unit, whose point-meeting reading it would share, on 
 
 ## Spec for approval (2026-12-22, branch `embedgate/line-and-arc`; nothing built)
 
-**It blocks landing.** It is the fourth refusal behind the `face_face_touch` tests (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`, "The question with every tie refusal switched off"): the rod's bottom cap circle on the plate's face, at (0, 2, 0.25). Untied, the question calls the cap and the plate `Crosses` there.
+**It blocks landing**, so it is P1 (orchestrator, 2026-12-22). It is the fourth refusal behind the `face_face_touch` tests (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`, "The question with every tie refusal switched off"): the rod's bottom cap circle on the plate's face, at (0, 2, 0.25). Untied, the question calls the cap and the plate `Crosses` there.
 
 **The shape.** An edge touches a face at a point inside both, with no vertex there. On a valid body the edge is always tangent to the face: one leaving it at an angle pierces it. So first order never decides this, and the reading is order two. It is DESIGN's "**an edge and a face at a vertex:** the edge leaves along a ray in the face's tangent plane, inside its corner".
 

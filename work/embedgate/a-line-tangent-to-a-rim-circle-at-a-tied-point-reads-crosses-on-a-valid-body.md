@@ -90,3 +90,5 @@ PR 9753's sentence, "Where **tier 3** has not read a tangency of the body, the q
 Whether the pinned floor is legal is answered as well: a cycle touching itself is, by main's `[topology.tiers]` (Ev, 2026-12-21).
 
 The three tests' whole chain, the question's own answer included, is specified in `work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`.
+
+**The tie is granted only with its order-two fact** (orchestrator, 2026-12-22). The question certified the bridge's floor pairs with no fact kept, so nothing downstream would notice one missing. The tie's constructor takes the fact, so a tie without one cannot be built. The build owes a mutant that grants the tie unread, which must turn the tangent drum's row red.
