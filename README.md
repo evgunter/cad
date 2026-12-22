@@ -70,3 +70,12 @@ with `gh` (set `SINCE=<date four days back>` and `SINCE_JOBS=<UTC time a day bac
 The repo's own bar: 15 minutes at most for a pull request and usually under 10
 (25 for one that touches `geom-core`, `geom`, `geom-brep` or `topo`), and the
 nightly's alarm fires when the day's median passes 20.
+- `ci_steps.py "<job prefix>" [n]`: median minutes of each step of a job.
+
+### Finding where a cost is
+
+`tools/cgdiff.py <profile a> <profile b> yes 30` lists the functions whose
+inclusive instructions grew most between two callgrind profiles (`no` for
+self cost); `tools/cgself.py <profile> 30` lists one profile's own.
+A profile is `valgrind --tool=callgrind --callgrind-out-file=<out>
+<scn> validate 20` with `RAYON_NUM_THREADS=1`.
