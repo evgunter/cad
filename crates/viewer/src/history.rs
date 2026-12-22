@@ -615,6 +615,39 @@ impl History {
         Ok(Some(child))
     }
 
+    /// **Whether opening the file again brings the cursor's state
+    /// back**, the file being version `head`: the folder holds every
+    /// action, and from the head's node Undo or Redo reaches the
+    /// cursor. Redo does not choose between branches after a reopen
+    /// ([`Self::read_tree`]), so a state past a fork is not reached.
+    ///
+    /// Several nodes can be that version, and which one a reopen
+    /// attaches to is the store's to say, so each must reach it.
+    pub fn reopen_reaches(&self, head: ContentPin) -> bool {
+        let mut heads = (0..self.entries.len())
+            .map(HistoryId)
+            .filter(|&at| self.entry(at).pin() == head)
+            .peekable();
+        self.folder().is_some()
+            && self.kept == self.entries.len()
+            && heads.peek().is_some()
+            && heads.all(|at| self.undo_reaches(at) || self.redo_reaches(at))
+    }
+
+    /// Whether the cursor is `from` or before it.
+    fn undo_reaches(&self, from: HistoryId) -> bool {
+        core::iter::successors(Some(from), |&at| self.entry(at).parent).any(|at| at == self.current)
+    }
+
+    /// Whether the cursor is past `from`, no fork between them.
+    fn redo_reaches(&self, from: HistoryId) -> bool {
+        core::iter::successors(Some(from), |&at| match self.entry(at).children[..] {
+            [only] => Some(only),
+            _ => None,
+        })
+        .any(|at| at == self.current)
+    }
+
     /// The states from the root to the cursor, root first.
     pub fn path(&self) -> Vec<HistoryId> {
         let mut path = Vec::new();

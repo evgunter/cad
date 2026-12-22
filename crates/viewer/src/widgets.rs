@@ -2871,7 +2871,7 @@ mod roster_tests {
             callers,
             [
                 "app.rs",
-                "app/page.rs",
+                "app/leave.rs",
                 "pane/create.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",

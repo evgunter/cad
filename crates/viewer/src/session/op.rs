@@ -2590,6 +2590,9 @@ pub enum Kept {
     Untouched,
     /// The file it was read from or written to.
     File,
+    /// Its folder's history: opening its file again, and Undo or Redo
+    /// from there, brings it back.
+    Folder,
     /// Only a file handed to the browser, which does not say whether
     /// the person has it.
     Handed,

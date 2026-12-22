@@ -256,8 +256,19 @@ pub async fn picture_device() -> Result<(wgpu::Device, wgpu::Queue), DriveError>
         .map_err(|error| DriveError::Picture(format!("the adapter yields no device: {error}")))
 }
 
+/// **The window's close button**, as eframe's own loop runs it: a frame
+/// is told that the window is asked to close, and the window closes
+/// after it unless that frame took the close back.
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowClose {
+    /// Whether the next frame is told.
+    asked: bool,
+    /// Whether the window has closed.
+    closed: bool,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input.
+/// and `events` as its input, and `close` asked of the window.
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -265,6 +276,7 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
@@ -272,6 +284,10 @@ fn painted(
         events,
         ..Default::default()
     };
+    if close.asked {
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.events.push(egui::ViewportEvent::Close);
+    }
     // What eframe's own loop does before each pass.
     eframe::App::raw_input_hook(app, ctx, &mut input);
     let mut plain = PlainView::default();
@@ -279,6 +295,12 @@ fn painted(
         eframe::App::ui(app, ui, frame);
         plain = PlainView::of(ui.ctx());
     });
+    let told = |command: &egui::ViewportCommand| {
+        let root = output.viewport_output.get(&egui::ViewportId::ROOT);
+        root.is_some_and(|root| root.commands.contains(command))
+    };
+    close.closed |= close.asked && !told(&egui::ViewportCommand::CancelClose);
+    close.asked = told(&egui::ViewportCommand::Close);
     let viewport = output
         .shapes
         .iter()
@@ -494,7 +516,15 @@ pub(crate) fn app_frame(
     time: Option<f64>,
     events: Vec<egui::Event>,
 ) -> Vec<Landed> {
-    let mut painted = painted(ctx, app, frame, window, time, events);
+    let mut painted = painted(
+        ctx,
+        app,
+        frame,
+        window,
+        time,
+        events,
+        &mut WindowClose::default(),
+    );
     // Nothing here paints, so the frame's texture delta is dropped
     // rather than uploaded; `TexturesDelta` asserts on drop until it
     // is emptied.
@@ -658,6 +688,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    close: WindowClose,
 }
 
 impl Driver {
@@ -700,6 +731,7 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            close: WindowClose::default(),
         };
         driver.settle()?;
         Ok(driver)
@@ -712,6 +744,33 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **Press the window's close button**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_window(&mut self) -> Result<(), DriveError> {
+        self.close.asked = true;
+        self.settle()
+    }
+
+    /// Whether the window has closed.
+    #[must_use]
+    pub fn closed(&self) -> bool {
+        self.close.closed
+    }
+
+    /// **Choose `path` in the Open… dialog**, which is the system's and
+    /// not on this screen, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn choose_to_open(&mut self, path: PathBuf) -> Result<(), DriveError> {
+        self.app.leave = Some(super::leave::Leave::Open(path));
+        self.settle()
     }
 
     /// The session the app holds, to read state the screen does not
@@ -777,6 +836,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
         self.last = last;
@@ -974,11 +1034,12 @@ impl Driver {
             window,
             time,
             textures,
+            close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new());
+            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })

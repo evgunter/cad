@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod leave;
 mod page;
 
 /// Where this build keeps preferences.
@@ -835,9 +836,16 @@ pub struct ViewerApp {
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
-    /// **The chosen file that would lose work** ([`ViewerApp::losses`]),
-    /// read once and held until the person answers ([`Floating::OpenFile`]).
-    asked_open: Option<crate::docio::HandedDocument>,
+    /// What this frame asked to take the document away, settled once
+    /// the frame's ops have landed ([`ViewerApp::settle_leaving`]).
+    leave: Option<leave::Leave>,
+    /// **What would lose work** ([`ViewerApp::losses`]), held until the
+    /// person answers ([`Floating::Leave`]).
+    asked: Option<leave::Leave>,
+    /// What the person answered yes to, this frame.
+    agreed: Option<leave::Leave>,
+    /// Whether the window is closing with nothing left to ask.
+    closing: bool,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1400,7 +1408,10 @@ impl ViewerApp {
             chooser: platform::chooser_backend(),
             page: None,
             page_acts: Vec::new(),
-            asked_open: None,
+            leave: None,
+            asked: None,
+            agreed: None,
+            closing: false,
             standing_save: None,
             standing_offer: None,
             offered: Vec::new(),
@@ -2384,7 +2395,7 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::OpenFile => self.answer_no(),
+                Floating::Leave => self.answer_no(),
             }
         }
     }
@@ -2744,7 +2755,7 @@ impl ViewerApp {
             });
         }
         if form {
-            self.new_document_form(ui, ops, field);
+            self.new_document_form(ui, field);
         }
         for door in doors {
             if ui.button(door.label).clicked() {
@@ -2770,7 +2781,7 @@ impl ViewerApp {
     /// `Refusal::new_document_name`, the door's own name check, so the
     /// button cannot offer a click the door refuses. Out of it the
     /// button shows that refusal's own words.
-    fn new_document_form(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, width: f32) {
+    fn new_document_form(&mut self, ui: &mut egui::Ui, width: f32) {
         let Some(name) = self.drafts.new_doc_name.as_mut() else {
             return;
         };
@@ -2788,7 +2799,7 @@ impl ViewerApp {
         if closing.commit
             && let Ok(name) = named
         {
-            ops.push(SessionOp::NewDocument { name });
+            self.leave = Some(leave::Leave::New(name));
         }
         if closing.commit || closing.cancel {
             self.drafts.new_doc_name = None;
@@ -2831,7 +2842,7 @@ impl ViewerApp {
                     // target.
                     #[cfg(not(target_family = "wasm"))]
                     if let Some(path) = self.file_dialog(FileDialog::Open) {
-                        ops.push(SessionOp::Open(path));
+                        self.leave = Some(leave::Leave::Open(path));
                     }
                 }
             }
@@ -3159,7 +3170,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
-        self.take_page_answers(&mut ops);
+        self.take_page_answers();
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
         // written through `self` inside one — a theme change is
@@ -3352,7 +3363,7 @@ impl eframe::App for ViewerApp {
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
-        self.open_file_window(ui.ctx(), below_toolbar, &mut ops);
+        self.leave_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
             self.session.set_notation(notation);
             self.remember_prefs();
@@ -3431,6 +3442,7 @@ impl eframe::App for ViewerApp {
         );
 
         self.perform_batch(ops);
+        self.settle_leaving(ui.ctx());
         self.perform_page_acts(ui.ctx());
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
@@ -3867,8 +3879,8 @@ crate::vocab::vocabulary! {
         Controls,
         /// The `Add part…` chooser.
         AddPart,
-        /// Whether a chosen file may replace the open document.
-        OpenFile,
+        /// Whether the open document may go.
+        Leave,
     }
 
     /// Every floating window.
@@ -3884,7 +3896,7 @@ impl Floating {
             Self::Checks => "Checks",
             Self::Controls => CONTROLS,
             Self::AddPart => "Add part",
-            Self::OpenFile => "Open a file",
+            Self::Leave => "Unsaved work",
         }
     }
 

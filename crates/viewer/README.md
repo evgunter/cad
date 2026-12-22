@@ -468,12 +468,24 @@ The acts run after the frame's operations, so a field the click
 committed is in the file.
 
 **Work is never lost without the person being asked first.** `loss::losses`
-says what would be lost if the document went away, and everything here
-that asks reads it: **Open…** asks in a window that names each loss, and
-closing or reloading the tab asks through `beforeunload` while there is
-any. The browser words that second question itself, and asks it only once
-the person has clicked or typed in the page. The View pane's line on the
-document reads the same answer. While the pointer is on the question's
+says what would be lost if the document went away, and everything that
+takes it away reads that: **Open…**, **New…** and closing the window all
+go through `ViewerApp::settle_leaving` (`app::leave`), which goes ahead
+where nothing would be lost and asks in a window that names each loss
+where something would. Closing or reloading a browser's tab asks through
+`beforeunload` while there is any. The browser words that question
+itself, and asks it only once the person has clicked or typed in the
+page. The View pane's line on a document with no file reads the same
+answer.
+
+A document with a file loses no committed change on the desktop: its
+folder's history holds each one as it is made. So the question counts a
+change as lost only where opening the file again would not bring it back
+by Undo or Redo (`History::reopen_reaches`): the folder refused to keep
+it, or it lies past a fork, where a reopened Redo does not choose a
+branch.
+
+While the pointer is on the question's
 window the room for its sentences keeps its height, so a press that
 commits a field, and so rewords the question, does not move the button
 from under it. Work undone and not redone is not asked about.
@@ -631,7 +643,8 @@ above as well, and neither is a header edit alone.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app in a context with no window, driven by label (behind `test-support`) |
-| `app::page` | the file controls of a build that runs in a page: what Open…, Save, Save As… and Copy document do there, the question before a chosen file replaces work, the one before the tab closes, and the browser's own side of it |
+| `app::leave` | leaving the open document: the one way Open…, New… and closing the window take it away, and the question asked before they lose work (*Files in a browser*, above) |
+| `app::page` | the file controls of a build that runs in a page: what Open…, Save, Save As… and Copy document do there, the question before the tab closes, and the browser's own side of it |
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
@@ -641,7 +654,7 @@ above as well, and neither is a header edit alone.
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
-| `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s and `app/page.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s and `app/leave.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
 | `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
@@ -1636,7 +1649,8 @@ pane, one module per pane; `widgets` holds the free helpers over
 `egui::Ui` that those panes share, and the one `app.rs` shares with them
 (`widgets::message`, below); and `gpu` holds the wgpu viewport
 renderer, which names `eframe::wgpu` and could not be a vocabulary
-under any reading; `app::page` holds the file controls of a build that
+under any reading; `app::leave` asks before the document goes;
+`app::page` holds the file controls of a build that
 runs in a page; and `app::drive` holds the whole app in a context
 with no window, fed pointer and key events and read back as the text
 it painted, for `tests/` and the `drive` example. The table above is where that roster is kept.
@@ -1707,7 +1721,7 @@ toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
-Its call sites are `app.rs`, `app/page.rs`, `pane/create.rs`, `pane/profile.rs`,
+Its call sites are `app.rs`, `app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` — a roster
 this page states twice (here and in the module table above) and
 therefore does not keep by hand:

@@ -93,7 +93,7 @@ fn the_desktop_keeps_replaced_work_only_where_there_is_a_file() {
             .is_none()
     );
     session.perform(edit());
-    assert!(session.unsaved(), "the premise");
+    assert_eq!(session.kept(), viewer::session::Kept::Folder);
     let work = session.committed_doc().clone();
     let new = || SessionOp::NewDocument {
         name: "fresh".to_owned(),

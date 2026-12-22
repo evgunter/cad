@@ -4005,7 +4005,8 @@ impl DocSession {
     }
 
     /// **Who holds the committed document as it stands**: the version
-    /// last read from or written to a file, the version last handed to
+    /// last read from or written to a file, that file's folder, whose
+    /// history reaches it, the version last handed to
     /// the browser (a file, once the person has been asked to look for
     /// it), nobody.
     ///
@@ -4018,6 +4019,12 @@ impl DocSession {
         if self.read_head == Some(now) {
             return Kept::File;
         }
+        if self
+            .read_head
+            .is_some_and(|head| self.history.reopen_reaches(head))
+        {
+            return Kept::Folder;
+        }
         match self.handed {
             Some(handed) if handed.pin == now && handed.asked => Kept::File,
             Some(handed) if handed.pin == now => Kept::Handed,
@@ -4028,8 +4035,8 @@ impl DocSession {
         }
     }
 
-    /// **Whether the committed document holds changes no file does**
-    /// ([`Self::kept`]).
+    /// **Whether the committed document holds changes that go with this
+    /// session** ([`Self::kept`]).
     #[must_use]
     pub fn unsaved(&self) -> bool {
         self.kept() == Kept::Nowhere

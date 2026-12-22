@@ -50,7 +50,7 @@ pub(crate) fn losses(
     let document = match kept {
         Kept::Nowhere => Some(Loss::Changes),
         Kept::Handed => Some(Loss::Download),
-        Kept::Untouched | Kept::File => None,
+        Kept::Untouched | Kept::File | Kept::Folder => None,
     };
     let placement = tools.placement();
     let placing = placement
@@ -87,13 +87,13 @@ pub(crate) fn losses(
 
 impl Loss {
     /// **The loss as a question says it**, one sentence or two, of the
-    /// document called `here` whose file is `file`.
-    pub(crate) fn said(&self, here: &str, file: &str) -> String {
+    /// document called `here` whose file is `file`; `keeping` says how
+    /// its changes are kept instead.
+    pub(crate) fn said(&self, here: &str, file: &str, keeping: &str) -> String {
         match self {
-            Self::Changes => format!(
-                "{here} has changes that no file holds, and they are lost. Save As… downloads \
-                 {here} first."
-            ),
+            Self::Changes => {
+                format!("{here} has changes that no file holds, and they are lost. {keeping}")
+            }
             Self::Download => {
                 format!("{file} was handed to the browser. Check that it is in your downloads.")
             }

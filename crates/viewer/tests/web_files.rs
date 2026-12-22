@@ -323,6 +323,14 @@ mod driven {
         click(&mut driver, "New…");
         driver.type_text("other").expect("typed");
         click(&mut driver, "Create document");
+        assert!(
+            driver
+                .dump()
+                .contains("Check that it is in your downloads."),
+            "{}",
+            driver.dump()
+        );
+        click(&mut driver, "Create it");
         assert_ne!(driver.session().committed_doc(), &made);
         click(&mut driver, "Open…");
         assert_eq!(page.choosers(), 1, "Open… puts up the browser's chooser");
