@@ -5359,3 +5359,14 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - B lands only if no f64 suite turns a hit into an escalation.
 - **The fork: what two coincident spline rails read as.** C5 already answers it: a meeting may be "a shared run … one curve over both spans", and a stretch holding more than one meeting escalates. So today's `EdgeEdgeCross` at f64 is off the clause, and F1 (equal basis, control points within the zero band → one run) is the current means. Its soundness is a convex combination of the control-point differences. Not a design fork. F2 drops meetings; F3 keeps the off-clause answer.
 - Residue to file: reversed or re-knotted copies.
+
+**2026-12-22 05:35Z — Chart-region tilt, step 1: four lane splits on the bolted ⊔, all ruled into this unit.**
+- **Trace:** over ±1e-9, f64 logs 13,488 decisions and the box 14,728. Aligning all four splits in a scratch build made the logs equal (14,080 each).
+- **The splits:**
+  1. `declared_chart`'s bit gate. A: planes and cylinders go to authorities 2 and 3. The gate stays for sphere, cone and torus (one-sided, f64 answers and the box refuses); that residue gets a P2 row.
+     - The clause is re-worded in the PR, not sent as `[ev]`: per PR 9181, "bit-identical" is clause 1's current means, not its principle. The text came verbatim from DESIGN at 56851aa0cf.
+  2. `overlap_of_regions`'s bit-equal trims. B: decided in band over every matched edge, with the area read less a perimeter × gap bound (D10).
+  3. `Span::read` at an edge's end. C: the end is read first, per C5's order. `Foot::on_carrier` is left to ATTEMPTS' design row.
+  4. `EdgeReach::placed_at`. D: both bounds always, by structure; the count pins that move get re-cut with their reason.
+- **Collision watch:** both this lane and the census walk touch `curve_pair`, so the two were told about each other.
+- **Review:** dual Opus.
