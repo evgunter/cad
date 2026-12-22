@@ -1122,6 +1122,78 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
     }
 }
 
+/// **A nearly osculating node is listed, carried to and certified at
+/// rest, or refuses typed where the band or the arithmetic ends**: the
+/// unit sphere about `(0, 0, 1)` resting on `z = 0.505x² + 0.495y²` over
+/// `[−0.1, 0.1]²`, whose curvatures at the node are within 1% of the
+/// sphere's, so along its arcs the surfaces cross at a sine of about a
+/// hundredth of the distance from the node in metres.
+///
+/// - Down to ε 1e-11 the node is listed at the origin with its four arcs,
+///   each carried to it, and each arc's whole chord certifies at rest.
+/// - At ε 1e-6 the arcs' transversality over the last window before the
+///   node's box is in the band, and the pair escalates on it.
+/// - At ε 1e-12 an arc's end on the wall's side is not placed within ε:
+///   `φ`'s certified width at a point there, about 1e-15, over its slope
+///   of about 2e-3 per metre across the arc, is half of ε, and the
+///   reading needs a certified sign on either side of the end within ε.
+///   So limb 3's arc is not proved to reach it, and the pair refuses
+///   unaccounted
+///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
+///
+/// Red at the default ε against limb 3's transverse slope read at first
+/// order alone (every window of the tube straddles, at every rung, and
+/// the pair refuses `Pinched`), and against the accounting's cells read
+/// on the wall's box alone (it runs out of cells).
+#[test]
+fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
+    let wall = separable(
+        &[0.0, 0.0, 0.505],
+        (-0.1, 0.2),
+        &[0.0, 0.0, 0.495],
+        (-0.1, 0.2),
+    );
+    let ball = Surface::Sphere {
+        frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    let read = built(&ball, &wall);
+    let eps = Tol::witness().eps();
+    if eps >= 1e-6 {
+        assert!(
+            matches!(&read, Err(SectionError::Escalated(e))
+                if e.predicate == Some("ssi_tube_transversality")),
+            "at {eps:e} the arcs cross within the band: {read:?}"
+        );
+        return;
+    }
+    if eps <= 1e-12 {
+        assert!(
+            matches!(read, Err(SectionError::Unaccounted { .. })),
+            "at {eps:e} the arcs' ends are below the arithmetic: {read:?}"
+        );
+        return;
+    }
+    let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
+    let [node] = read.nodes() else {
+        panic!("one node: {:?}", read.nodes());
+    };
+    assert!(
+        node.point.distance(pt(0.0, 0.0, 0.0)) <= 1e-9,
+        "the node is where the surfaces touch: {:?}",
+        node.point
+    );
+    let carried = read
+        .carry(Some(SsiLane::marched()), band())
+        .unwrap_or_else(|e| panic!("carries: {e:?}"));
+    assert_eq!(carried.components().len(), 4, "four arcs");
+    carried_to("the nearly osculating node", &carried, node.point, 1e-9);
+    for (k, arc) in carried.components().iter().enumerate() {
+        let rest = chord_at_rest(&arc.carrier, arc.span, (&ball, &wall), 0.2);
+        assert!(rest.is_ok(), "arc {k} certifies at rest: {:?}", rest.err());
+    }
+}
+
 /// **A lemniscate a hundredth of a unit across is listed and carried**:
 /// its node's two loops each carried to it at both ends. Red against the
 /// node's fine pad reaching past `ssi::certify::NODE_PAD_REACH` of one

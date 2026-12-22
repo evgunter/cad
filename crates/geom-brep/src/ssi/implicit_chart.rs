@@ -33,8 +33,9 @@
 //!   none.
 //!
 //! **Exclusion.** Seeding and accounting exclude a cell where the
-//! partner's form over the wall's box there is clear of zero: the cell
-//! is certified apart from the partner. The test is a zero test, not a
+//! partner's form there is clear of zero ([`ChartPhi::clear_of_zero`]:
+//! over the wall's box, or about the cell's middle to second order): the
+//! cell is certified apart from the partner. The test is a zero test, not a
 //! band decision, so it reads the form itself; a distance in metres
 //! would carry its sign and no more.
 
@@ -156,15 +157,9 @@ impl Lane<'_> {
     /// [`SsiError::UnsupportedCertificate`] where the form over the cell
     /// does not certify.
     fn excluded(&self, cell: UvRect) -> Result<bool, SsiError> {
-        let f = ChartPhi(&self.form).over_unless(
-            self.wall.boxes(),
-            cell.window(),
-            exhaust::excludes_zero,
-        );
-        if !f.is_certified() {
-            return Err(SsiError::UnsupportedCertificate { what: FORM_REFUSED });
-        }
-        Ok(exhaust::excludes_zero(f))
+        ChartPhi(&self.form)
+            .clear_of_zero(self.wall.boxes(), cell.window())
+            .ok_or(SsiError::UnsupportedCertificate { what: FORM_REFUSED })
     }
 }
 

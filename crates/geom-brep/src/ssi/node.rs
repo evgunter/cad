@@ -189,6 +189,8 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
 pub(crate) struct AboutMiddle {
     /// The middle.
     pub(crate) m: [f64; 2],
+    /// `φ(m)`.
+    pub(crate) value: Interval,
     /// `∇φ(m)`.
     pub(crate) at: [Interval; 2],
     /// `φ`, `∇φ` and `∇²φ` over `X`.
@@ -205,9 +207,11 @@ impl AboutMiddle {
         ABOUT_MIDDLE_READS.with(|c| c.set(c.get() + 1));
         let m = [mid(x[0]), mid(x[1])];
         let point = m.map(Interval::point);
+        let about = read(jets, phi, (point[0], point[1]), JetOrder::First);
         Self {
             m,
-            at: read(jets, phi, (point[0], point[1]), JetOrder::First).gradient,
+            value: about.value,
+            at: about.gradient,
             over: hessian_over(jets, phi, x, splits),
             d: [x[0] - point[0], x[1] - point[1]],
         }
@@ -220,6 +224,29 @@ impl AboutMiddle {
     pub(crate) fn mean_value(&self, k: usize) -> Interval {
         let h = self.over.hessian[k];
         self.at[k] + h[0] * self.d[0] + h[1] * self.d[1]
+    }
+
+    /// `φ` over `X` by Taylor's form about the middle,
+    /// `φ(m) + ∇φ(m)·(X − m) + ½(X − m)·∇²φ(X)·(X − m)`, sound as
+    /// [`Self::mean_value`] is.
+    pub(crate) fn taylor(&self) -> Interval {
+        let ([u, v], h) = (self.d, &self.over.hessian);
+        let half = Interval::point(0.5);
+        self.value
+            + self.at[0] * u
+            + self.at[1] * v
+            + half * (h[0][0] * u.powi(2) + h[1][1] * v.powi(2))
+            + h[0][1] * (u * v)
+    }
+
+    /// `∇φ`'s component along the fixed chart direction `e` over `X` by
+    /// the mean-value form, `∇φ(m)·e + (e·∇²φ(X))·(X − m)`, sound as
+    /// [`Self::mean_value`] is: the Hessian is applied to `e` before the
+    /// box's width is read, so what its rows share of `X − m` cancels.
+    pub(crate) fn mean_value_along(&self, e: [Interval; 2]) -> Interval {
+        let h = &self.over.hessian;
+        let turned = |l: usize| e[0] * h[0][l] + e[1] * h[1][l];
+        self.at[0] * e[0] + self.at[1] * e[1] + turned(0) * self.d[0] + turned(1) * self.d[1]
     }
 }
 
@@ -260,7 +287,7 @@ fn krawczyk_split(
     x: [Interval; 2],
     splits: u32,
 ) -> Option<Krawczyk> {
-    let AboutMiddle { m, at, over, d } = AboutMiddle::of(jets, phi, x, splits);
+    let AboutMiddle { m, at, over, d, .. } = AboutMiddle::of(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
     if !(at.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
         return None;

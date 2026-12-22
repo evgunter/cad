@@ -1073,6 +1073,28 @@ impl ChartPhi<'_> {
         value(b)
     }
 
+    /// Whether `φ` is certified clear of zero over the window `w`:
+    /// `None` where neither of its readings certifies. It is read on the
+    /// wall's box there ([`ChartPhi::over_unless`]) and, where that holds
+    /// zero, about the window's middle to second order
+    /// ([`ChartPhi::about_middle`]), whose width follows the two
+    /// surfaces' relative curvature where the box's follows the wall's
+    /// own.
+    pub(crate) fn clear_of_zero<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: Option<UvWindow>,
+    ) -> Option<bool> {
+        let clear = super::exhaust::excludes_zero;
+        let first = self.over_unless(boxes, w, clear);
+        if clear(first) {
+            return Some(true);
+        }
+        let about = w.and_then(|w| self.about_middle(boxes, boxes.clamped(w)));
+        let read = about.map_or(first, |a| first.meet_sound(a.taylor()));
+        read.is_certified().then(|| clear(read))
+    }
+
     /// `∇f` over the window `w` of the wall, in world coordinates: the
     /// form's gradient over the wall's box there (the plane's unit
     /// normal).
@@ -1185,19 +1207,41 @@ impl ChartPhi<'_> {
         Self::meet_about(first, self.about_middle(boxes, w).as_ref(), along_u)
     }
 
+    /// `first`, a reading of `φ`'s slope along the fixed chart direction
+    /// `e` over the window `w` cut to the wall's knot rectangle, met with
+    /// its readings about the middle of that cut window
+    /// ([`ChartPhi::about_middle`]): limb 3's transverse slope, read as
+    /// [`ChartPhi::met`] reads a partial.
+    fn met_along<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+        e: [Interval; 2],
+        first: Interval,
+    ) -> Interval {
+        self.about_middle(boxes, boxes.clamped(w))
+            .map_or(first, |a| {
+                let g = a.over.gradient;
+                Self::meet_three(first, g[0] * e[0] + g[1] * e[1], a.mean_value_along(e))
+            })
+    }
+
     fn meet_about(first: Interval, about: Option<&AboutMiddle>, along_u: bool) -> Interval {
         let k = usize::from(!along_u);
-        // Each pair is met on its own before the pairs meet, so any two
-        // certified readings meet directly and a disjoint pair reaches
-        // `Certification::meet_sound`'s assertion, never hidden behind a
-        // meet that already refused.
         about.map_or(first, |a| {
-            let (jet, mean) = (a.over.gradient[k], a.mean_value(k));
-            first
-                .meet_sound(jet)
-                .meet_sound(first.meet_sound(mean))
-                .meet_sound(jet.meet_sound(mean))
+            Self::meet_three(first, a.over.gradient[k], a.mean_value(k))
         })
+    }
+
+    /// Three readings of one slope met. Each pair is met on its own before
+    /// the pairs meet, so any two certified readings meet directly and a
+    /// disjoint pair reaches [`Certification::meet_sound`]'s assertion,
+    /// never hidden behind a meet that already refused.
+    fn meet_three(first: Interval, jet: Interval, mean: Interval) -> Interval {
+        first
+            .meet_sound(jet)
+            .meet_sound(first.meet_sound(mean))
+            .meet_sound(jet.meet_sound(mean))
     }
 }
 
@@ -1270,8 +1314,13 @@ impl ChartMargin {
 /// positive finite norm, which select the direction (structure, not a
 /// bound). Both readings come from the derivative numerators' vector
 /// terms ([`CellNet::transverse_readings`], `∇f` over the window's box),
-/// so a rigid map that carries the partner with the wall moves the
-/// margin by its rounding width.
+/// so a rigid map that carries the partner with the wall moves them by
+/// their rounding width. That slope's width follows each surface's own
+/// curvature over the window, where the slope itself follows the two
+/// surfaces' relative curvature, so against a curved partner it is met
+/// with the slope read about the window's middle through `φ`'s Hessian
+/// ([`ChartPhi::met_along`]). That reading's boxes are the world's, so a
+/// rigid map can move its width, and the meet keeps the narrower.
 ///
 /// The enclosure is divided by the denominator's whole enclosure, its
 /// certified lower bound to its upper one, so each end of the quotient
@@ -1310,7 +1359,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
         return Ok(ChartMargin::Unbounded);
     }
     let TransverseReadings {
-        along: phi,
+        along,
         sup: stretch,
         inf: stretch_inf,
     } = boxes.transverse_readings(rect, n, ex, ey);
@@ -1333,7 +1382,8 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
     let least = (Interval::point(stretch_inf) * Interval::point(norm_inf(&n))).lo();
     let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
-    Ok(match tube_margin(phi) {
+    let slope = phi.met_along(boxes, rect, [ex, ey], along);
+    Ok(match tube_margin(slope) {
         None => ChartMargin::Refused,
         Some(Clearance::Clear(i)) => ChartMargin::Read(Clearance::Clear(match den {
             Some(den) => i / den,
@@ -3911,6 +3961,159 @@ pub(super) mod tests {
             m > 0.0 && m <= least,
             "the margin {m} against the least sampled sine {least}"
         );
+    }
+
+    /// The unit sphere about `(0, 0, 1)` resting on the biquadratic wall
+    /// `z = 0.505x² + 0.495y²` over `[−0.1, 0.1]²`, its chart
+    /// `x = −0.1 + 0.2u`, `y = −0.1 + 0.2v`: they touch at the chart's
+    /// middle and stand `0.005(x² − y²)` apart to second order, so the
+    /// section runs along the chart's diagonals and crosses at a sine of
+    /// about a hundredth of its distance from the middle in metres.
+    fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("clamped quadratic");
+        let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
+        let (zx, zy) = (bern(0.505), bern(0.495));
+        let at = [-0.1, 0.0, 0.1];
+        let control = (0..9)
+            .map(|n| Point3::new(at[n / 3], at[n % 3], zx[n / 3] + zy[n % 3]))
+            .collect();
+        let wall = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).expect("the wall");
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        (wall, ball)
+    }
+
+    /// **A window's transverse margin follows the surfaces' relative
+    /// curvature** (C2's limb 3): on [`nearly_osculating`], windows along
+    /// the diagonal, a fifth of the chart wide and closer in a fifth of
+    /// their distance from the middle, one of them padded past the wall's
+    /// corner, read across the diagonal: each is zero-free, and its
+    /// enclosure holds the sine `0.01·√2·|x|` the pair crosses at there,
+    /// to a hundredth of it. A cell off the section by a fifth of its
+    /// distance from the middle, half as wide, on the side where `φ`'s
+    /// quartic term adds to its quadratic one, is read clear of zero.
+    ///
+    /// Red against the slope read at first order alone (every window
+    /// straddles), against a window read uncut past the wall's corner
+    /// (the last straddles), and against the cell read on the wall's box
+    /// alone (it holds zero).
+    #[test]
+    fn a_nearly_osculating_windows_readings_follow_the_relative_curvature() {
+        let (wall, ball) = nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere");
+        let boxes = NurbsBoxes::new(&wall);
+        let root = 0.5_f64.sqrt();
+        for (at, half) in [(0.05, 0.005), (0.1, 0.01), (0.3, 0.03), (0.49, 0.05)] {
+            let c = 0.5 + at;
+            let margin = chart_transverse_margin(
+                &boxes,
+                ChartPhi(&form),
+                win((c - half, c + half, c - half, c + half)),
+                (root, root, 1.0),
+            )
+            .expect("the window is not degenerate");
+            let ChartMargin::Read(Clearance::Clear(sine)) = margin else {
+                panic!("{at} from the middle the window reads {margin:?}");
+            };
+            let truth = 0.01 * std::f64::consts::SQRT_2 * 0.2 * at;
+            assert!(
+                sine.lo() <= 1.01 * truth && 0.99 * truth <= sine.hi(),
+                "{at} from the middle: {sine:?} misses the sine {truth}"
+            );
+        }
+        for at in [0.01, 0.1, 0.4] {
+            let (u, v, half) = (0.5 + 0.8 * at, 0.5 + at, 0.05 * at);
+            assert_eq!(
+                ChartPhi(&form)
+                    .clear_of_zero(&boxes, Some(win((u - half, u + half, v - half, v + half)))),
+                Some(true),
+                "a cell {at} from the middle, off the section"
+            );
+        }
+    }
+
+    /// **`φ` and its slope along a direction, read about a window's
+    /// middle, hold their values at every point of the window**
+    /// ([`AboutMiddle::taylor`], [`AboutMiddle::mean_value_along`]): the
+    /// varied and wide-weight nets against a sphere, a cylinder and a
+    /// torus, over random windows, in random directions. At each window's
+    /// corners and at random points of it the readings meet the point's
+    /// own enclosures, which hold the same values. Red against the Taylor form without its
+    /// Hessian term or with the mixed term halved, and against a slope
+    /// whose Hessian is read along one axis alone.
+    #[test]
+    fn the_readings_about_a_windows_middle_hold_every_point() {
+        use super::super::node::read;
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("enclose::about_middle_holds_every_point");
+        let mut nets = varied_nets();
+        nets.extend(wide_weight_nets());
+        nets.push(("nearly osculating", nearly_osculating().0));
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.1, 0.2, -0.3),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let mut held = 0u32;
+        for (name, net) in &nets {
+            let boxes = NurbsBoxes::new(net);
+            for partner in [sphere(), cylinder(), torus.clone(), nearly_osculating().1] {
+                let form = super::super::residual::ImplicitForm::of(&partner).expect("a form");
+                for _ in 0..fuzz::scaled(2) {
+                    let side = |rng: &mut fuzz::Rng| {
+                        let width = 10f64.powf(rng.range(-3.0, -0.3));
+                        let lo = rng.range(0.0, 1.0 - width);
+                        (lo, lo + width)
+                    };
+                    let (u, v) = (side(&mut rng), side(&mut rng));
+                    let Some(about) =
+                        ChartPhi(&form).about_middle(&boxes, win((u.0, u.1, v.0, v.1)))
+                    else {
+                        continue;
+                    };
+                    let turn = rng.range(0.0, std::f64::consts::TAU);
+                    let e = [turn.cos(), turn.sin()].map(Interval::point);
+                    let (phi, slope) = (about.taylor(), about.mean_value_along(e));
+                    if !(phi.is_certified() && slope.is_certified()) {
+                        continue;
+                    }
+                    // The corners, where the Taylor form's terms are at
+                    // their most, and two points inside.
+                    let mut points = vec![(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)];
+                    for _ in 0..2 {
+                        points.push((rng.range(u.0, u.1), rng.range(v.0, v.1)));
+                    }
+                    for (a, b) in points {
+                        let at = [a, b].map(Interval::point);
+                        let here = read(&boxes, &form, (at[0], at[1]), JetOrder::First);
+                        let along = here.gradient[0] * e[0] + here.gradient[1] * e[1];
+                        for (what, over, point) in
+                            [("φ", phi, here.value), ("the slope", slope, along)]
+                        {
+                            assert!(
+                                over.lo() <= point.hi() && point.lo() <= over.hi(),
+                                "{name}, {:?}, window {u:?} × {v:?}: {what} at {at:?} is \
+                                 {point:?}, outside {over:?}; {}",
+                                partner.kind(),
+                                fuzz::replay()
+                            );
+                        }
+                        held += 1;
+                    }
+                }
+            }
+        }
+        assert!(held > 0, "no window was read about its middle");
     }
 
     /// **The derivative box shrinks with its window below a span cell.**

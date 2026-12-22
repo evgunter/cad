@@ -826,7 +826,9 @@ wall's pcurve and none on the partner, which has no chart there, as an
 carrier's exact affine image on the plane's chart. Its limb 3 is the
 chart tube read against the partner's form, `∇f·S⊥` over an upper bound
 on `‖∇f‖` (`ChartPhi`), and its seeding and accounting exclude a cell
-where the form over the wall's box there is clear of zero.
+where the form there is clear of zero. Against a curved partner each of
+the two is read on the wall's boxes and again about the window's middle
+to second order, and the readings are met.
 Hoffmann §6.5's tracing through singular points is deliberately not
 adopted. Subdivision is recursive bisection with a linear scan over
 tubes; the C10 tree is not wired in.

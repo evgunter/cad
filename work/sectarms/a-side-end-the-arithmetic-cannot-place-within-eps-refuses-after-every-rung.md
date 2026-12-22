@@ -1,0 +1,49 @@
+---
+id: a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung
+kind: issue
+title: Limb 3's one arc refuses a side end the arithmetic cannot place within eps, only after every rung of every ladder
+status: open
+opened: 2026-12-22
+priority: P3
+cost: M
+refs: [a-spline-implicit-arc-is-carried-to-its-node]
+---
+
+Filed by the `sectarms/spline-node-at-rest-osculating` lane, from the
+nearly osculating row's arm at ε 1e-12
+(`pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest`).
+
+## What
+
+A 1 m sphere on `z = 0.505x² + 0.495y²` over `[−0.1, 0.1]²` is read and
+carried, and its chords certify at rest, at ε 1e-7, 1e-9, 1e-10 and
+1e-11, in 1 to 2 s (opt-level 1). At 3e-12 and 1e-12 the pair refuses
+`Unaccounted`, after about 100 s.
+
+Limb 3's tube is a graph there at every rung. Its one-arc proof is what
+is not decided: `one_arc::reaches_end` asks whether the arc's solution
+lies within ε of the carrier's end on the wall's side, and
+`one_arc::near_end` answers `Unknown`. It bisects the slice through the
+end and stops at the first midpoint whose `φ` holds no certified sign.
+
+Measured at that end: `φ`'s certified width at a point is about 1.1e-15
+and its slope across the arc about 2.4e-3 per metre. So `φ` has no
+certified sign over a stretch about 5e-13 m long, half of ε at 1e-12,
+and a proof needs a sign on each side within ε. The refusal is sound and
+typed.
+
+Two things are open:
+
+- **The cost.** The stretch follows from the arithmetic at the end's
+  point and not from the rung, yet every one of `SSI_TUBE_RUNGS` rungs,
+  for both layouts and every node grade, asks the end again. An end no
+  rung can place could refuse after the first.
+- **The reach.** A proof that reads a sign on each side at ε in place of
+  bisecting was tried (the slice drawn in until the wall over it lies
+  within ε of the end). It did not decide this pose at 1e-12, and was
+  not kept. Why it did not was not traced.
+
+## Done when
+
+An end no rung can place refuses without the whole ladder, or is placed.
+The row's 1e-12 arm then pins that.
