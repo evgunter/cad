@@ -5302,3 +5302,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 **2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
 - The slow set's two reds are main's, held by GREEN and annotated on the PR.
 - Row closed. No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 02:20Z — PR 9719 MERGED (838c8ba9b1). Switch deletion dispatched.**
+- 9719: main was merged into the PR (564b8cff10), with no conflict. On that head kernel, app and closure are green. The slow set's one red is main's endpoint-census drift, held on EMBED. The impl and both reviewers are archived. No sr-csl record exists for 9719: it was dispatched in the outage, so no draw was taken.
+- `delete-the-box-scalar-sweep-leaf-switch` (P1) is out to an Opus impl, `session_013QoYWWQvF5ntwgMK9V6toh`, branch `boxfinish/delete-sweep-leaf-switch`.
+  - Its last blocker, the plate, closed with 9719.
+  - The parked moved-`⊔` row rides with it.
+  - The impl measures with the arm off and reports the red table before deleting.
+  - DESIGN's leaf exception goes as the retirement Ev ruled on PR 6371.
+  - Review tier: dual, at the PR.
