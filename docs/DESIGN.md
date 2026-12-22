@@ -1152,7 +1152,10 @@ tiers".
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
   changes that. The next order is then read. Orders one and two are
-  read; a contact of order three or more is not.
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
 
   At order two the conceded distance is the **depth**. Take the
   derivatives of the piece's distance off the separator. The depth is
