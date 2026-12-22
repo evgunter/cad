@@ -21092,8 +21092,9 @@ fn bends_to(psi: &Psi, p: &Presented<'_>, along: Side, away: Side, side: Sign, b
 /// with the vertex's place so that Taylor's theorem runs from it. Over its
 /// whole span an arc of a quarter turn ends where its bend off `ψ` is zero.
 ///
-/// `false` on a form with no image in space of the harmonic kind, or where
-/// an arc does not pass `q` at the band ([`Trig::place`]).
+/// `false` where `q` is off `ψ` by more than the band, on a form with no
+/// image in space of the harmonic kind, or where an arc does not pass `q` at
+/// the band ([`Trig::place`]).
 fn curve_bends_to(
     psi: &Psi,
     p: &Presented<'_>,
@@ -21103,6 +21104,10 @@ fn curve_bends_to(
     band: Band,
 ) -> bool {
     let norm = psi.gradient_norm();
+    // The vertex on the surface, order zero, as a corner's point is read.
+    if !psi.value(q).is_some_and(|x| is_zero(x / norm, band)) {
+        return false;
+    }
     let arc = |form: &Form, span: (f64, f64), clip: bool| {
         let Form::Harmonic { chart, image } = form else {
             return false;
@@ -21145,7 +21150,7 @@ fn curve_bends_to(
 /// **What tier 3 holds of a face read tangent to another's surface at a
 /// vertex the two share alone** ([`held_to_ties`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tangency {
+enum HeldTangency {
     /// Every edge read tangent has a kept tie with the other face, and
     /// every such tie puts it on the side proved.
     Held,
@@ -21213,10 +21218,10 @@ fn held_to_ties(
     (v, q): (VertexKey, Point3<Interval>),
     side: Sign,
     (extent, band): (Option<Lever<Interval>>, Band),
-) -> Tangency {
+) -> HeldTangency {
     let tangent = tangent_edges(of, psi, (v, q), extent, band);
     if tangent.is_empty() {
-        return Tangency::NoEdge;
+        return HeldTangency::NoEdge;
     }
     let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
         let mut ties = ties_between(
@@ -21241,8 +21246,8 @@ fn held_to_ties(
             })
     };
     match tangent.iter().find(|e| !held(e)) {
-        None => Tangency::Held,
-        Some(&(e, ..)) => Tangency::Unheld(e),
+        None => HeldTangency::Held,
+        Some(&(e, ..)) => HeldTangency::Unheld(e),
     }
 }
 
@@ -21273,10 +21278,11 @@ fn unread_tangency(
     band: Band,
 ) -> Option<EdgeKey> {
     [(x, y), (y, x)].into_iter().find_map(|(sep, of)| {
-        let Surface::Plane { frame } = sep.surface else {
+        let imp = implicit_of(sep, band)?;
+        let Implicit::Plane { n, .. } = imp else {
             return None;
         };
-        let psi = Psi::Carrier(implicit_of(sep, band)?);
+        let psi = Psi::Carrier(imp);
         tangent_edges(of, &psi, (v, q), extent, band)
             .into_iter()
             .find(|&(e, end, ray)| {
@@ -21287,7 +21293,7 @@ fn unread_tangency(
                     |k| sep.boundary.index(k).is_some(),
                 )
                 .any(|(t, _)| (0..2).any(|i| t.edges[i] == e && t.ends[i] == end));
-                !tied && inside_corner(sep.boundary, v, vmid(frame.axis()), vmid(ray))
+                !tied && inside_corner(sep.boundary, v, vmid(n), vmid(ray))
             })
             .map(|(e, ..)| e)
     })
@@ -22416,7 +22422,7 @@ fn first_order(
                     Departs::At(_, rate) => parts([*rate], &psi, extent, band),
                     // Its parting is tier 3's fact, never a sine.
                     Departs::Tangent(side) => node.is_some_and(|n| {
-                        held_to_ties(of, sep, &psi, n, *side, (extent, band)) == Tangency::Held
+                        held_to_ties(of, sep, &psi, n, *side, (extent, band)) == HeldTangency::Held
                     }),
                 })
             };
@@ -35623,20 +35629,28 @@ mod presentation_rows {
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
         let turned = tie_up([5, 3], 1.0);
         let up = Sign::Positive;
-        assert_eq!(read(&[above], up), Tangency::Held);
-        assert_eq!(read(&[turned], up), Tangency::Held, "stored the other way");
-        assert_eq!(read(&[above, turned], up), Tangency::Held, "two that agree");
+        assert_eq!(read(&[above], up), HeldTangency::Held);
+        assert_eq!(
+            read(&[turned], up),
+            HeldTangency::Held,
+            "stored the other way"
+        );
+        assert_eq!(
+            read(&[above, turned], up),
+            HeldTangency::Held,
+            "two that agree"
+        );
         for (what, ties) in [
             ("no tie", vec![]),
             ("a tie with another face's edge", vec![tie_up([3, 9], -1.0)]),
             ("a tie that puts it below", vec![below]),
             ("two that disagree", vec![above, below]),
         ] {
-            assert_eq!(read(&ties, up), Tangency::Unheld(edge(3)), "{what}");
+            assert_eq!(read(&ties, up), HeldTangency::Unheld(edge(3)), "{what}");
         }
         assert_eq!(
             read(&[above], Sign::Negative),
-            Tangency::Unheld(edge(3)),
+            HeldTangency::Unheld(edge(3)),
             "proved below"
         );
         // A tie at the edge's other end is not the edge's here.
@@ -35644,11 +35658,15 @@ mod presentation_rows {
             ends: [End::Finish, End::Start],
             ..above
         };
-        assert_eq!(read(&[far], up), Tangency::Unheld(edge(3)), "the other end");
+        assert_eq!(
+            read(&[far], up),
+            HeldTangency::Unheld(edge(3)),
+            "the other end"
+        );
     }
 
     /// **A face with no edge along the other's surface is owed no tie and is
-    /// not read tangent to it** ([`Tangency::NoEdge`]), and an edge is
+    /// not read tangent to it** ([`HeldTangency::NoEdge`]), and an edge is
     /// tangent up to the band at the pair's extent: one leaving at a sine
     /// decided past it is not. Red if the angle is not levered, or an edge
     /// off the surface is asked for a tie.
@@ -35687,7 +35705,7 @@ mod presentation_rows {
                 (extent, band()),
             );
             assert_eq!(
-                held == Tangency::NoEdge,
+                held == HeldTangency::NoEdge,
                 !tangent,
                 "a sine of {sine:e}: {held:?}"
             );
@@ -44023,21 +44041,22 @@ mod presentation_rows {
     /// **The mixed partial on the collapsed side is read, and what it could
     /// turn is conceded only within ε** ([`leaves_past_collapse`]'s reach): a
     /// wall whose rulings fan by `φ` against its bend reads the other side out
-    /// to `t₀ = |φ|`, about `|φ|` metres from the point. At a third of the
-    /// band it is conceded, at four times it is not; fanned as far toward its
+    /// to `t₀ = |φ|`, about `|φ|` metres from the point. At `0.7` of the band's
+    /// zero it is conceded, at `1.4` it is not; fanned four times it toward its
     /// bend it concedes nothing. Red if the partial is taken as zero, if the
-    /// reach is not decided, or if a high side's is read with its sign turned.
+    /// reach is not decided or is halved or doubled, or if a high side's is
+    /// read with its sign turned.
     #[test]
     fn a_collapsed_corner_concedes_the_reach_its_mixed_partial_could_turn() {
         let zero = band().zero();
         let bends = [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 1.0, 0.6)];
         for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
             for (fan, signed) in [
-                (-zero / 3.0, true),
-                (-4.0 * zero, false),
+                (-0.7 * zero, true),
+                (-1.4 * zero, false),
                 (4.0 * zero, true),
             ] {
-                let got = collapsed_corner(side, &bends, fan, 0.5);
+                let got = collapsed_corner(side, &bends, fan, 0.1);
                 assert_eq!(got.is_some(), signed, "{side:?}, fan {fan:e}: {got:?}");
                 assert!(
                     got.is_none_or(|d| d.side() == Sign::Positive),
@@ -68872,13 +68891,18 @@ mod tied_rows {
     /// each bending up off `z = 0`, are; where the next one bends down, or
     /// the first does, neither is. The next arc runs past a quarter turn,
     /// where its bend off the plane turns, and is read over the rectangle's
-    /// columns: over the whole edge it does not read. Red if the
-    /// next arc is not read, or is read over its whole span.
+    /// columns: over the whole edge it does not read. Nor does it where the
+    /// vertex is off the plane past the band. Red if the next arc is not
+    /// read, or is read over its whole span, or the vertex is not placed.
     #[test]
     fn a_curve_run_on_past_the_vertex_is_read_along_both_its_arcs() {
         let lean = 0.5;
         let plane = plane(v3(1.0, 0.0, 0.0), v3(0.0, lean.cos(), lean.sin()));
-        let read = |first: f64, second: f64, reach: f64| {
+        let read_from = |height: f64, first: f64, second: f64, reach: f64| {
+            let floor = Psi::Carrier(Implicit::Plane {
+                o: p3(0.0, 0.0, height),
+                n: v3(0.0, 0.0, 1.0),
+            });
             let (form, _) = arc_at_the_origin(1.0, first, lean);
             let (next, t) = arc_at_the_origin(-1.0, second, lean);
             let curved = Curved {
@@ -68894,7 +68918,7 @@ mod tied_rows {
             };
             let p = piece(&plane, (-reach, 0.5), (0.0, 1.0), Zero::None);
             curve_bends_to(
-                &floor(),
+                &floor,
                 &p,
                 (Side::YLo, &curved),
                 (key(1), p3(0.0, 0.0, 0.0)),
@@ -68902,7 +68926,14 @@ mod tied_rows {
                 band(),
             )
         };
+        let read = |first, second, reach| read_from(0.0, first, second, reach);
         assert!(read(1.0, 1.0, 0.5), "both arcs bend up");
+        for off in [-4.0, 4.0] {
+            assert!(
+                !read_from(off * band().escalate(), 1.0, 1.0, 0.5),
+                "the vertex is off the plane"
+            );
+        }
         assert!(!read(1.0, -1.0, 0.5), "the next arc bends down");
         assert!(!read(-1.0, 1.0, 0.5), "the first arc bends down");
         assert!(!read(1.0, 1.0, 2.0), "the next arc past its quarter turn");
