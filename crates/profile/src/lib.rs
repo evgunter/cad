@@ -183,10 +183,10 @@ pub use fillet_recourse::{
 pub use gate::{Gate, decision_subject};
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
-    ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
-    ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
-    replay_open_recording, replay_recording,
+    ArcData, ArcMode, ClosedLoop, ConstructedLoop, Emission, Pen, PenAt, PieceCarrier,
+    PieceEmission, PrefixEmission, Refused, ReplayError, ReplayErrorKind, SpecForms, Step, Takes,
+    Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, pen, prefix_emission, replay,
+    replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,

@@ -179,7 +179,9 @@ impl<T: SpanLocate> Pcurve<T> {
     /// spiric off the two-oval regime or a focal section whose `|β|` is
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
-    /// or whose azimuth is read off a pole end's reduced radial;
+    /// or whose azimuth is read off a pole end's or an apex end's reduced
+    /// radial (over every span of such an image, its end span's included:
+    /// this box reads the carrier's own radial);
     /// `NetUnbounded` for a net whose stretch has no positive weight.
     ///
     /// A net read at a point (`t₀ = t₁`) holds both one-sided derivatives

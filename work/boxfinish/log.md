@@ -5509,3 +5509,4 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - Also: F57, which F58 split, goes back whole; two NITs.
   - It conflicts with main again (9745, 9756, 9763); the merge folds into the D1 pass.
 - **Class:** an unlogged decision ("it only chooses which reading to try") stays answer-neutral only while every reading it can fall to is attempted. Once a reading is moved behind a door, re-check every unlogged chooser in front of it.
+- 2026-12-22: closed `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (PR 9750 at 7259fae716). Both deletion rows pass on the merge, at 13.5 s and 7.6 s. All gates and the closure tests are green.

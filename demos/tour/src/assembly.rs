@@ -153,7 +153,11 @@ const CRATE_SLIDE: f64 = 0.2;
 const PIVOT: [f64; 3] = [SHELF_LENGTH / 2.0, SHELF_DEPTH / 2.0, 0.0];
 /// The three swings the scene edits the turntable to, in degrees, each
 /// with the stop that renders the bench at it.
-const SWINGS: [(f64, &str); 3] = [(30.0, "bench"), (60.0, "bench60"), (90.0, "bench90")];
+const SWINGS: [(f64, &str); 3] = [
+    bench_swing("bench", 30.0),
+    bench_swing("bench60", 60.0),
+    bench_swing("bench90", 90.0),
+];
 
 /// Where the shelf's underside meets each post, in SHELF coordinates
 /// — the two seating points the stand's mates are authored against.
@@ -1216,6 +1220,14 @@ struct Pose {
     body: SceneBody,
     /// What the swing's evaluation recomputed and reused.
     counters: String,
+}
+
+/// **One swing**: the stop that renders the bench at it, then its angle
+/// in degrees. The stop's name comes first and as a literal at each
+/// call, so the north-star audit's roster scan reads every bench stop
+/// off [`SWINGS`] (`pncad`'s `the_north_star_audit_has_a_row_for_every_tour_stop`).
+const fn bench_swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
+    (degrees, name)
 }
 
 /// **The three poses**: one `SetVarValue` on `swing` each, every
