@@ -1755,6 +1755,64 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1) gains its ruled scope: the trim wiring, the refusal-zone count before landing, and `meet` near parallel.
   - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
   - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
+
+## 2026-12-14 17:51Z — designer prompt: Ev's questions are probes (PR 9287, merged by Ev)
+
+- Opened at 17:44Z as `[ev]` PR 9287, after Ev's concern on 9181. It adds one paragraph to `docs/prompts/designer.md` §2: "Ev's questions probe the reasons; they are not a lean". A designer changes its answer only on an argument or a fact it can state without the question, and names it.
+- Ev merged it at 17:48:00Z (`d65f19d6078`) without comment.
+- State-sync PR 9286 merged at 17:51Z (`673f1ccc4e1`).
+- 9181's blind check stays offered on 9181 (comment 7708335498). It runs only if Ev asks.
 - 2026-12-14 — (PICKUP orchestrator) Claimed `main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective` (unbanded, open since 2026-12-03) by `git mv` into `work/pickup/`, to close it with branch `pickup/two-topo-source-gates`. That branch folds both of its sites through the doors: `battery.rs`'s `plane_normal` via `OutwardNormal::from_chart`, and `injective.rs`'s `turn_read` via `face_normal::chart_outward_normal`. GREEN's row on the same gate was the one claimed for work; this one is its duplicate.
 - 2026-12-18 — (ONEROUND, `oneround/spline-drift`, PR 9012) Struck `Carry` from `the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`'s list of `spline_incidence.rs`'s `pub(crate)` items: PR 9012 deletes it. The row's argument stands with the other five names.
 - 2026-12-19 — (SPARE orchestrator, PR 9494) Filed `an-interval-with-double-double-ends` here (P2, H, design: true): an outward-rounded interval with `geom_core::exact::Dd` ends, the use ONEROUND's 17 grazing-circle carriers would need. PR 9494 adds `Dd` to `geom_core::exact`; it touches no SCALAR path except `scripts/gates/interval-square-allowlist.sh`'s `ALLOWLISTED_HOMES`, which gains `exact.rs` and two `conic_oracle` test-support files (their `x * x` are `f64`/`Dd` products).
+
+## 2026-12-22 19:14Z — resumed after the pause; the trim unit dispatched
+
+- **Resumed** at the user's word at about 19:08Z, after the pause that began 2026-12-14. Main moved about 5,000 commits in that time.
+- **What changed in the binding docs** since the pause (re-read):
+  - `docs/prompts/ev-pr.md` is new (Ev, PR 9304): how an `[ev]` PR reads. Designers' reports are no longer pasted into its body; the body is one decision document written from the reconciled reports.
+  - CLAUDE.md: a PR is its body and its comments.
+  - `docs/prompts/designer.md`: the report is for the orchestrator.
+- **The two paused lanes** were woken at 19:11Z, each told to push its local-only commits first:
+  - 9245's lane (`f5218a160`, `442b58956`);
+  - the recorded-end lane (`aa4bc305`).
+
+  Both containers read "disconnected" with `unpushed_work`, so the commits may not have survived.
+- **Dispatched** (19:13Z): `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1), the trim unit 9181 ruled.
+  - Brief `briefs/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge.md` @ `a9fd9ee2e41`; lane `session_013mPGJ4EitMubN7oFtQ4VWk`; branch `scalar/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge`, from main.
+  - **Tier DUAL, letter H**, a concurrent pair: two crates, a new refusal class, three readers.
+  - The refusal-zone count comes before landing, with a stop if it is wide.
+- **The slate now**: three P1 lanes (9245, the recorded end, the trim unit).
+  - `from-computed-claims-a-zero-tangent-at-a-dual` is a parent that closes with its children.
+  - The pcurve door is parked.
+  - The 9181 siblings are P2 and wait on these. The span-end row is also coupled to the recorded-end lane's ground.
+
+## 2026-12-22 19:17Z — the recorded-end unit re-scoped onto the composite walk
+
+- **The lane stopped** on main `42a7c0d1837`. Its route had `edge_roots` read a refused end run as the end's meeting wherever the end's vertex was recorded on the plane. PR 9688 (SPLICE, merged 2026-12-21) rules that out: "What an end owns is `cross`'s answer … a reader that holds both decides neither by the other". It also removed `window_at_an_end`.
+- **The lane's measurement** (dated section on the row): at 9249's stops, and at the 1e-12 stops 10 and 100 bands past the root, the walk's end reads ON. The refusal comes from the continuation's reach in the gap, or from a `Tangency` stretch.
+- **Accepted and re-scoped, the same lane:** `briefs/a-recorded-end-is-crosss-meeting.md` @ `4ad7b0810f9`, branch `scalar/a-recorded-end-is-crosss-meeting` from main.
+  - The composite walk answers that end's meeting with its run as the allowance (DL5.2 as ruled on 9181; 9688's owner sentence).
+  - `edge_roots` is unchanged.
+  - The riding row is read against 9688.
+- **Not a fork**: the two ratified texts settle it.
+- **Seam**:
+  - The ground is SPLICE's. A note is on `work/splice/log.md`.
+  - SPLICE's open `[ev]` PR 9733 (C5: an end in the band's gap) is kept out of the unit. The lane stops if its change would decide a gap end.
+  - SPLICE's P0 on torus ends is on the conic doors, not the spline composite: no overlap.
+- **The old branch** `scalar/a-recorded-end-reads-its-run` (`8c58fa65b7`) stays as the record. Tier unchanged: DUAL M, sequential.
+
+## 2026-12-22 19:19Z — 9245's merge: how a held fit crosses under main's walks (ruled, not a fork)
+
+- **The question.** While 9245 was paused, main rebuilt the scalar crossing (`scalar_map`, BOXFINISH `47a1cfe598e`): one infallible `MapScalar::walked<W: Walk<T>>` behind `projected` and `included`. Main ported `MapScalar for Pcurve`, mapping `Fitted` like `General`, and `SharedRow`/`PcurveCache` cross their images through it. 9245 makes `Fitted` hold `Real::Admits` and crosses a fit as no image. About 10 of the merge's 26 conflicts turn on it.
+- **Ruled from the ratified text.**
+  - DL5.3 on main: "Nothing maps one. A body keeps an admitted value as it was admitted, or derives it again through that door … what a reader computes from it there is held in no `Admits` and is never stored in a body".
+  - scalar_map's own doc: a record that does not cross as itself is written by hand.
+- **What the lane builds:**
+  - A `Pcurve` that can hold a fit has no total `MapScalar`; main's impl goes.
+  - The row's crossing is hand-written. A fit crosses as no image and is earned at the target, for every walk, with the fallibility on the row's image, not on geom-core's trait.
+  - Readers at another scalar read the admitted net.
+- **Stop conditions:** if crossing a row by hand needs a change to `scalar_map`'s trait, or if a reader cannot take the net.
+- **Measured in the PR:** how many crossings now earn a fit, and whether any is on a hot path.
+- **Not Ev's**: it applies ratified text. The shape (where the `Option` sits) is easy to change, and its consequences are plain.
+- **Seam**: BOXFINISH (`scalar_map`, the deleted `Pcurve` impl), announced in the PR.

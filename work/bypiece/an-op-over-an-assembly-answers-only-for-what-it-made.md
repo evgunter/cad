@@ -110,7 +110,7 @@ Read from code, not run. PR 7124 put records on the finished body; "waits on `em
 1. **Lineage per door.** `topo::Lineage` (`lineage.rs`) keys input cells to `Fate::{Kept, Substituted, Divided, Removed}`; `Lineage::from_source` tells a cell moved under its key. It says nothing about solids.
    - **Boolean** (`boolean_placed`, `nary`): publishes no `Lineage` (one is built inside `ops::carried` for carried records' cells and dropped). Made-vs-carried is derivable from `BooleanNaming` (fragment, seam, merge rows), `Holdings` and `FaceDescent::source`, with no named reader. **No solid descent** (a piece bounded only by tool faces, inside a hollow tool, has no operand face to read it through). Sure.
    - **Shell**: `Shelled::lineage` tells kept, divided, minted, removed and moved; `ShellNaming::thickened` maps solids. Sure.
-   - **Split**: `SplitResult::lineage` tells made from carried; **no solid descent**, since `split` files every shell under one solid first and `topo::pieces` re-sorts. Sure.
+   - **Split**: `SplitResult::lineage` tells made from carried; **no solid descent**, since `split` files every shell under one solid first and `topo::pieces` re-sorts. Sure. (Since PR 9739 the split keeps each shell's operand solid inside the door, `OperandSolids` in `splitting/mod.rs`, for its own nesting and piece sort; it still publishes none.)
    - **Blend**: `BlendNaming::lineage` with `from_source` tells carried, moved and minted; solid keys kept in place. Likely.
    - **Editor `wire_subtract` → `distribute::assembled`**: pieces are known by construction (`Assembled::arrival_of`), but the reassembly's fresh `product::Census` decides every pair again (the 1 → 6 findings defect), and the ⊔'s cross-piece records are dropped (`Operand::units` takes no doc).
 2. **Touch or overlap on curved pieces: partly.** Planar `link::rest::judge`; a planar link against a sphere or cylinder face interior via `rest::by_round`. Two round faces, a curved face at a corner, cone, torus and spline faces read `TouchUnread::Curved(..)`, which the census renders `Undecided`; curved edge–edge meetings are found (`census/curved.rs`) but not sided. So the fillet case and curved crossed bars read unread today.
@@ -135,7 +135,7 @@ was found**.
 | case | today (f64 / Interval) | the rule | row |
 |---|---|---|---|
 | split across x = 0.25, across z = 0.5 | builds both sides, 2 solids each, right volumes, the `⊔`'s 1 finding | same | holds |
-| split of a tee (`y`'s end inside `x`) across y = 0 or z = 0.5 | refuses `Split(Pieces(Overlapping))` at both; across x builds | builds, piece by piece | `a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping` (P1) |
+| split of a tee (`y`'s end inside `x`) across y = 0 or z = 0.5 | refused `Split(Pieces(Overlapping))` at both; across x built. Since PR 9739 builds across y, z and x, piece by piece | builds, piece by piece | holds (`a-split-of-an-overlapping-assemble-refuses-its-pieces-as-overlapping`, closed) |
 | `⊔ − t`, `⊔ ∩ t` (t through both) | builds by piece (2 solids, 4.25 / 3.75), **2** findings: the cut's census decides the overlap again | 1 finding, at the `⊔` | TALLY `a-cut-distributed-over-a-seat-…` (this row's pin 3) |
 | `⊔ ∪ t` (t through both) | refuses `JoinDesync` at both; `x ∪ t`, `y ∪ t` alone build | refuses on the embedding certificate | pin 4, piece (E) |
 | `⊔ ∪ t` (t reaching `x` only) | builds, 2 solids, the `⊔`'s 1 finding | same | holds |
@@ -151,3 +151,30 @@ Boolean case is wider than suspected: the kernel whole-body Boolean
 refuses any A whose solids overlap, so the editor's distribution
 cannot retire for it until piece (A) lands. The interference findings
 were read at f64 only.
+
+## Evidence: a split built one shell crossing itself and the gate passed it (2026-12-22)
+
+Found by `bypiece/split-of-overlapping-assemble` (PR 9739), which fixed
+both splits; rule 3 and pin 4 are about the gate gap they went through,
+which is still open. Both are planar, valid overlapping `⊔`s, through
+the document:
+
+- A tube 4 × 4 × 4 with a 2 × 2 bore `⊔` a rod 3 × 3 × 2 from z 1 that
+  fills the bore and reaches into the wall, split across z = 2. On main
+  `2a127ebccad` each side built **one solid of one 16-face shell crossing
+  itself** (the rod's section had taken the tube's bore as a ring),
+  volume right (33), and the f64 and Interval gates both passed it.
+- The block 4 × 4 × 4 less a blind pocket 1 × 1 from z 2 `⊔` a rod
+  1 × 2 × 2 through the pocket's floor, split by the plane x + z = 3.5
+  (`fixture::plane_on_frame` through (1.5, 2, 2), normal (1, 0, 1)). At
+  PR 9739's first head `c1ae8c4e` side 0 built **one solid of one
+  18-face shell**, 39.5 (the block's slit ringed into the rod's
+  section), and `finished()` passed it at f64.
+
+Both are now the fixtures
+`a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own` and
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`
+in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`, which
+build two solids a side. To reproduce the shell the gate passes, revert
+`section_loops::may_hold` to `Ok(true)`: no tier-3 check reads a shell
+whose faces cross each other (no embedding certificate is built).

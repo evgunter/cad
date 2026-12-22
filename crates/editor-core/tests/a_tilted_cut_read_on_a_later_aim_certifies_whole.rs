@@ -148,6 +148,22 @@ fn refusals(v: &ParamBoxVerdict) -> Vec<((f64, f64), String)> {
         .collect()
 }
 
+/// `v`'s refused leaves: how many are `Parted`, and the rest as text.
+fn parted_and_other(v: &ParamBoxVerdict) -> (usize, Vec<String>) {
+    let parted = v
+        .refused()
+        .iter()
+        .filter(|l| matches!(l.reason, editor_core::drive::RefusalReason::Parted { .. }))
+        .count();
+    let other = v
+        .refused()
+        .iter()
+        .filter(|l| !matches!(l.reason, editor_core::drive::RefusalReason::Parted { .. }))
+        .map(|l| format!("{:?}: {:?}", span(&l.box_), l.reason))
+        .collect();
+    (parted, other)
+}
+
 fn span(b: &ParamBox) -> (f64, f64) {
     b.varying()
         .map(|(_, lo, hi)| (lo, hi))
@@ -155,30 +171,35 @@ fn span(b: &ParamBox) -> (f64, f64) {
         .expect("the lift varies")
 }
 
-/// **The tilted cut certifies whole at ±0.025 and ±0.05**, no leaf
-/// refused (a parted leaf is refused at once). With the read door open:
-/// in 1 leaf and 3 (2 splits), every member across each leaf building
-/// the witness's part. With it shut: in 4 leaves (3 splits) and 8 (7
-/// splits). Every side read at these widths answers on its first aim, so
-/// this row pins the drive and not the door's route (the next row reads
-/// that). Red where an answering attempt's escalations are dropped (the
-/// reader door's mutant M6: fewer splits with the door shut), since a
-/// leaf whose answering ray read past an edge in band bisects; and with
-/// the read door shut in the shipped drive (more leaves where it is
-/// open).
+/// **The tilted cut certifies whole at ±0.025, and at ±0.05 with the
+/// read door shut; with it open its ±0.05 root leaf parts.** With the
+/// read door open: ±0.025 in 1 leaf, every member across it building the
+/// witness's part, and ±0.05 one root leaf refused `Parted` at the
+/// subtract's glue query, no decision turned. That parting is the pair
+/// walk's (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
+/// shown since check 7 decides the subtract's volume over a box; before,
+/// ±0.05 certified whole in 3 leaves (2 splits), and it goes back there
+/// when that row closes. With the door shut: in 4 leaves (3 splits) and 8
+/// (7 splits), none refused. Every side read at these widths answers on
+/// its first aim, so this row pins the drive and not the door's route
+/// (the next row reads that). Red where an answering attempt's
+/// escalations are dropped (the reader door's mutant M6: fewer splits
+/// with the door shut), since a leaf whose answering ray read past an
+/// edge in band bisects; and with the read door shut in the shipped drive
+/// (more leaves where it is open).
 #[test]
-fn a_tilted_cut_certifies_whole_at_narrow_widths() {
-    for (door, half, splits) in [
-        (true, 0.025, 0),
-        (true, 0.05, 2),
-        (false, 0.025, 3),
-        (false, 0.05, 7),
+fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
+    for (door, half, certified, parted, splits) in [
+        (true, 0.025, 1, 0, 0),
+        (true, 0.05, 0, 1, 0),
+        (false, 0.025, 4, 0, 3),
+        (false, 0.05, 8, 0, 7),
     ] {
         let (v, reads, later) = side_reads(|| driven(half, door));
+        let (got, other) = parted_and_other(&v);
         assert!(
-            v.refused().is_empty(),
-            "door {door}, ±{half}: every leaf certifies, none parts or flips: {:?}",
-            refusals(&v)
+            other.is_empty(),
+            "door {door}, ±{half}: no leaf refused but by a parting, none flips: {other:?}"
         );
         assert_eq!(
             later, 0,
@@ -186,9 +207,10 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
         );
         let r = v.receipt();
         assert_eq!(
-            (r.certified, r.splits),
-            (splits + 1, splits),
-            "door {door}, ±{half}: the leaves the side read leaves"
+            (r.certified, got, r.splits),
+            (certified, parted, splits),
+            "door {door}, ±{half}: certified, parted and splits: {:?}",
+            refusals(&v)
         );
         if door {
             members_build_the_witness_part(&v, half);
@@ -211,21 +233,32 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// under both.
 ///
 /// With the read door open (the shipped drive) the read door decides the
-/// first aim's ray where the interval reading left it undecided: the box
-/// certifies in 12 leaves (11 splits) at every ε row, every member
-/// across each building the witness's part. How many of its side reads
+/// first aim's ray where the interval reading left it undecided: 3 leaves
+/// certify, every member across each building the witness's part, and 2
+/// (3 at ε 1e-6) are refused `Parted` at the subtract's glue query, no
+/// decision turned. That parting is the pair walk's
+/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
+/// shown since check 7 decides the subtract's volume over a box; before,
+/// the box certified whole in 12 leaves (11 splits), and it goes back
+/// there when that row closes. How many of its side reads
 /// still answer on a later aim is not this row's claim: none at the
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
 /// in the shipped drive (58 leaves).
 #[test]
-fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
+fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open() {
     let half = 0.2;
-    let shut_leaves = if Tol::witness().eps().to_bits() == 1e-6f64.to_bits() {
-        59
-    } else {
-        58
-    };
-    for (door, leaves) in [(false, shut_leaves), (true, 12)] {
+    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
+    let shut_leaves = if at_1e_6 { 59 } else { 58 };
+    // (door, certified, parted, splits)
+    for (door, certified, parted, splits) in [
+        (false, shut_leaves, 0, shut_leaves - 1),
+        (
+            true,
+            3,
+            if at_1e_6 { 3 } else { 2 },
+            if at_1e_6 { 5 } else { 4 },
+        ),
+    ] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         if !door {
             assert!(
@@ -234,18 +267,19 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
                  the first)"
             );
         }
+        let (got, other) = parted_and_other(&v);
         assert!(
-            v.refused().is_empty(),
-            "door {door}, ±{half}: every leaf certifies, none parts or flips ({later} of {reads} \
-             side reads on a later aim): {:?}",
-            refusals(&v)
+            other.is_empty(),
+            "door {door}, ±{half}: no leaf refused but by a parting, none flips ({later} of \
+             {reads} side reads on a later aim): {other:?}"
         );
         let r = v.receipt();
         assert_eq!(
-            (r.certified, r.splits),
-            (leaves, leaves - 1),
-            "door {door}, ±{half}: the leaves the side read leaves ({later} of {reads} side reads \
-             on a later aim)"
+            (r.certified, got, r.splits),
+            (certified, parted, splits),
+            "door {door}, ±{half}: certified, parted and splits ({later} of {reads} side reads on \
+             a later aim): {:?}",
+            refusals(&v)
         );
         if door {
             members_build_the_witness_part(&v, half);

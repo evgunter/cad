@@ -313,6 +313,7 @@ fn projected<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -341,6 +342,7 @@ fn projected_on<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
