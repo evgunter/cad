@@ -33,13 +33,26 @@ its close consumes the core; a complete-loop form is read off its loop.
 
 The first pinned mechanic, `tests/prefix_emission.rs`
 (`no_later_step_moves_an_emitted_pieces_start`): over every prefix of
-the coverage corpus, keyed on `Verb::ALL`, at `f64` and at `Interval`
-guided by the `f64` record, each emitted piece keeps its place, start
-and carrier to the bit in every longer prefix. The one move is the seam
-fillet's close (`to(Start)`), which retrims the first piece's start
-along its own line (Q3); the test holds it to that and requires the
-corpus to reach it. In the corpus that first piece is also a fillet's
-run in, not only a leg. The designers' second unverified fact is pinned
+the coverage corpus (`common::coverage_corpus()`, the census corpus
+whose rows cover every declared verb; the cut's "differential corpus"
+is read as this one) and of an arc-incoming seam fixture, keyed on
+`Verb::ALL`, at `f64` and at `Interval` guided by the `f64` record, each
+emitted piece keeps its place, start and carrier to the bit in every
+longer prefix. The one move is the seam fillet's close (`to(Start)`),
+which retrims the first piece, a straight (Q3), on one of two arms of
+`Core::retrim_first`. After a line incoming (`fillet(r)`) the start
+moves along the piece's director and its ray stays to the bit. After an
+arc incoming (`arc_fillet`) the start is the tangency's projection off
+the fillet's centre and the piece takes its stride again from its
+chord, so its ray turns too: on the fixture
+`at(0,0).angle(0).line(3).angle(2).arc_fillet(Sweep{3.5, Left, 1.9},
+0.3).to(Start)` the start goes from (0, 0) to (−2.857…, 5.6e−17) and
+the ray from (1, 0) to (1, −9.5e−18). The test holds the start's
+distance off the old line, and the chord arm's turn of the ray, within
+`RETRIM_SLACK` (1e−12), and requires each arm to be reached at both
+lanes; the coverage corpus reaches only the line-incoming arm, which is
+why the fixture is there. In the corpus the retrimmed first piece is
+also a fillet's run in, not only a leg. The designers' second unverified fact is pinned
 beside it: the first piece starts at the entry's bound point
 (`prefix::loop_start`) until that retrim. Siblings: a fillet's pieces
 are `NotYetEmitted` before its arrival; a `Zero` run in and an exact-fit
