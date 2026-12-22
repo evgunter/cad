@@ -53,7 +53,7 @@ fn a_run_beside_a_crossing_settles_only_with_the_crossing() {
         band(),
     );
     let crosses = |met: &Meetings<f64>| {
-        met.points.iter().any(|m| {
+        met.points.iter().chain(met.beside.iter()).any(|m| {
             matches!((m.on_a, m.on_b), (Hit::On { t, .. }, Hit::On { t: u, .. })
                 if (t - 0.067).abs() < 1e-3 && (u - 0.933).abs() < 1e-3)
         })
