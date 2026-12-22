@@ -2811,6 +2811,26 @@ impl<T: Real> DynTip<T> {
             DynTip::ArcOntoStart(_) => TipState::ArcOntoStart,
         }
     }
+
+    /// The chain's core, which every tip past the entry holds.
+    fn core(&self) -> Option<&super::Core<T>> {
+        Some(match self {
+            DynTip::Entry => return None,
+            DynTip::Open(p) => &p.core,
+            DynTip::Angle(p) => &p.core,
+            DynTip::PlainPoint(p) => &p.core,
+            DynTip::DirectedPoint(p) => &p.core,
+            DynTip::DirectedPlain(p) => &p.core,
+            DynTip::DirectedIncoming(p) => &p.core,
+            DynTip::RadiusArrival(p) => p.core(),
+            DynTip::RadiusArrivalAt(p) => p.core(),
+            DynTip::RadiusArrivalDir(p) => p.core(),
+            DynTip::ViaArrival(p) => p.core(),
+            DynTip::ViaArrivalStart(p) => p.core(),
+            DynTip::ArcOnto(p) => p.core(),
+            DynTip::ArcOntoStart(p) => p.core(),
+        })
+    }
 }
 
 /// What applying one step produced.
@@ -3548,6 +3568,173 @@ pub fn pen<T: ArcCarrierScalar>(
         | DynTip::ArcOnto(_)
         | DynTip::ArcOntoStart(_) => None,
     })
+}
+
+/// **Where a piece a prefix has emitted starts, and what it runs
+/// along** (PATHS-DESIGN §1b): the start the replay constructed for
+/// it, and its carrier. A piece the values draw as no segment (a run
+/// its fit leaves `Zero`) is reported from its construction: where its
+/// run would start, on the carrier it would run along.
+#[derive(Clone, Copy, Debug)]
+pub struct PieceEmission<T: Real> {
+    /// Where the piece starts.
+    pub start: Point2<T>,
+    /// What it runs along.
+    pub carrier: PieceCarrier<T>,
+}
+
+impl<T: Real> PieceEmission<T> {
+    /// The piece a stored segment is, starting at `start`.
+    pub(in crate::path) fn of(start: Point2<T>, segment: ConstructedSegment<T>) -> Self {
+        let carrier = match segment {
+            ConstructedSegment::Line { stride } => PieceCarrier::Straight {
+                ray: stride.director(),
+            },
+            ConstructedSegment::Arc { arc, .. } => PieceCarrier::Arc { centre: arc.centre },
+        };
+        Self { start, carrier }
+    }
+
+    /// The piece a fillet side would run along from `start`, the side
+    /// its fit leaves undrawn.
+    pub(crate) fn on_side(start: Point2<T>, side: super::arc_fillet::SideCarrier<T>) -> Self {
+        let carrier = match side {
+            super::arc_fillet::SideCarrier::Ray(ray) => PieceCarrier::Straight { ray },
+            super::arc_fillet::SideCarrier::Circle { centre, .. } => PieceCarrier::Arc { centre },
+        };
+        Self { start, carrier }
+    }
+}
+
+/// What an emitted piece runs along.
+#[derive(Clone, Copy, Debug)]
+pub enum PieceCarrier<T: Real> {
+    /// A straight piece, along its ray: the director its segment
+    /// stores, or the side's own for a run drawn as no segment.
+    Straight {
+        /// The unit ray the piece runs along.
+        ray: geom_core::UnitVec2<T>,
+    },
+    /// An arc piece, about the centre of its carrier circle.
+    Arc {
+        /// The carrier circle's centre.
+        centre: Point2<T>,
+    },
+}
+
+/// **What a prefix reports of one piece**: where it starts and what it
+/// runs along once a step of the prefix has emitted it, and
+/// `NotYetEmitted` before then: a piece of a step past the prefix, or
+/// one its step owns but a later step emits (a fillet's run in and arc,
+/// emitted where its arrival is bound).
+#[derive(Clone, Copy, Debug)]
+pub enum Emission<T: Real> {
+    /// The prefix emitted the piece.
+    Emitted(PieceEmission<T>),
+    /// No step of the prefix emitted it.
+    NotYetEmitted,
+}
+
+/// **The pieces a prefix of a chain program has emitted**
+/// ([`prefix_emission`]), each with its start and carrier, in the order
+/// the chain emitted them.
+#[derive(Clone, Debug)]
+pub struct PrefixEmission<T: Real> {
+    pieces: Vec<(crate::structure::Piece, PieceEmission<T>)>,
+}
+
+impl<T: Real> PrefixEmission<T> {
+    /// What the prefix emitted of `piece`.
+    #[must_use]
+    pub fn of(&self, piece: crate::structure::Piece) -> Emission<T> {
+        self.pieces
+            .iter()
+            .find(|(emitted, _)| *emitted == piece)
+            .map_or(Emission::NotYetEmitted, |(_, emission)| {
+                Emission::Emitted(*emission)
+            })
+    }
+
+    /// Every piece the prefix emitted, in the order the chain emitted
+    /// them.
+    #[must_use]
+    pub fn pieces(&self) -> &[(crate::structure::Piece, PieceEmission<T>)] {
+        &self.pieces
+    }
+}
+
+/// **What a prefix of a chain program has emitted**, per piece: where
+/// each starts, an arc's centre and a straight's ray, as the replay
+/// constructed them after `steps` — the record a read of an earlier
+/// piece resolves from (PATHS-DESIGN §1b). Replayed through the same
+/// walk as [`replay`] and [`pen`], guided by `structure` where one is
+/// given, as [`pen`] is.
+///
+/// # Errors
+///
+/// [`ReplayError`], as the replay of the prefix refuses.
+pub fn prefix_emission<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: Option<&ReplayStructure>,
+    tol: Tol,
+) -> Result<PrefixEmission<T>, ReplayError<T>> {
+    let emitting = Emitting::default();
+    let guide = structure
+        .map_or_else(Guide::recording, |s| Guide::guided(s.clone()))
+        .emitting_into(emitting.clone());
+    let pieces = match walk(steps, tol, guide)? {
+        Walked::Open(tip) => match tip.core() {
+            Some(core) => core
+                .emitted()
+                .map_err(|refusal| ReplayError::new(steps.len() - 1, refusal.into()))?,
+            None => Vec::new(),
+        },
+        // A chain reports into the sink as it closes; a complete-loop
+        // form mints no chain and draws every piece it names.
+        Walked::Closed { closed, .. } => emitting.take().unwrap_or_else(|| {
+            closed
+                .structure
+                .pieces
+                .iter()
+                .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
+                .map(|(piece, (start, segment))| {
+                    (*piece, PieceEmission::of(*start, *segment))
+                })
+                .collect()
+        }),
+    };
+    Ok(PrefixEmission { pieces })
+}
+
+/// Where a chain closing under an [`prefix_emission`] walk reports the
+/// pieces it emitted. Shared with the chain's guide, so the report
+/// outlives the core its close consumes.
+#[derive(Clone, Debug)]
+pub(crate) struct Emitting<T: Real>(
+    std::sync::Arc<std::sync::Mutex<Option<Vec<(crate::structure::Piece, PieceEmission<T>)>>>>,
+);
+
+impl<T: Real> Default for Emitting<T> {
+    fn default() -> Self {
+        Self(std::sync::Arc::default())
+    }
+}
+
+impl<T: Real> Emitting<T> {
+    /// The closing chain emitted `pieces`.
+    pub(crate) fn put(&self, pieces: Vec<(crate::structure::Piece, PieceEmission<T>)>) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pieces);
+    }
+
+    fn take(&self) -> Option<Vec<(crate::structure::Piece, PieceEmission<T>)>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
 }
 
 /// **A side one fillet step fillets between**, whole, as its fit
