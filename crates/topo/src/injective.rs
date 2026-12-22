@@ -8680,8 +8680,8 @@ fn present_plane<'a>(
     // An edge's chart points in the loop's order, each with its parameter
     // and the carrier's point it is the plain projection of, where it is
     // one ([`Rim::plane_chart_placed`]).
-    type Placed = (Point2<Interval>, Interval, Option<Point3<Interval>>);
-    let segment = |ei: usize| -> Result<(Placed, Placed), Unpresented> {
+    type EdgeAtChart = (Point2<Interval>, Interval, Option<Point3<Interval>>);
+    let segment = |ei: usize| -> Result<(EdgeAtChart, EdgeAtChart), Unpresented> {
         let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
         let (Some([(p, lp), (q, lq)]), Some((_, (t0, t1)))) =
             (e.plane_chart_placed(&frame), e.arc.as_ref())
