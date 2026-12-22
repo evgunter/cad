@@ -2,10 +2,11 @@
 id: the-oblique-trihedron-fillet-at-the-dual-scalar-is-refused-departure-on-the-merge
 kind: issue
 title: The oblique trihedron's fillet at the dual scalar is refused Departure at rest on main's merge, green on both parents
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
+branch: embedgate/oblique-trihedron-departure
 ---
 
 
