@@ -217,11 +217,10 @@ pub const SSI_CERT_SPANS: usize = 32;
 ///
 /// Limb 3 lays [`ChartLayout::Runs`] first, the cheaper chain, and lays
 /// [`ChartLayout::Spans`] where a refusal the layout can change answers
-/// on runs ([`chart_ladder`], and the spline × implicit carry through
-/// [`chart_reproved_per_span`]): a run's axis-aligned window over a
-/// sloped run reaches farther sideways than its spans' windows do, so a
-/// neighbouring arc or the partner's band can meet it where it meets no
-/// span's window.
+/// on runs ([`chart_ladder`]): a run's axis-aligned window over a sloped
+/// run reaches farther sideways than its spans' windows do, so it can
+/// cross a sign change of the transverse gradient where no span's window
+/// does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartLayout {
     /// One window per run of consecutive spans whose hull stays within
@@ -3351,39 +3350,32 @@ fn layout_can_change(e: &SsiError) -> bool {
     )
 }
 
-/// **A chart-lane certificate laid as runs, re-proved over a window per
-/// span** at the rung, pads and node boxes it records
-/// ([`ChartLayout`]): the chart probe ([`probe_tube_chart`]) over the
-/// wall `net` against the partner's `form`, judged as [`limb_three`]
-/// judges a rung, the certificate's tube, box count and transversality
-/// replaced by the new proof's and its first two limbs kept. The spline
-/// × implicit carry asks it where a refusal the layout can change meets
-/// an arc certified on runs.
-///
-/// `None` where the certificate is no chart tube laid as runs, the
-/// branch carries no wall pcurve, or the re-proof does not certify:
-/// the carry then refuses as it did.
-pub(crate) fn chart_reproved_per_span(
+/// **Whether the chart probe proves a branch's chart certificate** at
+/// the rung, pads, node boxes and layout it records: the probe
+/// ([`probe_tube_chart`]) over the wall `net` against the partner's
+/// `form`, judged as [`limb_three`] judges a rung that certifies (the
+/// cover clear of the zero set's other sheets, one arc proved). A row
+/// that hand-builds a chart certificate asserts it, so the row rests on
+/// a certificate the kernel could have made.
+#[cfg(test)]
+pub(crate) fn chart_proves(
     branch: &super::SsiBranch,
     net: &NurbsSurface<f64>,
     form: &super::residual::ImplicitForm,
-    extent: f64,
     band: Band,
-) -> Option<SsiCertificate<f64>> {
-    let cert = branch.certificate;
+) -> Result<(), String> {
     let SsiTube::Chart {
         rung,
         pad_u,
         pad_v,
         nodes,
-        layout: ChartLayout::Runs,
-    } = cert.tube
+        layout,
+    } = branch.certificate.tube
     else {
-        return None;
+        return Err(format!("no chart tube: {:?}", branch.certificate.tube));
     };
-    let pcurve = branch.pcurve_b.as_ref()?;
-    let (_, (t0, t1)) = crate::carrier_net::carrier_span(&branch.carrier, branch.params);
-    let ends = [t0, t1].map(|t| {
+    let pcurve = branch.pcurve_b.as_ref().ok_or("no wall pcurve")?;
+    let ends = [branch.params.0, branch.params.1].map(|t| {
         let p = branch.carrier.eval(t);
         Box3 {
             x: Interval::from_certified(p.x),
@@ -3391,27 +3383,25 @@ pub(crate) fn chart_reproved_per_span(
             z: Interval::from_certified(p.z),
         }
     });
-    #[cfg(test)]
-    tests::CARRY_REPROOFS.with(|n| n.set(n.get() + 1));
     let probed = probe_tube_chart(
         pcurve,
         &NurbsBoxes::new(net),
         ChartPhi(form),
-        (rung, (pad_u, pad_v), nodes, ChartLayout::Spans),
+        (rung, (pad_u, pad_v), nodes, layout),
         (ends, band),
     )
-    .ok()??;
-    let clearance = probed.clearance?;
-    if clearance.clear().is_none() || !matches!(probed.one_arc, Some(Ok(()))) {
-        return None;
+    .map_err(|e| format!("the probe refuses: {e:?}"))?
+    .ok_or("the probe lays no chain")?;
+    match (
+        probed.clearance.map(|c| c.clear().is_some()),
+        probed.one_arc,
+    ) {
+        (Some(true), Some(Ok(()))) => Ok(()),
+        (clear, one_arc) => Err(format!(
+            "clearance {:?} (clear: {clear:?}), one arc {one_arc:?}",
+            probed.clearance
+        )),
     }
-    let transversality = tube_transversality(clearance, extent, (probed.boxes, None), band).ok()?;
-    Some(SsiCertificate {
-        tube: probed.tube,
-        tube_transversality: transversality,
-        tube_boxes: probed.boxes,
-        ..cert
-    })
 }
 
 fn limb_three<T: Decide>(
@@ -4449,10 +4439,6 @@ mod tests {
         /// Chart ladders re-run over a window per span on this thread
         /// ([`super::chart_ladder`]).
         pub(super) static LADDER_FALLBACKS: core::cell::Cell<usize> =
-            const { core::cell::Cell::new(0) };
-        /// Chart certificates re-proved over a window per span on this
-        /// thread ([`super::chart_reproved_per_span`]).
-        pub(super) static CARRY_REPROOFS: core::cell::Cell<usize> =
             const { core::cell::Cell::new(0) };
     }
 

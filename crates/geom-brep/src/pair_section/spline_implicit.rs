@@ -1196,19 +1196,7 @@ fn listed(
     // carrier minted once the listing has named its rays.
     let mut read: Vec<(SsiBranch, ComponentShape, Minted)> = Vec::with_capacity(out.branches.len());
     let extent = pose.ball().certified_diameter();
-    // An arc certified on runs re-proved over a window per span, where a
-    // refusal the layout can change meets it (the carry fallback,
-    // `certify::chart_reproved_per_span`).
-    let reproved = |b: &SsiBranch| {
-        crate::ssi::certify::chart_reproved_per_span(
-            b,
-            pose.net(),
-            partner.form,
-            pose.domain().extent,
-            band,
-        )
-    };
-    for mut b in out.branches {
+    for b in out.branches {
         let (shape, minted) = match b.end {
             BranchEnd::Closed => (ComponentShape::Loop, Err(super::NoCarrier::ChartLoop)),
             BranchEnd::Rim { from, to } => (
@@ -1228,19 +1216,7 @@ fn listed(
                             .ok_or(SectionError::Pinched {
                                 predicate: NODE_RAY,
                             })?;
-                    // The ray reads the window before the node's box, so
-                    // an arc on runs that refuses it is re-proved per
-                    // span and asked again, once.
-                    let ray = match ray_at(&b, pose.net(), (e, node), extent, band) {
-                        Ok(ray) => ray,
-                        Err(refused) => {
-                            let Some(cert) = reproved(&b) else {
-                                return Err(refused);
-                            };
-                            b.certificate = cert;
-                            ray_at(&b, pose.net(), (e, node), extent, band)?
-                        }
-                    };
+                    let ray = ray_at(&b, pose.net(), (e, node), extent, band)?;
                     list.push((read.len(), e == 0, ray));
                     ends[e] = Some(n);
                 }
@@ -1298,9 +1274,30 @@ fn listed(
             });
         }
     }
-    let carried = carried_section(&mut read, pose.net(), partner, (pose.domain().extent, band));
+    // Each arc's cells, the section's arcs held apart on them, then each
+    // arc carried on the cells it was held apart by.
+    let mut arcs: Vec<cells::Listed<'_>> = read
+        .iter()
+        .map(|(b, _, minted)| match minted {
+            Ok(ends) => {
+                cells::Listed::arc(cells::Enclosure::first(b, pose.net(), partner, *ends, band))
+            }
+            Err(why) => cells::Listed::Bare(*why),
+        })
+        .collect();
+    let meets = cells::apart(&mut arcs, band);
     let mut components = Vec::with_capacity(read.len() + unread.len());
-    for ((_, shape, _), (carrier, witness)) in read.iter().zip(carried) {
+    for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
+        let witness = witness(b, pose.net(), partner);
+        let carrier = match (arc, meet) {
+            (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
+            (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
+                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
+            }
+            (cells::Listed::Arc(arc), _) => {
+                ClassCarrier::Fitted(Box::new(arc.and_then(|cells| cells.carried(b, *shape))))
+            }
+        };
         components.push(SectionComponent {
             shape: *shape,
             winds: [false, false],
@@ -1348,85 +1345,6 @@ fn listed(
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
 /// why it has none ([`listed`]).
 type Minted = Result<[Option<usize>; 2], super::NoCarrier>;
-
-/// **The section's branches carried, with the carry fallback**
-/// ([`listed`]): each branch carried on its cells with its witness
-/// ([`carried_arcs`]); where an arc certified on runs refuses its carry
-/// or reads no witness, both of which read its windows, it is re-proved
-/// over a window per span (`certify::chart_reproved_per_span`, which
-/// runs the chart probe), its certificate replaced by the re-proof, and
-/// the section carried again, once. An arc whose re-proof does not
-/// certify keeps its certificate and its refusal, as a chain laid per
-/// span from the first would have refused.
-///
-/// The carry's refusals that read the windows are these: a cell reading
-/// that refuses or desyncs (`Enclosure::first`), two arcs whose cells
-/// meet ([`super::CarryRefusal::PadsMeet`], from [`cells::apart`]), the
-/// carry on the cells (`Enclosure::carried`), and a witness whose
-/// bracket fits no window ([`witness`]). The ray at a node is the
-/// fourth reader, asked earlier, and [`listed`] re-proves an arc that
-/// refuses it the same way.
-fn carried_section(
-    read: &mut [(SsiBranch, ComponentShape, Minted)],
-    net: &NurbsSurface<f64>,
-    partner: Bracketed<'_>,
-    (extent, band): (f64, Band),
-) -> Vec<(ClassCarrier<f64>, Option<(Point3<f64>, f64)>)> {
-    let carried = carried_arcs(read, net, partner, band);
-    let mut again = false;
-    for ((b, _, _), (carrier, witness)) in read.iter_mut().zip(&carried) {
-        let refused = matches!(carrier, ClassCarrier::Fitted(arc) if arc.is_err());
-        if refused || witness.is_none() {
-            if let Some(cert) =
-                crate::ssi::certify::chart_reproved_per_span(b, net, partner.form, extent, band)
-            {
-                b.certificate = cert;
-                again = true;
-            }
-        }
-    }
-    if again {
-        carried_arcs(read, net, partner, band)
-    } else {
-        carried
-    }
-}
-
-/// **Each listed branch carried on its cells, with its witness**
-/// ([`carried_section`]): each arc's cells, the section's arcs held apart on them
-/// ([`cells::apart`]), then each arc carried on the cells it was held
-/// apart by; a branch with no carrier stands bare.
-fn carried_arcs(
-    read: &[(SsiBranch, ComponentShape, Minted)],
-    net: &NurbsSurface<f64>,
-    partner: Bracketed<'_>,
-    band: Band,
-) -> Vec<(ClassCarrier<f64>, Option<(Point3<f64>, f64)>)> {
-    let mut arcs: Vec<cells::Listed<'_>> = read
-        .iter()
-        .map(|(b, _, minted)| match minted {
-            Ok(ends) => cells::Listed::arc(cells::Enclosure::first(b, net, partner, *ends, band)),
-            Err(why) => cells::Listed::Bare(*why),
-        })
-        .collect();
-    let meets = cells::apart(&mut arcs, band);
-    read.iter()
-        .zip(arcs)
-        .zip(meets)
-        .map(|(((b, shape, _), arc), meet)| {
-            let carrier = match (arc, meet) {
-                (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
-                (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
-                    ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
-                }
-                (cells::Listed::Arc(arc), _) => {
-                    ClassCarrier::Fitted(Box::new(arc.and_then(|cells| cells.carried(b, *shape))))
-                }
-            };
-            (carrier, witness(b, net, partner))
-        })
-        .collect()
-}
 
 /// **The ray an arc end leaves its node along** (C5), by index in
 /// [`SectionNode::RAYS`]: the ray whose sector holds the last box of the
