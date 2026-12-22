@@ -427,3 +427,89 @@ fn a_sweep_along_a_straight_path_evaluates_to_a_body() {
         other => panic!("expected the sweep to evaluate, got {other:?}"),
     }
 }
+
+/// What a loft of `first` and `second`, one loop each, says as it
+/// refuses, on a document that labels them "Base" and "Top".
+fn loft_refusal_of(
+    first: editor_core::LoopProgram<Formula>,
+    second: editor_core::LoopProgram<Formula>,
+) -> String {
+    let mut doc = ProfileDoc::empty_derived("m5_pr10_nodes_refusal", Tol::witness());
+    let mut profiles = Vec::new();
+    for (outline, label) in [(first, "Base"), (second, "Top")] {
+        let (d, id) = insert(
+            doc,
+            Node::Profile(editor_core::ProfileProgram {
+                on: None,
+                loops: vec![outline],
+                ids: Vec::new(),
+            }),
+        );
+        doc = fixture::step(
+            d,
+            DocEdit::SetLabel {
+                node: id,
+                label: Some(editor_core::Label::new(label).expect("a valid label")),
+            },
+        )
+        .0;
+        profiles.push(id);
+    }
+    let (doc, loft) = insert(doc, lofted(&profiles, count(1)));
+    let out = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    out.node_error(loft)
+        .expect("the loft refuses")
+        .spoken(&doc, &out)
+        .to_string()
+}
+
+/// **A loft's refusal counts what the profile's author wrote**: a
+/// `circle` wrote no vertex, and a `circle_split` of two wrote two,
+/// though the kernel holds both as the same two arcs. Red naming
+/// "is a circle" for the split if the count is read off the arcs, and
+/// "2 vertices" for the circle if it is read off the segments.
+#[test]
+fn a_loft_refusal_counts_the_vertices_an_author_wrote() {
+    use editor_core::LoopProgram;
+    let rectangle = || {
+        LoopProgram::polygon(vec![(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
+            .expect("finite corners")
+    };
+    let circle = LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(1.0),
+    };
+    let split = LoopProgram::CircleSplit {
+        centre: [len(0.0), len(0.0)],
+        radius: len(1.0),
+        n: 2,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let said = loft_refusal_of(rectangle(), circle);
+    let clauses = said
+        .split_once(", but \"Base\" (")
+        .expect("Base is named")
+        .1;
+    assert!(
+        clauses.contains(") has 4 vertices and \"Top\" (")
+            && clauses.contains(") is a circle, which has no vertices, "),
+        "{said}"
+    );
+    let said = loft_refusal_of(rectangle(), split);
+    let clauses = said
+        .split_once(", but \"Base\" (")
+        .expect("Base is named")
+        .1;
+    assert!(
+        clauses.contains(") has 4 vertices and \"Top\" (")
+            && clauses.contains(") has 2. ")
+            && !clauses.contains("circle"),
+        "{said}"
+    );
+}

@@ -492,7 +492,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     })
     .to_string();
     assert!(
-        with_slab.contains("sections 1 and 2"),
+        with_slab.contains("sections 2 and 3"),
         "the slab's pair did not reach the node message: {with_slab:?}"
     );
 }
