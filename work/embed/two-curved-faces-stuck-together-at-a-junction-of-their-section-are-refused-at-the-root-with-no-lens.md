@@ -248,8 +248,8 @@ on main it refuses at the root too.
   and 14v1. There both faces are presented, each as a run on past the
   shared edge, and `past_read` reads such a side only against a partner
   whose zero is on the shared cell. So the one-shared run is not enough
-  where the partner runs past too. It belongs to whoever builds A's
-  one-shared half, and is not filed apart.
+  where the partner runs past too. Filed as
+  `embedchart/two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator`.
 
 **The choice.**
 
