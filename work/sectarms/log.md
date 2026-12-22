@@ -1691,3 +1691,13 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Remainder: the teapot is +150 s over main, mostly validating and meshing a body main refuses to build. The 25-min bar is out of reach of main too (see the ciw item). "Certify once per support" is recorded, not built.
 - README C2 sentence: provenance is PR 3683, unreviewed, no `[ev]`, so not ratified. In any case the change describes the mechanism, not the decision. Not a fork.
 - Dispatched a Fable review (brief `review-9744.md`, scratch `rev9744/`).
+
+## 2026-12-22 ~03:00Z — 9744 review: APPROVE-WITH-FIXES; fix pass one
+
+- Fable review of 67bb83b010. Soundness holds: there are five readers of `chart_tube`, all on one door, and a 4000-polyline property probe of cover, overlap and the D9 share passes. The reviewer's own 1e-12 walk of the head took 1540 s under load ≈5, with stdout byte-identical. The README C2 change is mechanism only; it came from PR 3683, which was never ratified.
+- MINORs:
+  - M1: the terminal `PcurveTangentUnusable` refusal assumed a pad-free tangent, but a run's middle can land on a knot.
+  - M2: the new row guards one axis and no grading. A stale-pads mutation that breaks D9 per window is caught by nothing.
+  - M3: slips in the body and tracker text.
+  - Docs that still say "per span" (S1).
+- Ruling: fix M1 to M3, N1, S1 to S4, S6, S7 and N3. Leave N2, S5, S8 to S10, and N4 (main-red, tracked). Resumed teacost (brief `fix-9744-r1.md`). I merge on my own read plus CI.
