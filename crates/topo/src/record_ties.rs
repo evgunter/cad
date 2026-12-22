@@ -3625,10 +3625,10 @@ fn a_tied_solid_is_asked_whole_beside_any_operand() {
     }
 }
 
-/// **A tie cut away takes its faces off the carry, and only them.** The
+/// **An operand that held a tie still carries the faces off it.** The
 /// pyramid cut off the tied body by a door, whose result holds no record:
-/// the box's faces off the tie keep their pairs. Red if a tied operand
-/// carries nothing, or carries the face the apex rested on.
+/// it finishes, with pairs of the box's far faces, the post's and the
+/// bar's carried. Red if an operand holding any tie carries nothing.
 #[cfg(debug_assertions)]
 #[test]
 fn a_door_that_cuts_a_tie_away_carries_the_faces_off_it() {
@@ -3645,9 +3645,10 @@ fn a_door_that_cuts_a_tie_away_carries_the_faces_off_it() {
         .map(|(s, _)| cut.faces_of_solid(s).expect("a solid").len())
         .collect();
     let every: u64 = sizes.iter().map(|&n| pairs(n)).sum();
-    eprintln!(
-        "CUT {sizes:?} records {} asked {asked} of {every}",
-        cut.records().rows().len()
+    assert!(cut.records().is_empty(), "the tie went with the pyramid");
+    assert!(
+        asked < every,
+        "of {every} pairs over solids of {sizes:?} faces, {asked} asked"
     );
 }
 
