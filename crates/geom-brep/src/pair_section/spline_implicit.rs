@@ -135,6 +135,7 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
     BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
+use sides::Sides;
 
 #[cfg(test)]
 mod carry_rows;
@@ -144,6 +145,9 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod side_rows;
+mod sides;
 mod sweep;
 
 /// **A spline wall and an implicit partner**, in the order the section
@@ -771,6 +775,7 @@ pub(super) fn section(
             std::sync::Arc::new((reading.pass_key(), pass.clone())),
         )
     };
+    let sides = sides_of(&reading, reach, read_band);
     let form = reading.form().clone();
     let decided = match sweep::sweep(
         reading.boxes(),
@@ -794,7 +799,7 @@ pub(super) fn section(
                 None,
                 band,
             )?;
-            return never_empty_in_band(section, declined);
+            return never_empty_in_band(section, Some(declined), sides, read_band);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -817,7 +822,12 @@ pub(super) fn section(
     let witnesses = witnesses(reading.boxes(), &decided);
     drop(reading);
     pose.pass = Some(pass);
-    Ok(loop_free(pose, reach, &decided, &witnesses))
+    never_empty_in_band(
+        loop_free(pose, reach, &decided, &witnesses),
+        None,
+        sides,
+        read_band,
+    )
 }
 
 /// **A crossing section read whole with its decided points handed in**
@@ -888,29 +898,54 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **A floor cell within the band never lets the certified empty
-/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
-/// the whole reading's `section`, where the sweep declined at a floor
-/// cell whose `φ` in metres reads within the band (decided Zero, or in
-/// band), escalates in its place when it lists no component and decides
-/// no tangency. Any other answer stands.
+/// **The wall's sides read against the band, where the boundary pass
+/// found no end** (`reach` none): what [`never_empty_in_band`] holds the
+/// certified empty to. Where the pass found an end the section has a
+/// component, and nothing is asked. A side that is not read refuses only
+/// the empty it would have cleared.
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] with the floor cell's escalation.
+/// [`Sides::of`]'s, mapped.
+fn sides_of(
+    reading: &crate::ImplicitSection<'_>,
+    reach: ChartReach,
+    band: Band,
+) -> Result<Sides, SectionError> {
+    if reach.any() {
+        return Ok(Sides::Clear);
+    }
+    Sides::of(reading.boxes(), reading.form(), band).map_err(super::whole_reading_refused)
+}
+
+/// **A point of the wall within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
+/// `section`, listing no component and deciding no tangency, escalates in
+/// its place where the sweep `declined` at a floor cell whose `φ` in
+/// metres reads within the band (decided Zero, or in band), or where a
+/// side of the wall comes within it (`sides`, [`sides_of`], read at
+/// `band`). Any other answer stands.
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] with the floor cell's escalation, or the
+/// side's; and the sides' reading's refusal.
 fn never_empty_in_band(
     section: PairSection<f64>,
-    declined: sweep::Declined,
+    declined: Option<sweep::Declined>,
+    sides: Result<Sides, SectionError>,
+    band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
-    match declined {
-        sweep::Declined::Floor(_, Some(why))
-            if section.tangency().is_none()
-                && matches!(section.components(), Components::Counted(c) if c.is_empty()) =>
-        {
-            Err(SectionError::Escalated(why))
-        }
-        _ => Ok(section),
+    let empty = section.tangency().is_none()
+        && matches!(section.components(), Components::Counted(c) if c.is_empty());
+    if !empty {
+        return Ok(section);
     }
+    if let Some(sweep::Declined::Floor(_, Some(why))) = declined {
+        return Err(SectionError::Escalated(why));
+    }
+    sides?.decide_empty(band)?;
+    Ok(section)
 }
 
 /// **What a crossing section's whole reading refuses as**

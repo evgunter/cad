@@ -28,7 +28,9 @@
 //!   the pose is read whole on the same pass, as a plane's is: C3's 1×2
 //!   reading over the wall's rectangle ([`ImplicitSection::all`]), every
 //!   component listed (`super::listed`), its witness bracketed against
-//!   the form.
+//!   the form. A section left with no component is the certified empty
+//!   only where every side of the wall is decided past the band too
+//!   (`super::never_empty_in_band`).
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
@@ -111,6 +113,7 @@ pub(super) fn section(
             .chain(pass.contacts.iter().map(contact_reach))
             .fold(ChartReach::default(), ChartReach::or)
     };
+    let sides = super::sides_of(&reading, reach, band);
     match sweep::sweep(
         reading.boxes(),
         &form,
@@ -133,7 +136,7 @@ pub(super) fn section(
                 None,
                 band,
             )?;
-            super::never_empty_in_band(section, declined)
+            super::never_empty_in_band(section, Some(declined), sides, band)
         }
         Sweep::Enclosing { decided } => {
             let (out, listing) = super::read_listing(reading, &decided)?;
@@ -154,7 +157,8 @@ pub(super) fn section(
         Sweep::LoopFree(decided) => {
             let witnesses = super::witnesses(reading.boxes(), &decided);
             drop(reading);
-            Ok(super::loop_free(pose, reach, &decided, &witnesses))
+            let section = super::loop_free(pose, reach, &decided, &witnesses);
+            super::never_empty_in_band(section, None, sides, band)
         }
     }
 }
