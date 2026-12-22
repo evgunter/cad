@@ -235,11 +235,11 @@ fn a_part_with_no_folder_to_be_in_says_so_in_the_browsers_words() {
     for (folders, said) in [(Folders::None, &browser), (Folders::OnDisk, &desktop)] {
         session.set_folders(folders);
         session.pump();
-        let adding = session.perform(SessionOp::AddInstance { id: bench.post.id });
+        let open = session.committed_doc().id();
+        let listed = session.store_read().catalogue(open);
         assert!(
-            matches!(adding.refusal, Some(Refusal::NoDocumentDirectory(said)) if said == folders),
-            "{:?}",
-            adding.refusal
+            matches!(listed, Err(Refusal::NoDocumentDirectory(said)) if said == folders),
+            "{listed:?}"
         );
         let rows = asm::instance_rows(&session);
         assert!(!rows.is_empty(), "the premise: it has parts");
