@@ -902,3 +902,4 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - P3 `the-pencils-residual-left-undecided-over-a-wide-cell-refuses-at-once`;
   - P3 `the-strips-plane-hull-is-a-second-way-to-grow-a-piece-to-a-shared-edge`;
   - the remaining P2/P3 rows on the board.
+- 2026-12-22: the P0 `the-departure-arm-refuses-valid-bodies-at-the-merged-gate` moved to EMBEDGATE, which Ev asked in chat to adopt it. Its re-measure runs with EMBEDGATE's landing census.

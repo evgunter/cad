@@ -24,3 +24,11 @@ That test exists only in geom-core's binaries. Any other test binary run with a 
 
 - `crates/geom-core/src/tolerance.rs`: `resolve_from_env`, `Tolerance::env_init_errors`, and the "Initialization protocol" docs that make the claim.
 - `.github/workflows/ci.yml` (the "test (eps 1e-6, 1e-12 …)" step) and `.github/workflows/nightly.yml` (the eps matrix): both set the variable and read only nextest's verdict.
+
+## A committed row that falls back (2026-12-22, from `embedwalk/rk-probe-margin`)
+
+The floor rises as K nears 1 (`eps_min`: 1.8e-11 m at K = 1.1, 5.9e-12 m
+at 1.3), so `sweep`'s `review_blend_k_rk_probes`, whose children run at
+K from 1.1 to 1.3, decides at 1e-9 in the 1e-12 row. On `embedgate/gate`
+its refusals there state 1e-9's distances digit for digit (runs
+51150749766 at 1e-12, 51150689661 at the default).
