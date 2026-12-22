@@ -1337,6 +1337,128 @@ mod crossing_rows {
         }
     }
 
+    /// REVIEW PROBE (not for merge): a ladder of crossing poses, each read
+    /// on the value in both orders, its outcome and the sector oracle's
+    /// readings printed.
+    #[test]
+    fn review_probe_scan() {
+        use core::f64::consts::FRAC_PI_2;
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        let at = Point3::new(0.0, 0.5, 0.5);
+        let n = Vec3::new(0.0, -1.0, 1.0).normalize();
+        let g = Vec3::new(0.0, 1.0, 1.0).normalize();
+        let k = || cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+        let mut poses: Vec<(String, geom::Surface<f64>, geom::Surface<f64>)> = Vec::new();
+        for delta in [
+            0.5, 0.3, 0.1, 3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 1e-7, 1e-8,
+        ] {
+            let theta = FRAC_PI_2 - delta;
+            poses.push((
+                format!("rod r0.5 off-generator {delta:e}"),
+                k(),
+                cylinder(
+                    at + n * 0.5,
+                    Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                    0.5,
+                ),
+            ));
+        }
+        for r in [0.05, 0.2, 0.69, 0.72, 2.0, 10.0] {
+            for theta in [0.0_f64, 0.6] {
+                poses.push((
+                    format!("rod r{r} theta {theta}"),
+                    k(),
+                    cylinder(
+                        at + n * r,
+                        Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                        r,
+                    ),
+                ));
+            }
+        }
+        for beta in [0.05_f64, 0.2, 0.5, 0.7] {
+            poses.push((
+                format!("narrow cone beta {beta}"),
+                k(),
+                cone(
+                    at - Vec3::unit_x() * 2.0,
+                    Vec3::unit_x() * beta.cos() + n * beta.sin(),
+                    beta,
+                ),
+            ));
+        }
+        for r in [0.8, 1.5] {
+            poses.push((
+                format!("ball r{r}"),
+                k(),
+                geom::Surface::Sphere {
+                    frame: geom::Frame::new(at + n * r, Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture(r, Tol::witness()),
+                },
+            ));
+        }
+        let onto2 = |s: &geom::Surface<f64>, q: Point3<f64>, d: Vec3<f64>| -> (f64, f64) {
+            let f = |t: f64| geom_brep::implicit_residual(s, q + d * t);
+            let mut t = 0.0;
+            for _ in 0..40 {
+                let slope = (f(t + 1e-7) - f(t - 1e-7)) / 2e-7;
+                t -= f(t) / slope;
+            }
+            (t, f(t).abs())
+        };
+        let mut table = String::new();
+        for (what, a, b) in poses {
+            for (label, x, y) in [("cone first", &a, &b), ("cone second", &b, &a)] {
+                let read =
+                    geom_brep::pair_section(x, y, Some(region), None::<geom_core::NoLane>, band());
+                let line = match read {
+                    Ok(geom_brep::SectionRead::Built(section)) => {
+                        let mut out = format!(
+                            "Built, {} nodes, mints {:?}",
+                            section.nodes().len(),
+                            NodePair::Cone.mints(&section)
+                        );
+                        for node in section.nodes() {
+                            let rays = node.rays();
+                            let sine = rays[0].cross(rays[1]).dot(node.normal);
+                            let (mut wrong, mut weakest, mut turn, mut resid) =
+                                (0, f64::INFINITY, f64::INFINITY, 0.0_f64);
+                            for (a_along, b_along) in
+                                [(true, true), (true, false), (false, true), (false, false)]
+                            {
+                                let runs = super::super::vtxfac::node_runs(node, a_along, b_along);
+                                let n_b = if b_along { node.normal } else { -node.normal };
+                                for (s0, e0) in runs {
+                                    let m = (rays[s0] + rays[e0]).normalize();
+                                    let q0 = node.point + m * 1e-2;
+                                    let (t, r1) = onto2(y, q0, node.normal);
+                                    let q = q0 + node.normal * t;
+                                    let (up, r2) = onto2(x, q, node.normal);
+                                    resid = resid.max(r1).max(r2);
+                                    if (up > 0.0) != a_along {
+                                        wrong += 1;
+                                    }
+                                    weakest = weakest.min(up.abs());
+                                    turn = turn.min(rays[e0].cross(rays[s0]).dot(n_b));
+                                }
+                            }
+                            out += &format!(
+                                "; node sine01 {sine:.3e} wrong {wrong}/8 weakest-up {weakest:.3e} min-turn {turn:.3e} resid {resid:.1e}"
+                            );
+                        }
+                        out
+                    }
+                    Ok(geom_brep::SectionRead::Elsewhere(_)) => "Elsewhere".to_owned(),
+                    Err(e) => {
+                        format!("Err {e:?}").chars().take(260).collect::<String>()
+                    }
+                };
+                table += &format!("[scan] {what}, {label}: {line}\n");
+            }
+        }
+        panic!("eps zero {:e} escalate {:e}\n{table}", band().zero(), band().escalate());
+    }
+
     /// **Which kinds' pairs the pass reads, and which of their nodes it
     /// mints** ([`NodePair`]): two cylinders and a cone with a cylinder,
     /// cone or sphere, either way round, and no other pair; a cone
