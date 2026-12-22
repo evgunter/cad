@@ -1662,12 +1662,14 @@ impl ViewerBehavior<'_> {
         let (close, discard) = ui
             .horizontal(|ui| {
                 let button = ui.button(crate::widgets::CLOSE);
-                let close = match edited.closing_loses() {
-                    Some(_) => button.on_hover_text(CLOSING_LOSES),
-                    None => button,
+                let loses = edited.closing_loses().is_some();
+                let close = if loses {
+                    button.on_hover_text(CLOSING_LOSES)
+                } else {
+                    button
                 }
                 .clicked();
-                let discard = crate::pane::profile::discard_control(ui, edited.differs_from_base());
+                let discard = crate::pane::profile::discard_control(ui, loses);
                 (close, discard)
             })
             .inner;
@@ -1979,8 +1981,9 @@ impl ViewerBehavior<'_> {
     /// ([`crate::world::datum_space`]): its own where it is drawn itself,
     /// the copy's where it is drawn only through one — where a face
     /// picked on it in the viewport is — or the world with nothing
-    /// selected; the hover says which. A selection that names no one
-    /// space withholds the buttons and says why.
+    /// selected, or a node that stands in no space; the hover says
+    /// which. A selection drawn in several spaces withholds the buttons
+    /// and says why.
     pub(crate) fn new_datum_ui(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
         let space = match self.session.selection().seat_node() {

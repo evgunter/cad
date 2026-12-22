@@ -529,7 +529,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
             "{side:?} as written"
         );
     }
-    assert!(!loaded.differs_from_base() && loaded.pending().is_none());
+    assert!(loaded.closing_loses().is_none() && loaded.pending().is_none());
     let line = loaded.line(0, Speaker::of(session.committed_doc()));
     eprintln!("datum, picked: {picked}");
     eprintln!("datum, landed: {line}");

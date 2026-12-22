@@ -727,6 +727,15 @@ pub struct Tools {
     datum_face: Option<crate::session::FaceSelection>,
 }
 
+/// The placement editor's draft on `said`, let go of for `why`.
+fn placement_dropped(said: &pncad::document::SpokenNode, why: DropWhy) -> Dropped {
+    Dropped {
+        said: crate::tree::spelled(said),
+        why,
+        editor: Editor::Placement,
+    }
+}
+
 impl Tools {
     /// No tool open.
     pub fn new() -> Self {
@@ -751,23 +760,16 @@ impl Tools {
     }
 
     /// **`next` open in place of what was: the one leaving rule.** Every
-    /// way a tool closes goes through here — its own button, another
-    /// tool opened, `edit placement` on another node, a finding's or a
-    /// refusal's lead, a datum made, its commit, a document replaced —
-    /// so the placement editor's draft is let go of, for `why`, in one
-    /// place, and recorded where closing loses something
-    /// ([`PlacementEditor::closing_loses`]). The other tools hold picks
+    /// way a tool closes goes through here, so the placement editor's
+    /// draft is let go of, for `why`, in one place, and recorded where
+    /// closing loses something ([`PlacementEditor::closing_loses`]). The other tools hold picks
     /// that nothing was made of yet, and those go with the panel that
     /// showed them.
     fn put(&mut self, next: Option<OpenTool>, why: DropWhy) {
         match core::mem::replace(&mut self.open, next) {
             Some(OpenTool::Place(tool)) => {
                 if let Some(said) = tool.closing_loses() {
-                    self.dropped.push(Dropped {
-                        said: crate::tree::spelled(said),
-                        why,
-                        editor: Editor::Placement,
-                    });
+                    self.dropped.push(placement_dropped(said, why));
                 }
             }
             Some(OpenTool::ProfileOnFace(tool)) => self.on_face_rest = tool.at_rest(),
@@ -1095,26 +1097,25 @@ impl Tools {
 
     /// **Undo takes back the placement editor's held draft first**, as
     /// the profile editor's (`Drafts::undo_pending`): when the open
-    /// editor holds changes the document does not
-    /// ([`PlacementEditor::holds_changes`]), they are dropped — the editor shows
-    /// the bundle as `doc`, the committed document, holds it — and the
-    /// undo is spent on them, said ([`Self::take_dropped`]). Answers the
-    /// placement the dropped draft edited.
-    pub fn undo_pending(&mut self, doc: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
+    /// editor holds changes the document does not — one still landing,
+    /// or what closing would lose ([`PlacementEditor::closing_loses`]) —
+    /// they are dropped: the editor shows the bundle as `doc`, the
+    /// committed document, holds it, and the undo is spent on them, said
+    /// ([`Self::take_dropped`]). Answers whether it was.
+    pub fn undo_pending(&mut self, doc: &Doc<ProfileProgram>) -> bool {
         let Some(OpenTool::Place(tool)) = &mut self.open else {
-            return None;
+            return false;
         };
-        if !tool.holds_changes() {
-            return None;
+        if tool.landing().is_none() && tool.closing_loses().is_none() {
+            return false;
         }
-        let placement = tool.door()?.placement;
+        let Some(placement) = tool.door().map(|door| door.placement) else {
+            return false;
+        };
         tool.discard(doc);
-        self.dropped.push(Dropped {
-            said: crate::tree::spelled(&doc.spoken(placement)),
-            why: DropWhy::Undo,
-            editor: Editor::Placement,
-        });
-        Some(placement)
+        self.dropped
+            .push(placement_dropped(&doc.spoken(placement), DropWhy::Undo));
+        true
     }
 
     /// **The session answered `op`**, which made `made` and `committed`
@@ -1255,14 +1256,14 @@ impl Tools {
             datum_face: _,
         } = core::mem::take(self);
         *self = Self {
-            // Which tool is open is chrome; what it holds is not.
-            // A re-pick's slot is the replaced document's: it closes.
-            open: kind.and_then(OpenTool::fresh),
             // A drop is said over the document that follows it.
             dropped,
             // A datum awaited was to be made in the document replaced.
             ..Self::default()
         };
+        // Which tool is open is chrome; what it holds is not. A
+        // re-pick's slot is the replaced document's: it closes.
+        self.put(kind.and_then(OpenTool::fresh), DropWhy::DocumentMoved);
     }
 
     /// **Feed one frame's operations to the open tool.**
@@ -1534,14 +1535,26 @@ impl Tools {
         let kind = open.kind();
         let dropped = match open {
             OpenTool::Place(tool) => {
-                return match landed {
-                    Some(landed) => tool
-                        .reconcile(doc, landed)
-                        .into_iter()
-                        .map(ToolNotice::Place)
-                        .collect(),
-                    None => Vec::new(),
+                let Some(landed) = landed else {
+                    return Vec::new();
                 };
+                // The draft goes with a bundle that changed or a
+                // placement that went: where that loses something, the
+                // loss is what is said of it.
+                let held = tool.closing_loses().cloned();
+                let mut events = tool.reconcile(doc, landed);
+                if let Some(said) = held {
+                    events.retain(|event| {
+                        let why = match event {
+                            PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
+                            PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
+                            _ => return true,
+                        };
+                        self.dropped.push(placement_dropped(&said, why));
+                        false
+                    });
+                }
+                return events.into_iter().map(ToolNotice::Place).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),
             // The target seat answers from the document; the plane from

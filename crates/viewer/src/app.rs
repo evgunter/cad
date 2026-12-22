@@ -1851,9 +1851,7 @@ impl ViewerApp {
     /// **Undo takes back the placement editor's held draft first**
     /// (`Tools::undo_pending`). Answers whether it did.
     fn undo_placement_draft(&mut self) -> bool {
-        self.tools
-            .undo_pending(self.session.committed_doc())
-            .is_some()
+        self.tools.undo_pending(self.session.committed_doc())
     }
 
     /// **Which document the session commits to, as a key**: its identity
@@ -1973,7 +1971,6 @@ impl ViewerApp {
             let tool_edit = self.tools.commits_open_tool(&op);
             let accepted_op = op.clone();
             let answers = answers_a_save_choice(&op);
-            let selects = op.selects_what_it_makes();
             // The open tool's picks are held outside the
             // document: a takeover reads where they go, and they follow
             // it at the commit, with the session's selection.
@@ -2006,6 +2003,7 @@ impl ViewerApp {
             // form that just committed a node it will go on referring
             // to learns its id here and nowhere else.
             let made = outcome.made;
+            let selects = outcome.selects;
             let committed = outcome.refusal.is_none();
             // A refusal's leads are taken as it is heard: a door's target
             // change held over the copy's own constraints opens the
@@ -2071,16 +2069,20 @@ impl ViewerApp {
                         .creation_landed(self.session.committed_doc(), made);
                 }
             }
-            // A creation under the create rule selects what it made,
-            // which opens that node's edit surface. Its outcome is
-            // heard like the op's: a selection that refuses (a gesture
-            // in flight) is said, never dropped.
-            if let Some(node) = made.filter(|_| selects && committed) {
+            // **The one selection the program makes**: a creation's of
+            // what it made, which opens that node's edit surface, and an
+            // undo's or a redo's. It never drops work a person has not
+            // finished, so where the editor on the selected profile
+            // holds changes the document does not, the selection stays.
+            // Its outcome is heard like the op's: a selection that
+            // refuses (a gesture in flight) is said, never dropped.
+            if let Some(selection) = selects.filter(|next| !self.drafts.leaving_loses(next.node()))
+            {
                 let selected = self
                     .session
-                    // select-pick: admitted — a creation selects what it made, performed at once;
-                    // never fed to a tool
-                    .perform(SessionOp::Select(crate::session::Selection::Node(node)));
+                    // select-pick: admitted — the selection an operation asked for, performed at
+                    // once; never fed to a tool
+                    .perform(SessionOp::Select(selection));
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
                     let over = self.document_key();
@@ -8565,7 +8567,7 @@ mod properties_pane_tests {
                 .perform_batch(vec![SessionOp::DeleteNode { node: profile }]);
             driven.settle();
             assert!(
-                status(&driven).contains("discarded — the profile is no longer in the document"),
+                status(&driven).contains("discarded — it is no longer in the document"),
                 "said: {}",
                 status(&driven)
             );
@@ -14275,7 +14277,7 @@ mod properties_pane_tests {
                 .app
                 .tools
                 .placement()
-                .is_some_and(|tool| !tool.differs_from_base()),
+                .is_some_and(|tool| tool.closing_loses().is_none()),
             "the draft went and the editor stays open"
         );
         assert!(driven.app.session.busy(), "the picture is still behind");
@@ -14541,9 +14543,10 @@ mod properties_pane_tests {
     }
 
     /// **Undo takes back the placement editor's held draft first, and
-    /// says so**, as the profile editor's: a mate row added and not yet
+    /// says so**, as the profile editor's: a mate row begun and not yet
     /// seated is held, and the first undo drops it without stepping the
-    /// history; the next undo is the history's.
+    /// history; the next undo is the history's. A row nothing was put in
+    /// holds nothing, so it spends no undo.
     #[test]
     fn undo_takes_back_a_held_placement_draft_first_and_says_so() {
         let mut driven = Driven::with(Vec::new());
@@ -14554,6 +14557,12 @@ mod properties_pane_tests {
         )
         .expect("the startup copy is a placement");
         tool.add_mate(pncad::document::VarKind::Plane);
+        driven.app.tools.open_placement(tool.clone());
+        assert!(
+            !driven.app.undo_placement_draft(),
+            "an empty row is no change"
+        );
+        tool.set_offset(0, Some(crate::test_support::len(0.001)));
         let (doc, ev) = driven.app.session.landed_pair().expect("landed");
         let session = &driven.app.session;
         assert!(
@@ -14561,7 +14570,7 @@ mod properties_pane_tests {
                 .is_none(),
             "a row with empty seats writes no bundle"
         );
-        assert!(tool.holds_changes(), "premise: the draft is held");
+        assert!(tool.closing_loses().is_some(), "premise: the draft is held");
         driven.app.tools.open_placement(tool);
         let state = driven.app.session.history().current();
         driven.app.perform_batch(vec![SessionOp::Undo]);
@@ -14572,7 +14581,7 @@ mod properties_pane_tests {
         );
         let editor = driven.app.tools.placement().expect("the editor stays open");
         assert!(
-            editor.rows().is_empty() && !editor.holds_changes(),
+            editor.rows().is_empty() && editor.closing_loses().is_none(),
             "the draft went"
         );
         assert!(

@@ -1693,6 +1693,19 @@ mod one_reader {
         assert!(!d.dump().contains("discarded"), "{}", d.dump());
     }
 
+    /// A path loop begun in the open profile editor and left one leg
+    /// long, which no program holds; `above` rows stand over its first.
+    fn begin_a_path(d: &mut Driver, above: usize) {
+        click(d, "Add path loop");
+        click(d, "pick a verb");
+        click(d, "start at");
+        d.click("☰", above).expect("the row's menu");
+        d.settle().expect("settles");
+        click(d, "Insert step after");
+        click(d, "pick a verb");
+        click(d, "line to");
+    }
+
     /// **An unfinished outline is let go of, and said, when a pick of
     /// the tool "Draw on…" opened moves the selection off its profile**:
     /// it stands while its profile is still the selection, the tool open
@@ -1702,14 +1715,7 @@ mod one_reader {
         let mut d = plate("one-reader-draw-on");
         click(&mut d, "Add");
         click(&mut d, "New profile");
-        click(&mut d, "Add path loop");
-        click(&mut d, "pick a verb");
-        click(&mut d, "start at");
-        d.click("☰", 0).expect("the row's menu");
-        d.settle().expect("settles");
-        click(&mut d, "Insert step after");
-        click(&mut d, "pick a verb");
-        click(&mut d, "line to");
+        begin_a_path(&mut d, 0);
         let dump = d.dump();
         assert!(
             dump.contains("pending"),
@@ -1729,14 +1735,11 @@ mod one_reader {
         );
     }
 
-    /// **A committed blend's size takes the cursor**: Commit blend
-    /// selects the blend, and the next thing typed is its size.
-    #[test]
-    fn a_committed_blends_size_is_typed_over() {
-        let mut d = plate("one-reader-blend-size");
-        click(&mut d, "Reshape");
-        click(&mut d, "Blend tool…");
-        // The first edge of the plate a scan of the picture meets.
+    /// The Blend tool open, holding the first edge of the plate a scan of
+    /// the picture meets.
+    fn pick_an_edge_for_a_blend(d: &mut Driver) {
+        click(d, "Reshape");
+        click(d, "Blend tool…");
         let picked = (5..95).any(|i| {
             let at = d.in_viewport(0.35, i as f32 / 100.0).expect("the viewport");
             d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
@@ -1745,28 +1748,6 @@ mod one_reader {
             matches!(d.session().selection(), Selection::Edge(_))
         });
         assert!(picked, "the premise: an edge is picked: {}", d.dump());
-        click(&mut d, "Commit blend");
-        let Selection::Node(blend) = *d.session().selection() else {
-            panic!("the blend is selected: {:?}", d.session().selection())
-        };
-        assert!(
-            matches!(
-                d.session().doc().node(blend),
-                Some(pncad::document::Node::Fillet { .. })
-            ),
-            "the blend is selected"
-        );
-        d.type_text("0.3 mm").expect("the size has the cursor");
-        d.key(egui::Key::Enter, egui::Modifiers::NONE)
-            .expect("entered");
-        d.settle().expect("settles");
-        let size =
-            viewer::props::slot_literal(d.session().doc(), blend, pncad::document::SlotId::Radius)
-                .expect("a literal size");
-        assert!(
-            (size - 0.0003).abs() < 1e-12,
-            "the typed size replaced the default: {size}"
-        );
     }
 
     /// Two blocks side by side, and where on screen each is clicked.
@@ -1857,83 +1838,276 @@ mod one_reader {
         assert_ne!(member, pattern, "the projection, not the pattern it reads");
     }
 
-    /// **A number the chrome focuses is typed over**, not run on after:
-    /// an extrude's distance once it is made, a declared variable's
-    /// value, and the first number of a step clicked in the picture. Red
-    /// where the focus arrives with nothing selected: the text typed
-    /// then lands after the number and is refused.
-    #[test]
-    fn a_number_the_chrome_focuses_is_typed_over() {
-        let enter = |d: &mut Driver, text: &str| {
-            d.type_text(text).expect("typed");
-            d.key(egui::Key::Enter, egui::Modifiers::NONE)
-                .expect("entered");
+    /// `text` typed and entered: `at_once` on the first frame the field
+    /// that was given the cursor draws, else once the picture settled.
+    fn enter(d: &mut Driver, text: &str, at_once: bool) {
+        if !at_once {
             d.settle().expect("settles");
-        };
-        let mut d = plate("one-reader-typed-over");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add rectangle loop");
-        // Past the graph's box of that name.
-        d.click("Extrude", 1).expect("the profile's button");
+        }
+        d.type_text(text).expect("typed");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
         d.settle().expect("settles");
-        let Selection::Node(extrude) = *d.session().selection() else {
-            panic!("the extrude is selected: {:?}", d.session().selection())
-        };
-        enter(&mut d, "7 mm");
-        let distance = viewer::props::slot_literal(
-            d.session().doc(),
-            extrude,
-            pncad::document::SlotId::Distance,
-        );
-        assert_eq!(distance.ok(), Some(0.007), "{}", d.dump());
+    }
 
-        click(&mut d, "New variable…");
-        d.type_text("gap").expect("typed");
-        click(&mut d, "length");
-        click(&mut d, "Create variable");
-        enter(&mut d, "9 mm");
-        let shown = |d: &Driver| {
+    /// `label`'s `nth` drawing pressed, and the one frame that hears it.
+    fn press(d: &mut Driver, label: &str, nth: usize) {
+        let at = d.find(label, nth).expect("the button");
+        press_at(d, at);
+    }
+
+    fn press_at(d: &mut Driver, at: egui::Pos2) {
+        d.move_to(at);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        d.step(vec![button(true), button(false)]);
+        // The pane draws the field and gives it the cursor.
+        d.step(Vec::new());
+    }
+
+    // **A number the chrome focuses is typed over**, not run on after,
+    // and none of it is dropped however soon it is typed: one row for
+    // each door that focuses one, each once settled and once on the
+    // first frame the focused field draws. Red where the focus arrives
+    // with nothing selected (what is typed lands after the number and is
+    // refused), and at once where the field takes what it holds then for
+    // what the edit opened on.
+
+    fn literal(
+        d: &Driver,
+        node: pncad::document::RecipeNodeId,
+        slot: pncad::document::SlotId,
+    ) -> Option<f64> {
+        viewer::props::slot_literal(d.session().doc(), node, slot).ok()
+    }
+
+    fn selected_node(d: &Driver) -> pncad::document::RecipeNodeId {
+        let Selection::Node(node) = *d.session().selection() else {
+            panic!("a node is selected: {:?}", d.session().selection())
+        };
+        node
+    }
+
+    #[test]
+    fn an_extrudes_distance_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-extrude");
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            // Past the graph's box of that name.
+            press(&mut d, "Extrude", 1);
+            enter(&mut d, "7 mm", at_once);
+            let distance = literal(&d, selected_node(&d), pncad::document::SlotId::Distance);
+            assert_eq!(distance, Some(0.007), "at once: {at_once}: {}", d.dump());
+        }
+    }
+
+    #[test]
+    fn a_blends_size_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-blend");
+            pick_an_edge_for_a_blend(&mut d);
+            press(&mut d, "Commit blend", 0);
+            enter(&mut d, "0.3 mm", at_once);
+            let size = literal(&d, selected_node(&d), pncad::document::SlotId::Radius)
+                .expect("a literal size");
+            assert!(
+                (size - 0.0003).abs() < 1e-12,
+                "at once: {at_once}: the typed size replaced the default: {size}"
+            );
+        }
+    }
+
+    /// The variable's row is focused by its declaration landing, and by
+    /// the `edit` door of a number that reads it.
+    #[test]
+    fn a_variables_value_is_typed_over() {
+        let gap = |d: &Driver| {
             viewer::props::variable_rows(d.session().doc())
                 .into_iter()
                 .map(|row| format!("{:?}", row.value))
                 .collect::<Vec<_>>()
         };
-        assert!(
-            shown(&d).iter().any(|value| value.contains("0.009")),
-            "the variable reads what was typed: {:?}",
-            shown(&d)
-        );
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-variable");
+            click(&mut d, "New variable…");
+            d.type_text("gap").expect("typed");
+            click(&mut d, "length");
+            press(&mut d, "Create variable", 0);
+            enter(&mut d, "9 mm", at_once);
+            assert!(
+                gap(&d).iter().any(|value| value.contains("0.009")),
+                "at once: {at_once}: declared: {:?}",
+                gap(&d)
+            );
 
-        // A step of the open profile clicked in the picture takes the
-        // cursor at its first number.
-        click(&mut d, "New…");
-        click(&mut d, "document name");
-        d.type_text("outline").expect("typed");
-        click(&mut d, "Create document");
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            press(&mut d, "Extrude", 1);
+            enter(&mut d, "gap", false);
+            press(&mut d, "edit gap", 0);
+            enter(&mut d, "8 mm", at_once);
+            assert!(
+                gap(&d).iter().any(|value| value.contains("0.008")),
+                "at once: {at_once}: from its door: {:?}",
+                gap(&d)
+            );
+        }
+    }
+
+    /// A step of the open profile clicked in the picture: the cursor is
+    /// at its first number.
+    #[test]
+    fn a_clicked_steps_number_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = Driver::start(
+                common::tempdir("one-reader-typed-step").join("prefs.toml"),
+                pncad::tolerance::witness(),
+            )
+            .expect("the app starts");
+            d.resize(egui::vec2(1600.0, 1200.0));
+            d.settle().expect("settles");
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            let off = d.in_viewport(0.02, 0.5).expect("the viewport");
+            pick(&mut d, off);
+            assert_eq!(*d.session().selection(), Selection::None, "off the outline");
+            let on_the_outline = (2..98)
+                .map(|i| d.in_viewport(i as f32 / 100.0, 0.5).expect("the viewport"))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .find(|&at| {
+                    pick(&mut d, at);
+                    matches!(d.session().selection(), Selection::Node(_))
+                })
+                .unwrap_or_else(|| panic!("the premise: the outline is clicked: {}", d.dump()));
+            // The first click selected the profile; this one, with its
+            // editor open, opens the step.
+            press_at(&mut d, on_the_outline);
+            enter(&mut d, "3 mm", at_once);
+            let dump = d.dump();
+            assert!(
+                dump.lines().any(|line| line.ends_with(" 3 mm")),
+                "at once: {at_once}: the step's first number reads what was typed: {dump}"
+            );
+        }
+    }
+
+    // **Undo takes back the whole press, its selection included, and
+    // redo puts it back.**
+
+    /// Two unions' worth of steps: each undo goes back to what its press
+    /// replaced, each redo selects what its press made.
+    #[test]
+    fn undo_and_redo_carry_the_selection_with_the_press() {
+        let mut d = plate("one-reader-undo-selection");
         click(&mut d, "Add");
         click(&mut d, "New profile");
+        let profile = d.session().selection().clone();
         click(&mut d, "Add rectangle loop");
-        let at = d.in_viewport(0.02, 0.5).expect("the viewport");
-        pick(&mut d, at);
-        assert_eq!(*d.session().selection(), Selection::None, "off the outline");
-        let on_the_outline = (2..98)
-            .map(|i| d.in_viewport(i as f32 / 100.0, 0.5).expect("the viewport"))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .find(|&at| {
-                pick(&mut d, at);
-                matches!(d.session().selection(), Selection::Node(_))
-            })
-            .unwrap_or_else(|| panic!("the premise: the outline is clicked: {}", d.dump()));
-        // The first click selected the profile; this one, with its
-        // editor open, opens the step.
-        pick(&mut d, on_the_outline);
-        enter(&mut d, "3 mm");
+        d.click("Extrude", 1).expect("the profile's button");
+        d.settle().expect("settles");
+        let extrude = d.session().selection().clone();
+        assert_eq!(selected_kind(&d), "Extrude");
+        // A press that made nothing leaves the selection to itself.
+        enter(&mut d, "7 mm", false);
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), extrude, "the distance undone");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the extrude undone");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), Selection::None, "the profile too");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), profile, "the profile redone");
+        click(&mut d, "Redo");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), extrude, "the extrude redone");
+    }
+
+    /// Something else selected after the undo stays selected by the redo.
+    #[test]
+    fn a_redo_leaves_what_was_selected_since_the_undo() {
+        let (mut d, [left, right]) = two_blocks("one-reader-redo-selection");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        let member = d.session().selection().clone();
+        click(&mut d, "Commit boolean");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), member, "the face picked last");
+        pick(&mut d, left);
+        let since = d.session().selection().clone();
+        assert_ne!(since, member, "the premise: the other block is picked");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), since, "it stands");
+    }
+
+    /// A redo is a selection the program makes, so it leaves an
+    /// unfinished outline where it was too.
+    #[test]
+    fn a_redo_keeps_an_unfinished_outline() {
+        let mut d = plate("one-reader-redo-outline");
+        // Room for a second loop's rows under the first's.
+        d.resize(egui::vec2(1600.0, 2400.0));
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let profile = d.session().selection().clone();
+        click(&mut d, "Add rectangle loop");
+        d.click("Extrude", 1).expect("the profile's button");
+        d.settle().expect("settles");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile);
+        begin_a_path(&mut d, 1);
+        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
+        click(&mut d, "Redo");
         let dump = d.dump();
+        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        assert!(!dump.contains("were discarded"), "{dump}");
+    }
+
+    /// **An assertion stands in no space, so a datum made with it
+    /// selected goes in the world**, and the button says so.
+    #[test]
+    fn a_datum_button_says_the_world_with_an_assertion_selected() {
+        let (mut d, [left, right]) = two_blocks("one-reader-datum-world");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit assertion");
+        click(&mut d, "Add");
+        d.hover("New plane", 0).expect("the entry");
+        assert!(d.dump().contains("a datum in the world"), "{}", d.dump());
+    }
+
+    /// **Discard is offered exactly when closing would lose something**:
+    /// a row nothing was picked for is no change, and a side picked is.
+    #[test]
+    fn discard_is_offered_when_closing_would_lose_something() {
+        let mut d = plate("one-reader-discard");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        click(&mut d, "add a mate");
         assert!(
-            dump.lines().any(|line| line.ends_with(" 3 mm")),
-            "the step's first number reads what was typed: {dump}"
+            d.dump().contains("none picked"),
+            "the premise: {}",
+            d.dump()
         );
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+        d.hover("Close", 0).expect("the way out");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+        pick_the_face(&mut d);
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
     }
 }

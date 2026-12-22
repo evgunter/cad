@@ -1656,16 +1656,26 @@ impl Drafts {
             .map(|edit| edit.node)
     }
 
+    /// The edit draft, where selecting `selected` leaves its profile.
+    fn left_by(&self, selected: Option<RecipeNodeId>) -> Option<&ProfileEdit> {
+        self.profile_edit
+            .as_ref()
+            .filter(|held| Some(held.node) != selected)
+    }
+
+    /// **Whether selecting `selected` would drop changes the document
+    /// does not hold** — what [`Self::abandon_profile_edit_off`] would
+    /// say was discarded.
+    pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> bool {
+        self.left_by(selected)
+            .is_some_and(ProfileEdit::holds_changes)
+    }
+
     /// **Drop the edit draft unless `selected` is its node** — the
     /// selection moving off a profile abandons what was typed into it,
     /// as every draft here is abandoned by selecting elsewhere.
     pub(crate) fn abandon_profile_edit_off(&mut self, selected: Option<RecipeNodeId>) {
-        let Some(node) = self
-            .profile_edit
-            .as_ref()
-            .map(|held| held.node)
-            .filter(|node| Some(*node) != selected)
-        else {
+        let Some(node) = self.left_by(selected).map(|held| held.node) else {
             return;
         };
         self.let_go(DropWhy::SelectionLeft);

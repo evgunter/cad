@@ -2404,7 +2404,15 @@ A create gesture asks for two things and nothing else:
 
 It inserts the node with default values and selects the node its noun
 names (the pattern, not the pattern's placement;
-`SessionOp::selects_what_it_makes`). An act a finding offers
+`SessionOp::selects_what_it_makes`). **A selection the program makes
+never drops work a person has not finished**: where the editor on the
+selected profile holds changes the document does not, the selection
+stays (`Drafts::leaving_loses`). **Undo takes back the whole press, its
+selection included, and redo puts it back**: an undo that leaves the
+selection on what the document no longer holds goes back to what the
+press replaced, and its redo selects what the press made again, unless
+something else was selected in between. The session keeps this with the
+step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
 selection, as does Place, which opens the placement editor on the
 placement it made. A default is the
@@ -2462,9 +2470,9 @@ is its preview.
   it closes the tool that was open and one click reaches one of them.
   While it is open, a flat face picked in the viewport is the face
   drawn on, re-pointed by each later pick (`OnFaceTool::pick`), as is a
-  flat face selected when it opens, which it says; a curved face
-  is let go of once a run says it is curved, and it says so, and the trace's button takes the face it
-  latches back from the face drawn on. The form draws on a datum too
+  flat face selected when it opens, which it says. A curved face is let
+  go of, said, once a run says it is curved. The trace's button takes
+  the face it latches back from the face drawn on. The form draws on a datum too
   (`OnFaceTool::latch_datum`): a datum selected when it opens ("drawing
   on the selected datum"), or selected or picked while it is open, is
   latched in place of a face, and the `on` row's button reads **use the
@@ -2505,7 +2513,8 @@ is its preview.
   the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
-  body's space, or the world with nothing selected, at its origin, and
+  body's space, or the world with nothing selected or a node that
+  stands in no space (`world::datum_space`), at its origin, and
   open the placement editor on it with one mate row of that kind. A
   face selected when the button is clicked is that row's first pick,
   as a click on it would be, where the row reads it
@@ -3136,18 +3145,17 @@ pass. The two editors hold their drafts in one state machine
 made over the bundle it writes, Undo takes back a held draft first
 (the profile editor's a change at a time) and says so, an Undo in the batch of the change it lands on takes that
 change back before it lands, and "Discard pending changes" drops the
-draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
-change of it is landing. A draft over a bundle the document has since
+draft (`PlacementEditor::discard`), offered exactly while closing would
+lose something. A draft over a bundle the document has since
 changed (an undo, a redo, an edit from elsewhere) reloads, said
-(`PlacementEvent::Reloaded`), judged against the committed document; a
+(`PlacementEvent::Reloaded`, or what was lost with it, as any other
+leaving below), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
-it (`Tools::put`), so however the editor closes — its **Close**, another
-tool or another placement opened, a finding's or a refusal's lead, a
-datum made, a document replaced — a draft whose changes land nowhere is
-let go of there and said on the status line with why
+it (`Tools::put`), so however the editor closes, a draft whose changes
+land nowhere is let go of there and said on the status line with why
 (`offer::Dropped`, the profile editor's drops said the same way).
 `PlacementEditor::closing_loses` is what counts: a change already taken
 lands with the editor closed, and a mate row nothing was picked for holds

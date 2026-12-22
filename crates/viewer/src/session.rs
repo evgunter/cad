@@ -549,6 +549,11 @@ pub struct DocSession {
     /// again by its redo. Keyed by the state, never by the space, so an
     /// action that mints the same space id elsewhere inherits nothing.
     inserts: std::collections::BTreeMap<HistoryId, Insert>,
+    /// **The selection each step taken this session replaced**
+    /// ([`Pressed`]), by the history state it made, as
+    /// [`Self::inserts`] is keyed. In memory only: a step read from the
+    /// folder has none, and its undo moves no selection.
+    presses: std::collections::BTreeMap<HistoryId, Pressed>,
     /// The document seam: the opened file's own directory, consulted
     /// lazily (the directory rule and the scan-at-resolution posture
     /// are [`DirResolver`]'s docs). A session over an in-memory
@@ -1310,6 +1315,7 @@ impl DocSession {
             held_layout: None,
             landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
+            presses: std::collections::BTreeMap::new(),
             resolver: None,
             store: Arc::new(parts::StoreRead::unbacked()),
             read_head: None,
@@ -2635,7 +2641,23 @@ impl DocSession {
     /// it at the commit, with the session's selection
     /// ([`Self::create`]).
     pub fn perform_with(&mut self, op: SessionOp, outside: &mut dyn Holds) -> OpOutcome {
-        let outcome = self.perform_op(op, None, outside);
+        let steps = op.replaces_the_document() || matches!(op, SessionOp::Undo | SessionOp::Redo);
+        let selects = op.selects_what_it_makes();
+        let (stood, replaced) = (self.history.current(), self.derived.selection.clone());
+        let mut outcome = self.perform_op(op, None, outside);
+        if selects {
+            outcome.selects = outcome.made.map(Selection::Node);
+        }
+        if !steps && self.history.current() != stood {
+            self.presses.insert(
+                self.history.current(),
+                Pressed {
+                    replaced,
+                    made: outcome.made,
+                    taken_back: false,
+                },
+            );
+        }
         self.judge_selection();
         // Every document change is an operation, so this is the one
         // place the kept nodes follow the newest document that holds
@@ -3867,7 +3889,38 @@ impl DocSession {
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
         self.request_eval();
-        OpOutcome::from_prune(pruned)
+        OpOutcome {
+            selects: self.selection_stepped(direction, left),
+            ..OpOutcome::from_prune(pruned)
+        }
+    }
+
+    /// **What a step off `left` leaves selected**, where it moves the
+    /// selection: undo takes back the whole press, its selection
+    /// included, and redo puts it back.
+    ///
+    /// An undo that leaves the selection on what the document no longer
+    /// holds goes back to what the press replaced; a selection the
+    /// document still holds stands. A redo selects what the press made
+    /// where its undo took the selection back and nothing else has been
+    /// selected since.
+    fn selection_stepped(&mut self, direction: Step, left: HistoryId) -> Option<Selection> {
+        let selection = &self.derived.selection;
+        match direction {
+            Step::Undo => {
+                if selection.held_by(self.history.doc()) {
+                    return None;
+                }
+                let press = self.presses.get_mut(&left)?;
+                press.taken_back = true;
+                Some(press.replaced.clone())
+            }
+            Step::Redo => {
+                let press = self.presses.get_mut(&self.history.current())?;
+                let back = core::mem::take(&mut press.taken_back) && press.replaced == *selection;
+                press.made.filter(|_| back).map(Selection::Node)
+            }
+        }
     }
 
     /// Refused mid-gesture by BOTH tables
@@ -4199,6 +4252,7 @@ impl DocSession {
         self.landed_layout.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
+        self.presses.clear();
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -6418,6 +6472,16 @@ struct Insert {
     frame: Option<Frame>,
 }
 
+/// **What one step did to the selection**: what was selected when it was
+/// taken, as the document before it held it, the node it made where it
+/// was a creation, and whether an undo has gone back to `replaced`.
+#[derive(Debug, Clone)]
+struct Pressed {
+    replaced: Selection,
+    made: Option<RecipeNodeId>,
+    taken_back: bool,
+}
+
 /// **A creation's run, decided and not yet staged**: what a creating
 /// door answers once its checks pass, the run answering the node it
 /// made — the one a label or a form is about. The door reads the
@@ -7878,6 +7942,7 @@ impl core::fmt::Debug for DocSession {
             held_layout: _,
             landed_layout: _,
             inserts: _,
+            presses: _,
             resolver,
             store,
             read_head,

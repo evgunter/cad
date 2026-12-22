@@ -3463,35 +3463,13 @@ impl PlacementEditor {
         Ok(self)
     }
 
-    /// **Whether the draft differs from what it was loaded from**: its
-    /// rows, a number typed, a value struck, its target, or what a target
-    /// change of its own set aside — what letting go of it would lose
-    /// ([`crate::offer::Offer::holds_changes`]).
-    #[must_use]
-    pub fn differs_from_base(&self) -> bool {
-        self.draft.as_ref().is_some_and(|draft| {
-            draft.differs_in_rows()
-                || draft.target != draft.loaded_target
-                || draft.held_back.is_some()
-        })
-    }
-
-    /// **Whether letting the draft go loses anything** the document does
-    /// not hold: a change still landing, changes waiting on it, or a
-    /// draft that differs from its bundle — what an undo takes back first
-    /// (`Tools::undo_pending`), as the profile editor's does.
-    #[must_use]
-    pub fn holds_changes(&self) -> bool {
-        self.draft
-            .as_ref()
-            .is_some_and(|draft| draft.offer.holds_changes(self.differs_from_base()))
-    }
-
     /// **The placement whose changes closing the editor loses**, as it
-    /// was last spoken; `None` where closing loses nothing.
+    /// was last spoken; `None` where closing loses nothing. The one
+    /// answer to whether the draft holds anything: what **Discard**
+    /// drops and what an undo takes back first (`Tools::undo_pending`,
+    /// which asks for a change landing beside it).
     ///
-    /// Not [`Self::holds_changes`], which asks what an undo takes back:
-    /// a change landing lands with the editor closed, a mate started
+    /// A change landing lands with the editor closed, a mate started
     /// (a seat picked) is lost though the draft around it landed, and a
     /// row nothing was picked for holds nothing.
     #[must_use]
@@ -3631,7 +3609,7 @@ impl PlacementEditor {
         self.draft
             .as_ref()
             .and_then(|draft| draft.offer.refused())
-            .filter(|_| self.differs_from_base())
+            .filter(|_| self.closing_loses().is_some())
             .map(|held| &*held.0)
     }
 
@@ -3657,10 +3635,10 @@ impl PlacementEditor {
             .as_ref()
             .and_then(|draft| draft.offer.refused())
             .filter(|held| !matches!(*held.0, Refusal::Draft(_)));
-        if let Some(held) = refused.filter(|_| self.differs_from_base()) {
+        if let Some(held) = refused.filter(|_| self.closing_loses().is_some()) {
             return HeldDraft::Refused(Arc::clone(&held.0));
         }
-        if !(busy && self.differs_from_base()) {
+        if !(busy && self.closing_loses().is_some()) {
             return HeldDraft::Quiet;
         }
         let Some(op) =

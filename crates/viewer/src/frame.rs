@@ -1544,6 +1544,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         previewed: _,
         minted: _,
         made: _,
+        selects: _,
         refusal: _,
         withdrawn,
         maintenance,

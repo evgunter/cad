@@ -33,7 +33,8 @@ and not driven.
 
 Every create gesture selects the node its noun names. `AddInstance` and
 `Place` are to be read too: the pattern's own placement is not its noun,
-and the Place tool opens its editor on what it made. The quieting ops
-(`AssertQuieting`, `AssertSolids`) answer a finding and are not create
-gestures, so they keep the selection. A test over every creation, so that
+and the Place tool opens its editor on what it made. `AssertQuieting`
+answers a finding and is no create gesture, so it keeps the selection;
+`AssertSolids` is the assertion tool's own commit, so it selects what it
+made. A test over every creation, so that
 a new one is sorted by the rule and not by a list.

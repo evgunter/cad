@@ -159,10 +159,10 @@ pub enum DropWhy {
     Reopened,
     /// The selection left the profile.
     SelectionLeft,
-    /// The profile's program moved under it — an undo or redo, an
-    /// edit made elsewhere — or another document replaced this one.
+    /// The profile's program or the placement's bundle moved under it
+    /// — an undo or redo, an edit made elsewhere — or another document replaced this one.
     DocumentMoved,
-    /// The profile it was a draft of is no longer in the document.
+    /// The node it was a draft of is no longer in the document.
     NodeGone,
     /// It was made over a change that did not land, or over a program
     /// that moved before it could be made.
@@ -193,7 +193,7 @@ impl std::fmt::Display for Dropped {
             DropWhy::Reopened => "the editor was opened again",
             DropWhy::SelectionLeft => "the selection left the profile",
             DropWhy::DocumentMoved => "the document changed under them",
-            DropWhy::NodeGone => "the profile is no longer in the document",
+            DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",
         };
         let editor = match self.editor {

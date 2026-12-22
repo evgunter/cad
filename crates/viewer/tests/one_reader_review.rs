@@ -325,8 +325,13 @@ mod driven {
         d.click("add", 1).expect("the part");
         d.settle().expect("settles");
         let dump = d.dump();
+        // Read off the document: its box may lie outside the graph's view.
+        let doc = d.session().doc();
         assert!(
-            dump.contains("InstantiatePart"),
+            doc.ids().iter().any(|&id| matches!(
+                doc.node(id),
+                Some(pncad::document::Node::InstantiatePart { .. })
+            )),
             "the premise: the part is added: {dump}"
         );
         assert!(
