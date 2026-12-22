@@ -14,4 +14,4 @@ Its margin is the hull of the two bounds, which spans zero, so `MarginDiag::show
 - there is no parameter box: the two bounds are rounded readings of one quantity about a candidate, and no enclosure narrows;
 - no tolerance is offered, although a tolerance does move it: a looser band whose zero holds the reach turns the straddle into a decision. A straddle is a reading over a reach longer than the band (`RayFault::InBand`'s third kind), which only a looser band or a finer parametrization moves.
 
-What the ending should offer for that kind (a band that holds the reach, sized from the straddle's own two bounds) is this row's question. The user-facing side of the same text (the face, not the edge, named; "undecided at this ε") is `work/oneround/a-straddles-refusal-text-offers-a-box-and-names-the-face.md`.
+What the ending should offer for that kind (a band that holds the reach, sized from the straddle's own two bounds) is this row's question. The user-facing side of the same text (the face, not the edge, named; "undecided at this ε") is `work/lever/a-straddles-refusal-text-offers-a-box-and-names-the-face.md`.

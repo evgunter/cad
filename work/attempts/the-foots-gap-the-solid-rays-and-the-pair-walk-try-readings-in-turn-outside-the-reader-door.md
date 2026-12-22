@@ -370,3 +370,18 @@ them were not bisected. (BOXFINISH read-door lane)
   - `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`:
     door shut, certified/parted/budget 16/32/16 → 16/35/13.
   Priority and status left as they are. (boxfinish/plate-past-the-junction lane)
+- 2026-12-22 — **Four more readers of the kind, in the at-rest census's
+  region readings** (BOXFINISH, PR 9751, by reading). `chart_region`'s own
+  question, the matched trims, the region walk and the interior witness, is
+  behind the door now, so an escalation it records is of a pair it does not
+  answer. Its callers in `crates/topo/src/census.rs` go on from that:
+  - `pair_verified` asks the pair in one frame order, then the other;
+  - `same_side_overlap` asks both orders and answers on either, then reads
+    the faces themselves (`face_interiors_meet`) where the walk refused at
+    a shared boundary or at an arc;
+  - its caller reads `face_interiors_meet`, then `faces_apart`, past a
+    region door that escalated.
+
+  Each can answer with the region door's escalation left on the node. They
+  did so before PR 9751 too, on the walk's own escalations. Not measured to
+  bisect a leaf. (BOXFINISH chart-region-tilt lane)
