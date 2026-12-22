@@ -7295,6 +7295,10 @@ fn cut_at<T: Real>(
             let (shared, band) = shared?;
             shared_cut(cell, root, axis, shared, band)
         })
+        .or_else(|| {
+            injective::line_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+                .filter(|&at| lo < at && at < hi)
+        })
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
 

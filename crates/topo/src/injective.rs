@@ -3967,6 +3967,57 @@ pub(crate) fn shared_line(
         .then(|| mid(first))
 }
 
+/// **Probe r24's line cut** (`P24_CUT`): where a line of `axis` is a clip
+/// in the cell (its edge's range along the other axis meets the cell's)
+/// and a bound of its enclosure lies strictly inside the cell, that bound,
+/// the face's side first, of the line nearest the cell's middle.
+pub(crate) fn line_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    std::env::var_os("P24_CUT")?;
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    let other = axis.other();
+    let (olo, ohi) = other.of(cell);
+    let omid = geom::mid_param(olo, ohi);
+    let mut best: Option<(bool, f64, f64)> = None;
+    for e in &b.edges {
+        if e.arc.is_none() {
+            continue;
+        }
+        for u in &e.uses {
+            let Some(iso) = u.iso else { continue };
+            if iso.held != axis {
+                continue;
+            }
+            let at = if periodic(surface, axis) { wrap(iso.at, middle) } else { iso.at };
+            let Some(r) = along(u, iso) else { continue };
+            if !turned_copies(r, omid, periodic(surface, other)).any(|r| r.lo() <= ohi && olo <= r.hi()) {
+                continue;
+            }
+            let Some(side) = face_side(u, iso, b.orientation()) else { continue };
+            let (fb, ob) = if side > 0.0 { (at.hi(), at.lo()) } else { (at.lo(), at.hi()) };
+            for (face_first, v) in [(true, fb), (false, ob)] {
+                if lo < v && v < hi {
+                    let d = (v - middle).abs();
+                    let better = match best {
+                        None => true,
+                        Some((bf, _, bd)) => (face_first && !bf) || (face_first == bf && d < bd),
+                    };
+                    if better {
+                        best = Some((face_first, v, d));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    best.map(|(_, v, _)| v)
+}
+
 /// The moving coordinate's range along a use, outer hull of its ends;
 /// `None` where an end does not certify.
 fn along(u: &Use, iso: Iso) -> Option<Interval> {
@@ -6061,7 +6112,10 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     }
     // The bound nearest the cell: the high one beside its low side.
     let near = if side.low() { line.hi() } else { line.lo() };
-    let eq = near == at;
+    // The clause (P24_CLAUSE): a span inside the line's enclosure has the
+    // line as its side.
+    let eq = near == at
+        || (std::env::var_os("P24_CLAUSE").is_some() && lo >= line.lo() && hi <= line.hi());
     let far = line.lo() <= at && at <= line.hi();
     p24::seen("side", eq, far, || {
         format!(
@@ -6085,6 +6139,13 @@ pub(crate) mod p24 {
     thread_local! {
         pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
         static SEEN: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
+    }
+    pub(crate) fn deep(p: &super::Piece<'_>) -> bool {
+        let w = std::env::var("P24_TRACE").ok().and_then(|t| t.parse::<f64>().ok());
+        w.is_some_and(|w| (p.u.1 - p.u.0).min(p.v.1 - p.v.0) <= w)
+    }
+    pub(crate) fn cell(p: &super::Piece<'_>) -> String {
+        format!("{:?} u=({},{}) v=({},{})", p.face, p.u.0, p.u.1, p.v.0, p.v.1)
     }
     pub(crate) fn b(x: f64) -> String {
         format!("{x:e}({:#018x})", x.to_bits())
@@ -6358,6 +6419,15 @@ fn present_chart_in<'a>(
     let b = piece.boundary;
     p24::FACE.with(|f| *f.borrow_mut() = format!("{:?}", piece.face));
     let cell = (piece.u, piece.v);
+    let tiny = |(a, b): (f64, f64)| b <= libm::nextafter(libm::nextafter(a, f64::INFINITY), f64::INFINITY);
+    let span = |(a, b): (f64, f64)| b - a;
+    let trace = match std::env::var("P24_TRACE").ok().and_then(|t| t.parse::<f64>().ok()) {
+        Some(w) => span(piece.u).min(span(piece.v)) <= w,
+        None => std::env::var_os("P24_TRACE").is_some() && (tiny(piece.u) || tiny(piece.v)),
+    };
+    let tag = format!("{:?} u=({},{}) v=({},{})", piece.face, p24::b(piece.u.0), p24::b(piece.u.1), p24::b(piece.v.0), p24::b(piece.v.1));
+    macro_rules! tr { ($($a:tt)*) => { if trace { eprintln!("P24T {} | {}", tag, format!($($a)*)); } } }
+    tr!("enter near_edges={near_edges:?} near_vertices={near_vertices:?} whole={} posed={posed}", piece.whole);
     let sheet = if piece.whole {
         [Sheet::Free; 2]
     } else if posed {
@@ -6514,7 +6584,12 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
+    tr!("sheet={sheet:?} outside={:?} beside={:?} clips={:?} inside={inside}",
+        outside.iter().map(|(s, l, e)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key)).collect::<Vec<_>>(),
+        beside.iter().map(|(s, l, e, c)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key, c)).collect::<Vec<_>>(),
+        clips.iter().map(|c| (c.side, p24::b(c.at.lo()), p24::b(c.at.hi()), c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>())).collect::<Vec<_>>());
     if !inside && !outside.is_empty() {
+        tr!("-> vacuous? {}", vacuous(b, piece.surface, (x, y), &outside, &beside, posed));
         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
             Ok(Presentation::Vacuous)
         } else {
@@ -6639,20 +6714,27 @@ fn present_chart_in<'a>(
     // The width is read exactly, as
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi <= lo;
+    tr!("merged={:?} rect x=({},{}) y=({},{})",
+        merged.iter().map(|c| (c.side, p24::b(c.at.lo()), p24::b(c.at.hi()), c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>(), c.collapsed)).collect::<Vec<_>>(),
+        p24::b(x.0), p24::b(x.1), p24::b(y.0), p24::b(y.1));
     if !piece.whole && (no_width(x) || no_width(y)) {
+        tr!("-> no width");
         return Err(Unpresented::Local(None));
     }
     // Every clip's side must be the edges' own, run on past its corners,
     // and every corner convex ([`sides_are_the_faces`]).
     if !piece.whole {
         let Some(open) = sides_are_the_faces(b, lines, &merged, (x, y), cell) else {
+            tr!("-> sides_are_the_faces None");
             return Err(Unpresented::Local(None));
         };
+        tr!("open={open:?}");
         for (c, open) in merged.iter_mut().zip(open) {
             c.open = open;
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    tr!("rect_corners={at_corners:?}");
     // A side lies on its edges only where they cover it without the
     // run-on past a vertex ([`run_on`]), whose far bound is the other
     // line's enclosure, off the edge's span.
@@ -6738,6 +6820,7 @@ fn present_chart_in<'a>(
     // A rectangle's corner at a vertex ([`rect_corners`]): its sides moved
     // to the vertex's lines' outward bounds. `rect_corners` lists its sides `u`'s first,
     // as `zero_of` names them, so the corner is found by both.
+    tr!("zero={zero:?}");
     if let Zero::Point(s, t, v) = zero
         && let Some(c) = at_corners
             .iter()
@@ -7747,21 +7830,29 @@ fn rect_corners(
         return Vec::new();
     }
     let corners = chart_corners(b);
-    let side_at = |iso: Iso| -> Option<(Side, Interval)> {
+    let side_at = |u: &Use, iso: Iso| -> Option<(Side, Interval)> {
         let line = placed(surface, iso, sheet, iso.held.of(rect))?;
         if !line.is_certified() {
             return None;
         }
-        [Side::of(iso.held, false), Side::of(iso.held, true)]
+        let on: Vec<Side> = [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .find(|&side| line_on_side(line, side, rect, b.posed))
-            .map(|side| (side, line))
+            .filter(|&side| line_on_side(line, side, rect, b.posed))
+            .collect();
+        // Probe r24: a rectangle inside the line's enclosure has it on
+        // both sides; the corner's side is the one away from the face.
+        let side = match on.as_slice() {
+            [one] => *one,
+            [_, _] => Side::of(iso.held, face_side(u, iso, b.orientation())? > 0.0),
+            _ => return None,
+        };
+        Some((side, line))
     };
     near_vertices
         .iter()
         .filter_map(|&vertex| {
-            let [(_, _, p), (_, _, q)] = corners.get(&vertex)?;
-            let ((s, ls), (t, lt)) = (side_at(*p)?, side_at(*q)?);
+            let [(_, pu, p), (_, qu, q)] = corners.get(&vertex)?;
+            let ((s, ls), (t, lt)) = (side_at(pu, *p)?, side_at(qu, *q)?);
             let (s, t) = Side::by_axis(s, t);
             let lines = if s.axis() == p.held {
                 (ls, lt)
@@ -20108,6 +20199,9 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    if p24::deep(x) || p24::deep(y) {
+        eprintln!("P24D out {} / {} | {:?}", p24::cell(x), p24::cell(y), got);
+    }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -20480,6 +20574,15 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    if p24::deep(x) || p24::deep(y) {
+        let st = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Ok(Presentation::Vacuous) => "Vacuous".to_string(),
+            Ok(Presentation::Of(pr)) => format!("Of(x=({},{}) y=({},{}) zero={:?})", pr.x.0, pr.x.1, pr.y.0, pr.y.1, pr.zero),
+            Ok(_) => "Ok(other)".to_string(),
+            Err(e) => format!("Err({e:?})"),
+        };
+        eprintln!("P24D pair {} / {} | px={} | py={}", p24::cell(x), p24::cell(y), st(&px), st(&py));
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
