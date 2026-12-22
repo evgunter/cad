@@ -67,9 +67,9 @@
 //! one on a chart with no periodic axis, two shared edges on any chart
 //! where each reaches under a turn in it ([`shared_run`]), and on a torus
 //! two wall images, over `u` where they leave the vertex on one side of
-//! its `v` column ([`Reading::Wedge`]). At a vertex the pair shares alone, a corner
-//! of a line and a curve, or of two curves, is the quadrant of an
-//! affine chart about it ([`present_vertex_corner`],
+//! its `v` column ([`Reading::Wedge`]). At a vertex the pair shares
+//! alone, a corner of a line and a curve, or of two curves, is the
+//! quadrant of an affine chart about it ([`present_vertex_corner`],
 //! [`present_curves_corner`]). A face's own lens, a curve tangent to a
 //! straight side at both its ends, both in the cell (a cylinder's
 //! parallel, or a plane's line run on through the lens's one point), is
@@ -11261,9 +11261,9 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// on. A cylinder's and a ring torus's chart is such a rectangle wherever
 /// those readings read it: neither collapses. A spline chart need not be
 /// one, and passes for the reason below. A turn wide
-/// is not asked here: the line
-/// corner, and the run of two shared edges, refuse a rectangle that [`wraps`] first, which bars
-/// every width this would.
+/// is not asked here: the line corner refuses a rectangle that [`wraps`]
+/// first, which bars every width this would, and [`shared_run`] says why
+/// the run of two shared edges reads none a turn wide.
 ///
 /// **On a sphere the guard is load-bearing**: a face can hold a pole
 /// inside it, with no vertex there for [`only`] to refuse
@@ -12994,7 +12994,8 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 ///
 /// **Under a turn, edge by edge**, a copy of an edge by whole turns is
 /// never the edge again, so "the edge in this rectangle" is one arc of
-/// it.
+/// it. An edge past a turn is typed unread at every depth, not split; the
+/// readings of `R` below would refuse or hold off its other laps too.
 ///
 /// **The two together may reach a turn or more, and the run read does
 /// not.** Two edges that go once round a sphere's axis are each under a
@@ -18448,8 +18449,8 @@ fn graph_read(
                 // periodic axis, at a vertex the pair shares alone, for
                 // two wall images on a torus ([`walls_run`]) or for two
                 // shared edges ([`shared_run`], which the corner's reading
-                // asked), with the curve as one run, or not at all. A curved other edge is no plane's line, so no
-                // `OnShared::Run` here.
+                // asked), with the curve as one run, or not at all. A curved
+                // other edge is no plane's line, so no `OnShared::Run` here.
                 let leaves = leaves_curve(
                     piece,
                     th,
