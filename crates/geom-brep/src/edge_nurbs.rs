@@ -2115,8 +2115,9 @@ pub(crate) fn row_transversality<T: Decide>(
 /// The polyline runs through the image's points at the fitted image's
 /// breaks, `Q(tₖ) = E(tₖ)`, each read at `T`. The image is the segment
 /// `p₀ → p₀ + p_d` traversed monotonically ([`Pcurve::chart_box`]), so
-/// over a knot span it lies in the hull of its two ends: inside the
-/// span's window, which is what the tube padded about `Q` proves over.
+/// over a knot span it lies in the hull of its two ends: inside every
+/// window holding that span, which is what the tube padded about `Q`
+/// proves over.
 /// The polyline shares the fitted image's breaks, so the two charts'
 /// windows pair span for span.
 ///

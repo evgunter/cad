@@ -1285,6 +1285,7 @@ fn hand_built(
                 pad_u: 0.01,
                 pad_v: 0.01,
                 nodes: node,
+                layout: crate::ssi::ChartLayout::Runs,
             },
             tube_transversality: 1.0,
             tube_boxes: 3,
@@ -1423,6 +1424,9 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     );
     let plane = level(0.0);
     let form = crate::ssi::residual::ImplicitForm::of(&plane).unwrap();
+    if let Err(why) = crate::ssi::certify::chart_proves(&b, net, &form, band()) {
+        panic!("the chart probe proves the hand-built tube at its pads: {why:?}");
+    }
     let got = super::witness(
         &b,
         net,

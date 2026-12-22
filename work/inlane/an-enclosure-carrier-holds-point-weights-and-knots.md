@@ -279,3 +279,14 @@ loft (`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`)
 ## Rows waiting on the door (PR 7292, 2026-11-22)
 
 `work/scalar/the-point-carrier-fixture-goes-when-the-carriers-door-lifts.md` lists them: the certifier rows that read a fixture body (the `f64` body's carriers held as points) in place of the loft at `Interval`, and the loft rows that pin `CarrierWeightNotAPoint` or `CarrierKnotNotAPoint` and go red when the door lifts.
+
+## Rows that lean on the loft failing (BOXFINISH, 2026-12-21)
+
+PR 9696 (`de61ee7575`) added
+`e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid`
+(`crates/editor-core/tests`). It needs a deciding node that fails in
+every box, and it gets one from the arc loft at `Interval`, which fails
+at `Skin` because of this row. Its three `arc_loft` siblings in the
+same file lean on the same failure. When the door lifts, those rows go
+red together; they then need another node that fails at `Interval`,
+not a re-baseline to a pass.
