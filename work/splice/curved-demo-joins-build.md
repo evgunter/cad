@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots, a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6]
+blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-trimmed-faces-round-cost-does-not-count-its-images-own-knots]
 ---
 
 

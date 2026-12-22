@@ -2161,18 +2161,20 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
 /// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
 /// by about 2.7e-4.
 ///
-/// At ε 1e-6 the volume refuses, at every resolution asked of it, and
-/// that refusal is what the wall's probe pins there: a trim piece's
-/// one-way test meters a length the lane's own cut made short, and
-/// lands in band
-/// (`work/quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6.md`).
+/// At ε 1e-6 the volume is measured too, and its enclosure holds the
+/// certificate read at 1e-9 ([`WALL8_VOLUME`]): it refused there while a
+/// trim piece's one-way test metered a length the lane's own cut made
+/// short (`work/quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6.md`,
+/// closed when that test was retired).
 ///
 /// # Panics
 ///
 /// Where the union refuses, comes back empty, does not mesh closed and
 /// wound, or its volume misses its mesh's by more than the chordal
-/// deficit allows; and at ε 1e-6 where the volume answers, or refuses
-/// otherwise.
+/// deficit allows, or (at ε 1e-6) misses the 1e-9 certificate.
+/// Wall 8's union volume as certified at ε 1e-9 (centre, pad), m³.
+const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
+
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
@@ -2217,37 +2219,24 @@ fn wall8_measures(what: &str, tol: Tol) {
     pncad::mesh::validate::check_winding(&mesh).unwrap_or_else(|e| {
         panic!("wall 8 ({what}): the union's mesh has an unresolved triangle: {e:?}")
     });
-    let measured = pncad::topo::mass_properties(&joined, tol, crate::printed());
-    if tol.eps() == 1e-6 {
-        use pncad::geom_brep::PropsError;
-        use pncad::topo::MassPropsError;
-        crate::walls::join_wall(
-            "lily",
-            8,
-            "measure the volume of the long leaf joined to the stem",
-            measured,
-            |e| {
-                matches!(
-                    e,
-                    MassPropsError::Face {
-                        source: PropsError::Escalated { cause, .. },
-                        ..
-                    } if cause.predicate == Some("props_trim_piece_monotone")
-                )
-            },
-            "hold the union's volume to its mesh's at ε 1e-6 as at 1e-9",
-        );
-        return;
-    }
-    let props =
-        measured.unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
+    let props = pncad::topo::mass_properties(&joined, tol, crate::printed())
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
     let (volume, area) = (props.enclosure.volume, props.enclosure.surface_area);
     pncad::mesh::validate::check_volume(&mesh, volume, area, DELTA)
         .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume misses its mesh's: {e:?}"));
+    let pad = props.enclosure.volume_pad;
+    if tol.eps() == 1e-6 {
+        let (centre, held) = WALL8_VOLUME;
+        assert!(
+            (volume - centre).abs() <= pad + held,
+            "wall 8 ({what}): the volume {volume:.7} ± {pad:.1e} m³ at ε 1e-6 misses the 1e-9 \
+             certificate {centre} ± {held:.1e}"
+        );
+    }
     println!(
-        "   wall 8 RETIRED at ε 1e-9 — {what}: the union builds, volume {volume:.7} ± \
-         {:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
-        props.enclosure.volume_pad,
+        "   wall 8 RETIRED at ε {:e} — {what}: the union builds, volume {volume:.7} ± \
+         {pad:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
+        tol.eps(),
         pncad::mesh::validate::signed_volume(&mesh)
     );
 }
@@ -2518,8 +2507,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    the two lofted walls by the trimmed lane's composite inner rule
     //    (their profile arc's middle weight is interpolated along the
     //    loft, so their weights vary both ways), and the union stands
-    //    ([`wall8_measures`], which pins what its volume still refuses
-    //    at 1e-6).
+    //    ([`wall8_measures`], which holds its volume to its mesh's at
+    //    both, and at 1e-6 to the 1e-9 certificate).
     //
     //    At 1e-12 the torus × spline section marches, the join mints its
     //    edge and certifies it on the leaf wall's image of the arc, and
