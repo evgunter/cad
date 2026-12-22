@@ -7533,20 +7533,17 @@ const SUNK_PAST_THE_BAND: &str = "their planes lie within the tolerance band of 
 
 /// What the census says of a pair whose reading spans past the band
 /// and may hide an overlap ([`UnreadOf::Spread`]).
-const SPREAD_PAST_THE_BAND: &str = "how far they stand apart, and so whether the parts overlap \
-    behind them, reads only to within a range wider than the tolerance band (the positions a \
-    range of parameter values allows, or a bound on their distance that does not close), and \
-    part of that range may overlap. Recourse: narrow the parameters' range, or move one of them \
-    clear of the other or onto the other's plane";
+const SPREAD_PAST_THE_BAND: &str = "how far they stand apart reads only to within a range \
+    wider than the tolerance band (a range of parameter values, or an open bound), and part of \
+    that range may overlap. Recourse: narrow that range, or move one of them clear of the other";
 
 /// What the census says of a pair whose reading spans past the band
 /// but which shares no area thicker than it ([`UnreadOf::Spread`],
 /// [`Undecidable::ThinInBand`]).
 const SPREAD_BUT_THIN: &str = "how far they stand apart reads only to within a range wider \
-    than the tolerance band (the positions a range of parameter values allows, or a bound on \
-    their distance that does not close), but the area they share is no thicker than the band, \
-    so where their boundaries meet cannot be read. Recourse: narrow the parameters' range, or \
-    move one of them clear of the other or onto the other's plane";
+    than the tolerance band (a range of parameter values, or an open bound); they share no area \
+    thicker than the band, but where their boundaries meet cannot be read. Recourse: narrow \
+    that range, or move one of them clear of the other";
 
 /// **An unread pair's one finding** (`[assertions]`): it names the two
 /// faces, what did not read and why, and whether it may hide an overlap
