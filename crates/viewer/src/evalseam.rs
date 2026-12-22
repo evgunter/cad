@@ -1144,9 +1144,9 @@ mod threaded {
 
     use super::{
         CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
-        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService, IndexDone, IndexRequest,
-        IndexService, PickMemo, PriorRun, RangeReport, RangeRequest, RangeService, build_index,
-        run_certify, run_fit, run_once, start_range, step_range,
+        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService,
+        IndexDone, IndexRequest, IndexService, PickMemo, PriorRun, RangeReport, RangeRequest,
+        RangeService, build_index, run_certify, run_fit, run_once, start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1838,10 +1838,12 @@ mod threaded {
             state: S,
             run: fn(&mut S, R, &CancelToken) -> D,
         ) -> Result<Self, SpawnError> {
-            let inner =
-                Coalescing::spawn(worker, thread_name, state, move |state, job: Tokened<R, D>| {
-                    run(state, job.request, &job.cancel)
-                })?;
+            let inner = Coalescing::spawn(
+                worker,
+                thread_name,
+                state,
+                move |state, job: Tokened<R, D>| run(state, job.request, &job.cancel),
+            )?;
             Ok(Self {
                 inner,
                 cancel: CancelToken::new(),

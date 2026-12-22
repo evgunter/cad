@@ -230,8 +230,14 @@ pub fn clearances_at_nominal(
         .copied()
         .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
         .collect();
-    let run =
-        editor_core::evaluate_reads(doc, &assertions, memo.run.as_ref(), &stop.cancel, &opts, tol);
+    let run = editor_core::evaluate_reads(
+        doc,
+        &assertions,
+        memo.run.as_ref(),
+        &stop.cancel,
+        &opts,
+        tol,
+    );
     // A run of another document is no memo for this one, finished or not.
     if run.prior_refused().is_some() {
         memo.run = None;

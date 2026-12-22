@@ -30,10 +30,7 @@ use crate::fixture::resolver::{PartStore, with_resolver};
 fn nodes_run<R>(act: impl FnOnce() -> R) -> (R, u64) {
     let before = EvalCounters::on_this_thread();
     let done = act();
-    (
-        done,
-        EvalCounters::on_this_thread().since(before).nodes_run,
-    )
+    (done, EvalCounters::on_this_thread().since(before).nodes_run)
 }
 
 /// Performs `op` and pumps its landing, answering how many nodes were
@@ -97,18 +94,27 @@ fn an_edit_costs_the_certify_job_what_the_assertion_reads_of_it() {
     // Each block's profile, extrude and placement, and the assertion:
     // seven nodes, at the certifying scalar and on the rebuild.
     assert_eq!(first, 14, "the job runs what the assertion reads, twice");
-    assert_eq!(answer(&session), Certified::Answered(ClearanceOutcome::Holds));
+    assert_eq!(
+        answer(&session),
+        Certified::Answered(ClearanceOutcome::Holds)
+    );
 
     let unread = certified_after(&mut session, deeper(stray, 0.02));
     assert_eq!(unread, 0, "an edit to a block it does not read");
-    assert_eq!(answer(&session), Certified::Answered(ClearanceOutcome::Holds));
+    assert_eq!(
+        answer(&session),
+        Certified::Answered(ClearanceOutcome::Holds)
+    );
     let undone = certified_after(&mut session, SessionOp::Undo);
     assert_eq!(undone, 0, "and its undo");
 
     // The left block's extrude, its placement and the assertion again.
     let read = certified_after(&mut session, deeper(left, 0.02));
     assert_eq!(read, 6, "an edit to a block it reads, twice");
-    assert_eq!(answer(&session), Certified::Answered(ClearanceOutcome::Holds));
+    assert_eq!(
+        answer(&session),
+        Certified::Answered(ClearanceOutcome::Holds)
+    );
 }
 
 /// Two copies of one part, the second's slide along `x` standing it off
@@ -187,11 +193,16 @@ impl Bench {
 
     /// The requirement answered from `memo`, and from nothing, and the
     /// nodes the first evaluated.
-    fn answers(&self, memo: &mut ClearanceMemo, tol: Tol) -> (ClearanceOutcome, ClearanceOutcome, u64) {
+    fn answers(
+        &self,
+        memo: &mut ClearanceMemo,
+        tol: Tol,
+    ) -> (ClearanceOutcome, ClearanceOutcome, u64) {
         let ask = |memo: &mut ClearanceMemo| {
             let store: Arc<dyn PartResolver> = Arc::new(self.store.clone());
-            let answers = clearances_at_nominal(&self.doc, memo, Some(store), &Stop::default(), tol)
-                .expect("the run finishes");
+            let answers =
+                clearances_at_nominal(&self.doc, memo, Some(store), &Stop::default(), tol)
+                    .expect("the run finishes");
             let [ClearanceAnswer { answer, .. }] = &answers[..] else {
                 panic!("one requirement: {answers:?}");
             };
@@ -207,7 +218,8 @@ fn set(node: RecipeNodeId, slot: SlotId, metres: f64) -> DocEdit<pncad::document
     DocEdit::SetParam {
         node,
         slot,
-        value: metres,
+        value: len(metres).into(),
+        fresh: Vec::new(),
     }
 }
 
