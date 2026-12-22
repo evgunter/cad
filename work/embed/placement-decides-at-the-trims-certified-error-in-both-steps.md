@@ -2,11 +2,12 @@
 id: placement-decides-at-the-trims-certified-error-in-both-steps
 kind: unit
 title: Placement decides a chart cell against a face's trim at the trim's certified error, not the band, in both of cell_region's steps (the ball's clearance and the centre's placement), as PR 8521 approved
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: H
 branch: embed/placement-at-certified-error
+closed: 2026-12-22
 ---
 
 
@@ -55,3 +56,8 @@ has to be the edge's own (a fitted intersection edge carries one near
 refuses. The poles' and apexes' singular-set test has its own margin;
 read it.
 (EMBED orchestrator)
+
+## Closed
+
+Built by PR 9642, merged 2026-12-20: both of `cell_region`'s steps decide at the
+trim's certified error. The row was left open by mistake. (EMBED orchestrator)
