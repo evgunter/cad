@@ -3045,22 +3045,33 @@ fn a_decided_crossings_sides_are_both_wedges_and_a_tied_edge_is_not_cut() {
 /// directly, never finished.
 fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
     let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+    let corners = graft_parts(&mut body, parts);
+    let top = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (v, _) = crate::query::edge_ends(&body, e);
+            body.vertex_points()
+                .any(|(w, p)| w == v && p.equals_exactly(Point3::new(1.0, 0.0, 1.0)))
+        })
+        .expect("the drum's top circle");
+    (body, corners, top)
+}
+
+/// `parts` grafted into `body`'s one solid, each part's corner at its `o`
+/// returned.
+fn graft_parts(body: &mut Body<f64>, parts: &[Part]) -> Vec<VertexKey> {
     let point = |body: &Body<f64>, v: VertexKey| {
         body.vertex_points()
             .find(|&(w, _)| w == v)
             .map(|(_, p)| p)
             .expect("a live vertex")
     };
-    let top = body
-        .edges()
-        .map(|(e, _)| e)
-        .find(|&e| point(&body, crate::query::edge_ends(&body, e).0).z == 1.0)
-        .expect("the drum's top circle");
     let keep = body
         .solids()
         .map(|(s, _)| s)
         .next()
-        .expect("the drum's solid");
+        .expect("the body's solid");
     let mut corners = Vec::new();
     for &(o, a, b, c) in parts {
         let part = crate::test_support_fixtures::mapped_cube::<f64>(
@@ -3071,7 +3082,7 @@ fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey)
             tol(),
         );
         let before: Vec<VertexKey> = body.vertices.keys().collect();
-        let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
+        let gone = crate::instance::graft_disjoint(body, &part).expect("the part grafts");
         for sh in body.solids.remove(gone).expect("the part's solid").shells {
             body.shells[sh].solid = keep;
             body.solids[keep].shells.push(sh);
@@ -3081,12 +3092,12 @@ fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey)
             body.vertices
                 .keys()
                 .find(|&v| {
-                    !before.contains(&v) && point(&body, v).equals_exactly(Point3::from_array(o))
+                    !before.contains(&v) && point(body, v).equals_exactly(Point3::from_array(o))
                 })
                 .expect("the part's corner"),
         );
     }
-    (body, corners, top)
+    corners
 }
 
 /// The edge between `a` and `b`.
@@ -3480,3 +3491,5 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
         );
     }
 }
+
+mod line_and_arc;
