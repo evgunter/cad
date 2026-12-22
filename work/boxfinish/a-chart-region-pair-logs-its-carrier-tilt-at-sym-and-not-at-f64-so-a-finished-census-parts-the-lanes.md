@@ -2,11 +2,12 @@
 id: a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes
 kind: issue
 title: A chart-region pair logs chart_region_carrier_tilt at Sym<Interval> where f64 logs none, so a ⊔ whose census runs at its node parts a drive's verdict vectors
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 branch: boxfinish/chart-region-tilt-lanes
 pr: 9751
+closed: 2026-12-22
 ---
 
 Found by the gather-carries lane (BOXFINISH, PR 7723), measured on main
@@ -115,3 +116,18 @@ over the box:
    equal to its own keeps its exact lever and is decided once; one that does
    not is decided at both bounds. The census's overlap corners read once at
    `f64` and twice over the box (576 entries).
+
+## Closed
+
+PR 9751 at cafe9f6f49. All four differences are gone at their cause: two
+planes or cylinders under two keys take the authority every scalar asks;
+the trims are matched, walked or witnessed as readings of one question
+behind the reader door; a span's end is read before its carrier; and a
+placed reach is decided at both bounds. The bolted `⊔` logs alike at `f64`
+and over the box. Read by two reviewers over three passes; the switch's
+deletion passes `msolve14`'s 20 rows on a merge with the head at
+4070a702fd.
+
+Left open, each with its row: the sphere, cone and torus pairs' authority,
+the zero-trig channel, the exact-zero weight, the gap between two rays, and
+the census caller whose second reading an escalated match hides.
