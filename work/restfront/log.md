@@ -277,6 +277,64 @@ The track is over budget (37/30 at pickup, 34/30 after the two closures by `work
     - the figure-eight fixture's two point keys are already filed (`work/embedgate/the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch.md`).
   - `[ev]` PR asks question 1 (the rule) and question 2 (two loops touching: split A / B / neither).
 
+## 2026-12-21 — check 4's meter: reconciled, to Ev (RESTFRONT orchestrator)
+
+Fork `restfront-check4-meter` (rows
+`check-4-levers-a-wedge-at-the-farther-faces-run-…` and
+`check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band`),
+three designers, three rounds; the record is on
+`analysis/design-fork/restfront-check4-meter`.
+
+- Round 1 converged on the meter: crease only where
+  m = max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²) is past the band;
+  R the narrower face's run across the edge; κ_rel unsigned (where the
+  curved face turns away the gap grows, but the edge's place and class
+  still move under a sub-ε move); read as one reading with two levers
+  (`crates/geom-core/README.md`: "a dimensionless factor belongs to the
+  reading, not the arm"); a crease from below, a tangency from above.
+  The simpler min(sin θ·R, sin²θ/(2|κ_rel|)) reads up to 4/3 high near
+  R = θ/(2κ), the unsafe side for a crease.
+- Measurement (`restfront/check4-tangent-measure` at 05a60a68ee,
+  `crates/geom-brep/tests/restfront_check4_tangent_measure.rs`, rows in
+  `measure/restfront-check4-tangent/rows.txt`; f64 only): cylinder
+  r = 1e-3, plane through a ruling at sin θ = 1e-4. On the stored
+  ruling a `TangentIntersection` never certifies (`TangentParallel`
+  margin 1e-7 = sin θ/|κ_rel| at reach ≥ 4.5e-6;
+  `NotSecondOrderSeparated` at ≤ 1e-6); `Intersection` certifies only
+  at reach ≥ 1e-3; `OnPair` at every reach. On the ruling where the
+  normals are parallel (u = −s, plane 5e-12 off) `TangentIntersection`
+  certifies at reach ≥ 4.5e-6. Inferred, not measured whole: with both
+  faces wide and the cylinder turning away, no stored description
+  passes under the new meter (today it passes as a crease).
+- Rounds 2–3: that refusal is right (all three, one moved). The
+  tangency's place is fixed by the normals: a move inside the band
+  tilts a face of width W by at most ε/W, so the parallel ruling is
+  pinned to about 1e-12, and the stored edge is 1e-7 from it, past
+  the band ([tolerance.residuals]). √(2ε/|κ_rel|) ≈ 1.4e-6 is the
+  conditioning of the crossing, not of the tangency. Recourse: the op
+  constructs the tangency. Alternatives named and declined: the
+  parallelism check holds the parting (passes the body as a tangent
+  seam with its carrier 1e-7 off); D2's demand yields to `OnPair`
+  where the carrier is off the pinned ruling (weakens must-carry).
+- HONEONE's row
+  `a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps`:
+  all three agree its residual is sin θ levered at the lesser of R and
+  1/|κ_rel| (a face of run R lets the parallel curve move ε/(κR), so
+  the locus is fixed only to ε·max(1, 1/(κR))). Packaging split (A same
+  PR, B same preferred, C separate); taken as Q2 of the same PR,
+  answerable alone — sequencing, mine.
+- Known consequences, for the implementing unit: for θ between ε·κ and
+  about √(2Kε·κ) a wide crossing on the turning-away side refuses at
+  every description on its crossing ruling; which doors build such
+  bodies is unknown, so a census of moved verdicts is owed; the
+  same-side sliver (R ≤ 2e-7) may read as a lamina rather than pass —
+  measure before claiming; a whole-body tier-3 row before merge; at
+  R ≲ 4.5e-6 the second order reads Zero and certification refuses
+  `NotSecondOrderSeparated` before parallelism is read (C's caution
+  for Q2). The run recipe stays at tier 3 (seam note on EMBED's log,
+  PR 9724); moving the spanning raise has a cost on record
+  (`work/embed/a-spanning-faces-run-…`: 1432 of 2217 symbolic checks
+  froze).
 ## 2026-12-21 — the closed-channel spline wall lands (RESTFRONT orchestrator)
 
 PR 9729 closes `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
@@ -345,3 +403,13 @@ on its own `[ev]` PR. The loop-simple row is specced on
 `restfront/loop-crossing`. Ev asked for the PRs merged and left it to
 me whether to implement; the sitting resumes for the two P1 units the
 answers release, since both build straight on this sitting's forks.
+
+PR 9727: yes to both questions. The two check-4 rows are one unit,
+`restfront/check4-meter`; question 2 is specced on HONEONE's row. Ev
+added that both "seem to follow directly from 'geometry has to be
+correct to within epsilon'", and were a design question only because
+means had been written as rules. That is so of `[tolerance.epsilon]`,
+which lists each lever arm as what "every angular predicate uses", and
+of `crates/geom-core/README.md`'s list of a lever's sources. An `[ev]`
+PR marks them as today's means, so the next lever is the owning
+program's to correct and not a fork.

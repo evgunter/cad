@@ -642,7 +642,8 @@ lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
 scale. **An angle is metered in whatever way is required to make all
 geometry correct to within ε**: every angular predicate uses θ = ε/r
 with its lever arm a `Lever` from one of its sources (`crates/geom-core/README.md`, "Float rounding"), the reach at which the
-angle displaces the geometry it governs — 1/κ_rel for tangency, the
+angle displaces the geometry it governs — 1/κ_rel for tangency,
+capped by the narrower face's run across the edge, the
 distance of each face's own points from the other's carrier for
 parallelism, the session-box extent as the conservative universal arm
 only where no such geometry is in hand. ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
