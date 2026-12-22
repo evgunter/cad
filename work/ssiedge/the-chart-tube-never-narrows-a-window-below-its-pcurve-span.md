@@ -2,12 +2,11 @@
 id: the-chart-tube-never-narrows-a-window-below-its-pcurve-span
 kind: issue
 title: limb 3's chart tube reads one window per pcurve span at every rung, so a straddle from a coarse span survives the whole ladder
-status: parked
+status: open
 opened: 2026-12-10
 priority: P0
 cost: H
 refs: [a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero]
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -94,3 +93,7 @@ The straddle was the at-rest image's coarse uniform spans, which the
 function replaces. So the window-split design is not needed. This row
 closes on a re-check once 7537 lands, and re-opens only if the tube
 still straddles there.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main, so the re-check this row closes on can be run. SECTARMS has not run it.

@@ -2,11 +2,11 @@
 id: a-spline-implicit-arc-is-carried-to-its-node
 kind: unit
 title: A NURBS x implicit arc is carried to its node, certified by limb 3's graded tube
-status: parked
+status: dispatched
 opened: 2026-11-12
 priority: P1
 cost: H
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
+branch: sectarms/spline-node-at-rest
 ---
 
 
@@ -65,12 +65,14 @@ The trace half is built:
 - **The pad** is read box by box (`CarriedComponent::boxes`), and a site
   in a node's box escalates.
 
-Two parts of "Done when" wait:
+The at-rest half is too. A chord of a node arc certifies at rest, its
+node end read about the edge's end vertex: PR 7537 images the carrier
+on its own graded knots
+(`node_rows::a_carried_node_arcs_chord_certifies_at_rest`;
+`a-node-arcs-chord-misses-its-at-rest-chart-image`, closed).
 
-- **At rest.** A chord of a node arc does not certify at rest. The fixed
-  foot schedule's spans are too coarse at the node for limb 3, and
-  certifying it needs C2's "the same foot schedule" changed
-  (`a-node-arcs-chord-misses-its-at-rest-chart-image`, `design: true`).
+One part of "Done when" waits:
+
 - **The nearly osculating row.** A 1 m sphere on `z = 0.505x² + 0.495y²`:
   the classification's sweep lists its node
   (`curved::rows::a_nearly_osculating_node_is_listed`, PR 9313, which
