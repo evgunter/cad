@@ -812,6 +812,45 @@ mod tests {
         }
     }
 
+    /// **The extent gate refuses a face only for an area in the band**:
+    /// an enclosure whose lower bound is not clear of the band but whose
+    /// upper bound is above it straddles, and escalates with its bounds
+    /// as a refinable reading, at every scalar. Only an upper bound in
+    /// the band is [`PropsError::DegenerateFace`].
+    #[test]
+    fn the_extent_gate_escalates_a_straddle_and_refuses_only_an_area_in_band() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let perimeter = 4.0;
+        let in_band = Interval::from_bounds(0.0, 0.5 * band.zero() * perimeter);
+        let cases: [(&str, Interval, &str); 4] = [
+            ("clear", Interval::from_bounds(0.25, 3.27), "passes"),
+            ("straddling zero", Interval::from_bounds(-4.06, 9.29), "straddles"),
+            (
+                "straddling the band's edge",
+                Interval::from_bounds(0.5 * band.zero() * perimeter, 1.0),
+                "straddles",
+            ),
+            ("in band", in_band, "degenerate"),
+        ];
+        for (what, area, want) in cases {
+            for (scalar, got) in [
+                ("f64", face_extent::<f64>(area, perimeter, band)),
+                ("interval", face_extent::<Interval>(area, perimeter, band)),
+            ] {
+                let read = match &got {
+                    Ok(()) => "passes",
+                    Err(PropsError::Escalated {
+                        cause,
+                        check: PropsCheck::Extent,
+                    }) if refinable(cause) => "straddles",
+                    Err(PropsError::DegenerateFace) => "degenerate",
+                    Err(_) => "another refusal",
+                };
+                assert_eq!(read, want, "{what} at {scalar}: {got:?}");
+            }
+        }
+    }
+
     use super::super::test_target::CALIBRATING_FACE_WORK;
 
     /// The last round [`Run`] admits under `cost` within
