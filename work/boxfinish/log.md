@@ -5312,3 +5312,18 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - DESIGN's leaf exception goes as the retirement Ev ruled on PR 6371.
   - Review tier: dual, at the PR.
 - 02:25Z: correction. 9719 was merged while its `sym instrument` job (the contradiction check over the measured documents) was still running, and the merge cancelled it. Kernel, app and closure were green. Main's push run does not run that job, so tonight's nightly is the check. Read it for `sym instrument` at the next sitting.
+
+**2026-12-22 03:50Z — The switch deletion found a defect the switch was hiding (class c). Ruling: A; the deletion parks.**
+- With the switch gone, a `⊔`'s census runs at the box scalars. Over spline edges at `Sym<Interval>`, `curve_pair::walk::meet` (through `census_with` → `pair_curved_edge_edge`) grows memory without bound: about 150 MB/s, 7 GB in 45 s.
+- Two `onehome_switch_parity_interval` rows hang.
+- It is on main already: `product_recorded` reaches it at 4.3 GB in 30 s.
+- Options weighed:
+  - B, a lazy census at the box scalars: rejected, since it gives back what the moved-`⊔` row closes;
+  - C, landing with the rows red: rejected, since it lands a hang.
+- The walk is to be filed P1 in BOXFINISH, and the deletion's `blocked_on` gains it. Its fix goes to a fresh implementer as its own unit.
+- The deletion stays as WIP on `boxfinish/delete-sweep-leaf-switch`.
+- Step 1's table so far:
+  - re-cuts with named causes: m10_8, asm2a, kstats_bracket, localizing;
+  - corpus finishes 372 → 318, with the cause being named;
+  - one node-record red open;
+  - the moved-`⊔` parting is fixed by the deletion.
