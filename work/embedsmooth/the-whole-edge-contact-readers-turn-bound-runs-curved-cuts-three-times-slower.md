@@ -18,6 +18,9 @@ Found by GREEN lane D on 2026-12-22, sorting nightlies 50585610945, 50735113468 
 |---|---|---|
 | `48ce8e0285` | the first parent of PR 9514's merge | 41.8 s |
 | `cee484d9fd` | PR 9514's merge | 151.9 s |
+| `858c94c341` | the head of the open PR 9707 | 46.8 s |
+
+PR 9707 reads two analytic faces along a spline carrier through the identity cover, one rational piece per knot span, in place of the turn bound, and takes most of the time back on this row. The nightly's rows below, and the contradiction instrument's, are not timed at its head.
 
 The nightly's readings of rows whose results are cut along curved pairs, at ε 1e-12 (seconds; 12-20 is before the merge, 12-21 after it):
 
