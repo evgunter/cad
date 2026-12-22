@@ -49,3 +49,42 @@ tangent cones meet along a line: the faces' curvature across it, the
 cusp reading's analogue at a point. Then grant the tangent tie
 (drop `crosses_at_first_order`'s refusal for it) and pin the tangent
 drum `Embedded`.
+
+## Diagnosis: the three `face_face_touch` landing blockers (2026-12-22, at gate tip `9053a00a6d`; no fix built)
+
+- `a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`
+- `a_cut_reads_the_records_its_tools_solids_hold`
+- `a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes`
+
+**All three are the same meeting**: the plate's line `31v3` and the rod's arc `42v1`, tangent at (0, 2, 0.6). The landing census lists the third as "Plane, Plane", but its refusal names the same two edges.
+
+**Three refusals stand in a row**, the same on all three. Each was measured with the ones before it switched off (default ε, throwaway):
+
+1. `SelfContactUnread { EdgeMeetingTangent }`: this row.
+2. `BoundaryCrossesItselfUndecided { witness: "(0.0, 2.0, 0.6)", why: Curved(Unreadable) }`: tier 3′'s link (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`).
+3. `SelfContactUnread { FaceFace }`, the plate's face on the rod's wall: `work/embedgate/the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid.md`.
+
+Nothing past the third was measured, the question's own answer included. That row's spec also counts the point records at the touch line's ends.
+
+### The reading that would accept the first
+
+The two edges' parting at the point, one order down: the difference of their curvatures square to the common tangent, as a sagitta at the shorter edge's extent, decided past the band. `tied_vertex::read_tie` (`crates/topo/src/tied_vertex.rs`) already does this for two edges leaving a vertex. Here no vertex is there, so:
+- `census::ties::meeting_of` would ask it for the two ways along the tangent, in place of refusing, and keep the meeting only where both are decided;
+- `MeetingTie` would carry the two facts;
+- the question would hold them at the cut point as it holds a tied vertex's (`Facts::ties`), where `tied_apart` and the horn readings look.
+
+A parting in band, or two arcs that curve alike, keeps refusing. Not prototyped: whether `tied_apart` then parts every pair at the point is unknown.
+
+### The neighbouring fixes
+
+- **The line-and-arc plane** (`the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc`) is no step towards these. It reads two edges that leave along different rays, and here they share one.
+- **Tier 3′'s link** is the second step.
+- **`embedgate/pinned-two-face-pair`** likely is a step: this point has two ties, one each way along the tangent, and `tie_between` returns only the first. That branch's spec needs both.
+
+### What DESIGN licenses (main's text)
+
+I read it as licensing tier 3′ to read this, from: "At the gate tier 3′ confirms each record and reads the sides at every tie, point keys included, and the verdict keeps where the tie lies and how the sheets leave it; the injectivity question reads each tie as it reads a shared edge or vertex, from those facts". The order is licensed too: "Orders one and two are read".
+
+Two points against:
+- The sentence PR 9753 added says "Where **tier 3** has not read a tangency of the body, the question refuses". Tier 3 keeps its facts of an edge or a vertex, and this point is neither. Read to the letter, a fact kept by tier 3′ does not count.
+- Before any of it, the bridge's floor is one loop touching itself, and DESIGN says a face's "cycles are simple and disjoint". Whether that body is legal is open (`work/restfront/tier3-never-checks-a-planar-loop-is-simple.md`, `design: true`). Its option 2 refuses all three bodies, which main builds.
