@@ -582,3 +582,41 @@ fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
          {straddling:?}"
     );
 }
+
+/// Review probe (PR 9751, reviewer 1): how [`same_side_overlap`] reads the
+/// tops of two overlapping prisms, by premise, by a gap at one vertex, and
+/// by the vertex each loop starts from.
+#[test]
+#[allow(clippy::print_stdout)]
+fn review_9751_same_side_by_start_vertex() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let z = band.zero();
+    let turned = |r: [f64; 4], k: usize| {
+        let c = [(r[0], r[2]), (r[1], r[2]), (r[1], r[3]), (r[0], r[3])];
+        [c[k % 4], c[(k + 1) % 4], c[(k + 2) % 4], c[(k + 3) % 4]]
+    };
+    for (what, b) in [
+        ("near copy, x1+3z", [0.0, 1.0 + 3.0 * z, 0.0, 1.0]),
+        ("twice as long, x0-3z", [-3.0 * z, 2.0, 0.0, 1.0]),
+        ("twice as long, x0", [0.0, 2.0, 0.0, 1.0]),
+        ("tile beside, y+3z", [1.0, 2.0, 3.0 * z, 1.0 + 3.0 * z]),
+        ("tile beside, longer, y1+3z", [1.0, 2.0, -1.0, 1.0 + 3.0 * z]),
+    ] {
+        for k in 0..4 {
+            let mut body = Body::<f64>::new();
+            let one = prism_ops(&mut body, &turned([0.0, 1.0, 0.0, 1.0], k), (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+            let two = prism_ops(&mut body, &turned(b, k), (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+            let geo = snapshot(&body);
+            let (Some(fa), Some(fb)) = (planar_face(&geo, one.seed.face), planar_face(&geo, two.seed.face)) else { panic!("planar") };
+            let lane = lane_of(&body).expect("a region door");
+            for premise in [crate::chart_region::CarrierPremise::Decided, crate::chart_region::CarrierPremise::InBand] {
+                let bracket = geom_core::k_stats::Bracket::open();
+                let read = same_side_overlap(&body, &geo, |x: &FaceGeo<f64>, y: &FaceGeo<f64>, p| lane.declared_overlap(&body, x.key, &body, y.key, p, band), fa, fb, premise, band)
+                    .map_err(|u| match u { SameSideUnread::Region(c) => format!("region {c:?}").chars().take(28).collect::<String>(), SameSideUnread::Interiors(c) => format!("interiors {c:?}") });
+                let log = bracket.finish();
+                println!("PROBE {what} start={k} {premise:?}: {read:?} esc={:?}", log.escalations.iter().map(|e| e.source.predicate.unwrap_or("?")).collect::<Vec<_>>());
+            }
+        }
+    }
+}
