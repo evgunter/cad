@@ -163,6 +163,13 @@ failure-output = "immediate-final"
 # stand-ins (this box, debug):
 #    0.31 s  viewer::all failure_site::a_folds_accumulated_shell_lights_its_members_faces
 #    0.35 s  viewer::all failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader
+# One mate offered for two refused together, each row landing bodies that
+# touch or a whole app's frames (this box, opt 1, parallel pass):
+#    3.01 s  viewer app::properties_pane_tests::two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate
+#    1.16 s  viewer::all one_mate::an_axis_and_a_plane_square_to_it_become_one_frame_mate
+#    0.87 s  viewer::all one_mate::an_axis_and_a_point_off_it_become_one_frame_mate
+#    0.83 s  viewer::all one_mate::an_instances_axis_and_plane_become_one_frame_mate
+#    0.31 s  viewer::all one_mate::a_pair_no_one_mate_says_is_offered_nothing
 # The windmill story, read at the gate when PR 8173 edited its file (its
 # two catalogue reads moved onto the chooser); the gate's build, three
 # runs alone at 0.317, 0.311, 0.753 s on a runner at 1.225x the median:
@@ -1807,6 +1814,8 @@ not (
   (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
   (binary_id(viewer::all) & test(=drive::pattern_member_pick::a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member)) |
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
+  (binary_id(viewer::all) & (test(=one_mate::an_axis_and_a_plane_square_to_it_become_one_frame_mate) | test(=one_mate::an_axis_and_a_point_off_it_become_one_frame_mate) | test(=one_mate::an_instances_axis_and_plane_become_one_frame_mate) | test(=one_mate::a_pair_no_one_mate_says_is_offered_nothing))) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate)) |
   (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |

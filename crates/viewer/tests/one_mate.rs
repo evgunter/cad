@@ -8,6 +8,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use crate::common::asm;
+
 use pncad::document::{
     AuthoredNode, Dimension, EditError, FreeVar, MateFault, RecipeNodeId, VarKind, VarName,
 };
@@ -188,10 +190,14 @@ impl Scene {
     /// The first mate landed, the second refused over it: what the panel
     /// holds.
     fn refused(&mut self, mates: [(VarKind, bool, [MatePick; 2]); 2]) -> PlacementEditor {
-        let mut tool = self.editor();
         let [first, second] = mates;
+        let mut tool = self.editor();
         self.mated(&mut tool, first.0, first.1, first.2);
-        assert!(self.offered(&mut tool), "the first mate lands");
+        assert!(
+            self.offered(&mut tool),
+            "the first mate lands: {:?}",
+            tool.pending()
+        );
         self.mated(&mut tool, second.0, second.1, second.2);
         assert!(!self.offered(&mut tool), "the second is refused");
         overconstrained(&tool);
@@ -559,4 +565,110 @@ fn a_spin_that_reads_a_variable_is_offered_no_frame() {
         assert!(!scene.offered(&mut tool), "refused");
         assert_eq!(scene.session.one_mate(&tool).is_some(), offers, "{text}");
     }
+}
+
+/// The upright edge of `node`'s output nearest `at`, on the body drawn
+/// at `body`.
+fn upright_near(session: &DocSession, node: RecipeNodeId, body: u32, at: [f64; 2]) -> MatePick {
+    let (_, ev) = session.landed_pair().expect("landed");
+    let off = |name: &StableName| {
+        let pose = pncad::select::edge_frame(ev, node, name).expect("a straight edge");
+        let from = (pose.origin.x - at[0]).hypot(pose.origin.y - at[1]);
+        (pose.axis.z.abs() > 0.5).then_some(from)
+    };
+    let (name, _) = pncad::select::all_edges(ev, node)
+        .into_iter()
+        .filter_map(|name| off(&name).map(|from| (name, from)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .expect("an upright edge");
+    EdgeSelection { name, node, body }.into()
+}
+
+/// **A part's copy mated to a part**: an instance's side reads its own
+/// output, which stands where the copy stands, so its corners are
+/// carried back to the shape before they are matched. post_b under the
+/// shelf, corner under corner.
+#[test]
+fn an_instances_axis_and_plane_become_one_frame_mate() {
+    let tol = Tol::witness();
+    let bench = asm::bench("one-mate", tol);
+    let session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    let [bx, by, _] = asm::POST_B_AT;
+    let [sx, sy, sz] = asm::SHELF_AT;
+    let axes = [
+        upright_near(&session, bench.post_b, 0, [bx, by]),
+        upright_near(&session, bench.shelf_i, 0, [sx, sy]),
+    ];
+    let mut scene = Scene {
+        session,
+        bodies: [bench.shelf_i, bench.post_b],
+        copies: [bench.shelf_i, bench.post_b],
+    };
+    let mut tool = scene.refused([
+        (VarKind::Axis, false, axes),
+        (VarKind::Plane, true, [post_top.into(), shelf_bottom.into()]),
+    ]);
+    let one = scene.session.one_mate(&tool).expect("offered");
+    taken(&mut scene, &mut tool, &one);
+    assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
+    let top = scene
+        .stands()
+        .transform_point(Point3::new(0.0, 0.0, asm::POST_HEIGHT));
+    assert!(near(top, [sx, sy, sz]), "corner under corner: {top:?}");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **A target that is one member of a pattern**: its face's corners are
+/// read in the member picked, never in another.
+#[test]
+fn a_pattern_members_axis_and_plane_are_offered_one_frame_mate() {
+    const PITCH: f64 = 0.1;
+    const MEMBER: u32 = 2;
+    let tol = Tol::witness();
+    let block = |at| block_section(at, SIDE);
+    let (doc, bodies, copies) = two_mating_bodies([&block, &block], tol);
+    let (doc, row) = viewer::test_support::row_of_copies(
+        &doc,
+        copies[LEFT],
+        3,
+        (pncad::document::TargetAxis::Y, PITCH),
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let along = f64::from(MEMBER) * PITCH;
+    let corner = SIDE / 2.0;
+    let top = {
+        let (_, ev) = session.landed_pair().expect("landed");
+        let name = pncad::select::all_faces(ev, row)
+            .into_iter()
+            .find(|name| {
+                let Some((member, own)) = pncad::select::member_entity(ev, row, name) else {
+                    return false;
+                };
+                member == [MEMBER] && matches!(own.path[..], [RoleSeg::Cap(CapEnd::End)])
+            })
+            .expect("the member's top");
+        FaceSelection {
+            name,
+            node: row,
+            body: MEMBER,
+        }
+    };
+    let target = upright_near(&session, row, MEMBER, [-corner, along - corner]);
+    let mut scene = Scene {
+        session,
+        bodies,
+        copies,
+    };
+    let axes = [scene.upright(RIGHT, SIDE), target];
+    let planes = [scene.cap(RIGHT, CapEnd::Start), top.into()];
+    let tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, planes)]);
+    let one = scene.session.one_mate(&tool).expect("offered");
+    // The offer was solved on the member: its copy held the axis and the
+    // end of member 2. Its landing is refused with every change that
+    // takes a mate off a member
+    // (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`).
+    assert!(matches!(one.says, Says::Frame(_)), "{one:?}");
 }
