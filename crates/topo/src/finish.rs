@@ -2578,7 +2578,9 @@ impl ValidationError {
             | Self::RingInsideRing { .. }
             | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
-            | Self::PinchCornerEscalated { .. } => F::FaceRegion,
+            | Self::PinchCornerEscalated { .. }
+            | Self::LoopCrossesItself { .. }
+            | Self::LoopSelfMeetingUndecided { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
             | Self::SliverInsideOut { .. }
             | Self::VolumeSignUnresolved { .. }

@@ -361,7 +361,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
-fn meeting_unread(
+pub(crate) fn meeting_unread(
     fault: MeetFault,
     on: core::fmt::Arguments<'_>,
 ) -> Result<MeetUnread, geom_core::Indeterminate> {
@@ -613,19 +613,32 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
-)]
 pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    meet_unlogged_where(a, b, band, true)
+}
+
+/// [`meet_unlogged`], its refusal's escalations on the log only where
+/// `rests`: a reader that finds nothing in a refusal (tier 3's loop
+/// arm on two edges that share a point, `crate::loop_crossing`) rests no
+/// answer on them, so they are no cue to refine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
+pub(crate) fn meet_unlogged_where<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+    rests: bool,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || geom_brep::curve_pair::meet(a, b, band),
-        Result::is_err,
+        |met| rests && met.is_err(),
     )
 }
 

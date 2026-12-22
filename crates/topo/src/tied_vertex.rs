@@ -101,6 +101,36 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
     })
 }
 
+/// `he`'s side out of a point inside its edge, at the carrier's parameter
+/// `t`, the way `he` runs: as [`leaving`] reads it out of its start, over
+/// the part of the edge ahead. `None` as there.
+pub(crate) fn leaving_inside<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    t: T,
+) -> Option<Leaving<T>> {
+    let h = body.half_edges.get(he)?;
+    let view = body.edge(h.edge)?;
+    let (record, curve) = (view.record(), view.certified()?);
+    let plus = record.he_plus == he;
+    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+    let (deriv, end) = if plus {
+        (carrier.deriv(t), t1)
+    } else {
+        (-carrier.deriv(t), t0)
+    };
+    Some(Leaving {
+        he,
+        edge: h.edge,
+        plus,
+        dir: deriv.normalize(),
+        bend: geom_brep::curvature_vector(deriv, carrier.deriv2(t)),
+        extent: geom_brep::edge_extent_inf(carrier, t, end),
+        reach: geom_brep::edge_extent_sup(carrier, t, end),
+        straight: matches!(carrier, geom::Curve3::Line(_)),
+    })
+}
+
 /// Whether `x` and `y` leave their vertex along one ray: `false` only
 /// where their sine, levered at the shorter extent from below, is
 /// decided past the band, or their senses are decided opposed. Every
@@ -257,6 +287,11 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
         Some(false) => TieRefused::Narrow(TieGap::Zero),
         None => TieRefused::Unread,
     }
+}
+
+/// Whether `x` and `y` are both straight.
+pub(crate) fn both_straight<T: geom_core::Real>(x: &Leaving<T>, y: &Leaving<T>) -> bool {
+    x.straight && y.straight
 }
 
 /// Whether `x` and `y` leave their vertex the same way ([`sense`]

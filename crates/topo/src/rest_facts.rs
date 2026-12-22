@@ -228,31 +228,59 @@ pub(crate) struct Coincident {
     pub(crate) edges: [EdgeKey; 2],
 }
 
-/// **The coincidences tier 3 found**, each pair once, returned beside
-/// its facts and never among them. The at-rest gate takes them
-/// ([`Self::into_pairs`]) and refuses each that no record backs; every
+/// **A face's boundary touching itself**, as tier 3 found it
+/// (`crate::loop_crossing`): the touch in the census's words, with the
+/// point it was read at. A touch is the solid meeting itself, so no fact
+/// of it is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelfTouch {
+    pub(crate) contact: crate::CensusContact,
+    /// The point, as [`crate::census::witness`] spells it.
+    pub(crate) witness: String,
+}
+
+/// **The meetings tier 3 found and leaves to the gate**: the
+/// coincidences and the self-touches, each once, returned beside its
+/// facts and never among them. The at-rest gate takes them
+/// ([`Self::into_parts`]) and refuses each that no record backs; every
 /// other reader of tier 3 says it leaves them
 /// ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
-pub(crate) struct Coincidences(Vec<Coincident>);
+pub(crate) struct Coincidences {
+    pairs: Vec<Coincident>,
+    touches: Vec<SelfTouch>,
+}
 
 impl Coincidences {
     /// Hands on `found`, once per pair of edges.
     pub(crate) fn hand_on(&mut self, found: Coincident) {
-        if !self.0.iter().any(|c| c.edges == found.edges) {
-            self.0.push(found);
+        if !self.pairs.iter().any(|c| c.edges == found.edges) {
+            self.pairs.push(found);
         }
     }
 
-    /// The pairs, for the gate that reads them.
-    pub(crate) fn into_pairs(self) -> Vec<Coincident> {
-        self.0
+    /// Hands on `found`, once per touch, and not where two edges' overlap
+    /// is handed on as their coincidence already.
+    pub(crate) fn hand_on_touch(&mut self, found: SelfTouch) {
+        let coincident = matches!(
+            found.contact,
+            crate::CensusContact::EdgeEdgeOverlap { a, b }
+                if self.pairs.iter().any(|c| c.edges == [a, b])
+        );
+        if !coincident && !self.touches.iter().any(|t| t.contact == found.contact) {
+            self.touches.push(found);
+        }
+    }
+
+    /// The pairs and the touches, for the gate that reads them.
+    pub(crate) fn into_parts(self) -> (Vec<Coincident>, Vec<SelfTouch>) {
+        (self.pairs, self.touches)
     }
 
     /// **Read by no one here**: a door that runs tier 3 alone, or a
-    /// reading whose census reads every overlap itself, leaves the
-    /// coincidences to the at-rest gate and refuses none of them.
+    /// reading whose census reads every meeting itself, leaves them to
+    /// the at-rest gate and refuses none of them.
     pub(crate) fn left_to_the_gate(self) {}
 }
 

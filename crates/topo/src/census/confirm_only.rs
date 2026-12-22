@@ -90,41 +90,61 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     out
 }
 
-/// **The coincidences tier 3 handed on that no record backs**
-/// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
-/// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
-/// record backs (`recorded`, every recorded pair), as the census names
-/// an overlap it finds
-/// unrecorded, witnessed at the vertex. Shared bounds back nothing: two
-/// edges between the same two point keys are owed their record. A pair a
-/// record backs is the confirmation's ([`confirm_only`]), which reads its
-/// two wedges.
+/// **The meetings tier 3 handed on that no record backs**
+/// (`[topology.tiers]` item 3), as the census names a meeting it finds
+/// unrecorded:
+///
+/// - each pair of edges leaving a vertex along one carrier
+///   ([`crate::rest_facts::Coincident`]) that no edge–edge record backs,
+///   witnessed at the vertex;
+/// - each touch of a face's boundary with itself
+///   ([`crate::rest_facts::SelfTouch`]) that no record of its two cells
+///   backs.
+///
+/// Shared bounds back nothing: two edges between the same two point keys
+/// are owed their record. A pair a record backs is the confirmation's
+/// ([`confirm_only`]), which reads a coincidence's two wedges.
 pub(crate) fn unbacked<T: geom_core::Real>(
     body: &Body<T>,
-    coincident: &[crate::rest_facts::Coincident],
-    recorded: &[(crate::EdgeKey, crate::EdgeKey)],
+    handed: crate::rest_facts::Coincidences,
+    records: &ContactRecords,
 ) -> Vec<ValidationError> {
+    use super::CensusContact as C;
+    let (pairs, touches) = handed.into_parts();
+    let coincident = pairs.into_iter().map(|c| {
+        let [a, b] = c.edges;
+        let Some(vertex) = body.get_vertex(c.vertex) else {
+            unreachable!(
+                "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
+                c.vertex
+            )
+        };
+        crate::rest_facts::SelfTouch {
+            contact: C::EdgeEdgeOverlap { a, b },
+            witness: super::witness(body.point_of(c.vertex, vertex)),
+        }
+    });
+    let edges = |a, b| {
+        records
+            .edge_edge()
+            .any(|(x, y)| super::ordered(x, y) == super::ordered(a, b))
+    };
     coincident
-        .iter()
-        .filter(|c| {
-            let [a, b] = c.edges;
-            !recorded
-                .iter()
-                .any(|&(x, y)| super::ordered(x, y) == [a, b])
-        })
-        .map(|c| {
-            let [a, b] = c.edges;
-            let Some(vertex) = body.get_vertex(c.vertex) else {
-                unreachable!(
-                    "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
-                    c.vertex
-                )
-            };
-            ValidationError::UnrecordedContact {
-                contact: super::CensusContact::EdgeEdgeOverlap { a, b },
-                witness: super::witness(body.point_of(c.vertex, vertex)),
-                margin: None,
+        .chain(touches)
+        .filter(|touch| !match touch.contact {
+            C::VertexVertex { a, b } => records
+                .vertex_vertex()
+                .any(|(x, y)| (x, y) == (a, b) || (y, x) == (a, b)),
+            C::VertexOnEdge { vertex, edge } => {
+                records.vertex_edge().any(|pair| pair == (vertex, edge))
             }
+            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => edges(a, b),
+            other => unreachable!("tier 3 hands on no {other:?}"),
+        })
+        .map(|touch| ValidationError::UnrecordedContact {
+            contact: touch.contact,
+            witness: touch.witness,
+            margin: None,
         })
         .collect()
 }
@@ -326,6 +346,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::LoopCrossesItself { .. }
+        | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
