@@ -44,3 +44,14 @@ along the common tangent onto the cut, where the ring takes it. Not tried.
 It reaches the closed forms' polish too (`pose`), so conic pairs. A polished
 pair is a place to read and no verdict, so a wrong choice costs an
 escalation and no answer.
+
+**A second shape under the same row, not traced.** A spline that crosses
+itself at the parameters `e` and `l`, its whole span against a copy's from
+`l` on: the two share the run from `l`, and the part before it passes through
+the run's end inside, at `e`. The crossing is read there and the refusal
+carries it (`beside`), but the walk of the part still escalates
+`curve_pair_meet_window`, its window's lower bound `-inf` (no basin), so the
+pair refuses where it could settle. Whether the step above is its cause is
+not known: the part has a transverse branch at that point as well as the
+collinear one. The case is
+`one_spline_rows::a_crossing_inside_a_part_at_its_cuts_point_is_not_dropped`.

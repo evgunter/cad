@@ -3,68 +3,63 @@
 //! on the rest. It reads any two carriers through their rate bounds
 //! alone ([`geom::carrier_speed`]).
 //!
-//! **One spline, first.** Two splines on one basis whose control points
-//! agree within the band are one curve over the parameters their spans
-//! have in common ([`one_spline_over`]), and share a run there
-//! ([`one_spline_run`]): the walk's reading of C5's shared run, as the
-//! pose's one-curve reading is the conics'. No piece about the run clears,
-//! so the bisection would spend its budget; what is left of the spans
-//! beside it is walked. Spans with no parameters in common are walked whole.
-//! Copies of one curve on two nets (reversed, or with a knot inserted),
-//! two copies of one periodic cubic, and a closed spline read from two
-//! starts are not read so, and spend it.
+//! **One spline, first.** Two splines on one basis whose control points agree
+//! within the band are one curve over the parameters their spans have in
+//! common ([`one_spline_over`]), and share a run there ([`one_spline_run`]):
+//! the walk's reading of C5's shared run, as the pose's one-curve reading is
+//! the conics'. No piece about the run clears, so the bisection would spend
+//! its budget; what is left of the spans beside it is walked. Spans with no
+//! parameters in common are walked whole. Copies of one curve on two nets
+//! (reversed, or with a knot inserted), two copies of one periodic cubic, a
+//! closed spline read from two starts, and a closed spline with no ends
+//! against a span of it with ends are not read so, and spend it.
 //!
-//! **Ends first, then candidates.** Each span's ends are read against
-//! the other span at each of their feet there. Then each span's middle,
-//! and the points halfway between one span's end and the feet of the
-//! other's ends, one of which a positive-length overlap holds, are read
-//! on both spans: on the span each was read from at its own parameter
-//! there, and on the other at each of its feet. A foot is the carrier's
-//! closed-form parameter where it inverts (a line, a circle), and
-//! otherwise the middle of the first of each run of pieces the point may
-//! rest on, polished to the point's foot ([`Curve3::foot`]). A point a
-//! closed-form carrier reads off is not read on a spline. A witness halfway to
-//! an unpolished piece middle lies within the band's gap of a joint, not
-//! at it. An endless span ([`Span::endless`]) has no ends ([`Span::ends`]):
-//! none is read, and none anchors a witness.
+//! **Ends first, then candidates.** Each span's ends are read against the
+//! other span at each of their feet there. Then each span's middle, and the
+//! points halfway between one span's end and the feet of the other's ends,
+//! one of which a positive-length overlap holds, are read on both spans: on
+//! the span each was read from at its own parameter there, and on the other
+//! at each of its feet. A foot is the carrier's closed-form parameter where
+//! it inverts (a line, a circle), and otherwise the middle of the first of
+//! each run of pieces the point may rest on, polished to the point's foot
+//! ([`Curve3::foot`]). A point a closed-form carrier reads off is not read on
+//! a spline. A witness halfway to an unpolished piece middle lies within the
+//! band's gap of a joint, not at it. An endless span ([`Span::endless`]) has
+//! no ends ([`Span::ends`]): none is read, and none anchors a witness.
 //!
 //! **The walk** is [`geom_core::bisect`]'s, over pairs of pieces. A piece
-//! reaches at most `ℓ` metres from its middle point, `ℓ` its half-span
-//! times the carrier's greatest speed over the piece (`Read::hi_over`). Two pieces are cleared when the
-//! distance between their middle points less both reaches decides
-//! positive (`curve_pair_walk_clear`), or the distance's component
-//! along a unit `n` less each piece's run along `n` and its bend
-//! (`|n·C′|·h + |C″|·h²/2`, [`geom::carrier_speed::accel_hi`]), read
-//! along the gap and across each piece's tangent. The bend needs each
-//! carrier `C¹` across its piece, and its bound is finite only where it
-//! is: a spline with a crease clears on the first reading alone. Pieces
-//! stop at [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two
-//! carriers' summed curvature bound (`curve_pair_walk_piece`). Where
-//! that bound is not finite (a spline with a crease, or whose speed
-//! floor certifies nothing) the floor is zero, poison, or at `Interval`
-//! an enclosure reaching zero, and a piece stops only once its reach is
-//! within the band. A pair that
-//! stops is polished toward the meeting by Gauss–Newton held to the two
-//! spans (`polish::pair_held`; an endless span holds nothing), and the
-//! polished pair is read as that pair (`Found::read_pair`): its own gap
-//! and each parameter's place on its span, with no foot, under the
-//! window the pieces make: the pair's
-//! gap bound and reach (`pose`'s module docs, "The gap's lower bound"),
-//! every pair of the pieces within the pieces' reach and the polish's
-//! run of it, and the curvature at most the carriers' bounds. An Off at
-//! the polished pair prunes only where that bound says the pieces hold
-//! no meeting of the spans. That Off reads a foot: the window's reach
-//! is placed on each span through `Span::past_by`, which reads
-//! `Span::place` and so [`Curve3::foot`]. Where the two-sided reading
-//! bounds no reach (its basin, `curve_pair_walk_basin`, or its move not
-//! proved), a pair
-//! held at an end of each span reads the one-sided window
-//! (`curve_pair_walk_basin_held`, [`window`]); where neither bounds a
-//! reach the window is undecided and the Off escalates. Every piece the
-//! walk does not clear ends at such a pair, so no meeting is left
-//! unread; an escalated clearing keeps its piece. Every point read is
-//! read under the reader's stretch rule (the parent module's docs). A
-//! walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
+//! reaches at most `ℓ` metres from its middle point, `ℓ` its half-span times
+//! the carrier's greatest speed over the piece (`Read::hi_over`). Two pieces
+//! are cleared when the distance between their middle points less both
+//! reaches decides positive (`curve_pair_walk_clear`), or the distance's
+//! component along a unit `n` less each piece's run along `n` and its bend
+//! (`|n·C′|·h + |C″|·h²/2`, [`geom::carrier_speed::accel_hi`]), read along
+//! the gap and across each piece's tangent. The bend needs each carrier `C¹`
+//! across its piece, and its bound is finite only where it is: a spline with
+//! a crease clears on the first reading alone. Pieces stop at
+//! [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two carriers'
+//! summed curvature bound (`curve_pair_walk_piece`). Where that bound is not
+//! finite (a spline with a crease, or whose speed floor certifies nothing)
+//! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
+//! and a piece stops only once its reach is within the band. A pair that
+//! stops is polished toward the meeting by Gauss–Newton held to the two spans
+//! (`polish::pair_held`; an endless span holds nothing), and the polished
+//! pair is read as that pair (`Found::read_pair`): its own gap and each
+//! parameter's place on its span, with no foot, under the window the pieces
+//! make: the pair's gap bound and reach (`pose`'s module docs, "The gap's
+//! lower bound"), every pair of the pieces within the pieces' reach and the
+//! polish's run of it, and the curvature at most the carriers' bounds. An Off
+//! at the polished pair prunes only where that bound says the pieces hold no
+//! meeting of the spans. That Off reads a foot: the window's reach is placed
+//! on each span through `Span::past_by`, which reads `Span::place` and so
+//! [`Curve3::foot`]. Where the two-sided reading bounds no reach (its basin,
+//! `curve_pair_walk_basin`, or its move not proved), a pair held at an end of
+//! each span reads the one-sided window (`curve_pair_walk_basin_held`,
+//! [`window`]); where neither bounds a reach the window is undecided and the
+//! Off escalates. Every piece the walk does not clear ends at such a pair, so
+//! no meeting is left unread; an escalated clearing keeps its piece. Every
+//! point read is read under the reader's stretch rule (the parent module's
+//! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
 //! ([`Unsettled::Exhausted`]).
 //!
 //! # The reach and the run, past a span
@@ -114,7 +109,7 @@
 
 use geom::{Curve3, CurveKind, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide};
+use geom_core::k_stats::{Pick, choose, decide, decide_reported};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
@@ -306,22 +301,38 @@ fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -
     }
 }
 
-/// The pieces of `span` that `q` may rest on, on the carrier's point walk
-/// ([`Curve3::point_walk`]), halved until each is decided clear of `q` or
-/// its reach stops at the band: the middle of the first piece of each run
-/// of kept pieces, adjacent end to end. Every point of the span within the
-/// band of `q` lies in a kept piece, and a run is one stretch of them, so
-/// its pieces seed one foot. A foot the one seed does not reach costs no
-/// false Off: that is read by the carrier's own walk over all of it
-/// ([`geom::curves::Foot::on_carrier`]), whatever the seed. It reads only the carrier's greatest speed, so
-/// it never refuses for want of a least one.
+/// The middle of the first piece of each run `q` may rest on
+/// ([`near_runs`]).
 fn near_pieces<T: Decide>(
     span: &Span<'_, T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
-    let mut out = Vec::new();
-    let mut run_end = None;
+    let runs = near_runs(span, q, band)?;
+    Ok(runs.into_iter().map(|run| run.first).collect())
+}
+
+/// A longest run of kept pieces, adjacent end to end: the middle of its
+/// first piece, and its two ends.
+struct NearRun<T> {
+    first: T,
+    ends: (T, T),
+}
+
+/// The pieces of `span` that `q` may rest on, on the carrier's point walk
+/// ([`Curve3::point_walk`]), halved until each is decided clear of `q` or its
+/// reach stops at the band, in runs. Every point of the span within the band
+/// of `q` lies in a kept piece, and a run is one stretch of them, so its
+/// pieces seed one foot. A foot the one seed does not reach costs no false
+/// Off: that is read by the carrier's own walk over all of it
+/// ([`geom::curves::Foot::on_carrier`]), whatever the seed. It reads only the
+/// carrier's greatest speed, so it never refuses for want of a least one.
+fn near_runs<T: Decide>(
+    span: &Span<'_, T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<Vec<NearRun<T>>, geom_core::bisect::Exhausted> {
+    let mut out: Vec<NearRun<T>> = Vec::new();
     span.carrier().point_walk(
         q,
         span.params(),
@@ -338,10 +349,13 @@ fn near_pieces<T: Decide>(
             if stops("curve_pair_walk_foot_piece", p.reach, None, band) {
                 // The walk hands its pieces on in parameter order, two
                 // adjacent ones the one cut between them.
-                if !run_end.is_some_and(|end| same(end, p.span.0)) {
-                    out.push(p.mid);
+                match out.last_mut() {
+                    Some(run) if same(run.ends.1, p.span.0) => run.ends.1 = p.span.1,
+                    _ => out.push(NearRun {
+                        first: p.mid,
+                        ends: p.span,
+                    }),
                 }
-                run_end = Some(p.span.1);
                 return PieceStep::Settled;
             }
             PieceStep::Halve
@@ -350,10 +364,10 @@ fn near_pieces<T: Decide>(
     Ok(out)
 }
 
-/// The seeds of `q`'s feet on `r`'s carrier where it may lie on it within
-/// the band (module docs): [`Curve3::param_near`]'s parameter where the
-/// kind inverts, else one seed for each run of pieces of the span `q` may
-/// rest on ([`near_pieces`]). Each is a seed, read at its foot ([`Curve3::foot`]).
+/// The seeds of `q`'s feet on `r`'s carrier where it may lie on it within the
+/// band (module docs): [`Curve3::param_near`]'s parameter where the kind
+/// inverts, else one seed for each run of pieces of the span `q` may rest on
+/// ([`near_pieces`]). Each is a seed, read at its foot ([`Curve3::foot`]).
 fn feet<T: Decide>(
     r: &Read<'_, '_, T>,
     q: Point3<T>,
@@ -819,8 +833,9 @@ fn inside<T: Decide>(span: &Span<'_, T>, t: T, band: Band) -> Option<bool> {
 /// outside the interval is walked against the whole other span. A meeting
 /// with both parameters inside the interval is on the run on both spans, and
 /// is the run's. A part meets the run where it was cut, and that meeting is
-/// the run's too ([`beside_the_run`]); one in a stretch with it escalates,
-/// as two meetings in any stretch do.
+/// the run's too, but not the crossing of a part that comes back to the
+/// cut's point ([`beside_the_run`]); one in a stretch with it escalates, as
+/// two meetings in any stretch do.
 ///
 /// The witness is the interval's middle, the pair `(t, t)` read as that pair
 /// ([`Found::read_pair`]) with no foot: at an enclosure a foot is a number a
@@ -890,7 +905,11 @@ fn one_spline_run<T: geom::StoresFoot>(
 
 /// The meetings of `other` with the parts of `own` outside `over`, the
 /// parameters the two share a run over, and the first refusal a part met.
-/// A part's meeting at its cut is the run's and is not one of them.
+///
+/// A part meets the run at its cut, and that meeting is the run's. The walk
+/// reads one meeting at a point, so a part that comes back to the cut's
+/// point at another parameter has its crossing there read as the cut's:
+/// those are read apart ([`returns`]), and the walk's at the cut dropped.
 fn beside_the_run<T: geom::StoresFoot>(
     own: &Span<'_, T>,
     other: &Span<'_, T>,
@@ -909,12 +928,22 @@ fn beside_the_run<T: geom::StoresFoot>(
         (super::SpanEnd::Start, near_start, super::SpanEnd::Stop),
         (super::SpanEnd::Stop, near_stop, super::SpanEnd::Start),
     ] {
-        // The run reaches this end: no part is left past it.
+        // The run reaches this end: no part is left past it. The end's
+        // point alone does not say so, since a part that closes on itself
+        // starts at the point it was cut at.
+        let kept = own.at(super::Hit::End(keep));
         let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) {
+        if read.place == Ok(super::Place::End(keep)) && !longer(own, (kept, at), band) {
             continue;
         }
-        let points = match walked(&own.cut(keep, at), other, band) {
+        let part = own.cut(keep, at);
+        for back in returns(&part, (keep, at), other, band) {
+            match back {
+                Ok(m) => out.extend(m),
+                Err(fault) => refused = refused.or(Some(fault)),
+            }
+        }
+        let points = match walked(&part, other, band) {
             Ok(met) => met.points,
             Err(refusal) => {
                 refused = refused.or(Some(refusal.fault));
@@ -928,6 +957,88 @@ fn beside_the_run<T: geom::StoresFoot>(
         );
     }
     (out, refused)
+}
+
+/// Whether the span's arc between two of its parameters may be longer than
+/// the band: its extent at the span's greatest speed, decided past it
+/// (`curve_pair_walk_part`).
+fn longer<T: Decide>(span: &Span<'_, T>, (s, t): (T, T), band: Band) -> bool {
+    let extent = Margin::metered_sup((t - s).abs(), span.speeds().1);
+    surely("curve_pair_walk_part", extent.value(), band, Sign::Positive)
+}
+
+/// **Where a part comes back to the point it was cut at**: `part` runs from
+/// its `keep` end to its cut, the parameter `at`, which is the end `other`
+/// begins to share the curve at. A parameter of the part other than the cut
+/// whose point is the cut's is a crossing of the curve with itself there,
+/// one of its parameters outside the run: a meeting of the part with
+/// `other`'s end.
+///
+/// Every such parameter lies in a run of pieces the cut's point may rest on
+/// ([`near_runs`]). The run that ends at the cut is the cut's own; each
+/// other is read by [`return_in`], one answer for each, so one that refuses
+/// hides none of the rest. The piece walk's budget is the one refusal.
+fn returns<T: geom::StoresFoot>(
+    part: &Span<'_, T>,
+    (keep, at): (super::SpanEnd, T),
+    other: &Span<'_, T>,
+    band: Band,
+) -> Vec<Result<Option<Meeting<T>>, MeetFault>> {
+    let on_other = super::Hit::End(if same(at, other.params().0) {
+        super::SpanEnd::Start
+    } else {
+        super::SpanEnd::Stop
+    });
+    match near_runs(part, part.carrier().eval(at), band) {
+        Ok(runs) => runs
+            .into_iter()
+            .filter(|run| !same(run.ends.0, at) && !same(run.ends.1, at))
+            .map(|run| return_in(part, (keep, at), &run, on_other, band))
+            .collect(),
+        Err(geom_core::bisect::Exhausted) => {
+            vec![Err(MeetFault::Unsettled(Unsettled::Exhausted))]
+        }
+    }
+}
+
+/// The return of `part` to its cut's point in one run of pieces
+/// ([`returns`]): the point's foot held to the run, read as a pair with the
+/// cut, `on_other` the cut on the other span. `None` where it is decided
+/// off the point.
+///
+/// # Errors
+///
+/// The foot's gap, or its chord to the kept end, in the band's gap.
+fn return_in<T: geom::StoresFoot>(
+    part: &Span<'_, T>,
+    (keep, at): (super::SpanEnd, T),
+    run: &NearRun<T>,
+    on_other: super::Hit<T>,
+    band: Band,
+) -> Result<Option<Meeting<T>>, MeetFault> {
+    let carrier = part.carrier();
+    let q = carrier.eval(at);
+    let t = carrier.foot_within(q, run.ends, run.first, band).seed();
+    let point = carrier.eval(t);
+    let gap = decide_reported("curve_pair_walk_pair_gap", Margin::norm3(point - q), band)?;
+    if gap.sign != Sign::Zero {
+        return Ok(None);
+    }
+    // By the kept end's own chord: the part's place at `t` would read the
+    // cut, whose point this is too.
+    let off = Margin::norm3(point - carrier.eval(part.at(super::Hit::End(keep))));
+    let on_a = match decide("curve_pair_span_end_chord", off, band)? {
+        Sign::Zero => super::Hit::End(keep),
+        Sign::Positive | Sign::Negative => super::Hit::On {
+            t,
+            margin: gap.margin,
+        },
+    };
+    Ok(Some(Meeting {
+        point,
+        on_a,
+        on_b: on_other,
+    }))
 }
 
 /// **The meetings of `a` and `b` by the walk** (module docs).

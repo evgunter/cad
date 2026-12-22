@@ -38,8 +38,8 @@ fn census<T: Decide + topo::AtRestPolicy>(
 
 /// The census ends, and says the same at both scalars: the four pairs of
 /// rails overlap, and every other finding is of the same kind in the same
-/// order. Red where the walk reads no run of one spline (`one_spline`
-/// answering `false`): at `f64` the rails are then reported crossing at a
+/// order. Red where the walk reads no run of one spline (`one_spline_run`
+/// answering `None`): at `f64` the rails are then reported crossing at a
 /// point, and over the box two of them are not read.
 #[test]
 fn a_boxed_lofts_copies_census_as_at_the_nominal() {
