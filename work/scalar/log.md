@@ -1786,3 +1786,18 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `from-computed-claims-a-zero-tangent-at-a-dual` is a parent that closes with its children.
   - The pcurve door is parked.
   - The 9181 siblings are P2 and wait on these. The span-end row is also coupled to the recorded-end lane's ground.
+
+## 2026-12-22 19:17Z — the recorded-end unit re-scoped onto the composite walk
+
+- **The lane stopped** on main `42a7c0d1837`. Its route had `edge_roots` read a refused end run as the end's meeting wherever the end's vertex was recorded on the plane. PR 9688 (SPLICE, merged 2026-12-21) rules that out: "What an end owns is `cross`'s answer … a reader that holds both decides neither by the other". It also removed `window_at_an_end`.
+- **The lane's measurement** (dated section on the row): at 9249's stops, and at the 1e-12 stops 10 and 100 bands past the root, the walk's end reads ON. The refusal comes from the continuation's reach in the gap, or from a `Tangency` stretch.
+- **Accepted and re-scoped, the same lane:** `briefs/a-recorded-end-is-crosss-meeting.md` @ `4ad7b0810f9`, branch `scalar/a-recorded-end-is-crosss-meeting` from main.
+  - The composite walk answers that end's meeting with its run as the allowance (DL5.2 as ruled on 9181; 9688's owner sentence).
+  - `edge_roots` is unchanged.
+  - The riding row is read against 9688.
+- **Not a fork**: the two ratified texts settle it.
+- **Seam**:
+  - The ground is SPLICE's. A note is on `work/splice/log.md`.
+  - SPLICE's open `[ev]` PR 9733 (C5: an end in the band's gap) is kept out of the unit. The lane stops if its change would decide a gap end.
+  - SPLICE's P0 on torus ends is on the conic doors, not the spline composite: no overlap.
+- **The old branch** `scalar/a-recorded-end-reads-its-run` (`8c58fa65b7`) stays as the record. Tier unchanged: DUAL M, sequential.
