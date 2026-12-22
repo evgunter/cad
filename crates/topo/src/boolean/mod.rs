@@ -498,6 +498,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_unread_shadow" | "pm_census_unread_shadow_end" => {
             "whether a reading left undecided lies where a touch already found lies"
         }
+        "pm_census_opposed_sink" | "pm_census_opposed_sink_corner" => {
+            "how deep a flat face of the body sinks into a part it faces on near one plane"
+        }
         "pm_census_unread_slab" => {
             "whether two flat faces of the body on near one plane share area thicker than the \
              tolerance"
