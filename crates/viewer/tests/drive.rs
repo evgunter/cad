@@ -1531,21 +1531,11 @@ mod pattern_member_pick {
         );
         // The pin was drawn on a free profile, so the pattern stands in
         // the pin's space and the plate in its own: the commit names the
-        // move, and one press cuts every member's hole.
-        let plate_space = driver.session().committed_doc().node_space(plate);
-        click(&mut driver, "Move *");
-        let doc = driver.session().committed_doc();
+        // move. What the press cuts is `named_press`'s.
+        let said = driver.dump().replace('⏎', " ");
         assert!(
-            doc.ids()
-                .iter()
-                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
-            "the subtract lands: {}",
-            driver.dump()
-        );
-        assert_eq!(
-            doc.node_space(pattern),
-            plate_space,
-            "the row is moved into the plate's space"
+            said.contains("Move ") && said.contains("'s space and subtract"),
+            "the commit names the move: {said}"
         );
     }
 }
