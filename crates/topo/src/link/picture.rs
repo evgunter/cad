@@ -93,6 +93,10 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
         self.offset(p, n).abs() + slack
     }
 
+    /// **The slack `rd` charges a reading of `self` against sector `s`**,
+    /// in metres, as [`Picture::side`] charges it.
+    fn slack_from(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> T;
+
     /// The probe a fraction `t` of the way from `self` to `w`.
     fn between(self, w: Self, t: T) -> Option<Self>;
 
@@ -223,6 +227,10 @@ impl<T: Decide> Picture<T> for Point3<T> {
         Some(super::ray_meets(p, m, self, wedge))
     }
 
+    fn slack_from(self, _: Point3<T>, _: &Sector<T, Self>, rd: Reading<T>) -> T {
+        rd.slack()
+    }
+
     fn between(self, w: Self, t: T) -> Option<Self> {
         Some(self + (w - self) * t)
     }
@@ -278,8 +286,17 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// direction is fixed once), a reference at the wedge's far points' sum
 /// and its rays' unit bisector, each read over the far side along it.
 /// Offsets that place a meet are the far points' from below, in metres,
-/// as the point picture's. Readings are about the cone's point `p`: a sector on
-/// its own apex off `p` is read over the reading's slack, as every link's.
+/// as the point picture's.
+///
+/// Every reading takes its two operands as if they left one point. On a
+/// reading by apexes ([`Reading::by_apexes`]) each charges the distance
+/// between the points they do leave ([`Dir::apart`]), a crossing's from
+/// the farther of its arc's two ends.
+///
+/// A plane side is read at the direction's own extent, however short the
+/// sector's rays are. The charge makes its sign the true one at that
+/// extent; at the end of a shorter partner's face, where both still run,
+/// it can be off by up to the one offset between the two points.
 impl<T: Decide> Picture<T> for Dir<T> {
     const REACHES: &'static [ArcReach] = &[ArcReach::Near, ArcReach::Out];
 
@@ -296,13 +313,15 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// At the direction's own extent: a plane carries no arm, and the
     /// base read its point at the point's own distance.
-    fn side(self, _: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+    fn side(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        let rd = rd.over(self.leaves().from(s.apex - p));
         Dir::side(self, (LINK_PLANE, LINK_PLANE_STRADDLE), s.outward, rd).map_err(Into::into)
     }
 
     /// At the lesser of the two extents, the stretch both run, as the
     /// base drew the farther point in to the nearer's distance.
     fn turn(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        let rd = rd.over(self.apart(x));
         Dir::turn(self, (LINK_WEDGE, LINK_WEDGE_STRADDLE), m, x, rd).map_err(Into::into)
     }
 
@@ -316,6 +335,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// At the lesser of the two extents, as [`Picture::turn`].
     fn ahead(self, _: Point3<T>, x: Self, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+        let rd = rd.over(self.apart(x));
         Dir::ahead(self, (LINK_AHEAD, LINK_AHEAD_STRADDLE), x, rd).map_err(Into::into)
     }
 
@@ -329,7 +349,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// `x` against the plane of normal `m` through the line of `self`, at
     /// the lesser of the two extents, as [`Picture::turn`].
     fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: Reading<T>) -> Option<Sign> {
+        let rd = rd.over(self.apart(x));
         Dir::against(self, (LINK_PLANE, LINK_PLANE_STRADDLE), m, x, rd).ok()
+    }
+
+    fn slack_from(self, p: Point3<T>, s: &Sector<T, Self>, rd: Reading<T>) -> T {
+        rd.over(self.leaves().from(s.apex - p)).slack()
     }
 
     /// The far point's offset from below, in metres, as the point
@@ -389,18 +414,21 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// each at the probe's extent ([`ArcReach::Near`]) or out at the
     /// greater of that and the wedge's shorter ray's
     /// ([`ArcReach::Out`]), as the point picture carries its references.
+    /// The probe's extent, used by a reference leaving another point,
+    /// widens by the distance between the two ([`Dir::extent_at`]).
     fn references(self, b: Self, _: Point3<T>, q: Self, arc: ArcReach) -> [Option<Self>; 2] {
         let centroid = self.mid(b);
         let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
         let ray = self.arm().min(b.arm());
-        [centroid, bisector].map(|c| c.map(|c| Dir::carried_to(c.unit(), arc_extent(arc, q, ray))))
+        [centroid, bisector].map(|c| c.map(|c| c.at_extent(arc_extent(arc, q.extent_at(c), ray))))
     }
 
     /// The end `self` at the probe's extent ([`ArcReach::Near`]) or out at
     /// the greater of that and its own ([`ArcReach::Out`]), as the point
-    /// picture carries an end.
+    /// picture carries an end; the probe's widened as
+    /// [`Picture::references`]'.
     fn carried(self, _: Point3<T>, q: Self, arc: ArcReach) -> Self {
-        Dir::carried_to(self.unit(), arc_extent(arc, q, self.arm()))
+        self.at_extent(arc_extent(arc, q.extent_at(self), self.arm()))
     }
 
     /// The chord between the two ends' far points, each end at its own
@@ -425,6 +453,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         rd: Reading<T>,
     ) -> Result<(), Unsettled<T>> {
         let name = arc.name();
+        let rd = rd.over(self.apart(w));
         let d = metric::settle_at_sides(
             (name, LINK_ARC_STRADDLE),
             &[self.spreads(), w.spreads()],
@@ -450,15 +479,15 @@ fn opposite(a: Sign, b: Sign) -> bool {
 }
 
 /// **The extent a parity arc's far end is read at** ([`ArcReach`]): the
-/// probe `q`'s, or out at the greater of that and `ray`, the end's own
+/// probe's, `q`, or out at the greater of that and `ray`, the end's own
 /// reach, as [`ArcReach::reference`] places a point.
 fn arc_extent<T: Decide>(
     arc: ArcReach,
-    q: Dir<T>,
+    q: geom_brep::LeverBounds<T>,
     ray: geom_brep::LeverBounds<T>,
 ) -> geom_brep::LeverBounds<T> {
     match arc {
-        ArcReach::Near => q.arm(),
-        ArcReach::Out => q.arm().max(ray),
+        ArcReach::Near => q,
+        ArcReach::Out => q.max(ray),
     }
 }

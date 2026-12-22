@@ -300,8 +300,9 @@ pub(crate) struct PierceDatum<T: geom_core::Real> {
 /// its value, and what comes back is a selection.
 impl<V: Decide> PierceDatum<V> {
     /// **A bound's side of the face** on the reading `rd`: the run band
-    /// alone, or a cone's over its tie where the side is handed to that
-    /// cone ([`crate::link::Cone::reading`]); its lever the face's within
+    /// alone, or over the distance between two vertices, where the side is
+    /// handed to a cone ([`crate::link::Cone::given_reading`]) or read of a
+    /// partner off the touch ([`partner_side`]); its lever the face's within
     /// the bound's own reach ([`super::sectors::pierce_side`]).
     pub(super) fn side<T: geom_core::Real<Value = V>>(
         self,
@@ -412,7 +413,7 @@ pub(super) enum PartnerRead {
 ///
 /// Each bound departs from the partner's own point, `partner.at`, which
 /// stands off the touch point `own_at` by up to the pair's tie, so each
-/// is read over that offset ([`crate::link::metric::Reading::tied`]): a
+/// is read over that offset ([`crate::link::metric::Reading::apart`]): a
 /// side the band decides but the offset could move is the slack's tie,
 /// read to the order that clears it ([`crate::bound_side::read`]).
 ///
@@ -435,7 +436,7 @@ pub(super) fn partner_side<T: Decide>(
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
-    let rd = crate::link::metric::Reading::tied(band, (partner.at - own_at).norm());
+    let rd = crate::link::metric::Reading::apart(band, (partner.at - own_at).norm());
     // Two decided bounds on opposite sides answer `Across`, a theorem
     // whatever the other bounds read, so they answer past a bound kept
     // in band (`climb_differing`). Only an agreement of every bound reads
@@ -513,8 +514,9 @@ pub(crate) type Touched<'a, T> = (
 /// side of every face of the cone is the edge's bound's, read through
 /// the one bound-side reading ([`super::sectors::given_side`]) and handed
 /// to the cone ([`crate::link::Cone::reads_given`]), which reads crossing
-/// parity over it: a partner's face on the cone's reading, over the
-/// partners' tie ([`crate::link::Cone::reading`]); the touched face on the
+/// parity over it: a partner's face over the distance between the vertex
+/// and that partner ([`crate::link::Cone::given_reading`]), as the cone
+/// reads it; the touched face on the
 /// band alone, as the pierce reads it. Where some edge reads in band, no edge is
 /// classed: the inner `Err` names the first such edge and why the cone
 /// read nothing of it ([`EdgeInBand`]). Refuses as an invariant where an
@@ -588,7 +590,6 @@ pub(crate) fn cone_classes<T: Decide>(
         touched.map(|(_, normal, _)| normal.vec()),
     )
     .map_err(|_| invariant("a vertex's partners and touched face hold no face at its point"))?;
-    let rd = cone.reading(band);
     let disc = cone.inside(0);
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
@@ -596,6 +597,7 @@ pub(crate) fn cone_classes<T: Decide>(
         let (dir, reach) = (dir.map(v), reach.projected());
         for (k, s) in heads.iter().enumerate() {
             let datum = s.datum().projected();
+            let rd = cone.given_reading(k, band);
             let side = super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing);
             given.extend(side.map(|side| (k, side)));
         }
@@ -4834,7 +4836,7 @@ mod tests {
             bend: FaceBend::ball(z, radius),
             lever: PierceLever::Everywhere(radius),
         };
-        let (plain, offset) = (Reading::plain(band), Reading::tied(band, 0.9 * zero));
+        let (plain, offset) = (Reading::plain(band), Reading::apart(band, 0.9 * zero));
         let edge = |rd| {
             super::super::sectors::pierce_side(
                 partner[0].end,
@@ -5068,7 +5070,7 @@ mod tests {
     /// partner's convex corner `0.9·zero` off the vertex's point, and an
     /// edge inside one of its faces `1.5·zero` off that face's plane, on a
     /// band with `K = 1.4`. The band decides the edge's side and the slack
-    /// (`1.8·zero`) does not: its descent is unparted from the face, so
+    /// (`0.9·zero`) does not: its descent is unparted from the face, so
     /// the cone is handed nothing and reads the edge in band of the face
     /// inside it: no class, not an edge published on the face. With the
     /// partner at the point the edge reads off the face.
@@ -5139,7 +5141,7 @@ mod tests {
     /// `K = 1.4`. The face's plane and the edge both stand at the vertex's
     /// own point, which the partner's offset does not move: the edge reads
     /// `Out` with the partner at the point and `0.9·zero` off it alike.
-    /// Read over the tie's slack (`1.8·zero`), the band's side would be
+    /// Read over the partner's distance, the band's side would be
     /// the slack's tie, and the edge would read nothing.
     #[test]
     fn the_touched_faces_side_is_read_on_the_band_alone() {
@@ -5379,25 +5381,26 @@ mod tests {
         );
     }
 
-    /// **Twice the tie over-charges a gathered cone's reading, never
-    /// under.** The negative octant's corner stands `d` off the vertex
-    /// (1e-8 or 3e-8) along `x` or along `z`, on the vertex's keys: behind
+    /// **A gathered cone decides an edge's side where its far end's true
+    /// side clears the band, and that side**, charged the distance between
+    /// the vertex and the partner once ([`crate::link::Cone::reading`]).
+    /// The negative octant's corner stands `d` off the vertex (1e-8 or
+    /// 3e-8) along `x` or along `z`, on the vertex's keys: behind
     /// its face through that axis or in front of it. The vertex's edge, a
     /// unit long, leaves across that face by a tilt `s` and along `−1` in
     /// the other two axes. The cone reads directions, not points, so its
     /// reading of the face is the edge's tilt alone, while where the
     /// edge's far end truly stands off the face is that tilt less the
-    /// offset. Charged twice the tie (`metric::Reading::tied`), each
-    /// verdict the cone decides has the far end's true side, past the
-    /// offset by more than the band's zero; and some tilt whose true side
-    /// already clears the offset is still refused: the slack covers the
-    /// offset with room to spare.
+    /// offset. A side decided is the far end's true one, past the band's
+    /// zero; and a far end truly past the escalation is decided, which
+    /// charged twice the distance it would not be until `d` further.
     #[test]
-    fn twice_the_tie_over_charges_a_gathered_cones_reading_never_under() {
-        let zero = Band::linear_at(Tol::witness(), 1e-9).unwrap().zero();
+    fn a_gathered_cones_verdict_is_the_far_ends_true_side() {
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
         for d in [1e-8, 3e-8] {
             for axis in [0, 2] {
-                let mut over = 0;
+                let mut once = 0;
                 for behind in [true, false] {
                     // The face through the corner across `axis`, at `∓d`
                     // from the vertex: behind it the vertex stands outside,
@@ -5424,24 +5427,25 @@ mod tests {
                         .unwrap()
                         .map(|v| v[0].1);
                         // The far end's depth into the partner past its face.
-                        let depth = face - u.to_array()[axis];
+                        let rise = u.to_array()[axis];
+                        let depth = face - rise;
+                        let across = rise.abs() > d;
                         let at = format!("d = {d:e}, axis {axis}, s = {s:e}, depth {depth:e}");
                         match got {
-                            Ok(In) => assert!(depth > d + zero, "In at {at}"),
-                            Ok(Out) => assert!(-depth > d + zero, "Out at {at}"),
+                            Ok(In) => assert!(depth > zero, "In at {at}"),
+                            Ok(Out) => assert!(-depth > zero, "Out at {at}"),
                             Ok(code) => assert!(depth.abs() <= d, "{code:?} at {at}"),
-                            Err(_) => {
-                                if depth.abs() > d + zero {
-                                    over += 1;
-                                }
-                            }
+                            Err(_) => assert!(
+                                !across || depth.abs() <= escalate * (1.0 + 1e-6),
+                                "refused at {at}"
+                            ),
                         }
+                        once += usize::from(
+                            across && depth.abs() > escalate && depth.abs() < escalate + d,
+                        );
                     }
                 }
-                assert!(
-                    over > 0,
-                    "the slack refuses a tilt whose true side clears the offset {d:e}"
-                );
+                assert!(once > 0, "tilts twice the distance {d:e} would refuse");
             }
         }
     }

@@ -1,0 +1,406 @@
+//! **A gathered cone's reading by apexes**: what each decision charges
+//! where the cone's corners stand off its point, against the truth of
+//! rays that each leave their own point.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::{
+    Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sign, Unread,
+};
+use geom_brep::LeverBounds;
+use geom_core::test_support::fixture_lever;
+use geom_core::{Band, Point3, UnitVec3, Vec3};
+use test_utils::fuzz;
+
+const ZERO: f64 = 1e-9;
+
+const NAMES: (&str, &str) = (LINK_WEDGE, LINK_WEDGE_STRADDLE);
+
+/// `K = 1.4`: a gap narrower than any tie the rows stand a corner off by.
+fn band() -> Band {
+    Band::new(ZERO, 1.4 * ZERO).unwrap()
+}
+
+fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
+    Vec3::new(x, y, z)
+}
+
+/// A random unit vector.
+fn unit(rng: &mut fuzz::Rng) -> Vec3<f64> {
+    loop {
+        let u = v(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        );
+        if u.norm() > 0.1 && u.norm() < 1.0 {
+            return u.normalize();
+        }
+    }
+}
+
+/// `v` turned by `t` about the unit `axis`.
+fn turned(v: Vec3<f64>, axis: Vec3<f64>, t: f64) -> Vec3<f64> {
+    v * t.cos() + axis.cross(v) * t.sin() + axis * (axis.dot(v) * (1.0 - t.cos()))
+}
+
+/// The convex corner at `apex` between the three directions `e`, a
+/// right-handed frame: face `k` spans the two others, outward `−e[k]`.
+fn corner(apex: Point3<f64>, e: [Vec3<f64>; 3], l: [f64; 3]) -> Vec<Fan<f64>> {
+    (0..3)
+        .map(|k| {
+            let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+            Fan {
+                outward: -e[k],
+                apex,
+                rays: vec![Dir::row(e[j] * l[j]), Dir::row(e[i] * l[i])],
+            }
+        })
+        .collect()
+}
+
+fn octant(apex: Point3<f64>) -> Vec<Fan<f64>> {
+    corner(
+        apex,
+        [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
+        [1.0; 3],
+    )
+}
+
+fn gathered(p: Point3<f64>, fans: Vec<Fan<f64>>) -> Cone<f64, Dir<f64>> {
+    Cone::gathered(p, fans, Vec::new()).expect("a cone")
+}
+
+/// **A cone whose corners stand at its point is read over nothing, bit
+/// for bit**: random corners about random points, probes a few bands off
+/// their faces and edges, read by apexes and read over a slack of zero.
+/// Every answer is the same, and every refusal the same to the bits of the
+/// margin it carries. Red where a corner at the cone's point is charged
+/// anything, or has an extent widened by it.
+#[test]
+fn a_cone_whose_apexes_coincide_reads_bit_for_bit_as_over_no_tie() {
+    let mut rng = fuzz::start("link_apart_coincident");
+    let (mut read, mut refused) = (0, 0);
+    for _ in 0..fuzz::scaled(2_000) {
+        let p = Point3::origin() + unit(&mut rng) * rng.log_uniform(1e-3, 1e3);
+        let e0 = unit(&mut rng);
+        let e1 = e0.cross(unit(&mut rng)).normalize();
+        let e = [e0, e1, e0.cross(e1)];
+        let l = [0; 3].map(|_| rng.log_uniform(1e-6, 10.0));
+        let cone = gathered(p, corner(p, e, l));
+        let r = rng.log_uniform(1e-6, 10.0);
+        let k = rng.below(3);
+        let mut hair = || rng.range(-4.0, 4.0) * ZERO / r;
+        let (y, t) = (hair(), hair());
+        let q = Dir::row((e[k] + e[(k + 1) % 3] * y + e[(k + 2) % 3] * t).normalize() * r);
+        let by_apexes = cone.reads_given(q, &[], cone.reading(band()));
+        let over_none = cone.reads_given(q, &[], Reading::tied(band(), 0.0));
+        match by_apexes {
+            Ok(_) => read += 1,
+            Err(_) => refused += 1,
+        }
+        assert_eq!(
+            format!("{by_apexes:?}"),
+            format!("{over_none:?}"),
+            "{}",
+            fuzz::replay()
+        );
+    }
+    assert!(
+        read > 100 && refused > 100,
+        "both answers and refusals are compared: {read} read, {refused} refused"
+    );
+}
+
+/// **A reading across two points has the right sign where both run**: a
+/// ray leaving one point against a probe leaving another a tie away, the
+/// probe within a few ties of the ray's line, at reaches from half a tie
+/// up. The truth is the probe's real point at the end of the stretch both
+/// run, off the plane through the ray's line. Charged the distance between
+/// the two points, no decided turn has the wrong side; charged half of it,
+/// many do, so the distance itself is what is owed. Red where
+/// [`Dir::apart`] or the charge falls short of it.
+#[test]
+fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
+    let mut rng = fuzz::start("link_apart_pair_sweep");
+    let band = Band::new(1e-3 * ZERO, 1.4e-3 * ZERO).unwrap();
+    let (mut decided, mut wrong, mut half_wrong) = (0, 0, 0);
+    for _ in 0..fuzz::scaled(20_000) {
+        let g = ZERO;
+        let r = unit(&mut rng);
+        let m = r.cross(unit(&mut rng)).normalize();
+        let across = m.cross(r);
+        let (reach_r, reach_x) = (g * rng.log_uniform(0.5, 1e3), g * rng.log_uniform(0.5, 1e3));
+        let common = reach_r.min(reach_x);
+        // The probe off the ray's line by up to four ties where both end.
+        let sin = (rng.range(-4.0, 4.0) * g / common).clamp(-1.0, 1.0);
+        let along = turned(r, across, rng.range(0.0, core::f64::consts::TAU));
+        let x = along * (1.0 - sin * sin).sqrt() + across * sin;
+        // The probe's point off the ray's, and the end of the stretch both
+        // run: no further along the probe than its reach, and no further
+        // from the ray's point than the ray's.
+        let from = unit(&mut rng) * g;
+        let b = from.dot(x);
+        let within = b * b - (g * g - reach_r * reach_r);
+        if within < 0.0 {
+            continue;
+        }
+        let end = reach_x.min(-b + within.sqrt());
+        if end <= 0.0 {
+            continue;
+        }
+        let truth = across.dot(from + x * end);
+        let ray = Dir::row(r * reach_r);
+        let probe = Dir::row(x * reach_x).leaving(from);
+        let wrong_side = |s: Sign| match s {
+            Sign::Zero => false,
+            Sign::Positive => truth <= 0.0,
+            Sign::Negative => truth >= 0.0,
+        };
+        let p = Point3::origin();
+        if let Ok(got) = Picture::turn(ray, p, m, probe, Reading::by_apexes(band)) {
+            decided += usize::from(got != Sign::Zero);
+            wrong += usize::from(wrong_side(got));
+        }
+        if let Ok(got) = ray.turn(NAMES, m, probe, Reading::apart(band, 0.5 * g)) {
+            half_wrong += usize::from(wrong_side(got));
+        }
+    }
+    println!("{decided} decided, {wrong} wrong; at half the distance {half_wrong} wrong");
+    assert_eq!(wrong, 0, "of {decided} decided; {}", fuzz::replay());
+    assert!(
+        decided > 1_000 && half_wrong > 100,
+        "the sweep reaches the charge: {decided} decided, {half_wrong} wrong at half"
+    );
+}
+
+/// **Two partners each off the point, the probe beside one**: disjoint
+/// corners, each off the cone's point by up to a tie and most often
+/// opposite, a probe within a few ties of a face or an edge of one. The
+/// class read is the real one of the probe's far point against the two
+/// corners where they stand. Red where a partner's faces are charged less
+/// than its own distance: charged half, some classes are wrong.
+#[test]
+fn two_partners_off_the_point_never_read_the_probes_end_wrong() {
+    let mut rng = fuzz::start("link_apart_two_partners");
+    let (mut decided, mut wrong, mut half_wrong) = (0, 0, 0);
+    for _ in 0..fuzz::scaled(4_000) {
+        let tie = rng.log_uniform(3.0 * ZERO, 300.0 * ZERO);
+        let base = unit(&mut rng);
+        let e0 = unit(&mut rng);
+        let e1 = e0.cross(unit(&mut rng)).normalize();
+        let first = [e0, e1, e0.cross(e1)];
+        // The first corner's mirror in its point, turned about its axis:
+        // two edges change places, so the frame stays right-handed.
+        let axis = (first[0] + first[1] + first[2]).normalize();
+        let t = rng.range(0.0, core::f64::consts::TAU);
+        let second = [first[0], first[2], first[1]].map(|e| -turned(e, axis, t));
+        let other = if rng.below(2) == 0 {
+            -base
+        } else {
+            unit(&mut rng)
+        };
+        let o = Point3::origin();
+        let solid = [(o + base * tie, first), (o + other * tie, second)];
+        let fans = solid
+            .iter()
+            .flat_map(|&(at, e)| corner(at, e, [0; 3].map(|_| rng.log_uniform(1e-6, 10.0))))
+            .collect();
+        let cone = gathered(o, fans);
+        let e = solid[rng.below(2)].1;
+        let k = rng.below(3);
+        let r = rng.log_uniform(1e-6, 10.0);
+        let mut hair = || rng.range(-3.0, 3.0) * tie / r;
+        let (y, z) = (hair(), hair());
+        let y = if rng.below(2) == 0 {
+            y
+        } else {
+            rng.range(-1.0, 1.0)
+        };
+        let u = (e[k] + e[(k + 1) % 3] * y + e[(k + 2) % 3] * z).normalize();
+        let truth = solid
+            .iter()
+            .any(|(at, e)| e.iter().all(|n| n.dot(o + u * r - *at) > 0.0));
+        let q = Dir::row(u * r);
+        let class = |rd| match cone.reads_given(q, &[], rd) {
+            Ok(Material::In) => Some(true),
+            Ok(Material::Out) => Some(false),
+            _ => None,
+        };
+        if let Some(got) = class(cone.reading(band())) {
+            decided += 1;
+            wrong += usize::from(got != truth);
+        }
+        // `Reading::apart` charges every decision alike: half the tie.
+        half_wrong +=
+            usize::from(class(Reading::apart(band(), 0.5 * tie)).is_some_and(|got| got != truth));
+    }
+    println!("{decided} decided, {wrong} wrong; at half a tie {half_wrong} wrong");
+    assert_eq!(wrong, 0, "of {decided} decided; {}", fuzz::replay());
+    assert!(
+        decided > 400 && half_wrong > 10,
+        "the draws reach the charge: {decided} decided, {half_wrong} wrong at half"
+    );
+}
+
+/// **A partner's own distance is what its faces are charged, not twice
+/// it, and not another partner's.** The octant's corner `0.9·zero` along
+/// `+z` off the point, read by a probe under its floor `z = 0`:
+/// - `2.6·zero` under, the sign holds over the pair's distance
+///   (`1.7·zero`, past `K·zero`) and would not over twice it
+///   (`0.8·zero`): `Out`. Red where the charge is twice the tie;
+/// - `2·zero` under, it does not hold over the distance (`1.1·zero`, in
+///   band): refused, on that face. Red where nothing is charged.
+///
+/// With the octant at the point and another corner across from it off by
+/// `0.9·zero`, the octant's floor is charged nothing: `1.5·zero` under it
+/// reads `Out`. Red where a face is charged the cone's tie.
+#[test]
+fn a_partners_own_distance_is_what_its_faces_are_charged() {
+    let o = Point3::origin();
+    let off = o + v(0.0, 0.0, 0.9 * ZERO);
+    let probe = |depth: f64| Dir::row(v(0.5, 0.5, -depth * ZERO));
+    let tied = gathered(o, octant(off));
+    assert_eq!(
+        tied.reads_tied(probe(2.6), &[], band()).ok(),
+        Some(Material::Out),
+        "decided over the pair's own distance"
+    );
+    let under = tied.reads_tied(probe(2.0), &[], band());
+    assert!(
+        matches!(under, Err(Unread::Side { sector: 2, .. })),
+        "the floor's side, in band over the distance: {under:?}"
+    );
+    // Across from the octant, facing away from the probe.
+    let across = corner(
+        o - v(0.9 * ZERO, 0.0, 0.0),
+        [v(-1.0, 0.0, 0.0), v(0.0, 0.0, -1.0), v(0.0, -1.0, 0.0)],
+        [1.0; 3],
+    );
+    let two = gathered(o, octant(o).into_iter().chain(across).collect());
+    assert_eq!(
+        two.reads_tied(probe(1.5), &[], band()).ok(),
+        Some(Material::Out),
+        "the octant stands at the point, whatever stands off it"
+    );
+}
+
+/// **A parity reference is read at the probe's extent widened by the
+/// distance between their points.** The reference `x̂` on the sector
+/// `z = 0`, its apex `0.9·zero` off the point, and a second sector of that
+/// apex `30°` off it; the probe leaves the point, in front of both. The
+/// reference's rise off the second sector is half the extent it is read
+/// over, charged nothing, the two leaving one apex. With the probe
+/// `2.8·zero + 0.45·zero` long that rise clears `K·zero` over the probe's
+/// extent as it stands and not over that less the distance: the arc reads
+/// nothing. A tie longer and it reads `Out`. Red where the probe's extent
+/// is carried to the reference as it stands.
+#[test]
+fn a_reference_is_read_at_the_probes_extent_less_the_distance_between_them() {
+    let o = Point3::origin();
+    let g = 0.9 * ZERO;
+    let at = o + v(0.0, 1.0, 0.0) * g;
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let fan = |outward: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>| Fan {
+        outward,
+        apex: at,
+        rays: vec![Dir::row(a * ZERO), Dir::row(b * ZERO)],
+    };
+    let cone = gathered(
+        o,
+        vec![
+            fan(
+                v(0.0, 0.0, 1.0),
+                v(1.0, -0.1, 0.0).normalize(),
+                v(1.0, 0.1, 0.0).normalize(),
+            ),
+            // Its rays behind the probe and off the arc, so it is only
+            // ever a plane.
+            fan(
+                v(s, 0.0, c),
+                v(-c, 0.1, s).normalize(),
+                v(-c, -0.1, s).normalize(),
+            ),
+        ],
+    );
+    let read = |l: f64| {
+        let q = Dir::row(v(0.6, 0.0, 0.8) * l);
+        // The first sector's references alone.
+        cone.reads_given_departed(q, &[], (&[], &[1]), cone.reading(band()))
+    };
+    let short = read(2.8 * ZERO + 0.5 * g);
+    assert!(
+        matches!(
+            short,
+            Err(Unread::Arc {
+                sector: Some(1),
+                ..
+            })
+        ),
+        "the reference's rise at the widened extent is in band: {short:?}"
+    );
+    assert_eq!(
+        read(2.8 * ZERO + 2.5 * g).ok(),
+        Some(Material::Out),
+        "a longer probe's reference reads"
+    );
+}
+
+/// **A direction drawn between two points is charged from the farther.**
+/// A crossing drawn between an end leaving the point and one leaving
+/// `0.9·zero` off it, at a weight of a hundredth toward the second, read
+/// against a ray leaving the point: the turn, `2·zero` at the stretch both
+/// run, does not hold over `0.9·zero` and would over a hundredth of it. A
+/// direction drawn from such a one has no place, and none is drawn. Red
+/// where the charge is taken from the nearer end or the weight's point.
+#[test]
+fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
+    let p = Point3::origin();
+    let (x, m) = (v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
+    let probe = v(1.0, 2.0 * ZERO, 0.0);
+    let near = Dir::row(probe);
+    let far = near.leaving(v(0.0, 0.9 * ZERO, 0.0));
+    let drawn = near
+        .between(far, 0.01)
+        .expect("a direction between the two");
+    let rd = Reading::by_apexes(band());
+    assert!(
+        Picture::turn(Dir::row(x), p, m, near, rd).is_ok(),
+        "the end at the ray's point turns"
+    );
+    assert!(
+        Picture::turn(Dir::row(x), p, m, drawn, rd).is_err(),
+        "the crossing's turn does not hold over the farther end's distance"
+    );
+    assert!(
+        Picture::turn(
+            Dir::row(x).leaving(v(0.0, 0.9 * ZERO, 0.0)),
+            p,
+            m,
+            drawn,
+            rd
+        )
+        .is_err(),
+        "nor against a ray leaving the farther end's point"
+    );
+    assert!(
+        drawn.between(near, 0.5).is_none(),
+        "no direction is drawn from a crossing"
+    );
+}
+
+/// **A line read from one vertex and used at another widens by the
+/// distance between them**, and one used where it was read is as it is.
+/// Red where [`Dir::moved`] keeps the extent, or widens it at one point.
+#[test]
+fn a_line_used_at_another_vertex_widens_by_the_distance() {
+    let line = Dir::at(
+        UnitVec3::squared(v(0.0, 0.0, 1.0)),
+        LeverBounds::Exact(fixture_lever(5.0)),
+    );
+    let (a, b) = (Point3::new(1.0, 2.0, 3.0), Point3::new(1.0, 2.0, 5.0));
+    let ends = |d: Dir<f64>| (d.arm().below().length(), d.arm().above().length());
+    assert_eq!(ends(line.moved(a, b)), (3.0, 7.0));
+    assert_eq!(ends(line.moved(a, a)), (5.0, 5.0));
+    assert!(line.moved(a, a).arm().is_exact());
+}
