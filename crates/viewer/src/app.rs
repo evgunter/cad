@@ -11383,6 +11383,9 @@ mod properties_pane_tests {
     fn left_alone_faults(driven: &mut Driven, scale: f32, at: &str) -> Vec<String> {
         let first = shot(driven, scale, 0.016);
         let mut faults = laid_out_faults(&first, at);
+        if first.passes != 1 {
+            faults.push(format!("{at}, its first frame: {} passes", first.passes));
+        }
         let mut asks = first.asks;
         for frame in 1..=66 {
             if !asks && frame <= 60 {
@@ -11393,7 +11396,7 @@ mod properties_pane_tests {
             if frame == 60 && asks {
                 faults.push(format!("{at}: still asking for frames after 60"));
             }
-            if drawn.passes != 1 || first.passes != 1 {
+            if drawn.passes != 1 {
                 faults.push(format!("{at}, frame {frame}: {} passes", drawn.passes));
             }
             if drawn.warned {
