@@ -13,6 +13,19 @@ use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 
+geom_core::decisions! {
+    /// Which side of a plane a conic edge bends to, where its tangent
+    /// lies in the plane.
+    pub enum ConicBendRead {
+        /// The edge lies in the plane over its whole extent.
+        Flat,
+        /// The edge's lift clears what the reading left out.
+        Bend,
+        /// The side the edge lifts to.
+        Side,
+    }
+}
+
 /// **How a conic edge bends off its departure tangent** at the vertex
 /// it leaves: what [`conic_bend_side`] reads one order down where the
 /// tangent lies in a plane.

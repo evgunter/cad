@@ -86,6 +86,35 @@ use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 
+geom_core::decisions! {
+    /// Where a chart's singular point lies against a face's boundary, and
+    /// which side of a loop it is on.
+    pub enum ChartSingularityRead {
+        /// The point is on an edge, at the edge's nearest.
+        OnBoundary,
+        /// The point is a vertex's.
+        AtVertex,
+        /// A foot stands inside its edge's end.
+        InSpan,
+        /// One candidate is nearer than another.
+        Nearer,
+        /// A sampled span is clear of the point.
+        SampledClear,
+        /// A walk's sample stands off the singular point.
+        Sample,
+        /// A walk's area clears its error.
+        LoopSide,
+        /// A carrier's speed bound is positive.
+        SampledSpeed,
+        /// A walk's step is short enough to be certified.
+        WalkStep,
+        /// How many turns a walk makes, by the half-turn marks.
+        Winding,
+        /// Which nappe a loop runs on.
+        Nappe,
+    }
+}
+
 /// **Whether a chart singularity lies on a face's boundary**, a sized
 /// decision: the distance from the point to a vertex or an edge of the
 /// face. Zero (on it) and a clear distance (off it) both pass; only a

@@ -40,6 +40,39 @@ use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
 
+geom_core::decisions! {
+    /// Whether an edge's span lies on a surface within the band.
+    pub enum WithinBandRead {
+        /// The span lies on the surface: the verdict the stages
+        /// answer.
+        Within,
+        /// A conic's plane is parallel to the plane.
+        PlaneParallel,
+        /// A conic's plane does not stand off the plane.
+        PlaneOffset,
+        /// A circle's plane is square to the torus's axis.
+        TorusTilt,
+        /// A circle's centre is on the torus's axis.
+        TorusOffset,
+        /// A coaxial circle's one distance from the torus is zero.
+        TorusConstant,
+        /// A circle is one of the torus's tube circles.
+        Meridian,
+        /// The residual has no second harmonic.
+        SecondHarmonic,
+        /// The residual's rounding is within the band.
+        Noise,
+        /// The residual has no first harmonic.
+        Coaxial,
+        /// The residual's constant is zero.
+        Constant,
+        /// A conic on a cone has no residual.
+        ConeOnSurface,
+        /// A measured point stands off the surface.
+        Miss,
+    }
+}
+
 #[cfg(test)]
 mod rows;
 

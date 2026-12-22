@@ -37,6 +37,15 @@ use crate::dihedral::{
     decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
 };
 
+geom_core::decisions! {
+    /// What a walk of an edge's wedge reads against the edge's contact.
+    pub enum WedgeWalkRead {
+        /// The class the contact covers is the class the stations
+        /// read.
+        ContactStations,
+    }
+}
+
 /// Whether two faces that meet smoothly along an edge separate at second
 /// order along the whole edge: the surfaces determine the locus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +91,7 @@ pub enum WedgeVerdict {
         /// The sign every station decided.
         convexity: Convexity,
         /// The margin the first station's sign was decided on
-        /// ([`crate::DIHEDRAL_SIGN`]).
+        /// (`dihedral_sign`).
         margin: geom_core::MarginDiag,
     },
     /// Tangent at every station with the outward normals aligned: the
@@ -109,7 +118,7 @@ pub enum WedgeVerdict {
         /// [`Seam`](Self::Seam)'s.
         bend: Bend,
         /// The margin the first station's end was decided on
-        /// ([`crate::MATERIAL_CUSP_SIDE`]).
+        /// (`material_cusp_side`).
         margin: geom_core::MarginDiag,
     },
     /// Tangent with the outward normals opposed and the jets osculating
@@ -194,7 +203,7 @@ impl ContactRefusal {
     /// The refusal as the wedge reads it. A contrary class is a
     /// disagreement: the reader and the stations each decide a class, and
     /// not the same one. The stations' fold has no class for that, so it
-    /// is relayed at [`WedgeRung::Span`] under [`WEDGE_CONTACT_STATIONS`],
+    /// is relayed at [`WedgeRung::Span`] under `wedge_contact_stations`,
     /// the name a reader of the escalation tells the disagreement by: no
     /// class is carried, and the edge is not one that nothing reads.
     pub(crate) fn wedge(self, band: Band) -> WedgeRefusal {
@@ -202,7 +211,7 @@ impl ContactRefusal {
             Self::Wedge(refusal) => refusal,
             Self::Contrary => WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
-                crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
+                crate::dihedral_side::unread("wedge_contact_stations", band),
             )),
         }
     }
@@ -660,8 +669,8 @@ pub fn edge_wedge_over<T: Decide>(
     edge_wedge_over_as(walk, reach, band, Role::Choice)
 }
 
-/// [`edge_wedge_over`], each corner's sign ([`crate::DIHEDRAL_SIGN`])
-/// and each tangency's end ([`crate::MATERIAL_CUSP_SIDE`]) recorded as
+/// [`edge_wedge_over`], each corner's sign (`dihedral_sign`)
+/// and each tangency's end (`material_cusp_side`) recorded as
 /// `side`: the two reads that tell a reader which side of the edge its
 /// material lies on. A reader that builds from the side passes
 /// [`Role::Choice`] (the blend, whose ball rolls on it; tier 3, whose
@@ -799,7 +808,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 }
                 _ => WedgeVerdict::InBand(WedgeEscalation::at(
                     WedgeRung::Span,
-                    crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
+                    crate::dihedral_side::unread("wedge_contact_stations", band),
                 )),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
@@ -887,7 +896,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
             Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
-                crate::contact::CONTACT_CROSSING,
+                "contact_crossing",
                 band,
             ))),
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
@@ -1114,12 +1123,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 }
 
-/// K name: whether the class the contact reader decides over an edge is
-/// the one its stations read ([`ContactRefusal::wedge`]): a crossing of
-/// the stations' convexity, or a touch where they read a tangency. It is
-/// minted only where the two disagree, each decided, so an escalation
-/// under it names a disagreement, never a class unread.
-pub const WEDGE_CONTACT_STATIONS: &str = "wedge_contact_stations";
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;
@@ -1403,7 +1406,7 @@ impl<T: Decide> StationHook<T> for MaterialReads {
         let signed = material_kappa_rel(station.jet.kappa_rel, self.sense_plus);
         let (end, margin) = match recorded_as(self.end, || {
             decide_nonzero_reported(
-                crate::MATERIAL_CUSP_SIDE,
+                "material_cusp_side",
                 Margin::sagitta(signed, station.arm),
                 self.band,
             )
@@ -3187,7 +3190,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(crate::contact::CONTACT_TOUCH_STRADDLE)
+                        && e.diag().predicate == Some("contact_touch_straddle")
             ),
             "{lazy:?}"
         );

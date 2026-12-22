@@ -3143,7 +3143,7 @@ pub enum WedgeCheck {
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
     /// a turn between stations; or the contact reader decides another
     /// class over the edge than its stations read
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), the two
+    /// (`wedge_contact_stations`), the two
     /// readings disagreeing. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.

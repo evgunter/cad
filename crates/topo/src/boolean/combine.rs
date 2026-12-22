@@ -1205,7 +1205,7 @@ mod placed_rows {
                 .finish()
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == crate::session_box::SESSION_BOX_REACH),
+                .any(|v| v.predicate == "session_box_reach"),
             "the refusal is logged"
         );
     }

@@ -166,8 +166,7 @@ pub use carrier_eq::{
 };
 pub use carrier_net::CarrierEnclosureRefusal;
 pub use carrier_pose::{
-    CarrierPose, CarrierPoseRefusal, Directions, Nest, POSE_AXES_PARALLEL, POSE_AXIS_ALONG_PLANE,
-    POSE_PLANES_FACING, POSE_PLANES_PARALLEL, POSE_ROUND_LARGER, POSE_ROUND_SIDE, PlanePair,
+    CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair,
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
@@ -188,11 +187,11 @@ pub use description::{
 };
 pub use dihedral::{
     AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_SIGN, DIHEDRAL_WEDGE, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass,
-    GRADIENT_ALIGNMENT_LEVER, GradientAlignment, MATERIAL_CUSP_SIDE, MATERIAL_PAIRING,
+    DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass,
+    GradientAlignment, MATERIAL_PAIRING,
     MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
     MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
-    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency,
+    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency,
     WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
     classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
     must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
@@ -332,7 +331,7 @@ pub use props::{
     require_one_chart_branch,
 };
 pub use reach::{
-    Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
+    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove,
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
@@ -357,7 +356,7 @@ pub use ssi::{
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::{
-    TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
+    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
@@ -368,3 +367,24 @@ pub use carrier_eq::{CarrierEqRead};
 pub use edge_nurbs::{NurbsTransversality};
 pub use carrier_image::{WallFoot};
 pub use nurbs_iso::{IsoRow};
+pub use props::{ChartLoopRead, FaceRead, RimRead, MeridianRead, CylinderFaceRead, ConeFaceRead, SphereFaceRead, TorusFaceRead, QuadRead};
+pub use carrier_pose::{PoseRead};
+pub use chart_singularity::{ChartSingularityRead};
+pub use conic_bend::{ConicBendRead};
+pub use conic_distance::{ConicDistanceRead};
+pub use contact::{ContactRead};
+pub use dihedral::{WedgeRead};
+pub use dihedral_side::{SideRead, WedgeChartRead};
+pub use edge_wedge::{WedgeWalkRead};
+pub use enters::{EntersRead};
+pub use half_angle::{HalfAngleRead};
+pub use locus::{LocusRead};
+pub use newell::{NewellRead};
+pub use piece::{PieceRead};
+pub use plane_eq::{PlaneEqRead};
+pub use reach::{ReachRead};
+pub use sector_shape::{SectorRead};
+pub use session_box::{SessionBoxRead};
+pub use shared_run::{SharedRunRead};
+pub use tangent::{TangentRead};
+pub use within_band::{WithinBandRead};

@@ -184,6 +184,49 @@ use crate::implicit::implicit_gradient;
 use crate::reach::{EverySign, Levered, ReachBounds, ReachRows, decide_at_reach};
 use crate::recourse::{RefusedSide, SizedDecision, SizedPass};
 
+geom_core::decisions! {
+    /// What two faces make at a point of their edge: a wedge, a smooth
+    /// join, or a cusp.
+    pub enum WedgeRead {
+        /// The edge is convex or concave.
+        Sign,
+        /// The faces' tangent planes differ: the first-order wedge.
+        Wedge,
+        /// The wedge's readings at the reach's two bounds disagree.
+        WedgeStraddle,
+        /// Two smoothly meeting faces part at second order.
+        SecondOrder,
+        /// The second order's readings at the reach's two bounds
+        /// disagree.
+        SecondOrderStraddle,
+        /// Which end of the wedge, `0` or `2π`, opposed tangent faces
+        /// make.
+        CuspSide,
+        /// The arm the wedge is levered at is positive.
+        Arm,
+        /// The wedge at the tolerance the arm's refusal offers is not
+        /// zero.
+        WedgeAtArm,
+        /// The wedge the arm's refusal is quoted at.
+        ArmWedge,
+        /// The tangency's uniqueness tube is wider than the
+        /// curvature's drift.
+        TubeMargin,
+        /// The tube's readings at the reach's two bounds disagree.
+        TubeMarginStraddle,
+        /// The lever a square pair of gradients is read over is
+        /// positive.
+        AlignmentLever,
+        /// Two smooth faces' outward normals agree or oppose.
+        MaterialSide,
+        /// The wedge at the tolerance the pairing's refusal offers is
+        /// not zero.
+        PairingOfferWedge,
+        /// The wedge the pairing's refusal is quoted at.
+        PairingWedge,
+    }
+}
+
 /// Whether the folded lever arm at a point of an edge is positive: the
 /// width the wedge between the edge's faces is metered over, the
 /// shorter of the faces' extent and their radii of curvature. It
@@ -577,60 +620,31 @@ fn signed_wedge<T: Real>(
     Margin::levered(n_plus.cross(n_minus).dot(tau.normalize()), arm)
 }
 
-/// The name a corner's sign is decided under ([`Corner::convexity`],
-/// read only through [`crate::edge_wedge_over`]).
-///
-/// **One population, two roles.** Each verdict records which way one
-/// corner turns at one station. Tier 3's check 4 reads it off a body
-/// already built, under the at-rest doors' check scope; the boolean's
-/// shared-rim routing and the constructors that store an edge by its
-/// wedge (`topo::edge_wedge_description`) route a crease of either turn
-/// alike, so they record it as a check too ([`crate::edge_wedge_over_as`]'s
-/// side, [`crate::WedgeClass`]). The
-/// blend builds from it, since the sign picks the side its ball rolls on,
-/// and records it as a choice. Which one a verdict is, the verdict says
-/// (`geom_core::k_stats::Role`); the name does not.
-pub const DIHEDRAL_SIGN: &str = "dihedral_sign";
 
-/// The name a dihedral's class is decided under ([`classify_dihedral`]):
-/// the unsigned first-order wedge `sin θ · arm`.
-pub const DIHEDRAL_WEDGE: &str = "dihedral_wedge";
 
-/// The row a dihedral's class is refused under where its two readings,
-/// at the reach's bounds from below and from above, disagree
-/// ([`decide_at_reach`]).
-pub const DIHEDRAL_WEDGE_STRADDLE: &str = "dihedral_wedge_straddle";
 
 /// The wedge's rows at its reach ([`decide_at_reach`]): a corner and a
 /// tangency are two actions.
 pub const DIHEDRAL_WEDGE_ROWS: ReachRows<EverySign> = ReachRows {
-    name: DIHEDRAL_WEDGE,
-    straddle: DIHEDRAL_WEDGE_STRADDLE,
+    name: "dihedral_wedge",
+    straddle: "dihedral_wedge_straddle",
     acts: EverySign,
 };
 
-/// The name two smoothly meeting faces' second-order separation is
-/// decided under ([`tangent_second_order`]).
-pub const TANGENT_SECOND_ORDER: &str = "tangent_second_order";
 
-/// [`TANGENT_SECOND_ORDER`]'s straddle row ([`decide_at_reach`]).
-pub const TANGENT_SECOND_ORDER_STRADDLE: &str = "tangent_second_order_straddle";
 
 /// The second order's rows at its reach ([`decide_at_reach`]): a
 /// determinate bend and an osculation are two actions.
 pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
-    name: TANGENT_SECOND_ORDER,
-    straddle: TANGENT_SECOND_ORDER_STRADDLE,
+    name: "tangent_second_order",
+    straddle: "tangent_second_order_straddle",
     acts: EverySign,
 };
 
-/// The name which end of the wedge, 0 or 2π, opposed tangent faces make
-/// is decided under ([`crate::WedgeVerdict::End`]).
-pub const MATERIAL_CUSP_SIDE: &str = "material_cusp_side";
 
 impl<T: Decide> Corner<T> {
     /// **The corner's convexity** at `station`, decided as
-    /// [`DIHEDRAL_SIGN`]: the signed wedge `((n₊ × n₋)·τ̂)·arm` over the
+    /// `dihedral_sign`: the signed wedge `((n₊ × n₋)·τ̂)·arm` over the
     /// token's normals, each turned outward by its face's `Face::sense`
     /// bit (`senses`, the plus face's first), with `τ̂` the station's
     /// direction, under [`Convexity`]'s convention: the plus face is the
@@ -664,7 +678,7 @@ impl<T: Decide> Corner<T> {
     ) -> Result<(Convexity, geom_core::MarginDiag), WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
         decide_nonzero_reported(
-            DIHEDRAL_SIGN,
+            "dihedral_sign",
             signed_wedge(n_plus.vec(), n_minus.vec(), station.tau, self.0.arm),
             band,
         )
@@ -1633,19 +1647,13 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
     }
 }
 
-/// The name the tangency's uniqueness tube is decided under: the least
-/// sampled `|κ_rel|` less its certified drift, as a sagitta at the least
-/// folded arm ([`tube_separation`]).
-pub const TANGENT_TUBE_MARGIN: &str = "tangent_tube_margin";
 
-/// [`TANGENT_TUBE_MARGIN`]'s straddle row ([`decide_at_reach`]).
-pub const TANGENT_TUBE_MARGIN_STRADDLE: &str = "tangent_tube_margin_straddle";
 
 /// The tube margin's rows at its reach ([`decide_at_reach`]): separated
 /// and not are two actions.
 pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows<EverySign> = ReachRows {
-    name: TANGENT_TUBE_MARGIN,
-    straddle: TANGENT_TUBE_MARGIN_STRADDLE,
+    name: "tangent_tube_margin",
+    straddle: "tangent_tube_margin_straddle",
     acts: EverySign,
 };
 
@@ -2650,10 +2658,6 @@ impl AlignmentReading {
     }
 }
 
-/// The K name of the lever gate a [`GradientAlignment::Perpendicular`]
-/// verdict stands behind: a cosine read zero over a lever that is not
-/// decided positive is a collapsed lever, not a square pair.
-pub const GRADIENT_ALIGNMENT_LEVER: &str = "gradient_alignment_lever";
 
 /// **`gradient_alignment`** — [`normals_alignment`] of `s1`'s and `s2`'s
 /// implicit gradients at `p`, each turned outward by its face's
@@ -2692,7 +2696,7 @@ pub fn gradient_alignment<T: Decide>(
 /// were minted.
 ///
 /// A cosine decided zero is [`GradientAlignment::Perpendicular`] only
-/// once `lever` is decided positive ([`GRADIENT_ALIGNMENT_LEVER`]): a
+/// once `lever` is decided positive (`gradient_alignment_lever`): a
 /// collapsed lever reads every pair zero, and refuses here.
 ///
 /// The lever is the caller's, as [`classify_dihedral`]'s reach is: a
@@ -2702,7 +2706,7 @@ pub fn gradient_alignment<T: Decide>(
 /// # Errors
 ///
 /// [`Indeterminate`] under `name` in band or poisoned, or under
-/// [`GRADIENT_ALIGNMENT_LEVER`] where the cosine decided zero over a
+/// `gradient_alignment_lever` where the cosine decided zero over a
 /// lever not decided positive.
 pub(crate) fn normals_alignment<T: Decide>(
     name: &'static str,
@@ -2717,7 +2721,7 @@ pub(crate) fn normals_alignment<T: Decide>(
         Sign::Positive => GradientAlignment::Same,
         Sign::Negative => GradientAlignment::Reversed,
         Sign::Zero => {
-            decide_positive(GRADIENT_ALIGNMENT_LEVER, Margin::of(lever.length()), band)?;
+            decide_positive("gradient_alignment_lever", Margin::of(lever.length()), band)?;
             GradientAlignment::Perpendicular
         }
     };
@@ -3891,7 +3895,7 @@ mod tests {
             .expect_err("a lever not decided positive");
             assert_eq!(
                 refused.predicate,
-                Some(GRADIENT_ALIGNMENT_LEVER),
+                Some("gradient_alignment_lever"),
                 "the lever {lever:e} refuses on its gate"
             );
         }

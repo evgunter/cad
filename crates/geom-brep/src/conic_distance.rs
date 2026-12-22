@@ -155,10 +155,15 @@ use geom::Conic;
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
 
-/// The row a cell's least distance from the spine (the axis, the centre,
-/// the core circle) is decided positive under, so that its fourth
-/// derivative is bounded there (module docs).
-const OFF_SPINE: &str = "conic_distance_off_spine";
+geom_core::decisions! {
+    /// What a conic's distance from a surface is bounded by.
+    pub enum ConicDistanceRead {
+        /// A cell keeps off the surface's spine: its axis, its centre
+        /// or its core circle.
+        OffSpine,
+    }
+}
+
 
 /// `√(x² + y²)`.
 fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
@@ -166,10 +171,10 @@ fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
 }
 
 /// Whether a cell's least distance from the spine is decided positive
-/// ([`OFF_SPINE`]).
+/// (`conic_distance_off_spine`).
 fn off_spine<T: Decide>(least: T) -> bool {
     matches!(
-        decide(OFF_SPINE, Margin::sign_of(least), Band::enclosure_sign()),
+        decide("conic_distance_off_spine", Margin::sign_of(least), Band::enclosure_sign()),
         Ok(Sign::Positive)
     )
 }

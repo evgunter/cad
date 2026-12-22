@@ -40,6 +40,25 @@ use super::bracket::{AbsEnclosure, lo_or_refuse, mid, pt, tau_bracket};
 use super::{PropsCheck, PropsError};
 use crate::dihedral::decide;
 
+geom_core::decisions! {
+    /// Whether a face's loops close on its chart and turn about it as a
+    /// boundary does.
+    pub enum ChartLoopRead {
+        /// A junction's gap is zero.
+        JunctionClosed,
+        /// A junction's least gap is open.
+        JunctionOpen,
+        /// A circle stands clear of the axis it is carried to.
+        AxisInside,
+        /// A loop is a whole number of turns.
+        LoopWhole,
+        /// How many turns a loop makes, by the half-turn marks.
+        LoopTurns,
+        /// Which way a loop turns.
+        LoopSense,
+    }
+}
+
 /// Each carrier's end lies within the run's ε of the vertex it ends
 /// at, so two meet there within `2ε`: in the chart metric, `3ε`. The
 /// corpus needs it: on the geom-brep, topo and sweep suites at

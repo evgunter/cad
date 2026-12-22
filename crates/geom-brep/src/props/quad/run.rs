@@ -13,6 +13,16 @@ use crate::descent::Work;
 use crate::props::bracket::{lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
+geom_core::decisions! {
+    /// What a face's quadrature reads of its enclosures.
+    pub enum QuadRead {
+        /// The face has an area.
+        FaceExtent,
+        /// A trim piece advances along its chord.
+        TrimPieceMonotone,
+    }
+}
+
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;

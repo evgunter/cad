@@ -1336,7 +1336,7 @@ fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
 /// `face`'s own body**: the operand's material wedge there below π
 /// ([`geom_brep::Convexity::Convex`], decided at every station of the
 /// edge's own fold, [`crate::edge_wedge()`], under
-/// [`geom_brep::DIHEDRAL_SIGN`]). The junction's certificate that a face
+/// `dihedral_sign`). The junction's certificate that a face
 /// leaving the rim along this face's backward direction lies outside
 /// this operand's material (`boolean::junction_of`).
 ///

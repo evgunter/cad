@@ -1181,7 +1181,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::GRADIENT_ALIGNMENT_LEVER),
+            Some("gradient_alignment_lever"),
             "the lever gate refuses: {diag:?}"
         );
     }

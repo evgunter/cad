@@ -124,33 +124,37 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
 };
 
-/// Rung 1's K name: the corner's arm is positive. Private, as its two
-/// siblings are (module docs, "One K name per rung").
-const SECTOR_ARM: &str = "sector_arm";
+geom_core::decisions! {
+    /// The shape of a face's corner, rung by rung.
+    pub enum SectorRead {
+        /// The corner's arm is positive.
+        Arm,
+        /// The corner is convex.
+        Reflex,
+        /// A corner that reads neither convex nor reflex is straight,
+        /// or a spike.
+        Straight,
+        /// The arm's two readings disagree.
+        ArmStraddle,
+        /// The convexity's two readings disagree.
+        ReflexStraddle,
+        /// The straightness's two readings disagree.
+        StraightStraddle,
+    }
+}
 
-/// Rung 2's K name: the corner is convex (`sin θ` levered at the arm).
-const SECTOR_REFLEX: &str = "sector_reflex";
 
-/// Rung 3's K name: the straight/spike disambiguation (`cos θ` levered
-/// at the arm, so a straight corner reads NEGATIVE), reached only when
-/// rung 2 is not definitely signed. A recourse may read that sign: a
-/// tighter tolerance can decide a straight corner, never a spike.
-const SECTOR_STRAIGHT: &str = "sector_straight";
 
-/// Each rung's straddle: its two readings, at the arm's bound from below
-/// and from above, decided different signs ([`decide_at_lever`](crate::decide_at_lever)).
-const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
-const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
-const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
+
 
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
     Some(match predicate {
-        SECTOR_ARM | SECTOR_ARM_STRADDLE => SectorRung::Arm.subject(),
-        SECTOR_REFLEX | SECTOR_REFLEX_STRADDLE => "whether a corner is convex or reflex",
-        SECTOR_STRAIGHT | SECTOR_STRAIGHT_STRADDLE => {
+        "sector_arm" | "sector_arm_straddle" => SectorRung::Arm.subject(),
+        "sector_reflex" | "sector_reflex_straddle" => "whether a corner is convex or reflex",
+        "sector_straight" | "sector_straight_straddle" => {
             SectorRung::Straight { full_circle: false }.subject()
         }
         _ => return None,
@@ -495,7 +499,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE),
+        ("sector_reflex", "sector_reflex_straddle"),
         b.cross(a).dot(n),
         band,
     );
@@ -509,7 +513,7 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    ("sector_straight", "sector_straight_straddle"),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -520,7 +524,7 @@ pub fn sector_shape<T: Decide>(
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
                 return Err(refused(rung)(gate_rejection(
-                    SECTOR_STRAIGHT,
+                    "sector_straight",
                     straight,
                     band,
                     SizedPass::Negative,
@@ -552,7 +556,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SECTOR_ARM, SECTOR_ARM_STRADDLE),
+            ("sector_arm", "sector_arm_straddle"),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -561,7 +565,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
         Ok(())
     } else {
         Err(refused(SectorRung::Arm)(gate_rejection(
-            SECTOR_ARM,
+            "sector_arm",
             decided,
             band,
             SizedPass::Positive,
@@ -941,7 +945,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SECTOR_ARM),
+                    Some("sector_arm"),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1030,10 +1034,10 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
+            arm.decide_levered(("sector_reflex", "sector_reflex_straddle"), t, band)
                 .expect_err("Zero at 1, Positive at 10")
                 .predicate,
-            Some(SECTOR_REFLEX_STRADDLE)
+            Some("sector_reflex_straddle")
         );
     }
 
@@ -1228,12 +1232,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SECTOR_ARM,
+                "sector_arm",
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SECTOR_STRAIGHT,
+                "sector_straight",
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();

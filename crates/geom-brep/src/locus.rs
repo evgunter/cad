@@ -17,6 +17,23 @@ use crate::intersect::{
 };
 use geom_core::k_stats::decide_across_reported;
 
+geom_core::decisions! {
+    /// Where two faces' carriers touch, and which side the touch is on.
+    pub enum LocusRead {
+        /// A face stands clear of the other carrier.
+        FaceClear,
+        /// Two parallel cylinders' axes stand apart, which gives the
+        /// touch its direction.
+        Side,
+        /// The cross-section has a direction across the locus.
+        Across,
+        /// Two parallel cylinders touch from inside.
+        InternalGap,
+        /// The internal gap's reading from below.
+        InternalGapFloor,
+    }
+}
+
 /// **The certified-lane tangent LOCUS** (M9-2, the M9-1 PR-2 DEV-1
 /// ruling): the closed-form contact line of a tangent carrier pair,
 /// for exactly the configurations whose locus IS closed-form — a
@@ -224,7 +241,7 @@ fn locus_of<T: Decide>(
                     geom_core::k_stats::splice_superseded(log);
                     Err(TangentLocusError::NotTangent {
                         apart: true,
-                        predicate: FACE_CLEAR,
+                        predicate: "tangent_locus_face_clear",
                         decided,
                     })
                 }
@@ -241,8 +258,6 @@ fn locus_of<T: Decide>(
     }
 }
 
-/// The row a face clear of the other carrier refuses the tangency on.
-const FACE_CLEAR: &str = "tangent_locus_face_clear";
 
 /// The two arms' readings, with what the pair's cross-section is read
 /// from where it has one.
@@ -638,7 +653,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
-        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), ACROSS, band).ok()?;
+        let across = UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), "tangent_locus_across", band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
             at: across.get().dot(frame.o - Point3::origin()),
@@ -665,7 +680,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `|a1 × d_vec| = |d_vec|`, the axes' offset, a length.
-        let across = UnitVec3::new(a1.cross(axes.d_vec), ACROSS, band).ok()?;
+        let across = UnitVec3::new(a1.cross(axes.d_vec), "tangent_locus_across", band).ok()?;
         let foot2 = axes.foot1 + axes.d_vec;
         let turn = (a1 - a2).norm().min((a1 + a2).norm());
         Some(Self {
@@ -726,15 +741,13 @@ impl<T: Decide> Section<T> {
             .find_map(|(i, extent)| {
                 let (lo, hi) = extent?;
                 let s = (lo - self.at).max(self.at - hi);
-                decide_reported(FACE_CLEAR, Margin::of(self.clearance(i, s)), band)
+                decide_reported("tangent_locus_face_clear", Margin::of(self.clearance(i, s)), band)
                     .ok()
                     .filter(|decided| decided.sign == Sign::Positive)
             })
     }
 }
 
-/// The site the cross-section's direction is decided under.
-const ACROSS: &str = "tangent_locus_across";
 
 /// **Definite counter-evidence answers before an in-band parallelism.**
 /// Each closed-form tangency needs its axis row Zero AND its gap row

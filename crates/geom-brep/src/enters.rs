@@ -72,6 +72,27 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, Real, Sign, Vec3,
 };
 
+geom_core::decisions! {
+    /// How a direction leaves a face's material: in, out, or along it.
+    pub enum EntersRead {
+        /// The direction enters or leaves at first order.
+        Enters,
+        /// The first order's readings at the reach's two bounds
+        /// disagree.
+        EntersStraddle,
+        /// The first order's arm is positive.
+        EntersArm,
+        /// A direction in the tangent plane parts at second order.
+        SectorOrder2,
+        /// The second order's arm is positive.
+        SectorOrder2Arm,
+        /// The arm a wall's bend is read over is positive.
+        WallBendArm,
+        /// A wall bends into its material or out of it.
+        WallBend,
+    }
+}
+
 /// Which rung of a reading metered over a lever arm escalated: the arm
 /// gate or the reading itself. [`enters_material`],
 /// [`enters_material_order2`] and [`crate::classify_dihedral`] each ask

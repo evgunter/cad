@@ -103,6 +103,44 @@ use crate::curvature_arm::curvature_lever_arm;
 use crate::enters::{EntersMaterial, LeverEscalation, OutwardNormal, enters_material_reported};
 use crate::implicit::implicit_outward_normal;
 
+geom_core::decisions! {
+    /// What a spline face's chart reads at a station of an edge's wedge.
+    pub enum WedgeChartRead {
+        /// The chart's two directions stand apart.
+        Conditioning,
+        /// A station lies on a line the normal breaks across.
+        Line,
+        /// The chart closes at its seam.
+        Closed,
+        /// The walk crosses the line, and which way.
+        Crossing,
+        /// Which side of a line the face's loop lies on.
+        LoopSide,
+        /// A station has an image on the chart.
+        Image,
+        /// The wedge's class holds over the whole span.
+        Span,
+    }
+}
+
+geom_core::decisions! {
+    /// What a spline face's normal reads at a point: defined, continuous,
+    /// and on which side of a crease.
+    pub enum SideRead {
+        /// A stopped search's point is on the face.
+        Foot,
+        /// The point stands off every point where the normal is
+        /// undefined.
+        Regular,
+        /// The point stands off every line the normal breaks across.
+        Crease,
+        /// Which side of a crease a box lies on.
+        CreaseSide,
+        /// The normals on a crease's two sides differ.
+        CreaseFold,
+    }
+}
+
 /// Which of an edge's two half-edges walks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeHalf {

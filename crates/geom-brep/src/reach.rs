@@ -40,6 +40,15 @@
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
 
+geom_core::decisions! {
+    /// What sets a reading's reach.
+    pub enum ReachRead {
+        /// A fold's arm is short of the points' reach, so the arm
+        /// sets the reach at both bounds.
+        FoldBinds,
+    }
+}
+
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
 pub trait ReadAbove<T: Real> {
@@ -80,9 +89,6 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     }
 }
 
-/// K name: whether a fold's arm is short of the points' reach, so that
-/// the arm sets the reach at both bounds and no cover is read.
-pub const REACH_FOLD_BINDS: &str = "reach_fold_binds";
 
 impl<'r, T: Real> ReachBounds<'r, T> {
     /// A reach known exactly: a length that is not a wedge's reach (a
@@ -198,7 +204,7 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is
     /// read. Where the arm is short of the points' reach
-    /// ([`REACH_FOLD_BINDS`]) the arm is the reach and no cover is read.
+    /// (`reach_fold_binds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     #[must_use]
     #[expect(
@@ -219,7 +225,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         // is not logged as a cause; its verdicts are.
         let (binds, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                REACH_FOLD_BINDS,
+                "reach_fold_binds",
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )

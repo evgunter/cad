@@ -37,6 +37,18 @@ use geom_core::{Band, Decide, Decided, Margin, Point3, Sign, Vec3};
 use geom_core::NonzeroSign;
 use geom_core::k_stats::{decide_nonzero, decide_reported};
 
+geom_core::decisions! {
+    /// Whether two planes are one.
+    pub enum PlaneEqRead {
+        /// The planes are parallel.
+        Parallel,
+        /// The planes' normals agree or oppose.
+        Orient,
+        /// The planes do not stand apart.
+        Offset,
+    }
+}
+
 /// Which rung of the plane ladder could not decide
 /// ([`CarrierEqError::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

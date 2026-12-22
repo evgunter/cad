@@ -53,8 +53,14 @@ use geom::cover::{Around, Core, Cover};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-/// The predicate the run is decided on, as its refusal names it.
-pub const SHARED_RUN: &str = "contact_tangent_shared_run";
+geom_core::decisions! {
+    /// Whether two faces that touch share a run.
+    pub enum SharedRunRead {
+        /// The faces share a run of some length.
+        Run,
+    }
+}
+
 
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite

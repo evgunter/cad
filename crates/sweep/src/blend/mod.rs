@@ -430,12 +430,12 @@ impl BlendDecision {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::ConvexitySign => geom_brep::DIHEDRAL_SIGN,
+            Self::ConvexitySign => "dihedral_sign",
             Self::MaterialSide => "material_wedge_side",
-            Self::LinkBend | Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
-            Self::KnifeEnd => geom_brep::MATERIAL_CUSP_SIDE,
+            Self::LinkBend | Self::ContactSecondOrder => "tangent_second_order",
+            Self::KnifeEnd => "material_cusp_side",
             Self::ContactArm => "dihedral_arm",
-            Self::ContactWedge => geom_brep::DIHEDRAL_WEDGE,
+            Self::ContactWedge => "dihedral_wedge",
             Self::ContactSpan => "wedge_chart_span",
             Self::MitreSection => "cylinder_cylinder_section",
             Self::Size
@@ -3529,7 +3529,7 @@ mod recourse_tests {
             },
             BlendError::ConvexitySignFlip {
                 edge: EdgeKey::default(),
-                margin: decided(geom_brep::DIHEDRAL_SIGN, -1e-3, Sign::Negative),
+                margin: decided("dihedral_sign", -1e-3, Sign::Negative),
                 chain: Convexity::Convex,
             },
             BlendError::ObliqueMixedCorner {

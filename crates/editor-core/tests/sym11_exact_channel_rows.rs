@@ -97,7 +97,7 @@ use crate::m10_9_pins_interval::measured_studies;
 /// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
 /// below is asked again at the bound from above. On these documents that
 /// bound is the fold's curvature arm, which sets the reach
-/// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
+/// (`reach_fold_binds`, one numeric reading each), so no cover
 /// is read and no form newly freezes. The floors rise by the Zeros asked
 /// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
 /// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.

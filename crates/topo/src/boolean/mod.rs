@@ -376,26 +376,26 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
         // The one reading of how an edge's faces meet along all of it.
-        geom_brep::contact::CONTACT_CROSSING => {
+        "contact_crossing" => {
             "whether an edge's faces cross one way along all of the edge"
         }
-        geom_brep::contact::CONTACT_TOUCH => "whether an edge's faces touch along all of the edge",
-        geom_brep::contact::CONTACT_APEX => {
+        "contact_touch" => "whether an edge's faces touch along all of the edge",
+        "contact_ruling_apex" => {
             "which side of a cone's apex an end of a straight edge on the cone lies"
         }
-        geom_brep::contact::CONTACT_MERIDIAN => {
+        "contact_meridian" => {
             "whether a curved edge on a spindle face is one of its meridians"
         }
-        geom_brep::contact::CONTACT_TOUCH_STRADDLE => {
+        "contact_touch_straddle" => {
             "whether an edge's faces touch along all of the edge at every reach of it"
         }
-        geom_brep::contact::CONTACT_END_ORDER => {
+        "contact_end_order" => {
             "whether an edge's faces part one way from an end of the edge where they meet flush"
         }
-        geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS => {
+        "wedge_contact_stations" => {
             "whether an edge's faces meet along all of it as they meet where it is read"
         }
-        geom_brep::contact::CONTACT_ROW_ON_PLANE => {
+        "contact_row_on_plane" => {
             "whether a spline face's edge lies on the plane it meets"
         }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
@@ -419,8 +419,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
         crate::euler::VERTICES_JOIN => "whether two stored points are one point",
-        crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
-        crate::session_box::SESSION_BOX_POINT => {
+        "session_box_reach" => "whether a body lies inside the session box",
+        "session_box_point" => {
             "whether a point of a body lies past the session box"
         }
         "bool_held_carrier_datum" => {
@@ -5033,7 +5033,7 @@ pub enum BooleanError {
     /// it holds no bound that carries the class, a limit of the kernel
     /// which no move of the operands reaches; or the edge's contact reader
     /// decides the faces cross along all of it
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), so the reader
+    /// (`wedge_contact_stations`), so the reader
     /// and the stations disagree, and the kernel has no arm that settles
     /// which stands.
     SeamUnspanned {
@@ -6982,7 +6982,7 @@ impl BooleanError {
                 refusal_routes::SEAM_WEDGE.lever
             ),
             Self::SeamUnspanned { diag }
-                if diag.predicate == Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS) =>
+                if diag.predicate == Some("wedge_contact_stations") =>
             {
                 write!(
                     f,
@@ -10103,7 +10103,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         // alignment's lever gate refused it, which is the line's length
         // and not the contact.
         TangentVerdict::InBand(diag)
-            if diag.predicate == Some(geom_brep::GRADIENT_ALIGNMENT_LEVER) =>
+            if diag.predicate == Some("gradient_alignment_lever") =>
         {
             return Err(Refused(BooleanError::of_lever_rung(
                 refusal_routes::LeverArm::TangentLocus,
@@ -13636,7 +13636,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(f64::NAN),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS),
+                predicate: Some("wedge_contact_stations"),
                 terminal_sliver: false,
             },
         }

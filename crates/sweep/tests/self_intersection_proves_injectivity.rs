@@ -789,7 +789,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::contact::CONTACT_TOUCH),
+            Some("contact_touch"),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(

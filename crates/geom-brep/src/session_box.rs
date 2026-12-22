@@ -18,15 +18,17 @@ use geom::Curve3;
 use geom::cover::{BoxAxes, Cover, ParamWindow};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
-/// The decision on a region's cover: its margin the box's extent less
-/// the cover's largest `|coordinate|`, or, where the box is asked which
-/// of its faces a body's cover reaches past, its reach toward one.
-pub const SESSION_BOX_REACH: &str = "session_box_reach";
+geom_core::decisions! {
+    /// Whether a model stays inside the session's box.
+    pub enum SessionBoxRead {
+        /// A region's cover stays inside the box.
+        Reach,
+        /// Points known to lie on a region stay inside the box.
+        Point,
+    }
+}
 
-/// The decision on points known to lie on a region, asked where its
-/// cover reaches past the box: its margin the box's extent less their
-/// largest `|coordinate|`, or their reach toward one face of the box.
-pub const SESSION_BOX_POINT: &str = "session_box_point";
+
 
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
@@ -127,7 +129,7 @@ pub fn region_in_box<R: BoxReach, U>(
     band: Band,
 ) -> Result<(), BoxRefusal<U, R::Past>> {
     let unshown = match cover {
-        Ok(reach) => match reach.past_the_box(SESSION_BOX_REACH, band) {
+        Ok(reach) => match reach.past_the_box("session_box_reach", band) {
             None => return Ok(()),
             Some(margin) => BoxRefusal::Unshown { margin },
         },
@@ -137,7 +139,7 @@ pub fn region_in_box<R: BoxReach, U>(
     if !inside.reads_finite() {
         return Err(unshown);
     }
-    match inside.past_the_box(SESSION_BOX_POINT, band) {
+    match inside.past_the_box("session_box_point", band) {
         Some(margin) => Err(BoxRefusal::Point { margin }),
         None => Err(unshown),
     }

@@ -546,8 +546,6 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
         .fold(T::zero(), T::max)
 }
 
-pub(crate) use geom_brep::session_box::{SESSION_BOX_POINT, SESSION_BOX_REACH};
-
 /// **`session_box_reach`**: whether `body` lies in the session box
 /// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
@@ -602,7 +600,7 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
-        geom_brep::session_box::past_the_box_as(SESSION_BOX_REACH, reach, band).is_none()
+        geom_brep::session_box::past_the_box_as("session_box_reach", reach, band).is_none()
     })
 }
 
@@ -626,7 +624,7 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(SESSION_BOX_REACH, band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box("session_box_reach", band) {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }

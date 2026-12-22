@@ -1325,7 +1325,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
     let (convexity, convexity_margin, branch) = match wedge {
         geom_brep::WedgeVerdict::Crease { convexity, margin } => (
             convexity,
-            decided_as(geom_brep::DIHEDRAL_SIGN, convexity, margin, band),
+            decided_as("dihedral_sign", convexity, margin, band),
             Branch::Rim,
         ),
         geom_brep::WedgeVerdict::Seam { margin, .. } => {
@@ -1334,7 +1334,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                     sign: Sign::Zero,
                     margin: reading,
                 };
-                ClassifiedMargin::of(geom_brep::DIHEDRAL_WEDGE, decided, band)
+                ClassifiedMargin::of("dihedral_wedge", decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1367,7 +1367,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
-                decided_as(geom_brep::MATERIAL_CUSP_SIDE, convexity, margin, band),
+                decided_as("material_cusp_side", convexity, margin, band),
                 Branch::Knife(toward),
             )
         }
@@ -2346,7 +2346,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                     };
                     let convexity = Convexity::Concave;
                     let convexity_margin = decided_as(
-                        geom_brep::MATERIAL_CUSP_SIDE,
+                        "material_cusp_side",
                         convexity,
                         measured(n_a.dot(n_b)),
                         band,

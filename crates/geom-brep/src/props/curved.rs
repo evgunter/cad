@@ -42,6 +42,215 @@ use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 
+geom_core::decisions! {
+    /// What a torus face's closed form reads of its boundary.
+    pub enum TorusFaceRead {
+        /// Two pieces of one split edge abut.
+        PiecesMeet,
+        /// How many turns a rim's tube angle is from the loop's
+        /// running one.
+        LiftTurns,
+        /// A junction is at an apex of a spindle's sheet.
+        SheetApexJunction,
+        /// Which way a loop turns as it passes an apex.
+        SheetApexTurn,
+    }
+}
+
+geom_core::decisions! {
+    /// What a sphere face's closed form reads of its boundary.
+    pub enum SphereFaceRead {
+        /// The outer loop holds an area.
+        LoopArea,
+        /// A hole holds an area.
+        HoleArea,
+        /// A circle's axis passes through the sphere's centre.
+        CircleOn,
+        /// A circle lies at the sphere's radius.
+        CircleFit,
+        /// An arc's span runs forward.
+        ArcSpanForward,
+        /// An arc's span is at most a turn.
+        ArcSpanWinding,
+        /// Two arcs of a loop meet.
+        LoopClosed,
+        /// One of a junction's two arcs reaches past the other's
+        /// ends.
+        LoopCuspReach,
+        /// A junction's two arcs part beyond the vertex they share.
+        LoopCusp,
+        /// A junction does not turn straight back.
+        LoopTurn,
+        /// The side whose area the face claims.
+        FaceArea,
+        /// A region's cover count is one a tiled region can have.
+        RegionCoverUntiled,
+        /// How many times a region's members cover the sphere.
+        RegionCover,
+        /// A point stands off an arc's circle.
+        PoleCircle,
+        /// A point stands off an arc's axis, so its foot on the
+        /// circle is one.
+        PoleOffAxis,
+        /// A point's foot on an arc's circle lies in the arc.
+        PoleOnArc,
+        /// The side of a loop a pole lies on.
+        PoleWinding,
+        /// A pole's turning about a loop is past a half turn.
+        PoleTurning,
+        /// An arc is a whole circle.
+        PoleArcFull,
+    }
+}
+
+geom_core::decisions! {
+    /// What a cone face's closed form reads of its boundary.
+    pub enum ConeFaceRead {
+        /// The apex lies inside a generator's span.
+        Apex,
+        /// A loop through the apex sweeps some azimuth.
+        ApexLoopNet,
+        /// A loop through the apex sweeps at most a turn.
+        ApexLoopSweep,
+        /// The side the loops' area encodes.
+        AreaSide,
+        /// Which nappe the boundary lies on.
+        Nappe,
+        /// A circle's plane is square to the axis.
+        CircleTilt,
+        /// A circle's centre is on the axis.
+        CircleOffAxis,
+        /// An ellipse arc keeps to one nappe.
+        EllipseNappe,
+        /// An ellipse arc lies on the cone over its whole span.
+        EllipseOnCone,
+        /// An ellipse arc's span runs forward.
+        EllipseSpanForward,
+        /// An ellipse arc's span is at most a turn.
+        EllipseSpanWinding,
+        /// An ellipse arc's two bounds decide its turn apart.
+        EllipseSpanWindingStraddle,
+        /// Which way the loops that bound a ringed face wind.
+        OuterSide,
+        /// The apex's vertices of a pinched loop are one point.
+        ApexVertices,
+        /// A vertex of one lobe stands clear of the others'.
+        ApexLobeVertex,
+        /// Two lobes at the apex lie apart.
+        ApexLobes,
+        /// The side a lobe's area encodes.
+        ApexLobeSide,
+        /// A loop passes no vertex twice.
+        LoopVertex,
+        /// Two passes of a vertex are the two sides of a cut.
+        LoopVertexSheet,
+        /// A ring stands clear of the apex.
+        RingOffApex,
+        /// A loop's vertex stands clear of the apex.
+        LoopOffApex,
+        /// An arc runs with or against the azimuth.
+        ArcSense,
+        /// The side of its half turn an arc's azimuth lies on.
+        ArcTurn,
+        /// A boundary of rims alone has an extent, or its apex is its
+        /// other end.
+        RimOnlyExtent,
+        /// A rim closes about the apex.
+        RimOnlyClosed,
+        /// Two pieces of a rim meet.
+        RimOnlyJoin,
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a circle on a cylinder's boundary is a rim of it.
+    pub enum CylinderFaceRead {
+        /// The circle's plane is square to the axis.
+        CircleTilt,
+        /// The circle's centre is on the axis.
+        CircleOffAxis,
+    }
+}
+
+geom_core::decisions! {
+    /// What a closed form reads of a meridian: a ruling, or a circle
+    /// whose plane holds the surface's axis.
+    pub enum MeridianRead {
+        /// A line is a generator of the cone, before its apex is
+        /// looked for.
+        Apex,
+        /// A meridian's span has no pole inside it.
+        Pole,
+        /// A line lies on the surface over its span.
+        OnSurface,
+        /// A line on a cylinder is a ruling.
+        Axial,
+        /// A line on a cone is a generator.
+        Generator,
+        /// The meridian's span runs forward.
+        SpanForward,
+        /// The meridian's span is at most a turn.
+        SpanWinding,
+        /// A circle on a sphere is a great circle.
+        Great,
+        /// A circle on a torus is a circle of its tube.
+        Fit,
+        /// A tube circle's plane holds the torus's axis.
+        Plane,
+        /// Two pieces of one meridian abut.
+        PiecesMeet,
+        /// The rejoined pieces' span runs forward.
+        PiecesForward,
+        /// The rejoined pieces' span is at most a turn.
+        PiecesWinding,
+        /// The torus's axis has a length to be read as a direction.
+        TorusAxis,
+        /// The tube's centre stands off the torus's axis.
+        Radial,
+        /// The meridian runs with or against the tube angle.
+        Orient,
+    }
+}
+
+geom_core::decisions! {
+    /// What a closed form reads of a rim: a circle about the surface's
+    /// axis.
+    pub enum RimRead {
+        /// The circle's axis is parallel to the surface's.
+        AxisParallel,
+        /// The circle's centre is on the surface's axis.
+        CenterOnAxis,
+        /// The rim sits at one of the face's two extreme levels.
+        Level,
+        /// The side of the rim the face lies on.
+        Side,
+        /// A circle square to no ruling lies on the cylinder, at four
+        /// of its points.
+        Fit,
+        /// The rim's span runs forward.
+        SpanForward,
+        /// The rim's span is at most a turn.
+        SpanWinding,
+    }
+}
+
+geom_core::decisions! {
+    /// What every curved face's closed form reads of its boundary.
+    pub enum FaceRead {
+        /// An edge lies on its face's surface, at its farthest over
+        /// nine points.
+        CarrierOnSurface,
+        /// A circle is a rim or a meridian.
+        CircleAxisClass,
+        /// The face has an extent.
+        Extent,
+        /// The side the loops' area on the chart encodes.
+        AreaSide,
+        /// Which way a hole winds.
+        RingWinding,
+    }
+}
+
 /// The flux and area of a curved face from its **outer** loop:
 /// [`curved_face_loops`] over that one loop. `band` is the run's
 /// linear band, built once at operation entry.
@@ -2522,10 +2731,9 @@ fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSig
         cause,
         check: PropsCheck::Inventory,
     };
-    const NET: &str = "props_cone_apex_loop_net";
-    let (sense, extent) = Extent::decide_signed(NET, total, InfSpeed::new(arm), band).map_err(
+    let (sense, extent) = Extent::decide_signed("props_cone_apex_loop_net", total, InfSpeed::new(arm), band).map_err(
         |cause: geom_core::Indeterminate| match cause.margin.rejected_sign() {
-            Some(Sign::Zero) => PropsError::ConeLoop { what: NET },
+            Some(Sign::Zero) => PropsError::ConeLoop { what: "props_cone_apex_loop_net" },
             _ => escalated(cause),
         },
     )?;
@@ -3300,14 +3508,10 @@ fn require_apex_lobes<T: Decide>(
     apex_starts: &[usize],
     band: Band,
 ) -> Result<(), PropsError> {
-    const VERTICES: &str = "props_cone_apex_vertices";
-    const LOBE_VERTEX: &str = "props_cone_apex_lobe_vertex";
-    const LOBES: &str = "props_cone_apex_lobes";
-    const SIDE: &str = "props_cone_apex_lobe_side";
     let refuse = |what| PropsError::ConeLoop { what };
     let tag = edges[apex_starts[0]].start;
     if apex_starts.iter().any(|&k| edges[k].start != tag) {
-        return Err(refuse(VERTICES));
+        return Err(refuse("props_cone_apex_vertices"));
     }
     let radial = |p: Point3<T>| {
         geom::Line {
@@ -3347,13 +3551,13 @@ fn require_apex_lobes<T: Decide>(
             for &p in pi {
                 for &q in pj {
                     if classify_as(
-                        LOBE_VERTEX,
+                        "props_cone_apex_lobe_vertex",
                         Margin::of((p - q).norm()),
                         band,
                         PropsCheck::Inventory,
                     )? != Sign::Positive
                     {
-                        return Err(refuse(LOBE_VERTEX));
+                        return Err(refuse("props_cone_apex_lobe_vertex"));
                     }
                 }
             }
@@ -3365,7 +3569,7 @@ fn require_apex_lobes<T: Decide>(
     // was decided at its own (`apex_loop_sweep`).
     let apart = |x: T, (u, v): (Vec3<T>, Vec3<T>)| {
         classify_as(
-            SIDE,
+            "props_cone_apex_lobe_side",
             Margin::metered(x, InfSpeed::new(u.norm().min(v.norm()))),
             band,
             PropsCheck::Inventory,
@@ -3421,7 +3625,7 @@ fn require_apex_lobes<T: Decide>(
             .iter()
             .any(|&i| component.iter().any(|&j| !one[i][j]))
         {
-            return Err(refuse(SIDE));
+            return Err(refuse("props_cone_apex_lobe_side"));
         }
         reps.push(seed);
     }
@@ -3459,7 +3663,7 @@ fn require_apex_lobes<T: Decide>(
             match apart(azimuths[r] - azimuths[q], (sides[reps[r]], sides[reps[q]]))? {
                 Sign::Positive => rank[r] += 1,
                 Sign::Negative => {}
-                Sign::Zero => return Err(refuse(SIDE)),
+                Sign::Zero => return Err(refuse("props_cone_apex_lobe_side")),
             }
         }
     }
@@ -3481,13 +3685,13 @@ fn require_apex_lobes<T: Decide>(
         };
         let arcs = if start == end {
             if classify_as(
-                LOBES,
+                "props_cone_apex_lobes",
                 Margin::metered(total.abs() - T::pi(), InfSpeed::new(lobe_arm)),
                 band,
                 PropsCheck::Inventory,
             )? != Sign::Positive
             {
-                return Err(refuse(LOBES));
+                return Err(refuse("props_cone_apex_lobes"));
             }
             m
         } else {
@@ -3503,7 +3707,7 @@ fn require_apex_lobes<T: Decide>(
     let held: Vec<i32> = count.into_iter().filter(|&c| c != 0).collect();
     match held.first() {
         Some(&k @ (1 | -1)) if held.iter().all(|&c| c == k) => Ok(()),
-        _ => Err(refuse(LOBES)),
+        _ => Err(refuse("props_cone_apex_lobes")),
     }
 }
 

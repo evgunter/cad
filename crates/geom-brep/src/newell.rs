@@ -83,6 +83,14 @@ use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point
 
 use crate::dihedral::decide;
 
+geom_core::decisions! {
+    /// Whether a loop's points lie on one plane.
+    pub enum NewellRead {
+        /// Every vertex lies on the loop's plane.
+        PlaneResidual,
+    }
+}
+
 /// Typed failure of [`newell_plane`] (closed enum, D4 ¶3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NewellError {

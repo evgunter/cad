@@ -94,6 +94,18 @@ use crate::piece::{Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
+geom_core::decisions! {
+    /// What the half-angle ladder reads of its own bisections and roots.
+    pub enum HalfAngleRead {
+        /// A root's own slope has room to place it by.
+        SlopeRoom,
+        /// The residual's side at a halving of a root's bracket.
+        BisectedSide,
+        /// The slope's side at a halving towards a touch's turn.
+        TurnSlope,
+    }
+}
+
 /// The highest degree [`certified_subdivision`] reads: a conic against a
 /// torus ([`crate::ConicTorusForm`]).
 pub const MAX_DEGREE: usize = 4;
@@ -493,13 +505,6 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
     geom_core::lit!(0.88),
 ];
 
-/// The row a metered root's own slope is read under
-/// ([`Rounded::divisor`]), which picks its lever's arm ([`RootSlack`]).
-const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
-/// The residual's sign at a halving of a conic's root's bracket, proved.
-const BISECTED_SIDE: &str = "half_angle_bisected_side";
-/// `G′`'s sign at a halving towards a touch's turn, proved.
-const TURN_SLOPE: &str = "half_angle_turn_slope";
 
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
@@ -1054,7 +1059,7 @@ fn subdivision<T: Decide>(
             // moves `F`'s sign change along the arc by more than the band.
             let close = |l: T, r: T| {
                 let side =
-                    |t: T| geom_core::k_stats::prove(BISECTED_SIDE, Margin::sign_of(residual(t)));
+                    |t: T| geom_core::k_stats::prove("half_angle_bisected_side", Margin::sign_of(residual(t)));
                 let start = match side(l) {
                     Ok(s @ (Sign::Positive | Sign::Negative)) => s,
                     _ => sl,
@@ -1097,7 +1102,7 @@ fn subdivision<T: Decide>(
                 let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
                 let at_root = taylor(root);
                 let lever = at_root[1]
-                    .divisor(ROOT_SLOPE_ROOM)
+                    .divisor("root_slack_slope_room")
                     .map_or(least_slope, |_| {
                         // Any width will do: `reach ≤ window · w` below is
                         // what admits the window's slope. The room is the one
@@ -1150,7 +1155,7 @@ fn subdivision<T: Decide>(
                 let (lo, hi) = sign_change(
                     &|t| {
                         Side::of(
-                            geom_core::k_stats::prove(TURN_SLOPE, Margin::sign_of(slope(t))),
+                            geom_core::k_stats::prove("half_angle_turn_slope", Margin::sign_of(slope(t))),
                             Sign::Negative,
                         )
                     },

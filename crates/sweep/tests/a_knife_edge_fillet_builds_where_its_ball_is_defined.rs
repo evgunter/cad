@@ -339,14 +339,14 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
             link.convexity_margin.predicate,
-            geom_brep::MATERIAL_CUSP_SIDE,
+            "material_cusp_side",
             "{what}"
         );
         let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::MATERIAL_CUSP_SIDE && v.role == role)
+                .filter(|v| v.predicate == "material_cusp_side" && v.role == role)
                 .count()
         };
         assert!(

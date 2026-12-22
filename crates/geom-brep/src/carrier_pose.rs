@@ -22,6 +22,26 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, 
 use crate::dihedral::decide;
 use crate::{MaterialPairing, OutwardNormal, PairSide};
 
+geom_core::decisions! {
+    /// How two faces' carriers stand to each other.
+    pub enum PoseRead {
+        /// Two planes' normals are parallel.
+        PlanesParallel,
+        /// Two axes are parallel.
+        AxesParallel,
+        /// Which side of a carrier a round face's centre or axis
+        /// lies: of a plane, along its outward normal; of the larger
+        /// of two round carriers, outside or inside it.
+        RoundSide,
+        /// Which of two nested round carriers is the larger.
+        RoundLarger,
+        /// A cylinder's axis is parallel to a plane.
+        AxisAlongPlane,
+        /// Which way two parallel planes' outward normals point.
+        PlanesFacing,
+    }
+}
+
 /// A face's carrier as the pose reads it: its kind's datum and the side
 /// its material is on.
 #[derive(Clone, Copy, Debug)]
@@ -78,7 +98,7 @@ pub struct PlanePair<T: Real> {
 impl<T: Decide> PlanePair<T> {
     /// **Which way the two faces' materials face**: the pairing of their
     /// outward normals over the arm their parallelism was decided on
-    /// ([`POSE_PLANES_FACING`]), the one decision a pose's facing can
+    /// (`carrier_pose_planes_facing`), the one decision a pose's facing can
     /// refuse.
     ///
     /// # Errors
@@ -87,7 +107,7 @@ impl<T: Decide> PlanePair<T> {
     /// poisoned, or decided zero.
     pub fn facing(&self, band: Band) -> Result<MaterialPairing, Indeterminate> {
         let [a, b] = self.outward;
-        crate::dihedral::normals_alignment(POSE_PLANES_FACING, a, b, self.arm, band)?.pairing()
+        crate::dihedral::normals_alignment("carrier_pose_planes_facing", a, b, self.arm, band)?.pairing()
     }
 }
 
@@ -179,25 +199,11 @@ pub enum CarrierPoseRefusal {
     Escalated(Indeterminate),
 }
 
-/// The K name of two planes' normals decided parallel.
-pub const POSE_PLANES_PARALLEL: &str = "carrier_pose_planes_parallel";
 
-/// The K name of two axes decided parallel.
-pub const POSE_AXES_PARALLEL: &str = "carrier_pose_axes_parallel";
 
-/// The K name of which side of a carrier a round face's centre or axis
-/// lies: of a plane, along its outward normal; of the larger of two round
-/// carriers, outside or inside it.
-pub const POSE_ROUND_SIDE: &str = "carrier_pose_round_side";
 
-/// The K name of which of two nested round carriers is the larger.
-pub const POSE_ROUND_LARGER: &str = "carrier_pose_round_larger";
 
-/// The K name of a cylinder's axis lying parallel to a plane.
-pub const POSE_AXIS_ALONG_PLANE: &str = "carrier_pose_axis_along_plane";
 
-/// The K name of which way two parallel planes' outward normals point.
-pub const POSE_PLANES_FACING: &str = "carrier_pose_planes_facing";
 
 /// **What each of the pose's decisions asks**, as a clause with no colon
 /// or dash of its own, for a refusal that quotes one; `None` for a name
@@ -205,14 +211,14 @@ pub const POSE_PLANES_FACING: &str = "carrier_pose_planes_facing";
 #[must_use]
 pub fn decision_words(predicate: &str) -> Option<&'static str> {
     Some(match predicate {
-        POSE_PLANES_PARALLEL => "whether the two planes are parallel",
-        POSE_AXES_PARALLEL => "whether the two axes are parallel",
-        POSE_ROUND_SIDE => {
+        "carrier_pose_planes_parallel" => "whether the two planes are parallel",
+        "carrier_pose_axes_parallel" => "whether the two axes are parallel",
+        "carrier_pose_round_side" => {
             "which side of the other face's carrier a round face's centre or axis lies"
         }
-        POSE_ROUND_LARGER => "which of two nested round faces is the larger",
-        POSE_AXIS_ALONG_PLANE => "whether a cylinder's axis runs parallel to a plane",
-        POSE_PLANES_FACING => "whether two parallel planes face each other or one way",
+        "carrier_pose_round_larger" => "which of two nested round faces is the larger",
+        "carrier_pose_axis_along_plane" => "whether a cylinder's axis runs parallel to a plane",
+        "carrier_pose_planes_facing" => "whether two parallel planes face each other or one way",
         _ => return None,
     })
 }
@@ -220,9 +226,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
 /// What two directions are, for [`directions_parallel`]: its K name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Directions {
-    /// Two planes' normals ([`POSE_PLANES_PARALLEL`]).
+    /// Two planes' normals (`carrier_pose_planes_parallel`).
     PlaneNormals,
-    /// Two axes ([`POSE_AXES_PARALLEL`]).
+    /// Two axes (`carrier_pose_axes_parallel`).
     Axes,
 }
 
@@ -231,8 +237,8 @@ impl Directions {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
-            Self::PlaneNormals => POSE_PLANES_PARALLEL,
-            Self::Axes => POSE_AXES_PARALLEL,
+            Self::PlaneNormals => "carrier_pose_planes_parallel",
+            Self::Axes => "carrier_pose_axes_parallel",
         }
     }
 }
@@ -260,12 +266,12 @@ pub fn directions_parallel<T: Decide>(
 /// **`carrier_pose`** — the pose `first` and `second` stand in: two
 /// planes whose normals are parallel over `arm`; two spheres, or two
 /// cylinders whose axes are parallel over `arm`, apart or nested
-/// ([`POSE_ROUND_SIDE`], at margin `d − r_large`, and of two nested,
-/// [`POSE_ROUND_LARGER`]; of one radius, the convex face is the one
+/// (`carrier_pose_round_side`, at margin `d − r_large`, and of two nested,
+/// `carrier_pose_round_larger`; of one radius, the convex face is the one
 /// inside, and of two of one sense the second); a plane and a sphere, or
 /// a cylinder whose axis is parallel to it over `arm`
-/// ([`POSE_AXIS_ALONG_PLANE`]), with the centre or axis on a side of it
-/// ([`POSE_ROUND_SIDE`], at margin `h`).
+/// (`carrier_pose_axis_along_plane`), with the centre or axis on a side of it
+/// (`carrier_pose_round_side`, at margin `h`).
 ///
 /// # Errors
 ///
@@ -403,9 +409,9 @@ fn parallel<T: Decide>(
 }
 
 /// Whether a centre or an axis at signed offset `margin` from a carrier
-/// lies beyond it ([`POSE_ROUND_SIDE`]): on it is no side.
+/// lies beyond it (`carrier_pose_round_side`): on it is no side.
 fn beyond<T: Decide>(margin: T, band: Band) -> Result<bool, CarrierPoseRefusal> {
-    match decide(POSE_ROUND_SIDE, Margin::of(margin), band) {
+    match decide("carrier_pose_round_side", Margin::of(margin), band) {
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(CarrierPoseRefusal::OnTheCarrier),
@@ -424,7 +430,7 @@ fn rounds<T: Decide>(
     let nest = if beyond(d - r1.max(r2), band)? {
         Nest::Apart
     } else {
-        let second_inside = match decide(POSE_ROUND_LARGER, Margin::of(r1 - r2), band) {
+        let second_inside = match decide("carrier_pose_round_larger", Margin::of(r1 - r2), band) {
             Ok(Sign::Positive) => true,
             Ok(Sign::Negative) => false,
             Ok(Sign::Zero) => x2 || !x1,
@@ -456,12 +462,12 @@ fn plane_round<T: Decide>(
 ) -> Result<CarrierPose<T>, CarrierPoseRefusal> {
     if let Some(dir) = axis {
         match decide(
-            POSE_AXIS_ALONG_PLANE,
+            "carrier_pose_axis_along_plane",
             Margin::levered(dir.dot(outward), arm),
             band,
         ) {
             Ok(Sign::Zero) => {}
-            Ok(_) => return Err(CarrierPoseRefusal::NotParallel(POSE_AXIS_ALONG_PLANE)),
+            Ok(_) => return Err(CarrierPoseRefusal::NotParallel("carrier_pose_axis_along_plane")),
             Err(source) => return Err(CarrierPoseRefusal::Escalated(source)),
         }
     }
@@ -562,7 +568,7 @@ mod tests {
         let tilted = plane(p(0.0, 0.0, 0.1), Vec3::new(tilt(), 0.0, 1.0).normalize());
         assert_eq!(
             pose(&floor, &tilted).map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel(POSE_PLANES_PARALLEL)),
+            Err(CarrierPoseRefusal::NotParallel("carrier_pose_planes_parallel")),
             "tilted past the band"
         );
     }
@@ -674,7 +680,7 @@ mod tests {
                 &rod(p(2.0, 0.0, 0.0), Vec3::new(tilt(), 0.0, 1.0), 0.3, true)
             )
             .map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel(POSE_AXES_PARALLEL)),
+            Err(CarrierPoseRefusal::NotParallel("carrier_pose_axes_parallel")),
             "skew rods"
         );
     }
@@ -728,7 +734,7 @@ mod tests {
                 &rod(p(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, tilt()), 0.5, true)
             )
             .map(|_| ()),
-            Err(CarrierPoseRefusal::NotParallel(POSE_AXIS_ALONG_PLANE)),
+            Err(CarrierPoseRefusal::NotParallel("carrier_pose_axis_along_plane")),
             "a rod tilted off the plate"
         );
         assert_eq!(
