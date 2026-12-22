@@ -2159,7 +2159,8 @@ impl SessionOp {
     /// gesture commits the node"): the chrome selects
     /// [`OpOutcome::made`] once the op lands, so the node's edit surface
     /// opens on it. Every creation is one ([`Self::creates_a_node`])
-    /// but the one that answers a finding.
+    /// but two: the one that answers a finding, and Place, whose edit
+    /// surface is the placement editor, open on what it made.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
@@ -2167,6 +2168,9 @@ impl SessionOp {
             // A finding's button (`crate::recourse`): the person is
             // reading the finding, and asked for no node.
             Self::AssertQuieting { .. } => false,
+            // Selected as well, its rows would stand twice in the pane:
+            // in the editor, and under it as the selected node's.
+            Self::Place { .. } => false,
             op => op.creates_a_node(),
         }
     }

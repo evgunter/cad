@@ -12116,12 +12116,16 @@ mod properties_pane_tests {
         /// **The plate and `boss` combined, and the re-point the union
         /// offers accepted** (Ev, PR 6353): the takeover a held pick on
         /// the plate's copy follows. Answers the union. Nothing is
-        /// landed between the two, nor after: `land` pumps.
+        /// landed between the two, nor after: `land` pumps. The union
+        /// selects itself, so the selection made before it is made again
+        /// before the re-point.
         fn combine_and_repoint(&mut self, boss: RecipeNodeId, land: bool) -> RecipeNodeId {
+            let selected = self.app.session.selection().clone();
             self.app.perform_batch(vec![SessionOp::AddBoolean {
                 spec: crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]),
             }]);
             let union = self.the_one(|node| matches!(node, pncad::document::Node::Union { .. }));
+            self.app.perform_batch(vec![SessionOp::Select(selected)]);
             self.repoint_onto(union, land);
             union
         }
@@ -12447,7 +12451,7 @@ mod properties_pane_tests {
     #[test]
     fn a_held_face_on_a_copy_a_feature_re_points_stays_held() {
         let (mut driven, top) = Driven::holding_the_top_cap();
-        driven.select(Selection::Face(top));
+        driven.select(Selection::Face(top.clone()));
         let rim = {
             let session = &driven.app.session;
             let Some(Node::Profile(program)) = session.doc().node(startup_node(0)) else {
@@ -12470,6 +12474,8 @@ mod properties_pane_tests {
             selection: rim,
         });
         let filleted = driven.the_one(|node| matches!(node, pncad::document::Node::Fillet { .. }));
+        // The fillet selected itself; the face is picked again.
+        driven.select(Selection::Face(top));
         driven.repoint_onto(filleted, true);
         let [held, ..] = driven.held();
         assert_ne!(
