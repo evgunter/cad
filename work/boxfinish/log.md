@@ -5381,4 +5381,185 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` (P2, design, turns on DL5.2).
 - **Reviewers:** `session_013QoYWUrt9CAj2n7fWEbwZ5` (emphasis: F1's and A's soundness) and `session_013QoYWY2d7GMsjDVNudRbtu` (B's walk, the cost mechanism, and the deletion's two hanging rows run on a scratch merge).
 - **Inherited reds, checked against main's probe run 50996024969:** all 8 sweep reds and the pncad north-star audit are red on main too. Six sweep loft rows had no live row, so I filed `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2` (P1, GREEN). Its cause is untraced.
+
+**2026-12-22 08:05Z — PR 9750: interim review, two MAJORs on F1, both accepted.** Reproduced at f64 by reviewer 2.
+- **A crossing beside a shared run is dropped:** the walk never runs, and `inside` answers from the run's witness. A Exhausted refusal on main became an incomplete Ok.
+- **F1 is asked before anyone knows the spans share parameter:** its in-band escalation turns main's decided Ok answers into escalations.
+- **Ruling:**
+  - F1 decides only over the spans' common parameter interval, and is not asked when there is none.
+  - The parts outside it are walked against the whole other span.
+  - In band over that interval, it escalates.
+- **Class (log line):** the 12,000-read harness missed both cases (partial parameter overlap, and self-crossing splines). An oracle whose generator does not reach the changed shape is no evidence for that change.
+
+**2026-12-22 09:00Z — PR 9750: both full reviews are in and adjudicated; the fix pass is out.**
+- **Both reviewers found the same two MAJORs in F1** (the crossing beside a run; the net asked before any common interval). Every finding was accepted.
+- **The impl's first fix** is e1ad7312d. F1 is decided only over the common parameter interval, and the rest is walked. It adds `Meetings::beside` so consumers keep the crossing, and a harness that draws copies over partial spans.
+- **Rulings in the second round:**
+  - a one-point common interval is not a run;
+  - reviewer 1's three rows on `review/census-walk-1` go into the PR;
+  - each changed consumer of `beside` gets a row, or is shown unreachable;
+  - the sweep adds curve_face.rs:612, ring_path, slit and reduce×2;
+  - the wider f64 effect (∖ `CoincidentArcs`, the tied vertex, `edges_meet` `Along`) is a correction, listed with rows;
+  - the generator is committed as a row;
+  - `NurbsCurve3::same_values` replaces the hand-rolled compare.
+- **Reviewer 2 ran the deletion's two hanging rows on a scratch merge of this head:** both pass, in 14.5 s and 8.1 s, under 8 GB.
+- **Class (log line):** a consumer that drops `points` once `shared` is set loses whatever a run sits beside. Any new carrier of a meeting kind needs every consumer re-read, not only the producer.
+
+**2026-12-22 09:40Z — PR 9751 (chart-region tilt) is up; dual Opus FULL review dispatched.**
+- **Head:** a8aa063c2a, gate green. The bolted ⊔ logs alike at f64 and the box over ±1e-9.
+- **Its claims:** no f64 answer changed (12,060 ci-profile tests under a scratch comparison), no count pin moved, and msolve14 is green on the branch.
+- **Self-flagged for review:**
+  - B reads matched rotations and the region walk as one question through `read_in_turn`, so an answered pair logs one `chart_region_shared` and the walk's own rows leave the node;
+  - B's vertex-gap bound rests on the trim inventory being straight-only;
+  - C logs chords for a point off the carrier, and one row's expectation changed.
+- **Reviewers:**
+  - `session_013QoYWVDrTr6Tui5Fe6kjc3`: B's log shape, and D moving no count pin (which looks suspicious, since D should add f64 reads); residual lane splits.
+  - `session_013QoYWXGmdShcYrXtFk2Lov`: B's bound, A's losses, C; the editor-core FAILs and the SIGKILL checked on main; msolve14 run on a scratch merge into the deletion branch.
+- **Filed by the impl:**
+  - GREEN `main-red-the-north-star-audit-cannot-name-a-tour-stop-in-assembly-rs`;
+  - BOXFINISH P2s: the sphere/cone/torus chart authority, `wrap_band` and `pcurve_entry` reading point enclosures, and `Origin::gap_to`'s `same_point` gate.
+- **BOXFINISH's own main red, found by this impl:** PR 9731 added `OPPOSED_SINK_CORNER` (census.rs:8447) with no roster carrier, so `topo` `recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` (slow) is red. The 9751 impl takes it as a small separate PR while its review runs.
+- **Class (log line):** a const decided through `k_stats` in a new unit needs its roster carrier in the same PR. The fast set does not run the roster, so 9731's review missed it.
+
+**2026-12-22 11:15Z — Both blockers are in review.**
+- **PR 9750, second fix pass at b9e3cf2023.** Gate green.
+  - d2 cause 1 (the per-knot-span speed meter) is used for clearing only. Metering the whole walk lost 16 answers; clearing-only gains 126 and loses none.
+  - Three consumers have no `beside` row, with reasons given (they read from a line or a circle, or the witness already meets).
+  - `NurbsCurve3::same_basis` is split out.
+  - Same-net fuzz: 8,914 reads, nothing wrong. 18 mutants, all red.
+  - Delta reads by both reviewers.
+- **PR 9751, reviewer 1's full report.**
+  - MAJOR-1: the witness answers outside `read_in_turn`'s door. Accepted earlier and with the impl.
+  - B's single question is legitimate under E6.
+  - D does change the f64 log: the bolted ⊔ goes from 13,488 to 12,680 decisions (D +576; B 1,520 → 40; A tilt 16 → 40; C −96). "No pin moved" only because the pinned documents have no coincident pair; the body must give the figures.
+  - MINOR-1: `wrap_band` is f64-only on cylinders that A now routes there, so it parts even at a zero-width box. Main is worse. Docs and README clause 1 overstate what cylinders get. Recommended P1, blocking the deletion.
+  - Reviewer 2 still to report.
+
+**2026-12-22 12:15Z — 9750's delta reads are in; 9751's SIGKILL is main's.**
+- **PR 9750.** Both delta reads say mergeable, with no MAJOR. A final pass is with the impl:
+  - **d1 (reviewer 2): a self-crossing on a closed loop is dropped with an Ok when both spans end on it.** `beside_the_run` discards an `End(cut)` meeting. The fix: discard only the run's own ends; p7 becomes a row.
+  - **The fuzz is tightened**, with refusals gated to decidable draws or a per-class floor. An "any Err fails" rule would be red on correct escalations (reviewer 2's correction).
+  - **n1 (reviewer 1): the census lists a crossing beside a run, and every reader then drops it.** `edges_meet` → `Along` breaks its `NotOne` doc. Ruling, as revised on reviewer 1's warning: `Along` carries what lies beside the run, and only single-meeting consumers (records.rs:1096) refuse on it. A bare `NotOne` would skip `confirm_edge_edge`'s wedge reads and ∖'s `CoincidentArcs`. If that is not contained: correct the doc and file a P2 row.
+  - **Reviewer 1's m1 row**, `a_part_with_two_spline_edges_along_one_curve_is_not_subtracted`, is taken.
+  - **The `<1900` ceiling is restored** over the exact 1783: both reviewers called the exact pin brittle.
+- **PR 9751.** Reviewer 2 measured the fillet SIGKILL alone, under an 8 GB cap: main runs out of memory at 301 s and the PR at 308 s, with the same allocation. It is main's.
+  - msolve14 is green on a scratch merge into the deletion branch.
+  - Reviewer 2's probes are still running. The impl is diffing 8 slow-set reds against main.
+
+**2026-12-22 12:30Z — PR 9751: both full reviews adjudicated.**
+- **Reviewer 2: no MAJOR.**
+  - B's bound is sound, checked on 28,637 star-shaped pairs (worst ratio 0.9986).
+  - The SIGKILL is main's: 300.7 s against 307.8 s, at 8 GB, on the same allocation.
+  - The deletion is unblocked: msolve14 is green on a merge into 6919d0f687, and red in the control without this PR.
+- **The impl's pass:**
+  - MAJOR-1 (the witness goes into the door).
+  - `wrap_band` is either folded in at its cause or raised to P1 blocking the deletion; texts corrected either way.
+  - The seam-adjacent cylinder pair's `Ok(Empty)` → `TouchingBoundary` is accepted as truer; row added, body corrected.
+  - The f64 decision figures go in the body.
+  - A rotation stops at its first decided-out gap.
+  - The "fast path" stale-prose class; `one_key` asked once; `Place::End` dead arm; `point_value` in `Spread::weighted` measured.
+- **Carried to the deletion (reviewer 2, MINOR-2):** msolve14_run_scalar.rs:2455's new gather row calls `.holding()`, which the deletion removes. It needs re-aiming, not a rename. `ops_over_an_overlapping_assemble.rs` conflicts; the fix is `value.finished()`.
+- **Governance (reviewer 2, NOTE-7):** README clause 1's re-wording goes ahead without an `[ev]`. The bit-identity parenthetical was written in a code WIP commit (c6e9e3d95b, 2026-10-09) and moved verbatim at 56851aa0cf; no ratification of the detail was found, in a shallow clone. The principle stands; PR 9181.
+
+**2026-12-22 14:15Z — PR 9750 held on a new MAJOR (reviewer 2, d3); PR 9751 in its fix pass.**
+- **PR 9750, at 065c7655d1:**
+  - d1 is closed at f64 (6,000 aimed draws).
+  - n1 is done as ruled: `Along` carries `alone`, and only the record carry refuses on it.
+  - The ring choice is sound under C5.
+- **d3 (MAJOR): at plain Interval, every partial run refuses and a false `beside` crossing appears.**
+  - `near_runs` and `returns` compare parameters with `same`, and an ulp-wide midpoint makes `same(x, x)` undecided, so adjacent pieces never join.
+  - Ruling: adjacency is structural (the shared split point), not numeric. Rows from p10 at Interval, with w = 0 and with enclosure cuts.
+- **Class line:** a numeric equality used to say "these are the same split point" is a point-scalar shortcut. Wherever a structure is known by construction, carry it; don't re-decide it numerically.
+- **Fuzz holes:** unshared 5e-9 copies are uncounted (M2's class); the floor is loose, so the un-aimed draws get a tight one; the CPAIR skip drops a whole answer.
+- **PR 9751:** the mid-pass head ee9a3996fd reds two `census_g2_carrier` witness-rung rows. Told the impl: re-cut only with what each now asserts, keeping what they check.
+
+**2026-12-22 15:15Z — PR 9750 gains a second MAJOR (d4, reviewer 1); PR 9751 conflicts with main.**
+- **PR 9750, d4:** over a box, `return_in` reads an unproved `.seed()`'s gap as "the run does not return", so a crossing at the run's end is dropped with an Ok.
+  - Reproduced at Sym<Interval>. Main runs out of memory on the pair; b9e3 dropped it too.
+  - Ruling: an unproved seed escalates; "off" only from a proved foot or a bound over the whole run.
+  - The slow-set guard `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound` trips on exactly this; its list is not to be re-cut.
+- **PR 9750, n1:** confirmed. The conic band (arcs 2ε to 20ε apart now land `Unread`) is accepted, with a body sentence.
+- **Class line:** d3 and d4 both live off f64, where the fuzz never drove, so a slice now runs at Interval and Sym<Interval>.
+- **PR 9751:** conflicts with main after 9762/9755/9761/9760; the impl merges main in its pass.
+
+**2026-12-22 16:15Z — PR 9750: both re-reads are clean at 1fcc7bdcf.**
+- **d3 closed (reviewer 2):** adjacency is structural. p10 settles 9 of 12; p12's 600 Interval draws lose 0 crossings and add 0 false meetings.
+- **d4 closed (reviewer 1):** 126 Sym<Interval> reads, none settles without the crossing.
+- **The f64 cost of "a foot off the point escalates", over 15,000 pairs:** this pass loses 107 answers, all with a true miss in a 1ε window just past the band (10ε to 11ε). The unaimed draws lose 0. The 2,023 lost since b9e3 are corrections (in-band, or a dropped crossing). Ruled: keep the stricter rule, with no proved-foot arm.
+- **Last small pass:**
+  - the fuzz `Clear` cap goes to 0 to 2 reads (M2's class), and `Crossing` is split and capped;
+  - the `curve_pair_walk_return` doc: it never fires at f64, where `foot_clear` returns first;
+  - the f64 counts go in the body;
+  - p11/p13 is filed on CPAIR. It is pre-existing: main escalates `curve_pair_pose_closest` on a bent degree-2 rail end to end over a box, at 1e-9.
+- **Slow-set red at 1fcc7bdcf:** `pose::window::oracle::each_window_reading_holds_on_a_dense_distance`, random seed 0x9226327b9414a0dc at 1e-12, on a Circle pair. It looks like the open CPAIR window-oracle class; the impl is confirming on main.
+- **Then:** reviewer 2 re-runs the deletion rows on a merge of the final head, and the row is closed and merged.
+- **PR 9751:** 3768ab3f4b has its suites green, apparently with main merged in. The impl's report is pending.
+
+**2026-12-22 17:15Z — 9750 at its final head; 9751 held on D1.**
+- **PR 9750 at 7259fae71.**
+  - The `Clear` red at 47b00e9a4 was main's piece-budget defect, measured: a 2 cm span and a 3 m span of one degree-1 net are halved in turn, taking 2,051 halvings; halving the longer reach first takes 59. It is on CPAIR's `the-curve-pair-walk-halves-its-two-pieces-in-turn-...`, now P2/E. The `Clear` class fails on any escalation, except one budget refusal a run that cites the row.
+  - The window-oracle seed is inherited: the same draw reds on main.
+  - p11/p13 is filed as CPAIR P3 `a-bent-rails-abutting-spans-over-a-box-...`.
+  - `Crossing` is split and capped at 25%.
+  - Reviewer 2 re-runs the deletion rows on this head; the hosted gate is pending.
+- **PR 9751 at 4070a702fd.** Reviewer 1's delta read:
+  - MAJOR-1 is closed, re-measured, and `wrap_band` is closed: alike in 9 frames, and README clause 1 holds.
+  - **D1 (MAJOR by lane parity; the harm to a drive is likely):** `matched_area` ends an undecided vertex distance `Unread`, unlogged under F58. Where no witness answers (planar InBand, the cylinder arm), a box refuses `TouchingBoundary` with 0 escalations where f64 answers `PositiveArea`. `same_side_overlap` goes on past that refusal, so the drive could see a parting rather than bisect. F58's stated reasons stopped holding once the witness moved inside the door.
+  - **Ruled (a):** decide the distance on the ordinary door, end `Undecided`, and drop F58. The known cost is that f64 InBand pairs at zero gap now escalate, truthfully. The impl measures escalation deltas with the harness and the editor-core slow set.
+  - Also: F57, which F58 split, goes back whole; two NITs.
+  - It conflicts with main again (9745, 9756, 9763); the merge folds into the D1 pass.
+- **Class:** an unlogged decision ("it only chooses which reading to try") stays answer-neutral only while every reading it can fall to is attempted. Once a reading is moved behind a door, re-check every unlogged chooser in front of it.
 - 2026-12-22: closed `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (PR 9750 at 7259fae716). Both deletion rows pass on the merge, at 13.5 s and 7.6 s. All gates and the closure tests are green.
+
+**2026-12-22 17:45Z — PR 9750 merged (6378c86de4).** Census-walk lane archived (impl, r1, r2). Notes from r2's scratch merge, for the deletion's resume:
+- the merge conflicts in `.config/nextest.toml`, `editor-core/tests/all.rs`, `editor-core/tests/ops_over_an_overlapping_assemble.rs` and the census tracker row;
+- in `ops_over_an_overlapping_assemble.rs`, keep the deletion side and add main's `volumes` field;
+- nextest.toml still gives the two rows at 0.84 s and 0.90 s, so retime them (13.5 s and 7.6 s on the merge) and consider the slow set.
+
+PR 9751 now merges main as the second of the two `curve_pair` PRs.
+
+**2026-12-22 18:15Z — PR 9751, reviewer 2's delta read.**
+- **Nothing beyond D1, which it reproduced independently.**
+  - The cylinder lanes agree at all three scalars on 17 pairs × 2 axes × 2 premises, with 0 escalations.
+  - Cost at n=256: no large regression.
+  - The deletion passes msolve14 20 of 20 in 84 s.
+- **Its D1 reading:** the drive still bisects on it (`Unsettled::Failed`), so the harm is a lost cue, not a wrong answer. Main refused these boxes with 0 escalations too.
+- **Added to the D1 pass:**
+  - an `Escalated` report, so that `chart_region_finding` classes the refused box CensusEscalated rather than CensusUnsupported;
+  - two f64 answers that move outside the suites, both improvements, to go in the body;
+  - F58's "reads any pair" text goes with F58;
+  - `FaceUv::first_row`'s "every scalar" doc against `held_axis`'s `exact_zero`, with the site added to the zero-trig row.
+
+**2026-12-22 20:15Z — PR 9751: D1 closed; E1 open.**
+- **The D1 fix, as built:** `decide_magnitude` under the predicate `chart_region_match`. Undecided ends `Undecided` with an `Escalated` report, and F58 is dropped.
+- **Escalations against main:**
+  - +1 at the new row only;
+  - −175 in topo, −1 in sweep, −40 in editor-core. Reviewer 1 tallied every one: each pair still refused keeps one escalation, and the rest are answered.
+  - The editor-core slow set has the same 16 reds as main.
+- **Reviewer 1's re-read found two MINORs, both lost answers:**
+  - **E1:** `matched_area` returns `Undecided` at the first undecided vertex, before it sees a later vertex decided apart, so the answer depends on the start vertex. Fix before merge: a rotation is undecided only if no vertex is decided apart. A start-invariance row.
+  - **E2:** the match's `Escalated` report hides the walk's `TouchingBoundary`, so `same_side_overlap` loses its route to `face_interiors_meet` for in-band carriers with an in-band gap. Accepted as option (iii): stated in the body, with a P3 row. Going on past `Escalated` would widen ATTEMPTS' "callers answer past a refusal" class.
+- **Class:** when a door's refusal kind changes, the harness at the door can't see a caller that routes on the kind. Measure at the callers.
+- 2026-12-22: closed `a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes` (PR 9751 at cafe9f6f49). Both blockers of the switch's deletion are now closed.
+
+**2026-12-22 21:50Z — PR 9751 merged (070c2daef1); the switch's deletion is resumed.**
+- **9751 at the end:** E1 was fixed and confirmed by both reviewers. Hosted CI passed at cafe9f6f49. The merged head adds main, and geom-brep and topo pass on it at 4f212d551a, 8,900 of 8,900. Both reviewers are archived; the impl is deleting its probe branches.
+- **The roster unit is dropped:** main declared `OPPOSED_SINK_CORNER` in 7370c6be5b (GREEN's sitting).
+- **Deletion:** a fresh Opus impl, `session_013QoYWViSuoMSZJXK2LgbBa`, on `boxfinish/delete-sweep-leaf-switch`.
+  - Step 1: merge main, re-run the red list, and name the cause of the five uncaused reds by trace, then report before any re-cut.
+  - Step 2: re-cuts with causes, mutants, timings, the tour's export, viewer, pncad-py, clippy, and the PR.
+- **Tier: dual, letter M.** It changes what every sweep door returns at the box scalars, and it is hard to undo once readers rely on finished leaves. Both reviewers run on Opus while Fable is out (Ev, PR 9698), so there is no draw and no row (`docs/REVIEWER-COMPARE-PROTOCOL.md` rule 12).
+- **Not an `[ev]` question:** DESIGN's exception names the deletion row as its end, on Ev's ruling in PR 6371.
+- **Process:** the second-reviewer experiment has concluded on main, and the reviewer comparison replaces it (`docs/REVIEWER-COMPARE-PROTOCOL.md`). It governs review dispatch from here.
+- 2026-12-22 21:55Z: 9751's impl is archived. Its 43 `boxfinish/probe-crtilt-*` branches stay on origin: the git proxy refuses ref deletion (HTTP 403) from a cloud session. Nothing on them is needed.
+
+**2026-12-22 22:55Z — Switch deletion, step 1 (71d8215900): the five causes are named; the boxed loft is a new pair of P1 rows.**
+- **The two formerly parked rows pass:** both boxed-loft rows (13.4 s, 8.9 s) and all 21 msolve14 rows.
+- **Causes, each a predicate of the finish that now runs at the node:** `bool_ring_run_winding` (m10_3), `side_at_infinity_winding` (m10_10), `props_meridian_on_surface` and the side reader's rays (m10_sym_profile ×2), `curve_pair_walk_held_end` (declared_tangency).
+- **Ruled:** step 2 starts. m10_3 takes the new ceiling, (1+depth_hi)·10ε, stated as a cost.
+- **The bar for a blocker:** any document that certifies on main and not with the deletion. The impl drives the corpus and m10's studies on both trees over narrow boxes with a small leaf budget.
+- **Held:** declared_tangency (188 in-band escalations on a finished `⊔`: do they cost a certificate?) and m10_10 (does the plate still certify up to the flip?).
+- **New P1 rows,** found by the deletion and landed here from its branch:
+  - `a-boxed-lofts-finish-reads-no-crease-…`: check 4 reads a spline net's turn only where its coordinates are points, so a loft with a moving section never certifies;
+  - `main-red-a-boxed-lofts-build-parts-…`: on main the same document already flips at `pcurve_iso_boundary`.
+  Both go to one lane off main.

@@ -10,6 +10,7 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
+use step_import::InterpretationReading;
 use step_import::{
     ImportOptions, InterpretationRefusal, NormalizationKind, SnapRelation, StepImport,
     StepImportError,
@@ -226,7 +227,7 @@ fn a_move_the_file_band_does_not_read_zero_refuses() {
             refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
             ..
         }) => {
-            assert_eq!((id, reading), (cylinder, "step_snap_move"));
+            assert_eq!((id, reading), (cylinder, InterpretationReading::SnapMove));
             assert!(
                 (gap - 8e-6 * std::f64::consts::SQRT_2).abs() < 1e-9,
                 "the move read is the axis's: {gap:e}"
@@ -321,7 +322,11 @@ fn a_relation_in_the_files_band_refuses_at_the_snap() {
                 refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
                 ..
             }) => {
-                assert_eq!((got, reading), (id, "step_snap_relation"), "{kind}");
+                assert_eq!(
+                    (got, reading),
+                    (id, InterpretationReading::SnapRelation),
+                    "{kind}"
+                );
                 assert!(
                     gap > 1e-5,
                     "{kind}: the relation's gap is in the band: {gap:e}"
@@ -587,7 +592,11 @@ fn a_coins_tilted_cap_is_read_over_its_rim() {
                 refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
                 ..
             }) => {
-                assert_eq!(reading, "step_snap_relation", "h {h} tilt {by}");
+                assert_eq!(
+                    reading,
+                    InterpretationReading::SnapRelation,
+                    "h {h} tilt {by}"
+                );
                 assert!(
                     gap >= by * radius * (1.0 - 1e-2),
                     "h {h} tilt {by}: the relation's gap, the tilt over the faces: {gap:e}"
@@ -601,7 +610,11 @@ fn a_coins_tilted_cap_is_read_over_its_rim() {
                 refusal: InterpretationRefusal::EvidenceMiss { reading, miss },
                 ..
             }) => {
-                assert_eq!(reading, "step_edge_on_description", "h {h} tilt {by}");
+                assert_eq!(
+                    reading,
+                    InterpretationReading::EdgeOnDescription,
+                    "h {h} tilt {by}"
+                );
                 assert!(
                     miss >= by * radius * (1.0 - 1e-2) && miss <= 2.0 * by * radius * 1.01,
                     "h {h} tilt {by}: the rim's miss, one to two of its move: {miss:e}"
@@ -856,7 +869,7 @@ fn a_cone_cap_is_read_to_its_apex() {
         Err(StepImportError::Interpretation {
             refusal: InterpretationRefusal::Ambiguous { reading, .. },
             ..
-        }) => assert_eq!(reading, "step_snap_relation"),
+        }) => assert_eq!(reading, InterpretationReading::SnapRelation),
         other => panic!("tilted 5e-4: the file's ambiguity, got {other:?}"),
     }
     let apart = import(&cone_cap(2e-3)).unwrap_or_else(|e| panic!("2e-3 imports: {}", e.render()));
@@ -967,7 +980,11 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
                     | InterpretationRefusal::EvidenceMiss { reading, miss }),
                 ..
             }) => {
-                assert_eq!((id, reading), (edge, "step_edge_on_description"), "g {g:e}");
+                assert_eq!(
+                    (id, reading),
+                    (edge, InterpretationReading::EdgeOnDescription),
+                    "g {g:e}"
+                );
                 assert_eq!(
                     matches!(refusal, InterpretationRefusal::MissInBand { .. }),
                     in_band,
