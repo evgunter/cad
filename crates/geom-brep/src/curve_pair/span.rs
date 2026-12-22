@@ -1277,7 +1277,7 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// The one reading of a point `q` of the carrier at parameter `t`
-    /// against the span's ends ([`Self::place_param`], [`Self::place_at`]):
+    /// against the span's ends ([`Self::place_param`]):
     /// at an end by its chord ([`Self::end_rule`]), else inside, else past by the
     /// parameter's side, with the chord of the end it lies past. Each
     /// end's chord and then its side are read start first, and the first
