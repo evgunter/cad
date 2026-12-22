@@ -3480,3 +3480,43 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
         );
     }
 }
+
+/// PROBE
+#[test]
+fn probe_an_operands_tie_is_no_fact_of_a_body_without_it() {
+    for (n, z) in [(4usize, "deg4"), (5, "deg5")] {
+        let corner = |i: usize| {
+            let (s, c) = f64::to_radians(20.0 - 360.0 * i as f64 / n as f64).sin_cos();
+            [0.5 + 0.3 * c, -0.5 + 0.3 * s, 0.5]
+        };
+        let base: Vec<[f64; 3]> = (0..n).map(corner).collect();
+        let pyramid = crate::test_support_meeting::posed_pyramid_kept::<f64>(
+            &base,
+            [0.5, -0.5, 0.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        )
+        .expect("a pyramid finishes");
+        let held = all_united(&[
+            block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
+            block((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
+            block((-0.5, 1.5), (-0.6, -0.4), (0.4, 0.6)),
+            pyramid,
+        ]);
+        eprintln!("PROBE {z} records {} solids {}", held.records().rows().len(), held.solids().count());
+        let bare = |operands: &[AtRestBody<f64>]| {
+            let before = crate::finish::pairs_asked_on_this_thread();
+            let r = crate::finish(
+                crate::Built::of((*held).clone()).built_from(operands),
+                tol(),
+            );
+            let asked = crate::finish::pairs_asked_on_this_thread() - before;
+            (r.map(|_| ()), asked)
+        };
+        eprintln!("PROBE {z} alone: {:.500}", format!("{:?}", bare(&[])));
+        eprintln!(
+            "PROBE {z} beside its operand: {:.500}",
+            format!("{:?}", bare(std::slice::from_ref(&held)))
+        );
+    }
+}

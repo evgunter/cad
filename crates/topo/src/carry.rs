@@ -57,6 +57,11 @@ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
 }
 
 impl<T: Real> FinishedOperand<T> {
+    #[cfg(test)]
+    pub(crate) fn probe_facts(&self) -> Tier3Facts<T> {
+        (*self.facts).clone()
+    }
+
     /// A finished body and tier 3's facts on it.
     pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self {
@@ -422,6 +427,27 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
             Asked::Nothing
         } else {
             Asked::These(asked)
+        }
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    #[test]
+    fn probe_on_plane() {
+        let tol = geom_core::Tol::witness();
+        let b = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let b = crate::finish(crate::Built::of(b), tol).expect("finishes");
+        let op = crate::AtRestBody::operand(&b);
+        let faces: Vec<_> = b.faces().map(|(f, _)| f).collect();
+        let kept = (*op.facts).clone();
+        let n: usize = faces.iter().map(|&f| kept.on_plane(f).len()).sum();
+        let mut none = kept.clone();
+        none.probe_forget_on_plane();
+        for (name, facts) in [("same", &kept), ("on_plane gone", &none)] {
+            let ops = [op.clone()];
+            let asked = super::Carry::new(&b, facts, &ops).asked(&faces);
+            eprintln!("PROBE {n} on_plane; {name}: {asked:?}");
         }
     }
 }

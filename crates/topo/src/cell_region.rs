@@ -807,6 +807,33 @@ mod margin_rows {
         (arcs.collect(), vertices.collect())
     }
 
+    #[test]
+    fn probe_certificate() {
+        use std::sync::Arc;
+        let eps = band().zero();
+        let (described, scaffold) = (cube(true), cube(false));
+        for (n, b) in [("described", &described), ("scaffold", &scaffold)] {
+            eprintln!(
+                "PROBE {n}: {:?} {:?}",
+                region_at(b, top(b), (0.5, -3.0 * eps)),
+                region_at(b, top(b), (0.5, 3.0 * eps))
+            );
+        }
+        let facts = |b: &Body<f64>| crate::geometric(b, tol()).map(|g| g.facts().clone());
+        let (fd, fs) = (facts(&described), facts(&scaffold));
+        eprintln!("PROBE tier3 {:?} {:?}", fd.is_ok(), fs.is_ok());
+        let fd = fd.unwrap_or_else(|_| crate::Geometric::fixture(&described).facts().clone());
+        let fs = fs.unwrap_or_else(|_| crate::Geometric::fixture(&scaffold).facts().clone());
+        let ops = [crate::FinishedOperand::of(Arc::new(described), Arc::new(fd))];
+        eprintln!("PROBE same facts: {:?}", {
+            let faces: Vec<_> = scaffold.faces().map(|(f, _)| f).collect();
+            crate::carry::Carry::new(&scaffold, &ops[0].probe_facts(), &ops).asked(&faces)
+        });
+        let faces: Vec<_> = scaffold.faces().map(|(f, _)| f).collect();
+        let asked = crate::carry::Carry::new(&scaffold, &fs, &ops).asked(&faces);
+        eprintln!("PROBE scaffold beside described asks {asked:?}");
+    }
+
     /// Whether `e` is certified within `[lo, hi]`.
     fn certified_in(e: StopError, (lo, hi): (f64, f64)) -> bool {
         matches!(e, StopError::Certified(m) if lo <= m && m <= hi)

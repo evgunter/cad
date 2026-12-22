@@ -550,6 +550,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_once(&mut self.singular, face, vertex);
     }
 
+    #[cfg(test)]
+    pub(crate) fn probe_forget_on_plane(&mut self) {
+        self.on_plane = SecondaryMap::new();
+    }
+
     pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey) {
         keep_once(&mut self.on_plane, face, edge);
     }
