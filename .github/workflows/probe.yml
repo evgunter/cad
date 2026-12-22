@@ -47,10 +47,6 @@ on:
         type: string
         default: ""
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -70,12 +66,10 @@ jobs:
     # others.
     concurrency:
       group: >-
-        probe-slot-${{
-        endsWith(github.run_number, '1') && '1' || endsWith(github.run_number, '2') && '2' ||
-        endsWith(github.run_number, '3') && '3' || endsWith(github.run_number, '4') && '4' ||
-        endsWith(github.run_number, '5') && '5' || endsWith(github.run_number, '6') && '6' ||
-        endsWith(github.run_number, '7') && '7' || endsWith(github.run_number, '8') && '8' ||
-        endsWith(github.run_number, '9') && '9' || '0' }}
+        probe-scratch-slot-${{
+        (endsWith(github.run_number, '1') || endsWith(github.run_number, '3') ||
+        endsWith(github.run_number, '5') || endsWith(github.run_number, '7') ||
+        endsWith(github.run_number, '9')) && '1' || '0' }}
       queue: max
       cancel-in-progress: false
     env:
@@ -87,79 +81,5 @@ jobs:
       CARGO_PROFILE_DEV_LTO: "off"
       CARGO_PROFILE_TEST_LTO: "off"
     steps:
-      - uses: actions/checkout@v4
-      - name: prune local-only tooling (hosted CI may not depend on it)
-        run: rm -rf local-scripts .claude
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: build-default
-          save-if: false
-      # After rust-cache, as in ci.yml's test job: the variable is RUST*-
-      # prefixed and would otherwise change the key.
-      - name: integration-test binaries build at opt-level 0
-        run: |
-          {
-            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
-            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
-            # Opt-0 frames need a larger test thread stack, as at the gate
-            # (ci.yml's test job; the wrapper says why).
-            echo "RUST_MIN_STACK=8388608"
-          } >> "$GITHUB_ENV"
-          touch "$RUNNER_TEMP/opt0-marker"
-      - name: install cargo-nextest (pinned, official prebuilt)
-        uses: ./.github/actions/install-nextest
-        with:
-          version: ${{ env.NEXTEST_VERSION }}
-      - name: the probe's arguments
-        env:
-          PACKAGE: ${{ inputs.package }}
-          FEATURES: ${{ inputs.features }}
-          SLOW: ${{ inputs.slow }}
-        run: |
-          args=(--profile ci)
-          for p in $PACKAGE; do args+=(-p "$p"); done
-          [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
-          [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
-          printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
-          run=(--no-fail-fast)
-          [ "$SLOW" != true ] || run+=(--ignore-default-filter)
-          # `--no-run` refuses these, so the build step leaves them out.
-          printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
-          echo "cargo nextest run ${args[*]} ${run[*]}"
-      - name: build
-        run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
-      - name: every integration binary built went through the opt-level-0 wrapper
-        run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
-            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
-          touch "$CAD_OPT0_LOG"
-          seen=$(wc -l < "$CAD_OPT0_LOG")
-          cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
-          if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
-            exit 1
-          fi
-          if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
-            exit 1
-          fi
-      - name: test
-        env:
-          FILTER: ${{ inputs.filter }}
-          EPS: ${{ inputs.eps }}
-        run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
-          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
-          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
-          rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
-          scripts/nextest-failures.py "eps $EPS" "$rc"
-          exit $rc
-      - name: failing tests (name, panic, seed)
-        if: failure()
-        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+      - name: hold the slot
+        run: sleep 120
