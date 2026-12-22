@@ -3221,3 +3221,16 @@ change. Only `priority: now` interrupts. Eight lanes were interrupted at
 before and after every long step, and push at least every 45 minutes. My own
 rule: a ruling to a lane in the middle of a turn goes with `now`, and the
 lane's next step is looked at ten minutes later.
+
+**23:56Z. The last P0's build is in review: PR 9783** (two bodies mated
+together go into the world as one group) at 4300cc2b7a, with 9788 folded in
+and closed. An Opus reviewer has it. PR 9792 (mate rows) is back with its
+reviewer for the delta at 2030ab228f.
+
+**PR 9820 (the loft's refusal) reviewed: 2 MAJOR, both words.** The brief
+was wrong on one point: there is a way through for a circle, a split circle
+of as many arcs as the other outline has vertices, aimed at the vertex that
+should join. And "add N points" can't be followed on a rectangle, which is
+one row. Ruling: *the recourse is written from how the loop is written*
+(circle, split circle, rectangle, path). Reviewer tests:
+`ux/loft-refusal-reviewer-tests` 067ac050f2.
