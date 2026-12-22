@@ -4,7 +4,7 @@ kind: issue
 title: Main red: pncad's the_north_star_audit_has_a_row_for_every_tour_stop cannot resolve a Stop name passed as a parameter in the tour's assembly.rs
 status: open
 opened: 2026-12-22
-priority: P2
+priority: P1
 cost: E
 refs: [9740]
 ---
@@ -17,6 +17,9 @@ reports
 > the tour builds 1 `Stop` value(s) this scan cannot resolve to a name …
 > assembly.rs: `name: &'static str` in a parameter list with no named owner
 
-Inferred, not bisected: `demos/tour/src/assembly.rs` last moved with
-PR 9740 (the tour's document scenes). The scan has to learn the new form,
-or the stop has to be named where it is built.
+Red on main itself: probe run 50996024969 at `5d6d276dc2`. The form came
+with PR 9740's tour STEP-door work (`20cf8ac255`), read from the file's
+history and not bisected: `Pose`'s field `name: &'static str` in
+`demos/tour/src/assembly.rs`, which the scan reads as a parameter with no
+owner. The scan has to learn the new form, or the stop has to be named
+where it is built.
