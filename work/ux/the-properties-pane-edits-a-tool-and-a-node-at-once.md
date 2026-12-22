@@ -2,12 +2,12 @@
 id: the-properties-pane-edits-a-tool-and-a-node-at-once
 kind: issue
 title: the Properties pane holds the open tool's editor and the selected node's editable values at once, so a mate and a part are both open for editing
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P1
 cost: M
-design: true
 branch: ux/ev-one-editor
+pr: 9782
 ---
 
 
