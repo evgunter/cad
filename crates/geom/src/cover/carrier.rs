@@ -229,6 +229,7 @@ fn rebased(arc: &Arc, mo: Vec3<Interval>) -> (Interval, Interval) {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic)]
 mod rows {
     use geom_core::{Bounds as _, Interval, Point3, Real as _, Size, Vec3};
 
