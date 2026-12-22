@@ -31,11 +31,13 @@ pub(super) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) 
     let pt = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(lift));
     let chart = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(pt((0.0, 0.0)), true).unwrap();
+    let seed = body
+        .mvfs(pt((0.0, 0.0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(chart)
@@ -47,7 +49,7 @@ pub(super) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) 
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

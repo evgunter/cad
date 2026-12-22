@@ -59,7 +59,8 @@ mod walk;
 
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
-    AtFoot, GapMeter, Hit, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
+    AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
+    SpanRefusal,
 };
 
 use geom::CurveKind;
@@ -133,7 +134,8 @@ pub struct Meeting<T: geom_core::Real> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose read the carriers as one curve: the spans'
+    /// `Some` where the pose read the carriers as one curve, or the walk
+    /// read two spans of one spline sharing parameters: the spans'
     /// meeting is then the shared run of that curve. `points` are the
     /// run's witnesses that read on both spans; none read on both where
     /// the spans share no run of the curve, which is `Some` with no
@@ -144,6 +146,12 @@ pub struct Meetings<T: geom_core::Real> {
     /// the band's escalation width is not read again, and a stretch
     /// holding two meetings escalates.
     pub points: Vec<Meeting<T>>,
+    /// The meetings beside a shared run: points where the one curve
+    /// crosses or touches itself, one of the two parameters at least
+    /// outside the run. Empty where `shared` is `None` (such meetings are
+    /// `points`), and for a line and a conic, which never meet themselves.
+    /// A reader of `shared` that reads meetings reads these too.
+    pub beside: Box<[Meeting<T>]>,
 }
 
 /// Why [`meet`] gave no answer.
@@ -182,13 +190,13 @@ pub enum MeetFault {
 
 impl MeetFault {
     /// What this refusal is to a ladder over the readings that meet it
-    /// ([`crate::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
+    /// ([`geom_core::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a carrier the arm misread or two
+    /// [`geom_core::ladder::Aborts`] for a carrier the arm misread or two
     /// readings that contradict: a kernel fault, never a pose.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         self.kind().refusal()
     }
 }
@@ -214,16 +222,16 @@ pub enum MeetKind {
 }
 
 impl MeetKind {
-    /// What this group is to a ladder ([`crate::ladder::Refusal`]): an
+    /// What this group is to a ladder ([`geom_core::ladder::Refusal`]): an
     /// escalation or a touch ranked by its margin, an unread reading as
     /// it stands ([`MeetUnread::refusal`]), a kernel fault an abort. The
     /// one table of a meeting refusal's standing.
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) | Self::Touch(diag) => Ok(Refusal::Margin(diag)),
             Self::Unread(why) => why.refusal(),
@@ -266,13 +274,13 @@ impl MeetUnread {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] where the finder's does
+    /// [`geom_core::ladder::Aborts`] where the finder's does
     /// ([`Unsettled::refusal`]).
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self.0 {
             MeetFault::Unsettled(why) => why.refusal(),
             MeetFault::Unwalked(why) => Ok(why.refusal()),
-            MeetFault::Unsupported { .. } => Ok(crate::ladder::Refusal::Limit),
+            MeetFault::Unsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -310,15 +318,15 @@ impl MeetUnread {
     }
 
     /// The recourse its rendering ends with: its standing's
-    /// ([`crate::ladder::Refusal::recourse`]). A reason that aborts is a
+    /// ([`geom_core::ladder::Refusal::recourse`]). A reason that aborts is a
     /// payload that mixes classes and aborts until it is split (a meeting
     /// at a spline's crease): its ending is the unbuilt split's, no way
     /// through yet, not a kernel defect.
     #[must_use]
-    pub fn recourse(self) -> crate::ladder::Ending {
+    pub fn recourse(self) -> geom_core::ladder::Ending {
         match self.refusal() {
             Ok(standing) => standing.recourse(),
-            Err(crate::ladder::Aborts) => crate::ladder::Ending::NotYet,
+            Err(geom_core::ladder::Aborts) => geom_core::ladder::Ending::NotYet,
         }
     }
 }
@@ -375,9 +383,13 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
-    /// As [`Meetings::shared`]: `Some` where the pose read the carriers
-    /// as one curve, so `found` holds the overlap's witnesses.
+    /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
+    /// spans of one spline, read one curve, so `found` holds the run's
+    /// witnesses.
     pub shared: Option<Sense>,
+    /// As [`Meetings::beside`]: the meetings beside the run decided before
+    /// the refusal.
+    pub beside: Box<[Meeting<T>]>,
 }
 
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
@@ -386,6 +398,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
             fault,
             found: Vec::new(),
             shared: None,
+            beside: Box::default(),
         }
     }
 }
@@ -428,6 +441,7 @@ fn closed<T: geom::StoresFoot>(
         fault,
         found: found.points.clone(),
         shared: None,
+        beside: Box::default(),
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
@@ -546,6 +560,10 @@ pub(super) struct PlaceRead {
 
 impl PlaceRead {
     /// `u`'s place on `span`, read with its record held apart.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a parameter's place on a span, held until the pair read knows whether it answers from it; spliced where it does, superseded where it does not"
+    )]
     pub(super) fn of<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> Self {
         let (place, record) = geom_core::k_stats::detached(|| span.place_param(u, band));
         Self { place, record }
@@ -841,11 +859,13 @@ impl<T: Decide> Found<T> {
             None => Ok(Meetings {
                 shared,
                 points: this.points,
+                beside: Box::default(),
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
                 found: this.points,
                 shared,
+                beside: Box::default(),
             }),
         }
     }
@@ -1101,6 +1121,10 @@ mod meet_oracle;
 mod meet_rows;
 #[cfg(test)]
 mod one_curve_rows;
+#[cfg(test)]
+mod one_spline_fuzz;
+#[cfg(test)]
+mod one_spline_rows;
 #[cfg(test)]
 mod order_rows;
 #[cfg(test)]

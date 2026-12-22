@@ -480,6 +480,9 @@ impl Say for IdMapError {
 /// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -509,6 +512,9 @@ impl Say for PickIndexError {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -559,6 +565,9 @@ impl Say for UndrawnBody {
 /// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -694,6 +703,9 @@ impl DrawnKind for Patches {
         part: &NodePick,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
+        // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
+        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // quieter
         part.patch_names(eval)
     }
 
@@ -719,6 +731,9 @@ impl DrawnKind for Edges {
         part: &NodePick,
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
+        // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
+        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // quieter
         part.boundary_names(eval)
     }
 
@@ -1152,27 +1167,46 @@ struct Outline {
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
+    /// Where a failed profile's failing place is, in its space
+    /// ([`crate::sketch::StandIn::site_on`]); `None` for an outline
+    /// that stands in for nothing, or whose refusal lights nothing.
+    site: Option<Point3<f64>>,
 }
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        // A datum's loops are sized where it is measured, so none are
-        // kept in metres here.
-        let loops = if profile.datum {
-            Vec::new()
-        } else {
-            profile
-                .loops
-                .iter()
+        use crate::sketch::OutlineDrawing;
+        let drawn = |profile: &crate::sketch::CommittedProfile| {
+            (profile.loops.iter())
                 .map(|lp| lp.drawn_on(&profile.plane))
                 .collect()
         };
+        let (loops, site) = match &profile.kind {
+            OutlineDrawing::Profile => (drawn(&profile), None),
+            // A stand-in is picked where it is drawn, and its failure's
+            // callout stands on the place its refusal names.
+            // A lit point is picked as a segment of no length, which
+            // measures as the point.
+            OutlineDrawing::StandIn(mark) => {
+                let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
+                loops.extend(mark.points().map(|[x, y]| {
+                    let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
+                    vec![at, at]
+                }));
+                (loops, mark.site_on(&profile.plane))
+            }
+            // A datum's loops are sized where it is measured, so none
+            // are kept in metres here.
+            OutlineDrawing::Datum => (Vec::new(), None),
+        };
+        let datum = matches!(profile.kind, OutlineDrawing::Datum);
         Self {
             node: profile.node,
             loops,
             frame: profile.frame,
             copy: profile.copy,
-            datum: profile.datum.then_some(profile),
+            site,
+            datum: datum.then_some(profile),
         }
     }
 }
@@ -1365,6 +1399,8 @@ impl PickIndex {
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
         Self::assemble(doc, eval, key, |node, bodies| match bodies {
+            // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
+            // copy `tree::cause_row` names no row for, whose standing the tree draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
             Some(bodies) => bodies
                 .iter()
@@ -1399,6 +1435,7 @@ impl PickIndex {
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
         let index = Self::assemble(doc, eval, key, |node, bodies| match bodies {
+            // standing-read: admitted — the memoised build; the same route as the one above
             None => NodePick::build_all_with(eval, node, delta, tol, memo),
             Some(bodies) => bodies
                 .iter()
@@ -1563,10 +1600,34 @@ impl PickIndex {
         self.outside.contains(&(node, body))
     }
 
+    /// **Where a failed profile's failing place is drawn**: the point
+    /// on its stand-in outline ([`crate::sketch::StandIn::site_on`])
+    /// under the display map that outline is drawn with — the point the
+    /// failure's callout stands on. `None` for a node no outline stands
+    /// in for, one whose refusal lights nothing on it, or one hidden.
+    pub fn stand_in_site(&self, node: RecipeNodeId, display: &DisplayView) -> Option<Point3<f64>> {
+        let outline = (self.outlines.iter())
+            .find(|outline| outline.node == node && outline.site.is_some())?;
+        let site = [vec![outline.site?]];
+        let shown = display.outline(node, outline.frame, outline.copy, &site)?;
+        shown.first()?.first().copied()
+    }
+
     /// **The reader with no value the drawn body `body` of `node`
     /// stands in for**, if it is a stand-in, which the picture marks.
     pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
         self.stand_ins.get(&(node, body)).copied()
+    }
+
+    /// **Each node a drawn body stands in for, beside the node that
+    /// body is**: `(stand-in, reader)`, once per pair, in node order.
+    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
+        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
+            .stand_ins
+            .iter()
+            .map(|(&(node, _), &reader)| (node, reader))
+            .collect();
+        pairs.into_iter().collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -1766,6 +1827,42 @@ impl PickIndex {
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
+    /// **Where the patch `id` is drawn**: the mean of its triangles'
+    /// corners, under the display map its part is drawn with
+    /// ([`Self::scene_marked`]) — the point a failure's callout stands
+    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
+    /// drawn part carries.
+    pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
+        let part = self.parts.iter().find(|part| {
+            !display.hides(part.node(), part.body())
+                && self
+                    .patches
+                    .in_target(part.node(), part.body())
+                    .contains(&id)
+        })?;
+        let ids = self.patches.in_target(part.node(), part.body());
+        let index = ids.iter().position(|&at| at == id)?;
+        let mesh = part.mesh();
+        let corners: Vec<Point3<f64>> = mesh
+            .patches
+            .get(index)?
+            .triangles
+            .iter()
+            .flatten()
+            .filter_map(|&i| mesh.positions.get(i as usize).copied())
+            .collect();
+        let n = corners.len() as f64;
+        let sum = corners.iter().fold([0.0; 3], |acc, p| {
+            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+        });
+        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
+        let map = crate::scene::composed(
+            display.space_frame(part.node()).map(|frame| frame.affine()),
+            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+        );
+        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
+    }
+
     /// The nearest face a ray meets, as a stable name.
     ///
     /// A thin call into the shipped service: this offers every part as
@@ -1804,6 +1901,8 @@ impl PickIndex {
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Option<PickHit>, HitTestError> {
+        // standing-read: admitted — `HitTestError::Standing` cannot arise: the parts are built from
+        // the evaluation the ray is asked of
         pick_face(eval, &self.drawn_targets(display), ray)
     }
 
@@ -2248,6 +2347,7 @@ impl PickIndex {
         ray: &Ray,
         display: &DisplayView,
     ) -> Result<Vec<PickHit>, HitTestError> {
+        // standing-read: admitted — the front set's read; the same argument as `pick_face`'s above
         pick_front(eval, &self.drawn_targets(display), ray)
     }
 
@@ -2628,6 +2728,8 @@ impl PickIndex {
                 Line::Edge(rank) => chord_mark(bodies[rank], &candidate, s, display),
                 Line::Outline(_) => Mark { on: None, point },
             };
+            // standing-read: admitted — the occlusion probe's read; the same argument as
+            // `pick_face`'s above
             let shown = mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
                 .map_err(PickError::HitTest)?;
             if !shown {
@@ -2819,6 +2921,7 @@ impl PickIndex {
         let hovered = self.hovered_for(eval, camera, viewport, cursor, display, kinds)?;
         Ok(match action {
             PickAction::Hover(_) => SessionOp::Hover(hovered),
+            // select-pick: admitted — the viewport pick itself
             PickAction::Select(_) => SessionOp::Select(match hovered {
                 Some(hovered) => hovered.selection(),
                 None => Selection::None,
@@ -3307,6 +3410,9 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3355,6 +3461,9 @@ impl Say for PatchNameFault {
 /// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3426,6 +3535,9 @@ impl Say for EdgeNameFault {
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3493,6 +3605,9 @@ impl Say for EdgeNamesRefused {
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3545,6 +3660,9 @@ impl Say for VertexNamesRefused {
 /// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -3587,6 +3705,9 @@ impl Say for PickError {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }

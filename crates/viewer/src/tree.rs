@@ -84,7 +84,7 @@
 //! [`standing_as_drawn`]. So no panel names a different row from the
 //! graph's. Every kernel door under
 //! `crates/viewer/src` that hands back a standing is censused by
-//! `tree_badges::every_standing_door_in_the_viewer_reads_the_trees_answer`.
+//! `scripts/gates/viewer-rosters.sh` (`standing-read`).
 //!
 //! **The blamed node is the row that carries the fault's words.** This
 //! is the one statement of why; [`blamed_mates`] points here. Every arm
@@ -151,17 +151,17 @@ pub const THIS_DOCUMENT: &str = "this document";
 
 /// A node's status, as its row reads it: a glyph on its recipe graph
 /// box, all of it in the node's status section (`crate::pane::status`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
-    /// The node's own operation failed. `message` is the typed
-    /// error's own rendering, and `carried` the refusals it carries.
+    /// The node's own operation failed: the failure as one value, the
+    /// refusals it carries, and where it stands.
     Failed {
-        /// `NodeError::spoken` over the rows' document, its nodes
-        /// mentioned there.
-        message: Sentence,
-        /// **The refusals `message` points at and does not quote**, one
+        /// **The failure as one value** (`NodeError::failure`): what the
+        /// Properties pane and the viewport's callout draw, in parts.
+        failure: Box<pncad::document::Failure>,
+        /// **The refusals the failure points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
         /// that node's own document says it. Empty for a failure that carries
@@ -587,9 +587,10 @@ pub fn witness_pair(
 ) -> Option<&pncad::analysis::PairOfPoints> {
     use pncad::analysis::ClearanceOutcome as O;
     match answer {
-        O::Within(pair) | O::Violated(pair) => Some(pair),
+        O::Within(evidence) | O::Violated(evidence) => evidence.pair(),
         O::Holds
         | O::Exceeded
+        | O::Crosses(_)
         | O::Refused { .. }
         | O::OverMembers { .. }
         | O::Unanswered { .. } => None,
@@ -615,7 +616,7 @@ impl Cleared {
             Certified::Answered(answer) => match answer {
                 O::Holds => "Holds",
                 O::Within(_) => "Within",
-                O::Violated(_) => "Violated",
+                O::Violated(_) | O::Crosses(_) => "Violated",
                 O::Exceeded => "Exceeded",
                 O::Refused { .. } | O::OverMembers { .. } => "Refused",
                 O::Unanswered { .. } => "Unevaluated",
@@ -628,6 +629,7 @@ impl Cleared {
     /// 2.1 mm apart lies within it" — or that every pair clears the
     /// upper bound. `None` where the state is the whole answer.
     pub fn detail(&self, notation: Notation) -> Option<String> {
+        use pncad::analysis::ClearanceEvidence as E;
         use pncad::analysis::ClearanceOutcome as O;
         let apart = |distance: f64| {
             Computed {
@@ -637,15 +639,21 @@ impl Cleared {
             .spelled(notation)
         };
         match &self.answer {
-            Certified::Answered(O::Violated(pair)) => {
+            Certified::Answered(O::Violated(E::Pair(pair))) => {
                 Some(format!("a violating pair {} apart", apart(pair.distance)))
             }
-            Certified::Answered(O::Within(pair)) => Some(format!(
+            Certified::Answered(O::Within(E::Pair(pair))) => Some(format!(
                 "a pair {} apart lies within it",
                 apart(pair.distance)
             )),
+            Certified::Answered(O::Violated(E::Buried(_)) | O::Within(E::Buried(_))) => {
+                Some("the two share material, 0 apart".to_owned())
+            }
             Certified::Answered(O::Exceeded) => {
                 Some("every pair is farther apart than the upper bound".to_owned())
+            }
+            Certified::Answered(O::Crosses(_)) => {
+                Some("the body crosses itself: a face passes through another".to_owned())
             }
             Certified::Certifying
             | Certified::Stopped
@@ -670,7 +678,9 @@ impl Cleared {
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
-            | Certified::Answered(O::Holds | O::Within(_) | O::Violated(_) | O::Exceeded) => None,
+            | Certified::Answered(
+                O::Holds | O::Within(_) | O::Violated(_) | O::Crosses(_) | O::Exceeded,
+            ) => None,
         }
     }
 
@@ -689,7 +699,7 @@ impl Cleared {
     pub fn tone(&self) -> Tone {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
-            Certified::Answered(O::Violated(_) | O::Exceeded) => Tone::Actionable,
+            Certified::Answered(O::Violated(_) | O::Crosses(_) | O::Exceeded) => Tone::Actionable,
             Certified::Certifying
             | Certified::Stopped
             | Certified::OutOfBudget { .. }
@@ -835,9 +845,9 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
 /// painted-run check (`app::drive::tags_in_plain_view`) sees the runs a
 /// tested frame paints: it fails any driven or headless frame that paints
 /// a tag outside a tooltip's layer, and sees nothing no test paints. The
-/// source census (`every_sentence_the_viewer_speaks_is_said_by_its_document`,
-/// in `tests/tree_badges.rs`) sees the source: every production
-/// `Speaker::TAG` is admitted with why no document says it, so a sentence
+/// source census (`docless-speaker`, in `scripts/gates/viewer-rosters.sh`)
+/// sees the source: every production `Speaker::TAG` is marked with why
+/// no document says it, so a sentence
 /// that names a held node or a named variable speaks by its document
 /// whether a test paints it or not. The source scan (`plain_text_tests`)
 /// holds the spellings it names.
@@ -867,6 +877,9 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
             Run::Words(words) => words.clone(),
             Run::Mention(mention) => mention_text(mention),
             Run::ByTag(tagged) => by_tag_text(tagged),
+            // No reader's notation reaches plain text: a told run is said
+            // as the sentence's own `Display` says it.
+            Run::Told(told) => told.in_notation(pncad::geom_core::Notation::CANONICAL),
         })
         .collect()
 }
@@ -1031,6 +1044,9 @@ impl Say for DrawnBody {
 /// The sentence where no document is at hand: the node by its tag.
 impl core::fmt::Display for DrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -1130,6 +1146,9 @@ impl Say for PickedName<'_> {
 /// is words, its tag never shown.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -1321,6 +1340,8 @@ pub(crate) fn row(
 ) -> TreeRow {
     let status = status_of(doc, id, evaluation, files);
     let (repair_at, readout) = match status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } => (
             evaluation.and_then(|ev| repair_of(id, ev).map(|at| doc.spoken(at))),
             None,
@@ -1375,6 +1396,8 @@ fn readout_of(
                 _ => None,
             };
         }
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         NodeResult::Failed(_) | NodeResult::Poisoned { .. } => return None,
     };
     match &value.payload {
@@ -1497,10 +1520,30 @@ pub fn carried_lines(
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
 /// viewport can light it.
-pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+pub fn site_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    kind: &NodeErrorKind,
+) -> Vec<Sentence> {
     kind.site()
         .iter()
-        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .map(|entry| {
+            // A name says the node that made it; the operand that node's
+            // output is said again only where it is another node's.
+            let said_by_its_name = match (&entry.on, &entry.cited) {
+                (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
+                    doc.operation_of(at.read) == Some(name.node)
+                }
+                _ => false,
+            };
+            // Said within the run's name tables: at the detail that tells
+            // it apart from the minter's other names, not its full address.
+            pncad::document::Said(
+                &SiteLine(entry, said_by_its_name),
+                Speaker::of(doc).within(evaluation),
+            )
+            .sentence()
+        })
         .collect()
 }
 
@@ -1517,8 +1560,9 @@ pub struct SiteSaid {
     pub unlit: Option<&'static str>,
 }
 
-/// One site entry, said ([`site_lines`]).
-struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+/// One site entry, said ([`site_lines`]), and whether its name already
+/// says the operand it is on.
+struct SiteLine<'e>(&'e pncad::document::SiteEntry, bool);
 
 impl Say for SiteLine<'_> {
     fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
@@ -1539,6 +1583,7 @@ impl Say for SiteLine<'_> {
             }
         }
         match entry.on {
+            SiteOn::Operand(_) if self.1 => {}
             SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
             SiteOn::Accumulated { before } => say!(
                 f,
@@ -1594,6 +1639,8 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
         None => Standing::Unevaluated,
         // A family evaluated once per member ran, as a value did.
         Some(NodeResult::Ok(_) | NodeResult::Members(_)) => Standing::Ok,
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Some(NodeResult::Failed(error)) => {
             downstream_of_mate(id, error).unwrap_or(Standing::Failed(error, ev))
         }
@@ -1621,10 +1668,12 @@ fn status_of(
             through,
             message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
         },
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         Standing::Failed(error, evaluation) => RowStatus::Failed {
-            message: error.spoken(doc, evaluation),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, &error.kind)
+            site: site_lines(doc, evaluation, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),
@@ -1673,6 +1722,8 @@ fn row_nodes<'d>(
 pub fn failed_rows(doc: &Doc<ProfileProgram>, evaluation: &Evaluation<f64>) -> Vec<RecipeNodeId> {
     row_nodes(doc, Some(evaluation))
         .map(|(id, _)| id)
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         .filter(|id| own_error(*id, evaluation).is_some())
         .collect()
 }
@@ -1715,6 +1766,8 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
 /// its row is drawn from its own error, off the same [`standing`] as
 /// [`status_of`]. A poisoned node answers `None` — its cause is an
 /// ancestor's, and so is the row a reader is sent to.
+// failure-read: admitted — the reading itself: builds the row's status from the run and asks which
+// node a failure is
 pub fn own_error(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<&NodeError> {
     match standing(id, Some(evaluation)) {
         Standing::Failed(error, _) => Some(error),
@@ -2107,6 +2160,8 @@ fn downstream_of_mate(id: RecipeNodeId, error: &NodeError) -> Option<Standing<'s
 /// clean.
 pub fn has_faults(rows: &[TreeRow]) -> bool {
     rows.iter().any(|row| match row.status {
+        // failure-read: admitted — the reading itself: builds the row's status from the run and
+        // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
         RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok => false,

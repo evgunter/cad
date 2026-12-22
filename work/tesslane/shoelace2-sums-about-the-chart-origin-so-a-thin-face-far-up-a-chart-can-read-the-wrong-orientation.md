@@ -2,10 +2,12 @@
 id: shoelace2-sums-about-the-chart-origin-so-a-thin-face-far-up-a-chart-can-read-the-wrong-orientation
 kind: issue
 title: planar::shoelace2 sums about the chart origin, so a thin trim polygon at a large chart coordinate can get its area's sign from rounding and refuse TrimLoopOrientation on a valid face
-status: open
+status: closed
 opened: 2026-11-14
 priority: P3
 cost: E
+closed: 2026-12-14
+pr: 8777
 ---
 
 
@@ -49,3 +51,11 @@ re-derived with the cause named.
 2026-11-20 (`tesslie/empty-patch`, PR 7196): a sum landing on zero no longer refuses `MissingEntity` in `trim_orientation`. The face goes on to the constraint pass, which refuses `BoundaryBoundsNoRegion` where the loops bound nothing and `TrimLoopOrientation` where they bound a region but have no orientation. The sign question this row raises is unchanged.
 
 2026-12-07 — (TESSLANE unit 6, PR 8613) `walk::loop_area`, the precedent this row cites, retired with the curved lane (the file is now the crate-private `boundary` module, which holds no area). The defect, `planar::shoelace2` summing about the chart origin, is unchanged.
+
+## Closed (2026-12-14, PR 8777)
+
+`planar::shoelace2` is gone from `src`. Every orientation read in `mesh` goes through `geom_brep::PolygonOrientation::of_polygon`, which takes the sign of the polygon's area in exact arithmetic (`geom_core::exact::Expansion`), so no anchor is involved and a thin loop far from the chart's origin reads its true sign. This is not the fix "What closing it takes" describes: a float sum about a polygon-local anchor was tried first on this PR, and the review showed that it loses the exact zero of a loop that retraces itself (370 of 380 retraced rings read a sign). No digest moved.
+
+The implementer measured the defect on the planar lane before fixing it: 58 of 200 valid plates (a round hole of radius 3e-6 down to 3e-8 near a far corner of the plate [-700, 700]²) refuse `TrimLoopOrientation` when an up-front ring read is put on the old sum. Four of them are rows (`a_ring_outside_its_face_refuses::small_holes_far_from_the_planar_charts_origin_mesh`). No body through the public doors witnesses the chart lane's half (the cylinder sliver above); the function's own rows cover it.
+
+What is left is a different thing and has its own file: where a planar face is thinner than its coordinates' own spacing, the projection onto the chart can round its polygon to no area or to the other winding, whatever reads the sign afterwards (`a-planar-face-thinner-than-its-coordinates-spacing-is-wound-by-rounding`). Float area signs outside `mesh` have their own rows: `the-trimmed-quadrature-takes-its-sign-from-a-float-shoelace-about-the-chart-origin`, `step-import-reads-area-signs-raw-outside-decide` and `uvdump-checks-a-loops-winding-by-a-float-shoelace-about-the-chart-origin`.

@@ -67,9 +67,9 @@ impl core::fmt::Display for TraceWordError {
             if i > 0 {
                 f.write_str(" or ")?;
             }
-            write!(f, "{word:?}")?;
+            write!(f, "{}", geom_core::prose::Quoted(*word))?;
         }
-        write!(f, ", not {:?}", self.word)
+        write!(f, ", not {}", geom_core::prose::Quoted(&self.word))
     }
 }
 

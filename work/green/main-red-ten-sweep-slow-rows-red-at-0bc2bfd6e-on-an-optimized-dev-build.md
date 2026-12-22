@@ -1,7 +1,7 @@
 ---
 id: main-red-ten-sweep-slow-rows-red-at-0bc2bfd6e-on-an-optimized-dev-build
 kind: issue
-title: Main red at 0bc2bfd6e, default eps, slow set: ten sweep rows (spiric far-off pads, off-grid knot pad ceilings, ellipse-torus, standoff split, walked-and-lifted) fail on an opt-level 2 dev build, with no tracker row
+title: Main red at 0bc2bfd6e, default eps, slow set: four sweep rows (off-grid knot pad ceilings, ellipse-torus, standoff split) fail on an opt-level 2 dev build, with no tracker row
 status: open
 opened: 2026-12-02
 priority: P2
@@ -27,11 +27,6 @@ unoptimized build is not established here. The nightly's own report for
 
 | row (`sweep::all`) | panic, first line |
 |---|---|
-| `a_spiric_cut_far_off_and_turned_reads_as_at_home::a_region_near_its_shells_point_is_read_about_it_bit_for_bit` | `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: assertion `left == right` failed |
-| `a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first` | `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: R2: pads [8.200864534905927e-6, 8.200866959290693e-6, 8.200864534905927e-6, 8.200866959457226e-6, 8.200907869279052e-6, 8.200893317363823e-6, 8.20091271991746e-6, 8.20089574268303e-6, 8.200885914663985e-6, 8.200885914663985e-6, 8.200861663462539e-6, 8.200878896306884e-6, 8.200866055688413e-6, 8.2008 |
-| `a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit` | `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: assertion `left == right` failed: P ∪ T |
-| `a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first` | `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: the cut far off and turned: pads 3.426842514199646 apart across rotations, widest 3.023704967830554e-5, past 2.9 or 1.5e-5 |
-| `a_spiric_cut_far_off_and_turned_reads_as_at_home::one_solid_in_two_face_orders_carries_nearly_one_pad` | `crates/sweep/tests/a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: the cut far off and turned: T ∪ P pad 8.962710195940343e-6, P ∪ T pad 3.006094212902137e-5, 3.3540013535902866 apart, past 1.8 or 1.5e-5 |
 | `cert5_offgrid_knot_rational::a_cubic_skin_with_six_offgrid_knots_certifies` | `crates/sweep/tests/cert5_offgrid_knot_rational.rs`: PAD CEILING blade-10 (deg 3): volume pad 0.000004426449727201744 vs 0.000004096 |
 | `cert5_offgrid_knot_rational::six_stations_with_offgrid_knots_certify` | `crates/sweep/tests/cert5_offgrid_knot_rational.rs`: PAD CEILING blade-6 (deg 2): volume pad 0.000009738189284661896 vs 0.000004096 |
 | `ellipse_torus::a_torus_crossing_the_rim_builds_every_op` | `crates/sweep/tests/ellipse_torus.rs`: ring about the axis: ∪ + ∩ 0.48152553233555045 against 0.4815255213085284 |
@@ -39,6 +34,7 @@ unoptimized build is not established here. The nightly's own report for
 | `volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies` | `crates/sweep/tests/volume_premises_door_bodies.rs`: assertion `left == right` failed: walked and lifted differ where both read |
 
 - 2026-12-02: main has since filed the last row, `walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies`, as `work/green/main-red-walked-and-lifted-differ-on-three-moved-sym-interval-faces.md`, which is its home; the other nine stand here.
+- 2026-12-18 (GREEN, lane B, PR 9576): the five `a_spiric_cut_far_off_and_turned_reads_as_at_home` rows are off this row. They are red on the nightly's own build too, from 2026-12-03, and turn at PR 7884's merge (93f574113e; every row of the file passes at its first parent, aca4416afc). Three are re-blessed at PR 7884's whole-surface readings, and the two bit-for-bit rows are pinned red on `work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`. The four below stand here.
 
 ## Owed
 

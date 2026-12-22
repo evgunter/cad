@@ -72,3 +72,9 @@ and the cavity holds
 re-check its row
 `a_line_corner_cell_reaching_the_line_from_outside_is_read_on_the_line`
 when this row is fixed.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`face_extent`'s readings of the extent (lines, nappe, canonical sheet)
+and `sheets`' overlap on an axis with no period are exact now; `sheets`
+keeps `chart_slack` on a periodic axis only. Not re-measured.

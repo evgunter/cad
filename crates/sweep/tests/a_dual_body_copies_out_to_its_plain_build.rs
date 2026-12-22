@@ -143,7 +143,7 @@ fn a_carried_certificate_does_not_survive_the_copy() {
 /// door made with that image. It stays green with the stated image
 /// withheld from the copy's edge door: this wall's image derives to the
 /// stored one, so the hand-off has no row that can fail yet
-/// (`work/boxfinish/the-copy-outs-stated-image-hand-off-has-no-row-that-can-fail.md`).
+/// (`work/dualfinish/the-copy-outs-stated-image-hand-off-has-no-row-that-can-fail.md`).
 #[test]
 fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
     use geom_core::Point2;

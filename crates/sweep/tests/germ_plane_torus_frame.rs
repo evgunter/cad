@@ -7,16 +7,17 @@
 //! square bar whose start cap is the named plane. What each pose meets:
 //!
 //! - a plane through the axis, square to it, or parallel to it short of
-//!   the inner equator passes the frame, which serves each germ its own
-//!   loop's frame, and the germ-pair dispatch, which takes the torus as
-//!   a wall. The chord layer takes an arc of the meridian circle, the
-//!   concentric circle or the spiric oval the chord's sites lie on, and
-//!   the op builds, or stops past the join (`germ_plane_torus_chord` and
-//!   `germ_plane_torus_spiric` hold the bodies to the truth);
+//!   the inner equator cuts the closed form's two meridian circles,
+//!   concentric circles or spiric ovals, which the section value lists
+//!   whole; a germ inside both faces rides the one it lies on, carried,
+//!   and the op builds, or stops past the join (`germ_plane_torus_chord`
+//!   and `germ_plane_torus_spiric` hold the bodies to the truth);
 //! - any other transverse plane cuts a general spiric quartic, which
 //!   the section value marches and the join reads by its components;
-//! - a plane touching the torus keeps its on-carrier refusal, ahead of
-//!   the frame.
+//! - a plane touching the torus keeps its on-carrier refusal.
+//!
+//! The spec's frame arms are retired: no germ of these poses is read by
+//! a frame.
 //!
 //! The matcher's segments are read too: on a two-loop section each
 //! joins two sites of one loop.
@@ -34,7 +35,10 @@ use profile::{RawLoop, test_support::bulge_loop};
 use revolve_common::{axis_y, validated};
 use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
-use topo::{AtRestBody, BooleanError, BooleanOp};
+use topo::{
+    AtRestBody, BooleanError, BooleanOp, JoinError, PointInLoopError, Uncrossable,
+    UncrossableCarrier,
+};
 
 /// A ring torus about `y`, `R`, `r`, as one revolve.
 pub(crate) fn torus(big_r: f64, r: f64) -> AtRestBody<f64> {
@@ -395,14 +399,19 @@ fn a_general_pose_builds_to_its_volume() {
     );
 }
 
-/// **The donut's part past a plane**, `n·(p − o) ≥ 0`, `n` unit: at a
-/// point `(ρ, y)` of the tube's disc the circle of radius `ρ` about the
-/// `y` axis is past the plane over the angle `2·acos(k)`, `k = (n·o −
-/// n_y·y)/(ρ·s)` held to `[−1, 1]`, `s` the norm of `n`'s part square to
-/// `y`; summed by the midpoint rule in polar coordinates about the tube
-/// circle's centre, `ρ = R + u·cos α`, `y = u·sin α`.
+/// **The donut's part past a plane** ([`torus_past`] on the donut).
 pub(crate) fn torus_past_a_plane(o: Point3<f64>, n: Vec3<f64>) -> f64 {
-    let (big, small, m) = (2.0_f64, 0.5_f64, 800_u32);
+    torus_past((2.0, 0.5), o, n)
+}
+
+/// **The part of the torus `(R, r)` about `y` past a plane**, `n·(p −
+/// o) ≥ 0`: at a point `(ρ, y)` of the tube's disc the circle of radius
+/// `ρ` about the `y` axis is past the plane over the angle `2·acos(k)`,
+/// `k = (n·o − n_y·y)/(ρ·s)` held to `[−1, 1]`, `s` the norm of `n`'s
+/// part square to `y`; summed by the midpoint rule in polar coordinates
+/// about the tube circle's centre, `ρ = R + u·cos α`, `y = u·sin α`.
+pub(crate) fn torus_past((big, small): (f64, f64), o: Point3<f64>, n: Vec3<f64>) -> f64 {
+    let m = 800_u32;
     let n = n / n.norm();
     let s = n.x.hypot(n.z);
     let c = n.x * o.x + n.y * o.y + n.z * o.z;
@@ -418,6 +427,122 @@ pub(crate) fn torus_past_a_plane(o: Point3<f64>, n: Vec3<f64>) -> f64 {
         }
     }
     sum * du * da
+}
+
+/// **A plane at exactly 45° to the axis builds every op to its volume**:
+/// its normal `(1, 1, 0)` has equal parts along the two axes the tube
+/// boxes' hulls are padded alike in, so the section crosses those boxes
+/// on their edges, where the one-arc walk counts each crossing once. The
+/// donut and the `(1, 0.6)` torus, each through its centre: each op valid
+/// to tier 3 and holding the torus's part past the plane (half the
+/// torus, `π²·R·r²`, the torus being symmetric about its centre), the
+/// bar's closed form beside it, to the run's ε ([`at_45_degrees`]).
+#[test]
+fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
+    for (pose, radii) in [
+        ("the donut through its centre", (2.0, 0.5)),
+        ("the (1, 0.6) torus through its centre", (1.0, 0.6)),
+    ] {
+        at_45_degrees(pose, radii, Point3::origin(), 0.0);
+    }
+}
+
+/// **A plane at 45° to the axis off the torus's centre builds every op
+/// to its volume**: the poses of
+/// [`a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume`]
+/// moved off the centre, where the torus's part past the plane is no
+/// half and `T ∩ P` and `T ∖ P` differ, so a body holding the wrong
+/// side reads wrong. Against [`torus_past`], whose midpoint rule reads
+/// these poses to within `6·10⁻⁹` of the torus's volume (against four
+/// times its grid).
+#[test]
+fn a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume() {
+    for (pose, radii, o) in [
+        (
+            "the donut through (0, 0.1, 0)",
+            (2.0, 0.5),
+            Point3::new(0.0, 0.1, 0.0),
+        ),
+        (
+            "the donut through (0, 0.05, 0)",
+            (2.0, 0.5),
+            Point3::new(0.0, 0.05, 0.0),
+        ),
+        (
+            "the donut through (0.05, 0, 0)",
+            (2.0, 0.5),
+            Point3::new(0.05, 0.0, 0.0),
+        ),
+        (
+            "the (1, 0.6) torus through (0, 0.1, 0)",
+            (1.0, 0.6),
+            Point3::new(0.0, 0.1, 0.0),
+        ),
+    ] {
+        at_45_degrees(pose, radii, o, 1e-8);
+    }
+}
+
+/// The torus `(R, r)` against the half-space past the plane through `o`
+/// with normal `(1, 1, 0)`, under all six ops: each valid to tier 3 and
+/// of the volume [`torus_past`] and the bar's closed form give, to the
+/// run's ε and `quadrature` of the torus's volume.
+fn at_45_degrees(pose: &str, (big, small): (f64, f64), o: Point3<f64>, quadrature: f64) {
+    let n = Vec3::new(1.0, 1.0, 0.0);
+    let t = torus(big, small);
+    let p = half_space(o, n);
+    let vt = 2.0 * PI * PI * big * small * small;
+    let vp = topo::test_support::pinned_volume(pose, &p, Tol::witness()).volume;
+    let meet = torus_past((big, small), o, n);
+    let wants = [
+        vt + vp - meet,
+        vt + vp - meet,
+        meet,
+        meet,
+        vt - meet,
+        vp - meet,
+    ];
+    for (k, (op, r)) in six(&t, &p).into_iter().enumerate() {
+        let r = match r {
+            // At 1e-12 every op on the (1, 0.6) torus, through its centre
+            // and through (0, 0.1, 0), in both member orders, marches and
+            // certifies its section, then refuses at ring homing on the
+            // marched edge
+            // (`work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md`).
+            Err(BooleanError::Join(j))
+                if big == 1.0
+                    && Tol::witness().eps() < 1e-10
+                    && matches!(
+                        j.error(),
+                        JoinError::RingHoming(PointInLoopError::Uncrossable(Uncrossable {
+                            carrier: UncrossableCarrier::Spline,
+                            ..
+                        }))
+                    ) =>
+            {
+                test_utils::vacuity::stood_down(
+                    &format!("{pose}, {op}"),
+                    "the body: its ring homing cannot cross the marched edge at this ε",
+                );
+                continue;
+            }
+            r => r.unwrap_or_else(|e| panic!("{pose}, {op}: builds, got {e:?}")),
+        };
+        let Some(body) = r.body() else {
+            panic!("{pose}, {op}: the plane cuts the torus, so a body");
+        };
+        assert_eq!(
+            topo::validate_geometric(&body.body, Tol::witness()),
+            Ok(()),
+            "{pose}, {op}: tier 3"
+        );
+        let got = topo::test_support::pinned_volume(op, &body.body, Tol::witness()).volume;
+        assert!(
+            (got - wants[k]).abs() < volume_tol(wants[k]) + quadrature * vt,
+            "{pose}, {op}: volume {got} against {}",
+            wants[k]
+        );
+    }
 }
 
 /// **The corner bar on the donut builds its unions, both orders**:
@@ -871,24 +996,19 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
     }
 }
 
-/// **The tie bar's unions and its torus less the bar refuse on a plane
-/// against the torus; its other ops are embedded.** Away from the band
-/// where every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
+/// **Every op of the tie bar is embedded.** Away from the band where
+/// every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
 /// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
-/// a plane curve read alone through a corner whose other edge, the bar's
-/// side `y = ±w`, misses the curve's own reading of the vertex by a few
-/// ulps: two readings of one vertex, neither enclosing the other, which
-/// are one vertex only through the vertex concession on either side of
-/// the reading, so no stop is recorded (`injective`'s `corner_extreme`).
-/// Neither graph of the run signs the torus there, the graph square to
-/// both faces nor the graph over the carrier's direction (`injective`'s
-/// `graphs_of`, each read for its own signs by `graphs_part`; the census
-/// door stamps it `unsigned`), and the door refuses `Departure` at the
-/// depth floor. Red if one of them moves off a plane against the torus,
-/// or if an op that holds stops holding: among others, if a graph is
-/// taken without its own reading, the pinned refusal moves.
+/// a plane cap curve read alone through a corner whose other edge, the
+/// bar's side `y = ±w`, misses the curve's own reading of the vertex by
+/// a few ulps, so no stop is recorded (`injective`'s `corner_extreme`).
+/// There the cap's side is the spiric's cap image, which the torus's
+/// carrier signs (`injective`'s `CapImage`). Red if that image is read
+/// by its enclosures alone (the three then refused `Departure` on a
+/// plane against the torus at the depth floor), or if any op stops
+/// holding.
 #[test]
-fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {
+fn the_tie_bars_every_op_is_embedded() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let tie = 3.2e-6;
     if band.zero() < tie && tie < band.escalate() {
@@ -906,30 +1026,11 @@ fn the_tie_bars_unions_and_torus_difference_refuse_on_the_plane() {
         let Ok(topo::BooleanResult::Body(r)) = run(op, a, b) else {
             panic!("{label}: the op builds");
         };
-        let body = r.body.clone().into_body();
         for v in crate::germ_plane_torus_spiric::solid_verdicts(&r.body) {
-            if ["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
-                let topo::clearance::Embedding::Refused(
-                    topo::clearance::EngineRefusal::Uncertified { a, b, arm, .. },
-                ) = v
-                else {
-                    panic!("{label}: refuses uncertified: {v:?}");
-                };
-                assert_eq!(arm, topo::clearance::CertificateArm::Departure, "{label}");
-                let kind = |f| match body.face_surface(f) {
-                    Ok(geom::Surface::Plane { .. }) => "plane",
-                    Ok(geom::Surface::Torus { .. }) => "torus",
-                    _ => "other",
-                };
-                let mut kinds = [kind(a), kind(b)];
-                kinds.sort_unstable();
-                assert_eq!(kinds, ["plane", "torus"], "{label}");
-            } else {
-                assert!(
-                    matches!(v, topo::clearance::Embedding::Embedded),
-                    "{label}: {v:?}"
-                );
-            }
+            assert!(
+                matches!(v, topo::clearance::Embedding::Embedded),
+                "{label}: {v:?}"
+            );
         }
     }
 }

@@ -73,7 +73,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
     )
     .unwrap();
     let mut body = fresh_keyed_body::<T>();
-    let seed = body.mvfs(at(p0), true).unwrap();
+    let seed = body.mvfs(at(p0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
@@ -81,7 +81,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(at(p0), along(normal), along(u_ref)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -96,12 +96,12 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
                     surface: plane,
                     // A stated net: a fit is made only by the fitted lane's door.
                     image: Some(geom_brep::Pcurve::General(std::sync::Arc::new(
-                        image.map_scalar(T::from_f64),
+                        image.fixture_at(T::from_f64),
                     ))),
                     wrap: false,
                     declared: None,
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64))),
+                carrier: Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64))),
                 param_start: T::from_f64(knots[0]),
                 param_end: T::from_f64(knots[knots.len() - 1]),
             },
@@ -116,13 +116,13 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
             carrier: Curve3::line(p1, geom::stated_direction(-u_ref))
-                .map_scalar(geom_core::lift::Stated(T::from_f64)),
+                .fixture_at(geom_core::lift::Stated(T::from_f64)),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
         },
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -172,7 +172,7 @@ fn wall_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         ..CylFrame::canonical(radius)
     };
     let face = cyl_wall_sheet(&mut b, frame, (0.0, width), zs, Tol::witness());
-    set_sheet_sense(&mut b, face, false, Tol::witness());
+    set_sheet_sense(&mut b, face, geom_brep::FaceSense::AGAINST, Tol::witness());
     (b, face)
 }
 
@@ -327,7 +327,11 @@ fn twin_on_the_carrier(b: &mut Body<f64>, face: FaceKey) -> FaceKey {
     let twin = b.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     b.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(carrier, twin, true)],
+            vec![crate::construction::Rechart::new(
+                carrier,
+                twin,
+                geom_brep::FaceSense::ALONG,
+            )],
             &[],
             Tol::witness(),
         )

@@ -430,8 +430,13 @@
 //! seed computed in `f64` (`line_conic`'s `o + d̂·t`, `transverse`'s
 //! plane root), and `ℓ` is read from it as it landed: `line_conic`'s is
 //! `(e + |h|)/|d̂·n̂|`, `h` the seed's own height above the plane, so the
-//! seed's distance from the true crossing is read, not charged. Where
-//! that ball is clear of either span, by the span's own
+//! seed's distance from the true crossing is read, not charged. Every
+//! point within `ℓ` of the crossing is at least `clear − ℓ` from the
+//! second carrier, `clear` a lower bound on the crossing's own distance
+//! from it ([`Curve3::clearance`]); that bound is a distance, so read no
+//! less than zero, and where it is past the band no pair of the window
+//! is within `e` and the pose reads none (`curve_pair_pose_clear`). Where
+//! the ball of `ℓ + e` is clear of either span, by the span's own
 //! piece walk in metres ([`Span::clear_by`],
 //! `curve_carrier_piece_clear_by`), the window holds no such pair and the
 //! pose reads none. A parameter's distance along a carrier is no such
@@ -710,9 +715,9 @@ use super::{Arm, MeetFault, Method};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
-use crate::ladder::read_identity;
 use crate::roots::{Roots, Unsettled};
 use geom::{Conic, ConicPoly};
+use geom_core::ladder::read_identity;
 
 /// How two carriers read as one curve run: their parameters increase the
 /// same way along it, or opposite ways.
@@ -978,6 +983,7 @@ fn span_reaches<T: Decide>(
     b: &Span<'_, T>,
     at: Point3<T>,
 ) -> (Lever<T>, Lever<T>) {
+    // cover-reader: two-sided — each span's reach from the overlap's middle levers the router's tilt: from above (the cover's far distance) where a Zero is level, from below where a definite sign is a crossing; a looser cover lengthens the level read's arm and reads Zero later
     let read = |s: &Span<'_, T>| crate::span_reach_bounds(s.carrier(), s.params(), at);
     let (ra, rb) = (read(a), read(b));
     (ra.below().max(rb.below()), ra.above().min(rb.above()))
@@ -1224,18 +1230,17 @@ impl<T: Decide> Side<'_, T> {
     }
 }
 
-/// **A conic's least and greatest speed over the angles within `rho` of
-/// `t`**: `|C′|² = b² + (a² − b²)·sin²θ`, least where the angles come
-/// nearest `θ ≡ 0 (mod π)` and greatest nearest `θ ≡ π/2` (for `a ≥ b`;
-/// the other way round otherwise), each its extreme overall where the
-/// angles reach it.
+/// **A conic's least and greatest speed over the parameters within `rho`
+/// of `t`**: `|C′|² = b² + (a² − b²)·sin²θ`, `θ` the anomaly from the
+/// major vertex, so least where the parameters come nearest that
+/// vertex's parameter ([`geom::MajorFrame::phase`]) modulo a half turn
+/// and greatest nearest a quarter turn from it, each its extreme overall
+/// where the parameters reach it.
 fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
-    let (a, b) = k.semi_axes();
     let half = T::pi() / T::from_f64(2.0);
-    let (slow, fast) = (
-        (a - b).select_le_zero(t - half, t),
-        (a - b).select_le_zero(t, t - half),
-    );
+    let major = k.major_frame().phase;
+    let minor = (half - major).select_le_zero(major - half, major + half);
+    let (slow, fast) = (t - major, t - minor);
     let off = |x: T| {
         (x.reduce_periodic_centred(T::pi()).abs() - rho)
             .max(T::zero())
@@ -1284,7 +1289,12 @@ impl<T: Decide> Polish<'_, T> {
     /// inequality is not proved.
     fn closest(&self, band: Band) -> Result<Option<Candidate<T>>, MeetFault> {
         let (s0, t0) = self.start;
-        if decide(row::CLEAR, Margin::of(self.clear - self.reach), band) == Ok(Sign::Positive) {
+        // Every point within `ℓ` of the start is at least `clear − ℓ`
+        // from the second carrier: a lower bound on a distance, so read
+        // no less than zero. A clamped zero records Zero though it says
+        // only that no floor is known; nothing here reads a Zero.
+        let floor = (self.clear - self.reach).max(T::zero());
+        if decide(row::CLEAR, Margin::of(floor), band) == Ok(Sign::Positive) {
             return Ok(None);
         }
         let two = T::from_f64(2.0);
@@ -1557,9 +1567,15 @@ fn line_line<T: Decide>(
     let mid = a0 + u1.get() * at.mid();
     let off = unit2.distance(mid);
     let (arm, over) = span_reaches(a, b, mid);
+    // Placed from `a`'s span start along its carrier: the offset to `b`'s
+    // span start is the two stored origins' difference first, then the
+    // two parameter terms, so its rounding is the carriers' separation and
+    // the spans' own, never the coordinates'.
     let crossing = || {
-        let along = (o2 - o1).cross(u2.get()).dot(n) / s.powi(2);
-        let point = o1 + u1.get() * along;
+        let ((ta0, _), (tb0, _)) = (a.params(), b.params());
+        let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
+        let along = w.cross(u2.get()).dot(n) / s.powi(2);
+        let point = o1 + (d1.get() * ta0 + u1.get() * along);
         Pose::Generic(vec![Candidate {
             point,
             ta: la.param(point),
@@ -1607,6 +1623,7 @@ fn line_conic<T: geom::StoresFoot>(
     // charges the carrier origin's metres once, where a read from the
     // span's start would charge both ends' evaluation, twice as many
     // (`work/cpair/the-line-conic-router-reads-its-projections-from-the-lines-carrier-origin`).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let at = OnOneLine::of(
         on_line(unit, ends_a),
         extent,
@@ -2039,6 +2056,7 @@ pub(super) fn one_curve<T: Decide>(
 /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
     let gap = e.pairing_gap(f);
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
 }
 
@@ -2220,8 +2238,8 @@ fn coplanar_circles<T: Decide>(
     let (near, far) = ((ra - d).abs(), ra + d);
     let (lo, hi) = (near - rb, far - rb);
     let swing = T::from_f64(4.0) * ra * d;
-    let toward =
-        Azimuth::of(w.dot(ka.v_ref()), w.dot(ka.u_ref())).principal_as(row::BRANCH, Band::least());
+    let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
+        .principal_as(row::BRANCH, Band::least());
     let range = Range {
         lo,
         hi,
@@ -2325,10 +2343,14 @@ fn coplanar_ellipses<T: Decide>(
     };
     // Read exact, as the window reads it: its rounding read as a length
     // fits the headroom within the rounding reach ([`Level`]).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
-        at: &jet,
-        fourth: level.fourth(),
+        at: crate::half_angle::LocalJet::Charged(&jet),
+        fourth: crate::half_angle::Fourth::Everywhere {
+            bound: level.fourth(),
+            per_metre: None,
+        },
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
@@ -2436,6 +2458,7 @@ impl<T: Decide> Level<'_, T> {
 /// `(N + 1)·u ≤ ½`. At an enclosure `c` is a point and the product is
 /// outward already, so this only widens it.
 pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
@@ -2443,8 +2466,9 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
 /// they store, no centre among them.
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
-    let (ub, vb) = (kb.u_ref(), kb.v_ref());
-    let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
+    let (ub, vb) = kb.plane_basis();
+    // `ρ` below is a whole turn's swing, the same along any conjugate pair.
+    let (ua, va) = ka.semi_diameters();
     let squares = (big_a.powi(2), big_b.powi(2));
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
     // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
@@ -2458,6 +2482,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         // speed for the rounded quarter turns (`Level::fourth`).
         let offset = x + y + big_a + big_b + kb.height_of(p).abs();
         let terms = two * offset + ka.speed_hi();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
         (x, y, charge)
     };
@@ -2470,6 +2495,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
     );
     // `ρ`'s dot products cancel where `a`'s axis lies along `b`'s: their
     // rounding is absolute, at `a`'s semi-axes' scale.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rho_charge = geom_core::rounding_charge(ka.speed_hi());
     let side = |axis: Vec3<T>, x0: T, square: T| {
         let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt() + rho_charge;
@@ -2503,7 +2529,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// **At an enclosure the belly is one real read two ways**, and the
 /// result is their meet ([`geom_core::Real::meet_readings`]). A frame at
 /// an enclosure scalar holds a rotation: one lifted from `f64`
-/// ([`geom_core::RigidMotion::map_scalar`]) encloses the polar factor of
+/// (`RigidMotion`'s walk) encloses the polar factor of
 /// its stored axes, and so does `RigidMotion::squared` (through
 /// `squared_as_stated`); `squared_about` squares at the scalar; the exact
 /// axis mints state orthonormal points. Both `belly_along` and the
@@ -2896,7 +2922,7 @@ mod held_bound_rows {
                 geom_core::Size::fixture(b),
             );
             let (ka, kb): (&dyn Conic<f64>, &dyn Conic<f64>) = (&arc, &held);
-            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.u_ref());
+            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.plane_basis().0);
             let c = kb.center();
             let gap = [(s[0], u.x, c.x), (s[1], u.y, c.y), (s[2], u.z, c.z)]
                 .iter()
@@ -2989,6 +3015,61 @@ mod held_bound_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod polish_rows {
     use super::*;
+
+    /// **A conic's speeds near a parameter are read at its anomaly**: on
+    /// ellipses held on their arc at phases off every vertex, a vertex
+    /// and its mirror, with either semi-axis the larger, the least and
+    /// greatest speed `speeds_within` reads over `ρ` about `t` bracket
+    /// the speed at each parameter of that run, `|C′|` at the anomaly
+    /// `θ₀ + s`, and at the major vertex's parameter (`−θ₀`, a quarter
+    /// turn on where the second semi-axis is the larger) with `ρ = 0`
+    /// the least is the minor semi-axis, so the basin's curvature bound
+    /// there is the tip's `a/b²`. A reading of the parameter as the
+    /// anomaly breaks both at every phase but zero.
+    #[test]
+    fn a_held_ellipses_speeds_are_read_at_its_anomaly() {
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        for (su, sv) in [(1.0, 0.01), (0.01, 1.0), (3.0, 1.1)] {
+            for theta0 in [0.0, 0.45, -1.2, core::f64::consts::FRAC_PI_2, 2.5, 3.0] {
+                let phase = (f64::cos(theta0), f64::sin(theta0));
+                let e = geom::Ellipse::anchored_at(
+                    geom::Frame::new(Point3::new(0.3, -2.0, 0.7), z, Vec3::new(1.0, 0.0, 0.0)),
+                    (geom_core::Size::fixture(su), geom_core::Size::fixture(sv)),
+                    phase,
+                );
+                let speed = |s: f64| {
+                    let th = theta0 + s;
+                    ((su * th.sin()).powi(2) + (sv * th.cos()).powi(2)).sqrt()
+                };
+                let pose = format!("({su}, {sv}) at θ₀ {theta0}");
+                for i in 0..48 {
+                    let t = -3.2 + 6.4 * f64::from(i) / 47.0;
+                    for rho in [0.0, 1e-3, 0.2] {
+                        let (lo, hi) = speeds_within(&e, t, rho);
+                        for j in 0..=16 {
+                            let s = t - rho + 2.0 * rho * f64::from(j) / 16.0;
+                            let v = speed(s);
+                            assert!(
+                                lo <= v * (1.0 + 1e-12) && v <= hi * (1.0 + 1e-12),
+                                "{pose}, t {t}, ρ {rho}: the speed {v} at {s} within [{lo}, {hi}]"
+                            );
+                        }
+                    }
+                }
+                let quarter = if sv > su {
+                    core::f64::consts::FRAC_PI_2
+                } else {
+                    0.0
+                };
+                let (lo, _) = speeds_within(&e, quarter - theta0, 0.0);
+                let minor = su.min(sv);
+                assert!(
+                    (lo - minor).abs() <= 1e-12 * minor,
+                    "{pose}: the least speed at the major vertex is the minor semi-axis, got {lo}"
+                );
+            }
+        }
+    }
 
     /// **A polish its basin does not hold refuses, and one it holds
     /// states its window.** Two unit circles crossing square at the

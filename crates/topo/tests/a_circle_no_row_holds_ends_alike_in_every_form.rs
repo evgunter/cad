@@ -125,7 +125,7 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }
-    let net = Surface::Nurbs(Arc::new(ring(push, low).map_scalar(T::from_f64)));
+    let net = Surface::Nurbs(Arc::new(ring(push, low).fixture_at(T::from_f64)));
     let body = body.with_surface_moved_for_tests(cyl, net).unwrap();
     (body, bottom)
 }

@@ -137,17 +137,12 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         wall: 4,
         rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
     },
-    // At ε 1e-6 and 1e-9 the union builds and its joined pot meshes; at
-    // 1e-12 it stops in the join (`teapot::wall3_probe`).
-    JoinStop {
-        scene: "teapot",
-        wall: 3,
-        rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
-    },
     // At the tour's scalar the union gets past its torus × spline
-    // sections, the pierce pass and the slit, and stops at its result's
-    // volume, a rational chart the trimmed lane does not integrate, at
-    // 1e-9; at 1e-6, in the join.
+    // sections, the pierce pass and the slit, and at 1e-9 it builds and
+    // its volume holds its mesh's (`lily::wall8_measures`); at 1e-6 it
+    // stops in the join, and at 1e-12 it builds and stops at the result's
+    // volume, on a leaf wall's face under a trim image past the trimmed
+    // lane's span limit.
     // The K sweep's scalar, which has no march lane, reads the section
     // one refusal short, and that is the probe's pin, not the scene's
     // stop.
@@ -155,9 +150,8 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         scene: "lily",
         wall: 8,
         rows: &[
-            "a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane",
             "the-chart-tube-never-narrows-a-window-below-its-pcurve-span",
-            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
+            "a-trimmed-faces-round-cost-does-not-count-its-images-own-knots",
         ],
     },
 ];

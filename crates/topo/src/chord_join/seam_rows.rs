@@ -42,9 +42,11 @@ fn held(on_arc: bool) -> SectionConic<f64> {
 }
 
 /// **Each middle picks an end of one axis the ellipse decides**: the
-/// minor axis held at its centre, the anchor's held on its arc, the end
-/// the middle's direction has a positive component toward (a tie
-/// keeping the stored seam). Every seam states the same locus. That two
+/// minor axis held at its centre, the end the middle's direction has a
+/// positive component toward (a tie keeping the stored seam). One held
+/// on its arc is returned as it is at every middle: its parameter's zero
+/// is its anchor, which no re-seam moves. Every seam states the same
+/// locus. That two
 /// arcs of one section are restatements on a frame off the grid, where a
 /// quarter turn rounds, is
 /// [`chords_of_one_section_in_adjacent_quadrants_are_restatements`].
@@ -57,17 +59,17 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
         } else {
             (Vec3::unit_y(), 1.0)
         };
-        for (theta, x_end, y_end) in [
-            (0.1, 1.0, 1.0),
-            (0.7, 1.0, 1.0),
-            (2.4, -1.0, 1.0),
-            (pi / 2.0 + 0.3, -1.0, 1.0),
-            (-pi / 2.0, 1.0, -1.0),
-            (-0.4, 1.0, -1.0),
-            (pi - 0.1, -1.0, 1.0),
+        for (theta, y_end) in [
+            (0.1, 1.0),
+            (0.7, 1.0),
+            (2.4, 1.0),
+            (pi / 2.0 + 0.3, 1.0),
+            (-pi / 2.0, -1.0),
+            (-0.4, -1.0),
+            (pi - 0.1, 1.0),
         ] {
             let s = held(on_arc).seamed_across(theta);
-            let end = if on_arc { x_end } else { y_end };
+            let end = if on_arc { 1.0 } else { y_end };
             let (s_seam, (s_sa, _)) = (s.conic().frame().u_ref(), s.conic().semi_axes());
             assert!(
                 s_seam.equals_exactly(axis * end) && s_sa == sa,

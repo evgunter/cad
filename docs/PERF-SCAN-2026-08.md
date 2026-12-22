@@ -723,7 +723,9 @@ Two invariants sit loop levels too deep:
   `(cand, cs)` but sits two levels deeper, doing 2 `Surface::cloned()`
   and, on curved pairs, a full section classification. Hoisting takes it
   from O(|open|²) to O(|open|) calls. The same hoist is available at
-  `:822`.
+  `:822`. (Since PR 9734 `germ_section_frame` is gone with the frame
+  lane: `partners` reads `germ_section` and, for a germ no carried
+  section holds, `germ_locus`, at the same depth.)
 
 **Fix:** hoist both; bucket `open` by `(a_face, b_face)` once so the scan
 is per-bucket (the filter at `:561`/`:809` rejects nearly everything);

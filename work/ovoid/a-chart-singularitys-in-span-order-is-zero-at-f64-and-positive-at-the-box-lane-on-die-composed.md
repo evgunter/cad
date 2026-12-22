@@ -2,10 +2,11 @@
 id: a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed
 kind: issue
 title: chart_singularity_in_span decides an edge's end gap Zero at f64 and Positive at the box lane on die_composed's Fillet, so the lanes part there once the Fillet builds at the box lane
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 
@@ -91,3 +92,13 @@ a question on this slate:
 `work/ovoid/a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame.md`.
 
 The row stays open on that reading.
+
+## Closed (2026-12-15)
+
+The row's own close condition holds: `die_composed` records alike at the
+nominal on main (`the_lanes_record_alike_at_the_nominal_interval.rs`
+reads `die_composed` and `die_composed_tour` `=> None`, since PR 9222).
+The difference that stands next, the rounding shell of a direction's
+zero test on a tilted frame, is its own row on this slate
+(`a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame`,
+P2 M), so this row no longer carries it.

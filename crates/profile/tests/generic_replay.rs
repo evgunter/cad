@@ -321,7 +321,7 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
 
     /// The eye's one fused step, with every length scaled by `s` — the
     /// same geometry, read at a different size. A scale, not a scalar
-    /// lift: `Step::map_scalar` would move the angles and bulges too, so
+    /// lift: `Step`'s walk would move the angles and bulges too, so
     /// this walks the lengths itself and refuses any step or mode whose
     /// fields it has not sorted into the two.
     fn scaled(step: &Step<f64>, s: f64) -> Step<f64> {
@@ -367,14 +367,11 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
     // **The premise is per ε band.** What this row is about is the WIDTH
     // of the enclosures a successful replay produces — input-width, not
     // period-width. Whether the replay succeeds at all is a different
-    // question and one the run's tolerance owns: the fillet places its
-    // tangent point by dividing by an offset lever, and at a tight
-    // ambient ε that lever is too short for the larger scales (measured
-    // at ε = 1e-12: scale 1 replays, scale 100 refuses with the lever's
-    // own typed message). That refusal is the geometry layer being
-    // honest about a corner it cannot place, not the signed fold
-    // regressing, so this row steps past it and keeps its claim on
-    // every scale that does replay.
+    // question and one the run's tolerance owns: at a tight ambient ε a
+    // larger scale can refuse in its own typed words. That refusal is
+    // the geometry layer being honest about a corner it cannot place,
+    // not the signed fold regressing, so this row steps past it and
+    // keeps its claim on every scale that does replay.
     let mut replayed = 0usize;
     for scale in [1.0f64, 100.0, 1000.0] {
         let program: Vec<Step<f64>> = eye.program.iter().map(|st| scaled(st, scale)).collect();

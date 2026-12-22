@@ -2,12 +2,11 @@
 id: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 kind: issue
 title: a definite sign over a face is levered at its far distance from a point, which is past the arm of a turn about an axis through that point
-status: parked
+status: open
 opened: 2026-11-30
 priority: P1
 cost: H
 refs: [8239]
-blocked_on: [the-three-claims-are-types-in-geom-brep-made-by-two-doors]
 ---
 
 
@@ -100,3 +99,4 @@ Both questions on this row are answered by Ev: what a definite sign over an exte
 
 The reports: the scoping, the disposition and every designer reply are in the orchestrator's working directory (`~/.local/share/cad-work/oneround-forks/dsu/`), and the designers' on `analysis/design-fork/the-three-claim-types-in-code`. Recorded at 20:13Z.
 
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): The join's arc-clear and `off_conic_slack` are gone (`join::travel` with them): one `decide_across` caller fewer.

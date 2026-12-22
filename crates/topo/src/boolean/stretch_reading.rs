@@ -150,6 +150,39 @@ impl<T: Decide> RunRead<T> {
         }
     }
 
+    /// **A joined end's root in `[lo, hi]` read against the run from the
+    /// end at `at`** ([`Toward`]).
+    pub(super) fn toward_end(&self, (lo, hi): (T, T), at: T) -> Toward {
+        match self.at_every((lo, hi)) {
+            At::Past | At::On(Side::End | Side::Out | Side::Clear) => Toward::Off,
+            At::Unproved | At::On(Side::Unplaced) => Toward::Unproved,
+            At::On(Side::In | Side::Meeting) => {
+                let Some(k) = self
+                    .pieces
+                    .iter()
+                    .position(|(piece, _)| holds(*piece, (lo, hi)))
+                else {
+                    return Toward::Unproved;
+                };
+                let between = if before(at, lo) {
+                    &self.pieces[..k]
+                } else if before(hi, at) {
+                    &self.pieces[k + 1..]
+                } else {
+                    return Toward::Unproved;
+                };
+                if between
+                    .iter()
+                    .all(|(_, side)| matches!(side, Side::In | Side::End))
+                {
+                    Toward::OnFace
+                } else {
+                    Toward::Across
+                }
+            }
+        }
+    }
+
     /// **Where `t` stands against the run** ([`At`]).
     pub(super) fn at(&self, t: T) -> At {
         if let Some(&(_, side)) = self.pieces.iter().find(|(piece, _)| holds(*piece, (t, t))) {
@@ -171,6 +204,25 @@ pub(super) enum At {
     /// Proved past the run's pieces, or the run has none.
     Past,
     /// Neither proved in a piece nor past them: the order cannot place it.
+    Unproved,
+}
+
+/// **Where a joined end's root stands against the run from its end**
+/// ([`RunRead::toward_end`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Toward {
+    /// Past the run, or in a piece that is the end's, off the face, or
+    /// clear of the carrier.
+    Off,
+    /// In a piece the face holds or a boundary meeting's `within`, every
+    /// piece between it and the end the face's or the end's: the run lies
+    /// on the closed face up to the end.
+    OnFace,
+    /// In a piece the face holds or a boundary meeting's `within`, with a
+    /// boundary meeting, or a piece the face does not hold, between it
+    /// and the end.
+    Across,
+    /// Not proved in one piece, or in a run no placement read.
     Unproved,
 }
 
@@ -403,6 +455,10 @@ fn run_side<T: geom_brep::ScalarLanes>(
                     what: "a run's foot read by a placement that aborts",
                 });
             }
+            // discard: not-a-search — a placement that reads the foot on the trim or in band (a
+            // refusal of the placement's, never an abort, which fails loud) moves to the next piece
+            // of the same run, which reads the same side; where no piece places, the run is
+            // `Unplaced`, and its reader refuses by its own why.
             Ok(_) | Err(_) => {}
         }
     }

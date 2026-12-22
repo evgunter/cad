@@ -75,8 +75,8 @@ fn chart<T: AtRestPolicy>(lift: f64) -> Surface<T> {
 fn bent<T: AtRestPolicy>(lift: f64, bend: f64) -> Surface<T> {
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(|(x, y)| {
@@ -134,7 +134,7 @@ fn stated<T: AtRestPolicy + Bounds>(
         let knots = KnotVector::clamped(vec![t0.lo(), t0.lo(), t1.hi(), t1.hi()], 1).unwrap();
         let curve = Arc::new(
             geom::NurbsCurve2::new(
-                Knots::from(knots).lift(Real::from_f64),
+                Knots::from(knots).fixture_at(Real::from_f64),
                 vec![Point2::new(a.x, a.y), Point2::new(b.x, b.y)],
                 vec![T::one(); 2],
             )

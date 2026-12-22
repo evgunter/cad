@@ -109,6 +109,34 @@ fn an_open_margin_says_whether_it_keeps_an_opaque_atom() {
     );
 }
 
+/// **A place keeps a margin open, and says so apart from an opaque
+/// value**: a place against a parameter is a Zero by value that no
+/// rebuilding of the variables exposes, since the place is an unknown of
+/// its own to the form, and the reason names the place, whose recourse
+/// is not an assertion. Red where the reason reads a place as a
+/// parameter, or as an opaque value.
+#[test]
+fn an_open_margin_through_a_place_keeps_a_place() {
+    use geom_core::Real;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        discharge_or_why(zero(Sym::<f64>::from_place(1.0) - p("z", 1.0)))
+    });
+    assert_eq!(got, Err(Undischarged::KeepsAPlace));
+}
+
+/// **A margin that keeps a place and an opaque value says the place**:
+/// a place against an opaque value of its number is a Zero by value
+/// that keeps both, and the reason read is the place's, whose recourse
+/// is not an assertion. Red where the opaque value is read first.
+#[test]
+fn an_open_margin_through_a_place_and_an_opaque_value_says_the_place() {
+    use geom_core::Real;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        discharge_or_why(zero(Sym::<f64>::from_place(1.0) - Sym::opaque(1.0)))
+    });
+    assert_eq!(got, Err(Undischarged::KeepsAPlace));
+}
+
 /// **A form too big for the budget is no opaque value, and says the
 /// budget.** `xy + yz + zx − 3` at `x = y = z = 1` decides Zero by
 /// value; at a budget of two terms its form freezes, so it does not
@@ -216,4 +244,68 @@ fn the_worst_of_two_zeros_reads_the_larger_and_is_proven_only_when_both_are() {
         MarginDiag::INVALID,
         "poison poisons"
     );
+}
+
+/// **A margin that is a difference of two symbols names them**, in
+/// their order, and every other margin names nothing. Each case is
+/// labelled by the property it pins, so a failure names it.
+///
+/// Reds if a sum, a product, an opaque value, a symbol's power, a
+/// symbol in the denominator, coefficients that do not cancel or two
+/// pairs read as one difference, or a difference, scaled, under `abs`
+/// or joined with what discharges or names the same pair stops naming
+/// both.
+#[test]
+fn a_difference_of_two_symbols_names_both() {
+    use geom_core::sym::deferred::difference_of_two_symbols;
+    let s = |name: &str| ParamSymbol::new(test_utils::symbol_id(name));
+    let xy = {
+        let (x, y) = (s("x"), s("y"));
+        Some([x.min(y), x.max(y)])
+    };
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let (x, y, z, w) = (p("x", 1.0), p("y", 1.0), p("z", 1.0), p("w", 2.0));
+        let c = |v: f64| <Sym<f64> as geom_core::Real>::from_f64(v);
+        let apart = zero(x - y);
+        [
+            ("x − y", apart, xy),
+            ("3·(y − x)/2, scaled", zero(c(1.5) * (y - x)), xy),
+            ("|y − x|, under abs", zero(geom_core::Real::abs(y - x)), xy),
+            ("(x − z) + (z − y), z cancels", zero((x - z) + (z - y)), xy),
+            (
+                "x − y joined with an identity",
+                apart.jointly(zero(z - z)),
+                xy,
+            ),
+            (
+                "x − y joined with |y − x|, one pair",
+                apart.jointly(zero(geom_core::Real::abs(y - x))),
+                xy,
+            ),
+            (
+                "x + y − 2, constants do not cancel",
+                zero(x + y - c(2.0)),
+                None,
+            ),
+            ("x·y − x, a product", zero(x * y - x), None),
+            ("1 − x, an opaque value", zero(Sym::opaque(1.0) - x), None),
+            (
+                "2x − w, coefficients do not cancel",
+                zero(c(2.0) * x - w),
+                None,
+            ),
+            ("(x − y)/w, a symbol below", zero((x - y) / w), None),
+            ("x² − y², a power", zero(x * x - y * y), None),
+            (
+                "x − y joined with y − z, two pairs",
+                apart.jointly(zero(y - z)),
+                None,
+            ),
+            ("x − x, an identity", zero(x - x), None),
+        ]
+        .map(|(case, margin, want)| (case, difference_of_two_symbols(margin), want))
+    });
+    for (case, got, want) in got {
+        assert_eq!(got, want, "{case}");
+    }
 }

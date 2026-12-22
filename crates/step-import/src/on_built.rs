@@ -156,20 +156,20 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
 /// window, a line's segment, a conic's arc), which holds every point the
 /// trim does. `None` where no cover is read.
 fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
-    let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
+    let carrier = geom_core::scalar_map::Included::included::<geom_core::Interval>(&spec.carrier);
     let window = geom::cover::ParamWindow::new(Interval::point(spec.t0), Interval::point(spec.t1));
     carrier.cover_over(window).ok()
 }
 
 /// A built line at the certification scalar: its origin exact, and its
 /// direction the polar enclosure of the `f64` direction's normalization
-/// ([`geom_core::UnitVec3::map_scalar`]), the same point set, since a
+/// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
     let [ox, oy, oz] = pt(origin);
     geom::Line {
         origin: Point3::new(ox, oy, oz),
-        dir: dir.map_scalar(Interval::point),
+        dir: geom_core::scalar_map::Included::included::<geom_core::Interval>(&dir),
     }
 }
 
@@ -380,8 +380,10 @@ struct Conic {
 }
 
 impl Conic {
-    /// The circle's or ellipse's form on its own parameter; `None` for
-    /// any other curve.
+    /// The circle's or ellipse's centre form in its principal anomaly,
+    /// along its principal directions: its own parameter on a circle and
+    /// on an ellipse held at its centre, `θ₀` on from it on one held on
+    /// its arc. `None` for any other curve.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -399,7 +401,7 @@ impl Conic {
                 })
             }
             Curve3::Ellipse(e) => {
-                let (u, n) = (e.u_ref(), e.axis());
+                let (u, n) = (e.plane_basis().0, e.axis());
                 Some(Self {
                     center: e.frame().origin(),
                     a: u * e.semi_u(),

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-profile-point-argument-holds-one-point2-variable, the-prefix-replay-reports-each-drawn-pieces-start-centre-and-ray]
+blocked_on: [a-profile-point-argument-holds-one-point2-variable]
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
 ---
 

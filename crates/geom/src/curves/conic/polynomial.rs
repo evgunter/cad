@@ -1,11 +1,14 @@
 //! **A conic's position, and the one polynomial along a conic.**
 //!
 //! A conic states where it is as one opaque [`Position`],
-//! `P(θ) = S + U·κ(θ) + V·σ(θ)`: `S` the point it stores, `U` and `V` its
-//! semi-axis vectors, `κ` and `σ` the placement's two functions of the
-//! parameter (`cos θ`, `sin θ` about a centre; `cos θ − cos θ₀`,
-//! `sin θ − sin θ₀` about a point of the arc, the first formed as
-//! `−(2·sin²(θ/2) − (1 − cos θ₀))` so nothing cancels at the anchor).
+//! `P(t) = S + U·κ(t) + V·σ(t)`: `S` the point it stores, `U` and `V` its
+//! conjugate semi-diameters there, and `κ`, `σ` the placement's two
+//! functions of the parameter: `cos t`, `sin t` about a centre, `U` and
+//! `V` its semi-axis vectors; `cos t − 1` (formed as `−2·sin²(t/2)`, so
+//! nothing cancels at the anchor) and `sin t` about a point of the arc,
+//! `U` and `V` the semi-axis vectors turned by the anchor's anomaly
+//! ([`super::Turn::back`]), so every polynomial about an anchor is
+//! written in the parameter from it whatever its phase.
 //! No reader sees `S`, the phase or the placement.
 //!
 //! A reader builds a [`ConicPoly`] from it: a polynomial in `(κ, σ)` of
@@ -29,15 +32,18 @@ use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
-    CREST_ROW, Held, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
-    offsets, running_offsets, running_sin_cos,
+    CREST_ROW, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
+    offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
+mod norm;
+
 /// **A compensated dot's second-order term, per unit of its products**:
 /// `Dot2`'s `γ²` over its few error-free steps (Ogita, Rump and Oishi),
 /// held by a short chain's charge squared, `(16u)² = 256u²`.
+// bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
 const COMPENSATED: f64 = (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF)
     * (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF);
 
@@ -54,7 +60,8 @@ type Grid<X> = [[X; MAX_DEGREE + 1]; MAX_DEGREE + 1];
 pub struct Position<T: Real> {
     /// `S`, the stored point.
     at: Point3<T>,
-    /// The unit seam and `axis × seam`, as the evaluator reads them.
+    /// The principal directions `û` and `axis × û`, as the evaluator
+    /// reads them; turned by [`Self::turn`] where a polynomial is formed.
     u: Vec3<T>,
     v: Vec3<T>,
     /// The unit plane normal.
@@ -72,7 +79,8 @@ impl<T: Real> core::fmt::Debug for Position<T> {
 
 impl<T: Real> Position<T> {
     /// The position of a conic stored at `at` (`held` names which point
-    /// that is) with unit seam `u`, `v = axis × u` and semi-axes `semi`.
+    /// that is) with principal directions `u`, `v = axis × u` and
+    /// semi-axes `semi`.
     pub(super) fn new(
         at: Point3<T>,
         (u, v, axis): (Vec3<T>, Vec3<T>, Vec3<T>),
@@ -89,7 +97,31 @@ impl<T: Real> Position<T> {
         }
     }
 
-    /// **The height along `n`**, `(a·(u·n), b·(v·n))`, read off `n`'s
+    /// The form every polynomial along this conic is written in: about a
+    /// centre `(cos θ, sin θ)`; about an anchor `(cos t − 1, sin t)`, `t`
+    /// the parameter from it, its two vectors the anchor's conjugate pair
+    /// ([`Self::turn`]).
+    fn form(&self) -> Held<T> {
+        match self.held {
+            Held::Centre => Held::Centre,
+            Held::Arc { .. } => Held::Arc {
+                phase: (T::one(), T::zero()),
+            },
+        }
+    }
+
+    /// The turn into the polynomial's form ([`Self::form`]): about an
+    /// anchor, [`super::Turn::back`], the principal pair read along the
+    /// anchor's conjugate pair `U·cos θ₀ + V·sin θ₀` and
+    /// `V·cos θ₀ − U·sin θ₀`, in which
+    /// `U·(cos(θ₀ + t) − cos θ₀) + V·(sin(θ₀ + t) − sin θ₀)` is
+    /// `·(cos t − 1) + ·sin t`.
+    const fn turn(&self) -> Turn<T> {
+        Turn::of(self.held)
+    }
+
+    /// **The height along `n`**, `(a·(u·n), b·(v·n))` turned to the
+    /// polynomial's form ([`Self::turn`]), read off `n`'s
     /// part across the conic's plane with no cancellation as the conic
     /// turns parallel to `n`'s plane (`(â × n) × â`, `n` moved by `∓|n|·â`
     /// first, so its cross with `â` cancels nothing). `n` need not be unit.
@@ -105,7 +137,7 @@ impl<T: Real> Position<T> {
             key.select_le_zero(away.y, facing.y),
             key.select_le_zero(away.z, facing.z),
         );
-        (a * self.u.dot(d), b * self.v.dot(d))
+        self.turn().back((a * self.u.dot(d), b * self.v.dot(d)))
     }
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, of
@@ -124,29 +156,44 @@ impl<T: Real> Position<T> {
     pub fn height(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         let (p, q) = self.along(n);
         let (a, b) = self.semi;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
         let products =
             |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
         let compensated =
             |value: T, products: T| unit * value.abs() + T::from_f64(COMPENSATED) * products;
         let origin = [T::zero(); 3];
-        let stated = |plain: T, w: Vec3<T>, k: T| {
+        // The stated pair `(a·(u·n), b·(v·n))`, each to its own bound,
+        // turned to the polynomial's form with the turn's rounding.
+        let stated = |w: Vec3<T>, k: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
             let value = k * dot;
-            let own = unit * value.abs() + k.abs() * compensated(dot, products(w, n));
-            let apart = (plain - value).abs();
-            exact(plain).with_charge(apart + rounding_charge(apart) + own)
+            // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+            Rounded {
+                value,
+                error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
+            }
+        };
+        let (sp, sq) = self
+            .turn()
+            .back_rounded((stated(self.u, a), stated(self.v, b)));
+        let off = |plain: T, run: Rounded<T>| {
+            let apart = (plain - run.value).abs();
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            exact(plain).with_charge(apart + rounding_charge(apart) + run.error)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
-        let mut c = ConicPoly::zero(self.held);
+        let (am, bm) = self.turn().magnitudes((a.abs(), b.abs()));
+        let mut c = ConicPoly::zero(self.form());
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         c.c[0][0] = exact(h).with_charge(compensated(h, products(d, n)));
-        c.c[1][0] = stated(p, self.u, a);
-        c.c[0][1] = stated(q, self.v, b);
+        c.c[1][0] = off(p, sp);
+        c.c[0][1] = off(q, sq);
         let reach = n.norm();
         c.mag[0][0] = products(d, n);
-        c.mag[1][0] = a.abs() * reach;
-        c.mag[0][1] = b.abs() * reach;
+        c.mag[1][0] = am * reach;
+        c.mag[0][1] = bm * reach;
         c.degree = 1;
         c
     }
@@ -167,7 +214,9 @@ impl<T: Real> Position<T> {
         let perp = |x: V3<T>| -> V3<T> {
             match axis {
                 Some(w) => {
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     let w = exact_vec(w.get());
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     let along = dot(w, x);
                     core::array::from_fn(|i| x[i] - w[i] * along)
                 }
@@ -181,22 +230,38 @@ impl<T: Real> Position<T> {
         });
         let e = perp(d);
         let scaled = |v: Vec3<T>, k: T| -> V3<T> {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let p = perp(exact_vec(v));
             core::array::from_fn(|i| p[i] * exact(k))
         };
         let (up, vp) = (scaled(self.u, a), scaled(self.v, b));
-        let (dm, am, bm) = ((self.at - o).norm(), a.abs(), b.abs());
+        // Turned to the polynomial's form ([`Self::turn`]), the stored
+        // phase exact.
+        let turned: [(Rounded<T>, Rounded<T>); 3] =
+            core::array::from_fn(|i| self.turn().back_rounded((up[i], vp[i])));
+        let (up, vp): (V3<T>, V3<T>) = (
+            core::array::from_fn(|i| turned[i].0),
+            core::array::from_fn(|i| turned[i].1),
+        );
+        let (am, bm) = self.turn().magnitudes((a.abs(), b.abs()));
+        let dm = (self.at - o).norm();
         let two = T::from_f64(2.0);
-        let mut c = ConicPoly::zero(self.held);
+        let mut c = ConicPoly::zero(self.form());
         let mut put = |i: usize, j: usize, value: Rounded<T>, mag: T| {
             c.c[i][j] = value;
             c.mag[i][j] = mag;
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 0, dot(e, e), dm.powi(2));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(1, 0, dot(e, up).doubled(), two * dm * am);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 1, dot(e, vp).doubled(), two * dm * bm);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(2, 0, dot(up, up), am.powi(2));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(1, 1, dot(up, vp).doubled(), two * am * bm);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         put(0, 2, dot(vp, vp), bm.powi(2));
         c.degree = 2;
         c
@@ -207,7 +272,10 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
-        let (k, s) = kappa_sigma(self.held, theta);
+        let (k, s) = match self.held {
+            Held::Centre => kappa_sigma(self.held, theta),
+            Held::Arc { phase } => super::offsets(theta, phase),
+        };
         let (a, b) = self.semi;
         self.at + (self.u * (a * k) + self.v * (b * s))
     }
@@ -215,6 +283,7 @@ impl<T: Real> Position<T> {
 
 /// A stored number or a constant entered exactly.
 fn exact<T: Real>(x: T) -> Rounded<T> {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Rounded::exact(x)
 }
 
@@ -225,7 +294,7 @@ fn kappa_sigma<T: Real>(held: Held<T>, theta: T) -> (T, T) {
             let (s, c) = theta.sin_cos();
             (c, s)
         }
-        Held::Arc { phase } => offsets(theta, phase),
+        Held::Arc { phase } => anomaly_offsets(theta, phase),
     }
 }
 
@@ -235,7 +304,7 @@ fn kappa_sigma_jets<T: Real>(held: Held<T>, theta: T) -> ([Rounded<T>; 4], [Roun
     let (s, c) = running_sin_cos(theta);
     let (k0, s0) = match held {
         Held::Centre => (c, s),
-        Held::Arc { phase } => running_offsets(theta, phase),
+        Held::Arc { phase } => running_anomaly_offsets(theta, phase),
     };
     ([k0, -s, -c, s], [s0, c, -s, -c])
 }
@@ -323,6 +392,14 @@ pub struct ConicPoly<T: Real> {
     held: Held<T>,
 }
 
+/// A polynomial in a record map: its own walk.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for ConicPoly<T> {
+    type At<U: Real> = ConicPoly<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> ConicPoly<W::To> {
+        self.walk_by(walk)
+    }
+}
+
 impl<T: Real> core::fmt::Debug for ConicPoly<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("ConicPoly").finish_non_exhaustive()
@@ -370,12 +447,19 @@ impl<T: Real> ConicPoly<T> {
         self
     }
 
-    /// **This polynomial at another scalar**: each stored coefficient,
-    /// its bound and its magnitude crossed by the sealed `lift`, the
-    /// placement's phase with them, the degree kept. The image of a
-    /// polynomial as it is stated, as a carrier's `map_scalar` is.
+    /// **A test's fixture polynomial built at `U`**, every stored number
+    /// through `lift` ([`Self::walk_by`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+    pub fn fixture_at<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+        self.walk_by(lift)
+    }
+
+    /// **This polynomial at another scalar** (its record map's walk):
+    /// each stored coefficient, its bound and its magnitude through the
+    /// sealed `lift`, the placement's phase with them, the degree kept.
+    /// The image of a polynomial as it is stated, as a carrier's walk is.
+    fn walk_by<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
         let mut out = ConicPoly::zero(self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))));
         out.degree = self.degree;
         for (i, j) in monomials(self.degree) {
@@ -685,6 +769,7 @@ impl<T: Real> ConicPoly<T> {
                     v + self.c[i][j].value.abs() * sup,
                 )
             });
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         errors + rounding_charge(values)
     }
 
@@ -822,6 +907,7 @@ impl<T: Real> ConicPoly<T> {
             .div_exact(two)
             .hypot(c(1, 1).div_exact(two));
         let rest = amp.magnitude();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let rest = rest + T::from_f64(geom_core::UNIT_ROUNDOFF) * rest;
         (first, amp.value, rest)
     }
@@ -947,11 +1033,14 @@ impl<T: Real> ConicPoly<T> {
             }
             Held::Arc { phase: (c0, s0) } => {
                 let (trough, crest) = offset_crests_rounded(pv, qv, (c0, s0));
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let unit = Rounded::exact(T::one()) - exact(c0).square() - exact(s0).square();
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let off = |x: Rounded<T>| x.with_charge(self.swing() * unit.magnitude());
                 (h + off(trough), h + off(crest))
             }
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (lo.with_charge(inputs), hi.with_charge(inputs))
     }
 
@@ -997,6 +1086,7 @@ impl<T: Real> ConicPoly<T> {
         // A reading at `t`, charged `beyond` past its own.
         let read = |t: T, beyond: T| {
             let (v, j) = (self.at(t), self.jet_at(t)[0]);
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             exact(v).with_charge(j.error + (v - j.value).abs() + beyond)
         };
         let (r0, r1) = (read(t0, T::zero()), read(t1, T::zero()));
@@ -1024,16 +1114,21 @@ impl<T: Real> ConicPoly<T> {
         let trough = extreme((zero - q.value, zero - p.value));
         let crest = extreme((q.value, p.value));
         let wider = r0.error.max(r1.error);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let ends = (
             exact(r0.value.min(r1.value)).with_charge(wider),
             exact(r0.value.max(r1.value)).with_charge(wider),
         );
         // Rising into a fall holds the crest; falling into a rise, the trough.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let hi = Rounded::select_le_zero((T::zero() - s0).max(s1), crest, ends.1);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let lo = Rounded::select_le_zero(s0.max(T::zero() - s1), trough, ends.0);
         let (wide_lo, wide_hi) = self.extent(window);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let all = wider.max(crest.error).max(trough.error) + rounding_charge(self.swing());
         let wide = (t1 - t0) - T::pi();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (
             Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
             Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
@@ -1116,13 +1211,17 @@ fn offset_crests_rounded<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (Rounded<T>, 
         let den = sum.value.max(T::from_f64(f64::MIN_POSITIVE));
         let num = cross.square();
         let ratio = num.value / den;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let ratio = Rounded {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             value: ratio,
             error: (num.error + ratio.abs() * sum.error) / den
                 + T::from_f64(geom_core::UNIT_ROUNDOFF) * ratio.abs(),
         };
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let pick = Rounded::select_le_zero(k.value, amp - k, ratio);
         let cap = amp + k.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         Rounded {
             value: pick.value.min(cap.value),
             error: pick.error.max(cap.error),

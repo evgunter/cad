@@ -287,7 +287,8 @@ fn cross<T: Real>(a: [T; 3], b: [T; 3]) -> [T; 3] {
 /// by this module's builders ([`speed_pieces`], [`accel_pieces`],
 /// [`cell_quotients`], [`cell_second_quotients`],
 /// [`polynomial_area_pieces`], [`stretch_pieces`],
-/// [`cell_measure_quotients`]), which hold both preconditions.
+/// [`cell_measure_quotients`], [`CellPointNet::cut`],
+/// [`CellSecondNet::cut`]), which hold both preconditions.
 #[derive(Clone, Debug)]
 pub struct QuotientPiece<T, const D: usize> {
     numer: Vec<[T; D]>,
@@ -929,6 +930,14 @@ struct Homogeneous<T> {
     av: Grid<T, 3>,
     wv: Grid<T, 1>,
     second: Option<SecondGrids<T>>,
+    /// **Equal weights are a polynomial**: every weight of the block
+    /// states one `f64` ([`Real::stated_point`]) and all are the same,
+    /// so `W` taken over its greatest is one ([`normalised`]) and each
+    /// quantity is its own polynomial over one, the quotient rule's
+    /// weight terms identically zero. The statement is the rational
+    /// one with no term dropped, read at the numerator's own degree
+    /// where the rational one reads its weight power's.
+    unit: bool,
 }
 
 /// The second derivatives of a cell's `A` and `W`: `uu` absent along a
@@ -964,6 +973,36 @@ pub struct CellSecondQuotients<T> {
 }
 
 impl<T: Real> Homogeneous<T> {
+    /// `S − c = A/W`, `A` raised to `W`'s bidegree; over one at its own
+    /// degree where the weights are equal ([`Self::unit`]).
+    fn point_raised(&self) -> Option<Raised<T, 3>> {
+        if self.unit {
+            Some(Raised::over_one(&self.a))
+        } else {
+            Raised::of(&self.a, self.w.clone())
+        }
+    }
+
+    /// The second partials at equal weights ([`Self::unit`]): `A_uu`,
+    /// `A_uv` and `A_vv` over one, each at its own degree, a degree-1
+    /// direction's own second partial identically zero. `None` when the
+    /// grids were not built.
+    fn second_native(&self) -> Option<[Raised<T, 3>; 3]> {
+        let g = self.second.as_ref()?;
+        let read = |x: Option<&(Grid<T, 3>, Grid<T, 1>)>| match x {
+            Some((a, _)) => Some(Raised::over_one(a)),
+            None => Some(Raised::over_one(&Grid::new(
+                1,
+                vec![Vector([T::zero(); 3])],
+            )?)),
+        };
+        Some([
+            read(g.uu.as_ref())?,
+            read(Some(g.uv.as_ref()?))?,
+            read(g.vv.as_ref())?,
+        ])
+    }
+
     /// The second-order quotients on this piece (module docs, "The
     /// second order"):
     /// `M_uu = A_uu·W² − A·W_uu·W − 2·A_u·W·W_u + 2·A·W_u²` and `M_vv`
@@ -1044,6 +1083,14 @@ struct Raised<T, const D: usize> {
 }
 
 impl<T: Real, const D: usize> Raised<T, D> {
+    /// `numer` over one at its own degree.
+    fn over_one(numer: &Grid<T, D>) -> Self {
+        Self {
+            denom: numer.map(|_| [T::one()]),
+            numer: numer.clone(),
+        }
+    }
+
     fn of(numer: &Grid<T, D>, denom: Grid<T, 1>) -> Option<Self> {
         Some(Self {
             numer: numer.raised_to(denom.degree())?,
@@ -1753,6 +1800,172 @@ impl CellFirstQuotients<Interval> {
     }
 }
 
+/// **A cell block's point net, formed once**: `S − c = A/W` in the
+/// block's frame `c`, `A` raised to `W`'s bidegree. Where the block's
+/// weights are equal (`Homogeneous::unit`) the point is `A` over one,
+/// and the net holds the first partials too, `A_u` and `A_v` over one at
+/// their own degrees; on a rational block they are
+/// [`cell_first_quotients`]' `N_d/W²`, which a caller holds already. At
+/// the interval scalar [`CellPointNet::cut`] and
+/// [`CellPointNet::cut_first`] read them on any closed sub-rectangle of
+/// the block, a side of no width among them.
+///
+/// **Why the polynomial partials are not raised.** Raising a net to a
+/// higher degree tightens its coefficients' hull over a whole cell
+/// (`S_u` of a bicubic cell 0.74 wide raised to `(2p, 2q)`, 1.55 at its
+/// own degree), which is what [`cell_first_quotients`]' readers of whole
+/// cells and their halves are pinned on; over a cut a twentieth of the
+/// cell wide the two read the same width to `10⁻¹⁴`, and the net at its
+/// own degree restricts some twenty times faster.
+#[derive(Clone, Debug)]
+pub struct CellPointNet<T> {
+    point: Raised<T, 3>,
+    first: Option<[Raised<T, 3>; 2]>,
+}
+
+/// The point net of `block` along `axes`, formed once over the block.
+/// `None` as [`cell_quotients`].
+pub fn cell_point_net<T: Real>(
+    axes: (CellAxis<'_, T>, CellAxis<'_, T>),
+    block: CellBlock<'_, T>,
+) -> Option<CellPointNet<T>> {
+    let whole = cell_whole(axes, block, Second::No)?;
+    Some(CellPointNet {
+        point: whole.point_raised()?,
+        first: whole
+            .unit
+            .then(|| [Raised::over_one(&whole.au), Raised::over_one(&whole.av)]),
+    })
+}
+
+/// **A cell block's second-order nets, formed once** (module docs, "The
+/// second order"): `S_uu`, `S_uv` and `S_vv`, over `W³` each raised to
+/// its bidegree, or, where the block's weights are equal
+/// (`Homogeneous::unit`), `A_uu`, `A_uv` and `A_vv` at their own
+/// degrees over one. At the interval scalar [`CellSecondNet::cut`]
+/// reads all three on any closed sub-rectangle of the block.
+#[derive(Clone, Debug)]
+pub struct CellSecondNet<T> {
+    second: [Raised<T, 3>; 3],
+    unit: bool,
+}
+
+/// The second-order nets of `block` along `axes`, formed once over the
+/// block. `None` as [`cell_second_quotients`].
+pub fn cell_second_net<T: Real>(
+    axes: (CellAxis<'_, T>, CellAxis<'_, T>),
+    block: CellBlock<'_, T>,
+) -> Option<CellSecondNet<T>> {
+    let whole = cell_whole(axes, block, Second::All)?;
+    let second = if whole.unit {
+        whole.second_native()?
+    } else {
+        let s = whole.second_raised()?;
+        [s.uu, s.uv, s.vv]
+    };
+    Some(CellSecondNet {
+        second,
+        unit: whole.unit,
+    })
+}
+
+impl<T> CellPointNet<T> {
+    /// Whether the block's weights are equal, so the net holds its own
+    /// first partials ([`CellPointNet::cut_first`]).
+    #[must_use]
+    pub fn polynomial(&self) -> bool {
+        self.first.is_some()
+    }
+}
+
+impl CellPointNet<Interval> {
+    /// **`S − c` over the part of the block `cuts` keeps**, an axis given
+    /// `None` kept whole and an axis cut to `[a, a]` read at `a`: the
+    /// numerator and `W` restricted to the cut
+    /// ([`CellFirstQuotients::restrict`]'s restriction, which a cut of no
+    /// width reads as the blossom at its one point), read as one piece,
+    /// a convex combination of its coefficient ratios
+    /// ([`QuotientPiece::ratio_vectors`]). `None` where the piece does
+    /// not form; a refused restriction refuses its ratios.
+    #[must_use]
+    pub fn cut(
+        &self,
+        cuts: (Option<AxisCut>, Option<AxisCut>),
+    ) -> Option<QuotientPiece<Interval, 3>> {
+        let [point] = cut_over([&self.point], !self.polynomial(), cuts)?;
+        Some(point)
+    }
+
+    /// `S_u` and `S_v` over the cut, each as one piece, as
+    /// [`Self::cut`] reads the point; `None` on a rational block, whose
+    /// first partials this net does not hold
+    /// ([`CellFirstQuotients::cut`]).
+    #[must_use]
+    pub fn cut_first(
+        &self,
+        cuts: (Option<AxisCut>, Option<AxisCut>),
+    ) -> Option<[QuotientPiece<Interval, 3>; 2]> {
+        let [u, v] = self.first.as_ref()?;
+        cut_over([u, v], false, cuts)
+    }
+}
+
+impl CellSecondNet<Interval> {
+    /// `S_uu`, `S_uv` and `S_vv` over the part of the block `cuts` keeps,
+    /// each as one piece, as [`CellPointNet::cut`] reads the point.
+    #[must_use]
+    pub fn cut(
+        &self,
+        cuts: (Option<AxisCut>, Option<AxisCut>),
+    ) -> Option<[QuotientPiece<Interval, 3>; 3]> {
+        let [uu, uv, vv] = &self.second;
+        cut_over([uu, uv, vv], !self.unit, cuts)
+    }
+}
+
+impl CellFirstQuotients<Interval> {
+    /// `S_u` and `S_v` over the part of the block `cuts` keeps, each as
+    /// one piece: [`Self::cut_pieces`] on one piece per axis, which
+    /// [`CellPointNet::cut`]'s cuts of no width read as well.
+    #[must_use]
+    pub fn cut(
+        &self,
+        cuts: (Option<AxisCut>, Option<AxisCut>),
+    ) -> Option<[QuotientPiece<Interval, 3>; 2]> {
+        let (Some(mut u), Some(mut v)) = self.cut_pieces(cuts, (true, true), (1, 1)) else {
+            return None;
+        };
+        Some([u.pop()?, v.pop()?])
+    }
+}
+
+/// Each of `numers` restricted to `cuts` as one piece over its weight
+/// power. Over a `rational` block the weight powers of one reading are
+/// one, `W` alone for the point and the one `W³` the three second
+/// partials share (`second_numerator`), restricted once for all of them;
+/// over one (a polynomial reading) none is restricted, each piece's
+/// denominators exactly one.
+fn cut_over<const N: usize>(
+    numers: [&Raised<Interval, 3>; N],
+    rational: bool,
+    cuts: (Option<AxisCut>, Option<AxisCut>),
+) -> Option<[QuotientPiece<Interval, 3>; N]> {
+    let shared = rational.then(|| numers.first().map(|q| q.denom.restricted(cuts)));
+    let pieces = numers.map(|q| {
+        let numer = q.numer.restricted(cuts).arrays();
+        let denom = match &shared {
+            Some(d) => d.as_ref()?.c.iter().map(|w| w.0[0]).collect(),
+            None => vec![Interval::one(); numer.len()],
+        };
+        QuotientPiece::new(numer, denom)
+    });
+    pieces
+        .into_iter()
+        .collect::<Option<Vec<_>>>()?
+        .try_into()
+        .ok()
+}
+
 /// `q`'s numerator restricted to `cuts`, over `denom`: `W²` restricted
 /// to the same cuts, which `S_u` and `S_v` share
 /// (`Homogeneous::first_raised`), so a caller restricts it once.
@@ -1822,6 +2035,12 @@ fn cell_whole<T: Real>(
     if p == 0 || q == 0 {
         return None;
     }
+    let weights = match block {
+        CellBlock::Points(b) => b.weights,
+        CellBlock::Homogeneous { w, .. } => w,
+    };
+    let stated = weights.first()?.stated_point();
+    let unit = stated.is_some() && weights.iter().all(|w| w.stated_point() == stated);
     let grid3 = |x: &[[T; 3]]| Grid::new(q + 1, x.iter().map(|v| Vector(*v)).collect());
     let grid1 = |x: &[T]| Grid::new(q + 1, x.iter().map(|v| Vector([*v])).collect());
     let (a, w, (au_w, wu_w), (av_w, wv_w)) = match block {
@@ -1907,6 +2126,7 @@ fn cell_whole<T: Real>(
     };
     Some(Homogeneous {
         second,
+        unit,
         a: cell_grid(&a, (&au, 0), (&av, 0))?,
         w: cell_grid(&w, (&au, 0), (&av, 0))?,
         au: cell_grid(&au_w, (&au, 1), (&av, 0))?,

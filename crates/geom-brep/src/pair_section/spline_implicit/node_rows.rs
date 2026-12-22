@@ -456,11 +456,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
 
 /// The cross saddle's reading, its decided points and its outcome, read
 /// as the classification reads them.
-fn crossing() -> (
-    SplineImplicitPose<f64>,
-    Vec<sweep::Critical>,
-    crate::ssi::SsiOutcome,
-) {
+fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
     let (p, w) = (level(0.0), cross());
     let pose = SplineImplicitPose::of(&p, &w).unwrap();
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
@@ -473,7 +469,7 @@ fn crossing() -> (
     ) else {
         panic!("the cross saddle is swept loop-free");
     };
-    let out = super::read_crossing(reading, &decided).unwrap();
+    let out = super::Whole::read(reading, |r| super::read_crossing(r, &decided)).unwrap();
     (pose, decided, out)
 }
 
@@ -481,7 +477,7 @@ fn crossing() -> (
 fn listing(
     pose: SplineImplicitPose<f64>,
     decided: &[sweep::Critical],
-    out: crate::ssi::SsiOutcome,
+    out: super::Whole,
 ) -> Result<PairSection<f64>, SectionError> {
     let pivot = pose.pivot();
     let form = crate::ssi::residual::ImplicitForm::of(&pivot.plane)
@@ -535,11 +531,11 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         let (pose, decided, mut out) = crossing();
         match edit {
             "doubled" => {
-                let again = out.branches[0].clone();
-                out.branches.push(again);
+                let again = out.out.branches[0].clone();
+                out.out.branches.push(again);
             }
             _ => {
-                out.branches.pop();
+                out.out.branches.pop();
             }
         }
         let got = listing(pose, &decided, out);
@@ -694,12 +690,12 @@ fn a_generic_node_is_listed() {
 /// **A unit-scale node is listed.** Against `z = 0`: the cross saddle
 /// `(x − ½)(y − ½)` and the oblique saddle `(x − ½)² − 2(y − ½)²` over
 /// `[0, 1]²`, and the saddle `(x − ½)² − (y − ½)²` over `[0, 1] × [0.1,
-/// 0.9]`, each of whose nodes holds more floor cells within the band than
-/// the sweep's cap. Each lists one node at `(½, ½, 0)` and its four arcs,
-/// every ray claimed once, each end naming the ray toward its own arc.
-/// Red against the cap read per floor cell (the sweep declines, the
-/// section is read whole with no node handed in, and the march refuses
-/// at the node).
+/// 0.9]`, each of whose nodes holds many floor cells within the band.
+/// Each lists one node at `(½, ½, 0)` and its four arcs, every ray
+/// claimed once, each end naming the ray toward its own arc. Red at
+/// ε 1e-6 against a point decided over a box the operator was still
+/// narrowing at its round limit (the node's frame reads wider than the
+/// band places, `spline_node_box`).
 #[test]
 fn a_unit_scale_node_is_listed() {
     for (what, wall) in [
@@ -1019,12 +1015,13 @@ fn carried_to(
 /// hundred units across each list one node and carry their four arcs to
 /// it, at the run's ε. At a hundredth of a unit and ε 1e-6 the node's
 /// settle reach is a quarter of the wall, and its box reaches past the
-/// box the march entered, where one reading of the wall's jet over it
-/// no longer contracts.
+/// box the march entered.
 ///
-/// Red against: the node box read with one reading of the Hessian over
-/// it (`node::NODE_BOX_SPLITS` 1): at a hundredth of a unit the node is
-/// not read at the chain's end, whose tube straddles.
+/// Red against: no mutant measured. The node box read with one reading
+/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green here at
+/// each ε, as is every node, node-end and carry row but the rim-arc
+/// carry row at 1e-12, which runs past 900 s there with eight parts as
+/// well (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
 #[test]
 fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
@@ -1039,6 +1036,88 @@ fn a_node_is_listed_and_carried_to_at_every_scale() {
                 .unwrap_or_else(|e| panic!("{what}: carries: {e:?}"));
             assert_eq!(carried.components().len(), 4, "{what}: four arcs");
             carried_to(&what, &carried, node.point, 1e-9 * s.max(1.0));
+        }
+    }
+}
+
+/// The edge certificate of `carrier` over `(t0, t1)` as the
+/// `Intersection` of `partner` and `wall`, at rest.
+fn chord_at_rest(
+    carrier: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+    (partner, wall): (&Surface<f64>, &Surface<f64>),
+    extent: f64,
+) -> Result<crate::certify::EdgeCurve<f64>, crate::certify::CertifyError> {
+    use crate::certify::{EdgeCurve, EdgeCurveSpec, NurbsLane};
+    use crate::description::{CurveSelector, EdgeDescriptionSpec, SurfacePair};
+    let mut arena = slotmap::SlotMap::<crate::keys::SurfaceKey, Surface<f64>>::with_key();
+    let (k_a, k_b) = (arena.insert(partner.clone()), arena.insert(wall.clone()));
+    EdgeCurve::certify(
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(k_a, k_b),
+                selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
+            },
+            carrier: carrier.clone(),
+            param_start: t0,
+            param_end: t1,
+        },
+        carrier.eval(t0),
+        carrier.eval(t1),
+        move |k| arena.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
+        crate::ReachBounds::exact(geom_core::test_support::fixture_lever(extent)),
+        band(),
+        NurbsLane::certified(),
+    )
+}
+
+/// **A chord of a carried node arc certifies at rest** (C2's node end,
+/// read again about the edge's end vertex): each of the four arcs the
+/// cross and the 78° node carry to their node, over its whole span, the
+/// half that ends at the node and the tenth that does, at walls a
+/// hundredth, one and a hundred units across. The wall's image of the
+/// arc is built on the arc's own knots, graded toward the node as the
+/// trace graded them, so its end span lies in the node's box as the
+/// trace's did.
+///
+/// Red against: the image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form),
+/// whose end span is far wider than the node's box: every chord refuses
+/// `TubeStraddles`.
+#[test]
+fn a_carried_node_arcs_chord_certifies_at_rest() {
+    for s in [0.01, 1.0, 100.0] {
+        for (what, wall) in scaled(s) {
+            let what = format!("{what} at {s}");
+            if what == "the 78° node at 100" && Tol::witness().eps() <= 1e-12 {
+                continue;
+            }
+            let partner = level(0.0);
+            let carried = built(&partner, &wall)
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+                .carry(Some(SsiLane::marched()), band())
+                .unwrap_or_else(|e| panic!("{what}: carries: {e:?}"));
+            for (k, arc) in carried.components().iter().enumerate() {
+                let (t0, t1) = arc.span;
+                let [start, _] = arc.shape.nodes();
+                // The chord's far end from the node, `share` of the span.
+                let toward = |share: f64| match start {
+                    Some(_) => (t0, t0 + share * (t1 - t0)),
+                    None => (t1 - share * (t1 - t0), t1),
+                };
+                for (chord, span) in [
+                    ("whole", (t0, t1)),
+                    ("the node's half", toward(0.5)),
+                    ("the node's tenth", toward(0.1)),
+                ] {
+                    let read = chord_at_rest(&arc.carrier, span, (&partner, &wall), s);
+                    assert!(
+                        read.is_ok(),
+                        "{what}, arc {k}, {chord}: certifies at rest: {:?}",
+                        read.err()
+                    );
+                }
+            }
         }
     }
 }
@@ -1103,8 +1182,9 @@ fn a_node_box_is_its_settle_reach() {
 /// edge reads a node).
 #[test]
 fn the_node_reading_decides_a_node_and_nothing_else() {
+    use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::exhaust::UvRect;
-    use crate::ssi::node::{Jets, Kind, decide};
+    use crate::ssi::node::{Kind, decide};
     use crate::ssi::residual::ImplicitForm;
     let about = |c: (f64, f64), h: f64| UvRect {
         u: (c.0 - h, c.0 + h),
@@ -1163,7 +1243,7 @@ fn the_node_reading_decides_a_node_and_nothing_else() {
         let Surface::Nurbs(net) = &wall else {
             panic!("a spline wall")
         };
-        let jets = Jets::of(net).expect("the wall lifts");
+        let jets = NurbsBoxes::new(net);
         let form = ImplicitForm::of(&level(h)).expect("a plane");
         let got = decide(&jets, &form, rect, band()).map(|d| d.kind);
         assert_eq!(got, want, "{what}");
@@ -1205,6 +1285,7 @@ fn hand_built(
                 pad_u: 0.01,
                 pad_v: 0.01,
                 nodes: node,
+                layout: crate::ssi::ChartLayout::Runs,
             },
             tube_transversality: 1.0,
             tube_boxes: 3,
@@ -1343,6 +1424,9 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     );
     let plane = level(0.0);
     let form = crate::ssi::residual::ImplicitForm::of(&plane).unwrap();
+    if let Err(why) = crate::ssi::certify::chart_proves(&b, net, &form, band()) {
+        panic!("the chart probe proves the hand-built tube at its pads: {why:?}");
+    }
     let got = super::witness(
         &b,
         net,

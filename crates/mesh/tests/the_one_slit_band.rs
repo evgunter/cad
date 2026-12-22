@@ -151,11 +151,41 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
         "the band lays a lattice: rows {rows:?}, {} columns",
         columns.len()
     );
+    // A column's width is the widest gap between the lattice's lines,
+    // the window's ends among them: a run's division of the turn lays
+    // its columns at its own step, which the window's ends need not meet
+    // (`crates/mesh/README.md` `[mesh.sizing]`).
+    let width = if whole {
+        // The seam is a line: its meridian's.
+        let seam = at(meridians[0].points[0])[0];
+        let mut lines: Vec<f64> = columns
+            .iter()
+            .map(|&u| seam + (u - seam).rem_euclid(TAU))
+            .collect();
+        lines.sort_by(f64::total_cmp);
+        std::iter::once(seam)
+            .chain(lines)
+            .chain(std::iter::once(seam + TAU))
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .fold(0.0f64, f64::max)
+    } else {
+        let us = ids.iter().map(|&i| at(i)[0]);
+        let (lo, hi) = (
+            us.clone().fold(f64::INFINITY, f64::min),
+            us.fold(f64::NEG_INFINITY, f64::max),
+        );
+        std::iter::once(lo)
+            .chain(columns.iter().copied())
+            .chain(std::iter::once(hi))
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .fold(0.0f64, f64::max)
+    };
     #[allow(clippy::cast_precision_loss)]
-    let (gap, width) = (
-        vspan / (rows.len() + 1) as f64,
-        uspan / (columns.len() + 1) as f64,
-    );
+    let gap = vspan / (rows.len() + 1) as f64;
     let on =
         |x: f64, lines: &[f64], span: f64| lines.iter().any(|l| (x - l).abs() <= CHART_READ * span);
     let inside = |b: &mesh::BoundaryPolyline| b.points[1..b.points.len() - 1].to_vec();

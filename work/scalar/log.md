@@ -1666,3 +1666,95 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - It passes on 9203's head, so it is neither 9203's nor 9249's.
   - The suspects are 9167 (`carrier_net.rs`) and 9253 (`ssi/enclose.rs`, spline derivative). Each passed on its own head, and neither head held the other.
 - **9241's End resolution is under way.** The lane was told at 10:37Z to merge main and make `Meeting::End` carry the run and the arc at one site per arm.
+
+## 2026-12-14 10:59Z — 9241's delta re-reads adjudicated
+
+- **Both delta re-reads of `2b60f270` say APPROVE-WITH-FIXES with no MAJOR.** Each held both first-round MAJORs under its own exact-oracle scan. The second fix list is `scalar/briefs` `fdeff0ebf52`. It rides with the End resolution (the run and the arc at one site per arm), and I read the delta with no third review.
+- **Classes, logged at adjudication:**
+  - A row placed where the two branches of a select agree to within the band cannot tell them apart. R1 Q3: `a_candidate_across_the_antipode_is_read_on_the_half_turn`.
+  - A lower-bound assertion (`reach >= tail`) cannot go red when the wrong one of two candidate reaches also exceeds the bound. R2 style, `ruled_region_rows.rs:1393-1422`, mutant `n14`.
+  - "Unpinned: …" in a PR body is disclosure, not a schedule. Both reviewers raise it under Q6, so the fix list files a row for each residue.
+- **Logged, not taken:** R1 D6. `region.rs:432` `in_plane` reads an in-plane edge's section at its middle alone, so an edge that passes the section's bound (a great-circle arc through a sphere's pole, in the meridian's plane) is read on one half. This is base behaviour, unsure, and not built. It is not this unit's subject.
+- **Reviewer usage** (Fable 5.2, both rounds cumulative): R1 136,248 output tokens, $24.03; R2 120,592, $23.10. Both archived.
+
+## 2026-12-14 13:03Z — main's push gate has not finished today
+
+- **Main has had no completed push gate today, and the cause is not a SCALAR merge.** All three `ci.yml` push runs that finished failed in `prime the build cache`, killed by a runner shutdown about ten minutes after `Compiling pncad-py`. The rest were cancelled by later pushes. I filed it on CIW's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today.md`, P2). So 9200, 9203 and 9249 are read for reds at the nightly alone.
+- **9241's second fix pass is pushed** (`8a4b87e11a`, CI running). Its main merge `8ec75ebdc72` is clean. The lane folded the two unpinned end arms (the P3 row the first pass filed) into its new `CrossingUnread` row, so the P2 row now carries a P3 question. I split it at state-sync.
+
+## 2026-12-14 13:08Z — the recorded end's reading dispatched, stacked on 9241
+
+- **Dispatched: `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1).** `three-readers-hold-three-rules-for-a-window-at-an-end` (P2) rides with it.
+  - Brief: `scalar/briefs` `255abc8fe58`. Branch `scalar/a-recorded-end-reads-its-run`, off 9241's `8a4b87e11a9`. Lane: its own cloud session, Opus 5.5.
+  - The P1 row is parked on 9241's row, which closes at 9241's state-sync. Rule: stack rather than wait. 9241 is through both reviews, and only its last fix pass is in flight.
+  - **Why the P2 rides.** The P2 row asks for one function that answers "is this window the end's, and with what allowance". The P1 row's reader is that answer for `edge_roots`. Building the P1 alone would make a fourth rule, the second-home trap.
+- **Tier: DUAL, letter M, sequential.** Logged before the draw. The reason: a soundness reading of the end's run, with three readers' rules folded into one. Read wrong, it answers silently, and that is P0-shaped.
+- **Still held on `[ev]` 9181:** `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1). Its fix, a curve-against-edge reader, is the "no" side of Ev's open question.
+
+## 2026-12-14 13:10Z — 9241's second fix pass accepted; state-sync
+
+- **Read, with no third review, as the 10:59Z entry said.** The delta from `8ec75ebdc72` to `0c10529ff3d` touches `walk.rs`, `on_surface.rs`, `ray_walk.rs`, `region.rs` and `ruled_region_rows.rs`.
+  - Every item of `fdeff0ebf52` is done except item 3 in part and item 4.
+  - **Item 3, in part.** The end scan is sampled and goes red under `n14`. It stays green when the walk's within-band and past-the-end arcs are zeroed, and so does R2's whole scan. On that geometry the end comes in joined by its run, and `reach_of`'s run length covers the walk's arc. Each of those two arcs is pinned by its own row. Accepted.
+  - **Item 4, not built.** No fixture reaches the `several` arm; the attempts are recorded on the P3 row. Accepted.
+  - The lane first folded the P3 arms row into its new P2 row. It split them back at `0c10529ff3d`, a work- and comment-only commit.
+- **CI:** `gate ok` succeeded on `8a4b87e11a`, with every gate job green. `0c10529ff3d` and this state-sync are comment and `work/` only.
+- **Rows:**
+  - the unit row closes;
+  - `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` loses its `blocked_on` (it is dispatched, 13:08Z);
+  - `a-kept-crossings-reach-leaves-crossing-unread-blocked` (P2) and `the-walks-unclosed-and-stretch-end-arms-have-no-row` (P3) hold what is left.
+- **Implementer usage** (Opus 5.5, one session, as the harness reports at 13:09Z): 138,614 output tokens, $17.81. The session reads `worker_epoch` 2, and the figure did not move across its last two turns, so it may not cover the whole session. The second-reviewer row says so.
+
+## 2026-12-14 13:18Z — 9241's implementer usage corrected; a usage reading taken mid-run is stale
+
+- **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
+- **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
+
+## 2026-12-14 13:31Z — 9241 merged
+
+- **9241 merged** at 13:30:07Z (`246d90e52d0`), at its row commit `a9f5e072c08`. CI on the last code head, `e9299fec4d5`, was green in every job, closure included. The lane is archived.
+  - Row: `docs/second-reviewer-log/rows/PR-9241.md`. Arm FF, letter H. Tally +1 R1: the window's section side read at its middle alone, unilateral, MAJOR and demonstrated.
+  - The row's merge time is corrected on this branch: it was drafted before the merge.
+- **The recorded end's lane** (13:08Z) is told to open against `main` and merge it in.
+
+## 2026-12-14 17:24Z — [ev] 9181: Ev's two questions; round 6 turns all three designers to "no"
+
+- **Ev's questions** (17:04Z, comment 7707155273):
+  - was the "no" alternative contrasted with the current state on PR 8145, or not considered;
+  - which final state is simpler in the long run, given that the reader would be built under either answer.
+- **Round 6** (brief `42b8a85cdf0`): all three designers answered.
+  - **8145 did not contrast today's "no".** It weighed a different "no", one with a stretch as the claim, and lost it on grounds that do not reach today's.
+  - **"No" is simpler in the long run.** With the reader counted under both, "yes" is "no" plus a test per root-placing door, a tier past R, and one sentence. B and C changed their answer to "no"; A held it.
+  - **B's correction to the orchestrator's 17:13Z comment.** A 12-band miss was measured on 2026-12-04 at 11:14Z (`60f462f2638`), about eight hours after 8145 merged. It was read then as form-evaluation noise.
+- **Ev answered** at 17:21Z (comment 7707654979).
+- **Round 7, the closing round** (brief `cdf980266f5`), dispatched: the draft "no" text for the diff (DL5.2 twice, "Float rounding" once), for the three to sign or amend.
+- **ONEROUND told** on its log: 9001 and 9203 rest on the same standard.
+
+## 2026-12-14 17:43Z — [ev] 9181 ruled "no" and merged; follow-on rows filed
+
+- **Rounds 7 and 8 (closing).**
+  - Round 7: all three amended the draft "no" text.
+  - Round 8: one merged text. A and B signed with one clause fixed; C corrected the check sentence, the bracket's means and Edit 4's `f64` scope against the code, and A and B signed those.
+  - The diff `cbbaa53f8c3` states "no", the body was rewritten and the PR retitled. Ev was told at 17:31Z.
+- **Ev approved** at 17:39Z (comment 7708209165): "ok, i think this is good, though i am concerned that my questioning made it sound like i preferred the other answer, when i was really just probing because the reasons given for preferring the original one didn't seem solid".
+- **Merged** at 17:41Z (`5e15c6baf93`), with the fork-log row's second half filled (`00619e28e22`).
+- **Answer to Ev's concern** (comment 7708253901):
+  - each move rested on the 8145 record and the mechanism count;
+  - one designer's round-4 turn followed a probe, and the briefs invited deference;
+  - the cost against "no" (the refusal zone) came out in the closing rounds.
+  - Offered: briefs that present Ev's questions as probes; one line in `docs/prompts/designer.md` as an `[ev]` PR; a blind designer check.
+- **Class, mine:** a brief that relays Ev's questions says they probe the reasons and are no lean, and does not invite a designer to change on the question alone.
+- **State-sync (this PR).**
+  - Six rows filed:
+    - the span end's run on the steep path (P2);
+    - roots apart at the other doors (P2);
+    - two solved corners (P2);
+    - `Interval` against an `f64` root outside its bracket (P2);
+    - the composite's root pose and stretch as an interim to remove (P2, after the three re-posings);
+    - feet unexamined (P3).
+  - `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1) gains its ruled scope: the trim wiring, the refusal-zone count before landing, and `meet` near parallel.
+  - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
+  - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
+- 2026-12-14 — (PICKUP orchestrator) Claimed `main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective` (unbanded, open since 2026-12-03) by `git mv` into `work/pickup/`, to close it with branch `pickup/two-topo-source-gates`. That branch folds both of its sites through the doors: `battery.rs`'s `plane_normal` via `OutwardNormal::from_chart`, and `injective.rs`'s `turn_read` via `face_normal::chart_outward_normal`. GREEN's row on the same gate was the one claimed for work; this one is its duplicate.
+- 2026-12-18 — (ONEROUND, `oneround/spline-drift`, PR 9012) Struck `Carry` from `the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`'s list of `spline_incidence.rs`'s `pub(crate)` items: PR 9012 deletes it. The row's argument stands with the other five names.
+- 2026-12-19 — (SPARE orchestrator, PR 9494) Filed `an-interval-with-double-double-ends` here (P2, H, design: true): an outward-rounded interval with `geom_core::exact::Dd` ends, the use ONEROUND's 17 grazing-circle carriers would need. PR 9494 adds `Dd` to `geom_core::exact`; it touches no SCALAR path except `scripts/gates/interval-square-allowlist.sh`'s `ALLOWLISTED_HOMES`, which gains `exact.rs` and two `conic_oracle` test-support files (their `x * x` are `f64`/`Dd` products).

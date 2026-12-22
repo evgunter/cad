@@ -2,13 +2,14 @@
 id: a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice
 kind: issue
 title: Over a box a read encloses the value's expression: the read door, signs first, with its cost measured as part of what it shows
-status: dispatched
+status: closed
 opened: 2026-11-28
 priority: P1
 cost: H
 refs: [real-margin-dependency-widening, a-margin-whose-form-is-a-nonzero-constant-escalates-over-a-box]
-pr: 7852
+pr: 8459
 branch: boxfinish/read-door
+closed: 2026-12-20
 ---
 
 
@@ -309,3 +310,22 @@ and the rows parked here before.
 `boxfinish/briefs`). Letter H. Tier: dual review (every certified leaf
 reads through this door, and a wrong enclosure certifies a wrong
 leaf).
+
+## Built (PR 8459, `boxfinish/read-door`, 2026-12-06)
+
+The read door (`crates/geom-core/src/sym/read.rs`) behind
+`Sym::decide_sign`, asked only where the value's own answer is `Err`
+(undecided or invalid) and the identity test proves nothing, open only
+for a node whose expression reaches a parameter of real width
+(`SymRules::read` on): the first-order enclosure, then the plain form's
+enclosure on a climbed ask; an opaque value (an iterate or proposal)
+and a free variable decline, a hull reads its operands' enclosures. The
+gate (`scripts/gates/read-door.sh`) and the clippy census of
+`Sym::value` ride with it. The PR body carries the cost tables, the
+rows, the differential and what moved.
+
+**What the merge waits on (this row's gate):** the tilted cut at
+± 0.05 certifies whole on main in 8 leaves and parts at its root on the
+head (an empty turn), the latent parting
+`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`
+holds; ± 0.025 certifies whole in one leaf.

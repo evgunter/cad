@@ -110,7 +110,7 @@ pub(crate) fn ring<T: Decide>() -> Surface<T> {
         weights,
     )
     .unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The ruling at `RULING` rad, at radius `place`'s, rising `z = t` over
@@ -141,7 +141,7 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// The doors' readings for the ruling at `place`, each named.
@@ -374,7 +374,7 @@ fn bowed_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// **A defective general image refuses as its defect where no fitted
@@ -766,7 +766,7 @@ mod a_dual_row_door_refuses_where_its_base_does {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed);
             let ruling = |r: f64| {
                 let (line, _) = geom::Line::chord(
                     Point3::new(c(r), c(0.0), c(0.0)),

@@ -288,10 +288,11 @@ fn adoption_payload(a: &pncad::step_import::AdoptionAttempt) {
 }
 
 // The mesh validator's error lives below its crate root, and the
-// surfaces crate does define an error type.
+// surfaces crate's projection run (its stop and best iterate) is a
+// payload a refusal carries.
 fn mesh_validate_and_surface_projection_are_nameable() {
     named::<Option<&pncad::mesh::validate::MeshError>>(None);
-    named::<Option<&pncad::geom::SurfaceProjectionInconclusive>>(None);
+    named::<Option<&pncad::geom::SurfaceProjectionRun<f64>>>(None);
 }
 
 // ---------------------------------------------------------------
@@ -374,9 +375,19 @@ fn blend_site_and_convexity_are_matchable(
     chain: Convexity,
 ) -> (&'static str, bool) {
     let where_it_broke = match site {
-        BlendSite::Link { edge } => {
+        BlendSite::Link {
+            meet: Meet::Edge(edge),
+            ..
+        } => {
             named::<EdgeKey>(edge);
             "link"
+        }
+        BlendSite::Link {
+            meet: Meet::Contact(contact),
+            ..
+        } => {
+            named::<pncad::topo::Contact>(contact);
+            "contact"
         }
         BlendSite::Joint { vertex } => {
             named::<VertexKey>(vertex);
@@ -442,9 +453,12 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
+        BlendDecision::ContactCapRing => "contact_cap_ring",
+        BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
+        BlendDecision::ContactSpan => "contact_span",
         BlendDecision::ContactSecondOrder => "contact_second_order",
         BlendDecision::CornerIndependence => "corner_independence",
         BlendDecision::CapTransverse => "cap_transverse",
@@ -1354,7 +1368,8 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     assert!(!mesh.positions.is_empty());
 
     let mut stl_out: Vec<u8> = Vec::new();
-    write_binary(&mesh, &BinaryOptions::default(), &mut stl_out).expect("stl");
+    let bounds = read_bounds(&mesh).expect("each solid's mesh bounds a region");
+    write_binary(&bounds, &BinaryOptions::default(), &mut stl_out).expect("stl");
     assert!(!stl_out.is_empty());
 
     let step = step_string(&finished, &StepOptions::default(), Tol::witness()).expect("step");
@@ -7849,24 +7864,41 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
+///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
+///   emitted of each piece: where a read of an earlier piece's centre,
+///   start or ray resolves inside the document layer's resolution
+///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
+///   resolves it.
 /// - `reversed_joint`, where joint `j` of a chain lands when the chain
 ///   is reversed: the document layer's loop anchor
 ///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
 ///   program's with it, and `CanonicalStructure::canonical_vertex`
 ///   reads it too. A modeller names vertices as authored, and the
 ///   document maps them.
+/// - `ErrorPlaces`, the segments and loops a profile refusal names
+///   (`ProfileError::places`): the document layer's record of the
+///   loops a failed profile wrote (`editor_core::WrittenLoops`) reads
+///   which to light off it. A modeller reads those loops' named
+///   places, never the refusal's index sets.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 6] = [
+const PROFILE_NOT_CARRIED: [&str; 12] = [
+    "Emission",
+    "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
+    "PieceCarrier",
+    "PieceEmission",
+    "PrefixEmission",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "prefix_emission",
     "reversed_joint",
 ];
 
@@ -9842,13 +9874,13 @@ mod pattern_presets_are_recognised_as_themselves {
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
 /// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9861,6 +9893,21 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn stranger(s: &StrangerPart) -> &'static str {
+        match s {
+            StrangerPart::Edge(_) => "edge",
+            StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Face(_) => "face",
+        }
+    }
+    fn near(p: &NearPart) -> String {
+        format!(
+            "{} {} {}",
+            shared(&p.shared),
+            side(&p.of),
+            stranger(&p.stranger)
+        )
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9881,6 +9928,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),
@@ -9947,6 +9995,103 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
     );
 }
 
+/// A rectangle profile, `[x0, x1] × [y0, y1]` on its own plane.
+fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::AuthoredNode {
+    use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
+    Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            ProgramStep::At([len(x0), len(y0)]),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
+/// **A block buried in a body's material answers its clearances with
+/// the point it shares** (ERROR-DESIGN E3): a 0.4 m block inside a
+/// washer's ring, every face of it at least 0.25 m from the washer's,
+/// violates `clearance ≥ 1 mm` and proves `clearance ≤ 1 mm`, each by
+/// [`ClearanceEvidence::Buried`](pncad::analysis::ClearanceEvidence)
+/// with a point of the block, the first seat. Red if the door's
+/// evidence drops the buried point for a pair, or the clearance reads
+/// the faces alone (which hold and exceed).
+#[test]
+fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
+    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, Which, clearances_at_nominal};
+    use pncad::document::{ClearanceBounds, Node, Operand};
+    let doc = pncad::document::ProfileDoc::empty_derived("buried-block", Tol::witness());
+    let (doc, ring) = insert(doc, rectangle((1.0, 0.0), (2.0, 3.0)));
+    let (doc, washer) = insert(
+        doc,
+        Node::Revolve {
+            profile: ring.into(),
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: Formula::literal(std::f64::consts::TAU, Dimension::Angle).expect("a turn"),
+        },
+    );
+    let (doc, square) = insert(doc, rectangle((1.3, 1.0), (1.7, 2.0)));
+    let (doc, block) = insert(
+        doc,
+        Node::Extrude {
+            profile: square.into(),
+            distance: len(0.4),
+        },
+    );
+    let body = doc.output(washer, 0).expect("the revolve's body");
+    let (doc, washer) = place(doc, Operand::Var(body));
+    let (doc, block) = place(doc, block);
+    let mut doc = doc;
+    for bounds in [
+        ClearanceBounds::AtLeast(len(0.001)),
+        ClearanceBounds::AtMost(len(0.001)),
+    ] {
+        doc = insert(
+            doc,
+            Node::clearance(Operand::Node(block), Operand::Node(washer), bounds),
+        )
+        .0;
+    }
+    let answers = clearances_at_nominal(
+        &doc,
+        None,
+        &pncad::document::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("an uncanceled run answers");
+    let [below, above] = &answers[..] else {
+        panic!("one answer per clearance: {answers:?}");
+    };
+    let ClearanceOutcome::Violated(ClearanceEvidence::Buried(point)) = &below.answer else {
+        panic!(
+            "a buried block violates ≥ 1 mm by its point: {:?}",
+            below.answer
+        );
+    };
+    assert_eq!(
+        point.seat,
+        Which::First,
+        "the point is the block's: {point:?}"
+    );
+    let [x, y, z] = point.at;
+    assert!(
+        (1.3..=1.7).contains(&x) && (1.0..=2.0).contains(&y) && (0.0..=0.4).contains(&z),
+        "a vertex of the block: {point:?}"
+    );
+    assert!(
+        matches!(
+            above.answer,
+            ClearanceOutcome::Within(ClearanceEvidence::Buried(p)) if p.seat == Which::First
+        ),
+        "the shared point proves ≤ 1 mm: {:?}",
+        above.answer
+    );
+}
+
 /// **The nominal clearance door answers each clearance assertion in
 /// plain numbers, and stops on its cancel token.** The plate against
 /// itself meets itself, so `clearance ≥ 1 mm` is violated by a pair 0
@@ -9957,7 +10102,7 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
 /// the third state), drops an assertion, or ignores the token.
 #[test]
 fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
-    use pncad::analysis::{ClearanceOutcome, clearances_at_nominal};
+    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, clearances_at_nominal};
     use pncad::document::{ClearanceBounds, Node, Operand, Stop, Stopped};
     let (doc, solid) = plate_param_facade_only();
     let (doc, below) = insert(
@@ -9984,12 +10129,15 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         vec![below, above],
         "one answer per clearance, in order"
     );
-    let ClearanceOutcome::Violated(pair) = &answers[0].answer else {
+    let ClearanceOutcome::Violated(ClearanceEvidence::Pair(pair)) = &answers[0].answer else {
         panic!("a body meets itself: {:?}", answers[0].answer);
     };
     assert_eq!((pair.distance, pair.a), (0.0, pair.b), "{pair:?}");
     assert!(
-        matches!(answers[1].answer, ClearanceOutcome::Within(p) if p.distance == 0.0),
+        matches!(
+            answers[1].answer,
+            ClearanceOutcome::Within(ClearanceEvidence::Pair(p)) if p.distance == 0.0
+        ),
         "the meeting proves the upper bound: {:?}",
         answers[1].answer
     );

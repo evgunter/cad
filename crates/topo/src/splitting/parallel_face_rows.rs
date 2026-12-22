@@ -267,7 +267,7 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     };
     let apex = Point3::origin();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(apex, true).unwrap();
+    let seed = body.mvfs(apex, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -275,7 +275,7 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
                 frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

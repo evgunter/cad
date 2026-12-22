@@ -34,11 +34,13 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         |(x, y, z): (f64, f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
     let pt = |(x, y): (f64, f64)| on((x, y, lift));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(pt((0.0, 0.0)), true).unwrap();
+    let seed = body
+        .mvfs(pt((0.0, 0.0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(|(x, y)| on((x, y, 0.0)))
@@ -50,7 +52,7 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -324,7 +326,7 @@ fn an_intersection_seam_on_an_interior_column_takes_its_exact_column() {
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -460,8 +462,8 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
     body.set_face_surface_unvouched_for_tests(
         top,
         FaceSurface::New {
-            surface: Surface::Nurbs(Arc::new(patch.map_scalar(T::from_f64))),
-            sense: true,
+            surface: Surface::Nurbs(Arc::new(patch.fixture_at(T::from_f64))),
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

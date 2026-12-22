@@ -1,0 +1,43 @@
+---
+id: a-joined-runs-boundary-meeting-is-not-read-as-its-event
+kind: issue
+title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
+status: open
+opened: 2026-12-21
+priority: P2
+cost: M
+design: true
+---
+
+
+Found by the `one-owner-of-an-end` lane (2026-12-21), making a joined root its end's in the face reading.
+
+## What
+
+`topo::boolean::face_reading::joined_on_face` reads an end's meeting by its run (`OnSpan::Joined`) through the face's trim, and the root is the end's (C5's end rule): it never makes a meeting at the root. Where the stretch reading finds a boundary meeting of the face on the run between a root the face holds and the end, and the end off the face (`stretch_reading::Toward::Across`), the event is that boundary meeting's: the span passes over the face's edge within the band of its carrier. The face reading has no way to place that meeting as an on-edge event (the pieces of `RunRead` carry sides, not the pass's `BoundaryMeeting`s, and a split needs a stored place through the storing door), so it refuses as unbuilt (`RUN_PAST_THE_BOUNDARY`): the plane lane's typed frontier (`CurvedPierceUnsupported`), the curved lane's `Unsettled`, the spline lane's `SplineCrossingUnsettled`.
+
+Before, such a root was split at its own place (`JoinedRead::Inside`), which manufactured a meeting `cross` gave to the end.
+
+## Reach (measured on the lane's branch)
+
+Each witness below is pinned to the typed refusal this row owes, and moves when the boundary meeting is read as its event:
+
+- Unit rows, in `topo::boolean::reduce::end_rule_rows`:
+  - `a_joined_run_the_faces_boundary_reaches_refuses_typed`: a line over a sphere cap's rim (the curved lane, `Unsettled`).
+  - `a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_refuses_typed`: a line over a brick's top edge (`Unsettled`).
+  - `the_spline_count_reads_a_joined_end_through_the_trim`: a cubic over the same edge, started `18K·ε` outside it (`SplineCrossingUnsettled`).
+  - `a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build`: the same cubic at `Dual64`, which refuses as its base build does.
+- Bodies: the tilted needle of `topo::a_corner_reads_only_its_own_sectors::an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt`, tilt `(0.6, −0.8)`, span `(30°, 60°)`: its three `A`-first cells (`A ∪ B`, `A ∩ B`, `A ∖ B`) at every θ the row reads. `A`'s far long edge ends in band of `B`'s top off the face and stays in band past `B`'s `60°` edge into it. Each refuses `CurvedPierceUnsupported { operand: A }` (`assert_the_far_edges_run_refused`). On main they answer the corner's crossing refusal, as the `B`-first cells still do.
+
+## The mirror case, silent
+
+The same unread event stands in the other orientation and does not refuse. A root in a piece the stretch reading reads `Out` (off the face), with the end on the face and a boundary meeting between them on the run, reads `Toward::Off` (`stretch_reading::RunRead::toward_end` folds `Out`, `End`, `Clear` and a root past the run into it). The joined end is then the end vertex's, and the boundary meeting between, where the span passes over the face's edge within the band of its carrier, is not read as an event either. This is silent, as it was on main, where the same root read off the face was also the end vertex's. Pinned by `topo::boolean::reduce::end_rule_rows::a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`: the cubic started inside the face's edge, its zero `2K·ε` past the edge, reads `NoInterior` at `f64` and `Dual64`. Whatever this row decides for `Across` decides this case too: if the boundary meeting is an on-edge event of the span, that row moves with it.
+
+## Where
+
+- `crates/topo/src/boolean/face_reading.rs`: `walk_joined`, `RUN_PAST_THE_BOUNDARY`.
+- `crates/topo/src/boolean/stretch_reading.rs`: `RunRead::toward_end`, the pass's meetings the walk cuts by.
+
+## What to decide
+
+Whether the boundary meeting between the root and the end can be handed back from the stretch reading with its member and place, and read as an on-edge event of the span (split there, `OnEdge` of that member), so the piece from it to the root reads the face again with an end on its boundary; or whether the boundary's own sweep (that edge against the other operand's faces) already owns it, in which case the end's meeting may be the end vertex's here.

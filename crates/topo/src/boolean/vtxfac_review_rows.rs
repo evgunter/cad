@@ -32,7 +32,7 @@ fn ridged_cube() -> (Body<f64>, FaceKey) {
         cube.top_face,
         crate::construction::FaceSurface::New {
             surface: geom::Surface::Nurbs(std::sync::Arc::new(ridge())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

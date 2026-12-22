@@ -270,14 +270,14 @@ impl<T: Real> SharedRow<T> {
     }
 }
 
-/// A boxed pair of rows: each mapped as a row ([`Pcurve::map_scalar`]),
+/// A boxed pair of rows: each walked as a row ([`Pcurve::walk`]),
 /// the box kept. A shared row holds rows alone ([`SharedRow::new`] admits
 /// only what [`is_row`] reads, and its field is private), and a row is no
 /// fit, so every image crosses.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
     type At<U: Real> = SharedRow<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> SharedRow<U> {
-        let cross = |image: &Pcurve<T>| match image.map_scalar(lift) {
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SharedRow<W::To> {
+        let cross = |image: &Pcurve<T>| match image.walk(lift) {
             Some(image) => image,
             None => unreachable!("a shared row holds rows alone (`SharedRow::new`), and no fit"),
         };
@@ -706,32 +706,30 @@ pub enum EdgeDescriptionSpec<T: Real> {
     Scaffold(MappedCurve<T>),
 }
 
-/// **A spec at another scalar**, every number crossed and every
-/// structure kept, or [`crate::CertifyError::FitStated`] where a chart
-/// image states a fit: what a fit's door admitted is no value at the
-/// target, and no description states one (the description door refuses
-/// it the same way).
+/// **A spec at another scalar**, every number walked and every structure
+/// kept. A chart image that is a fit crosses as no image (`image: None`):
+/// what a fit's door admitted is no value at the target and nothing maps
+/// it (DL5.3), so the target derives its own image of the edge, as it
+/// does for a spec that states none. At its own scalar the description
+/// door refuses a fit typed (`CertifyError::FitStated`).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
-    type At<U: Real> = Result<EdgeDescriptionSpec<U>, crate::CertifyError>;
-    fn crossed_to<U: Real>(
-        &self,
-        lift: &dyn geom_core::lift::Lift<T, U>,
-    ) -> Result<EdgeDescriptionSpec<U>, crate::CertifyError> {
+    type At<U: Real> = EdgeDescriptionSpec<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeDescriptionSpec<W::To> {
         use geom_core::scalar_map::MapScalar as M;
-        Ok(match self {
+        match self {
             Self::Intersection { pair, selector } => EdgeDescriptionSpec::Intersection {
                 pair: *pair,
-                selector: M::crossed_to(selector, lift),
+                selector: M::walked(selector, lift),
             },
             Self::TangentIntersection { pair, witness } => {
                 EdgeDescriptionSpec::TangentIntersection {
                     pair: *pair,
-                    witness: M::crossed_to(witness, lift),
+                    witness: M::walked(witness, lift),
                 }
             }
             Self::OnPair { pair, declared } => EdgeDescriptionSpec::OnPair {
                 pair: *pair,
-                declared: M::crossed_to(declared, lift),
+                declared: M::walked(declared, lift),
             },
             Self::Chart {
                 surface,
@@ -740,19 +738,12 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
                 declared,
             } => EdgeDescriptionSpec::Chart {
                 surface: *surface,
-                image: match image {
-                    None => None,
-                    Some(image) => Some(
-                        image
-                            .map_scalar(lift)
-                            .ok_or(crate::CertifyError::FitStated)?,
-                    ),
-                },
+                image: image.as_ref().and_then(|image| image.walk(lift)),
                 wrap: *wrap,
-                declared: M::crossed_to(declared, lift),
+                declared: M::walked(declared, lift),
             },
-            Self::Scaffold(m) => EdgeDescriptionSpec::Scaffold(M::crossed_to(m, lift)),
-        })
+            Self::Scaffold(m) => EdgeDescriptionSpec::Scaffold(M::walked(m, lift)),
+        }
     }
 }
 

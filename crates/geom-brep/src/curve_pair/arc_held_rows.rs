@@ -153,8 +153,8 @@ fn read(x: &Curve3<f64>, sx: (f64, f64), y: &Curve3<f64>, sy: (f64, f64)) -> (Re
     let i = <Interval as Real>::from_f64;
     let mid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
     let (xi, yi) = (
-        x.map_scalar(geom_core::lift::Stated(i)),
-        y.map_scalar(geom_core::lift::Stated(i)),
+        x.fixture_at(geom_core::lift::Stated(i)),
+        y.fixture_at(geom_core::lift::Stated(i)),
     );
     let at_i = meet(
         &Span::new(&xi, (i(sx.0), i(sx.1))),
@@ -3634,7 +3634,7 @@ fn a_line_out_through_the_anchor_vertex_meets_it() {
     let thirty = 30.0 * band().zero();
     let (mut failed, mut met) = (Vec::new(), Vec::new());
     for f in poses() {
-        let (vertex, u) = (f.e.point_at(0.0), f.e.u_ref());
+        let (vertex, u) = (f.e.point_at(0.0), f.e.plane_basis().0);
         let half = 10.0 * f.r / f.b;
         let line = |start: Point3<f64>| Curve3::line(start, geom_core::UnitVec3::checked(u));
         let (bad, hit) = Case {
@@ -3880,7 +3880,7 @@ fn an_interval_window_reads_a_part_it_has_not_decided_empty() {
     let i = <Interval as Real>::from_f64;
     for (a, theta) in [(1e4, 0.5), (1e6, 2.0)] {
         let e = section(a, 0.3 * a);
-        let carrier = Curve3::Ellipse(e).map_scalar(geom_core::lift::Stated(i));
+        let carrier = Curve3::Ellipse(e).fixture_at(geom_core::lift::Stated(i));
         {
             let p = e.point_at(theta);
             let tan = e.derivative_at(theta).normalize();
@@ -3888,7 +3888,7 @@ fn an_interval_window_reads_a_part_it_has_not_decided_empty() {
             let w = (across * 0.7_f64.cos() + e.axis() * 0.7_f64.sin()).normalize();
             let in_plane = tan.cross(w.cross(tan)).normalize();
             let circle = Curve3::circle(p - in_plane, tan, geom_core::Size::fixture(1.0), in_plane)
-                .map_scalar(geom_core::lift::Stated(i));
+                .fixture_at(geom_core::lift::Stated(i));
             let got = meet(
                 &Span::new(&carrier, (i(theta - 0.1), i(theta + 0.1))),
                 &Span::new(&circle, (i(-1.0), i(1.0))),
@@ -3998,14 +3998,14 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         let f = near(a);
         let vertex = f.e.point_at(0.0);
         let half = 10.0 / (0.3 * a);
-        let lifted = f.carrier.map_scalar(geom_core::lift::Stated(i));
+        let lifted = f.carrier.fixture_at(geom_core::lift::Stated(i));
         // A graze's run: the arc within the escalation of the plane
         // about the vertex, `√(2e·ρ)`, `ρ = b²/a` the vertex's radius.
         let run = (2.0 * band.escalate() * (0.3 * a).powi(2) / a).sqrt() / (0.3 * a);
         for sign in [-1.0, 1.0] {
             // The ellipse lies on the side of `−u_ref` from its vertex.
-            let n = f.e.u_ref() * sign;
-            let at = |off: f64| vertex + f.e.u_ref() * off;
+            let n = f.e.plane_basis().0 * sign;
+            let at = |off: f64| vertex + f.e.plane_basis().0 * off;
             let got = on_plane(&f.carrier, -half, half, &(at(0.0), n), band);
             assert!(
                 matches!(&got, Meet::Roots(Ok(r))

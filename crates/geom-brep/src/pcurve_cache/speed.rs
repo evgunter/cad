@@ -211,15 +211,25 @@ const SPIRIC_GRADE: i32 = 60;
 /// lies. A span of no width is its one point's piece.
 fn spiric_breaks((t0, t1): (f64, f64)) -> Vec<f64> {
     use core::f64::consts::{PI, TAU};
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if t1 - t0 > TAU {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         return spiric_breaks((0.0, TAU));
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let step = TAU / f64::from(SPIRIC_PIECES);
     let mut breaks = vec![t0, t1];
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let pieces = ((t1 - t0) / step).ceil() as u32;
     breaks.extend((1..pieces).map(|j| f64::from(j).mul_add(step, t0)));
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let m = ((t0 - PI) / TAU).floor();
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     for centre in [m.mul_add(TAU, PI), (m + 1.0).mul_add(TAU, PI)] {
         breaks.push(centre);
         for g in 1..=SPIRIC_GRADE {
@@ -286,9 +296,11 @@ pub(super) fn spiric_speeds(
 /// = (1 − β²)/(1 − 2β·cos E + β²)`, largest where `β·cos E = |β|`:
 /// `(1 + |β|)/(1 − |β|)`. That is attained (at the vertex nearer the
 /// axis), so `|u′| ≤ |σ|·(1 + |β|)/(1 − |β|)` is exact over a period.
-/// The second channel `v0 + va·cos t + vb·sin t + vl·t` is harmonic:
-/// `|v′| ≤ √(va² + vb²) + |vl|`, exact on both minted instances (a cone
-/// section has `vl = 0`, a Villarceau circle `va = vb = 0`).
+/// The second channel is first-degree in `t` with the rates `(a, b, l)`
+/// ([`Channel::rates`](super::Channel::rates)): `|v′| ≤ √(a² + b²) + |l|`,
+/// exact on both minted instances (a cone section's slant, its height
+/// held as the section is, has the pair of its polynomial and `l = 0`; a
+/// Villarceau circle's tube angle `v0 + vl·t` has `a = b = 0`).
 pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64), NoSpeedBound> {
     let beta = image.beta.abs();
     if beta.is_nan() || beta >= 1.0 {
@@ -297,7 +309,10 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
     let i = Interval::point;
     let (u, v) = (
         i(image.sense.abs()) * (i(1.0) + i(beta)) / (i(1.0) - i(beta)),
-        hyp(i(image.va), i(image.vb)) + i(image.vl.abs()),
+        {
+            let [va, vb, vl] = image.second.rates();
+            hyp(i(va), i(vb)) + i(vl.abs())
+        },
     );
     Ok((finite(u.hi())?, finite(v.hi())?))
 }
@@ -503,7 +518,7 @@ impl NetSpans {
     /// The net's spans, or [`NoSpeedBound::NetUnbounded`] where its
     /// derivative bound does not certify.
     pub(super) fn of(net: &geom::NurbsCurve3<f64>) -> Result<Self, NoSpeedBound> {
-        let inet = net.map_scalar(Interval::point);
+        let inet = geom_core::scalar_map::Included::included::<geom_core::Interval>(net);
         let spans = inet
             .span_speed_upper_bounds()
             .ok_or(NoSpeedBound::NetUnbounded)?;
@@ -974,7 +989,9 @@ fn harmonic_enclosure(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64
 )]
 fn harmonic_extremes(a: f64, b: f64, (t0, t1): (f64, f64)) -> (bool, bool) {
     use core::f64::consts::{PI, TAU};
+    // atan2: harmonic — a harmonic's phase, read once
     let tau = libm::atan2(b, a);
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     (
         geom::periodic_window_may_hold((tau, tau), (t0, t1), TAU),
         geom::periodic_window_may_hold((tau + PI, tau + PI), (t0, t1), TAU),
@@ -1020,7 +1037,10 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
                     SpiricImage::Wall { u0, v0, sense, .. } => all(&[u0, v0, sense]),
                 }
         }
-        Pcurve::FocalSection(i) => all(&[i.u0, i.t0, i.v0, i.va, i.vb, i.vl, i.beta, i.sense]),
+        Pcurve::FocalSection(i) => {
+            let [va, vb, vl] = i.second.rates();
+            all(&[i.u0, i.t0, i.second.at(i.t0), va, vb, vl, i.beta, i.sense])
+        }
         Pcurve::Projected(p) => {
             let (u_off, v_off, v_sign) = p.deck();
             let chart = match *p.chart() {

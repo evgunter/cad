@@ -110,3 +110,11 @@ What is left here, so the row stays open:
   that are one enclosure but are still in place;
 - `extent_of`, which meets its corners itself from the rows' own ends
   (`lifted_rows`, `Meet`) and was left as it is.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+One by-key reader of a joint is re-posed: `clearance::iso_bounded_domain`
+reads each joint once (`Lift::joint_point`, the leaving image's entry at a
+cut) and each row as running to the next one's joint, so its few-ulps
+meet between two rows' ends is gone; a loop that does not close in the
+chart is no whole patch.

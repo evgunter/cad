@@ -159,7 +159,7 @@ fn intrinsic_seam_at(
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -198,7 +198,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -566,7 +566,7 @@ fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
         };
         (
             picked,
-            Surface::Nurbs(Arc::new(n.map_scalar(Dual::constant))),
+            Surface::Nurbs(Arc::new(n.fixture_at(Dual::constant))),
         )
     };
     let square = || -> sweep::Section {
@@ -619,7 +619,7 @@ fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
             fk,
             FaceSurface::New {
                 surface: widened,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its widened chart");

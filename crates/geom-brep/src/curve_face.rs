@@ -276,13 +276,14 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
 /// order the pass reads them.
 #[derive(Clone, Debug)]
 pub struct BoundaryReading<T: geom_core::Real> {
-    /// The meetings: each vertex read on the span, then each point
-    /// meeting of an edge the span shares no curve with.
+    /// The meetings: each vertex read on the span, then each edge's point
+    /// meetings, those beside the run where the span shares one with it
+    /// ([`Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
-    /// The edges, by index in the walk, whose carrier the pose read as the
-    /// span's own curve, each with whether they share a run of positive
-    /// length ([`shares_a_run`]). Their point meetings are the run's
-    /// witnesses and are not in `meetings`.
+    /// The edges, by index in the walk, whose carrier the meeting reader
+    /// read as the span's own curve ([`Meetings::shared`]), each with
+    /// whether they share a run of positive length ([`shares_a_run`]). The
+    /// run's witnesses are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
@@ -627,11 +628,17 @@ fn pass<T: geom::StoresFoot>(
     for (i, met) in met_edges {
         if met.shared.is_some() {
             pass.reading.shared.push((i, shares_a_run(&met)));
-            continue;
         }
+        // Along a run the points are its witnesses; the meetings are those
+        // beside it.
+        let points = if met.shared.is_some() {
+            &*met.beside
+        } else {
+            &met.points
+        };
         pass.reading
             .meetings
-            .extend(met.points.iter().map(|m| BoundaryMeeting {
+            .extend(points.iter().map(|m| BoundaryMeeting {
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),
@@ -685,16 +692,16 @@ pub fn boundary<T: geom::StoresFoot>(
 }
 
 impl BoundaryRefusal {
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]): a
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]): a
     /// vertex's place ranked by its margin, and a meeting's as its group
     /// stands ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self {
-            Self::Escalated(diag) => Ok(crate::ladder::Refusal::Margin(*diag)),
+            Self::Escalated(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             Self::Met(kind) => kind.refusal(),
         }
     }
@@ -706,10 +713,10 @@ impl BoundaryRefusal {
     }
 }
 
-/// **Whether two spans share a run of positive length**: the pose read
-/// them as one curve, and a witness of the run lies strictly inside the
-/// first span. Spans on one curve that share only an end (the rest of a
-/// rim's circle) have witnesses at that end alone.
+/// **Whether two spans share a run of positive length**: the meeting reader
+/// read them as one curve, and a witness of the run lies strictly inside the
+/// first span. Spans on one curve that share only an end (the rest of a rim's
+/// circle) have witnesses at that end alone.
 #[must_use]
 pub fn shares_a_run<T: geom_core::Real>(met: &Meetings<T>) -> bool {
     met.shared.is_some() && met.points.iter().any(|m| matches!(m.on_a, Hit::On { .. }))
@@ -756,19 +763,21 @@ pub fn cross<T: crate::ScalarLanes>(
 
 pub(crate) use cross::Held;
 pub use cross::{
-    Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind,
-    OnChart, OnSpan, OwnPlace, Place, Proposal, Selection, Shared, own_place, window_at_an_end,
+    Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
+    OnSpan, Place, Proposal, Selection, Shared, ends_agree,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};
 
+#[cfg(test)]
+mod bracket_rows;
 pub mod carrier_distance;
 pub mod circle_roots;
 pub mod circle_torus;
 pub mod composite;
 pub mod stretch;
-// The conic rows' shared test oracles (test builds, and `topo`'s through
-// `test-support`).
+// The conic rows' shared test oracles (test builds, and through
+// `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -783,6 +792,8 @@ mod cull_rows;
 #[cfg(test)]
 mod door_reach_rows;
 pub mod ellipse_torus;
+#[cfg(test)]
+mod end_gap_edge_rows;
 pub mod end_root;
 #[cfg(test)]
 mod end_rule_rows;
@@ -799,6 +810,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+mod slack_end_rows;
 pub mod spiric_plane;
 pub mod spline_face;
 mod store;

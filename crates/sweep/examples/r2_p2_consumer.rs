@@ -41,7 +41,7 @@ fn recharted(
     surface: Surface<f64>,
     tol: Tol,
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
-    let charts = vec![Rechart::new(surface, face, true)];
+    let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
     for (edge, spec) in &mut specs {
         let e = body.get_edge(*edge).unwrap();

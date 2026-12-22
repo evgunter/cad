@@ -1,7 +1,8 @@
 //! **A bounded thread-local memo of a pure function**, the one shape
 //! the certification arithmetic's structural memos share (`carrier_net`'s
 //! span bases, `pcurve_cache`'s rounds, first-reading spans and twin
-//! span hulls).
+//! span hulls, `offset_meters`' span cells cut at a resolution, which
+//! the wedge walk's normal-turn bound reads beside each edge of a chart).
 //!
 //! A memo here holds a pure function's values under a key that is the
 //! function's whole input, compared whole (no hash stands for it, so no

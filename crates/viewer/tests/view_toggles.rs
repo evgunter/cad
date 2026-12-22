@@ -180,7 +180,7 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
         hidden_spaces: Default::default(),
         ..view.clone()
     };
-    if drawing.datum {
+    if matches!(drawing.kind, viewer::sketch::OutlineDrawing::Datum) {
         let shown = viewer::sketch::shown_datum(drawing, &unhidden).expect("nothing hides it");
         let p = shown.sized(view.screen)[0][0];
         return [p.x, p.y, p.z];

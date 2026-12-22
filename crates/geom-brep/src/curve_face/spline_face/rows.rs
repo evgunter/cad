@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use core::f64::consts::FRAC_1_SQRT_2;
+use geom_core::scalar_map::Included as _;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
@@ -927,7 +928,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
     use geom_core::Interval;
     use geom_core::interval::certification::Certification;
     let lane = crate::NurbsLane::<Interval>::certified();
-    let up = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(Interval::point));
+    let up = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(Interval::point));
     let cases: Vec<(Curve3<f64>, NurbsSurface<f64>, usize)> = vec![
         (
             bezier(&[
@@ -954,7 +955,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
         let got = lane.chart_meetings(
             &up(&c),
             (Interval::point(0.0), Interval::point(1.0)),
-            &chart.map_scalar(Interval::point),
+            &chart.included::<geom_core::Interval>(),
             band(),
         );
         assert_eq!(got.as_ref().map(Vec::len).ok(), Some(n), "{got:?}");
@@ -1088,7 +1089,7 @@ fn flat_family(w: f64) -> NurbsSurface<geom_core::Interval> {
     use geom_core::{Interval, Real as _};
     let knots = || {
         geom_core::spline::Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-            .lift(Interval::from_f64)
+            .fixture_at(Interval::from_f64)
     };
     let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
         .map(|(x, y)| {
@@ -1233,9 +1234,10 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
 /// of the semi-axes' rounding (`2.4e-7` there).
 #[test]
 fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
-    use crate::exact_dyadic::{Dy, cross, sin_cos};
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
     use geom_core::{Bounds, Interval, Real};
-    let d3 = |v: Vec3<f64>| [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)];
+    let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
     let size = geom_core::Size::fixture;
     let (at, normal, toward) = (
         Point3::new(612.5, -371.25, 903.0),
@@ -1274,15 +1276,18 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
             for j in -8_i32..=8 {
                 let t = mid + f64::from(j) * 1e-3;
                 let (sn, cs) = sin_cos(t);
-                let k = cs.sub(&Dy::of(phase));
-                let (da, db) = (Dy::of(a), Dy::of(b));
+                let k = cs.minus(&of(phase));
+                let (da, db) = (of(a), of(b));
                 let point: [Dy; 3] = core::array::from_fn(|i| {
                     stored[i]
-                        .add(&u[i].mul(&da).mul(&k))
-                        .add(&v[i].mul(&db).mul(&sn))
+                        .plus(&u[i].times(&da).times(&k))
+                        .plus(&v[i].times(&db).times(&sn))
                 });
-                let tangent: [Dy; 3] =
-                    core::array::from_fn(|i| v[i].mul(&db).mul(&cs).sub(&u[i].mul(&da).mul(&sn)));
+                let tangent: [Dy; 3] = core::array::from_fn(|i| {
+                    v[i].times(&db)
+                        .times(&cs)
+                        .minus(&u[i].times(&da).times(&sn))
+                });
                 let ti = Interval::from_f64(t);
                 for (what, got, want) in [
                     ("point", path.at(ti), point),
@@ -1290,9 +1295,8 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
                 ] {
                     for d in 0..3 {
                         let x = got[d];
-                        let holds = x.is_certified()
-                            && Dy::of(x.lo()).le(&want[d])
-                            && want[d].le(&Dy::of(x.hi()));
+                        let holds =
+                            x.is_certified() && of(x.lo()).le(&want[d]) && want[d].le(&of(x.hi()));
                         // Held on its arc, the point is read about the
                         // stored point: its width is of the scale of
                         // `|S| + a·t²/2 + b·|t|`, not of the semi-axes'.
@@ -1318,4 +1322,88 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
         misses.len(),
         misses.iter().take(6).collect::<Vec<_>>()
     );
+}
+
+/// **A conic's path over a window reads, along each axis, about the
+/// range the arc and its tangent sweep there**: each is a first harmonic
+/// along an axis, read over the window whole ([`super::window_harmonics`]),
+/// not as two independent enclosures of `cos θ` and `sin θ` summed. A
+/// circle, an ellipse held at its centre and one held on its arc (whose
+/// height is stated about its anchor), tilted, near the origin and far
+/// from it, over windows inside a quarter turn, past `π` and past `2π`.
+/// Red on the evaluation alone: a unit circle tilted to `(1, 1, 1)` reads
+/// 8.6× its range along `x` over `[0.2, 0.9]`.
+#[test]
+fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
+    use geom_core::{Bounds, Interval};
+    let size = geom_core::Size::fixture;
+    let (normal, toward) = (
+        Vec3::new(1.0, 1.0, 1.0).normalize(),
+        Vec3::new(1.0, -1.0, 0.0).normalize(),
+    );
+    for at in [
+        Point3::new(0.3, -0.2, 0.1),
+        Point3::new(612.5, -371.25, 903.0),
+    ] {
+        let frame = geom::Frame::new(at, normal, toward);
+        for (held, curve) in [
+            (
+                "circle",
+                Curve3::Circle(geom::Circle::new(frame, size(1.0))),
+            ),
+            (
+                "centre",
+                Curve3::Ellipse(geom::Ellipse::new(frame, size(2.0), size(0.5))),
+            ),
+            (
+                "arc",
+                Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    normal,
+                    toward,
+                    size(2.0),
+                    size(0.5),
+                )),
+            ),
+        ] {
+            let carrier = super::SpanCarrier::of(&curve);
+            let path = super::Path::of(&carrier).unwrap();
+            // Far from the origin the point's own rounding sets a floor
+            // under its width; the tangent has none.
+            let floor = 1e-12 * (at - Point3::origin()).norm();
+            for (t0, t1) in [
+                (0.2, 0.9),
+                (1.0, 1.6),
+                (2.5, 2.8),
+                (4.0, 5.2),
+                (0.5, 4.0),
+                (-1.0, 6.0),
+            ] {
+                let t = Interval::from_bounds(t0, t1);
+                let samples = |f: &dyn Fn(f64) -> Vec3<f64>| -> Vec<Vec3<f64>> {
+                    (0..=2048)
+                        .map(|i| f(t0 + (t1 - t0) * f64::from(i) / 2048.0))
+                        .collect()
+                };
+                let point = samples(&|x| curve.eval(x) - Point3::origin());
+                let tangent = samples(&|x| curve.deriv(x));
+                for (what, got, sampled, floor) in [
+                    ("point", path.at(t), point, floor),
+                    ("tangent", path.tangent(t), tangent, 0.0),
+                ] {
+                    for (k, read) in got.iter().enumerate() {
+                        let along = |p: &Vec3<f64>| [p.x, p.y, p.z][k];
+                        let lo = sampled.iter().map(along).fold(f64::INFINITY, f64::min);
+                        let hi = sampled.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
+                        let ratio = (read.hi() - read.lo() - floor) / (hi - lo);
+                        assert!(
+                            read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
+                            "{held} at {at:?}, {what} axis {k} over [{t0}, {t1}]: \
+                             read {read:?}, range [{lo}, {hi}], ratio {ratio}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

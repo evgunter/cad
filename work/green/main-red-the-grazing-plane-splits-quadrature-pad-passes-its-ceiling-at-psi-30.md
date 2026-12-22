@@ -60,3 +60,13 @@ At 1e-6 the test is red on another stop: the ψ 3° split refuses, `2 section
 ends found no partner`. That is the straddle GREEN's
 `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` names for
 the boolean, and it is not held here.
+
+## Resolved (2026-12-15, PR 9333)
+
+Bisected to PR 7884 (`93f574113e`): its first parent passes, and 7884
+reads the pads above to the last digit. Each half's pad is honest
+against its closed form at every resolution down to `ε`. `pad_ceiling`
+asked less than `pinned_resolution` promises, so it is gone, and each
+half is read through `pinned_volume`, which panics unless the reading is
+met. The 1e-12 pin is out
+(`work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`).

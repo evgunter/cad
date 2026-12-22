@@ -1454,16 +1454,14 @@ row; `pane::properties`' `verdict_tests` pin that every verdict is
 drawn quiet. `pane::status`' `a_failure_is_said_once_in_its_status`
 fails if the status paints one of a failed row's words other than
 once, `pane::graph`'s `every_box_is_named_and_no_failure_is_said` if
-a box paints any, and `tree_badges`'
-`a_failures_words_have_one_drawer` censuses the production code that
-reads them. **A link followed is navigation, not a pick**: every
+a box paints any, and `scripts/gates/viewer-rosters.sh`'s
+`failure-read` census marks the production code that reads them. **A link followed is navigation, not a pick**: every
 mention, pointer, badge and offer link hands the frame
 `SessionOp::Follow`, which the session performs as a select and
 `tools::Tools::feed` passes over, so only a viewport pick or a
-click on a graph box seats an open tool. `tree_badges`'
-`every_select_in_the_viewer_is_a_pick_and_every_link_follows` holds
-the census of every production `SessionOp::Select`, each admitted as a
-pick.
+click on a graph box seats an open tool. `scripts/gates/viewer-rosters.sh`'s
+`select-pick` census holds every production `SessionOp::Select`, each
+marked at its site as a pick.
 
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name
@@ -1849,9 +1847,10 @@ operation failed, half filled for one poisoned upstream, hollow for
 one never run. The shape says which; the row's tone, through
 `app::toned`, says how loud, so a failed node's is also the actionable
 colour. Its words
-are the status section's (`pane::status`), and `tree_badges`'
-`a_failures_words_have_one_drawer` admits the pane's one read of a
-failure, the glyph's, and holds the badge word to `pane::status`.
+are the status section's (`pane::status`), and
+`scripts/gates/viewer-rosters.sh`'s `failure-read` census admits the
+pane's one read of a failure, the glyph's, and holds the badge word to
+`pane::status`.
 
 **An arrow** is drawn solid for a read of material or shape, dashed
 for a reference seat's, dotted for an observed read
@@ -2920,7 +2919,16 @@ writes.
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
-failure's callout at it. Clicking them selects the profile.
+failure's callout at it. Clicking them selects the profile. A loop cut
+short is lit where it stops, its tip as the editor marks it; a loop
+refused before its first leg, or whose expressions do not resolve,
+draws no leg and is lit at the place it names as far as that resolves
+(a circle's centre, a chain's start), and the loops beside it that
+resolve are drawn. Nothing is lit, and the callout docks at the
+viewport's edge, where no such place resolves, where the profile is
+refused before any loop is written (the frame it is drawn on unread,
+the run's tolerance), and where it is refused after its loops validated
+(its frame refusing to carry them).
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

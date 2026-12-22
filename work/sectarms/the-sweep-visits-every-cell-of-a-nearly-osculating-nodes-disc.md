@@ -2,8 +2,11 @@
 id: the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc
 kind: issue
 title: The regularity sweep runs out of cells about a nearly osculating node, deciding its critical points only at the floor
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-12-11
+branch: sectarms/sweep-slope-second-order
+pr: 9313
 priority: P1
 cost: M
 ---
@@ -54,3 +57,20 @@ cells near the node read regular at a coarser scale.
 
 Land the nearly-osculating row (the sweep lists the node; then the
 section, through the unit above) with it.
+
+## Stages (C5 as PR 9242 re-worded it)
+
+1. The per-cell decision: a cell read neither excluded nor regular is
+   read for a critical point at its own width, its region the widest
+   square centred on the point the operator proves; the floor clusters,
+   the survivor cap and the batch settle retired. PR 9266.
+2. `φ`'s Hessian read from the cell's Bernstein second-derivative nets
+   in place of `ssi::node::Jets`
+   (`nurbs-interval-ders-at-a-wide-parameter-grows-with-translation`).
+   PR 9282.
+3. The slope read at second order, with the nearly-osculating row.
+   PR 9313: `curved::rows::a_nearly_osculating_node_is_listed` lists
+   the node in 44 cells (60 at ε 1e-6), under a second in a debug
+   build, where main declines `Budget`. The whole section then refuses
+   `Pinched { ssi_tube_transversality }` after about 36 s, the open
+   half of `a-spline-implicit-arc-is-carried-to-its-node`.

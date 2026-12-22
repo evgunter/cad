@@ -154,6 +154,7 @@ mod gate;
 pub mod lift;
 pub mod path;
 mod seg;
+mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
@@ -175,26 +176,26 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2,
 #[cfg(any(test, feature = "test-support"))]
 pub use fillet_recourse::{
     FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_FLATTENED_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
+    FILLET_FLATTENED_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
+    FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
 };
 pub use gate::{Gate, decision_subject};
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
-    ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
-    ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
-    replay_open_recording, replay_recording,
+    ArcData, ArcMode, ClosedLoop, ConstructedLoop, Emission, Pen, PenAt, PieceCarrier,
+    PieceEmission, PrefixEmission, Refused, ReplayError, ReplayErrorKind, SpecForms, Step, Takes,
+    Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, pen, prefix_emission, replay,
+    replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
-    OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
-    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
-    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
-    path_shape, rectangle,
+    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
+    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
+    PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled, Settles,
+    ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via,
+    chain_shape, chain_states, circle, circle_split, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -202,6 +203,7 @@ pub use seg::ArcRead;
 /// answer against them rather than restating them.
 #[cfg(any(test, feature = "test-support"))]
 pub use seg::{LANDING_ULPS as READ_BACK_LANDING_ULPS, READ_BACK_RIM_ULPS, resolution_headroom};
+pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
     LoopCanonical, Piece, PieceRole, ProfileStructure, RECTANGLE_PIECES, RadiusEmission,
@@ -212,10 +214,10 @@ pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
 #[cfg(any(test, feature = "test-support"))]
 pub use validate::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
-    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PINNED_UNDER_GUIDANCE,
-    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
-    ValueNotAPoint, is_full_turn,
+    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, ErrorPlaces, EscalationSite,
+    FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs,
+    PINNED_UNDER_GUIDANCE, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedSegment, ValueNotAPoint, is_full_turn,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -231,7 +233,7 @@ pub use validate::{
 /// A stored `Arc` may still be sub-tolerance: whether it is too shallow
 /// to be an arc is validation's ε-decision, and a
 /// [`ValidatedSegment`]'s [`SegmentKind`] may classify it `Line`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum Segment<T: Real> {
     /// A straight segment: its carrier is the chord between its two
     /// vertices, and the interval is the chord itself.
@@ -248,8 +250,10 @@ pub enum Segment<T: Real> {
 /// segment holds them in the arms of its [`SegmentKind`]. Each is a
 /// [`UnitVec2`], a unit by the maker that made it.
 ///
-/// `None` is "this construction recorded none": validation decides it
-/// from the points, as it decides every direction of a table.
+/// An arc's `None` is "this construction recorded none": validation
+/// decides its radials from the points, as it decides every direction of
+/// a table. A line always holds its stride ([`Stride`]): the chain that
+/// stores it mints one from its chord where its verb measured none.
 ///
 /// Readable, not writable into a loop: a loop of these is minted only
 /// by the lattice's closings, and nothing outside this crate takes one
@@ -259,13 +263,13 @@ pub enum Segment<T: Real> {
 /// use profile::{ConstructedLoop, ConstructedSegment};
 /// let _ = ConstructedLoop::<f64> {
 ///     vertices: Vec::new(),
-///     segments: vec![ConstructedSegment::Line { director: None }],
+///     segments: Vec::new(),
 ///     joints: Vec::new(),
 /// };
 /// ```
 ///
 /// A line's segment holds no radials, and no direction is held apart
-/// from its segment:
+/// from its segment and its length:
 ///
 /// ```compile_fail,E0559
 /// use geom_core::UnitVec2;
@@ -280,13 +284,21 @@ pub enum Segment<T: Real> {
 /// use profile::ConstructedSegment;
 /// let _: ConstructedSegment<f64> = UnitVec2::exact_x();
 /// ```
+///
+/// ```compile_fail,E0308
+/// use geom_core::UnitVec2;
+/// use profile::ConstructedSegment;
+/// let _ = ConstructedSegment::<f64>::Line {
+///     stride: UnitVec2::exact_x(),
+/// };
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub enum ConstructedSegment<T: Real> {
-    /// A straight segment, with the unit director, start to end, its
-    /// verb drew it along.
+    /// A straight segment, with the director its verb drew it along
+    /// and its signed length, minted together ([`Stride`]).
     Line {
-        /// The director.
-        director: Option<UnitVec2<T>>,
+        /// The director and the length.
+        stride: Stride<T>,
     },
     /// A circular arc ([`Segment::Arc`]), with its unit radials, centre
     /// to vertex, at the start and at the end.
@@ -309,14 +321,14 @@ impl<T: Real> ConstructedSegment<T> {
     }
 
     /// The same segment traversed the other way: a line's director
-    /// negated; an arc reversed ([`Arc2::reversed`]) with its two
+    /// negated and its length kept; an arc reversed ([`Arc2::reversed`]) with its two
     /// radials swapped. Nothing turns, so reversal is an involution bit
     /// for bit.
     #[must_use]
     pub fn reversed(self) -> Self {
         match self {
-            Self::Line { director } => Self::Line {
-                director: director.map(|d| -d),
+            Self::Line { stride } => Self::Line {
+                stride: stride.reversed(),
             },
             Self::Arc { arc, radials } => Self::Arc {
                 arc: arc.reversed(),
@@ -325,8 +337,9 @@ impl<T: Real> ConstructedSegment<T> {
         }
     }
 
-    /// The same segment's value channel at `f64`: the carrier through
-    /// [`SpanLocate::value_channel`], each direction through the
+    /// The same segment's value channel at `f64`: the carrier by its
+    /// point values ([`geom_core::scalar_map::Reads::point_values`], each
+    /// number through [`SpanLocate::value_channel`]), each direction through the
     /// witness's own read down ([`UnitVec2::value_channel`]).
     #[must_use]
     pub fn value_channel(self) -> ConstructedSegment<f64>
@@ -334,11 +347,11 @@ impl<T: Real> ConstructedSegment<T> {
         T: SpanLocate,
     {
         match self {
-            Self::Line { director } => ConstructedSegment::Line {
-                director: director.map(UnitVec2::value_channel),
+            Self::Line { stride } => ConstructedSegment::Line {
+                stride: stride.value_channel(),
             },
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
-                arc: arc.map(SpanLocate::value_channel),
+                arc: geom_core::scalar_map::Reads::point_values(&arc),
                 radials: radials.map(|r| r.map(UnitVec2::value_channel)),
             },
         }
@@ -358,9 +371,9 @@ pub(crate) trait StoredSegment<T: Real>: Copy {
     fn segment(self) -> Segment<T>;
     /// The same segment traversed the other way.
     fn retraced(self) -> Self;
-    /// The director its construction recorded, where it is a line that
-    /// recorded one.
-    fn director(self) -> Option<UnitVec2<T>>;
+    /// The director and length its construction recorded, where it is
+    /// a line that recorded them.
+    fn stride(self) -> Option<Stride<T>>;
     /// The radials its construction recorded, where it is an arc that
     /// recorded them.
     fn radials(self) -> Option<[UnitVec2<T>; 2]>;
@@ -378,7 +391,7 @@ impl<T: Real> StoredSegment<T> for Segment<T> {
         }
     }
 
-    fn director(self) -> Option<UnitVec2<T>> {
+    fn stride(self) -> Option<Stride<T>> {
         None
     }
 
@@ -396,9 +409,9 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
         self.reversed()
     }
 
-    fn director(self) -> Option<UnitVec2<T>> {
+    fn stride(self) -> Option<Stride<T>> {
         match self {
-            Self::Line { director } => director,
+            Self::Line { stride } => Some(stride),
             Self::Arc { .. } => None,
         }
     }
@@ -768,7 +781,7 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///   ([`ConstructedLoop::into_loop`]) hands the crate's private
 ///   constructor (`ProfileLoop::from_chain`) its (vertex, segment)
 ///   chain. The only door on the presented surface.
-/// - **the materialization door** — [`ProfileLoop::map_scalar`]: a
+/// - **the materialization door** — `ProfileLoop::fixture_at`: a
 ///   table that already exists, read at another scalar. It authors
 ///   nothing; there is no table it can make that did not exist a moment
 ///   earlier.
@@ -835,7 +848,7 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 /// points at validation, and its constructed joints from values. To keep
 /// them, validate the loop the lattice constructed
 /// ([`ConstructedProfile`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct ProfileLoop<T: Real> {
     /// The vertices, verbatim, in traversal order (either winding —
     /// winding is invisible, see the crate docs).
@@ -843,6 +856,14 @@ pub struct ProfileLoop<T: Real> {
     /// The canonical segments, segment `k` leaving vertex `k`.
     segments: Vec<Segment<T>>,
 }
+
+/// **A profile read by name** ([`geom_core::scalar_map::Reads`]): its
+/// vertices and segments are points and arcs, no direction among them,
+/// so its `f64` shadows are read too (sweep's section channel).
+impl<T: Real> geom_core::scalar_map::Reads<T> for ProfileLoop<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for ProfileLoop<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for Segment<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for Segment<T> {}
 
 /// Spells the raw door at a given VISIBILITY, so that the trait ITEM's
 /// visibility follows the gate rather than a re-export's.
@@ -945,56 +966,19 @@ raw_door!(pub);
 raw_door!(pub(crate));
 
 impl<T: Real> ProfileLoop<T> {
-    /// **A materialization door**: the same loop read at another
-    /// scalar.
-    ///
-    /// Named by `geom`'s `scalar_lift` convention: `map` on every leaf
-    /// ([`Point2::map`](geom_core::Point2::map),
-    /// [`Vec2::map`](geom_core::Vec2::map),
-    /// [`Affine3::map`](geom_core::Affine3::map) — a fixed tuple of scalars),
-    /// `map_scalar` wherever the lift has structure to carry,
-    /// which here is the vertex count. One name per operation, on the type it lifts. It
-    /// takes `&self` where a leaf takes `self`, because a loop owns its
-    /// `Vec`s and its caller holds a borrow.
-    ///
-    /// This is re-materialization, not authoring. The table already
-    /// exists — it was emitted by the lattice, or read back from a
-    /// validated profile — and an evaluation at another scalar needs the
-    /// same table in that scalar's arithmetic. Every stored field
-    /// travels through `f` and nothing is derived: the positions, each
-    /// segment's kind, and an arc's carrier and sweep ([`Arc2::map`]). The carrier's consistency with its
-    /// vertices is re-verified in the evaluation scalar by
-    /// [`Profile::validate`], so nothing is taken on trust by crossing.
-    /// The loop it makes is a table: it carries no directions, and
-    /// validation decides them there from the crossed points.
-    ///
-    /// With `U::from_f64` — the widening direction, which never refuses
-    /// — the crossing is total, and bit-identical for any `U` whose
-    /// `from_f64` is exact on `f64` (`f64` itself included).
-    ///
-    /// This door and the [`path`] lattice's emission layer are the whole
-    /// production population; see [`ProfileLoop`]'s own docs for the two
-    /// anticipated doors that do not exist.
+    /// **A test's fixture loop built at `U`**, every number through `f`
+    /// by the walk its record map takes (each vertex, and an arc's
+    /// carrier and sweep), every structure kept: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
-        ProfileLoop::from_chain(
-            self.vertices
-                .iter()
-                .zip(&self.segments)
-                .map(|(pos, segment)| {
-                    let segment = match *segment {
-                        Segment::Line => Segment::Line,
-                        Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
-                    };
-                    (pos.map(&f), segment)
-                }),
-        )
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
+        geom_core::scalar_map::MapScalar::walked(self, &geom_core::lift::Stated(f))
     }
 
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
     /// (vertex, canonical segment) pairs stored verbatim, segment `k`
     /// leaving vertex `k`. [`ConstructedLoop::into_loop`], the fixture
-    /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
+    /// doors, `Self::fixture_at` and the lift's re-seaming all build
     /// through it; none of them derives a segment from its vertices
     /// here.
     pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
@@ -1365,7 +1349,7 @@ mod lowering_tests {
         let bits = |l: &ProfileLoop<f64>| format!("{:?}", (l.vertices(), l.segments()));
         check_reversal(&lp, &lp.reversed());
         assert_eq!(bits(&lp.reversed().reversed()), bits(&lp), "an involution");
-        let lp = lp.map_scalar(Interval::from_f64);
+        let lp = lp.fixture_at(geom_core::Interval::from_f64);
         check_reversal(&lp, &lp.reversed());
     }
 
@@ -1374,7 +1358,7 @@ mod lowering_tests {
     /// an ulp — comes back at `Interval` as the degenerate enclosure of
     /// the stored value, not of a re-derived one.
     #[test]
-    fn map_scalar_carries_the_stored_carrier() {
+    fn fixture_at_carries_the_stored_carrier() {
         let chain = lower_chain(&discriminating());
         let nudged: Vec<_> = chain
             .into_iter()
@@ -1388,7 +1372,7 @@ mod lowering_tests {
             })
             .collect();
         let lp = ProfileLoop::from_chain(nudged);
-        let lifted = lp.map_scalar(Interval::from_f64);
+        let lifted = lp.fixture_at(geom_core::Interval::from_f64);
         for (k, (f, i)) in lp.segments().iter().zip(lifted.segments()).enumerate() {
             match (f, i) {
                 (Segment::Line, Segment::Line) => {}

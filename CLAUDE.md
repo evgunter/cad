@@ -55,8 +55,9 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
   `memories/orchestration-model.md`.
 
 - The PR states the question by editing the doc it concerns, and is
-  updated in place with the answer. Its body is a decision document
-  (`memories/ev-profile.md`).
+  updated in place with the answer. **Before you open or rewrite one,
+  read `docs/prompts/ev-pr.md` in full**: it says what to ask and how
+  the body and the diff read.
 - Ev answers in the PR's comments, so arrange to be woken by them (a PR
   subscription on a remote box, the away-channel monitor locally).
   Never ask on a merged PR: Ev does not scan them.
@@ -116,6 +117,11 @@ changing this note.
   are the record of actual work done.
 - The sanitized/logical documentation of a change lives in the **PR
   description**, not in commit messages.
+- **A PR is its body and its comments.** Whoever reads a PR to act
+  on it (to review it, build on it, answer it or merge it) reads its
+  comments and review threads as well, oldest to newest: Ev answers
+  there, and a body can lag behind them. "The GitHub surface" above
+  still says whose comments count.
 - Agents own this codebase and merge their own PRs to main. **The
   exception is text that binds future work rather than describing this
   change** — it waits for Ev's sign-off before merging. That is the

@@ -171,7 +171,7 @@ fn patch<T: Decide>(lo: f64, hi: f64) -> Surface<T> {
         .map(|(x, y)| Point3::new(x, y, 0.0))
         .to_vec();
     let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
-    Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// `u` moved `k` periods of the chart's first channel.

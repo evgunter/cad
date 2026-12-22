@@ -12,6 +12,7 @@
 //! of a channel that keeps one, which is what reads an image as monotone.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom::Quarter;
@@ -144,10 +145,12 @@ fn closed_forms<T: Real>() -> Vec<(&'static str, Pcurve<T>, (f64, f64), (bool, b
         Pcurve::FocalSection(FocalImage {
             u0: x(0.3),
             t0: x(0.2),
-            v0: x(1.0),
-            va: x(va),
-            vb: x(vb),
-            vl: x(vl),
+            second: crate::Channel::Free {
+                c: x(1.0),
+                a: x(va),
+                b: x(vb),
+                l: x(vl),
+            },
             beta: x(beta),
             sense: x(sense),
         })
@@ -310,6 +313,7 @@ fn projected<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -338,6 +342,7 @@ fn projected_on<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
+        apex: Default::default(),
     }))
 }
 
@@ -464,7 +469,7 @@ fn a_projected_nets_rate_box_refuses_a_span_past_its_domain() {
     for ((name, chart, _), (_, wide_chart, _)) in charts::<f64>().into_iter().zip(charts()) {
         for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
             let (d0, d1) = net.domain();
-            let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+            let wide_net = Arc::new(net.included::<geom_core::Interval>());
             let image = projected(chart, FramedCarrier::Net(net), d0, d1);
             let wide = projected(wide_chart, FramedCarrier::Net(wide_net), d0, d1);
             let mid = 0.5 * (d0 + d1);
@@ -601,7 +606,7 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
     ];
     let net = Arc::new(geom::NurbsCurve2::new(kv, pts, vec![1.0, 2.0, 1.0, 0.5, 1.0]).unwrap());
     let image = Pcurve::General(Arc::clone(&net));
-    let wide = Pcurve::General(Arc::new(net.map_scalar(Interval::from_f64)));
+    let wide = Pcurve::General(Arc::new(net.included::<geom_core::Interval>()));
     let slope = |a: f64, b: f64| {
         let (p, q) = (net.eval_at(a), net.eval_at(b));
         [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
@@ -754,7 +759,7 @@ fn a_projected_rate_box_turns_with_each_pieces_branch() {
     }
     for weights in [[1.0, 0.05, 1.0, 1.0], [1.0, 1.0, 20.0, 1.0]] {
         let net = turning_net(&weights);
-        let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+        let wide_net = Arc::new(net.included::<geom_core::Interval>());
         for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.5)
             .into_iter()
             .zip(charts_about(0.5))
@@ -913,10 +918,12 @@ fn the_rate_box_refuses_by_name() {
     let parabolic = Pcurve::FocalSection(FocalImage {
         u0: 0.0,
         t0: 0.0,
-        v0: 0.0,
-        va: 1.0,
-        vb: 0.0,
-        vl: 0.0,
+        second: crate::Channel::Free {
+            c: 0.0,
+            a: 1.0,
+            b: 0.0,
+            l: 0.0,
+        },
         beta: 1.0,
         sense: 1.0,
     });
@@ -1260,7 +1267,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
         "projected net".to_owned(),
         projected(
             ProjectedChart::Plane,
-            FramedCarrier::Net(Arc::new(net.map_scalar(Interval::from_f64))),
+            FramedCarrier::Net(Arc::new(net.included::<geom_core::Interval>())),
             d0,
             d1,
         ),
@@ -1279,7 +1286,7 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
                 vec![1.0; 3],
             )
             .unwrap()
-            .map_scalar(Interval::from_f64),
+            .included::<geom_core::Interval>(),
         )),
         (0.0, 1.0),
     ));

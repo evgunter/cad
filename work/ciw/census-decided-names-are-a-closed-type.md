@@ -1,14 +1,22 @@
 ---
 id: census-decided-names-are-a-closed-type
 kind: unit
-title: decide* takes a closed decision type per crate, and the recourse rosters are deleted
-status: open
+title: decide* takes a closed decision type per door family, and the recourse rosters are deleted
+status: dispatched
 opened: 2026-12-11
 priority: P4
 cost: X
 points: 12
 design: true
 refs: [8965]
+branch: ciw/census-decided-names-shape
+pr: 9460
 ---
 
-From PR 8965 (Q7b, Ev: direction approved, no `[ev]` PR needed unless the design is unclear). `geom_core::k_stats::decide*` takes a closed decision type per crate (as `profile`'s `Gate` does) instead of `name: &'static str`, and `Indeterminate::predicate` holds that type; tests compare the variant. This implements DESIGN's recourse clause (ii), "never a lookup by predicate name". It deletes the eight `tests/recourse_roster.rs`, `crates/test-utils/tests/predicate_name_coverage.rs` and `test_utils::source::{predicate_census, roster_violations}`, and with them topo's roster, pinned red since 2026-12-03 (`work/ciw/the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount.md`). Run designers on the type's shape first (designer C's sketch: a sealed `trait Decision { fn name(self) -> &'static str }` implemented by each crate's closed enum).
+From PR 8965 (Q7b, Ev: direction approved, no `[ev]` PR needed unless the design is unclear). `geom_core::k_stats::decide*` takes a closed decision type per crate (as `profile`'s `Gate` does) instead of `name: &'static str`, and `Indeterminate::predicate` holds that type; tests compare the variant. This implements DESIGN's recourse clause (ii), "never a lookup by predicate name". It deletes the eight `tests/recourse_roster.rs`, `crates/test-utils/tests/predicate_name_coverage.rs` and `test_utils::source::{predicate_census, roster_violations}`, and with them topo's roster. Run designers on the type's shape first (designer C's sketch: a sealed `trait Decision { fn name(self) -> &'static str }` implemented by each crate's closed enum).
+
+**2026-12-15, the designers' pass.** One Opus and one Fable designer, one reconciliation round. They agree on the shape: a `Decision` trait and a `decisions!` macro in geom-core, a fieldless enum per door family (not per crate), and one erased `Copy` token in `Indeterminate`. They also agree on migrating behind a temporary `From<&'static str>`, crate by crate, each crate's roster deleted in its last PR. They split on whether each predicate row carries its subject words or the door's decision does. The per-module scope and that split are asked of Ev on the `[ev]` PR this row's `pr` names.
+
+**2026-12-17, Ev's answers (PR 9460).** Per module (one enum per door family, in topo per home); the words belong to the door's decision (option A); the K stream carries the typed token and derives each key from the type; and a decide door returns its family's typed `Escalation<D>`. The plan is the PR body's "What lands".
+
+**2026-12-17, step 1 (on this PR).** geom-core gains `decision.rs`: the `Decision` trait, the `decisions!` macro (key `<crate>::<Enum>::<Variant>`), the erased `Predicate`, `Escalation<D>` (private fields, minted only by the funnel through a sealed token) and `Names`, what a door takes. The `k_stats` doors take `N: Names` and return `N::Escalation`: a decision gets its `Escalation<D>` back, and a `&'static str` still gets the bare `Indeterminate`, so no unconverted site changes. `Indeterminate::predicate` holds the key as text until the close-out, which swaps it to the token when the string arm goes. `predicate_name_coverage.rs` is deleted. The doors outside `k_stats` (`ladder`, `solved`, `period`, `unit_vec`) take names until geom-core's own conversion.

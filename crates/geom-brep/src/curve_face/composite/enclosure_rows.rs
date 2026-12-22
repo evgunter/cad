@@ -269,10 +269,10 @@ fn fixtures() -> Vec<Fx> {
 /// The fixture at the scalar of `lift`: its carrier and surface.
 fn at<T: crate::ScalarLanes>(fx: &Fx, lift: &dyn Fn(f64) -> T) -> (geom::Curve3<T>, Surface<T>) {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone()))
-        .map_scalar(geom_core::lift::Stated(lift));
+        .fixture_at(geom_core::lift::Stated(lift));
     (
         carrier,
-        fx.surface.map_scalar(geom_core::lift::Stated(lift)),
+        fx.surface.fixture_at(geom_core::lift::Stated(lift)),
     )
 }
 
@@ -602,7 +602,7 @@ fn a_span_end_on_the_surface_is_its_own_bracket() {
     let span = Span::new(&carrier, (0.0, 1.0));
     let walked = super::method(&span, &ground(), band());
     assert!(
-        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == 1.0),
+        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == 1.0),
         "the end is the meeting: {:?}",
         walked.held
     );
@@ -635,7 +635,7 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
     let walked = super::method(&span, &fx.surface, fixed);
     assert!(
         walked.windows.is_empty()
-            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == start),
+            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == start),
         "the start is the meeting: {:?} {:?}",
         walked.held,
         walked.windows
@@ -862,8 +862,8 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
         let span = Span::new(&carrier, (0.0, 1.0));
         let at_f64 = crate::curve_face::cross(&span, &surface, band);
         let lift = |v: f64| Interval::from_bounds(v, v);
-        let wide_carrier = carrier.map_scalar(geom_core::lift::Stated(&lift));
-        let wide_surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+        let wide_carrier = carrier.fixture_at(geom_core::lift::Stated(&lift));
+        let wide_surface = surface.fixture_at(geom_core::lift::Stated(&lift));
         let wide_span = Span::new(&wide_carrier, (lift(0.0), lift(1.0)));
         let at_interval = crate::curve_face::cross(&wide_span, &wide_surface, band);
         let holds = |label: &str, lo: f64, hi: f64| {
@@ -955,8 +955,8 @@ fn numbers_past_the_box_read_no_pose() {
                 "{kind}, ε {zero:e}: no pose reads past the box: {answer:?}"
             );
             let lift = |v: f64| Interval::from_bounds(v, v);
-            let wide = carrier.map_scalar(geom_core::lift::Stated(&lift));
-            let wide_surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+            let wide = carrier.fixture_at(geom_core::lift::Stated(&lift));
+            let wide_surface = surface.fixture_at(geom_core::lift::Stated(&lift));
             let wide_span = Span::new(&wide, (lift(0.0), lift(1.0)));
             if let Ok(found) = crate::curve_face::cross(&wide_span, &wide_surface, band) {
                 for meeting in &found.meetings {

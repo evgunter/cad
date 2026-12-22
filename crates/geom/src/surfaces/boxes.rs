@@ -30,6 +30,7 @@ use crate::surfaces::nurbs::NurbsSurface;
 /// poison the fold's box whole anyway ([`Aabb::from_points`]); the
 /// screen is what catches a `±∞` coordinate, which folds to a box with
 /// an infinite end rather than one that bounds nothing.
+// sole-bounds: payload — as the curve box constructors
 pub fn nurbs_surface_aabb<T: Bounds>(surface: &NurbsSurface<T>) -> Aabb {
     if !surface.is_finite() {
         return Aabb::poison();

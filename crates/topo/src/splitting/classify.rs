@@ -88,7 +88,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
                     }
                 }
             },
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),
@@ -134,6 +134,7 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
+    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
         .map(|cover| cover.range_along(plane.normal.get()));
@@ -261,10 +262,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     let mut offsets = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
-        let offset = geom::plane_offset_rounded(plane.origin, plane.normal.get(), p);
+        let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
             "split_vertex_side",
-            geom_core::Margin::of(offset.value),
+            geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
@@ -318,6 +319,15 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 diag,
             },
             VertexRefusal::Walk(e) => e,
+            VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
+                face,
+                vertex: vertex_key,
+            },
+            VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
+                vertex: vertex_key,
+                diag,
+            },
+            VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
             VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
                 vertex: vertex_key,
@@ -349,11 +359,12 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 ///   the next lies. A touch leaves a same-side ON contact for the sector
 ///   classification (the graze net).
 /// - The vertex sides are a record ([`classify_vertices`]), read ahead of
-///   the crossing reading. A line's residual is affine, so a line with an
-///   end recorded ON the plane has its one root there and is not read. A
-///   vertex whose offset from the plane is decided zero holds
-///   the carrier's root at that end: a meeting there, or a window the
-///   placement reads at it, and nothing is inserted there.
+///   the crossing reading and checked against it
+///   ([`geom_brep::curve_face::ends_agree`]): a meeting the reading gives
+///   an end, or the edge lying in the plane, stands on that end's vertex
+///   recorded on it (every vertex is recorded on the plane or decided
+///   past the band, so one not recorded is decided off). Nothing is
+///   inserted at an end.
 /// - Vertex sides decided opposite past the band, while the reading
 ///   finds no meeting inside the span and none at an end, contradict
 ///   each other ([`MeetFault::Contradiction`]): a kernel fault, never a
@@ -428,7 +439,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         // is a link, and a miss panics (`live::OPERATORS_KEEP_LINKS`).
         let curve = match body.proven_edge(edge_key).curve() {
             CurveGeom::Certified(c) => c.clone(),
-            CurveGeom::NullScaffold(_) => unreachable!(
+            CurveGeom::NoCarrier(_) => unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
             ),
@@ -446,22 +457,20 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             (sides[u], sides[v]),
             (PlaneSide::Above, PlaneSide::Below) | (PlaneSide::Below, PlaneSide::Above)
         );
-        // A line's residual is affine: an end recorded ON the plane is its
-        // one root.
-        if matches!(curve.carrier(), geom::Curve3::Line(_))
-            && (sides[u] == PlaneSide::On || sides[v] == PlaneSide::On)
-        {
-            continue;
-        }
-        let (roots, at_end) =
-            match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
-                Ok(Err(margin)) => {
-                    lies.insert(edge_key, margin);
-                    continue;
-                }
-                Ok(Ok(found)) => found,
-                Err(fault) => return Err(refused(fault)),
-            };
+        let (roots, at_end) = match edge_roots(
+            curve.carrier(),
+            params,
+            &surface,
+            (ends_recorded, u == v),
+            band,
+        ) {
+            Ok(Err(margin)) => {
+                lies.insert(edge_key, margin);
+                continue;
+            }
+            Ok(Ok(found)) => found,
+            Err(fault) => return Err(refused(fault)),
+        };
         // Sides decided opposite past the band: both offsets read off the
         // plane, not a section's side of a vertex on it.
         let opposite = !recorded && opposite_sides;
@@ -590,78 +599,44 @@ type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
 /// `Err` of the deciding margin where the carrier lies in the plane; else
 /// the parameters strictly inside the span, ascending, and whether a
-/// meeting sits at an end. With an end `recorded` on the plane, a
-/// placement window at an end (a root in band of it, or two roots in band
-/// of each other there: the window's centre the span reads at an end or
-/// in band of one) is that vertex's, read by its record, and the
-/// meetings outside the windows stand. A meeting the span's end rule
-/// gives an end by a run decided on the plane
-/// (`geom_brep::curve_face::OnSpan::Joined`) is that end's vertex's by
-/// that vertex's own record (`ends_recorded`, the start's first); without
-/// it the run contradicts the vertex's reading, and refuses.
+/// meeting sits at an end. What an end owns is [`cross()`]'s answer, and
+/// whether its vertex is on the plane is its record (`ends_recorded`, the
+/// start's first; `one_vertex` where both ends are one vertex): the two
+/// are checked against each other ([`geom_brep::curve_face::ends_agree`])
+/// and neither decides the other. Any window refuses.
 fn edge_roots<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     params: (T, T),
     surface: &geom::Surface<T>,
-    ends_recorded: (bool, bool),
+    (ends_recorded, one_vertex): ((bool, bool), bool),
     band: Band,
 ) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy> {
-    let recorded = ends_recorded.0 || ends_recorded.1;
-    let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
-        let mut roots = Vec::new();
-        let mut at_end = at_end;
-        for m in meetings {
-            match m.on_span {
-                OnSpan::Inside => roots.push(m.place),
-                // An end's meeting by its run stands on that end of the
-                // carrier being on the plane, which is that end's own
-                // vertex's record here: the other end's says nothing of it.
-                OnSpan::Joined { end, .. }
-                    if !match end {
-                        geom_brep::curve_pair::SpanEnd::Start => ends_recorded.0,
-                        geom_brep::curve_pair::SpanEnd::Stop => ends_recorded.1,
-                    } =>
-                {
-                    return Err(CrossWhy::Method {
-                        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-                        fault: MeetFault::Contradiction {
-                            readings: "an edge's carrier reaching the split plane along a run \
-                                       from its end, and that end's vertex not recorded on the \
-                                       plane",
-                        },
-                    });
-                }
-                OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
-            }
-        }
-        Ok(Ok((roots, at_end)))
-    };
-    match cross(&Span::new(carrier, params), surface, band) {
-        Ok(found) => match found.pose {
-            Pose::Lies(margin) => Ok(Err(margin)),
-            // No meeting: sides decided opposite across it contradict it.
-            Pose::Apart => Ok(Ok((Vec::new(), false))),
-            Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_) => read(found.meetings, false),
-        },
-        Err(refusal) => {
-            let span = Span::new(carrier, params);
-            let at_an_end = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
-                geom_brep::curve_face::window_at_an_end(&span, w, band)
-            };
-            if recorded && refusal.windows.iter().all(&at_an_end) {
-                return read(refusal.found, true);
-            }
-            let Some(why) = refusal
-                .windows
-                .iter()
-                .find(|w| !(recorded && at_an_end(w)))
-                .map(|w| w.why)
-            else {
-                unreachable!("a crossing refusal holds a window")
-            };
-            Err(why)
+    let span = Span::new(carrier, params);
+    let answer = cross(&span, surface, band);
+    geom_brep::curve_face::ends_agree(
+        &span,
+        surface,
+        &answer,
+        ([!ends_recorded.0, !ends_recorded.1], one_vertex),
+        band,
+    )
+    .map_err(|fault| CrossWhy::Method {
+        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+        fault,
+    })?;
+    let found = answer.map_err(|refusal| refusal.leading().why)?;
+    if let Pose::Lies(margin) = found.pose {
+        return Ok(Err(margin));
+    }
+    let mut roots = Vec::new();
+    let mut at_end = false;
+    for m in found.meetings {
+        match m.on_span {
+            OnSpan::Inside => roots.push(m.place),
+            OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
         }
     }
+    Ok(Ok((roots, at_end)))
 }
 
 #[cfg(test)]
@@ -691,7 +666,7 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
+        let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, (recorded, false), band);
         let own = read((true, false));
         assert!(
             matches!(&own, Ok(Ok((roots, true))) if roots.is_empty()),
@@ -856,8 +831,51 @@ mod tests {
         );
     }
 
-    /// **A root in band of a vertex on the plane is the vertex's; one in
-    /// band of a vertex off it refuses.** A unit cylinder-wall sheet over
+    /// **A line whose two ends lie on the plane lies in it, however its
+    /// drift reads.** A unit cube against a plane through the middle of
+    /// its top, tilted along `x` so the top's offset runs `k` zeros of the
+    /// band across it, from `−k/2` to `k/2` zeros: each top vertex is on
+    /// the plane, each top edge along `y` has no drift, and each along `x`
+    /// drifts `k` zeros, in the band's gap at `1.2` and `1.6`. A line's
+    /// offset is affine, so both ends within the zero put every point
+    /// between within it: the four top edges lie in the plane, and nothing
+    /// is inserted. Red where a line's pose reads its drift in the gap
+    /// with both ends on the plane (`CrossingEscalated` on the
+    /// axis-parallel rung).
+    #[test]
+    fn a_line_with_both_ends_on_the_plane_lies_in_it() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for k in [0.6, 1.2, 1.6] {
+            let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
+            let plane = crate::test_support_fixtures::split_plane(
+                Point3::new(0.5, 0.5, 1.0),
+                Vec3::new(-k * band.zero(), 0.0, 1.0),
+                tol,
+            );
+            let (mut sides, mut on, on_plane) =
+                super::classify_vertices(&body, &plane, band).unwrap();
+            assert_eq!(
+                on.len(),
+                4,
+                "{k} zeros: the top's four vertices are on the plane"
+            );
+            let got =
+                super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
+            let Ok((_, lies)) = &got else {
+                panic!("{k} zeros: the split inserts its crossings: {got:?}")
+            };
+            assert_eq!(
+                lies.len(),
+                4,
+                "{k} zeros: the top's four edges lie in the plane"
+            );
+            assert_eq!(body.edges().count(), 12, "{k} zeros: no edge is split");
+        }
+    }
+
+    /// **A root the end rule joins to a vertex on the plane is that end's;
+    /// beside a vertex off the plane it contradicts.** A unit cylinder-wall sheet over
     /// `u ∈ [4.2, 4.4]`, and a plane through `0.5ε` off its corner `P` at
     /// `u = 4.2`, at a slope of `0.15` along the rim there: each rim
     /// crosses the plane about `3.3ε` from `P` by its chord, in the band's
@@ -869,7 +887,7 @@ mod tests {
     /// run's end has no record on the plane, and the split refuses the
     /// two readings as a contradiction.
     #[test]
-    fn a_window_at_a_vertex_on_the_plane_is_the_vertexs_and_elsewhere_refuses() {
+    fn a_joined_root_beside_a_vertex_on_the_plane_is_its_ends_and_off_it_contradicts() {
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).unwrap();
         let u0: f64 = 4.2;
@@ -885,7 +903,7 @@ mod tests {
                 None,
                 (u0, u0 + 0.2),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 tol,
             );
             if moved {
@@ -918,6 +936,82 @@ mod tests {
                 })
             ),
             "P off the plane: {off:?}"
+        );
+    }
+
+    /// **A dip beside a vertex on the plane is that vertex's only where
+    /// the end rule gives it the vertex's end; past the band it refuses
+    /// the split.** An ellipse square to the split plane, semi-axis `1`
+    /// along the plane's normal, its centre the dip's depth short of the
+    /// axis's length above the plane, so its belly dips that far across
+    /// the plane, the other semi-axis set so its two roots stand `0.6Kε`
+    /// apart, in the band's gap. The edge runs from `V`, recorded on the
+    /// plane at the first root, through the dip to past the second.
+    ///
+    /// - A dip of `0.5ε`: the belly in the zero band is a touch, `V`'s by
+    ///   its chord. Nothing is inserted, at `V`'s end.
+    /// - `4ε`: the belly in the gap refuses at the pose.
+    /// - `K + 2` bands: the belly decided across. The second root's chord
+    ///   to `V` is in the gap, and its run back to `V` passes the dip, so
+    ///   no end owns it: the split refuses on that chord. Red where a
+    ///   window at an end with its vertex recorded is that vertex's (the
+    ///   dip's crossings lost, nothing inserted).
+    #[test]
+    fn a_dip_beside_a_vertex_on_the_plane_is_its_only_by_the_end_rule() {
+        use geom_brep::curve_face::{Door, PoseRefusal, PoseRung};
+        use geom_brep::curve_pair::MeetFault;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let e = band.zero();
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |dip: f64| {
+            let delta = (1.0 - dip * e).acos();
+            let across = 0.6 * band.escalate() / (2.0 * delta.sin());
+            let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0 - dip * e),
+                    Vec3::unit_x(),
+                    Vec3::unit_z(),
+                ),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(across),
+            ));
+            let pi = core::f64::consts::PI;
+            let span = (pi - delta, pi + 3.0 * delta);
+            assert!(
+                ellipse.eval(span.0).z.abs() <= 1e-3 * e,
+                "dip {dip}: V on the plane, at {:?}",
+                ellipse.eval(span.0)
+            );
+            super::edge_roots(&ellipse, span, &plane, ((true, false), false), band)
+        };
+        let touch = read(0.5);
+        assert!(
+            matches!(&touch, Ok(Ok((roots, true))) if roots.is_empty()),
+            "a dip in the zero band is V's: {touch:?}"
+        );
+        let gap = read(4.0);
+        assert!(
+            matches!(
+                gap,
+                Err(CrossWhy::Pose(PoseRefusal::InBand {
+                    rung: PoseRung::BellyGraze,
+                    ..
+                }))
+            ),
+            "a dip in the gap refuses at the pose: {gap:?}"
+        );
+        let past = read(band.k() + 2.0);
+        assert!(
+            matches!(
+                past,
+                Err(CrossWhy::Method {
+                    door: Door::PlaneCrossing,
+                    fault: MeetFault::Escalated(_),
+                })
+            ),
+            "a dip past the band beside V refuses on the second root's chord: {past:?}"
         );
     }
 
@@ -1088,7 +1182,7 @@ mod thin_ellipse_rows {
         let span = (half, 3.0 * half);
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -1122,7 +1216,7 @@ mod thin_ellipse_rows {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -1349,7 +1443,8 @@ mod end_window_rows {
             let (mut refused, mut at_start) = (0, 0);
             for t0 in (-40..40).map(|k| stepped(0.37, k)) {
                 let crossed = cross(&Span::new(&carrier, (t0, 1.0)), &ring, band);
-                let answer = super::edge_roots(&carrier, (t0, 1.0), &ring, (true, false), band);
+                let answer =
+                    super::edge_roots(&carrier, (t0, 1.0), &ring, ((true, false), false), band);
                 let within = (root.0 - t0) * THIN_RING_LEN <= zero;
                 match &answer {
                     Ok(Ok((roots, end))) => {
@@ -1423,7 +1518,8 @@ mod end_window_rows {
                 (t1 - root.0).abs() * len <= 1e-7 * band.zero(),
                 "the stop {t1} is the crossing's"
             );
-            let answer = super::edge_roots(&carrier, (0.0, t1), &wall, (false, true), band);
+            let answer =
+                super::edge_roots(&carrier, (0.0, t1), &wall, ((false, true), false), band);
             assert!(
                 matches!(
                     answer,

@@ -52,6 +52,14 @@ pub(crate) fn basis<T: Real>(frame: &Frame<T>, u: T) -> ((T, T), Vec3<T>) {
     ((u.sin_cos()), frame.v_ref())
 }
 
+/// **The angle of a stored unit pair `(cos θ, sin θ)`**, in `[−π, π]`: a
+/// phase the conic stores, read as the parameter it names (an arc-held
+/// ellipse's major vertex, [`crate::MajorFrame::phase`]). No branch is
+/// decided: the pair is a stored datum, unit to its rounding.
+pub(crate) fn of_unit_pair<T: Real>(cos: T, sin: T) -> T {
+    sin.atan2(cos)
+}
+
 /// The unit vector at an azimuth: `u_ref·c + v_ref·s`. A newtype
 /// rather than a bare `Vec3<T>` so that it and [`Tangential`] cannot be
 /// exchanged (module docs).
@@ -409,6 +417,10 @@ impl<T: Decide> Azimuth<T> {
     ///
     /// An evaluation on a branch already decided, about a whole number of
     /// quarter turns, is [`Azimuth::about`]'s, which decides nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+    )]
     pub fn near(self, reference: T) -> T {
         if !(geom_core::real::is_finite_length(self.y) && geom_core::real::is_finite_length(self.x))
         {

@@ -876,7 +876,12 @@ pub(crate) fn edit_door_ui(
         if edit.runs_from_the_pen() {
             crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
         }
-        preview_verdict(ui, theme, notation, preview);
+        // Told as the node's own failure is (`Failure::notation`): in
+        // the units its values were written in, the working notation
+        // for the rest, so the pane and the node's status say one
+        // refusal alike.
+        let told = pncad::document::failure_notation(landed, node, None).over(notation);
+        preview_verdict(ui, theme, told, preview);
         if let Some(refusal) = edit.pen_order() {
             let sentence = format!("{PENDING} the step order — {refusal}");
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
@@ -1842,9 +1847,13 @@ fn landed_builds(
     let Some(run) = session.evaluation() else {
         return WholeBuilds::CannotSay;
     };
+    // standing-read: admitted — `landed_builds` asks whether the landed run built the edited
+    // profile, to cap the move check before a row shown as written; it draws nothing
     if run.built(edit.node).is_ok() {
         return WholeBuilds::All;
     }
+    // failure-read: admitted — `landed_builds` reads which step the landed run refused the edited
+    // profile at, to cap the move check before a row shown as written; it says no word
     match run.node_error(edit.node) {
         Some(error) if error.node == edit.node => match &error.kind {
             NodeErrorKind::ProfileReplay {

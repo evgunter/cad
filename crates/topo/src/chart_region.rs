@@ -499,7 +499,7 @@ impl ChartRegionError {
                 what,
             } => write!(
                 f,
-                "chart-region: face {face:?} half-edge {half_edge:?} is outside the \
+                "chart-region: face {face} half-edge {half_edge} is outside the \
                  planar trim inventory ({what}) — the area test is exact on straight \
                  chart segments and refuses typed beyond them. Re-mint the pcurve \
                  as a straight chart segment where the geometry admits one, or read \
@@ -526,7 +526,7 @@ impl ChartRegionError {
             }
             Self::MissingCache { half_edge } => write!(
                 f,
-                "chart-region: half-edge {half_edge:?} has no stored pcurve cache on \
+                "chart-region: half-edge {half_edge} has no stored pcurve cache on \
                  a minting chart — complete the body's rows (finish it) before region \
                  queries"
             ),
@@ -580,14 +580,14 @@ impl ChartRegionError {
                 vertices,
             } => write!(
                 f,
-                "chart-region: loop {loop:?} of face {face:?} images to {vertices} straight \
+                "chart-region: loop {loop} of face {face} images to {vertices} straight \
                  chart segment(s), too few to bound a polygon the area test reads. Repair \
                  the loop so its chart image is three or more straight segments, or \
                  drop its rows for the finish to derive again"
             ),
             Self::DegenerateLoop { face, r#loop } => write!(
                 f,
-                "chart-region: loop {loop:?} of face {face:?} has no definite chart \
+                "chart-region: loop {loop} of face {face} has no definite chart \
                  orientation (degenerate polygon at this ε). Repair the loop so its \
                  chart image encloses area — collapsed or collinear runs are the \
                  usual cause — or drop its rows for the finish to derive again"
@@ -599,6 +599,8 @@ impl ChartRegionError {
                 geom_brep::recourse::undecided_at(
                     diag,
                     OVERLAP_SUBJECT,
+                    // reads-at: build — an invalid margin is the build's construction, ended at a
+                    // build at every door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )
@@ -635,7 +637,7 @@ impl ChartRegionError {
             ),
             Self::PendingFace { face } => write!(
                 f,
-                "chart-region: face {face:?}: {}. {}",
+                "chart-region: face {face}: {}. {}",
                 geom_brep::PENDING_SURFACE,
                 crate::pcurves::PLACEHOLDER_RECOURSE
             ),
@@ -731,6 +733,7 @@ pub struct RegionLane<T: geom_core::Certifies> {
     ) -> Result<ChartOverlap, ChartRegionError>,
 }
 
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionLane<T> {
     /// The certified chart-region doors — the whole inventory of this
     /// value, and the only constructor there is.
@@ -880,6 +883,7 @@ mod wiring_rows {
 
     /// `Ok(())` when both fields hold their door; otherwise the name of
     /// the first field that does not, so a red says which pointer moved.
+    // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
     fn holds_the_certified_region_doors<
         T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
     >() -> Result<(), &'static str> {
@@ -981,6 +985,7 @@ mod wiring_rows {
 ///     let _ = chart_region_overlap(b, f, b, f, band);
 /// }
 /// ```
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn chart_region_overlap<T: Decide + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1095,6 +1100,7 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1186,6 +1192,7 @@ enum ChartRead {
 /// The pipeline below the chart-authority gate (fixed order, D9:
 /// identity → inventory → arms → seam → machinery), run on whichever
 /// chart the authority produced.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn overlap_on<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1203,6 +1210,7 @@ fn overlap_on<T: Decide + Bounds>(
 }
 
 /// The pipeline below the loop extraction: arms, seam, machinery.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the pipeline's whole state, no less
 fn overlap_of_uv<T: Decide + Bounds>(
     body_a: &Body<T>,
@@ -1315,6 +1323,7 @@ fn overlap_of_uv<T: Decide + Bounds>(
 /// The `divergence` it was handed, for any pair that is not
 /// plane-on-plane; [`ChartRegionError::Corrupt`] for unwalkable
 /// topology.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn world_carrier<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1368,6 +1377,7 @@ fn pair_cover<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<geom::cover::Cover<T>, ChartRegionError> {
     body.face(face).ok_or(ChartRegionError::Corrupt)?;
+    // cover-reader: refuses — each face's cover read along the planes' normals and the cylinders' axes lengthens the margin and transfer lever: the pair declines or escalates more, never accepts
     crate::cover::face_cover(body, face, band).map_err(ChartRegionError::FaceUncovered)
 }
 
@@ -1460,6 +1470,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// [`ChartRegionError`] — the tilt refusal, an escalation, or
 /// unwalkable topology.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1710,6 +1721,7 @@ fn cyl_frame<T: Decide>(
 /// [`ChartRegionError`] — the carrier-gate refusals and escalations,
 /// the fold decline, and everything the shared pipeline
 /// ([`overlap_of_uv`]) can refuse.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1738,6 +1750,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     let read = |(body, face, pivot): (&Body<T>, FaceKey, geom_core::Point3<T>)| {
         let up = geom_brep::ExtentBall::of_cover_from(Some(&pair_cover(body, face, band)?), pivot)
             .lever();
+        // cover-reader: two-sided — each face's boundary reach from either frame origin, read from below, levers the axis-sense cosine, which acts on either definite sign: on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
         let down = crate::cover::boundary_reach_below(body, face, pivot)
             .map_err(|_| ChartRegionError::Corrupt)?;
         Ok::<_, ChartRegionError>((up, down))
@@ -1795,6 +1808,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     .map_err(ChartRegionError::Escalated)?
     .unit();
     let w_a = a.v_ref();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let delta = b.u_ref().dot(w_a).atan2(b.u_ref().dot(a.u_ref()));
     let c = a.height(b.origin());
 
@@ -1901,6 +1915,7 @@ fn period_fold_as<T: Decide>(gap: T, radius: T, band: Band) -> Result<Fold<T>, C
                 geom_brep::BranchMiss::Undecided(diag) => ChartRegionError::Escalated(diag),
                 _ => ChartRegionError::PeriodFold,
             };
+            // chart-branch: mover — the fold between two faces' azimuth windows: no joint of a loop
             match crate::pcurves::branches_astride_as(name, gap, period, meter, band) {
                 Ok([lo, hi]) => Ok(Fold::Astride([shift(lo), shift(hi)], decline)),
                 Err(_) => Err(decline),
@@ -1921,6 +1936,7 @@ fn period_fold_as<T: Decide>(gap: T, radius: T, band: Band) -> Result<Fold<T>, C
 /// index i of the one is the chart image of index i of the other. A
 /// length mismatch means the two walks diverged and is a kernel
 /// invariant violation, not a geometric answer.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn transfer_residual<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -1945,6 +1961,7 @@ fn transfer_residual<T: Decide + Bounds>(
 }
 
 /// The azimuth midpoint of a face's chart window (all loops).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
     let mut lo: Option<T> = None;
     let mut hi: Option<T> = None;
@@ -1984,6 +2001,11 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// [`ChartRegionError::Escalated`] when the span sits in the sliver
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cylinder wrap read forward: spliced where it reads a span, superseded where the answer comes from the other way round"
+)]
 pub(crate) fn wrap_band<T: Decide + Bounds>(
     outer: &[Point2<T>],
     radius: T,
@@ -2055,6 +2077,7 @@ pub(crate) fn wrap_band<T: Decide + Bounds>(
 /// The band arm's decision (doc at [`cylinder_pair_overlap`]): axial
 /// interval overlap of two full-period bands, then the mean-width
 /// area claim with the module's standard conservative ring deduction.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn band_overlap<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2191,6 +2214,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// certifiable and no piece to be built. Per-piece centroids would not
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
 fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
@@ -2388,6 +2412,7 @@ pub const WITNESS_CELL_CAP: usize = 4096;
 ///   face's plane. Certified answers are frame-invariant
 ///   ([`world_carrier`]'s lemma); which candidate certifies them is
 ///   not, and never was.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn decomposition_witness<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2524,6 +2549,7 @@ impl NominalSeg {
 /// poisoned trim, and its own gates refuse first. It is guarded rather
 /// than asserted unreachable because that argument is about a caller,
 /// and this function should not need one.)
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn boundary_segments<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2603,6 +2629,7 @@ fn candidate_points<T: Decide>(poly: &[Point2<T>]) -> Vec<Point2<T>> {
 /// [`surface_bits_equal`], the bracketed exact comparator — one chart,
 /// not two charts that decide one carrier. Anything weaker escalates
 /// typed rather than certify overlap in an arbitrarily chosen chart.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn declared_chart<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -2633,6 +2660,8 @@ fn declared_chart<T: Decide + Bounds>(
 /// point brackets, equal, finite ([`bit_equal_cyclic`]'s read — the
 /// C6 comparator, so NaN never equals and a non-point enclosure never
 /// verifies; both are the conservative direction, a typed divergence).
+// sole-bounds: selection — the bit-identical-region fast path: an exact-f64 structure read, which
+// is locally constant by construction
 fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
     a.lo() == a.hi() && b.lo() == b.hi() && a.lo() == b.lo() && a.lo().is_finite()
 }
@@ -2644,6 +2673,7 @@ fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
 /// object) — an independent cross-body pair conservatively fails and
 /// takes the typed divergence, which costs nothing the arm gate would
 /// not refuse anyway. Different kinds are never identical.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub(crate) fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
     use geom::SurfacePairing as P;
     match a.paired_with(b) {
@@ -2675,6 +2705,7 @@ impl<T: Decide> FaceUv<T> {
 /// This is structure read as structure — a nearly-zero value is
 /// simply `false` here, and the caller refuses typed; no scalar
 /// zero-test on `T` ever runs.
+// sole-bounds: selection — the C6 inventory gate's `is the trig channel exactly 0.0` read
 fn exact_zero<T: Bounds>(x: T) -> bool {
     x.lo() == x.hi() && x.lo() == 0.0
 }
@@ -2693,6 +2724,7 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// value where it enters. The joint replaces the image's own end: that
 /// end may stand off the joint by more than a rounding, and nothing
 /// here or in the lift bounds how far.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn pcurve_entry<T: Decide + Bounds>(
     pcurve: &geom_brep::Pcurve<T>,
     (t0, t1): (T, T),
@@ -2755,6 +2787,7 @@ fn pcurve_entry<T: Decide + Bounds>(
 /// cache (minting charts, and only under [`ChartRead::Minted`]) or the
 /// derive-on-demand affine image (plane charts), then the
 /// variant-gated entry vertex.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn loop_uv_polygon<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -2829,6 +2862,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
 }
 
 /// Extracts a face's outer + ring polygons (fixed order, D9).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn extract_face_uv<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -2908,6 +2942,7 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   zero-crossing net arrives with a zero per-axis inf and refuses
 ///   at the first gate, and a folded chart with healthy per-axis
 ///   infs refuses at the discount.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn certified_arms<T: Decide + Bounds>(
     surface: &Surface<T>,
     v_lo: T,
@@ -3110,6 +3145,7 @@ fn arm_values<T: geom_core::Real, E>(
 /// vertex of both faces is inside it by construction, so an arm that
 /// lower-bounds the stretch across it lower-bounds it everywhere
 /// either region lives.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn v_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<(T, T)> {
     let mut reach: Option<(T, T)> = None;
     for face in [a, b] {
@@ -3130,6 +3166,7 @@ fn v_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<(T, T)> 
 /// (span ≤ τ admits the exact full-wrap wall; a definite excess means
 /// the loops sit on different pinned branches): the span's hull against
 /// one turn at the azimuth arm, the turn rule ([`Period::turn`]).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn seam_gate<T: Decide + Bounds>(
     surface: &Surface<T>,
     a: &FaceUv<T>,
@@ -3209,6 +3246,7 @@ struct ScaledFace<T: Decide> {
     rings: Vec<(T, T)>,
 }
 
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: Decide + Bounds> ScaledFace<T> {
     fn build(
         body: &Body<T>,
@@ -3267,6 +3305,7 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 /// product of rung-2 pairs; anything weaker falls through to the
 /// numeric machinery and may honestly escalate as a touching
 /// boundary).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn bit_equal_cyclic<T: Decide + Bounds>(a: &[Point2<T>], b: &[Point2<T>]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -3652,6 +3691,7 @@ fn proper_crossings<T: Decide>(
 /// certificate, the walk's enter/exit alternation, parity and
 /// consumption checks remain the fail-loud backstop: an adjacent
 /// mis-sort breaks alternation and lands in `Corrupt`.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn intersection_pieces<T: Decide + Bounds>(
     a: &[Point2<T>],
     b: &[Point2<T>],
@@ -3814,6 +3854,7 @@ fn intersection_pieces<T: Decide + Bounds>(
 /// The overlap verdict on two scaled faces (module docs). `same_face`
 /// marks the degenerate self-query (one face against itself), whose
 /// rings must not be double-subtracted.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn overlap_of_regions<T: Decide + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -5163,7 +5204,7 @@ mod tests {
     ) -> FaceKey {
         let c = |x: f64, y: f64| Point3::new(x, y, 0.0);
         let (a, b, cc, d) = (c(x0, y0), c(x1, y0), c(x1, y1), c(x0, y1));
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let e_ab = body
             .mev_line(
                 MevSite::Lone {
@@ -5222,7 +5263,7 @@ mod tests {
             2.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let key = body.get_face(f1).unwrap().surface;
@@ -5232,7 +5273,10 @@ mod tests {
             1.0,
             3.0,
             3.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f2, band()).unwrap(),
@@ -5245,7 +5289,10 @@ mod tests {
             5.0,
             6.0,
             6.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f3, band()).unwrap(),
@@ -5269,7 +5316,7 @@ mod tests {
             2.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let mut body_b = Body::<f64>::new();
@@ -5281,7 +5328,7 @@ mod tests {
             3.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
 
@@ -5301,7 +5348,7 @@ mod tests {
             3.0,
             FaceSurface::New {
                 surface: xy_plane_rotated(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         match chart_region_overlap(&body_a, fa, &body_c, fc, band()) {
@@ -5323,7 +5370,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -5331,7 +5378,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         // Without minted caches a minting chart refuses (props.rs
@@ -5351,7 +5398,7 @@ mod tests {
             Some(cyl),
             (3.0, 4.0),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -5372,7 +5419,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -5516,7 +5563,7 @@ mod tests {
                 2.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             let f2 = sheet(
@@ -5527,7 +5574,7 @@ mod tests {
                 3.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             assert_eq!(
@@ -5552,7 +5599,7 @@ mod tests {
                 2.0,
                 FaceSurface::New {
                     surface: xy_plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             let mut b = Body::<f64>::new();
@@ -5564,7 +5611,7 @@ mod tests {
                 3.0,
                 FaceSurface::New {
                     surface: xy_plane_rotated(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             );
             match chart_region_overlap(&a, fa, &b, fb, band()) {
@@ -5906,8 +5953,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 4],
             )
@@ -5933,8 +5980,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6106,8 +6153,8 @@ mod inf_arms {
         ];
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6186,8 +6233,8 @@ mod inf_arms {
         }
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 8],
             )
@@ -6245,7 +6292,7 @@ mod inf_arms {
             1.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let mut bb = Body::<f64>::new();
@@ -6257,7 +6304,7 @@ mod inf_arms {
             1.0,
             FaceSurface::New {
                 surface: xy_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         );
         let s = sphere(2.0);
@@ -6391,8 +6438,8 @@ mod inf_arms_interval {
         ];
         let s: Surface<Interval> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6810,11 +6857,13 @@ mod from_computed_rows {
         // each) and 29 fewer opaque `point_in_loop_*` steps than one
         // picked in a chart off the world axes (1189 kept, 186 opaque).
         // The plane mint reads each trim's incidence before it images it,
-        // and those reads re-value with the scale too: 12 kept.
+        // and those reads re-value with the scale too: 12 kept. Each
+        // edge's certification asks the session box of the edge first,
+        // and those decisions re-value with the scale: 36 kept.
         assert_eq!(
             found,
             Revalued {
-                kept: 1181,
+                kept: 1217,
                 opaque: 117,
                 laundered: 0,
             },

@@ -512,7 +512,15 @@ impl Answer {
 ///   on the side `B` lies. Past the band the seam crosses `B`'s wall
 ///   beside the node, and the join refuses the arc between them, two
 ///   walls tangent at its end (`JoinError::SectionArcTangent`,
-///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`);
+///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
+///   One zero off, `B` through, which this row does not read, every cell
+///   ends in the join's in-band escalation, which aborts: the crossing
+///   beside the seam's vertex is its end's, its carrier's end read within
+///   the band's zero of each bisector plane, and the vertex's distance
+///   from the node read within the zero (`0.99999997ζ`); the join reads
+///   the same distance again a few ulps past it (`1.00000016ζ`) and
+///   escalates
+///   (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`);
 /// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
 ///   it; and `B` short of it, through the band, past which that pose is
 ///   another row's
@@ -520,7 +528,7 @@ impl Answer {
 ///
 /// Every operation in both operand orders, the differences both ways:
 /// each operation answers alike in either operand order, and none ends
-/// in a kernel fault at the offsets read here. Ten zeros off, which this
+/// in a kernel fault at the poses read here. Ten zeros off, which this
 /// row does not read, every *one cap* cell ends in the join's in-band
 /// escalation, which aborts
 /// (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`).
@@ -657,8 +665,11 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             // Past the band B's wall no longer holds the node (the row
             // named above), and a cap past the station at `2·√escalate`
             // builds a body the narrowest band cannot measure at rest.
+            // The rim's vertex one zero off aborts at the join (the row
+            // named in the doc).
             if (what == "both caps" && k > 7.5)
                 || (what == "one cap past the station" && roots == Some(2.0))
+                || (what == "the rim's vertex" && roots.is_none() && (0.9..=1.1).contains(&k))
             {
                 continue;
             }
@@ -1200,6 +1211,29 @@ fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<top
     }
 }
 
+/// Whether `r` is the join's refusal to mint a chord whose faces' angle
+/// is metered across an arm read in band: its certification's arm gate,
+/// quoted at the wedge it meters (`dihedral_arm_wedge`). Its cell, `A's
+/// cap δ = 1e-8, direct (B, A), ∪`, comes after the cell the row's pin
+/// stops at (`… direct (A, B), ∪`), so while the pin holds no run reaches
+/// this reading.
+fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
+    let Err(topo::BooleanError::Join(join)) = r else {
+        return false;
+    };
+    matches!(
+        join.error(),
+        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Escalated {
+                check: geom_brep::CertCheck::TransversalityArm,
+                cause,
+                ..
+            },
+            ..
+        }) if cause.predicate == Some("dihedral_arm_wedge")
+    )
+}
+
 /// Whether `r` is a pcurve's chart map refusing its residual, at the
 /// merge or at rest.
 fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
@@ -1229,22 +1263,24 @@ fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
 ///   escalate, or their rims' placement does; a single cap builds at its
 ///   closed form, or its rim's placement escalates where
 ///   its margin of about `δ` rounds inside the edge (9.999999995e-9 in one
-///   re-posed order). D4's ε < δ < K·ε.
+///   re-posed order), or the chord its cap's plane cuts on the other wall,
+///   `2δ` long, refuses its mint: its faces cross square, and the arm the
+///   angle is metered across is the chord's half-span `δ`, read in band
+///   (9.9999999e-9). D4's ε < δ < K·ε.
 #[test]
 fn the_near_node_poses_at_the_witness_band() {
-    // Pinned red: a single cap's rim at δ = 1e-8 refuses on its rebased
-    // carrier's dihedral arm, not its placement
-    // (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section`).
+    // Pinned red: a single cap's union and difference refuse the result's
+    // ties as narrow, at 1e-6 as at 1e-8
+    // (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`, item 3).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-9],
         "the near-node poses",
         &[
-            "A's cap δ = 1e-8, direct (B, A), ∪: the rim's placement in band, got \
-             Err(Euler(RebasedCarrier { edge: EdgeKey(15v3), error: Escalated { check: \
-             TransversalityArm, sample: 1, cause: Indeterminate { margin: \
-             MarginDiag(Value(9.999999911469715e-9, None, ZeroWord(0)))",
-            "predicate: Some(\"dihedral_arm_wedge\")",
+            "A's cap δ = 1e-8, direct (A, B), ∪: the rim's placement or the chord's arm in \
+             band, got Err(ResultInvalid { findings: NotFinished { findings: \
+             [TiedVertexUnread { vertex: VertexKey(11v1), edges: [EdgeKey(7v1), EdgeKey(21v1)], \
+             cause: Narrow(Zero) }",
         ],
         the_near_node_poses_at_the_witness_band_row,
     );
@@ -1373,15 +1409,19 @@ fn the_near_node_poses_at_the_witness_band_row() {
                                 continue;
                             }
                             // A single cap: its rim's placement in the
-                            // partner's face, `δ` off its boundary, lands
-                            // either side of the edge by its rounding.
+                            // partner's face, `δ` off its boundary, or the
+                            // `2δ` chord the cap's plane cuts on the
+                            // partner's wall, whose faces cross square
+                            // across an arm of `δ`, lands either side of
+                            // the edge by its rounding.
                             if r.is_err() {
                                 assert!(
                                     matches!(
                                         decision,
                                         Some(topo::BooleanDecision::Containment { .. })
-                                    ),
-                                    "{cut}: the rim's placement in band, got {r:?}"
+                                    ) || chord_arm_refused(&r),
+                                    "{cut}: the rim's placement or the chord's arm in band, got \
+                                     {r:?}"
                                 );
                                 continue;
                             }

@@ -25,7 +25,12 @@ fn graft(mut a: Body<f64>, b: &Body<f64>) -> Body<f64> {
 fn flush(body: &Body<f64>) -> (usize, usize) {
     let groups: BTreeMap<SolidKey, u32> = body.solids().map(|(s, _)| s).zip(0..).collect();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let f = <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
+    let f = <f64 as topo::AtRestPolicy>::flush_at_rest(
+        body,
+        &|s| groups.get(&s).copied(),
+        band,
+        Tol::witness(),
+    );
     (f.rows.len(), f.findings.len())
 }
 

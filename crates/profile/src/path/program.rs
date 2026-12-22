@@ -123,8 +123,7 @@ use geom_core::Tol;
 /// payload-free tag enum, that tag's `ALL` (every variant, in
 /// declaration order), and the payload → tag read-back method. The tag
 /// is spelled as an `enum` item at each call site so that a reader
-/// searching for its declaration — and `pncad-py`'s prose census, which
-/// resolves `profile::Verb` by one — finds it under its own name.
+/// searching for its declaration finds it under its own name.
 ///
 /// Its callers are `target_forms!`, `arc_modes!` and
 /// `transition_table!`. Each declares its payload enum from the same
@@ -309,6 +308,17 @@ impl<T: Real> ArcData<T> {
     /// such site is how a new mode goes missing from one of them.
     #[must_use]
     pub fn target(&self) -> Option<&Target<T>> {
+        match self {
+            ArcData::Bulge { target, .. }
+            | ArcData::Via { target, .. }
+            | ArcData::Center { target, .. } => Some(target),
+            ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
+        }
+    }
+
+    /// [`Self::target`], to write.
+    #[must_use]
+    pub fn target_mut(&mut self) -> Option<&mut Target<T>> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
@@ -1924,11 +1934,11 @@ transition_table! {
             /// no degenerate segment is emitted, the tip carries the arc as its
             /// incoming carrier, the arc's outgoing joint is left unconstructed
             /// (the side ends here, so the next direction is free — a joint
-            /// there would be a claim, not a construction), and the authored anchor is
-            /// ABSORBED into the tangent point the fit gate just classified as
-            /// coincident with it, rather than emitted as a second vertex a
-            /// hair away. That absorption is the hand door's behaviour too, and
-            /// keeping it is what keeps the two doors emitting identical bits.
+            /// there would be a claim, not a construction), and one vertex ends
+            /// the side, not two a hair apart: the authored anchor on an
+            /// arc-carrier fillet (a Zero fit lands the fillet there), and on a
+            /// straight pair the tangent point the fit gate classified as within
+            /// ε of it, as the hand door does.
             ///
             /// At the ENTRY (direction bound, no fillet open) there is no
             /// arrival side to end, and this refuses
@@ -2149,24 +2159,14 @@ transition_table! {
 }
 
 impl<T: Real> Step<T> {
-    /// **The same recorded step, read at another scalar**: every scalar
-    /// the author wrote goes through `f`, and every structural field —
-    /// a target's form, an arc's winding and side, a split count — is
-    /// carried verbatim.
-    ///
-    /// Named by `geom`'s `scalar_lift` convention, as
-    /// [`ProfileLoop::map_scalar`] is: `map_scalar` on a type with
-    /// structure to carry, [`Point2::map`] at the leaves. It is a
-    /// structural map and performs no arithmetic, so it is exact
-    /// wherever `f` is — `U::from_f64` embeds a recorded `f64` program
-    /// at a lane scalar for [`replay`] to run there.
-    ///
-    /// `f` reaches lengths, angles and bulges alike, so this is a
-    /// change of SCALAR, never of geometry: a similarity scale, which
-    /// moves lengths and leaves angles and bulges, is not spelled with
-    /// it.
+    /// **A test's fixture step built at `U`**: every scalar the author
+    /// wrote goes through `f`, and every structural field (a target's
+    /// form, an arc's winding and side, a split count) is carried
+    /// verbatim. A structural map with no arithmetic, exact wherever
+    /// `f` is; test builds only.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Step<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Step<U> {
         // Exhaustive over the step vocabulary, and through the two rungs
         // over the arc-spec modes and the target forms, with no wildcard
         // arm: a variant any of the three gains fails to compile here
@@ -2182,18 +2182,18 @@ impl<T: Real> Step<T> {
             Step::Cusp => Step::Cusp,
             Step::Turn(delta) => Step::Turn(f(delta)),
             Step::Line(len) => Step::Line(f(len)),
-            Step::LineTo(t) => Step::LineTo(t.map_scalar(&f)),
-            Step::ContinueTo(t) => Step::ContinueTo(t.map_scalar(&f)),
-            Step::ArcTo(spec) => Step::ArcTo(spec.map_scalar(&f)),
-            Step::TangentArcTo(t) => Step::TangentArcTo(t.map_scalar(&f)),
-            Step::ArcOnto(t) => Step::ArcOnto(t.map_scalar(&f)),
+            Step::LineTo(t) => Step::LineTo(t.fixture_at(&f)),
+            Step::ContinueTo(t) => Step::ContinueTo(t.fixture_at(&f)),
+            Step::ArcTo(spec) => Step::ArcTo(spec.fixture_at(&f)),
+            Step::TangentArcTo(t) => Step::TangentArcTo(t.fixture_at(&f)),
+            Step::ArcOnto(t) => Step::ArcOnto(t.fixture_at(&f)),
             Step::Fillet { radius } => Step::Fillet { radius: f(radius) },
             Step::FilletArc { radius, spec } => Step::FilletArc {
                 radius: f(radius),
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
             },
             Step::ArcFillet { spec, radius } => Step::ArcFillet {
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
                 radius: f(radius),
             },
             Step::ArcFilletArc {
@@ -2201,9 +2201,9 @@ impl<T: Real> Step<T> {
                 radius,
                 spec2,
             } => Step::ArcFilletArc {
-                spec: spec.map_scalar(&f),
+                spec: spec.fixture_at(&f),
                 radius: f(radius),
-                spec2: spec2.map_scalar(&f),
+                spec2: spec2.fixture_at(&f),
             },
             Step::FarEndTo(p) => Step::FarEndTo(p.map(&f)),
             Step::CloseTo => Step::CloseTo,
@@ -2236,10 +2236,11 @@ impl<T: Real> Step<T> {
 }
 
 impl<T: Real> Target<T> {
-    /// The same target at another scalar — [`Step::map_scalar`]'s rung
+    /// The same target at another scalar — [`Step::fixture_at`]'s rung
     /// for the target a verb or an arc spec carries. The form is
     /// structural and travels unchanged.
-    pub(crate) fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Target<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Target<U> {
         match *self {
             Target::Point(p) => Target::Point(p.map(f)),
             Target::Start => Target::Start,
@@ -2249,24 +2250,25 @@ impl<T: Real> Target<T> {
 }
 
 impl<T: Real> ArcData<T> {
-    /// The same arc spec at another scalar — [`Step::map_scalar`]'s
+    /// The same arc spec at another scalar — [`Step::fixture_at`]'s
     /// rung for the spec an arc verb carries. The mode, winding and
     /// side are structural and travel unchanged.
-    pub(crate) fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ArcData<U> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ArcData<U> {
         match *self {
             ArcData::Radius { r, side } => ArcData::Radius { r: f(r), side },
             ArcData::Bulge { target, b } => ArcData::Bulge {
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
                 b: f(b),
             },
             ArcData::Via { q, target } => ArcData::Via {
                 q: q.map(&f),
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
             },
             ArcData::Center { c, winding, target } => ArcData::Center {
                 c: c.map(&f),
                 winding,
-                target: target.map_scalar(&f),
+                target: target.fixture_at(&f),
             },
             ArcData::Sweep { r, side, angle } => ArcData::Sweep {
                 r: f(r),
@@ -2663,6 +2665,16 @@ impl<T: Real> ReplayError<T> {
         Self { vocabulary, ..self }
     }
 
+    /// **The decision's story** ([`PathError::story`]), where the
+    /// refusal is the geometry's and its story is written.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<crate::path::PathLever>> {
+        match &self.kind {
+            ReplayErrorKind::Path(source) => source.story(),
+            ReplayErrorKind::Transition { .. } => None,
+        }
+    }
+
     /// What the replay read the program as, which a lattice refusal's
     /// sentence is said in ([`TipState::refused`]).
     #[must_use]
@@ -2798,6 +2810,26 @@ impl<T: Real> DynTip<T> {
             DynTip::ArcOnto(_) => TipState::ArcOnto,
             DynTip::ArcOntoStart(_) => TipState::ArcOntoStart,
         }
+    }
+
+    /// The chain's core, which every tip past the entry holds.
+    fn core(&self) -> Option<&super::Core<T>> {
+        Some(match self {
+            DynTip::Entry => return None,
+            DynTip::Open(p) => &p.core,
+            DynTip::Angle(p) => &p.core,
+            DynTip::PlainPoint(p) => &p.core,
+            DynTip::DirectedPoint(p) => &p.core,
+            DynTip::DirectedPlain(p) => &p.core,
+            DynTip::DirectedIncoming(p) => &p.core,
+            DynTip::RadiusArrival(p) => p.core(),
+            DynTip::RadiusArrivalAt(p) => p.core(),
+            DynTip::RadiusArrivalDir(p) => p.core(),
+            DynTip::ViaArrival(p) => p.core(),
+            DynTip::ViaArrivalStart(p) => p.core(),
+            DynTip::ArcOnto(p) => p.core(),
+            DynTip::ArcOntoStart(p) => p.core(),
+        })
     }
 }
 
@@ -3538,6 +3570,184 @@ pub fn pen<T: ArcCarrierScalar>(
     })
 }
 
+/// **Where a piece a prefix has emitted starts, and what it runs
+/// along** (PATHS-DESIGN §1b): the start the replay constructed for
+/// it, and its carrier. A piece the values draw as no segment (a run
+/// its fit leaves `Zero`) is reported from its construction: where its
+/// run would start, on the carrier it would run along.
+#[derive(Clone, Copy, Debug)]
+pub struct PieceEmission<T: Real> {
+    /// Where the piece starts.
+    pub start: Point2<T>,
+    /// What it runs along.
+    pub carrier: PieceCarrier<T>,
+}
+
+impl<T: Real> PieceEmission<T> {
+    /// The piece a stored segment is, starting at `start`.
+    pub(in crate::path) fn of(start: Point2<T>, segment: ConstructedSegment<T>) -> Self {
+        let carrier = match segment {
+            ConstructedSegment::Line { stride } => PieceCarrier::Straight {
+                ray: stride.director(),
+            },
+            ConstructedSegment::Arc { arc, .. } => PieceCarrier::Arc { centre: arc.centre },
+        };
+        Self { start, carrier }
+    }
+
+    /// The piece a fillet side would run along from `start`, the side
+    /// its fit leaves undrawn.
+    pub(crate) fn on_side(start: Point2<T>, side: super::arc_fillet::SideCarrier<T>) -> Self {
+        let carrier = match side {
+            super::arc_fillet::SideCarrier::Ray(ray) => PieceCarrier::Straight { ray },
+            super::arc_fillet::SideCarrier::Circle { centre, .. } => PieceCarrier::Arc { centre },
+        };
+        Self { start, carrier }
+    }
+}
+
+/// What an emitted piece runs along.
+#[derive(Clone, Copy, Debug)]
+pub enum PieceCarrier<T: Real> {
+    /// A straight piece, along its ray: the director its segment
+    /// stores, or the side's own for a run drawn as no segment.
+    Straight {
+        /// The unit ray the piece runs along.
+        ray: geom_core::UnitVec2<T>,
+    },
+    /// An arc piece, about the centre of its carrier circle.
+    Arc {
+        /// The carrier circle's centre.
+        centre: Point2<T>,
+    },
+}
+
+/// **What a prefix reports of one piece**: where it starts and what it
+/// runs along once a step of the prefix has emitted it, and
+/// `NotYetEmitted` before then: a piece of a step past the prefix, or
+/// one its step owns but a later step emits (a fillet's run in and arc,
+/// emitted where its arrival is bound).
+#[derive(Clone, Copy, Debug)]
+pub enum Emission<T: Real> {
+    /// The prefix emitted the piece.
+    Emitted(PieceEmission<T>),
+    /// No step of the prefix emitted it.
+    NotYetEmitted,
+}
+
+/// **The pieces a prefix of a chain program has emitted**
+/// ([`prefix_emission`]), each with its start and carrier, in the order
+/// the chain emitted them.
+#[derive(Clone, Debug)]
+pub struct PrefixEmission<T: Real> {
+    pieces: Emitted<T>,
+}
+
+impl<T: Real> PrefixEmission<T> {
+    /// What the prefix emitted of `piece`.
+    #[must_use]
+    pub fn of(&self, piece: crate::structure::Piece) -> Emission<T> {
+        self.pieces
+            .iter()
+            .find(|(emitted, _)| *emitted == piece)
+            .map_or(Emission::NotYetEmitted, |(_, emission)| {
+                Emission::Emitted(*emission)
+            })
+    }
+
+    /// Every piece the prefix emitted, in the order the chain emitted
+    /// them.
+    #[must_use]
+    pub fn pieces(&self) -> &[(crate::structure::Piece, PieceEmission<T>)] {
+        &self.pieces
+    }
+}
+
+/// **What a prefix of a chain program has emitted**, per piece: where
+/// each starts, an arc's centre and a straight's ray, as the replay
+/// constructed them after `steps` — the record a read of an earlier
+/// piece resolves from (PATHS-DESIGN §1b). Replayed through the same
+/// walk as [`replay`] and [`pen`], guided by `structure` where one is
+/// given, as [`pen`] is.
+///
+/// # Errors
+///
+/// [`ReplayError`], as the replay of the prefix refuses.
+pub fn prefix_emission<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: Option<&ReplayStructure>,
+    tol: Tol,
+) -> Result<PrefixEmission<T>, ReplayError<T>> {
+    let emitting = Emitting::default();
+    let guide = structure
+        .map_or_else(Guide::recording, |s| Guide::guided(s.clone()))
+        .emitting_into(emitting.clone());
+    let pieces = match walk(steps, tol, guide)? {
+        Walked::Open(tip) => match tip.core() {
+            Some(core) => core
+                .emitted()
+                .map_err(|refusal| ReplayError::new(steps.len() - 1, refusal.into()))?,
+            None => Vec::new(),
+        },
+        // A chain reports into the sink as it closes; a complete-loop
+        // form mints no chain and draws every piece it names.
+        Walked::Closed { at, closed } => match (emitting.take(), steps[at].verb().is_loop_form()) {
+            (Some(pieces), false) => pieces,
+            (None, true) => closed
+                .structure
+                .pieces
+                .iter()
+                .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
+                .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
+                .collect(),
+            (reported, form) => unreachable!(
+                "step {at} closed the loop: a chain reports as it closes and a complete-loop \
+                 form does not, yet the sink {} for a step that is {}a complete-loop form",
+                if reported.is_some() {
+                    "holds a report"
+                } else {
+                    "is empty"
+                },
+                if form { "" } else { "not " }
+            ),
+        },
+    };
+    Ok(PrefixEmission { pieces })
+}
+
+/// Where a chain closing under an [`prefix_emission`] walk reports the
+/// pieces it emitted. Shared with the chain's guide, so the report
+/// outlives the core its close consumes.
+#[derive(Clone, Debug)]
+pub(crate) struct Emitting<T: Real>(std::sync::Arc<std::sync::Mutex<Option<Emitted<T>>>>);
+
+/// Every piece a chain emitted, in its order, with its start and
+/// carrier.
+pub(crate) type Emitted<T> = Vec<(crate::structure::Piece, PieceEmission<T>)>;
+
+impl<T: Real> Default for Emitting<T> {
+    fn default() -> Self {
+        Self(std::sync::Arc::default())
+    }
+}
+
+impl<T: Real> Emitting<T> {
+    /// The closing chain emitted `pieces`.
+    pub(crate) fn put(&self, pieces: Emitted<T>) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(pieces);
+    }
+
+    fn take(&self) -> Option<Emitted<T>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+}
+
 /// **A side one fillet step fillets between**, whole, as its fit
 /// was handed it: the carrier and the on-path point that anchors it.
 #[derive(Clone, Copy, Debug)]
@@ -3865,20 +4075,40 @@ impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
 }
 
 /// **The fixture door for a constructed loop**: a table read as if the
-/// lattice had built it, its constructors having made `joints` tangent
-/// and recorded no direction. It exists for the rows that pin what
-/// validation does with a constructor's joint the geometry
-/// contradicts, which the lattice itself never builds. Absent from
-/// every shipped build.
+/// lattice had built it, its constructors having made `joints` tangent,
+/// recorded no arc's radials, and minted each line's stride from its
+/// chord as the chain does for a line whose verb measured none
+/// (`seg::mint_stride`). It exists for the rows that pin what validation
+/// does with a constructor's joint the geometry contradicts, which the
+/// lattice itself never builds. Absent from every shipped build.
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> ConstructedLoop<T> {
+impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// The fixture (type docs).
+    ///
+    /// # Panics
+    ///
+    /// Where a side lies along an axis and which way is undecided over
+    /// the box: the mint's refusal, which a fixture does not carry.
+    #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "a fixture door, absent from every shipped build, whose callers hand it tables"
+    )]
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
+        let vertices = loop_.vertices();
+        let n = vertices.len();
         let segments = loop_
             .segments()
             .iter()
-            .map(|&segment| match segment {
-                crate::Segment::Line => ConstructedSegment::Line { director: None },
+            .enumerate()
+            .map(|(k, &segment)| match segment {
+                crate::Segment::Line => {
+                    let chord = vertices[(k + 1) % n] - vertices[k];
+                    let Ok(stride) = crate::seg::mint_stride(chord) else {
+                        panic!("the fixture's side {k} lies along an axis with its sense undecided")
+                    };
+                    ConstructedSegment::Line { stride }
+                }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
             })
             .collect();

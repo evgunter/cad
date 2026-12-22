@@ -42,3 +42,17 @@ PR 5872's history). Cost E: a `Formed` variant, its reader row and the
 lane.
 
 Moved from SECTRUNG to SECT on 2026-11-02, by `git mv`, when SECTRUNG merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## A second witness: the lily's lantern weld (SECTCONE, 2026-12-17)
+
+`demos/tour` `lily::wall_probes::<Probe>`'s wall 2 (`union(lant, arch)`)
+refuses `CurvedPairUnsupported { site: InteriorLoopGuard, kind: Cone,
+other_kind: Torus }` at every ε. At `f64` it welds. The guard's verdict on
+the neck cone × arch torus pair (pose `ConeTorus` `Apart(Transverse)`,
+the march's) is `Err(NoLane("telemetry probe"))`: the section table's
+carry refuses `NoLane`. The K sweep holds this as a `pinned_stop` on
+`lily_walls` (`demos/tour/src/probe.rs`), which cites this row and goes
+red the day the weld builds at `Probe`. Measured by SECTCONE's
+lantern-weld lane (PR 9518), whose other axis, ε 1e-6 at `f64`, had a
+different cause.
+

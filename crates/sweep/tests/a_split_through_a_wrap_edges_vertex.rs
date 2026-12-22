@@ -59,7 +59,7 @@ use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanError, JoinError};
 
-use crate::common::departure_floor::each_solid_refuses_departure;
+use crate::common::departure_floor::each_solid_is_embedded;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -778,19 +778,22 @@ fn strut_pose(
     )
 }
 
-/// **The strut's unions at phase 2 tilted toward −x are refused at the
-/// departure arm at the shared section edge past the depth floor.** The
-/// gate's ask over each solid of A ∪ B at the poses
-/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]
-/// builds with its plane `0.6ε` or `0.9ε` off the vertex: the cylinder's
-/// cell at the strut vertex and the brick top's cell beside it part
-/// along a direction `10°` off the top's normal, which none of the five
-/// fixed directions is
-/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`);
-/// the search finds it, and each solid then refuses at the departure arm
-/// ([`each_solid_refuses_departure`]).
+/// **The strut's unions at phase 2 tilted toward −x are embedded through
+/// their seam vertex.** The gate's ask over each solid of A ∪ B at the
+/// poses [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]
+/// builds with its plane `0.6ε` or `0.9ε` off the vertex
+/// ([`each_solid_is_embedded`]). The cylinder's cell at the strut vertex
+/// and the brick top's cell beside it part along a direction `10°` off
+/// the top's normal, which none of the five fixed directions is
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`).
+/// The cells holding the vertex are then read at it: the section ellipse's
+/// point there lies `0.78ε` to `0.96ε` from the vertex on the wall's chart,
+/// along neither axis, which the vertex concession (`topo` `injective.rs`
+/// `on_vertex`) reads as one point by the gap's length. Red, `Uncertified`
+/// at the section edge on the departure arm, where that gap is levered
+/// axis by axis and summed (`1.02ε` to `1.12ε`).
 #[test]
-fn the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
+fn the_strut_unions_are_embedded_through_their_seam_vertex() {
     let eps = tol().eps();
     for (t, offset) in [
         (-0.4, 0.9 * eps),
@@ -801,7 +804,7 @@ fn the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
         (-0.9, -0.6 * eps),
     ] {
         let (a, b) = strut_pose(2.0, TAU, t, offset);
-        each_solid_refuses_departure(
+        each_solid_is_embedded(
             &format!("tilt {t}, offset {offset:e}: A ∪ B"),
             boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()),
             tol(),

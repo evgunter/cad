@@ -213,9 +213,8 @@ fn nothing_maps_a_fit_and_a_stated_net_takes_every_map() {
     );
     assert!(fit.mirror_v().is_none(), "a fit is not mirrored");
     assert!(
-        fit.map_scalar::<geom_core::Interval>(geom_core::lift::Embed)
-            .is_none(),
-        "a fit is not crossed to another scalar"
+        geom_core::scalar_map::MapScalar::projected(&fit).is_none(),
+        "a fit does not cross as itself"
     );
     assert!(
         stated.translate(0.5, 0.0).is_some(),
@@ -227,9 +226,7 @@ fn nothing_maps_a_fit_and_a_stated_net_takes_every_map() {
     );
     assert!(stated.mirror_v().is_some(), "a stated net is mirrored");
     assert!(
-        stated
-            .map_scalar::<geom_core::Interval>(geom_core::lift::Embed)
-            .is_some(),
+        geom_core::scalar_map::MapScalar::projected(&stated).is_some(),
         "a stated net crosses"
     );
 }
@@ -267,7 +264,7 @@ fn a_fits_refusal_is_the_lanes_gap_and_a_stated_nets_its_own() {
 fn a_fit_crosses_as_no_image_and_a_stated_net_as_itself() {
     use geom_core::scalar_map::MapScalar;
     let (_, _, row) = diagonal::<geom_core::Interval>();
-    let crossed = MapScalar::crossed_to(&row, &geom_core::lift::ValueChannel);
+    let crossed = MapScalar::projected(&row);
     assert!(
         crossed.pcurve().is_none(),
         "a fit crosses as no image: {:?}",
@@ -345,21 +342,26 @@ fn a_stored_fits_refusal_is_the_lanes_gap_under_either_label() {
     );
 }
 
-/// **A description stating a fit crosses to another scalar as a typed
-/// refusal** (review R2): a stored row's fit, handed to the public
-/// `EdgeDescriptionSpec::chart_image`, crossed to `Interval`, is
-/// `CertifyError::FitStated`, the description door's own refusal of it.
+/// **A description stating a fit crosses as no image** (review R2's
+/// probe, which panicked): a stored row's fit, handed to the public
+/// `EdgeDescriptionSpec::chart_image` and crossed by the record map, is a
+/// chart description with no image, which the target derives as it does
+/// for any spec that states none. Nothing maps the fit (DL5.3); at its
+/// own scalar the description door refuses it typed
+/// ([`a_described_fit_is_refused_at_the_description_door`]).
 #[test]
-fn a_described_fit_crosses_as_a_typed_refusal() {
+fn a_described_fit_crosses_as_no_image() {
     use geom_core::scalar_map::MapScalar;
     let (body, _, row) = diagonal::<f64>();
     let key = body.described_surfaces().next().unwrap().0;
     let spec = geom_brep::EdgeDescriptionSpec::chart_image(key, row.pcurve().clone());
-    let crossed = MapScalar::crossed_to(&spec, &geom_core::lift::Embed);
-    let crossed: Result<geom_brep::EdgeDescriptionSpec<geom_core::Interval>, _> = crossed;
+    let crossed = MapScalar::projected(&spec);
     assert!(
-        matches!(crossed, Err(geom_brep::CertifyError::FitStated)),
-        "a described fit refuses typed: {crossed:?}"
+        matches!(
+            crossed,
+            geom_brep::EdgeDescriptionSpec::Chart { image: None, .. }
+        ),
+        "a described fit crosses as no image: {crossed:?}"
     );
 }
 
@@ -503,23 +505,22 @@ fn a_split_of_a_fit_in_a_body_holds_each_childs_own_span() {
     }
 }
 
-/// **A fit crossed to another scalar is fitted again there**
-/// (`geom_brep::RowImage::earned`, DL5.3): the diagonal's row at `f64`
-/// crosses to `Interval` as no image, and the target's lane fits its own,
-/// which is a fit. Built with `PCERT_RADIAL_PAIR_MUTANT=earned-refuses-a-fit`,
-/// the target refuses.
+/// **A fit crossed is fitted again at the target**
+/// (`geom_brep::RowImage::earned`, DL5.3): the diagonal's row at
+/// `Interval`, projected to its value scalar (the copy-out's crossing),
+/// crosses as no image, and the target's lane fits its own, which is a
+/// fit. Built with `PCERT_RADIAL_PAIR_MUTANT=earned-refuses-a-fit`, the
+/// target refuses.
 #[test]
 fn a_fit_crossed_is_fitted_again_at_the_target() {
     use geom_core::interval::Interval;
     use geom_core::scalar_map::MapScalar;
-    let (body, diagonal, row) = diagonal::<f64>();
+    let (body, diagonal, row) = diagonal::<Interval>();
     let (carrier, ..) = super::half_edge_carrier(&body, diagonal).unwrap();
     let face = body.face_of_half_edge(diagonal).unwrap();
     let surface = body.proven_face(face).expect_described().clone();
-    let embed = geom_core::lift::Embed;
-    let crossed: geom_brep::RowImage<Interval> = MapScalar::crossed_to(&row, &embed);
-    let carrier: geom::Curve3<Interval> = MapScalar::crossed_to(&carrier, &embed);
-    let surface: geom::Surface<Interval> = MapScalar::crossed_to(&surface, &embed);
+    let crossed = MapScalar::projected(&row);
+    assert!(crossed.pcurve().is_none(), "a fit crosses as no image");
     let earned = crossed
         .earned(
             &carrier,
@@ -543,7 +544,6 @@ fn a_fit_crossed_is_fitted_again_at_the_target() {
 /// a stated image.
 #[test]
 fn a_described_fit_is_refused_at_the_description_door() {
-    use crate::construction::Construct;
     let (mut body, diagonal, row) = diagonal::<f64>();
     let edge = body.get_half_edge(diagonal).unwrap().edge;
     let face = body.face_of_half_edge(diagonal).unwrap();

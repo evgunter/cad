@@ -937,7 +937,10 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
         let lineage = shelled.lineage();
         for e in retired_twins {
             assert!(
-                matches!(lineage.fate(topo::Cell::Edge(e)), topo::Fate::Kept { at, .. } if at == topo::Cell::Edge(e)),
+                matches!(
+                    lineage.fate(topo::Cell::Edge(e)),
+                    topo::Fate::Held(by) if by.cells() == [topo::Cell::Edge(e)]
+                ),
                 "{what}: the twin {e:?} is no operand cell and has no fate: {:?}",
                 lineage.fate(topo::Cell::Edge(e))
             );
