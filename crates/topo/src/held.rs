@@ -220,13 +220,15 @@ mod tests {
         geom_brep::newell_plane(&corners, corners[1] - corners[0], band()).unwrap()
     }
 
-    /// The wall of the plate built `(1000, 1000, 1000)` off the origin,
-    /// where its frame's enclosure is wide enough that four of the five
-    /// [`STATIONS`] read undecided at 1e-12 and none definite. At `100`,
-    /// with its normal read as each fan triangle's well-conditioned cross
+    /// The wall of the plate built `(800, 800, 800)` off the origin, where
+    /// its frame's enclosure is wide enough that four of the five
+    /// [`STATIONS`] read undecided at 1e-12 and none definite (so from 700
+    /// off to 900, measured). From 600 off in, with its normal read tight
     /// (`geom_brep::newell_plane`), every station reads `Zero`.
+    /// `sweep`'s `the_plate_built_far_off_the_origin_is_told_a_finding_at_interval`
+    /// builds its plate as far off.
     fn wall<T: geom_core::Decide>() -> Surface<T> {
-        wall_at(1000.0)
+        wall_at(800.0)
     }
 
     const STATIONS: [(f64, f64); 5] = [
@@ -257,8 +259,8 @@ mod tests {
             Held::constructed(station, "a station of the wall's own chart").check(&wall, band());
         }
         assert!(
-            undecided > 0,
-            "some station reads undecided, so the row asks the enclosure arm"
+            undecided >= 4,
+            "four stations read undecided, so the row asks the enclosure arm: {undecided}"
         );
     }
 

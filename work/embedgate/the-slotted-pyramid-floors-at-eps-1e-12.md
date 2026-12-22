@@ -1,7 +1,7 @@
 ---
 id: the-slotted-pyramid-floors-at-eps-1e-12
 kind: issue
-title: Main's slotted pyramid is refused at ε = 1e-12: the walk reaches the depth floor on pairs other than the needle's
+title: Main's slotted pyramid is refused at ε = 1e-12: the walk reaches the depth floor on the base plane and the needle, the needle's frame read wide
 status: review
 opened: 2026-12-22
 priority: P2
@@ -46,7 +46,7 @@ Two causes, compounded.
 
 1. **Conditioning, on the needle.** The needle's frame encloses its
    normal's `y` as `[−1.3e-6, 1.3e-6]`, and its `u_ref` as widely.
-   `geom_brep::newell_plane` (production; the fixture's
+   `geom_brep::newell_plane` (test-support; the fixture's
    `test_support_fixtures::plane` calls it, here at `T = Interval`) sums
    `(p − centroid) × (next − centroid)` about an inexact centroid: terms of
    size one cancel to a `y` that is exactly zero, carrying about `1e-16`,
@@ -80,18 +80,37 @@ pyramid at `1e-12`.
 
 Fix 1 alone certifies the pyramid at `1e-12`, so the hint (2) is not
 built: the ruling held it open only for the case where 1 did not certify.
-`geom_brep::newell_plane` now sums the cross products about the
-polygon's first vertex, `(p − p0) × (next − p0)`. Each term is exact in
-the inputs' own differences, so no inexact centroid enters the sum. The
-needle's normal then reads its `y` tight (about `1e-15` wide, not
-`1.3e-6`), as does its `u_ref`. Its base vertices sit apart in its chart,
-and the walk certifies the pyramid without reaching the floor. The
-centroid is still the frame's origin; only the normal's sum changed.
+`geom_brep::newell_plane` (test-support) now reads its normal sum two
+ways and keeps the better:
 
-Each fan term is crossed at its triangle's vertex opposite its longest
-edge (Kahan's choice, picked by `Real::select_le_zero`, so an undecided
-pick is the hull of both crosses). The fan alone, crossed at `p0`, moved
-two rows in the full set (PR 9759's first CI, head `08ac6a9c06`):
+- the fan about the polygon's first vertex, each fan triangle crossed at
+  its vertex opposite its longest edge (Kahan's choice, picked by
+  `Real::select_le_zero`, so an undecided pick is the hull of both
+  crosses);
+- the cyclic sum about the centroid, as before.
+
+At an enclosure the two are met, component by component
+(`Real::meet_readings`). At `f64` the meet is the fan alone, so where the
+fan's plane is refused the centroid form's plane is certified instead.
+A difference `p − p0` is exact only where the points are Sterbenz-close
+or dyadic. On the needle, both orders read the normal's `y` tight (about
+`1e-15` wide, not `1.3e-6`), as does its `u_ref`. Its base vertices sit
+apart in its chart, and the walk certifies the pyramid without reaching
+the floor. The centroid is still the frame's origin.
+
+Neither form bounds the other. The fan is tighter on needles and thin
+quads; the centroid form passes some thin strips with vertices along
+their long sides that the fan refuses. A random search over planar strips
+`10.5ε` to `100ε` across, turned, at `f64` from every start (18,172
+loops), found the fan alone refusing 226 at ε = `1e-9` and the met plane
+with its fallback refusing 108. Nothing is refused at `1e-6`, and at
+`1e-12` nearly every such strip is past `f64` by either form. What
+certifies there still depends on the start vertex. At `Interval`, over
+6,756 such loops, the centroid form never certified a loop the fan
+refused, so the meet is a safety net with no measured witness.
+
+The fan crossed at `p0` alone moved two rows in the full set (PR 9759's
+first CI, head `08ac6a9c06`):
 
 - `topo props::exact_enclosure_rows::the_enclosure_holds_the_exact_volume_read_through_the_records`.
   Two of its 24 needles, `10.5ε` across, escalated at
@@ -123,8 +142,13 @@ at both scalars, and 3 of 5 at 1e-12 (noted on
 red here and on the gate tip `2f3cc3c2a1` alike (its pair `A`, `G`
 `Uncertified { Departure }`). That predates this change.
 
-Rows: `geom-brep newell::tests::a_needles_normal_is_read_tight_at_the_interval_lane`
-(red on the centroid form) and
-`geom-brep newell::tests::a_thin_quads_plane_is_certified_from_every_corner`
-(red on the fan crossed at `p0`). The pyramid row now asserts that the
+Rows (`geom-brep newell::tests`):
+- `a_needles_normal_is_read_tight_at_the_interval_lane`, in both vertex
+  orders, unturned and turned. Red on the centroid form alone, and on the
+  fan crossed at `p0` (turned, apex first: about `1.4e-6` wide).
+- `a_thin_quads_plane_is_certified_from_every_corner`, its fan's own
+  plane at ε `1e-9` from every start. Red on the fan crossed at `p0`.
+- `a_strip_the_kahan_fan_refuses_is_certified_on_the_centroid_form`,
+  a hexagon and a heptagon whose fan alone is refused at ε `1e-9`. Red
+  where the centroid form is not asked. The pyramid row now asserts that the
 finish certifies at every ε, 1e-12 included.

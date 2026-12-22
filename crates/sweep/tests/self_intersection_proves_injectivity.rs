@@ -8933,17 +8933,6 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             [900.0, -900.0, 900.0],
             [0.1, 0.0, 0.0],
         ] {
-            // At `Interval` below ε = 1e-9 the body 900 off does not
-            // build: `newell_plane` escalates in the fixture
-            // (`work/oneround/a-planar-body-two-hundred-off-the-origin-does-not-finish-at-interval-at-1e-12.md`).
-            let unbuilt_at_interval = o == [900.0, -900.0, 900.0];
-            if T::NAME == Interval::NAME && tol().eps() < 1e-9 && unbuilt_at_interval {
-                println!(
-                    "SKIPPED at Interval, eps {}: the placement {o:?} off the origin does not build",
-                    tol().eps()
-                );
-                continue;
-            }
             for mirror in [false, true] {
                 for from in 0..3 {
                     let body = void_touching_plate_at::<T>(o, mirror, from).into_body();
@@ -8980,21 +8969,23 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
     assert_eq!(at::<Interval>(), crosses, "Interval");
 }
 
-/// **The plate built 100 off the origin is told a finding at
-/// `Interval`, at every ε**: it is not embedded. Its void's walls are Newell planes whose frames are enclosures about
-/// 1.8e-12 wide there, so a station of a wall's own chart reads its
-/// residual undecided at ε = 1e-12, centred on zero. Red, in a debug
-/// build (the region door's held check runs there only), where that check
-/// asks a constructed point's enclosure to read `Zero`.
+/// **The plate built 800 off the origin is told a finding at
+/// `Interval`, at every ε**: it is not embedded. Its void's walls are
+/// Newell planes whose frames are enclosures wide enough there that four
+/// of five stations of a wall's own chart read their residuals undecided
+/// at ε = 1e-12, centred on zero (`topo`'s `held::tests::wall` measures
+/// the same wall). Red, in a debug build (the region door's held check
+/// runs there only), where that check asks a constructed point's
+/// enclosure to read `Zero`.
 #[test]
 fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
     use topo::clearance::Embedding;
-    let body = void_touching_plate_at::<Interval>([100.0; 3], false, 0).into_body();
+    let body = void_touching_plate_at::<Interval>([800.0; 3], false, 0).into_body();
     let report = door(&body, DEFAULT_MAX_CELL_DEPTH, BUDGET);
     assert_ne!(
         report.verdict,
         Embedding::Embedded,
-        "the plate 100 off is told a finding"
+        "the plate 800 off is told a finding"
     );
 }
 
