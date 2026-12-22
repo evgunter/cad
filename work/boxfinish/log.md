@@ -5578,3 +5578,13 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Released:** `declared_tangency` certifies on both trees for the four single variables tried, so its 188 readings are set-aside attempts and it is re-pinned. `m10_10` certifies whole short of the flip on both, and its row is re-cut to assert that.
 - **No result** is its own column: a case that times out on both trees is not agreement.
 - 2026-12-22 23:36Z: **correction to cause 3 above.** `heat_sink` #24 has no extra face. A scheduled point-in-solid ray runs along a plane: `f64` reads `bool_point_in_solid_denom` Zero and answers with that ray, the box encloses ±1.018e-9 (past the 1e-9 zero band), is undecided, and answers with the next ray. The abandoned ray's decided steps stay on the record, so the lanes compare out of step (measured by the deletion's impl; the route read in `ray_walk::walk`). The solid-rays lane has the corrected trace. Likely final state: the scheduled rays go behind the reader door (E6), as the side reader's did.
+
+**2026-12-22 23:50Z — The boxed loft, step 1: traced, and answered.**
+- **Cause A** (turned red by PR 9677, 2026-12-20): `one_row` and the contact reader's `same_row` compare two walls' nets with `same_structure`, which is false for any value wider than a point. So `f64` states a strut as one row of both walls and a box holds it on one wall.
+- **Cause B is three:** the normal-turn bound and the chart arm both read a net only as points, and `same_row` again.
+- **A prototype certifies the m10_4 row** in 1.5 s on a merge with the deletion (834 s and refused without it).
+- **Ruled without Ev:** two rows are one where the gap between matching control points is decided zero. DESIGN `[intrinsic.meaning]` decides it ("coincidence is a margined verdict, never bit-equality"); C7's shared-net bullet is one of "today's means" and is reworded with the change. An undecided gap picks nothing.
+- **Interval alone is not in the acceptance row** over a real box: E6 certifies no leaf there.
+- **A silent pass,** its own P1 row and a second, stacked PR: `contact::record` logs an undecided piece as a definite `contact_touch Positive` and drops its escalation. Any document that loses its certificate by it comes to me first.
+- **Overlap:** the reach-and-midpoint half of the arm is the deletion lane's PR; the loft lane builds on that branch.
+- CLASS: `same_structure` or `same_value` used to choose a route is a lane split wherever the values can have width. Sweep for it at review.
