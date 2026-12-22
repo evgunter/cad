@@ -42,7 +42,9 @@ fn band() -> geom_core::Band {
 /// `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
 /// through `C` along `û` turned `10⁻⁶` rad, from `C − 100ê` to `C + 100ê`,
 /// at `z = ±½`. Its ends stand `∓10⁻⁴` m off the plane, past the band at
-/// every ε, so they straddle it. The `C − 100ê` vertex points are moved
+/// every ε, so they straddle it; and the face reaches 40 m each way, so
+/// the edges stand `4·10⁻⁵` m off its rims, past the band too, and the
+/// crossing is told apart from them. The `C − 100ê` vertex points are moved
 /// half the zero band off their carrier, towards the face's normal: an
 /// edge whose vertex points stand within the band of its carrier, as a
 /// built edge's may. The oracle is the stored carrier's crossing of the
@@ -77,7 +79,7 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     let e = Vec3::new((a + 1e-6).cos(), (a + 1e-6).sin(), 0.0);
     let xy = |p: Point3<f64>| (p.x, p.y);
     // The brick: the face `Q₀ → Q₁` first, counter-clockwise.
-    let (q0, q1) = (c - u * 0.5, c + u * 0.5);
+    let (q0, q1) = (c - u * 40.0, c + u * 40.0);
     let b = prism_z::<f64>(
         &[xy(q0), xy(q1), xy(q1 - n_out), xy(q0 - n_out)],
         -1.0,

@@ -376,9 +376,15 @@ const RUN_ALONG_THE_TRIM: &str = "a crossing's span that runs along an edge of t
      crossing, the crossing's own point off that edge";
 
 /// What [`trim_side`] refuses where the boundary pass puts a point on the
-/// boundary and the containment door puts it off.
+/// boundary that does not read on the face's carrier, or that the
+/// containment door puts off the boundary.
 const MEETING_OFF_THE_TRIM: &str = "a crossing's meeting with the face's boundary that the trim's \
      own reading does not put on the boundary";
+
+/// What [`trim_side`] refuses where the span meets the boundary at two
+/// places decided apart about one crossing.
+const TWO_MEETINGS_OF_THE_TRIM: &str = "a crossing whose span comes within the band of the \
+     face's boundary at two places about it";
 
 /// **The side of `face`'s trim a crossing strictly inside `span` stands
 /// on**, asked of the span against the boundary (`geom-core`'s README,
@@ -391,7 +397,9 @@ const MEETING_OFF_THE_TRIM: &str = "a crossing's meeting with the face's boundar
 ///    ([`geom_brep::curve_face::Stored::near`]), meets a member**: the
 ///    crossing and the member are one meeting, at the point the boundary
 ///    pass found; or, where the pass could not read a member, at a point
-///    of that part that reads on one, as the crossing's own would.
+///    of that part that reads on one, as the crossing's own would. Two
+///    such points decided apart cannot both be the crossing: that is
+///    unresolved.
 /// 3. **The pass reads every member and the span meets none**: the
 ///    crossing's own point is every candidate's side.
 /// 4. **Otherwise** it is unresolved, by the pass's own why.
@@ -450,23 +458,36 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
     let located = boundary.located(&near, band);
     let door = geom_brep::curve_face::route(span.carrier().kind(), surface.kind()).door;
     let method = |fault| CrossWhy::Method { door, fault };
+    let on_span = |m: &geom_brep::curve_face::BoundaryMeeting<T>| match m.on_span {
+        Hit::On { .. } => Some(near.at(m.on_span)),
+        Hit::End { .. } => None,
+    };
     // A vertex's meeting ahead of an edge's, then the pass's order.
     let met = located
         .meetings()
         .iter()
-        .filter(|m| matches!(m.on_span, Hit::On { .. }))
-        .min_by_key(|m| matches!(m.on_boundary, geom_brep::curve_face::OnBoundary::Edge(..)));
-    if let Some(met) = met {
-        let t = near.at(met.on_span);
+        .filter_map(|m| Some((m.on_boundary, on_span(m)?)))
+        .min_by_key(|(on, _)| matches!(on, geom_brep::curve_face::OnBoundary::Edge(..)));
+    if let Some((_, t)) = met {
         let p = span.carrier().eval(t);
-        let placed = place(p)?;
-        return Ok(if on_boundary(&placed) {
-            TrimSide::Placed(t, p, placed)
-        } else {
-            TrimSide::Unresolved(method(MeetFault::Unsupported {
-                pose: MEETING_OFF_THE_TRIM,
-            }))
-        });
+        let other = located.meetings().iter().filter_map(on_span);
+        if other
+            .map(|s| (span.carrier().eval(s) - p).norm())
+            .any(|gap| gap_clears(gap, T::zero(), band))
+        {
+            return Ok(TrimSide::Unresolved(method(MeetFault::Unsupported {
+                pose: TWO_MEETINGS_OF_THE_TRIM,
+            })));
+        }
+        if on_face_carrier(surface, p, band) {
+            let placed = place(p)?;
+            if on_boundary(&placed) {
+                return Ok(TrimSide::Placed(t, p, placed));
+            }
+        }
+        return Ok(TrimSide::Unresolved(method(MeetFault::Unsupported {
+            pose: MEETING_OFF_THE_TRIM,
+        })));
     }
     if let Some(BoundaryRefusal::Met(MeetKind::Fault { what })) = located.fault() {
         return Err(BooleanError::ClassificationInvariant { what });
@@ -484,6 +505,7 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
                 let t = near.beside(&edge, t, band);
                 let p = span.carrier().eval(t);
                 if matches!(span.place_param(t, band), Ok(Place::Inside))
+                    && on_face_carrier(surface, p, band)
                     && let Ok(placed) = place(p)
                     && on_boundary(&placed)
                 {
@@ -495,6 +517,22 @@ fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
         }
         None => apart(at_point),
     }
+}
+
+/// Whether `p`, a point of a span near a crossing of `surface` and not the
+/// crossing's own, reads on `surface`: what [`place_meeting`] is told of
+/// the point it places. A carrier with no implicit form has no such
+/// reading, and the placement reads the point against the chart itself.
+fn on_face_carrier<T: Decide>(surface: &geom::Surface<T>, p: Point3<T>, band: Band) -> bool {
+    !geom_brep::is_analytic(surface)
+        || matches!(
+            decide(
+                "bool_trim_meeting_on_carrier",
+                Margin::of(geom_brep::implicit_residual(surface, p)),
+                band,
+            ),
+            Ok(Sign::Zero)
+        )
 }
 
 /// **The boundary members of `face` the run `run` of `carrier` may come
