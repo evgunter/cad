@@ -50,3 +50,15 @@ reach the end, so whether it would finish given memory is not known.
 
 **What done is.** Both rows pass in the time a row may take, and the
 census of a boxed loft's copies is read on main.
+
+## 2026-12-22: measured and traced
+
+The census is bounded: 68 walks, 64 of a rail against a line edge and 4 of
+a rail against its copy. The first 14 took about 85 s and 7 GB; the whole,
+extrapolated, about 10 minutes and 40 to 50 GB. The memory was the
+session's per-node tables, filled by foot searches that prove nothing over
+the box and by the coincident rails' walks, which spend `PIECE_BUDGET` at
+`f64` too. With both fixed the document's `product_recorded` takes 25 s
+and 0.8 GB. What is left of the class is
+`a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` and
+`coincident-spline-copies-on-two-nets-walk-to-the-piece-budget`.
