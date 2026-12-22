@@ -1716,3 +1716,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 
 - Mechanism (the lane's analysis): an axis-aligned window over a sloped run reaches `slope·(run − span)` farther sideways. In the cells row that leaves 6.8e-6 of clearance against 1.3e-4 per-span. At 1e-6 the escalation (1e-5) puts the corner cells inside the partner's band, so `apart` can never clear them. No single place covers every refusal that can differ: the limb-3 ladder (at-rest doors too) and the section carry (`apart` is cross-arc) share no call site.
 - Ruling: build both fallbacks, plus a layout field on `SsiTube::Chart` that every `chart_tube` caller reads with no default. The carry fallback re-proves per-span by running the probe. Stop if the teapot climbs past ~800 s at 1e-12. A focused Fable re-review follows. Brief `fix-9744-r3.md`.
+
+## 2026-12-22 ~05:27Z — 9744: the cells-row red is a fixture artifact
+
+- Built on WIP branch `sectarms/teapot-tour-cost-layout-wip` (a9a4bd1ef18):
+  - the layout field;
+  - the ladder fallback, with a passing row: a diagonal rod where every rung refuses on runs and the floor certifies per-span;
+  - the carry fallback.
+- Finding: the cells row's hand-built certificate (pad 0.005, gap 1.1 rungs) proves in no layout. Every window straddles the midline, so a real per-span re-proof refuses too, and main carries it only because the row never proves its tube. On provable tubes, a run corner reaching the partner's band would need an escalation over half the gap. So the carry fallback never fires in this pose family.
+- Ruling:
+  - make the row's certificates real, with an in-fixture assertion that the probe proves them, and sweep the sibling rows;
+  - keep the layout field and the ladder fallback;
+  - drop the carry fallback, which has no row that can go red, and file an item with the argument instead;
+  - then run the mutations, the rows at three ε, the gates and the 1e-12 walk.
+  Brief `fix-9744-r4.md`.
