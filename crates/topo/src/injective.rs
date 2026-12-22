@@ -683,7 +683,7 @@ impl Rim {
     pub(crate) fn plane_chart_placed(
         &self,
         frame: &geom::Frame<Interval>,
-    ) -> Option<[(Point2<Interval>, Option<Point3<Interval>>); 2]> {
+    ) -> Option<[ChartPlace; 2]> {
         let (carrier, (t0, t1)) = self.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
         let place = |t: Interval, pair: [Option<Interval>; 2]| {
             let point = carrier.eval(t);
@@ -696,6 +696,10 @@ impl Rim {
         ])
     }
 }
+
+/// An edge's end placed in a plane's chart ([`Rim::plane_chart_placed`]),
+/// with the carrier's point it is the plain projection of, where it is one.
+pub(crate) type ChartPlace = (Point2<Interval>, Option<Point3<Interval>>);
 
 /// **A point of a plane in the plane's chart**, `(p − origin)·u_ref` and
 /// `·v_ref`, each coordinate met with its pair-level reading where there
