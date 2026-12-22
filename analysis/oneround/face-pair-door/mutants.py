@@ -47,7 +47,7 @@ M = {
     'census_every_two_unparted': [('verdict', "        if parted(seat_held, reach) {", "        if false {"), ('verdict', "        if parted(seat_held, &inside.region) {", "        if false {")],
     'inside_in_band_refused': [('extent', "                Err(diag) if diag.margin.is_invalid() => {", "                Err(diag) => {")],
 }
-TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads|node_probe|face_pair_door_classes|tier3|review_m2_pr3|side_reader_aims|a_ring_on_a_sphere/)'
+TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads|node_probe|face_pair_door_classes|tier3|review_m2_pr3|side_reader_aims|a_ring_on_a_sphere|opposed_box_review_rows|in_band_readers/)'
 def run(args):
     r = subprocess.run(['cargo', 'nextest', 'run', '--profile', 'ci', '--no-fail-fast', *args],
                        cwd=ROOT, capture_output=True, text=True, timeout=1800)

@@ -6,7 +6,7 @@ predicate `face_pair_door` by its outcome (One, Two, TwoKinds, InBand,
 Escalated, Outside, Unread, and, where the checkout has
 `CoincidenceMeasure::Unread`, Unread_inside: in band with no point known
 inside the quoted face; where it has `PairUnread::InsideDisagrees`,
-InsideDisagrees: a point placed inside a face stands off the face's own
+InsideDisagrees: a point placed inside a face stands past the band off the face's own
 cover), in the same per-process files. The base's
 `PairVerdict::Apart` counts as Two. Usage: door_meter.py <checkout>"""
 import os
