@@ -1940,7 +1940,7 @@ fn use_statement_roots(code: &str) -> Vec<(usize, String)> {
 /// editor_core::{` on one line and the names on the next — so a name
 /// matched against a LINE is invisible whenever it is added inside an
 /// existing list, which is the cheapest spelling of the regressions
-/// the guards below forbid. The accumulation is [`pub_use_names`]'s,
+/// the guards below forbid. The accumulation is [`module_pub_use_names`]'s,
 /// which has always read statements.
 ///
 /// A `pub use` whose `;` never arrives is dropped rather than guessed
@@ -7093,63 +7093,17 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 }
 
 // ---------------------------------------------------------------
-// The `pub use` readers the façade's source guards share. That every
+// The `pub use` reader the topology layer's guard uses. That every
 // root export of editor-core and profile is carried is
 // `scripts/gates/facade-carries-every-root-export.sh`'s.
 // ---------------------------------------------------------------
 
-/// Every name a `pub use` statement of `src` introduces, restricted
-/// to statements whose path ROOT is `root` — so the answer is "which
-/// of that crate's names does this file carry", not "which leaf
-/// identifiers appear anywhere".
-///
-/// The restriction is what keeps the completeness check below from
-/// being satisfied by a coincidence: without it, a name re-exported
-/// from `sweep` or `topo` would count as carrying an identically
-/// spelled document-layer name, and the guard would pass while the
-/// name was uncarried.
-///
-/// **Every scanner in this family takes a BLANKED view**, never raw
-/// source: comments and literals are erased once by the caller, so
-/// prose naming a type is not read as an export and two scanners over
-/// one file cannot disagree about what the file says. A statement with
-/// no `::` (a whole-crate `pub use foo;`) introduces the crate name
-/// itself and belongs to no root.
-///
-/// A leading `::` is stripped before the root is read: the façade
-/// spells one of its layers with the absolute prefix, because that
-/// file's own module shadows the crate name.
-fn pub_use_names(code: &str, root: &str) -> std::collections::BTreeSet<String> {
-    let prefix = format!("{root}::");
-    let mut names = std::collections::BTreeSet::new();
-    let mut rest: &str = code;
-    while let Some(at) = rest.find("pub use ") {
-        rest = &rest[at + "pub use ".len()..];
-        let Some(end) = rest.find(';') else { break };
-        let stmt = rest[..end].trim_start();
-        let stmt = stmt.strip_prefix("::").unwrap_or(stmt);
-        rest = &rest[end + 1..];
-        if !stmt.starts_with(&prefix) {
-            continue;
-        }
-        let items = match (stmt.find('{'), stmt.rfind('}')) {
-            (Some(open), Some(close)) if open < close => stmt[open + 1..close].to_string(),
-            // A single path: the leaf is the name it introduces.
-            _ => stmt.rsplit("::").next().unwrap_or(stmt).to_string(),
-        };
-        for item in items.split(',') {
-            let item = item.trim();
-            if !item.is_empty() {
-                names.insert(item.rsplit("::").next().unwrap_or(item).to_string());
-            }
-        }
-    }
-    names
-}
-
-/// Every name a `pub use` statement introduces, with no root
-/// restriction — the form for reading a crate's OWN `lib.rs`, where
+/// Every name a `pub use` statement introduces — the form for reading a crate's OWN `lib.rs`, where
 /// each statement's root is one of that crate's modules.
+///
+/// It takes a BLANKED view, never raw source: comments and literals
+/// are erased by the caller, so prose naming a type is not read as an
+/// export.
 fn module_pub_use_names(code: &str) -> std::collections::BTreeSet<String> {
     let mut names = std::collections::BTreeSet::new();
     let mut rest: &str = code;
