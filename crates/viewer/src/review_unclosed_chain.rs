@@ -156,9 +156,9 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
 /// **After its first leg an outline is not closed, and nothing is wrong
 /// with it**: the pane says so, and names no step nobody wrote. Every
 /// straight first leg has its close run back along it, so a sentence
-/// about that close greets every outline.
+/// about that close would greet every outline.
 ///
-/// Red at 71d2ba071, which says an undeclared cusp at step 2 of two rows.
+/// Red if the pane asks a close nobody wrote.
 #[test]
 fn review_a_first_leg_is_only_not_closed() {
     let turned = |leg| vec![at(0.0, 0.0), Step::Angle(0.0), leg];
@@ -170,21 +170,25 @@ fn review_a_first_leg_is_only_not_closed() {
 }
 
 /// **A chain no later step can finish says why, with a fillet pending
-/// as at a leg end**: its straight cusp doubles back, so no path holds
-/// it, and the picture stops at the leg before.
+/// as at a leg end**, in one sentence at one step: its straight cusp
+/// doubles back, so no path holds it, and the picture stops at the leg
+/// before.
 ///
-/// Red at 71d2ba071 from the row after the cusp's leg on. Its parent on
-/// main says the cusp at the leg end and again at the fillet's `at`.
+/// Red if the refusal is dropped at any row from the cusp's leg on, or
+/// if the step it names moves as rows are added.
 #[test]
 fn review_a_dead_end_stays_said_while_a_fillet_is_pending() {
     let (_, steps) = dead_ends().swap_remove(1);
-    let quiet: Vec<usize> = (5..=steps.len())
-        .filter(|&end| !read(&steps[..end]).2.contains("cusp at"))
-        .collect();
+    let (_, _, first) = read(&steps[..5]);
     assert!(
-        quiet.is_empty(),
-        "the cusp is not said after {quiet:?} rows"
+        first.starts_with("[unfinished] loop 0 step 4: the cusp at"),
+        "{first}"
     );
+    for end in 5..=steps.len() {
+        let (legs, tip, said) = read(&steps[..end]);
+        assert_eq!((legs, tip), (2, Some([0.04, 0.03])), "after {end} rows");
+        assert_eq!(said, first, "after {end} rows");
+    }
 }
 
 /// Prints each dead end's readings, for reading beside another tree's.

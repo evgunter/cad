@@ -274,6 +274,92 @@ fn review_every_leg_of_a_growing_outline_opens_its_row() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// **The first minute of an outline**: from a profile with no rows, a
+/// straight, an arc and a rounded outline are written a row at a time in
+/// the app, and the editor's verdict is read after each. Until the row
+/// that closes it, the one verdict is that the loop is not closed, and
+/// that nothing is drawn while no side has both its ends written.
+///
+/// Red if the pane says anything of a step nobody has written, or says
+/// a refusal of an outline that goes on to close.
+#[test]
+fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
+    let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\"";
+    let nothing_yet = format!("{not_closed}; {}", crate::pane::profile::NOTHING_DRAWN_YET);
+    let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
+    let mut rounded = [
+        side(0.03, 0.0, 0.0),
+        side(0.06, 0.02, FRAC_PI_2),
+        side(0.03, 0.04, PI),
+        side(0.0, 0.02, -FRAC_PI_2),
+    ]
+    .concat();
+    rounded.push(Step::CloseTo);
+    // Each outline, and how many rows it takes until a side is drawn.
+    let starts = [
+        (
+            "straight",
+            vec![
+                at(0.0, 0.0),
+                to(0.04, 0.0),
+                to(0.04, 0.03),
+                to(0.0, 0.03),
+                Step::LineTo(Target::Start),
+            ],
+            2,
+        ),
+        (
+            "arc",
+            vec![
+                at(0.0, 0.0),
+                Step::ArcTo(ArcData::Via {
+                    q: Point2::new(0.02, -0.01),
+                    target: Target::Point(Point2::new(0.04, 0.0)),
+                }),
+                to(0.04, 0.03),
+                to(0.0, 0.03),
+                Step::LineTo(Target::Start),
+            ],
+            2,
+        ),
+        ("rounded", rounded, 5),
+    ];
+    for (name, steps, draws_at) in starts {
+        let mut driver = started(&steps);
+        edit(&mut driver, RowEdit::Clear);
+        let empty = said(&driver);
+        eprintln!("{name}, no rows: {empty:?}");
+        assert!(
+            empty.iter().any(|t| t.contains("it has no rows yet")),
+            "{name}: {empty:?}"
+        );
+        for (row, &step) in steps.iter().enumerate() {
+            edit(&mut driver, RowEdit::Insert { at: row, step });
+            let read = said(&driver);
+            let rows = row + 1;
+            eprintln!("{name}, row {rows} {:?}: {read:?}", step.verb());
+            // The camera's button, a row's own verb and the placement's
+            // line are no verdict on the outline.
+            let others = [
+                "Zoom to fit",
+                "fillet corner",
+                "drawn free, in its own coordinates",
+            ];
+            let verdicts: Vec<&str> = (read.iter().map(String::as_str))
+                .filter(|t| !others.contains(t))
+                .collect();
+            let want = if rows == steps.len() {
+                "1 loop(s), drawn in the viewport"
+            } else if rows < draws_at {
+                &nothing_yet
+            } else {
+                not_closed
+            };
+            assert_eq!(verdicts, [want], "{name}, after {rows} rows");
+        }
+    }
+}
+
 /// Prints and pictures a cusp that no later step can finish, a side at
 /// a time, and a failed profile's stand-in.
 #[test]

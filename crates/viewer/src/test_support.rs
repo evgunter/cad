@@ -876,9 +876,8 @@ pub fn square_vertices() -> Vec<[f64; 2]> {
     vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01], [0.0, 0.01]]
 }
 
-/// **An unfinished chain whose last leg lands where the close back to
-/// its start is refused on its geometry**, and what the preview draws
-/// of it and says.
+/// **An unfinished chain that a straight close back to its start could
+/// not finish**, and what the preview draws of it.
 #[cfg(test)]
 pub struct RefusedClose {
     /// The chain, every step of which replays.
@@ -889,10 +888,6 @@ pub struct RefusedClose {
     pub closes: bool,
     /// Where the drawing ends, and the way the chain goes on there.
     pub tip: ([f64; 2], [f64; 2]),
-    /// The kind of the close's refusal the chain says; `None` where it
-    /// says the end-of-program refusal, its last leg being the close in
-    /// all but spelling.
-    pub said: Option<PathErrorKind>,
 }
 
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
@@ -907,7 +902,6 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
         vertices,
         closes: true,
         tip: ([0.0, 0.0], [1.0, 0.0]),
-        said: None,
     };
     vec![
         onto_the_start(
@@ -936,7 +930,6 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
             vertices: vec![[0.0, 0.0], [0.005, 0.01], [0.005, 0.0], [0.01, 0.0]],
             closes: false,
             tip: ([0.01, 0.0], [1.0, 0.0]),
-            said: Some(PathErrorKind::JunctionCusp),
         },
     ]
 }
@@ -1011,10 +1004,10 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
 }
 
 /// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed
-/// there — read off the lattice table over the kernel's census of
-/// states (`profile::test_support`). `Closed` refuses `line_to` too,
-/// and is finished.
+/// that no `line_to` leaves, so a close is ill-typed there — read off
+/// the lattice table over the kernel's census of states
+/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
+/// finished.
 #[cfg(test)]
 pub fn unclosable_tips() -> Vec<TipState> {
     ::profile::test_support::every_state()

@@ -35,9 +35,8 @@ Moved from HELD to DOORS on 2026-11-20, by `git mv`, when HELD merged into DOORS
 
 All three cases now draw their last leg. An unfinished chain is drawn as
 the open path its steps write (`profile::path::prefix::drawable_prefix`),
-and the close is asked only for what it says
-(`prefix::provisional_close`), so no leg depends on a close being able to
-follow it. The row to re-pin is re-pinned, as
+and no close is asked of it at all, so no leg depends on a close being
+able to follow it. The row to re-pin is re-pinned, as
 `sketch::tests::a_last_leg_no_close_can_follow_is_drawn`. In the band
 case nothing straight-on is shown, because no close is drawn at all.
 Whether that finishes this row is DOORS's call.

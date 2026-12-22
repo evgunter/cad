@@ -279,8 +279,14 @@ fn outline(seed: u64) -> Option<Vec<Step<f64>>> {
     None
 }
 
+/// What stops `steps` drawing whole, in words.
+fn stopped(steps: &[Step<f64>]) -> Option<String> {
+    let stopped = drawable_prefix(steps, steps.len(), Tol::witness()).stopped;
+    stopped.map(|refused| refused.to_string())
+}
+
 fn drawn(steps: &[Step<f64>]) -> Option<Prefix> {
-    drawable_prefix(steps, steps.len(), Tol::witness())
+    drawable_prefix(steps, steps.len(), Tol::witness()).prefix
 }
 
 /// One drawn leg: its piece, its two ends and its carrier.
@@ -394,6 +400,13 @@ fn review_growing_an_outline_never_jumps() {
                     format!("{seed}: {prefix:?}\n   {why:?}"),
                 );
             }
+            // Nothing is said to stop an outline that goes on to close.
+            if let Some(why) = stopped(prefix) {
+                note(
+                    format!("SAID TO STOP at {state:?}"),
+                    format!("{seed}: {prefix:?}\n   {why}"),
+                );
+            }
             let now = now.as_ref().map(legs).unwrap_or_default();
             let last = end == steps.len();
             for j in jumps(&before, &now, last) {
@@ -450,8 +463,8 @@ fn review_growing_an_outline_never_jumps() {
 
 /// **Where a chain that has not refused draws less than it has written**:
 /// every random walk, finished or not. Each such prefix is one whose own
-/// check refuses it as a path; what the person hears is the close's
-/// refusal at a leg end, and nothing past it.
+/// check refuses it as a path, and that refusal is what is said to stop
+/// it.
 #[test]
 fn review_what_a_live_chain_does_not_draw() {
     let n: u64 = std::env::var("FUZZ")
@@ -478,6 +491,7 @@ fn review_what_a_live_chain_does_not_draw() {
             if state == TipState::DirectedPoint {
                 if let Err(e) = replay_open_recording(&steps, Tol::witness()) {
                     let said = e.to_string();
+                    assert!(stopped(&steps).is_some(), "{seed}: {steps:?}: {said}");
                     let key: String = said
                         .chars()
                         .filter(|c| !c.is_ascii_digit())
@@ -492,6 +506,7 @@ fn review_what_a_live_chain_does_not_draw() {
             }
         }
     }
+    assert!(!short.is_empty(), "the walks reach a chain that is stopped");
     for (key, (count, first)) in &short {
         eprintln!("== {count} x {key}\n   {first}");
     }

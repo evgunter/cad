@@ -59,13 +59,12 @@ const LABEL_MERGE_PX: f32 = 4.0;
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
 /// point joins the first, which is the same thing `ProfileLoop` means
-/// by being closed by construction. One that does not must not: nobody
-/// has written a leg back to the start, so what is drawn is the
-/// authored legs exactly. A loop of one
-/// vertex has no leg and is held as its point ([`marks::LegLane::point`]),
-/// so a fit still frames it. The polyline is
-/// [`sketch::PreviewLoop::drawn_on`]'s, which the pick index measures
-/// against too.
+/// by being closed by construction. One that does not close must not
+/// wrap: nobody has written a leg back to the start, so what is drawn
+/// is the authored legs exactly. A loop of one vertex has no leg and is
+/// held as its point ([`marks::LegLane::point`]), so a fit still frames
+/// it. The polyline is [`sketch::PreviewLoop::drawn_on`]'s, which the
+/// pick index measures against too.
 fn push_loop(
     lane: &mut marks::LegLane,
     plane: &pncad::profile::SketchPlane<f64>,
@@ -4414,9 +4413,8 @@ mod tests {
     /// before it on screen, with a cross where it stops.** The
     /// `arc_fillet_arc` the form hands an author who picks that verb
     /// at this tip is refused on arrival; what is painted is the two
-    /// legs before it, not a leg back to the start,
-    /// and at the tip a cross on the heading's diagonals with no
-    /// arrowhead.
+    /// legs before it, not a leg back to the start, and at the tip a
+    /// cross on the heading's diagonals with no arrowhead.
     ///
     /// Red if the refused loop draws nothing (the `expect` panics), if
     /// it draws a leg back to the start, or if its tip is marked like any
@@ -4966,7 +4964,7 @@ mod tests {
 
     /// **A chain cut at an unclosable tip whose last leg lands on its
     /// start is painted closed.** The walked-back prefix is the square
-    /// the author's own legs close; its last leg is authored, not the
+    /// the author's own legs close; its last leg is authored, not
     /// invented, so it is painted.
     ///
     /// Red if an unfinished loop is read as never closing.
@@ -4997,8 +4995,8 @@ mod tests {
     /// start — where the drawn steps end — carries the cross and no
     /// arrowhead.
     ///
-    /// Red if the drawn prefix is read only as an open path (the closing leg goes unpainted and the cross lands on
-    /// `(0, 0.01)`).
+    /// Red if the drawn prefix is read only as an open path (the closing
+    /// leg goes unpainted and the cross lands on `(0, 0.01)`).
     #[test]
     fn a_chain_that_closed_and_went_on_is_painted_closed() {
         use pncad::geom_core::Point2;

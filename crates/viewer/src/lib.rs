@@ -105,14 +105,14 @@ pub mod props;
 pub mod readout;
 pub mod recourse;
 pub mod relations;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod scene;
 pub mod screen;
 pub mod seatclass;
 pub mod seats;
 pub mod session;
 pub mod shelltool;
-#[cfg(test)]
-mod review_unclosed_chain;
 pub mod sketch;
 pub mod theme;
 pub mod tools;

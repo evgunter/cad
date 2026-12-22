@@ -1,8 +1,7 @@
 //! **What a loop that does not close still draws**: the longest prefix
-//! of its steps the author's own steps fix, and nothing they do not
-//! ([`drawable_prefix`]); what stops a chain that lacks only its close
-//! from closing ([`provisional_close`]); and the place a loop refused
-//! before any leg starts at ([`loop_anchor`]).
+//! of its steps the author's own steps fix, and nothing they do not,
+//! with what stops it where it stops short ([`drawable_prefix`]); and
+//! the place a loop refused before any leg starts at ([`loop_anchor`]).
 //!
 //! One home for both readers: the viewer's edit preview, and the
 //! evaluation's record of what a failed profile wrote
@@ -36,77 +35,6 @@ pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
         _ => loop_start(steps),
     }
 }
-
-/// **Whether `steps`, a chain ending at a leg end, can close** by the
-/// straight leg back to its start, and what refuses that leg where it
-/// cannot. Asked only for what it says: the leg is nobody's, so no
-/// drawing holds it ([`drawable_prefix`]).
-///
-/// The close is `line_to Start`, re-spelled the way the lattice spells
-/// the same leg for each refusal whose turn is zero at tolerance, one
-/// declaration per kind, until it replays: `continue_to` where it may
-/// run straight on from the last leg (`JunctionTurnWithinTolerance`),
-/// and a start declared tangent where it may arrive continuing the
-/// entry's first side (`SeamTurnWithinTolerance`). A close that does
-/// both takes both. Each re-spelling is checked by the replay, so a
-/// real angle over a short leg that the declared spelling does not fit
-/// still refuses in `line_to Start`'s words. Only a decided zero turn
-/// is re-spelled: an escalation is the kernel declining to say whether
-/// the close runs straight on, and another spelling that happens to
-/// replay is not an answer to that. Any other refusal is said in
-/// `line_to Start`'s words.
-///
-/// Each spelling is replayed through `replay_with`: [`replay_recording`]
-/// itself, or a reader's wrapper around it that counts the replays run.
-///
-/// # Errors
-///
-/// [`ReplayError`], as the close's replay refuses.
-pub fn provisional_close(
-    steps: &[Step<f64>],
-    tol: Tol,
-    replay_with: &dyn Fn(&[Step<f64>], Tol) -> Recorded,
-) -> Result<(), ReplayError<f64>> {
-    let closed_by = |straight_on: bool, seam_declared: bool| {
-        let start = if seam_declared {
-            Target::StartArriving
-        } else {
-            Target::Start
-        };
-        let mut closed = Vec::with_capacity(steps.len() + 1);
-        closed.extend_from_slice(steps);
-        closed.push(if straight_on {
-            Step::ContinueTo(start)
-        } else {
-            Step::LineTo(start)
-        });
-        replay_with(&closed, tol).map(|_| ())
-    };
-    let Err(first) = closed_by(false, false) else {
-        return Ok(());
-    };
-    let kind_of = |refused: &ReplayError<f64>| match &refused.kind {
-        ReplayErrorKind::Path(source) => Some(source.kind()),
-        ReplayErrorKind::Transition { .. } => None,
-    };
-    let (mut straight_on, mut seam_declared) = (false, false);
-    let mut kind = kind_of(&first);
-    loop {
-        match kind {
-            Some(PathErrorKind::JunctionTurnWithinTolerance) if !straight_on => straight_on = true,
-            Some(PathErrorKind::SeamTurnWithinTolerance) if !seam_declared => seam_declared = true,
-            _ => return Err(first),
-        }
-        match closed_by(straight_on, seam_declared) {
-            Ok(()) => return Ok(()),
-            Err(next) => kind = kind_of(&next),
-        }
-    }
-}
-
-/// A replay of a whole chain with its record: what
-/// [`provisional_close`] runs each spelling of the close through.
-pub type Recorded = Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>>;
 
 /// **What a chain's steps draw**: the loop they close, or the open path
 /// they are as far as they go.
@@ -143,17 +71,39 @@ impl Drawn {
     /// at an open path's tip, which nothing leaves.
     #[must_use]
     pub fn arcs(&self) -> Vec<Option<Arc2<f64>>> {
-        let arc = |segment: &ConstructedSegment<f64>| match *segment {
-            ConstructedSegment::Line { .. } => None,
-            ConstructedSegment::Arc { arc, .. } => Some(arc),
-        };
         match self {
-            Self::Loop(lp) => lp.segments().iter().map(arc).collect(),
-            Self::Path(path) => (path.legs().map(|leg| arc(&leg.segment)))
+            Self::Loop(lp) => leaving_arcs(lp),
+            Self::Path(path) => (path.legs().map(|leg| arc_of(&leg.segment)))
                 .chain([None])
                 .collect(),
         }
     }
+}
+
+/// The arc a segment is, `None` for a line.
+fn arc_of(segment: &ConstructedSegment<f64>) -> Option<Arc2<f64>> {
+    match *segment {
+        ConstructedSegment::Line { .. } => None,
+        ConstructedSegment::Arc { arc, .. } => Some(arc),
+    }
+}
+
+/// Per vertex of `lp`, the arc that leaves it, `None` where a line does.
+#[must_use]
+pub fn leaving_arcs(lp: &ConstructedLoop<f64>) -> Vec<Option<Arc2<f64>>> {
+    lp.segments().iter().map(arc_of).collect()
+}
+
+/// **What [`drawable_prefix`] finds**: how far the steps draw, and what
+/// refuses to draw further.
+#[derive(Clone, Debug)]
+pub struct Drawable {
+    /// The longest prefix that draws, `None` where none does.
+    pub prefix: Option<Prefix>,
+    /// The geometric refusal of the steps past it, `None` where they
+    /// are only unfinished (a pending fillet, a side half bound). While
+    /// it stands no step written after it is drawn.
+    pub stopped: Option<ReplayError<f64>>,
 }
 
 /// **A prefix [`drawable_prefix`] draws**: its replay, and how many of
@@ -210,22 +160,36 @@ pub fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
 /// drawn: a pending fillet, whose next side no step has bound, ends no
 /// prefix, and the side before it is drawn untrimmed.
 ///
+/// A longer prefix that does end somewhere and that its open replay
+/// refuses on its geometry (a cusp whose straight leg lies back over the
+/// one before it, a fillet too flat to store) is what stops the drawing
+/// ([`Drawable::stopped`]). The refusal kept is the one the longest such
+/// prefix gives, as the shortest prefix giving that kind raised it, so
+/// the step it names stays put as steps are written after it.
+///
 /// Walked back one step at a time because the steps past the last side
 /// that draws can be several: a pending fillet and one binder of the
 /// side after it. `stop` is the step that raised the refusal
 /// ([`ReplayError::raised_at`]), which the replay reached.
 #[must_use]
-pub fn drawable_prefix(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Prefix> {
+pub fn drawable_prefix(steps: &[Step<f64>], stop: usize, tol: Tol) -> Drawable {
     let start = loop_start(steps);
     let closed = |steps: &[Step<f64>]| {
         let (lp, structure) = replay_recording(steps, tol).ok()?;
         Some((Drawn::Loop(lp), structure))
     };
-    let open = |steps: &[Step<f64>]| {
-        let (path, structure) = replay_open_recording(steps, tol).ok()?;
-        Some((Drawn::Path(path), structure))
+    let mut stopped: Option<ReplayError<f64>> = None;
+    let mut open = |steps: &[Step<f64>]| match replay_open_recording(steps, tol) {
+        Ok((path, structure)) => Some((Drawn::Path(path), structure)),
+        Err(refused) => {
+            let kind = geometry(&refused);
+            if kind.is_some() && stopped.as_ref().is_none_or(|kept| geometry(kept) == kind) {
+                stopped = Some(refused);
+            }
+            None
+        }
     };
-    (1..=stop.min(steps.len())).rev().find_map(|end| {
+    let prefix = (1..=stop.min(steps.len())).rev().find_map(|end| {
         let prefix = &steps[..end];
         closed(prefix)
             .or_else(|| closed(&closed_on_start(prefix, start?)?))
@@ -236,7 +200,17 @@ pub fn drawable_prefix(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Pre
                 structure,
                 steps: end,
             })
-    })
+    });
+    Drawable { prefix, stopped }
+}
+
+/// Which geometric refusal `refused` is, `None` for a step order the
+/// lattice refuses or an end it does not allow.
+fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
+    match &refused.kind {
+        ReplayErrorKind::Path(source) => Some(source.kind()),
+        ReplayErrorKind::Transition { .. } => None,
+    }
 }
 
 /// `prefix` with its last step retargeted from the point `start` to
@@ -294,10 +268,9 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 ///   sweeps to: the arc alone ([`Step::ArcTo`]), its fillet still
 ///   pending.
 ///
-/// `None` where the last steps bind no side. A side anchored nowhere
-/// but where it starts (the entry's own `at` and heading, an entry's or
-/// a radius extension's incoming arc) has the shape and no end, and its
-/// replay refuses.
+/// `None` where the last steps bind no side, or bind the entry's own,
+/// which is anchored where it starts and has no end: its refusal in this
+/// spelling would be of a step nobody wrote.
 fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
     let (before, bound) = match *prefix {
         [
@@ -316,6 +289,9 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
         ] => (before, vec![Step::ArcTo(spec)]),
         _ => return None,
     };
+    if before.is_empty() {
+        return None;
+    }
     Some([before, &bound].concat())
 }
 
@@ -323,7 +299,8 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
 mod prefix_rule_rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{Drawn, drawable_prefix};
+    use super::{Drawn, drawable_prefix, geometry};
+    use crate::path::PathErrorKind;
     use crate::path::program::{ArcData, Step, Target, replay, replay_open};
     use crate::path::verbs::ArcSide;
     use core::f64::consts::{FRAC_PI_2, PI};
@@ -347,10 +324,12 @@ mod prefix_rule_rows {
 
     /// The legs `drawable_prefix` draws.
     fn drawn_legs(steps: &[Step<f64>], stop: usize, tol: Tol) -> usize {
-        drawable_prefix(steps, stop, tol).map_or(0, |p| match &p.drawn {
-            Drawn::Loop(lp) => lp.segments().len(),
-            Drawn::Path(path) => path.legs().count(),
-        })
+        drawable_prefix(steps, stop, tol)
+            .prefix
+            .map_or(0, |p| match &p.drawn {
+                Drawn::Loop(lp) => lp.segments().len(),
+                Drawn::Path(path) => path.legs().count(),
+            })
     }
 
     /// **Every leg written before a refused one draws**, one leg alone
@@ -389,7 +368,7 @@ mod prefix_rule_rows {
     /// What `steps`, unfinished, draw: the vertices, and the step that
     /// drew each leg.
     fn drawn(steps: &[Step<f64>]) -> Option<(Vec<[f64; 2]>, Vec<usize>)> {
-        let prefix = drawable_prefix(steps, steps.len(), Tol::witness())?;
+        let prefix = drawable_prefix(steps, steps.len(), Tol::witness()).prefix?;
         assert!(!prefix.drawn.closes(), "{steps:?}");
         Some((
             (prefix.drawn.vertices().iter())
@@ -492,11 +471,46 @@ mod prefix_rule_rows {
             at(0.0, -1.0),
             Step::Angle(-FRAC_PI_2),
         ];
-        let prefix = drawable_prefix(&steps, steps.len(), Tol::witness()).expect("draws");
+        let drawable = drawable_prefix(&steps, steps.len(), Tol::witness());
+        assert!(drawable.stopped.is_none(), "{:?}", drawable.stopped);
+        let prefix = drawable.prefix.expect("draws");
         assert_eq!(prefix.steps, steps.len(), "every step is drawn");
         assert_eq!(
             prefix.drawn.vertices().last().map(|p| p.to_array()),
             Some([0.0, -1.0])
         );
+    }
+
+    /// **What stops a drawing is kept, at the step that first raised it,
+    /// while rows are written past it**: here a straight leg that a cusp
+    /// sends back over the one before it. A chain that only wants a step
+    /// says nothing stops it.
+    ///
+    /// Red if the refusal is dropped while a fillet is pending, or if it
+    /// names the last row written.
+    #[test]
+    fn what_stops_a_drawing_stays_at_the_step_that_raised_it() {
+        let tol = Tol::witness();
+        let cusped = [
+            at(0.0, 0.0),
+            to(4.0, 0.0),
+            to(4.0, 3.0),
+            Step::Cusp,
+            Step::Line(1.0),
+            Step::Angle(PI),
+            Step::Fillet { radius: 0.2 },
+            at(1.0, 1.0),
+            Step::Angle(-FRAC_PI_2),
+            Step::Fillet { radius: 0.2 },
+        ];
+        for end in 1..=cusped.len() {
+            let drawable = drawable_prefix(&cusped[..end], end, tol);
+            let stopped = drawable.stopped.map(|refused| {
+                let kind = geometry(&refused).expect("geometric");
+                (kind, refused.raised_at())
+            });
+            let want = (end > 4).then_some((PathErrorKind::CuspDoublesBackOverLeg, 4));
+            assert_eq!(stopped, want, "after {end} rows");
+        }
     }
 }

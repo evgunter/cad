@@ -166,8 +166,6 @@ mod path_program;
 mod path_property;
 #[path = "pen.rs"]
 mod pen;
-#[path = "unclosed_chain_review.rs"]
-mod unclosed_chain_review;
 #[path = "prefix_emission.rs"]
 mod prefix_emission;
 #[path = "r1_bool11_review_probes.rs"]
@@ -184,6 +182,8 @@ mod recorded_directions;
 mod recourse_roster;
 #[path = "review_fillet_recourse_arm_r2_probes.rs"]
 mod review_fillet_recourse_arm_r2_probes;
+#[path = "unclosed_chain_review.rs"]
+mod unclosed_chain_review;
 
 #[path = "review_r2_differential.rs"]
 mod review_r2_differential;

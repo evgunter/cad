@@ -193,6 +193,11 @@ failure-output = "immediate-final"
 #    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
 # A rounded outline's thirteen rows written one at a time through the app, a settled frame and a click each (local dev, beside other rows):
 #    0.85 s  viewer app::properties_pane_tests::a_rounded_outline_is_drawn_while_its_rows_are_added
+# Outlines grown a row at a time through the app, and random ones through the drawn prefix (local dev, beside other rows):
+#    19.2 s  viewer app::drive::drive_review_unclosed::review_every_leg_of_a_growing_outline_opens_its_row
+#    2.25 s  viewer app::drive::drive_review_unclosed::review_the_first_minute_of_an_outline_says_only_what_is_missing
+#    46.7 s  profile::all unclosed_chain_review::review_growing_an_outline_never_jumps
+#    6.69 s  profile::all unclosed_chain_review::review_what_a_live_chain_does_not_draw
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -2141,6 +2146,8 @@ not (
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_rounded_outline_is_drawn_while_its_rows_are_added)) |
+  (binary_id(viewer) & (test(=app::drive::drive_review_unclosed::review_every_leg_of_a_growing_outline_opens_its_row) | test(=app::drive::drive_review_unclosed::review_the_first_minute_of_an_outline_says_only_what_is_missing))) |
+  (binary_id(profile::all) & (test(=unclosed_chain_review::review_growing_an_outline_never_jumps) | test(=unclosed_chain_review::review_what_a_live_chain_does_not_draw))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
   (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |

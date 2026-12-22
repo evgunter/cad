@@ -2791,8 +2791,8 @@ mod tests {
     /// A tip whose side is written draws that side too, to its anchor.
     ///
     /// Red if the preview draws nothing for such a tip, if a written side
-    /// is left out or runs past its anchor, if it drops the tip's refusal or says the open chain's sentence, or if that
-    /// refusal is said loud.
+    /// is left out or runs past its anchor, if it drops the tip's refusal
+    /// or says the open chain's sentence, or if that refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
         let census = test_support::unclosable_tips();
@@ -2875,48 +2875,29 @@ mod tests {
         }
     }
 
-    /// **A chain whose close is refused on its geometry draws the legs
-    /// written, and the editor says why, quietly** — at every shape of
-    /// such a close ([`test_support::geometry_refused_closes`]). What is
-    /// painted under the step list is the refusal the drawn loop
-    /// carries, in the weak voice, holding the commit: the close's own,
-    /// in the driver's words, or the end-of-program refusal where the
-    /// last leg is the close in all but spelling. Never the open
-    /// chain's sentence, which would hide what stops the close.
+    /// **A chain no straight close could finish says only that it is not
+    /// closed, quietly** — at every shape of such a close
+    /// ([`test_support::geometry_refused_closes`]). Nobody has written
+    /// the close, so nothing is said about it.
     ///
-    /// Red if the preview draws nothing for such a chain, if the
-    /// refusal is not painted or is painted loud, or if the open
-    /// chain holds it instead.
+    /// Red if the pane blames a close or a step nobody wrote, or says
+    /// the sentence loud.
     #[test]
-    fn a_close_refused_on_its_geometry_says_its_own_sentence_quietly() {
+    fn a_chain_no_close_could_finish_says_only_that_it_is_not_closed() {
         for fixture in test_support::geometry_refused_closes() {
             let preview = path(fixture.steps.clone());
             let Ok(drawn_legs) = &preview else {
                 panic!("{:?}: the legs written draw: {preview:?}", fixture.steps)
             };
-            let refused = drawn_legs.loops[0]
-                .end
-                .unfinished_refusal()
-                .expect("the loop carries why it is drawn short");
-            if let PreviewError::Geometry { rendered, .. } = refused {
-                assert!(
-                    refused.to_string().contains(&rendered.to_string()),
-                    "{:?}: in the driver's own words: {refused}",
-                    fixture.steps
-                );
-            }
+            let hold = drawn_legs.hold().expect("it holds the commit");
+            let not_closed = PreviewHold::OpenChain(0).to_string();
+            assert_eq!(hold.to_string(), not_closed, "{:?}", fixture.steps);
             let (painted, voices) = drawn(&preview);
             assert_eq!(
-                find(&painted, &refused.to_string()).ink,
+                find(&painted, &not_closed).ink,
                 Some(voices.weak),
                 "{:?}",
                 fixture.steps
-            );
-            assert!(
-                matches!(drawn_legs.hold(), Some(PreviewHold::Unfinished(_))),
-                "{:?}: {:?}",
-                fixture.steps,
-                drawn_legs.hold()
             );
         }
     }
@@ -5269,9 +5250,9 @@ mod tests {
         let mut swapped: Vec<Option<Step<f64>>> = filleted_chain().into_iter().map(Some).collect();
         swapped.swap(1, 2);
         vec![
-            // The close it lacks refused at its own leg: the tip is on the start.
+            // The last leg lands on the start by its point, not by `Start`.
             vec![at, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
-            // ... and a trailing fillet, its next side not written, so no close is asked.
+            // ... and a trailing fillet, its next side not written.
             vec![
                 at,
                 l(0.03, 0.0),
@@ -5393,13 +5374,11 @@ mod tests {
         );
     }
 
-    /// **the lane's three falsify cases.** A
-    /// chain whose close is refused at its own leg (the tip
-    /// is on the start) builds all its steps; so does one ending on a
-    /// fillet whose next side is not written, whatever its radius;
-    /// and in a list refused at step 1
-    /// with a blank row past it, a move past the refusal is live while
-    /// one that breaks step 0 is greyed.
+    /// **the lane's three falsify cases.** An unfinished chain whose tip
+    /// is on its start builds all its steps; so does one ending on a
+    /// fillet whose next side is not written, whatever its radius; and
+    /// in a list refused at step 1 with a blank row past it, a move past
+    /// the refusal is live while one that breaks step 0 is greyed.
     #[test]
     fn the_lanes_three_falsify_cases() {
         let tol = Tol::witness();
@@ -5610,10 +5589,9 @@ mod tests {
     /// menu open and no drag live, and a live one replays a bounded
     /// number per frame.** Six rows: per frame, the count of every
     /// replay the move check runs (`sketch::PREFIX_REPLAYS`: the whole
-    /// list's, the open replays of the rows before a written one, and
-    /// each spelling of the close asked), and of tip replays
-    /// (`tip_state_at`), while the rows are laid out, while a row's menu
-    /// is opened and open, and through a drag.
+    /// list's, and the open replays of the rows before a written one),
+    /// and of tip replays (`tip_state_at`), while the rows are laid out,
+    /// while a row's menu is opened and open, and through a drag.
     #[test]
     fn no_move_replays_without_a_menu_or_a_drag() {
         use std::cell::{Cell, RefCell};

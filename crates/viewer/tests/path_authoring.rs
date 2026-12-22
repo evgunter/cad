@@ -299,11 +299,11 @@ fn an_unclosed_chain_draws_its_authored_legs_and_still_refuses_at_the_door() {
 /// ORIGINAL refusal.**
 ///
 /// `at` then `angle` binds a position and a direction over a plain
-/// point: a side with a start and no end, so no leg. The
-/// refusal a reader gets is the end-of-program one naming that tip,
-/// about the program they wrote, never one about a step nobody
-/// authored. With legs before such a tip, the legs are drawn and the
-/// same refusal is said beside them (the profile pane's rows).
+/// point: a side with a start and no end, so no leg. The refusal a
+/// reader gets is the end-of-program one naming that tip, about the
+/// program they wrote, never one about a step nobody authored. With legs
+/// before such a tip, the legs are drawn and the same refusal is said
+/// beside them (the profile pane's rows).
 #[test]
 fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
     let tol = Tol::witness();
