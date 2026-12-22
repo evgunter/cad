@@ -359,3 +359,7 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+
+/// REVIEW PROBE: where set, a spline on a cone states no end (main's reading).
+pub static REVIEW_PROBE_NO_CONE_ENDS: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);

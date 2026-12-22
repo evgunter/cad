@@ -569,7 +569,10 @@ pub(super) fn in_frame<T: Real>(v: Vec2<T>) -> Vec3<T> {
 pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
     match surface {
         Surface::Sphere { .. } => matches!(carrier, Curve3::Circle(..) | Curve3::Ellipse(..)),
-        Surface::Cone { .. } => matches!(carrier, Curve3::Nurbs(_)),
+        Surface::Cone { .. } => {
+            !crate::REVIEW_PROBE_NO_CONE_ENDS.load(core::sync::atomic::Ordering::Relaxed)
+                && matches!(carrier, Curve3::Nurbs(_))
+        }
         _ => false,
     }
 }

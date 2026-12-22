@@ -704,3 +704,33 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
         }
     }
 }
+
+/// REVIEW PROBE: the 1e-12 pin's pose with and without the cone's stated ends.
+#[test]
+fn zz_probe_the_mirrored_ball_on_the_moved_apex_with_and_without_cone_ends() {
+    let tol = Tol::witness();
+    let mut out = String::new();
+    for off in [true, false] {
+        geom_brep::REVIEW_PROBE_NO_CONE_ENDS.store(off, core::sync::atomic::Ordering::Relaxed);
+        let poses = balls_on_the_apex("moved", moved(), tol);
+        for (what, k, other, _, _) in &poses {
+            if !what.contains("within one face, mirrored") {
+                continue;
+            }
+            for (name, a, b) in [("the cone first", k, other), ("the other first", other, k)] {
+                for (op, r) in [
+                    ("union", topo::union(a, b, tol)),
+                    ("intersect", topo::intersect(a, b, tol)),
+                    ("subtract", topo::subtract(a, b, tol)),
+                ] {
+                    let shown: String = match &r {
+                        Ok(_) => "built".to_owned(),
+                        Err(e) => format!("{e:?}").chars().take(420).collect(),
+                    };
+                    out += &format!("ends-off {off} | {what} | {name} | {op}: {shown}\n");
+                }
+            }
+        }
+    }
+    panic!("PROBE-S eps {:e}\n{out}", tol.eps());
+}
