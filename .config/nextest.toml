@@ -1063,6 +1063,24 @@ failure-output = "immediate-final"
 # evaluated in the landed pair; timed alone by the gate on PR 8454, which
 # edits its file (0.42 s alone on a runner at 1.225x the median one):
 #    0.34 s  viewer::all assertion_tool::solids_over_one_block_asserts_that_it_exists
+# Bodies mated together entering the product as one (PR 9783), and the rows
+# of the files it edits (alone, scaled, the gate's build run locally):
+#    0.33 s  viewer::all gesture_table::every_driving_operation_names_one_gesture
+#    0.32 s  viewer::all gesture_table::every_gesture_cancel_has_a_chrome_door
+#    0.35 s  viewer::all gesture_table::the_free_move_table_refuses_exactly_the_replacement_doors
+#    0.33 s  viewer::all gesture_table::the_table_answers_for_every_op
+#    0.43 s  viewer::all offers::a_face_a_coincidence_finding_names_selects_a_resolving_face
+#    0.30 s  viewer::all placement_target::the_faults_offer_keeps_what_the_product_reads_in_the_world
+#    0.26 s  viewer::all placement_target::the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate
+#    0.57 s  viewer::all product_group::a_body_mated_on_later_joins_the_same_group
+#    0.25 s  viewer::all product_group::a_family_with_a_member_cut_joins_as_what_is_drawn
+#    0.30 s  viewer::all product_group::a_mated_pair_is_added_as_one_body_by_one_press_on_either
+#    0.46 s  viewer::all product_group::a_mated_stray_read_after_a_world_body_is_answered
+#    0.29 s  viewer::all product_group::a_member_a_pick_names_a_piece_of_is_not_taken_out
+#    0.29 s  viewer::all product_group::a_member_is_taken_out_on_the_groups_list
+#    0.33 s  viewer::all product_group::a_splits_halves_are_told_apart_on_the_offer
+#    0.35 s  viewer::all product_group::strays_mated_to_each_other_come_together
+#    0.27 s  viewer::all product_group::what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups
 # The tilted cut driven over its box at two half-widths, and at ±0.2,
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk
@@ -2290,6 +2308,7 @@ not (
   (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
   (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
+  (binary_id(viewer::all) & (test(=gesture_table::every_driving_operation_names_one_gesture) | test(=gesture_table::every_gesture_cancel_has_a_chrome_door) | test(=gesture_table::the_free_move_table_refuses_exactly_the_replacement_doors) | test(=gesture_table::the_table_answers_for_every_op) | test(=offers::a_face_a_coincidence_finding_names_selects_a_resolving_face) | test(=placement_target::the_faults_offer_keeps_what_the_product_reads_in_the_world) | test(=placement_target::the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate) | test(=product_group::a_body_mated_on_later_joins_the_same_group) | test(=product_group::a_family_with_a_member_cut_joins_as_what_is_drawn) | test(=product_group::a_mated_pair_is_added_as_one_body_by_one_press_on_either) | test(=product_group::a_mated_stray_read_after_a_world_body_is_answered) | test(=product_group::a_member_a_pick_names_a_piece_of_is_not_taken_out) | test(=product_group::a_member_is_taken_out_on_the_groups_list) | test(=product_group::a_splits_halves_are_told_apart_on_the_offer) | test(=product_group::strays_mated_to_each_other_come_together) | test(=product_group::what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups))) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
   (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box) | test(=msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate) | test(=msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane) | test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
