@@ -1,0 +1,19 @@
+[package]
+name = "stuckj-probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "TREE/crates/topo", features = ["test-support","sweep-testing"] }
+sweep = { path = "TREE/crates/sweep", features = ["test-support"] }
+profile = { path = "TREE/crates/profile", features = ["test-support"] }
+geom = { path = "TREE/crates/geom", features = ["test-support"] }
+geom-core = { path = "TREE/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "TREE/crates/geom-brep" }
+[profile.release]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"
+incremental = true
+codegen-units = 256
