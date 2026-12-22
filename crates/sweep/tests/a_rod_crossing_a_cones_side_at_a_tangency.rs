@@ -778,6 +778,25 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
     }
 }
 
+/// **The rod along `z` tangent to `K`'s side `10⁻³` inside its base
+/// rim**: the tangency at axial distance `2 − 10⁻³` from the apex,
+/// `(0.9995, 10⁻³, 0)`, the rod of radius `0.2` from inside, which runs
+/// past the base plane.
+fn rim_pose(tol: Tol) -> Pose {
+    let (_, n, g) = tangency();
+    let s = 2.0 - 1e-3;
+    let q = Point3::new(0.0, 2.0, 0.0) - Vec3::unit_y() * s + Vec3::unit_x() * (0.5 * s);
+    let r = 0.2;
+    Pose {
+        k: k(tol),
+        other: rod(q - n * r, Vec3::unit_z(), 1.0, r, 2.5, tol),
+        along: Vec3::unit_z(),
+        at: q,
+        normal: n,
+        answers_partner: true,
+    }
+}
+
 /// The motion off every frame: turned `0.9` about `(1, 0.4, −0.7)`, then
 /// moved by `(0.3, −0.2, 0.5)`.
 fn off_frame() -> Affine3<f64> {
@@ -1062,4 +1081,40 @@ fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
         },
         tol,
     );
+}
+
+// ---- probe only (never merged) ----
+#[test]
+fn zz_rim_explore() {
+    let tol = Tol::witness();
+    let pose = rim_pose(tol);
+    let (kc, oc) = (pose.k.1, pose.other.1);
+    let fine = meet_volume(&kc, &oc, pose.along, 400);
+    for (name, a, b) in [
+        ("K first", &pose.k.0, &pose.other.0),
+        ("K second", &pose.other.0, &pose.k.0),
+    ] {
+        for op in ["∪", "∩", "∖"] {
+            let t0 = std::time::Instant::now();
+            let run = match op {
+                "∪" => topo::union(a, b, tol),
+                "∩" => topo::intersect(a, b, tol),
+                _ => topo::subtract(a, b, tol),
+            };
+            let what = match &run {
+                Ok(res) => match res.body() {
+                    Some(b) => format!("BUILT V={}", measure("x", &b.body).0),
+                    None => "BUILT empty".to_owned(),
+                },
+                Err(e) => format!("REFUSED {e:?}"),
+            };
+            println!(
+                "[rim] eps {:e} {name} {op} ({:.0} s): {what}; oracle meet {fine}, K {}, rod {}",
+                tol.eps(),
+                t0.elapsed().as_secs_f64(),
+                kc.volume(),
+                oc.volume()
+            );
+        }
+    }
 }
