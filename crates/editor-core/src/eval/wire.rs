@@ -2320,9 +2320,33 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         written: pre.written.clone(),
         pieces: pre.pieces.clone(),
         edge_radii: edge_radii(program, pre),
+        circles: written_circles(program, pre),
         frame,
         frame_datum,
     }))
+}
+
+/// **Which canonical loops were written as a `circle`**
+/// ([`ProfileValue::circles`]), a block's by the loop it repeats.
+fn written_circles(program: &ProfileProgram, pre: &ProfilePre) -> Vec<bool> {
+    use crate::program::LoopProgram as L;
+    pre.naming
+        .loops
+        .iter()
+        .map(|anchor| {
+            let written = pre.written.loop_(anchor.kernel_loop as usize);
+            let program = written.and_then(|at| program.loops.get(at.loop_() as usize));
+            match program {
+                Some(L::Each { body, .. }) => matches!(**body, L::Circle { .. }),
+                Some(form) => matches!(form, L::Circle { .. }),
+                None => unreachable!(
+                    "kernel loop {} has no written loop: the anchor names a loop the program \
+                     drew",
+                    anchor.kernel_loop
+                ),
+            }
+        })
+        .collect()
 }
 
 /// **The per-edge radius expressions, in the sweep's own indexing** —
@@ -6322,7 +6346,10 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
-        sweep::LoftError::Skin(s) => NodeErrorKind::Skin(s),
+        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+            error: as_written(error, &values),
+            sections: profiles.to_vec(),
+        },
         other => NodeErrorKind::Loft(other),
     })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. The
@@ -6334,6 +6361,31 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         ValuePayload::Body(values[0].framed(Arc::new(built.body), id, tol)?),
         table,
     ))
+}
+
+/// `error`, its loops told as they were written: the kernel reads a
+/// circle off the geometry, where one written with vertices of its own
+/// (`circle_split`, or two arcs) looks the same, and the document holds
+/// which it is ([`ProfileValue::circles`]).
+fn as_written<T: Decide>(
+    mut error: sweep::SkinError,
+    values: &[Arc<ProfileValue<T>>],
+) -> sweep::SkinError {
+    if let sweep::SkinError::SectionShapeMismatch {
+        section,
+        mismatch:
+            sweep::SectionMismatch::Vertices {
+                loop_index,
+                first,
+                this,
+                ..
+            },
+    } = &mut error
+    {
+        first.circle = values[0].circles[*loop_index];
+        this.circle = values[*section].circles[*loop_index];
+    }
+    error
 }
 
 /// **Section `section`'s plane**: the first section's, carried by the

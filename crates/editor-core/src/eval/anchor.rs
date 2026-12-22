@@ -382,6 +382,9 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// The piece every canonical segment and vertex is — what the
     /// sweeps over this profile name their entities by.
     pub pieces: ProfilePieces,
+    /// Per CANONICAL loop, whether it was written as a `circle`, whose
+    /// vertices are its lowering's and not its author's.
+    pub circles: Vec<bool>,
     /// **Which radius expression each profile edge is drawn at**, per
     /// CANONICAL loop and then per CANONICAL segment — the indexing a
     /// sweep's own wall record uses, so a consumer pairs the two by

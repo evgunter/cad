@@ -783,7 +783,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, Section, Profile, DomainNotUnit,
+            TooFewSections, SectionShapeMismatch, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -1150,7 +1150,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
-        NodeErrorKind::Skin(e) => {
+        NodeErrorKind::Skin { error: e, .. } => {
             use sweep::{ProfileRefusal as S, SkinError as E};
             let mut levels = vec![level("SkinError", e)];
             match e {
@@ -1163,6 +1163,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::TooFewSections { .. }
                 | E::SectionShapeMismatch { .. }
+                | E::PlacementCount { .. }
+                | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
                 | E::NoParameterStep { .. }
                 | E::BadDegree { .. }
@@ -3741,17 +3743,58 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
     rows
 }
 
+/// A loft's skin refusal over three profiles.
+fn skinned(error: sweep::SkinError) -> NodeErrorKind {
+    NodeErrorKind::Skin {
+        error,
+        sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
+    }
+}
+
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
-    use sweep::SkinError as E;
+    use sweep::{SectionMismatch::Vertices, SkinError as E};
+    let outline = |vertices, circle| sweep::LoopOutline { vertices, circle };
+    let mismatched = |mismatch| E::SectionShapeMismatch {
+        section: 2,
+        mismatch,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         (
             "SectionShapeMismatch",
-            E::SectionShapeMismatch {
+            mismatched(Vertices {
+                loop_index: 1,
+                loops: 3,
+                first: outline(4, false),
+                this: outline(9, false),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle)",
+            mismatched(Vertices {
+                loop_index: 0,
+                loops: 1,
+                first: outline(4, false),
+                this: outline(2, true),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(loops)",
+            mismatched(sweep::SectionMismatch::Loops { first: 2, this: 1 }),
+        ),
+        (
+            "PlacementCount",
+            E::PlacementCount {
+                sections: 3,
+                placements: 1,
+            },
+        ),
+        (
+            "NotCompatible",
+            E::NotCompatible {
                 section: 2,
                 expected: 4,
                 found: 5,
-                what: "segments",
             },
         ),
         (
@@ -3876,7 +3919,7 @@ fn skin() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| (n.to_owned(), e))
         .chain(section_arms())
-        .map(|(n, e)| row(&format!("Skin/{n}"), NodeErrorKind::Skin(e)))
+        .map(|(n, e)| row(&format!("Skin/{n}"), skinned(e)))
         .collect()
 }
 

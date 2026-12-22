@@ -99,8 +99,8 @@ use geom_core::Tol;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
-    Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
-    TurnError, Turns, UnitVec3, UnitVec3Error, Vec3,
+    Lever, MOVE_RECOURSE, MarginDiag, NOT_YET_ENDING, Point2, Point3, RANGE_ENDING, Real,
+    RigidMotion, Share, Sign, TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
@@ -286,7 +286,7 @@ enum Locus {
 impl core::fmt::Display for Locus {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Section(i) => write!(f, "in loft section {i}"),
+            Self::Section(i) => write!(f, "in loft section {}", ordinal(*i)),
             Self::Swept => f.write_str("in the path sweep"),
         }
     }
@@ -317,19 +317,33 @@ pub enum SkinError {
         /// Sections required.
         need: usize,
     },
-    /// The sections do not describe the same thing: their loop counts,
-    /// or one loop's segment counts, differ. A skin matches segment
-    /// `j` of every section to segment `j` of every other; there is no
-    /// honest way to guess a correspondence that was not given.
+    /// The loft's sections do not describe the same thing: their loop
+    /// counts, or one loop's vertex counts, differ. A skin matches
+    /// vertex `j` of every section to vertex `j` of every other; there
+    /// is no honest way to guess a correspondence that was not given.
     SectionShapeMismatch {
-        /// The section that disagrees with section 0.
+        /// The section that disagrees with the first.
         section: usize,
-        /// What section 0 had.
+        /// What differs.
+        mismatch: SectionMismatch,
+    },
+    /// A loft was given placements that are not one per section.
+    PlacementCount {
+        /// The sections given.
+        sections: usize,
+        /// The placements given.
+        placements: usize,
+    },
+    /// Section curves handed to the skin do not share one knot vector
+    /// and one control-point count, so they did not come out of
+    /// [`make_compatible`].
+    NotCompatible {
+        /// The section that disagrees with the first.
+        section: usize,
+        /// The first section's control-point count.
         expected: usize,
-        /// What this section had.
+        /// This section's.
         found: usize,
-        /// Which count disagreed (`"loops"` or `"segments"`).
-        what: &'static str,
     },
     /// Loft section `section` does not skin, for a reason read off it
     /// alone.
@@ -451,6 +465,159 @@ pub enum SkinError {
     Structure(Built<SplineError>),
 }
 
+/// **What differs between two sections of a loft** that a pairing by
+/// order cannot join ([`SkinError::SectionShapeMismatch`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionMismatch {
+    /// How many loops each has.
+    Loops {
+        /// The first section's.
+        first: usize,
+        /// The disagreeing section's.
+        this: usize,
+    },
+    /// How many vertices one loop of each has.
+    Vertices {
+        /// Which loop, in canonical order (the outer first, the holes as
+        /// written).
+        loop_index: usize,
+        /// How many loops each section has.
+        loops: usize,
+        /// The first section's loop.
+        first: LoopOutline,
+        /// The disagreeing section's loop.
+        this: LoopOutline,
+    },
+}
+
+/// **A loop as a loft pairs it**: how many vertices it holds, and
+/// whether it is a circle no one wrote them on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoopOutline {
+    /// How many vertices the loop holds.
+    pub vertices: usize,
+    /// Whether the loop is a circle whose vertices are its lowering's.
+    /// [`Self::of`] reads it off the geometry; a caller that holds the
+    /// loop as written says it from there.
+    pub circle: bool,
+}
+
+impl LoopOutline {
+    /// `lp`'s. A circle is the loop a `circle` lowers to: a full turn, or
+    /// two arcs smooth at both joints, which only two arcs of one circle
+    /// are. One written with two vertices (`circle_split`) lowers to the
+    /// same loop, so it reads as a circle here.
+    fn of<T: Real>(lp: &profile::ValidatedLoop<T>) -> Self {
+        let vertices = lp.vertices().len();
+        let arcs = lp
+            .segments()
+            .iter()
+            .all(|s| matches!(s.kind, profile::SegmentKind::Arc { .. }));
+        let smooth = lp.tangent_joints().len() == vertices && lp.cusp_joints().is_empty();
+        Self {
+            vertices,
+            circle: lp.is_full_turn() || (vertices == 2 && arcs && smooth),
+        }
+    }
+}
+
+/// `n` and its noun, `1 loop`, `4 vertices`.
+fn counted(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+impl SectionMismatch {
+    /// **The refusal's one sentence**, each section named by the caller:
+    /// `first` writes the first section's name and `this` the disagreeing
+    /// one's. The kernel's own `Display` numbers them and a document
+    /// names their profiles, so both say one thing.
+    ///
+    /// No recourse here twists the loft: a point goes where it should
+    /// join, both loops start at vertices that should join, and a
+    /// circle, which has no vertex to start from, is offered none.
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    pub fn write_naming<W: core::fmt::Write>(
+        &self,
+        out: &mut W,
+        first: impl Fn(&mut W) -> core::fmt::Result,
+        this: impl Fn(&mut W) -> core::fmt::Result,
+    ) -> core::fmt::Result {
+        match *self {
+            Self::Loops { first: a, this: b } => {
+                out.write_str("a loft joins its sections loop by loop, but ")?;
+                first(out)?;
+                write!(out, " has {} and ", counted(a, "loop", "loops"))?;
+                this(out)?;
+                write!(
+                    out,
+                    " has {b}. Recourse: give both the same number of loops"
+                )
+            }
+            Self::Vertices {
+                loop_index,
+                loops,
+                first: a,
+                this: b,
+            } => {
+                let loop_of = |out: &mut W, is_first: bool| {
+                    match (loops, loop_index) {
+                        (1, _) => {}
+                        (_, 0) => out.write_str("the outer loop of ")?,
+                        (_, hole) => write!(out, "hole {hole} of ")?,
+                    }
+                    if is_first { first(out) } else { this(out) }
+                };
+                // Two circles differ only in how they are cut, so the cuts
+                // are said.
+                let one_circle = a.circle != b.circle;
+                let has = |out: &mut W, outline: LoopOutline| {
+                    if one_circle && outline.circle {
+                        out.write_str(" is a circle, which has no vertices,")
+                    } else {
+                        write!(
+                            out,
+                            " has {}",
+                            counted(outline.vertices, "vertex", "vertices")
+                        )
+                    }
+                };
+                out.write_str(
+                    "a loft joins its sections vertex by vertex, in order from where each \
+                     outline starts, but ",
+                )?;
+                loop_of(out, true)?;
+                has(out, a)?;
+                out.write_str(" and ")?;
+                loop_of(out, false)?;
+                if one_circle {
+                    has(out, b)?;
+                    out.write_str(if b.circle { " so" } else { ", so" })?;
+                    return write!(out, " it cannot join them. {NOT_YET_ENDING} for a circle");
+                }
+                write!(out, " has {}", b.vertices)?;
+                let short = a.vertices.abs_diff(b.vertices);
+                let first_is_short = a.vertices < b.vertices;
+                write!(
+                    out,
+                    ". Recourse: add {} to ",
+                    counted(short, "point", "points")
+                )?;
+                loop_of(out, first_is_short)?;
+                write!(
+                    out,
+                    " where the extra {} of ",
+                    if short == 1 { "vertex" } else { "vertices" }
+                )?;
+                loop_of(out, !first_is_short)?;
+                out.write_str(" should join, and start both at vertices that should join")
+            }
+        }
+    }
+}
+
 /// The lever a loft or path sweep refused over a value that is no point
 /// holds: the scalar it is evaluated in.
 const POINT_SCALAR_LEVER: &str = "evaluate the loft or sweep at a point scalar";
@@ -533,15 +700,32 @@ impl core::fmt::Display for SkinError {
                 "{have} sections were given and at least {need} are needed. Recourse: supply \
                  more sections"
             ),
-            Self::SectionShapeMismatch {
+            Self::SectionShapeMismatch { section, mismatch } => mismatch.write_naming(
+                f,
+                |f| write!(f, "section {}", ordinal(0)),
+                |f| write!(f, "section {}", ordinal(*section)),
+            ),
+            Self::PlacementCount {
+                sections,
+                placements,
+            } => write!(
+                f,
+                "the loft was given {} and {}, and each section stands on one of its own. \
+                 Recourse: give one placement per section",
+                counted(*sections, "section", "sections"),
+                counted(*placements, "placement", "placements"),
+            ),
+            Self::NotCompatible {
                 section,
                 expected,
                 found,
-                what,
             } => write!(
                 f,
-                "section {section} has {found} {what} and section 0 has {expected}, but \
-                 sections are matched by index. Recourse: supply sections with the same shape"
+                "the curves of sections {} and {} are not on the same knots and control points \
+                 ({expected} and {found} points), which a skin reads across them. Recourse: \
+                 make the section curves compatible first",
+                ordinal(0),
+                ordinal(*section),
             ),
             Self::Section { section, source } => {
                 write!(f, "{}, {source}", Locus::Section(*section))
@@ -549,9 +733,11 @@ impl core::fmt::Display for SkinError {
             Self::Profile(source) => write!(f, "{}, {source}", Locus::Swept),
             Self::DomainNotUnit { section, domain } => write!(
                 f,
-                "section {section} lives on [{}, {}], not the unit domain the sections are \
+                "section {} lives on [{}, {}], not the unit domain the sections are \
                  matched on",
-                domain.0, domain.1
+                ordinal(*section),
+                domain.0,
+                domain.1
             ),
             Self::NoParameterStep { section } => write!(
                 f,
@@ -559,8 +745,9 @@ impl core::fmt::Display for SkinError {
                  section {section}: the curves it is measured on do not move between them by \
                  anything f64 resolves against their whole travel. Recourse: move section \
                  {section} away from section {}",
-                section.saturating_sub(1),
-                section.saturating_sub(1),
+                ordinal(section.saturating_sub(1)),
+                ordinal(section.saturating_sub(1)),
+                section = ordinal(*section),
             ),
             Self::BadDegree { degree, sections } => write!(
                 f,
@@ -967,7 +1154,7 @@ fn built(e: SplineError) -> SkinError {
 ///
 /// # Errors
 ///
-/// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
+/// [`SkinError::TooFewSections`], [`SkinError::NotCompatible`]
 /// for sections that did not come out of [`make_compatible`], and
 /// [`SkinError::NoParameterStep`] where the parameters do not strictly
 /// ascend.
@@ -983,11 +1170,10 @@ pub fn skin_parameters<T: SpanLocate>(sections: &[NurbsCurve3<T>]) -> Result<Vec
     // entry is public).
     for (i, c) in sections.iter().enumerate().skip(1) {
         if c.control().len() != n {
-            return Err(SkinError::SectionShapeMismatch {
+            return Err(SkinError::NotCompatible {
                 section: i,
                 expected: n,
                 found: c.control().len(),
-                what: "compatible control points",
             });
         }
     }
@@ -1159,7 +1345,7 @@ fn chord_length_parameters<T: SpanLocate>(
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::BadDegree`],
-/// [`SkinError::SectionShapeMismatch`] for sections that did not come
+/// [`SkinError::NotCompatible`] for sections that did not come
 /// out of [`make_compatible`], [`SkinError::NoParameterStep`],
 /// [`SkinError::Fit`] for a degenerate collocation system (at an
 /// enclosure scalar, also one whose elimination over the sections'
@@ -1186,11 +1372,10 @@ pub fn skin<T: SpanLocate>(
     let n = sections[0].control().len();
     for (i, c) in sections.iter().enumerate().skip(1) {
         if c.control().len() != n || c.knots_f64_interim().knots() != knots_u.knots() {
-            return Err(SkinError::SectionShapeMismatch {
+            return Err(SkinError::NotCompatible {
                 section: i,
                 expected: n,
                 found: c.control().len(),
-                what: "compatible control points",
             });
         }
     }
@@ -1258,11 +1443,10 @@ fn skin_with<T: SpanLocate>(
         if c.control().len() != n
             || c.knots_f64_interim().knots() != knots_u.structure_f64_interim().knots()
         {
-            return Err(SkinError::SectionShapeMismatch {
+            return Err(SkinError::NotCompatible {
                 section: i,
                 expected: n,
                 found: c.control().len(),
-                what: "compatible control points",
             });
         }
     }
@@ -1624,7 +1808,8 @@ pub(crate) fn validate_guided<T: Decide, L: SectionLoop<T>>(
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
-/// naming the disagreeing section and count,
+/// naming the disagreeing section and what differs,
+/// [`SkinError::PlacementCount`],
 /// [`SkinError::Section`] for a section the profile door refuses or one
 /// with no loops (at `f64` no segment that passes the banded profile
 /// validation is refused by [`segment_curve`], so the
@@ -1674,18 +1859,16 @@ pub(crate) fn validate_loft<L: SectionLoop>(
 ///
 /// # Errors
 ///
-/// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
-/// (placements) and [`SkinError::BadDegree`].
+/// [`SkinError::TooFewSections`], [`SkinError::PlacementCount`] and
+/// [`SkinError::BadDegree`].
 pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(), SkinError> {
     if k < 2 {
         return Err(SkinError::TooFewSections { have: k, need: 2 });
     }
     if places != k {
-        return Err(SkinError::SectionShapeMismatch {
-            section: places.min(k),
-            expected: k,
-            found: places,
-            what: "placements",
+        return Err(SkinError::PlacementCount {
+            sections: k,
+            placements: places,
         });
     }
     check_degree(v_degree, k)
@@ -1713,7 +1896,7 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
 ///
 /// [`SkinError::Section`] naming the first section with no loops, then
 /// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
-/// and count.
+/// and what differs.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
     if let Some(section) = validated.iter().position(|s| s.loops().is_empty()) {
         return Err(section_refusal(section, ProfileRefusal::Empty));
@@ -1723,18 +1906,22 @@ pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result
         if s.loops().len() != loops {
             return Err(SkinError::SectionShapeMismatch {
                 section: i,
-                expected: loops,
-                found: s.loops().len(),
-                what: "loops",
+                mismatch: SectionMismatch::Loops {
+                    first: loops,
+                    this: s.loops().len(),
+                },
             });
         }
-        for (l, lp) in s.loops().iter().enumerate() {
-            if lp.vertices().len() != validated[0].loops()[l].vertices().len() {
+        for (l, (first, this)) in validated[0].loops().iter().zip(s.loops()).enumerate() {
+            if this.vertices().len() != first.vertices().len() {
                 return Err(SkinError::SectionShapeMismatch {
                     section: i,
-                    expected: validated[0].loops()[l].vertices().len(),
-                    found: lp.vertices().len(),
-                    what: "segments",
+                    mismatch: SectionMismatch::Vertices {
+                        loop_index: l,
+                        loops,
+                        first: LoopOutline::of(first),
+                        this: LoopOutline::of(this),
+                    },
                 });
             }
         }
@@ -2116,11 +2303,10 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
     };
     let n = lower.control().len();
     if upper.control().len() != n {
-        return Err(SkinError::SectionShapeMismatch {
+        return Err(SkinError::NotCompatible {
             section: 1,
             expected: n,
             found: upper.control().len(),
-            what: "compatible control points",
         });
     }
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
@@ -2168,8 +2354,9 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
 ///
 /// # Errors
 ///
-/// [`SkinError::TooFewSections`], [`SkinError::SectionShapeMismatch`]
-/// (placement, loop and segment counts), [`SkinError::Section`],
+/// [`SkinError::TooFewSections`], [`SkinError::PlacementCount`],
+/// [`SkinError::SectionShapeMismatch`] (loop and vertex counts),
+/// [`SkinError::Section`],
 /// [`SkinError::BadDegree`], and every refusal
 /// [`make_compatible`] and [`skin_parameters`] carry.
 ///

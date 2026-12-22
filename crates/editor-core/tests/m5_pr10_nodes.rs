@@ -314,9 +314,14 @@ fn mismatched_sections_refuse_before_the_frontier() {
     doc = d;
     let (doc, loft) = insert(doc, lofted(&[a, b], count(1)));
     with_failure(&doc, loft, |kind| match kind {
-        NodeErrorKind::Skin(e) => {
-            let msg = e.to_string();
-            assert!(msg.contains("segments"), "{msg}");
+        NodeErrorKind::Skin { error, .. } => {
+            assert!(
+                matches!(
+                    error,
+                    sweep::SkinError::SectionShapeMismatch { section: 1, .. }
+                ),
+                "{error}"
+            );
         }
         other => panic!("expected a Skin refusal, got {other:?}"),
     });

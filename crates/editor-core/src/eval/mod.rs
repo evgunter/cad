@@ -2430,7 +2430,13 @@ pub enum NodeErrorKind {
     /// compatibility door): section shapes that do not correspond,
     /// open/closed mixing, degenerate sections, an unusable v-degree,
     /// a path whose frame does not exist.
-    Skin(SkinError),
+    Skin {
+        /// The construction's own refusal.
+        error: SkinError,
+        /// The profiles the loft reads, in section order: what a refusal
+        /// that sets two sections against each other names them by.
+        sections: Vec<RecipeNodeId>,
+    },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
@@ -3231,7 +3237,17 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
-            Self::Skin(e) => write!(f, "the skin construction refused: {e}"),
+            // Two sections set against each other are named as their
+            // author knows them, by their profiles.
+            Self::Skin {
+                error: SkinError::SectionShapeMismatch { section, mismatch },
+                sections,
+            } if sections.len() > *section => mismatch.write_naming(
+                f,
+                |f| f.node(by.node(sections[0])),
+                |f| f.node(by.node(sections[*section])),
+            ),
+            Self::Skin { error, .. } => write!(f, "the skin construction refused: {error}"),
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",

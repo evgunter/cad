@@ -269,7 +269,10 @@ fn witness(class: C, tol: Tol) -> K {
         C::Motion => K::Motion(geom_core::RigidMotionError::NonFinite(
             geom_core::MotionPart::Angle,
         )),
-        C::Skin => K::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
+        C::Skin => K::Skin {
+            error: sweep::SkinError::TooFewSections { have: 1, need: 2 },
+            sections: Vec::new(),
+        },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
         C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
         C::MissingInput => K::MissingInput { input: n(3) },
