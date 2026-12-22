@@ -3319,18 +3319,53 @@ fn zz_coverage_by_a_graze_on_main() {
     let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
     let poses = [
-        ("bite about (0.15,1.2,1.1) far-1e-4", cylinder(rod.0, rod.1, rod.2), p(0.15, 1.2, 1.1), 0.688_116_022_407_651_2 - 1e-4),
-        ("bite about (0.15,1.2,1.1) far-1e-5", cylinder(rod.0, rod.1, rod.2), p(0.15, 1.2, 1.1), 0.688_116_022_407_651_2 - 1e-5),
-        ("oblique rod far-1e-5", cylinder(p(0.1, 1.25, 1.05), Vec3::new(1.0, 0.25, -0.15), 0.42), p(0.05, 1.2, 1.0), 0.695_885_242_960_237_6 - 1e-5),
-        ("narrow cone loop b far-1e-5", narrow, p(2.10, 0.03, 2.37), 2.013_550_123_087_465 - 1e-5),
+        (
+            "bite about (0.15,1.2,1.1) far-1e-4",
+            cylinder(rod.0, rod.1, rod.2),
+            p(0.15, 1.2, 1.1),
+            0.688_116_022_407_651_2 - 1e-4,
+        ),
+        (
+            "bite about (0.15,1.2,1.1) far-1e-5",
+            cylinder(rod.0, rod.1, rod.2),
+            p(0.15, 1.2, 1.1),
+            0.688_116_022_407_651_2 - 1e-5,
+        ),
+        (
+            "oblique rod far-1e-5",
+            cylinder(p(0.1, 1.25, 1.05), Vec3::new(1.0, 0.25, -0.15), 0.42),
+            p(0.05, 1.2, 1.0),
+            0.695_885_242_960_237_6 - 1e-5,
+        ),
+        (
+            "narrow cone loop b far-1e-5",
+            narrow,
+            p(2.10, 0.03, 2.37),
+            2.013_550_123_087_465 - 1e-5,
+        ),
     ];
     let mut out = Vec::new();
     for (what, partner, c, r) in poses {
         let region = ExtentBall::fixture(c, r);
-        for (order, (a, b)) in [("", (&unit_cone(), &partner)), (" rev", (&partner, &unit_cone()))] {
+        for (order, (a, b)) in [
+            ("", (&unit_cone(), &partner)),
+            (" rev", (&partner, &unit_cone())),
+        ] {
             let w = format!("{what}{order}");
-            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| graze_outcome(&w, (a, b), region)))
-                .unwrap_or_else(|e| format!("PANIC {}", e.downcast_ref::<String>().cloned().unwrap_or_default().chars().take(140).collect::<String>()));
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                graze_outcome(&w, (a, b), region)
+            }))
+            .unwrap_or_else(|e| {
+                format!(
+                    "PANIC {}",
+                    e.downcast_ref::<String>()
+                        .cloned()
+                        .unwrap_or_default()
+                        .chars()
+                        .take(140)
+                        .collect::<String>()
+                )
+            });
             out.push(format!("{w}: {got}"));
         }
     }
