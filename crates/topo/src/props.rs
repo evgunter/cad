@@ -1969,7 +1969,27 @@ pub(crate) fn certify_role<T: Decide>(
             Ok((exact, limit)) => certified_of(read_sign(exact, certified), limit),
         })
     };
-    let lane_free = || match rounding() {
+    let lane_free = || {
+        let line = format!(
+            "LANEFREE {} test={:?} bin={:?}\n{}\nENDLANEFREE\n",
+            core::any::type_name::<T>(),
+            std::thread::current().name(),
+            std::env::args().next(),
+            std::backtrace::Backtrace::force_capture()
+        );
+        eprintln!("{line}");
+        if let Ok(path) = std::env::var("LANEFREE_LOG") {
+            use std::io::Write as _;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .and_then(|mut f| f.write_all(line.as_bytes()))
+                .ok();
+        }
+        std::process::abort();
+        #[allow(unreachable_code)]
+        match rounding() {
         Err(source) => Certified::Refused(source),
         Ok(bound) => {
             let (lo, hi, lever) = reading.ends();
@@ -1988,6 +2008,7 @@ pub(crate) fn certify_role<T: Decide>(
                 }
                 RoleRead::Unread(unread) => Certified::Unresolved(unread, SignLimit::Scalar),
             }
+        }
         }
     };
     match read(interval(false)) {
