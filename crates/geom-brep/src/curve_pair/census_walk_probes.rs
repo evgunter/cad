@@ -349,3 +349,106 @@ fn p7_a_crossing_at_the_cut() {
         }
     }
 }
+
+/// Cuts a decreasing distance from the crossing: how near the run's end a
+/// crossing must stand before it is no longer reported, and at what
+/// distance along the curve and between the two parameters.
+#[test]
+fn p8_the_ring_at_the_cut() {
+    let (c, d) = (looped(0.0), looped(0.0));
+    let r = 0.1875f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    for off in [0.0, 1e-10, 3e-10, 5e-10, 1e-9, 2e-9, 3e-9, 5e-9, 1e-8, 3e-8, 1e-7] {
+        for (what, sa, sb) in [
+            ("out: b starts before l", (0.0, 1.0), (l - off, 1.0)),
+            ("in: b starts past l", (0.0, 1.0), (l + off, 1.0)),
+            ("both start, b before l", (e, 1.0), (l - off, 1.0)),
+            ("both start before", (e - off, 1.0), (l - off, 1.0)),
+            ("a ends at e+off", (0.0, e + off), (e / 2.0, 1.0)),
+        ] {
+            let (a, b) = (Span::new(&c, sa), Span::new(&d, sb));
+            let m = meet(&a, &b, band());
+            let gone = (c.eval(l) - c.eval(l - off)).norm();
+            let kept = m.as_ref().map_or_else(|r| r.beside.to_vec(), |m| m.beside.to_vec());
+            println!("P8 off={off:e} chord={gone:.1e} {what}: {} params={:?}", show(&m).chars().take(200).collect::<String>(), params(&a, &b, &kept));
+        }
+    }
+}
+
+/// The crossing with one parameter in the run and the other `off` past its
+/// end: the ring's choice.
+#[test]
+fn p9_the_ring_past_the_run() {
+    let (c, d) = (looped(0.0), looped(0.0));
+    let r = 0.1875f64.sqrt();
+    let l = 0.5 + r;
+    for off in [-1e-9, 0.0, 1e-10, 1e-9, 2e-9, 3e-9, 4e-9, 5e-9, 1e-8, 1e-7, 1e-6] {
+        let (a, b) = (Span::new(&c, (0.0, 1.0)), Span::new(&d, (0.0, l - off)));
+        let m = meet(&a, &b, band());
+        let kept = m.as_ref().map_or_else(|r| r.beside.to_vec(), |m| m.beside.to_vec());
+        println!("P9 off={off:e} chord={:.1e}: {} params={:?}", (c.eval(l) - c.eval(l - off)).norm(), show(&m).chars().take(200).collect::<String>(), params(&a, &b, &kept));
+    }
+}
+
+/// `Interval` spans whose shared cut is an enclosure `w` wide: what is read
+/// beside the run is the crossing alone, or a refusal.
+#[test]
+fn p10_an_enclosed_cut_at_interval() {
+    use geom_core::{Interval, Real};
+    let f = Interval::from_f64;
+    let cubic = || {
+        let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap()).fixture_at(Interval::from_f64);
+        let ctl = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]].map(|[x, y]| Point3::new(f(x), f(y), f(0.0))).to_vec();
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, ctl, vec![f(1.0); 4]).unwrap()))
+    };
+    let straight = || {
+        let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap()).fixture_at(Interval::from_f64);
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, vec![Point3::new(f(0.0), f(0.0), f(0.0)), Point3::new(f(1.0), f(0.5), f(0.0))], vec![f(1.0); 2]).unwrap()))
+    };
+    for w in [0.0, 1e-16, 1e-15, 1e-12, 1e-10, 1e-9] {
+        for (name, c, d) in [("cubic", cubic(), cubic()), ("straight", straight(), straight())] {
+            let cut = Interval::from_bounds(0.4 - w, 0.4 + w);
+            let (a, b) = (Span::new(&c, (f(0.0), f(0.6))), Span::new(&d, (cut, f(1.0))));
+            let out = match meet(&a, &b, band()) {
+                Ok(m) => format!("OK shared={} n={} beside={:?}", m.shared.is_some(), m.points.len(), m.beside.iter().map(|m| (m.on_a, m.on_b)).collect::<Vec<_>>()),
+                Err(r) => format!("ERR {:?} shared={} beside={:?}", r.fault, r.shared.is_some(), r.beside.iter().map(|m| (m.on_a, m.on_b)).collect::<Vec<_>>()),
+            };
+            println!("P10 w={w:e} {name}: {}", out.chars().take(420).collect::<String>());
+        }
+    }
+}
+
+/// Two copies of a boxed straight rail at `Sym<Interval>` over spans that
+/// share a part: a run, and nothing beside it.
+#[test]
+fn p11_a_part_beside_a_boxed_run() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Interval, Real, Sym, SymBudget, SymRetry, SymRules};
+    type B = Sym<Interval>;
+    for half in [0.0, 1e-9, 0.01] {
+        for bent in [false, true] {
+            let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+            let t0 = std::time::Instant::now();
+            let (out, _) = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+                let p: B = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.5 - half, 0.5 + half), 0.5 - half, 0.5 + half);
+                let f = B::from_f64;
+                let rail = || {
+                    let (d, ks) = if bent { (2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]) } else { (1, vec![0.0, 0.0, 1.0, 1.0]) };
+                    let knots = Knots::from(KnotVector::clamped(ks, d).unwrap()).fixture_at(B::from_f64);
+                    let mut ctl = vec![Point3::new(p, f(0.0), f(0.0)), Point3::new(f(1.0), f(0.0), f(1.0))];
+                    if bent {
+                        ctl.insert(1, Point3::new(f(0.5), f(0.4), f(0.5)));
+                    }
+                    let n = ctl.len();
+                    Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, ctl, vec![f(1.0); n]).unwrap()))
+                };
+                let (a, b) = (rail(), rail());
+                match meet(&Span::new(&a, (f(0.0), f(0.6))), &Span::new(&b, (f(0.4), f(1.0))), band()) {
+                    Ok(m) => format!("OK shared={} beside={:?}", m.shared.is_some(), m.beside.iter().map(|m| (m.on_a, m.on_b)).collect::<Vec<_>>()),
+                    Err(r) => format!("ERR {:?} shared={} beside={}", r.fault, r.shared.is_some(), r.beside.len()),
+                }
+            });
+            println!("P11 half={half:e} bent={bent}: {} [{:?}]", out.chars().take(330).collect::<String>(), t0.elapsed());
+        }
+    }
+}
