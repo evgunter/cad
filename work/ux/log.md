@@ -3109,3 +3109,8 @@ Three more lanes were sitting on the hosted queue with messages unread
 (mate-marks, ev-holes-checks, spaces-said); they were interrupted at 22:35Z.
 Every review I send out now goes with a message to its lane: finish the local
 run, add it to the body, end the turn.
+
+**22:41Z. PR 9153 (the Boolean tool's button names what it places or moves)
+out for review** at dfbd497ab2, its body rewritten from the lane's report. The
+lane found one red of its own (`viewer-rosters.sh`) and fixes it while the
+review runs, with two tests it had named as missing.
