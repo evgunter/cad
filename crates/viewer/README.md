@@ -3241,8 +3241,14 @@ target: a live change like any other, judged by the same door and
 undone as one step. The target is picked as a body (its space) or as
 the world or a new space. A mate is a constraint of one placement and
 reads its `to` in that placement's target: a `to` picked in another
-space is held, the panel naming both spaces, with "into <that space>"
-beside it as a target change of its own. A target change keeps every
+space is held, the panel naming both spaces, and each placement that
+would relate them is offered beside it, saying what it strands: "into
+<that space>", a target change of its own, and, where the body picked
+is no copy, "place <that body> here and mate to that copy". Which space
+a body stands in is said wherever a body or a copy is selected ("in the
+world"; "in the space of Extrude 1, not the world"), in the words the
+editor's first row uses, and the picture tells a shown space that is not
+the world apart from the world. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is
@@ -3359,16 +3365,33 @@ selected drawn body, and as the action of the `EmptyProduct`,
 `StrandedProduct` and `unused` recourses, each one action and one undo:
 a copy in the world is added to the slot (`SetProduct`); a placement's
 copy that nothing in its space reads (no operand, no mate pose, no
-pick) has its placement re-targeted into the world by the target edit,
-its values kept, a space the gesture minted and left empty deleted, and
-is added; where that copy's own constraints read the space it leaves (a
-mate's `to`, a value along a direction or about an axis), the change is
-held as the editor holds it: the door refuses `Refusal::TargetHeld` and
-the placement editor opens on the copy with its target set to the world,
-those rows marked to re-pick or strike; any other body is
-placed into the world by the identity bundle and that copy added. A
+pick), and whose own constraints read nothing there, has its placement
+re-targeted into the world by the target edit, its values kept, a space
+the gesture minted and left empty deleted, and is added; bodies mated
+together in another space are added together, as below; any other body
+is placed into the world by the identity bundle and that copy added. A
 fresh body therefore reports `unused` (D10 `[operations]`), with this
 door as its recourse.
+
+**Bodies mated together in one space enter another together, as one body
+placed once.** Mating a tube to an elbow in the elbow's space says where
+the tube stands against the elbow. Taking the pair into the world adds
+where the pair stands, and says nothing else over again. Today's means:
+on any body of such a group, the product door names every member on its
+control ("Add HollowTube 1 and the copy of HollowTube 2 to the product")
+and writes their `⊔` in that space and one placement of it into the
+world by the identity bundle, as one action. No mate, value or target of
+a member is touched. The members are proposed from the mates once; from
+then on the `⊔`'s own list is the group, and a body mated on later joins
+it by another press, never by itself. Where a member already has a copy
+in the world, that placement is re-pointed onto the `⊔`. A pick on a
+piece of a placed `⊔` reaches that member's own placement, and a member
+is taken out on the `⊔`'s list.
+
+**A button that answers a fault clears it.** It asks its own act's check
+first, as the re-point offer does, and is drawn only where one press
+lands, clears that fault and raises no other. Where no single press
+does, there is no button, and the fault says the steps in words.
 
 **Whether a document is a part is said before it matters.** A saved
 document can be added as a part exactly when its product slot reads a
