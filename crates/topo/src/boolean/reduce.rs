@@ -9702,46 +9702,62 @@ mod arc_end_rows {
     use crate::test_support_fixtures::half_disc_cap;
     use geom_core::{Band, Tol, Vec3};
 
-    /// **A wall root landing beside an arc's end, in the band's own
-    /// parting, escalates.** A line from a sphere's centre crosses it at
-    /// a point `≈ 1.34·zero` from the half-disc cap's arc end and its
-    /// corner, which the band `(ε, 1.25ε)` reads clear of both: the
-    /// boundary reading puts a point at an end only on its raw chord, the
-    /// distance the vertex pass reads to the corner, so the two no longer
-    /// part. The point's foot lies within the zero band of the end along
-    /// the arc, which the side of the end cannot place beside a chord past
-    /// the band, so the root's placement escalates on that straddle.
+    /// **A wall root beside an arc's end is read by how near its line
+    /// passes the end's corner.** A line from a sphere's centre crosses it
+    /// beside the half-disc cap's arc end. Where the line passes within
+    /// the zero band of the corner, the root and the corner are one
+    /// meeting, though the root's own point stands `≈ 1.34·zero` from it,
+    /// past the band `(ε, 1.25ε)`. Where the line passes the corner inside
+    /// the band's gap, the root escalates.
     #[test]
-    fn a_root_beside_an_arc_end_in_the_bands_own_parting_escalates() {
+    fn a_root_beside_an_arc_end_is_read_by_how_near_its_line_passes_the_corner() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
         let (body, cap, end) = half_disc_cap(0.0, tol);
-        let q = end + Vec3::new(-0.95 * zero, 0.95 * zero, 0.0);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
-        let reach = (q - geom_core::Point3::origin()).norm();
-        let sphere = geom::Surface::Sphere {
-            frame: geom::Frame::new(geom_core::Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(reach, geom_core::Tol::witness()),
+        let read = |x: f64, y: f64| {
+            let q = end + Vec3::new(x * zero, y * zero, 0.0);
+            let reach = (q - geom_core::Point3::origin()).norm();
+            let sphere = geom::Surface::Sphere {
+                frame: geom::Frame::new(
+                    geom_core::Point3::origin(),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(reach, tol),
+            };
+            let line = geom::Curve3::line(
+                geom_core::Point3::origin(),
+                geom_core::UnitVec3::chord(q - geom_core::Point3::origin()).0,
+            );
+            wall_crossing(
+                &body,
+                cap,
+                crate::boolean::Operand::B,
+                &sphere,
+                &line,
+                0.5 * reach,
+                1.5 * reach,
+                narrow,
+                &super::door_escalates,
+            )
         };
-        let line = geom::Curve3::line(
-            geom_core::Point3::origin(),
-            geom_core::UnitVec3::chord(q - geom_core::Point3::origin()).0,
-        );
-        let got = wall_crossing(
-            &body,
-            cap,
-            crate::boolean::Operand::B,
-            &sphere,
-            &line,
-            0.5 * reach,
-            1.5 * reach,
-            narrow,
-            &super::door_escalates,
-        );
+        let got = read(-0.95, 0.95);
+        let Ok(super::SpanVerdict::Pierce {
+            p,
+            at: super::FaceContainment::OnVertex(corner),
+            ..
+        }) = &got
+        else {
+            panic!("the line meets the corner: {got:?}");
+        };
+        assert!((*p - end).norm() <= zero, "split off the corner: {p:?}");
+        let (_, stored) = body.vertex_points().find(|(v, _)| v == corner).unwrap();
+        assert!((stored - end).norm() <= zero, "another corner: {stored:?}");
+        let got = read(-0.3, 1.12);
         assert!(
-            matches!(&got, Err(crate::boolean::BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("curve_pair_span_end_straddle")),
-            "the root's placement escalates on the end's straddle: {got:?}"
+            matches!(&got, Err(crate::boolean::BooleanError::Escalated { .. })),
+            "the line passes the corner in the band's gap: {got:?}"
         );
     }
 }

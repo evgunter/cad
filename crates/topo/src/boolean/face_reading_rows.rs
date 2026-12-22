@@ -1144,47 +1144,64 @@ where
     }
 }
 
+/// By how far over the trim edge a curve passes, in zero bands, how its
+/// crossing reads: within the zero the crossing and the edge are one
+/// meeting, in the band's gap it is refused, and past it the root's own
+/// side.
+const BESIDE_THE_TRIM: [(f64, &str); 9] = [
+    (0.0, "edge"),
+    (0.5, "edge"),
+    (-0.5, "edge"),
+    (1.5, "in band"),
+    (5.0, "in band"),
+    (9.0, "in band"),
+    (-5.0, "in band"),
+    (15.0, "in"),
+    (-15.0, "out"),
+];
+
 /// **A crossing's side is asked of its curve against the trim edge, not
-/// read at its own point** ([`super::trim_side`]). By how far over the
-/// edge the curve passes: within the band's zero the crossing and the edge
-/// are one meeting, standing at the edge, though the root is hundreds of
-/// zero bands from it; in the band's gap it is refused as in band; past
-/// the gap it is the side the root stands on. A line and a straight
-/// spline read alike, at `f64` and at an enclosure scalar, but for the
-/// refusal's words: at `Interval` the pair walk runs out of budget on a
-/// straight spline against a line
-/// (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`),
-/// so in the gap it refuses as unread there.
+/// read at its own point** ([`super::trim_side`]): the table above, for a
+/// line at `f64` and at an enclosure scalar and for a straight spline at
+/// `f64`. Each root within the zero stands hundreds of zero bands from the
+/// edge.
 ///
-/// Mutants: the pass's meeting not taken (step 2 skipped), red at half a
-/// band; the crossing's own point read wherever it is off the boundary
-/// (step 3 with no pass), red at five.
+/// Mutants: the pass's meeting not taken, red at half a band; the
+/// crossing's own point read wherever it is off the boundary, red at five.
 #[test]
 fn a_crossing_is_read_against_the_trim_by_how_near_its_curve_passes() {
-    let rows = [
-        (0.0, "edge"),
-        (0.5, "edge"),
-        (-0.5, "edge"),
-        (1.5, "in band"),
-        (5.0, "in band"),
-        (9.0, "in band"),
-        (-5.0, "in band"),
-        (15.0, "in"),
-        (-15.0, "out"),
-    ];
     let mut wrong = Vec::new();
-    for spline in [false, true] {
-        for (over, want) in rows {
-            let read = [
-                beside_the_trim::<f64>(spline, over),
-                beside_the_trim::<geom_core::Interval>(spline, over),
-            ];
-            let unread = spline && want == "in band" && read[1] == "Unsettled(Exhausted)";
-            if read[0] != want || !(read[1] == want || unread) {
-                wrong.push(format!(
-                    "spline {spline}, {over} over: {want}, got {read:?}"
-                ));
+    for (over, want) in BESIDE_THE_TRIM {
+        for (what, got) in [
+            ("a line", beside_the_trim::<f64>(false, over)),
+            (
+                "a line at Interval",
+                beside_the_trim::<geom_core::Interval>(false, over),
+            ),
+            ("a spline", beside_the_trim::<f64>(true, over)),
+        ] {
+            if got != want {
+                wrong.push(format!("{what}, {over} over: {want}, got {got}"));
             }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A straight spline's crossing at `Interval` reads the trim as the
+/// table above says**, but for the refusal's words in the gap: the pair
+/// walk runs out of budget on a straight spline against a line
+/// (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`),
+/// so there it refuses as unread. Within the zero it reads the edge at a
+/// point of the spline that stands on it.
+#[test]
+fn an_interval_splines_crossing_is_read_against_the_trim_or_refused_as_unread() {
+    let mut wrong = Vec::new();
+    for (over, want) in BESIDE_THE_TRIM {
+        let got = beside_the_trim::<geom_core::Interval>(true, over);
+        let unread = want == "in band" && got == "Unsettled(Exhausted)";
+        if got != want && !unread {
+            wrong.push(format!("{over} over: {want}, got {got}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
