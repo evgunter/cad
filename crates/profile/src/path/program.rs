@@ -3691,15 +3691,26 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
         },
         // A chain reports into the sink as it closes; a complete-loop
         // form mints no chain and draws every piece it names.
-        Walked::Closed { closed, .. } => emitting.take().unwrap_or_else(|| {
-            closed
+        Walked::Closed { at, closed } => match (emitting.take(), steps[at].verb().is_loop_form()) {
+            (Some(pieces), false) => pieces,
+            (None, true) => closed
                 .structure
                 .pieces
                 .iter()
                 .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
                 .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
-                .collect()
-        }),
+                .collect(),
+            (reported, form) => unreachable!(
+                "step {at} closed the loop: a chain reports as it closes and a complete-loop \
+                 form does not, yet the sink {} for a step that is {}a complete-loop form",
+                if reported.is_some() {
+                    "holds a report"
+                } else {
+                    "is empty"
+                },
+                if form { "" } else { "not " }
+            ),
+        },
     };
     Ok(PrefixEmission { pieces })
 }

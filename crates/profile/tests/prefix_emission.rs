@@ -4,14 +4,14 @@
 //!
 //! The pin it carries: no later step moves an emitted piece's start,
 //! but for the one move the seam fillet's close makes, its retrim of
-//! the first piece's start (the 2026-11-02 residue's Q3).
+//! the first piece (the 2026-11-02 residue's Q3).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{coverage_corpus, tol};
-use geom_core::{Bounds, Interval, Point2};
+use geom_core::{Bounds, Interval, Point2, Tol, Vec2};
 use profile::{
-    Emission, Piece, PieceCarrier, PieceEmission, PieceRole, PrefixEmission, ReplayStructure, Step,
-    Target, Verb, prefix_emission,
+    ArcSide, ClosedLoop, Emission, Open, Piece, PieceCarrier, PieceEmission, PieceRole,
+    PrefixEmission, ReplayStructure, Start, Step, Sweep, Target, Verb, prefix_emission,
 };
 
 /// The emission at `T` of every prefix of `program`, the empty one
@@ -47,13 +47,66 @@ fn carrier_bits<T: Bounds + Copy + geom_core::Real>(c: PieceCarrier<T>) -> (bool
     }
 }
 
+/// Which retrim a seam fillet's close does to the first piece
+/// (`Core::retrim_first`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Arm {
+    /// A line incoming (`fillet(r)`): the start moves along the first
+    /// side's director, and its stride keeps that director.
+    Along,
+    /// An arc incoming (`arc_fillet`): the start is the tangency's
+    /// projection off the fillet's centre, and the first side takes its
+    /// stride again from its chord, so its ray may turn too.
+    Chord,
+}
+
+/// The arm of the seam close at step `close`, read off the fillet verb
+/// it closes.
+fn retrim_arm(program: &[Step<f64>], close: usize) -> Arm {
+    let opener = program[..close].iter().rev().find_map(|s| match s.verb() {
+        v @ (Verb::Fillet | Verb::ArcFillet | Verb::FilletArc | Verb::ArcFilletArc) => Some(v),
+        _ => None,
+    });
+    match opener {
+        Some(Verb::Fillet) => Arm::Along,
+        Some(Verb::ArcFillet) => Arm::Chord,
+        other => panic!(
+            "the seam close at step {close} closes a fillet the pin has no arm for: {other:?}"
+        ),
+    }
+}
+
+/// How far the retrimmed start may stand off the first side's old line,
+/// and how far the chord arm may turn its ray (the cross product of the
+/// old and new unit rays): rounding in the fillet's construction, far
+/// below any length the kernel resolves.
+const RETRIM_SLACK: f64 = 1e-12;
+
+/// The magnitude an enclosure bounds: the larger of its ends'.
+fn mag<T: Bounds + Copy>(x: T) -> f64 {
+    x.lo().abs().max(x.hi().abs())
+}
+
+fn cross<T: geom_core::Real + Bounds + Copy>(a: Vec2<T>, b: Vec2<T>) -> f64 {
+    mag(a.x * b.y - a.y * b.x)
+}
+
 /// What the pin found over one lane's prefixes of one program: how many
 /// emitted pieces it held against a longer prefix, and the seam
-/// retrims it met.
+/// retrims it met on each arm.
 #[derive(Default)]
 struct Held {
     pieces: usize,
-    retrims: usize,
+    along: usize,
+    chord: usize,
+}
+
+impl Held {
+    fn add(&mut self, other: &Held) {
+        self.pieces += other.pieces;
+        self.along += other.along;
+        self.chord += other.chord;
+    }
 }
 
 /// **No later step moves an emitted piece's start**, over `program`'s
@@ -61,8 +114,10 @@ struct Held {
 /// every longer prefix, in the same place in the emission order, from
 /// the same start, on the same carrier, to the bit. The one exception
 /// is the seam fillet's close (`to(Start)`), which retrims the first
-/// piece's start: there the first piece is a straight, and its start
-/// moves along its own line.
+/// piece, a straight: its start moves along its line to within
+/// [`RETRIM_SLACK`], and its ray stays to the bit on the
+/// [`Arm::Along`] arm and turns by at most [`RETRIM_SLACK`] on the
+/// [`Arm::Chord`] arm.
 fn pin<T: profile::ArcCarrierScalar + Bounds>(
     what: &str,
     program: &[Step<f64>],
@@ -91,20 +146,36 @@ fn pin<T: profile::ArcCarrierScalar + Bounds>(
             );
             held.pieces += 1;
             if closes_at_seam && at == 0 {
-                held.retrims += 1;
-                let PieceCarrier::Straight { ray } = was.carrier else {
+                let arm = retrim_arm(program, step);
+                let PieceCarrier::Straight { ray: old } = was.carrier else {
                     panic!("{what}: the seam fillet retrims a straight first side")
                 };
-                let PieceCarrier::Straight { .. } = now.carrier else {
+                let PieceCarrier::Straight { ray: new } = now.carrier else {
                     panic!("{what}: the retrimmed first side stays straight")
                 };
-                let moved = now.start - was.start;
-                let (r, m) = (ray.get(), moved);
-                let off = (r.x * m.y - r.y * m.x).hi().abs();
+                let off = cross(old.get(), now.start - was.start);
                 assert!(
-                    off <= 1e-9,
-                    "{what}: the retrim moves the first piece's start off its own line by {off:e}"
+                    off <= RETRIM_SLACK,
+                    "{what} ({arm:?}): the retrim moves the first piece's start off its old line by {off:e}"
                 );
+                match arm {
+                    Arm::Along => {
+                        held.along += 1;
+                        assert_eq!(
+                            carrier_bits(now.carrier),
+                            carrier_bits(was.carrier),
+                            "{what}: the retrim along the first side's director keeps its ray"
+                        );
+                    }
+                    Arm::Chord => {
+                        held.chord += 1;
+                        let tilt = cross(old.get(), new.get());
+                        assert!(
+                            tilt <= RETRIM_SLACK,
+                            "{what}: the chord retrim turns the first piece's ray by {tilt:e}"
+                        );
+                    }
+                }
                 continue;
             }
             assert_eq!(
@@ -122,9 +193,44 @@ fn pin<T: profile::ArcCarrierScalar + Bounds>(
     held
 }
 
-/// **The corpus, every prefix, at `f64` and at `Interval` guided by the
-/// `f64` record.** Keyed on [`Verb::ALL`]: the corpus replays every verb
-/// the table declares, so every verb's emission is held to the pin.
+/// `at(0,0).angle(0).line(3).angle(2).arc_fillet(Sweep { r: 3.5, Left,
+/// 1.9 }, 0.3).to(Start)`: a seam fillet on an arc incoming, the
+/// [`Arm::Chord`] retrim, which the coverage corpus does not reach.
+fn arc_incoming_seam() -> ClosedLoop<f64> {
+    let w = Tol::witness();
+    Open.at(Point2::new(0.0, 0.0))
+        .angle(0.0, w)
+        .unwrap()
+        .line(3.0, w)
+        .unwrap()
+        .angle(2.0, w)
+        .unwrap()
+        .arc_fillet(
+            Sweep {
+                r: 3.5,
+                side: ArcSide::Left,
+                angle: 1.9,
+            },
+            0.3,
+            w,
+        )
+        .unwrap()
+        .to(Start, w)
+        .unwrap()
+}
+
+/// Whether the enclosure `enc` holds `exact`, coordinate by coordinate.
+fn encloses(enc: [Interval; 2], exact: [f64; 2]) -> bool {
+    enc.iter()
+        .zip(exact)
+        .all(|(e, x)| e.lo() <= x && x <= e.hi())
+}
+
+/// **The coverage corpus and [`arc_incoming_seam`], every prefix, at
+/// `f64` and at `Interval` guided by the `f64` record.** Keyed on
+/// [`Verb::ALL`]: the corpus replays every verb the table declares, so
+/// every verb's emission is held to the pin; and both retrim arms are
+/// reached at both lanes.
 #[test]
 fn no_later_step_moves_an_emitted_pieces_start() {
     let corpus = coverage_corpus();
@@ -141,9 +247,10 @@ fn no_later_step_moves_an_emitted_pieces_start() {
         missing.is_empty(),
         "the corpus replays no step of {missing:?}, so the pin says nothing of them"
     );
+    let rows: Vec<ClosedLoop<f64>> = corpus.into_iter().chain([arc_incoming_seam()]).collect();
     let (mut f64_held, mut interval_held) = (Held::default(), Held::default());
     let mut entries = 0;
-    for (i, closed) in corpus.iter().enumerate() {
+    for (i, closed) in rows.iter().enumerate() {
         let program = &closed.program;
         let plain = prefixes::<f64>(program, None);
         let whole = plain.last().expect("the whole program is a prefix");
@@ -175,14 +282,11 @@ fn no_later_step_moves_an_emitted_pieces_start() {
                 "row {i} prefix {k}: {first} starts off the entry's bound point"
             );
         }
-        let held = pin(&format!("row {i} at f64"), program, &plain);
-        f64_held.pieces += held.pieces;
-        f64_held.retrims += held.retrims;
+        f64_held.add(&pin(&format!("row {i} at f64"), program, &plain));
         let guided = prefixes::<Interval>(program, Some(&closed.structure));
-        let held = pin(&format!("row {i} at interval"), program, &guided);
-        interval_held.pieces += held.pieces;
-        interval_held.retrims += held.retrims;
-        // The interval lane encloses the f64 lane's report.
+        interval_held.add(&pin(&format!("row {i} at interval"), program, &guided));
+        // The interval lane encloses the f64 lane's report: each start
+        // and each carrier.
         for (k, (a, b)) in plain.iter().zip(&guided).enumerate() {
             assert_eq!(
                 a.pieces().iter().map(|(p, _)| *p).collect::<Vec<_>>(),
@@ -190,17 +294,28 @@ fn no_later_step_moves_an_emitted_pieces_start() {
                 "row {i} prefix {k}: the lanes emit the same pieces"
             );
             for ((piece, x), (_, y)) in a.pieces().iter().zip(b.pieces()) {
-                for (what, exact, enc) in [
-                    ("start x", x.start.x, y.start.x),
-                    ("start y", x.start.y, y.start.y),
-                ] {
-                    assert!(
-                        enc.lo() <= exact && exact <= enc.hi(),
-                        "row {i} prefix {k}: {piece}'s {what} [{}, {}] excludes {exact}",
-                        enc.lo(),
-                        enc.hi()
-                    );
-                }
+                assert!(
+                    encloses([y.start.x, y.start.y], [x.start.x, x.start.y]),
+                    "row {i} prefix {k}: {piece}'s start {:?} excludes {:?}",
+                    y.start,
+                    x.start
+                );
+                let (exact, enc) = match (x.carrier, y.carrier) {
+                    (PieceCarrier::Arc { centre: c }, PieceCarrier::Arc { centre: e }) => {
+                        ([c.x, c.y], [e.x, e.y])
+                    }
+                    (PieceCarrier::Straight { ray: r }, PieceCarrier::Straight { ray: e }) => {
+                        let (r, e) = (r.get(), e.get());
+                        ([r.x, r.y], [e.x, e.y])
+                    }
+                    (c, e) => {
+                        panic!("row {i} prefix {k}: {piece} is {c:?} at f64, {e:?} at interval")
+                    }
+                };
+                assert!(
+                    encloses(enc, exact),
+                    "row {i} prefix {k}: {piece}'s carrier {enc:?} excludes {exact:?}"
+                );
             }
         }
     }
@@ -215,8 +330,11 @@ fn no_later_step_moves_an_emitted_pieces_start() {
             held.pieces
         );
         assert!(
-            held.retrims > 0,
-            "{lane}: no corpus row closes at a seam fillet, so the retrim exception is untested"
+            held.along > 0 && held.chord > 0,
+            "{lane}: the rows reach the along retrim {} times and the chord retrim {} times, \
+             so an arm of the exception is untested",
+            held.along,
+            held.chord
         );
     }
 }
