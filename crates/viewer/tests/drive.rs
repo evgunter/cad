@@ -1850,12 +1850,16 @@ mod one_reader {
         d.settle().expect("settles");
     }
 
-    /// `label`'s `nth` drawing pressed, and the one frame that hears it.
+    /// `label`'s `nth` drawing pressed, up to the first frame the field it
+    /// focuses reads what is typed.
     fn press(d: &mut Driver, label: &str, nth: usize) {
         let at = d.find(label, nth).expect("the button");
         press_at(d, at);
+        // The pane draws the field and gives it the cursor.
+        d.step(Vec::new());
     }
 
+    /// `at` pressed, and the one frame that hears it.
     fn press_at(d: &mut Driver, at: egui::Pos2) {
         d.move_to(at);
         let button = |pressed| egui::Event::PointerButton {
@@ -1865,8 +1869,6 @@ mod one_reader {
             modifiers: egui::Modifiers::NONE,
         };
         d.step(vec![button(true), button(false)]);
-        // The pane draws the field and gives it the cursor.
-        d.step(Vec::new());
     }
 
     // **A number the chrome focuses is typed over**, not run on after,
@@ -1989,7 +1991,7 @@ mod one_reader {
                 })
                 .unwrap_or_else(|| panic!("the premise: the outline is clicked: {}", d.dump()));
             // The first click selected the profile; this one, with its
-            // editor open, opens the step.
+            // editor open, opens the step in the frame that hears it.
             press_at(&mut d, on_the_outline);
             enter(&mut d, "3 mm", at_once);
             let dump = d.dump();
