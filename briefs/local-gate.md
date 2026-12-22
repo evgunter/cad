@@ -23,4 +23,8 @@ After a fix pass, run again what the fix can reach, and say what you did not rep
 
 ## Messages from the orchestrator
 
-A message can wait until your turn ends. So never sit in a polling loop for something hosted, and end your turn when you have reported.
+**A message does not interrupt you: it waits in your queue until your turn ends or you read it.** On 2026-12-22 review rulings sat unread for 45 minutes in lanes that were testing a head the review had already turned down. So:
+
+- **Call `ReadNotifications` before you start anything longer than a few minutes, and every time such a step ends.**
+- Never sit in a polling loop for something hosted, and end your turn when you have reported.
+- **Push what is committed at least every 45 minutes,** green or not. Your container can be reclaimed, and work that is only there is lost.
