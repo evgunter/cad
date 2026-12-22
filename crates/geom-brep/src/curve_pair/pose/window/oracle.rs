@@ -199,8 +199,8 @@ fn check(
     let (ka, kb) = (a.conic().unwrap(), b.conic().unwrap());
     let iv = |x: f64| geom_core::Interval::from_bounds(x, x);
     let (ia, ib) = (
-        a.map_scalar(geom_core::lift::Stated(iv)),
-        b.map_scalar(geom_core::lift::Stated(iv)),
+        a.fixture_at(geom_core::lift::Stated(iv)),
+        b.fixture_at(geom_core::lift::Stated(iv)),
     );
     let (ika, ikb) = (ia.conic().unwrap(), ib.conic().unwrap());
     let sb = Span::new(b, (-PI, PI));
@@ -350,8 +350,8 @@ const CONTRADICTED: [&str; 2] = [
      Circle(Circle { at: Frame { origin: Point3 { x: -293.9481167401991, y: 168.2692198219998, \
      z: 1.1866774119181317e-7 }, axis: Vec3 { x: 1.9599143542866378e-10, y: \
      -1.819360637945598e-10, z: 1.0 }, u_ref: Vec3 { x: 0.8761920509866891, y: \
-     -0.4819621248477306, z: -2.5941242967692446e-10 } }, radius: 457.44658154992277 }) b \
-     (120.366928440912, 113.43223485221837)\",\n]",
+     -0.4819621248477306, z: -2.5941242967692446e-10 } }, radius: Size(457.44658154992277) }) \
+     b (120.366928440912, 113.43223485221837)\",\n]",
 ];
 
 /// The sweep [`each_window_reading_holds_on_a_dense_distance`] runs: `draws`

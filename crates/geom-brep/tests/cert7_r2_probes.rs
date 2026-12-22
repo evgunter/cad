@@ -90,9 +90,7 @@ fn r2_ellipse_of_revolution_wall_through_the_storage_door() {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let geom::Surface::Approx(approx) = s else {
-        panic!("the storage door returned a non-Approx variant");
-    };
+    let approx = s;
     let cert = recertify_approx_at(&approx, tol, band()).unwrap();
     let worst = sampled_residual(&wall, approx.fit(), d);
     assert!(
@@ -102,7 +100,9 @@ fn r2_ellipse_of_revolution_wall_through_the_storage_door() {
     );
     eprintln!(
         "R2 ellipse wall: cells={} rounds={} hull_sup={:.3e} sampled={worst:.3e}",
-        cert.cells, cert.rounds, cert.hull_sup
+        cert.cells,
+        approx.rounds(),
+        cert.hull_sup
     );
 }
 

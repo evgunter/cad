@@ -122,6 +122,7 @@ pub(crate) fn face_read<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     band: Band,
 ) -> Option<Read<T>> {
+    // cover-reader: refuses — each face's cover's distance range from an axis or a centre clears on a depth gap: a looser cover raises the greatest depth and lowers the least, refusing a pair that is apart
     Some(read_under(body, f, face_cover(body, f, band).ok()?))
 }
 
@@ -137,6 +138,7 @@ pub(crate) fn face_read_within<T: geom_brep::ScalarLanes>(
     band: Band,
     allowance: RowAllowance<T>,
 ) -> Option<Read<T>> {
+    // cover-reader: refuses — the clearance engine's face cover at the allowance its window holds, read as face_read's: a looser cover raises the greatest depth and lowers the least, refusing a pair that is apart
     Some(read_under(
         body,
         f,
@@ -166,7 +168,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a boundary conic's axis line proposed as a depth site: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
@@ -221,6 +223,15 @@ pub(super) fn split<T: Decide>(v: Vec3<T>, n: Vec3<T>) -> (Vec3<T>, T) {
 /// segment `p q`, in the projection that depth reads: off the axis, or
 /// from the centre. Its norm is the segment's least depth. `None` for a
 /// core depth.
+///
+/// The nearest point is `p + s·w`, `w` the segment's projection, `s` the
+/// quotient `−(u·w)/(w·w)` clamped to `[0, 1]`. Where the quotient is
+/// not a bounded number (the projection's length is not decided
+/// positive: a point, or a segment along the axis), `s` is the whole
+/// range `[0, 1]`, at every scalar. Over a box whose `w` only contains
+/// zero, a member with `w > 0` has its nearest point anywhere along the
+/// segment, so only the whole range holds every member's offset; at a
+/// point scalar, where `w` is exactly zero, the range is the end `p`.
 fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Option<Vec3<T>> {
     let (u, w) = match depth {
         Around::Line(geom::Line { origin, dir: axis }) => {
@@ -230,14 +241,16 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
         Around::Point(center) => (p - center, q - p),
         Around::Circle(_) => return None,
     };
-    // A point (`w = 0`) has no direction to slide along.
-    let s = -(u.dot(w)) / w.dot(w);
-    let s = if is_finite_length(s) {
+    let length = w.dot(w);
+    let s = -(u.dot(w)) / length;
+    let s = if s.is_bounded() {
         s.max(T::zero()).min(T::one())
     } else {
         T::zero()
     };
-    Some(u + w * s)
+    // Not decided positive: `[0, 1]` (the end `p` where it is exactly zero).
+    let range = length.select_le_zero(T::zero(), T::one());
+    Some(u + w * length.select_le_zero(range, s))
 }
 
 /// The greatest of `bounds`, or `None` where there is none or one is
@@ -278,7 +291,9 @@ fn least_on<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<T> {
     let near = match *around {
+        // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Line(line) => face_nearest(body, f, &read.cover, &Site::Line(line), band),
+        // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
         Around::Circle(_) => read.cover.range_about(around).0,
     };
@@ -605,6 +620,96 @@ mod tests {
             None,
             "a core"
         );
+    }
+
+    /// **A segment along the axis over a wide box gives an offset that
+    /// `toward` reads and logs**: the segment's projection off the axis
+    /// only contains zero, so the quotient that places the nearest point
+    /// is unbounded, and the offset holds every member's own depth and
+    /// decides Positive under `census_backstop_depth_toward`. Red where
+    /// the unbounded quotient is clamped as if it were a number: the
+    /// offset then carries a decoration no margin reads, and `toward`
+    /// logs nothing at the box lane where `f64` logs Positive. The two
+    /// ends' boxes coincide in projection here, so it does not tell the
+    /// whole run from the end `p`; the row below does.
+    #[test]
+    fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
+        use geom_core::interval::Interval;
+        use geom_core::{Bounds, Sign};
+        let iv = Interval::from_bounds;
+        let d = 1e-3;
+        let axis = Around::Line(geom::Line {
+            origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+        });
+        let at = |z| Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(z, z));
+        let offset = nearest_offset(axis, at(5.0), at(7.0)).expect("an axis depth");
+        let depth = offset.norm();
+        for (a, b, c, e) in [
+            (-d, 0.0, d, d),
+            (d, -d, -d, 0.0),
+            (0.0, d, 0.0, -d),
+            (d, d, d, d),
+        ] {
+            let member = nearest_offset(z_axis(), p(0.25 + a, b, 5.0), p(0.25 + c, e, 7.0))
+                .expect("an axis depth")
+                .norm();
+            assert!(
+                depth.lo() <= member && member <= depth.hi(),
+                "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
+            );
+        }
+        let (unit, record) =
+            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
+        assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
+        let logged: Vec<_> = record
+            .recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect();
+        assert_eq!(
+            logged,
+            vec![(DEPTH_TOWARD, Sign::Positive)],
+            "toward is logged"
+        );
+    }
+
+    /// **A segment whose far end's box reaches nearer the axis than its
+    /// near end's is read over its whole run.** Along the `z` axis, `p`'s
+    /// box is `x ∈ 0.25 ± d` and `q`'s reaches from `0.25 − 10d` to
+    /// `0.25 + d`, so the projection `w` straddles zero and the quotient
+    /// is unbounded. A member from `p = (0.25 + d, 0)` to
+    /// `q = (0.25 − 10d, 0)` has its nearest point at `q`, at depth
+    /// `0.25 − 10d`, below every point of `p`'s own box. Red where the
+    /// read over `[0, 1]` is narrowed to the end `p` at a wide box: the
+    /// depth then reads `p`'s box alone and misses that member.
+    #[test]
+    fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
+        use geom_core::Bounds;
+        use geom_core::interval::Interval;
+        let iv = Interval::from_bounds;
+        let d = 1e-3;
+        let axis = Around::Line(geom::Line {
+            origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+        });
+        let near = Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(5.0, 5.0));
+        let far = Point3::new(iv(0.25 - 10.0 * d, 0.25 + d), iv(-d, d), iv(7.0, 7.0));
+        let depth = nearest_offset(axis, near, far)
+            .expect("an axis depth")
+            .norm();
+        for (a, c) in [(d, -10.0 * d), (-d, -10.0 * d), (0.0, 0.0), (d, d)] {
+            let member = nearest_offset(z_axis(), p(0.25 + a, 0.0, 5.0), p(0.25 + c, 0.0, 7.0))
+                .expect("an axis depth")
+                .norm();
+            assert!(
+                depth.lo() <= member && member <= depth.hi(),
+                "the member from x = {} to x = {} at depth {member} lies in {depth:?}",
+                0.25 + a,
+                0.25 + c
+            );
+        }
     }
 
     /// **A torus face's tube reads its core at its minor radius, and a
@@ -950,5 +1055,100 @@ mod tests {
                 .all(|d| d.cross(v(1.0, 0.0, 1.0)).norm() < 1e-12),
             "the line of centres, off the axes: {parallel:?}"
         );
+    }
+
+    /// **A far circle's proposed axis clears no gap inside the zero band,
+    /// wherever its cap builds**: a planar cap on a short arc of a circle
+    /// whose centre stands `far` from the arc
+    /// ([`crate::test_support_fixtures::try_arc_cap`]), read by [`face_read`],
+    /// proposes the circle's axis ([`Source::Arc`]); two short segments
+    /// parallel to it beside the arc, `pad + m·ε` apart radially with `m`
+    /// from `−5` to `12` by quarters, are read about that site, for `far`
+    /// from `1e2` up to where the edge certificate refuses the arc (no
+    /// built body holds it past there; at the default ε it refuses before
+    /// the run's rounding reach). The oracle is the radial gap factored as
+    /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)` about the circle's stored
+    /// centre, right to a few ulps of the gap itself. What it pins is the
+    /// admission rule's promise: no gap whose exact margin is within the
+    /// zero band clears. Red where the pads are dropped, or where the site
+    /// is proposed anywhere but the circle's axis; past the certificate's
+    /// size limit (probe B, without a body) a gap clears with none at
+    /// `ε = 1e-12` from `far = 1e5`.
+    #[test]
+    fn a_far_circles_axis_clears_no_gap_inside_the_zero_band_wherever_its_cap_builds() {
+        let tol = Tol::witness();
+        let (band, eps) = (band(), tol.eps());
+        let pad = 2.0 * sweep_pad_width(band).get();
+        for far in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6] {
+            let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
+            let mut refused = false;
+            for k in 0..12 {
+                let phi = 0.1 + 0.53 * f64::from(k);
+                let u = v(phi.cos(), phi.sin(), 0.0);
+                let vertex = p(40.0 + 3.7 * f64::from(k), 7.0 - 1.1 * f64::from(k), 3.0);
+                let c = vertex - u * far;
+                let carrier =
+                    geom::Curve3::circle(c, v(0.0, 0.0, 1.0), geom_core::Size::fixture(far), u);
+                let w = 1.0 / far;
+                // The certificate refuses a body on an arc past the kernel's
+                // size limit, which no built body then holds.
+                let Ok((body, cap)) =
+                    crate::test_support_fixtures::try_arc_cap(carrier, (-w, w), Vec3::zero(), tol)
+                else {
+                    refused = true;
+                    break;
+                };
+                let read = face_read(&body, cap, band).expect("a cap is read");
+                let axis = read
+                    .depths
+                    .iter()
+                    .find(|d| matches!(d.source, Source::Arc(..)))
+                    .expect("the arc proposes its circle's axis")
+                    .depth;
+                let ladder = (-20..=48).map(|q| f64::from(q) * 0.25);
+                for m in ladder.chain([50.0]) {
+                    let p1 = vertex + v(0.3, -0.2, 0.0);
+                    let p2 = p1 + u * (pad + m * eps);
+                    let (d1, d2) = ((p1 - c).norm(), (p2 - c).norm());
+                    let sum = v(
+                        (p1.x - c.x) + (p2.x - c.x),
+                        (p1.y - c.y) + (p2.y - c.y),
+                        0.0,
+                    );
+                    let margin = (p2 - p1).dot(sum) / (d1 + d2) - pad;
+                    if margin.abs() < 1e-20 {
+                        continue;
+                    }
+                    let up = v(0.0, 0.0, 1.0);
+                    let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
+                    let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
+                    let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
+                    if clears(gap(hi, lo, band), band) {
+                        cleared += 1;
+                        if margin <= band.zero() {
+                            wrong += 1;
+                        } else if margin < band.escalate() {
+                            in_gap += 1;
+                        }
+                    }
+                }
+            }
+            assert!(
+                !refused || far > 1e2,
+                "eps {eps:e}: no cap on a circle of radius 100 builds"
+            );
+            assert_eq!(
+                wrong, 0,
+                "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} inside the zero \
+                 band (and {in_gap} past it, inside the band's gap)"
+            );
+            if refused {
+                break;
+            }
+            assert!(
+                cleared > 0,
+                "eps {eps:e}, far {far:e}: a gap of 50ε cleared nowhere"
+            );
+        }
     }
 }

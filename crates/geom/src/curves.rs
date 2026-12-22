@@ -58,6 +58,7 @@ pub mod conic;
 pub mod fit;
 pub mod nurbs;
 mod on_carrier;
+pub mod one_foot;
 pub mod periodic_nurbs;
 pub mod projection;
 pub mod second_derivative;
@@ -66,7 +67,10 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
+pub use conic::{
+    Centre, Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots,
+    jet_product, transcendental,
+};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
@@ -79,13 +83,13 @@ use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
-    CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance, level_clearance,
+    CarrierEscalation, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead, PieceStep,
+    PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
 };
-pub use projection::{Projection2, Projection3, ProjectionInconclusive};
+pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 
 /// An analytic 3-D curve — a **complete locus**. Units, the
 /// no-range-reduction rule and its bit-identity policy, and the
@@ -247,16 +251,12 @@ impl<T: Real> Curve3<T> {
     /// **Whether `other` is this carrier by content, each value read by
     /// `same`**: one kind, and every value that states it one by `same`
     /// (a spline's knots, control points and weights by
-    /// [`NurbsCurve3::same_content`], a periodic loop's data and sense by
-    /// [`PeriodicNurbs3::same_content`]). The one home of the walk;
+    /// [`NurbsCurve3::same_values`], a periodic loop's data and sense by
+    /// [`PeriodicNurbs3::same_values`]). The one home of the walk;
     /// [`Self::same_content`] reads it with plain constants, and a
     /// certificate's support compare reads it with
     /// [`geom_core::Real::same_value`].
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
@@ -267,14 +267,8 @@ impl<T: Real> Curve3<T> {
             (Self::Line(Line { origin, dir }), Self::Line(Line { origin: o, dir: d })) => {
                 point(*origin, *o) && vec(dir.get(), d.get())
             }
-            (Self::Circle(c), Self::Circle(k)) => {
-                frame(&c.frame(), &k.frame()) && same(c.radius(), k.radius())
-            }
-            (Self::Ellipse(e), Self::Ellipse(k)) => {
-                e.same_placement(k, frame, &same)
-                    && same(e.semi_u(), k.semi_u())
-                    && same(e.semi_v(), k.semi_v())
-            }
+            (Self::Circle(c), Self::Circle(k)) => Conic::same_content_by(c, k, &same),
+            (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_content_by(e, k, &same),
             (
                 Self::Spiric {
                     frame: f,
@@ -292,8 +286,8 @@ impl<T: Real> Curve3<T> {
                     && same(a.minor_radius(), b.minor_radius())
                     && same(*offset, *off)
             }
-            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_content(m, &same),
-            (Self::Periodic(n), Self::Periodic(m)) => n.same_content(m, &same),
+            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_values(m, &same),
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_values(m, &same),
             (
                 Self::Line(_)
                 | Self::Circle(_)
@@ -328,6 +322,17 @@ impl<T: Real> Curve3<T> {
     pub fn seamed_near(&self, theta: T) -> Option<Self> {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_near(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
+    /// `theta`; `None` for every other kind.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse()
+            .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
@@ -1439,6 +1444,30 @@ impl<T: Decide> Curve3<T> {
         )))
     }
 
+    /// **[`Curve3::ellipse_anchored`] at a general point of the arc**
+    /// ([`Ellipse::anchored_at`]): `anchor` a point of the ellipse,
+    /// `principal` a principal direction with `semi_u` along it, and
+    /// `phase` the `(cos θ₀, sin θ₀)` of the anchor's eccentric anomaly
+    /// from it, a unit pair. The parameter is zero at the anchor. The same
+    /// refusal under the same row.
+    ///
+    /// # Errors
+    ///
+    /// As [`Curve3::ellipse`].
+    pub fn ellipse_anchored_at(
+        anchor: Point3<T>,
+        axis: Vec3<T>,
+        principal: Vec3<T>,
+        semi: (Size<T>, Size<T>),
+        phase: (T, T),
+    ) -> Result<Self, EllipseInvalid> {
+        Ok(Curve3::Ellipse(Ellipse::anchored_at(
+            Self::conic_frame(anchor, axis, principal)?,
+            semi,
+            phase,
+        )))
+    }
+
     /// **An ellipse's frame, minted decided** (`ellipse_frame`): the
     /// normal's direction and `u_ref`'s part square to it, each length
     /// decided ([`RigidMotion::from_axis_and_reference`]). A direction
@@ -2303,7 +2332,7 @@ mod tests {
     }
 
     /// **A line carrier reaches `Interval` through its direction's lift**
-    /// ([`Curve3::map_scalar`]): its direction is the polar enclosure of
+    /// (`Curve3`'s walk): its direction is the polar enclosure of
     /// the stated unit vector, which holds the stated bits, and its point
     /// at `t` encloses the `f64` line's.
     #[test]
@@ -2313,7 +2342,7 @@ mod tests {
             Point3::new(1.0, -2.0, 0.5),
             stated_direction(Vec3::new(0.6, 0.8, 0.0)),
         );
-        let Curve3::Line(lifted) = line.map_scalar(geom_core::lift::Embed) else {
+        let Curve3::Line(lifted) = line.fixture_at(geom_core::lift::Embed) else {
             panic!("a line lifts to a line")
         };
         let at = lifted.at(Interval::from_f64(2.5));
@@ -2521,7 +2550,7 @@ mod tests {
             seed in prop_oneof![-100.0..-0.01f64, 0.01..100.0f64],
         ) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+            let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
             let p = cd.eval(Dual::new(theta, seed));
             let d = c.deriv(theta);
             // Value channel: bit-identical to the f64 evaluation.
@@ -2540,7 +2569,7 @@ mod tests {
         #[test]
         fn circle_deriv2_matches_dual_of_deriv(theta in -50.0..50.0f64) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+            let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
             let d = cd.deriv(Dual::variable(theta));
             let d2 = c.deriv2(theta);
             prop_assert!((d.x.deriv - d2.x).abs() <= 1e-12);
@@ -2553,7 +2582,7 @@ mod tests {
         #[test]
         fn line_deriv_matches_dual_of_eval(t in -1.0e3..1.0e3f64) {
             let line = Curve3::line(Point3::new(1.0, -2.0, 0.5), crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)));
-            let ld: Curve3<Dual64> = line.map_scalar(geom_core::lift::Embed);
+            let ld: Curve3<Dual64> = line.fixture_at(geom_core::lift::Embed);
             let p = ld.eval(Dual::variable(t));
             let d = line.deriv(t);
             prop_assert_eq!(p.x.deriv.to_bits(), d.x.to_bits());
@@ -2987,7 +3016,11 @@ mod tests {
         ) else {
             panic!("a reference 1e-6 off the normal mints")
         };
-        assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
+        assert!(
+            (e.plane_basis().0 - off).norm() < 1e-9,
+            "{:?}",
+            e.plane_basis().0
+        );
     }
 
     /// **The conic doors decide their frames dimensionless**
@@ -3162,7 +3195,7 @@ mod tests {
         #[test]
         fn ellipse_derivs_match_duals(theta in -50.0..50.0f64) {
             let e = tilted_ellipse();
-            let ed: Curve3<Dual64> = e.map_scalar(geom_core::lift::Embed);
+            let ed: Curve3<Dual64> = e.fixture_at(geom_core::lift::Embed);
             let p = ed.eval(Dual::variable(theta));
             let pf = e.eval(theta);
             prop_assert_eq!(p.x.value.to_bits(), pf.x.to_bits());
@@ -3519,7 +3552,7 @@ mod tests {
         fn spiric_eval_encloses_the_f64_point_and_its_residuals_straddle_zero() {
             let c = tilted_spiric();
             let (center, axis, u_ref, big_r, r, d) = spiric_fields(&c);
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (ci_center, ci_axis, ci_u_ref) = (
                 center.map(Interval::from_f64),
                 axis.map(Interval::from_f64),
@@ -3554,7 +3587,7 @@ mod tests {
         #[test]
         fn spiric_arc_aabb_contains_every_sample_at_interval() {
             let c = tilted_spiric();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (t0, t1) = (Interval::from_f64(0.4), Interval::from_f64(2.9));
             let b = boxes::conic_arc_aabb(&ci, t0, t1, ci.eval(t0), ci.eval(t1)).expect("boxes");
             for i in 0..10_000 {
@@ -3635,7 +3668,7 @@ mod tests {
         #[test]
         fn ellipse_residuals_enclose_zero() {
             let e = super::tilted_ellipse();
-            let ei = e.map_scalar(geom_core::lift::Embed);
+            let ei = e.fixture_at(geom_core::lift::Embed);
             let Curve3::Ellipse(ellipse) = ei else {
                 panic!("fixture is an ellipse");
             };
@@ -3715,7 +3748,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let c = quarter_circle_nurbs();
-        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+        let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
         for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
             let p = cd.eval(Dual::variable(t));
             let q = c.eval(t);
@@ -3791,7 +3824,7 @@ mod tests {
         let Curve3::Nurbs(source) = &c else {
             panic!("fixture is a NURBS");
         };
-        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+        let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
         let Curve3::Nurbs(lifted) = &cd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -4015,7 +4048,7 @@ mod tests {
         #[test]
         fn circle_residuals_enclose_zero() {
             let c = super::tilted_circle();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (center, axis, r) = match ci {
                 Curve3::Circle(circle) => {
                     let (center, axis) = (circle.frame().origin(), circle.frame().axis());
@@ -4050,7 +4083,7 @@ mod tests {
                 Point3::new(1.0, -2.0, 0.5),
                 crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)),
             );
-            let li = line.map_scalar(geom_core::lift::Embed);
+            let li = line.fixture_at(geom_core::lift::Embed);
             for t in [0.0, 1.75, -3.5e2, 1234.5678] {
                 let p = line.eval(t);
                 let pi = li.eval(Interval::from_f64(t));
@@ -4064,7 +4097,7 @@ mod tests {
         /// so the θ-evaluation and the shifted evaluation must overlap.
         #[test]
         fn circle_periodicity_containment_form() {
-            let ci = super::tilted_circle().map_scalar(geom_core::lift::Embed);
+            let ci = super::tilted_circle().fixture_at(geom_core::lift::Embed);
             let theta = Interval::from_f64(0.7);
             let k = Interval::from_f64(3.0);
             let p = ci.eval(theta);
@@ -4086,7 +4119,7 @@ mod tests {
         /// and an all-poison Nurbs net poisons at interval type too.
         #[test]
         fn poison_propagates_at_interval() {
-            let ci = super::xy_circle(2.0).map_scalar(geom_core::lift::Embed);
+            let ci = super::xy_circle(2.0).fixture_at(geom_core::lift::Embed);
             let p = ci.eval(Interval::from_f64(f64::NAN));
             assert!(p.x.lo().is_nan() && p.y.lo().is_nan() && p.z.lo().is_nan());
             let n: Curve3<Interval> = crate::test_support::poisoned_nurbs_segment();
@@ -4101,7 +4134,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let c = super::quarter_circle_nurbs();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
                 let p = ci.eval(Interval::from_f64(t));
                 let q = c.eval(t);
@@ -4134,7 +4167,7 @@ mod tests {
             let Curve3::Nurbs(source) = &c else {
                 panic!("fixture is a NURBS");
             };
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let Curve3::Nurbs(lifted) = &ci else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -4178,10 +4211,10 @@ mod tests {
             // Lift f64 → Interval → Dual<Interval>, constants throughout
             // except the evaluation parameter.
             let cd: Curve3<DualInterval> = c
-                .map_scalar(geom_core::lift::Embed)
-                .map_scalar(geom_core::lift::Stated(Dual::constant));
+                .fixture_at(geom_core::lift::Embed)
+                .fixture_at(geom_core::lift::Stated(Dual::constant));
             let p = cd.eval(Dual::variable(Interval::from_f64(0.7)));
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let d = ci.deriv(Interval::from_f64(0.7));
             for (dual_ch, closed) in [(p.x.deriv, d.x), (p.y.deriv, d.y), (p.z.deriv, d.z)] {
                 assert!(

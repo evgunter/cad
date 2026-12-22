@@ -132,8 +132,8 @@ fn at_interval(
     band: Band,
 ) -> Option<Read> {
     let lift = |x: f64| Interval::from_bounds(x, x);
-    let curve = Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(lift)));
-    let surface = s.map_scalar(geom_core::lift::Stated(&lift));
+    let curve = Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(lift)));
+    let surface = s.fixture_at(geom_core::lift::Stated(&lift));
     let found = cross(
         &Span::new(&curve, (lift(span.0), lift(span.1))),
         &surface,

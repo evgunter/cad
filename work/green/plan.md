@@ -5,18 +5,29 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
-of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
-(the near-square rod minus a box): the tiered closure gate (seen
-firing with its scope), three closure.yml reds (one pncad doctest, fixed
-on main), and four sweep reds, by re-pin where main's new reading is
-right and by `pinned_red::row` with the fix filed on its owner where it
-is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
+No orchestrator holds the track (`status: ready`). The 12-19 sitting
+reopened the track for a P1 that reached main after the 12-18 close (the
+impl census on `Escalation`'s Debug, fixed in PR 9609 with SPLICE's
+enclosure-mints red beside it) and for nine reds the 12-19 nightly showed
+that no row held. All are closed: PRs 9611 (TAIL_TURBINE pinned, ONEROUND
+P2; the revolve washer re-blessed), 9612 (the lens cell pinned, EMBEDCHART
+P2; the fin crown's timeout held by EMBEDCHART's vertex-alone row) and 9615
+(the coaxial seam and the caps at a node re-blessed; the shallow dome
+pinned, EMBEDWALK P2).
+
+The nightly's shared build runs under PR 9593's memory cap and kept its
+runner on 12-19, the first full night since 12-16: 126 distinct failing
+tests across the eps legs (122 on 12-16 by the same count). The 1e-6 leg
+still stops at its 105-minute budget. The attribution job names no merge
+when more than 200 commits separate two full nights.
+
+The sitting before it (2026-12-09) closed every P0 and P1 row then open
+(PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
 its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at handback:**
+**Open at the 12-19 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.

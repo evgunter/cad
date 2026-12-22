@@ -14,6 +14,7 @@
 //! THIS call established) binds every site under this directory as it
 //! binds there.
 
+pub(super) mod contact;
 pub(super) mod end_face;
 pub(super) mod planar;
 pub(super) mod ruled;

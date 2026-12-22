@@ -325,12 +325,12 @@ of them is a defect.
 | Topology construction | the Euler operators | [topology.operators] |
 | A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's or pcurve row's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's, a pcurve row's or an approximating face's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion, but for a stretched line's net rows, and re-derives at its door the rows it does not carry: those, and every row under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`): one joint decision (`decide_joint`), read from the stored rows or decided at a band, as the caller names; every window, hull and winding a method on it, and every joint's chart point: where a row meets a column, the meet of the two lines they hold fixed, and elsewhere the image's value there. An image stores the line it holds and its map along it, never its ends | [edges] |
+| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`), on one joint decision (`decide_joint`); every window, hull, winding and joint's chart point is a method on it (`crates/topo/README.md`, "Where in the code") | [edges] |
 | Re-describing an existing edge after a door changes its faces, span or surfaces | one door: the form read off its sides by key, the old description's data carried to the new span, the selector certified at the one write gate; no door states a description for an existing edge, only a mint does | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
@@ -507,6 +507,15 @@ curve pairs.
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
+- **The band** keeps numerical particulars (how arithmetic rounded,
+  the frame a value was computed in) from making a topological
+  difference. A length up to ε reads as zero, one between
+  ε and K·ε is indeterminate, and one above K·ε is definite. That
+  forbids deciding a sign inside the band. It does not forbid asking
+  which part of the band a length lies in: that a length is not past
+  K·ε is itself decided wherever it holds, at whatever scalar it is
+  read, and is undecided only where the reading cannot place it on one
+  side of K·ε.
 - Every topology-determining branch goes through a *named predicate
   function* returning a trilean sign plus margin, generic over `T`. No
   raw `<` on control-flow paths. Nor does an instrument represent a
@@ -675,7 +684,11 @@ new definite outcome a user could reach by moving geometry tells the
 same one story with the same one recourse as its in-band sibling.
 "Definite" means the reading certainly lies on a refused side,
 whether the band, a number or a proof decided it, so a proved zero
-tells the story of its exact and in-band siblings. Each decision
+tells the story of its exact and in-band siblings. An approximation
+that stops short of its target (a settle, a fit, a projection, a
+refinement) is read by the value it stopped at: its refusal is definite
+only where that value certainly lies on the refused side, and otherwise
+ends as its undecided sibling does. Each decision
 says what its refused side is, and every definite reading of it ends
 by that at each door. A side the lever reaches tells the lever story
 everywhere. A contradiction between a stored description and its
@@ -708,8 +721,8 @@ kernel validity decision. The tessellation promise is
 guarantee the mesh lies within δ of the true surface (honestly δ+ε,
 plus ≤1 ulp per coordinate from STL's f32 narrowing) — an export
 promise, not a kernel invariant. The mesh layer never reads ε for
-sizing (the inventory is a computed pin,
-`mesh/tests/all.rs::the_eps_inventory_is_pinned`); the one ε read
+sizing (each production ε read carries its class at its site, held by
+`scripts/gates/mesh-eps-reads.sh`); the one ε read
 that is a classification — pole identification — owes a guard so an
 ε flip can never move emitted coordinates with δ held fixed (#896).
 **The tessellation criterion is DISTANCE-ONLY**, as ε is
@@ -836,6 +849,9 @@ can't be adopted fail loudly in a typed import error. An imported body
 is never distinguishable from a native one: no state is reachable only
 through import, so anything import admits is a state some native
 construction could reach, and anything else it refuses at the door.
+Conversely, a file the kernel's export writes from a finished body
+imports, at the tolerance the body was built at, to a body within ε of
+it.
 
 - **ε and persistence.** A document records the ε it was authored
   under; the application pins the run's ε to the document's; an
@@ -917,10 +933,15 @@ tiers".
      component per shell.
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
-     at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate, and so is a **tied
-     vertex**, where two faces' corners leave it along one ray or one
-     face's two edges do, each kept as a fact of its edge or vertex;
+     at every edge in (0, 2π); and tier 3 settles, once for every
+     reader, the side on which the faces and edges meeting at an edge
+     or vertex lie of one another. First order settles it wherever
+     they leave along different directions. Where two leave along a
+     common tangent direction (the body's tangency, below), tier 3
+     reads the side one order down: the body is legal there only where
+     that reading decides it (the tangency is jet-determinate), and the
+     side is kept as a fact of the edge (an **end**: a cusp or a knife
+     slit) or of the vertex (a **tied vertex**);
      two edges leaving a vertex along one carrier (one line, or arcs
      of one curve) are not a tie but a **coincidence**: tier 3 finds
      it and keeps no fact of it, and the at-rest gate reads its two
@@ -1015,12 +1036,22 @@ tiers".
     boundary that does not meet what they share (an edge with no
     vertex on it, a vertex off it) is more than the band from the
     other face.
-  - **The rest of an edge that meets what they share.** An unshared
-    edge that does meet what they share is followed from each of its
-    ends on what they share to where it first leaves the band of the
-    other face. The rest of the edge, past where it first leaves, is
-    more than the band from that face. An edge that never leaves the
-    band refuses.
+  - **An unshared edge that meets what they share.** Such an edge is
+    within the band of the other face beside each of its ends on what
+    they share, since every face is thin at its corner, and nowhere
+    else. Where it stops being within the band, its distance to that
+    face is the band itself, which no reading decides, so nothing asks
+    where that is. The edge is read instead as a *head* from each such
+    end and a *rest*, and nothing asks where one stops and the other
+    starts. Every point of a head is within the band of that face, to
+    the model's precision ([tolerance.measure]). Today's means: its
+    greatest distance is at most the band and ε. The rest is more than
+    the band from that face, as a part is. An edge with no rest
+    refuses, unless the coincidence census reads it lying in that face
+    or along an edge of it from its two ends ([topology.records]). It
+    is then a contact the faces do not share; with no record of its
+    own, the gate tells it unrecorded, naming the edge and the face.
+    An edge of no extent is its vertex, and is asked nothing here.
   - **Neither face wholly inside the other's band.** Neither face
     lies wholly within the band of the other. A face is shown not to
     lie wholly within it by one point of the face decided more than
@@ -1038,13 +1069,16 @@ tiers".
     nothing asks where on the face the least is attained. More than
     the band clears the part or the rest. A reading inside the band
     refuses, naming the part, the face and the gap.
+  - A head is asked its greatest distance to the other face, bounded
+    from above by points decided on the face.
   - A part's or a rest's distance is one between pieces that do not
     meet, and it may refuse. Between cells of the two faces themselves
     a distance only clears.
   - These are facts of the two faces. They are enclosed over the faces
     themselves whatever cells the reading refines, and never read off
     a cell the walk holds. Each is refined until it resolves against
-    the band ([tolerance.measure]).
+    the level it is asked at: the band, or for a head the band and ε
+    ([tolerance.measure]).
 
   **A certified pair of cells** is proved to meet only on what the
   cells share. No length gates that proof, and it answers for no part
@@ -1054,6 +1088,23 @@ tiers".
   - a **distance**, decided within ε where the proof concedes it
     beside what the cells share, and past the band where it stands a
     piece clear of a separator.
+
+  **A pair of cells shown to cross.** The proof can also show that two
+  cells cross. One cell holds two points decided more than the band
+  from the other face's surface, on opposite sides of it, joined by a
+  path in the cell that is decided inside its own face; and every
+  point where that path can meet that surface is decided inside the
+  other face's trim, off what the two cells share. The two sides are
+  distances decided past the band, with their signs, and the rest are
+  placements in the faces; nothing inside the band is read, and no
+  length or count decides it. The body is told that it crosses, and
+  where. A pair neither certified nor shown to cross is split if
+  splitting it could show either. If it could not, by any reading the
+  question has, the pair is refused at once, naming the contact and
+  the reading it lacks; its recourse is that reading, not a larger
+  budget. The walk's budgets refuse the rest: between faces that
+  meet, a touch from one side away from both faces' boundaries never
+  resolves, and nor does a crossing no deeper than the band.
 
   **A side, and the order it is read at.** Where that proof parts two
   pieces, it shows a *side*. A piece of a face or of an edge touches a
@@ -1077,12 +1128,37 @@ tiers".
     separator is bounded as one distance and decided within ε. That
     crossing the proof concedes. It is held within ε on its own,
     beside the error of the shared edge or vertex itself; the two are
-    not summed.
+    not summed. Order zero is among the lower orders: a shared vertex
+    or edge lies on each of its faces' surfaces only to within its
+    residual ([tolerance.residuals]), so the proof reads it as on a
+    separator through it where its offset is decided within ε. Today's
+    means: the value of the separator's implicit at the point the corner
+    is presented from, over its gradient's length, decided zero at the
+    band; or each part read by what already decided it, where a plane
+    face's corner is spelled once from what its pair shares (a shared
+    line edge's end, the first edge read's where both are shared, else
+    the stored vertex) and a plane separator holds that cell by its
+    construction. It is spelled so only where tier 3 holds both edges'
+    end pins at the vertex, and otherwise from the end of the first edge
+    read. Along the cell the offset is zero by
+    the plane's construction. Off the face it is the cell's own error
+    as tier 3 decided it, check 5 for the edge and check 3 for the
+    vertex. The frame's part is zero at each member by the frame's type,
+    a rigid motion whose rounding is zero at an enclosure scalar. Where
+    the separator is through the vertex and the corner is spelled from
+    the edge's end, the edge's end pin and its offset off the face are
+    two residuals at one point. Their recorded values are summed, each
+    as its decision counts it (an identity nothing, a value read its
+    enclosure, a pass at the band the band), and the sum is decided zero
+    at the band, so a sum holding two passes never decides.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
   changes that. The next order is then read. Orders one and two are
-  read; a contact of order three or more is not.
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
 
   At order two the conceded distance is the **depth**. Take the
   derivatives of the piece's distance off the separator. The depth is
@@ -1092,13 +1168,23 @@ tiers".
   A tangency is the body's or the proof's. That decides what a failure
   means.
 
-  **The body's tangency.** Two cells leave what they share along one
-  tangent ray. Every separator between them is then tangent to that
-  ray, so order two cannot be avoided along it. The two leave along
-  one ray in these places:
-  - an edge's end, a cusp or a knife slit;
-  - at a vertex, two faces' corners sharing a ray;
-  - at a vertex, one face's two edges leaving it along one ray.
+  **The body's tangency.** Two cells leave what they share along a
+  common tangent direction. Every separator between them is then
+  tangent there, so order two cannot be avoided. Each cell leaves a
+  point along its tangent directions: an edge along one ray, a face
+  along its corner, a sector of its tangent plane. Two cells' directions
+  meet past what they share only in these places, taken by the kinds
+  of the two cells (anywhere else they part, or cross, at first order):
+  - **two faces at their edge:** their half-planes coincide only where
+    the wedge closes, at the edge's end (a cusp or a knife slit);
+  - **two edges at a vertex:** they leave along one ray, whatever faces
+    they bound (one face's corner closed to a horn, or two faces'
+    corners sharing a ray);
+  - **an edge and a face at a vertex:** the edge leaves along a ray in
+    the face's tangent plane, inside its corner (on the corner's rim
+    the ray is one of the face's edges, the case above);
+  - **two faces at a vertex:** their corners overlap in one tangent
+    plane, so they are tangent along a whole sector of directions.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
@@ -1110,12 +1196,15 @@ tiers".
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
   tied vertex). How far the faces part is asked by the distances
-  between faces that meet, listed above. Where tier 3 holds no fact,
-  the two readings are the only ones.
+  between faces that meet, listed above. Where tier 3 has not read a
+  tangency of the body, the question refuses, naming the vertex or
+  edge and the reading tier 3 lacks.
 
   **The proof's tangency.** A cell is tangent to a separator the proof
   chose, and shares its leaving ray with no other cell. The body is
   valid whichever way the cell bends, so tier 3 keeps no fact of it.
+  At the proof's tangency, where tier 3 holds no fact, the two
+  readings are the only ones.
   Where the side does not resolve, the proof reads the cell another
   way. Where no reading presents the cell or a smaller one, the
   question refuses, naming the two faces and what they share. It does
@@ -1207,8 +1296,8 @@ tiers".
   carried, it stays the `⊔`'s finding, and made by material the op
   added, it is a new finding at that op ([operations.operators]). Every op, the boolean
   and every surgery verb alike, carries records through one lineage
-  stating what it made of each cell (kept, substituted by a cell
-  holding its interior, divided, or removed), and records are written
+  stating what it made of each cell (held whole by the cells it names,
+  divided, or removed), and records are written
   by the op that changes their cells, never re-derived at the gate.
 
 **Structural conventions.** `[topology.conventions]`
@@ -1289,8 +1378,9 @@ tiers".
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
 ([failure.taxonomy], row 2). Its prose inventory is
 `docs/KERNEL-VERBS.md` — the "present today" paragraph, the crate
-READMEs, and the standing frontier entries (c)–(f) older citations
-name — and its schedule is the tracker.
+READMEs, and the standing frontier entries (c), (d) and (f) older
+citations name ((e), the NURBS extent test, is discharged) — and its
+schedule is the tracker.
 
 
 ### Edges `[edges]`
@@ -1390,10 +1480,14 @@ revolve mints from an ellipse arc centred on its axis with a principal
 direction along it, and a sphere stays its own kind. Most
 mechanical geometry is analytic; analytic×analytic intersections have
 closed forms, while NURBS×NURBS is a numerical marching problem. A
-further variant, `Approx`, is the certified approximating class
+further variant, `Approx`, is the approximating class
 (OFFSET-DESIGN O2): a fitted NURBS carrying the intensional description
-of what it approximates plus a certificate bounding the distance,
-re-derived per face and never trusted from storage.
+of what it approximates. It is geometry, as every other variant is. The
+certificate bounding the distance between the fit and the description
+is a fact a body holds about a face. It sits on that face's surface
+slot, as an edge's certificate sits on its edge record; only a door
+that certifies or carries one can put an approximating surface on a
+slot; and it is read by its support (O5).
 
 **Extensibility:** surface kinds form a *closed enum*, not open trait
 objects. Intersection requires pairwise dispatch, and a closed enum
@@ -1444,7 +1538,13 @@ structure) or refuses typed, naming the lane that would recover it. Pipeline:
    file's band (tangent, coaxial, axis-normal, two records of one
    locus) is made exact by one construction from a closed catalogue,
    solving each connected class of such relations jointly; where the
-   construction is symmetric, the record earlier in the file stays.
+   construction is symmetric, the record earlier in the file stays; of two
+   or more records of one locus, the earliest in the file that holds the
+   class of faces moving onto it (`[topo.one-record.kept]`).
+   Two records that read undecided as one locus at the file's band,
+   over faces that share no edge, stay two records: nothing import
+   builds stands on that reading. A file adopted at a tolerance the
+   two stand within reads them Zero, and they are one record as above.
    A net side whose control points read one point at the file's band is
    made exactly that point, the first control point in file order
    (**Extensibility**, above: a spline chart's singular set is read off its net).
@@ -2448,7 +2548,13 @@ library spelling of.
   refusal: it reports that a bug has already happened.** Read it as *a
   firing panic is evidence of a bug*, never as *a panic in the source is
   a defect to remove*. The two halves are separate rules over disjoint
-  state classes. Every traversal is bounded: never a hang.
+  state classes. Every traversal is bounded: never a hang. A kernel
+  question that refines until it resolves states one fixed bound on its
+  work, in one unit, and its refusal reads that bound; the unit is the
+  question's own, named on its design page ([tolerance.measure]'s
+  per-question constant, read for work as well as for measurement).
+  Caps on what it holds or how fine it reads may stand beside that
+  bound; none of them is its bound on work.
   The closure property behind the no-known-panic half: every public mutation
   path preserves tier 1, **checked at every observable boundary** —
   the Euler operators by the soundness theorem, the non-operator
@@ -2460,8 +2566,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut
@@ -3101,7 +3206,7 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | Old | Now |
 |---|---|
 | The central commitment | [pure-model] |
-| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md` |
+| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c), (d) and (f) stand and (e) is discharged |
 | D2 | [edges] |
 | D3 | [surfaces]; "One reading per question" is [one-way.readings]; "What a consumer does with the answer" is [verdicts.consumers] |
 | D4 | [tolerance]; ¶1 is [tolerance.epsilon] with [tolerance.recourse] (the two-tolerance principle and its (i)–(iv)), [tolerance.chordal], [tolerance.measure] and [tolerance.margins]; ¶2 [tolerance.residuals]; ¶3 [tolerance.typed-failure]; ¶4 [tolerance.units]; ¶5 [tolerance.boundary] |

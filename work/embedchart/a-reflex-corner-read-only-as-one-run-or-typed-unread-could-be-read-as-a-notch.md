@@ -47,3 +47,7 @@ census row has been traced to one. Each is a candidate for the
 notch's two-piece reading, under the same argument
 (`present_notch`'s docs): a continuation that is one graph across the
 first piece's rectangle, and a quadrant read over that rectangle.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a sweep of reader sites. The row traces no census ask to any of them.

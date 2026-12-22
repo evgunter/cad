@@ -22,13 +22,13 @@
 //!
 //! **Adopted into the unit's branch with one mechanical re-aim, kept
 //! otherwise verbatim (authorship the reviewer's).** The door these rows
-//! exercise is spelled `ProfileLoop::map_scalar` at the merged head, not
+//! exercise is spelled `ProfileLoop`'s walk at the merged head, not
 //! `embed`: R2-Q1 ruled that `embed` was a fourth private word for what
 //! `Point2`/`Vec2`/`Affine3`/`SketchPlane` all call `map` — a leaf's
 //! name, which a loop's lift then took under the scalar-lift
 //! convention. Every `src.embed()` here is
-//! `src.map_scalar(<f64 as Real>::from_f64)` or
-//! `src.map_scalar(Interval::from_f64)`; nothing else about what these
+//! a walk or
+//! a walk; nothing else about what these
 //! rows measure has changed.
 //!
 //! **Second adoption note (the `origin/main` merge).** `embed_profile`
@@ -77,7 +77,7 @@ fn loft_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
         |(v, segment)| {
             let segment = match *segment {
                 Segment::Line => Segment::Line,
-                Segment::Arc(arc) => Segment::Arc(arc.map(T::from_f64)),
+                Segment::Arc(arc) => Segment::Arc(arc.fixture_at(T::from_f64)),
             };
             (v.map(T::from_f64), segment)
         },
@@ -125,7 +125,7 @@ fn same_bits(a: &ProfileLoop<f64>, b: &ProfileLoop<f64>, what: &str) {
 #[test]
 fn r2_embed_is_both_retired_walks_bit_for_bit_at_f64() {
     let src = awkward();
-    let door: ProfileLoop<f64> = src.map_scalar(<f64 as Real>::from_f64);
+    let door: ProfileLoop<f64> = src.fixture_at(<f64 as Real>::from_f64);
     same_bits(&loft_walk::<f64>(&src), &door, "loft");
     same_bits(&anchor_walk::<f64>(&src), &door, "anchor");
     // And the door is the identity at f64, which is the premise the
@@ -142,7 +142,7 @@ fn r2_embed_is_both_retired_walks_at_the_interval_scalar() {
     use geom_core::{Bounds, Interval};
 
     let src = awkward();
-    let door: ProfileLoop<Interval> = src.map_scalar(Interval::from_f64);
+    let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);
     let loft = loft_walk::<Interval>(&src);
     let anchor = anchor_walk::<Interval>(&src);
 

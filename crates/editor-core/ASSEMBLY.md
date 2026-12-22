@@ -370,12 +370,13 @@ re-evaluation, which re-verifies crossings (A4).
 
 ## Mirror
 
-**A6 — Mirror and improper frames.** Every pose is proper. `Frame`
-stores a general linear part, and a frame that is not a rigid motion, a
-mirror (det = −1) among them, is refused wherever a frame is handed in,
-by one predicate (`Frame::admission_fault`, the `f64` door
-`RigidMotion::check_rigid`): a saved layout's frame and a gesture's are
-refused, naming the margin that fails. A mirror is not a placement: a
+**A6 — Mirror and improper frames.** Every pose is proper. A
+placement's frame is a rigid motion, handed in as a construction (an
+origin, an axis and a reference direction) and never as twelve numbers,
+in a saved layout and in a gesture alike: a mirror (det = −1), a scale
+or a shear has no spelling
+(`crates/geom-core/README.md`, "Float rounding", a stored frame). A
+mirror is not a placement: a
 reflection is not a pose, so a mirrored body is the construction
 `Mirror { body, plane }`, which defines a new `Body` (MIRROR-DESIGN
 P1–P4), and no placement needs an improper frame. STEP import refuses a
@@ -688,7 +689,8 @@ faces bound the overlap, and the overlap lies between their carriers.
 The last is the kernel's own boolean: the
 region past each asserted carrier, away from its copy's material, is
 built as a solid (a box past a plane, the solid cylinder inside a bore,
-the tube outside a pin) and intersected with the overlap, which lies
+the tube outside a pin, the ball inside a socket, the shell outside a
+ball) and intersected with the overlap, which lies
 between when neither intersection keeps any of it. A containment check
 that refuses leaves the finding `Unlocalized`. A quiet finding carries
 no verdict nothing checked: every `CensusUndecidable` on the pair must

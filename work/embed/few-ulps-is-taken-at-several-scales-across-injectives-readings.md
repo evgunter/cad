@@ -56,3 +56,12 @@ whose union overruns the conic by less than that concession overlap,
 and the reading then runs on through their vertex as though they met
 only at their ends. One more reader of `few_ulps` in the certificate,
 at the scale of a parameter turn.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`whole_turn` reads `hi` past `lo` moved a turn on, and `face_extent`'s
+readings are exact. `few_ulps` is private and read at the touch, the
+cover and the reach, each at its own value's scale as before, and
+`chart_slack` at `sheets`' periodic overlap alone; deleting those made
+valid classes refuse
+(`work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`).

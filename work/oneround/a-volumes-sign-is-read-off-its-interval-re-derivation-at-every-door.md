@@ -2,13 +2,15 @@
 id: a-volumes-sign-is-read-off-its-interval-re-derivation-at-every-door
 kind: unit
 title: a volume's sign is read off its interval re-derivation at every door, and the stated rounding bound goes
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/certified-role
 refs: [8299, 8350, 5119]
+closed: 2026-12-15
+pr: 9016
 ---
 
 

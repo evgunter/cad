@@ -72,8 +72,10 @@
 //!
 //! A row the first rung leaves is read off a replay of the document at
 //! `Sym` with every variable a symbol ([`replay`]): the kernel's own
-//! carrier-pair verdict on the two cells' symbolic carriers
-//! ([`Rung::CarrierVerdict`]), then the deciding margin's identity
+//! carrier-pair verdict on the two cells' symbolic carriers, or, for
+//! two planes whose verdict over their faces does not discharge, their
+//! verdict over the ball enclosing them ([`Rung::CarrierVerdict`]),
+//! then the deciding margin's identity
 //! ([`Rung::MarginIdentity`]). A row no rung proves is
 //! [`Proof::Unproven`]: it holds at the current values, and the door
 //! has not shown that it holds across the family.
@@ -267,7 +269,9 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier.
+    /// Zero it stands on proven by the symbolic tier; for two planes
+    /// whose verdict over their faces did not discharge, their verdict
+    /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
@@ -423,35 +427,59 @@ pub enum Unwalked {
     InAPart(RecipeNodeId),
 }
 
+impl crate::Say for Unwalked {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> fmt::Result {
+        match self {
+            Self::Through(node) => crate::say!(
+                f,
+                "its read passes ",
+                by.node(*node),
+                ", which neither carries its name through nor minted it"
+            ),
+            Self::Unclassified(node) => crate::say!(
+                f,
+                "its name at ",
+                by.node(*node),
+                " has no segment the walk places"
+            ),
+            Self::Misplaced(node) => crate::say!(
+                f,
+                "its name at ",
+                by.node(*node),
+                " carries a segment that node does not carry"
+            ),
+            Self::Absent(node) => crate::say!(
+                f,
+                "its read passes ",
+                by.node(*node),
+                ", which the document does not hold"
+            ),
+            Self::Unresolved(node) => crate::say!(
+                f,
+                "its read passes ",
+                by.node(*node),
+                ", whose operand reads what no live operation defines"
+            ),
+            Self::Unread(read) => crate::say!(
+                f,
+                "the read it entered through, ",
+                by.said_var(*read),
+                ", is no live operation's output"
+            ),
+            Self::InAPart(instance) => crate::say!(
+                f,
+                "it is a piece of the part ",
+                by.node(*instance),
+                " instances"
+            ),
+        }
+    }
+}
+
+/// Its sentence, each node by its tag ([`crate::Speaker::TAG`]).
 impl fmt::Display for Unwalked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Through(node) => write!(
-                f,
-                "its read passes {node}, which neither carries its name through nor minted it"
-            ),
-            Self::Unclassified(node) => {
-                write!(f, "its name at {node} has no segment the walk places")
-            }
-            Self::Misplaced(node) => {
-                write!(
-                    f,
-                    "its name at {node} carries a segment that node does not carry"
-                )
-            }
-            Self::Absent(node) => write!(f, "the document holds no {node}"),
-            Self::Unresolved(node) => write!(
-                f,
-                "its read passes {node}, whose operand reads what no live operation defines"
-            ),
-            Self::Unread(read) => write!(
-                f,
-                "the read it entered through, {read}, is no live operation's output"
-            ),
-            Self::InAPart(instance) => {
-                write!(f, "it is a piece of the part {instance} instances")
-            }
-        }
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -513,16 +541,23 @@ pub enum Component {
     Sense,
 }
 
+impl crate::Say for Residual {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> fmt::Result {
+        self.constructions_words(f, by)?;
+        write!(f, "; {}", self.replay)
+    }
+}
+
+/// Its sentence, each node by its tag ([`crate::Speaker::TAG`]).
 impl fmt::Display for Residual {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.constructions_words(f)?;
-        write!(f, "; {}", self.replay)
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
 impl Residual {
     /// The constructions, in words.
-    fn constructions_words(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn constructions_words(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> fmt::Result {
         let n = self.constructions.len();
         let unwalked: Vec<(usize, &Unwalked)> = self
             .constructions
@@ -540,17 +575,23 @@ impl Residual {
                     f.write_str("the two cells are one construction placed or reflected apart")
                 }
             },
-            ([Err(a), Err(b)], _) => write!(
+            ([Err(a), Err(b)], _) => crate::say!(
                 f,
-                "neither cell is read to a construction: the first because {a}, the second \
-                 because {b}"
+                "neither cell is read to a construction: the first because ",
+                crate::Said(a, by),
+                ", the second because ",
+                crate::Said(b, by)
             ),
-            ([Err(why), Ok(_)], _) => {
-                write!(f, "the first cell is not read to a construction: {why}")
-            }
-            ([Ok(_), Err(why)], _) => {
-                write!(f, "the second cell is not read to a construction: {why}")
-            }
+            ([Err(why), Ok(_)], _) => crate::say!(
+                f,
+                "the first cell is not read to a construction: ",
+                crate::Said(why, by)
+            ),
+            ([Ok(_), Err(why)], _) => crate::say!(
+                f,
+                "the second cell is not read to a construction: ",
+                crate::Said(why, by)
+            ),
             (all, []) => {
                 let walked: Vec<&Construction> =
                     all.iter().filter_map(|c| c.as_ref().ok()).collect();
@@ -579,10 +620,10 @@ impl Residual {
                     if k > 0 {
                         f.write_str("; ")?;
                     }
-                    write!(
+                    crate::say!(
                         f,
-                        "cell {} of {n} is not read to a construction: {why}",
-                        i + 1
+                        format_args!("cell {} of {n} is not read to a construction: ", i + 1),
+                        crate::Said(*why, by)
                     )?;
                 }
                 Ok(())
@@ -597,13 +638,35 @@ pub enum Recourse {
     /// Build the cells as one construction of the same variables, or
     /// assert the coincidence where an assertion says it: the residual
     /// the replay read whole is a function of the variables alone that
-    /// the door did not show zero.
+    /// the door did not show zero. Where the residual keeps a place
+    /// ([`geom_core::sym::deferred::Undischarged::KeepsAPlace`]) the
+    /// assertion does not apply: the coincidence was read at a number
+    /// the code chose and may not hold at another, so only the
+    /// construction is offered.
     OneConstruction,
+    /// Make the slot reading `from` read `to`, naming `to` first where it
+    /// has no name, or assert the coincidence where an assertion says
+    /// it: the residual the replay read is a constant times the
+    /// difference of two free variables of one kind and equal value, or
+    /// its absolute value, so read as one variable it is zero. This is
+    /// the edit the properties pane offers when a typed value equals an
+    /// existing variable's. `to` is the named one where one of the two
+    /// is named, else the one the document declared first.
+    OneVariable {
+        /// The variable whose slot would read the other.
+        from: crate::VarId,
+        /// The variable it would read.
+        to: crate::VarId,
+        /// Whether the document names `to`, so the edit needs no
+        /// naming step first.
+        to_named: bool,
+    },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
     /// [`Unreplayed::Numeric`]), or the one it read keeps a value
-    /// computed apart from the variables
+    /// computed apart from the variables, which no construction of them
+    /// exposes
     /// ([`geom_core::sym::deferred::Undischarged::KeepsAnOpaqueAtom`]).
     Assert,
     /// Assert the coincidence where an assertion says it, else build it
@@ -658,6 +721,35 @@ impl Recourse {
                 Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
                 None => crate::Sentence::from(ONE_CONSTRUCTION),
             },
+            Self::OneVariable { from, to, to_named } => {
+                // A second slot reads an anonymous variable only once it
+                // is named (VR2).
+                let edit = if to_named {
+                    crate::sentence!(
+                        "Recourse: make the slot reading ",
+                        by.said_var(from),
+                        " read ",
+                        by.said_var(to)
+                    )
+                } else {
+                    crate::sentence!(
+                        "Recourse: name ",
+                        by.said_var(to),
+                        " and make the slot reading ",
+                        by.said_var(from),
+                        " read it"
+                    )
+                };
+                let edit = crate::sentence!(
+                    edit,
+                    ", so the two equal values are one variable and the coincidence holds \
+                     whatever it is"
+                );
+                match &claim {
+                    Some(claim) => crate::sentence!(edit, ", or assert ", claim),
+                    None => edit,
+                }
+            }
             Self::Assert => either(ASSERT_WHY),
             Self::Budget => either(BUDGET_WHY),
             Self::ReadTheAxis => {
@@ -686,7 +778,10 @@ impl Recourse {
         match self {
             Self::Assert => crate::Sentence::from(ASSERT_WHY),
             Self::Budget => crate::Sentence::from(BUDGET_WHY),
-            Self::OneConstruction | Self::ReadTheAxis | Self::MemberBudget => self.words(None, by),
+            Self::OneConstruction
+            | Self::OneVariable { .. }
+            | Self::ReadTheAxis
+            | Self::MemberBudget => self.words(None, by),
         }
     }
 }
@@ -769,7 +864,12 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
             "a blend's two supports read as sharing the axis its band is minted on"
         }
         topo::DecisionSite::VertexFusion => "a vertex its margin read on another operand's cell",
-        topo::DecisionSite::CarrierJoin => "two edges read on one carrier and joined",
+        topo::DecisionSite::MintedEdgesMeet => {
+            "two edges a boolean minted on a carried touch's cells, read meeting at one point"
+        }
+        topo::DecisionSite::CarrierJoin => {
+            "two edges joined, both read on one family of a chart or one on the other's carrier"
+        }
         topo::DecisionSite::CensusAtRest => "two cells at rest the census read as one",
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",

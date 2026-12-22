@@ -17,6 +17,7 @@ use crate::shared::surf::off_cone;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
 
@@ -305,7 +306,7 @@ fn a_projected_net_image_boxes_a_nai_end_as_poison() {
             geom_core::spline::Knots::from(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
             )
-            .lift(geom_core::Real::from_f64),
+            .fixture_at(geom_core::Real::from_f64),
             vec![
                 Point3::new(lift(0.1), lift(-0.2), lift(0.0)),
                 Point3::new(lift(0.7), lift(0.9), lift(0.0)),
@@ -363,7 +364,7 @@ fn a_projected_image_answers_a_poison_dual_parameter_with_poison_in_every_channe
             geom_core::spline::Knots::from(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
             )
-            .lift(geom_core::Real::from_f64),
+            .fixture_at(geom_core::Real::from_f64),
             vec![
                 Point3::new(lift(0.1), lift(-0.2), lift(0.0)),
                 Point3::new(lift(0.7), lift(0.9), lift(0.0)),
@@ -417,7 +418,7 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
                 geom_core::spline::Knots::from(
                     KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
                 )
-                .lift(&lift),
+                .fixture_at(&lift),
                 vec![
                     Point3::new(lift(0.0), lift(0.0), lift(0.0)),
                     Point3::new(lift(1.0), lift(0.0), lift(0.0)),
@@ -505,8 +506,8 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
         );
     }
     check(got.map(|p| format!("{p:?}")), "f64");
-    let rim_i: Curve3<Interval> = rim.map_scalar(geom_core::lift::Embed);
-    let surface_i: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
+    let rim_i: Curve3<Interval> = rim.fixture_at(geom_core::lift::Embed);
+    let surface_i: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
     check(
         chart_pcurve(&rim_i, &surface_i, band()).map(|p| format!("{p:?}")),
         "Interval",
@@ -572,8 +573,8 @@ fn only_an_incidence_reading_ends_as_one() {
         want(
             &format!("{what} (Interval)"),
             chart_pcurve(
-                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
-                &surface.map_scalar(geom_core::lift::Embed),
+                &carrier.included::<geom_core::Interval>(),
+                &surface.fixture_at(geom_core::lift::Embed),
                 band(),
             )
             .map(|_| ()),
@@ -779,9 +780,9 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
         "f64: check 3's cross-check reads the tilt first: {got:?}"
     );
     let at = <Interval as Real>::from_f64;
-    let sphere_i = sphere.map_scalar(geom_core::lift::Stated(&at));
+    let sphere_i = sphere.fixture_at(geom_core::lift::Stated(&at));
     let image_i = chart_pcurve(
-        &parallel.map_scalar(geom_core::lift::Stated(at)),
+        &parallel.fixture_at(geom_core::lift::Stated(at)),
         &sphere_i,
         band(),
     )
@@ -790,7 +791,7 @@ fn a_closed_form_re_read_with_its_class_in_band_is_undecided() {
         image_i,
         at(0.0),
         at(tau),
-        &tilted.map_scalar(geom_core::lift::Stated(at)),
+        &tilted.fixture_at(geom_core::lift::Stated(at)),
         &sphere_i,
         band(),
     );
@@ -1117,8 +1118,8 @@ fn at_both_lanes(
         (
             "Interval",
             chart_pcurve(
-                &carrier.map_scalar(geom_core::lift::Stated(lift)),
-                &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                &carrier.fixture_at(geom_core::lift::Stated(lift)),
+                &surface.fixture_at(geom_core::lift::Stated(&lift)),
                 band(),
             )
             .map(|_| ())
@@ -1252,8 +1253,8 @@ fn a_tiny_ellipse_within_eps_of_the_sphere_or_torus_takes_the_general_lane() {
             panic!("{face} (f64): the projected image: {image:?}")
         };
         let (carrier_i, surface_i) = (
-            ellipse.map_scalar(geom_core::lift::Stated(lift)),
-            surface.map_scalar(geom_core::lift::Stated(&lift)),
+            ellipse.fixture_at(geom_core::lift::Stated(lift)),
+            surface.fixture_at(geom_core::lift::Stated(&lift)),
         );
         let image_i = chart_pcurve(&carrier_i, &surface_i, band());
         let Ok(image_i @ Pcurve::Projected(_)) = image_i else {
@@ -1388,8 +1389,8 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
             (
                 "Interval",
                 chart_pcurve(
-                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
-                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                    &carrier.fixture_at(geom_core::lift::Stated(lift)),
+                    &surface.fixture_at(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),
@@ -1549,8 +1550,8 @@ fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
                 );
             }
             let (carrier, surface) = (
-                carrier.map_scalar(geom_core::lift::Stated(lift)),
-                surface.map_scalar(geom_core::lift::Stated(&lift)),
+                carrier.fixture_at(geom_core::lift::Stated(lift)),
+                surface.fixture_at(geom_core::lift::Stated(&lift)),
             );
             if let Ok(image) = chart_pcurve(&carrier, &surface, band()) {
                 let got =
@@ -1728,7 +1729,7 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
                 "corner, Interval",
                 geom_brep::read_point_incidence(
                     lift_point(p),
-                    &plane.map_scalar(geom_core::lift::Stated(&lift)),
+                    &plane.fixture_at(geom_core::lift::Stated(&lift)),
                     band(),
                 ),
             ),
@@ -1739,10 +1740,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             (
                 "edge, Interval",
                 geom_brep::read_incidence(
-                    &line.map_scalar(geom_core::lift::Stated(lift)),
+                    &line.fixture_at(geom_core::lift::Stated(lift)),
                     lift(0.0),
                     lift(1.0),
-                    &plane.map_scalar(geom_core::lift::Stated(&lift)),
+                    &plane.fixture_at(geom_core::lift::Stated(&lift)),
                     band(),
                 ),
             ),
@@ -1830,8 +1831,8 @@ fn an_arc_on_its_face_is_read_on_it_by_the_edges_own_read() {
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
     let (ci, pi) = (
-        circle.map_scalar(geom_core::lift::Stated(lift)),
-        plane.map_scalar(geom_core::lift::Stated(&lift)),
+        circle.fixture_at(geom_core::lift::Stated(lift)),
+        plane.fixture_at(geom_core::lift::Stated(&lift)),
     );
     for (lane, got) in [
         (
@@ -1896,8 +1897,8 @@ fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_ti
     let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
     let (ci, pi) = (
-        circle.map_scalar(geom_core::lift::Stated(lift)),
-        plane.map_scalar(geom_core::lift::Stated(&lift)),
+        circle.fixture_at(geom_core::lift::Stated(lift)),
+        plane.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let imaged = [
         (

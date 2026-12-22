@@ -5,8 +5,8 @@
 //! earned at the base).
 //!
 //! [`copied_out`] maps every record of a body at `T` to `T::Value` by
-//! [`geom_core::scalar_map`] through the value channel
-//! ([`geom_core::lift::ValueChannel`]), keys for keys:
+//! its projection ([`geom_core::scalar_map::MapScalar::projected`]),
+//! keys for keys:
 //!
 //! - the topology arenas, the joints, the null-face records and the
 //!   provenance hold no scalar and are cloned;
@@ -16,7 +16,7 @@
 //!   spec and is certified by the base's offset fit;
 //! - each edge crosses as its spec ([`geom_brep::EdgeCurve`]'s map) and
 //!   is minted and certified by the base's own edge door
-//!   ([`crate::AtRestPolicy::attach_edge`]), its reach read on the
+//!   ([`geom_brep::EdgeCurve::attach`]), its reach read on the
 //!   source's value channel ([`geom_brep::TangentFree`]) and its stated
 //!   image the source's, mapped;
 //! - each chart row crosses as its image and span
@@ -31,11 +31,12 @@
 //! **What is shown, at which scalar.** At `Dual64` a copy is the plain
 //! build's body bit for bit (but for the certificate-kind fields below),
 //! on every node body of the corpus. At `Dual<Interval>` it is on the
-//! bodies `sweep`'s review rows name, but for a rod filleted on a crease:
-//! there the dual squares a frame by the plain formula where `Interval`
-//! encloses it (`work/scalar/a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it.md`),
-//! so its copy is held to finish only, by a row that goes red the day
-//! the two agree.
+//! bodies `sweep`'s review rows name, a rod filleted on a crease
+//! included.
+//!
+//! Its callers in the kernel are a dual's finish, leaf and flush
+//! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
+//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -55,7 +56,6 @@
 
 use slotmap::{Key, SecondaryMap, SlotMap};
 
-use geom_core::lift::ValueChannel;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{Band, Tol};
 
@@ -67,7 +67,7 @@ use crate::props::AtRestPolicy;
 
 /// **Why a body did not copy out**: a record its base scalar does not
 /// certify, or a link the source does not resolve.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CopyOutError {
     /// An edge's spec, refused by the base's edge door.
     Edge {
@@ -119,6 +119,123 @@ pub enum CopyOutError {
     },
 }
 
+/// **The state a refused copy stopped on**, where it is one a walk of
+/// the source body would stop on too ([`CopyOutError::stopped_on`]):
+/// the one place that decides which refusals of the copy are a face
+/// pending its surface and which an edge with no carrier, read alike by
+/// the validator's reading of a refused copy and by point containment's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CopyStop {
+    /// A face pending its surface: the face where the copy names it, else
+    /// the pending surface's key.
+    PendingFace(Result<crate::entity::FaceKey, SurfaceKey>),
+    /// A row on a half-edge whose edge holds no carrier.
+    NoCarrier(HalfEdgeKey),
+    /// Any other refusal: the copy's own.
+    Other,
+}
+
+impl CopyOutError {
+    /// **This refusal as the base's own validator spells it**: the finding
+    /// a finish at a dual refuses with, read off the record the copy
+    /// stopped on (`body` is the source the copy was taken of, whose keys
+    /// the copy keeps), so a dual's finish refuses in the words the base
+    /// scalar's gate uses for that record. It is one finding: the copy
+    /// stops on the first record its base does not earn, where the base's
+    /// gate reads on and names every finding of the defect (a lifted
+    /// corner: one edge, against the base's three edges and a face), and
+    /// an edge past the session box is the edge door's
+    /// (`EdgeCertification` holding `OutsideSessionBox`) where the base
+    /// names the walls. `base` names the base scalar.
+    pub(crate) fn finding<T: geom_core::Real>(
+        &self,
+        body: &Body<T>,
+        base: &'static str,
+    ) -> crate::ValidationError {
+        use crate::ValidationError as V;
+        use crate::entity::GeomRef;
+        let face_of = |surface: SurfaceKey| {
+            body.faces()
+                .find(|(_, face)| face.surface == surface)
+                .map(|(key, _)| key)
+        };
+        match self {
+            Self::Edge { edge, error } => V::EdgeCertification {
+                edge: *edge,
+                error: *error,
+            },
+            // Reached where the base's row door refuses a row the dual's
+            // passed; the dual's row doors run the base's checks on the
+            // value channel (`PcurveCache::through_the_door`), so no door
+            // leaves one, and a raw row defect is read by the dual's
+            // completion and the base's gate first (`over_base_delta_rows`).
+            Self::Row { half_edge, error } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::Certify {
+                    half_edge: *half_edge,
+                    error: error.clone(),
+                },
+            },
+            // Unreached from a body a door builds at a dual, as
+            // `ApproxUnfitted` below.
+            Self::Approx { surface, error } => match face_of(*surface) {
+                Some(face) => V::ApproxCertification {
+                    face,
+                    error: error.clone(),
+                },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            // Unreached from a body a door builds at a dual: the offset fit
+            // is the one door that makes an approximating surface, and a
+            // dual holds none (its shell door and offset fit are `None`).
+            // A raw body reaches it at `Dual<Interval>`, whose base holds
+            // no fit (`over_base_delta_rows`).
+            Self::ApproxUnfitted { surface } => match face_of(*surface) {
+                Some(face) => V::ApproxLaneUnsupported { face, scalar: base },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            // Unreached: the run's tolerance is committed once
+            // (`geom_core::Tol`), and every door forms its band before a copy.
+            Self::Band(error) => V::Band { error: *error },
+            // Unreached from a body a door builds: tier 1 (pass 8) refuses
+            // an orphan curve at the dual's own completion first.
+            Self::OrphanCurve { curve } => V::OrphanGeometry {
+                geometry: GeomRef::Curve(*curve),
+            },
+            // Unreached at a finish: tier 2 refuses a null edge at the
+            // dual's own completion first; a role read's copy, which runs
+            // no tier 2, can reach it.
+            Self::RowCarrier { error, .. } => V::Pcurve {
+                finding: error.clone(),
+            },
+            // Unreached from a body a door builds: no door hands a finish
+            // a face pending its surface.
+            Self::RowOnPendingFace { face, .. } => V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::PlaceholderChart { face: *face },
+            },
+        }
+    }
+
+    /// The state this refusal stopped on ([`CopyStop`]).
+    pub(crate) fn stopped_on(&self) -> CopyStop {
+        match self {
+            Self::RowOnPendingFace { face, .. } => CopyStop::PendingFace(Ok(*face)),
+            Self::Edge {
+                error: geom_brep::CertifyError::PendingSurface { key },
+                ..
+            } => CopyStop::PendingFace(Err(*key)),
+            Self::RowCarrier {
+                half_edge,
+                error: crate::pcurves::PcurveMintError::NoCarrier { .. },
+            } => CopyStop::NoCarrier(*half_edge),
+            _ => CopyStop::Other,
+        }
+    }
+}
+
 /// **`body` at its base scalar** (the module docs).
 ///
 /// # Errors
@@ -131,37 +248,34 @@ where
     T::Value: AtRestPolicy,
 {
     let band = Band::linear(tol).map_err(CopyOutError::Band)?;
-    let lift = ValueChannel;
 
-    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::crossed_to(p, &lift)))?;
+    let points = rekeyed(&body.points, |_, p| Ok(MapScalar::projected(p)))?;
     // A spline payload two slots share is one payload at the base, read
-    // by its address (`geom::Surface::same_content_by`), and an
+    // by its address (`geom::Surface::shares_content_by`), and an
     // approximating surface two slots share is certified once.
-    let mut shared: std::collections::HashMap<usize, geom::Surface<T::Value>> =
+    let mut shared: std::collections::HashMap<usize, SurfaceSlot<T::Value>> =
         std::collections::HashMap::new();
     let surfaces = rekeyed(&body.surfaces, |key, slot| {
-        let surface = match slot {
-            SurfaceSlot::Described(surface) => surface,
-            SurfaceSlot::Pending => return Ok(SurfaceSlot::Pending),
+        let Ok(surface) = slot.described() else {
+            return Ok(SurfaceSlot::pending());
         };
         let payload = payload_of(surface);
         if let Some(image) = payload.and_then(|p| shared.get(&p)) {
-            return Ok(SurfaceSlot::Described(image.clone()));
+            return Ok(image.clone());
         }
-        let image = match (surface, MapScalar::crossed_to(surface, &lift)) {
-            (_, geom::SurfaceImage::Surface(s)) => s,
-            (geom::Surface::Approx(source), geom::SurfaceImage::Approx(spec)) => {
-                let rounds = source.certificate().rounds;
-                geom::Surface::Approx(approx_earned::<T::Value>(key, *spec, rounds, tol)?)
-            }
-            (_, geom::SurfaceImage::Approx(_)) => {
-                unreachable!("only an approximating surface crosses as its spec")
-            }
+        let image = match MapScalar::projected(surface) {
+            geom::Surface::Approx(image) => approx_earned::<T::Value>(key, image.spec(), tol)?,
+            plain => match SurfaceSlot::plain(plain) {
+                Ok(slot) => slot,
+                Err(crate::UncertifiedApprox) => {
+                    unreachable!("an approximating surface took the arm above")
+                }
+            },
         };
         if let Some(p) = payload {
             shared.insert(p, image.clone());
         }
-        Ok(SurfaceSlot::Described(image))
+        Ok(image)
     })?;
 
     let mut base = Body::<T::Value> {
@@ -199,7 +313,7 @@ where
     // every slot at its version, and a curve no edge names is refused by
     // name, neither of which a per-edge view offers.
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
-        CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
+        CurveGeom::NoCarrier(none) => Ok(CurveGeom::NoCarrier(*none)),
         CurveGeom::Certified(stored) => {
             let edge = *edge_of
                 .get(curve)
@@ -210,7 +324,7 @@ where
     base.curves = curves;
 
     for (half_edge, row) in &body.pcurves {
-        let image = MapScalar::crossed_to(row, &lift);
+        let image = MapScalar::projected(row);
         let (carrier, _, _) = crate::pcurves::half_edge_carrier(&base, half_edge)
             .map_err(|error| CopyOutError::RowCarrier { half_edge, error })?;
         let Some(face) = base.face_of_half_edge(half_edge) else {
@@ -267,14 +381,14 @@ where
         base.resolve_vertex_point(start, crate::live::Proven)
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
-    let spec = MapScalar::crossed_to(curve, &ValueChannel);
+    let spec = MapScalar::projected(curve);
     let stated = curve
         .description()
         .resting_pair()
         .and_then(|pair| body.stated_pair_image(edge, pair))
         .map(|stated| geom_brep::StatedImage {
             surface: stated.surface,
-            pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
+            pcurve: MapScalar::projected(&stated.pcurve),
         });
     let Some(reach) = wedges.edge(edge) else {
         unreachable!(
@@ -287,7 +401,7 @@ where
     // scalar, and where the source is not its base bit for bit (a dual
     // over an enclosure) the base may read it refused; that is a finding
     // the finish reports, not a kernel bug to panic on.
-    crate::policy_lane::certify_stated(
+    crate::policy_lane::attach(
         crate::policy_lane::Origin::Callers,
         spec,
         start,
@@ -302,28 +416,21 @@ where
 }
 
 /// An approximating surface at the base: its spec certified by the
-/// base's offset fit, the source fit's refinement `rounds` carried
-/// through the door a re-derivation carries it by
-/// ([`geom::OffsetCertificate::carrying_rounds`]): the count is the fit's
-/// history, not a claim, so no certificate crosses with it.
+/// base's offset fit, the base's earning (no certificate crosses).
 fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
-    rounds: u32,
     tol: Tol,
-) -> Result<std::sync::Arc<geom::ApproxSurface<V>>, CopyOutError> {
-    use geom_brep::OffsetFitLaneOf;
+) -> Result<SurfaceSlot<V>, CopyOutError> {
     let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
-    geom::ApproxSurface::certify(spec, |description, fit, window| {
-        lane.remap(description, fit, window, tol)
-            .map(|earned| earned.carrying_rounds(rounds))
+    SurfaceSlot::certify_by(spec, |description, fit, window| {
+        geom_brep::OffsetFitLaneOf::remap(lane, description, fit, window, tol)
     })
-    .map(std::sync::Arc::new)
     .map_err(|error| CopyOutError::Approx { surface, error })
 }
 
 /// The address a reader names a spline or approximating payload by
-/// (`geom::Surface::same_content_by`); `None` for an analytic surface.
+/// (`geom::Surface::shares_content_by`); `None` for an analytic surface.
 fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
     match surface {
         geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
@@ -386,7 +493,7 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::CertifiedEnclosure>(
     a: &Body<T>,
     b: &Body<U>,
 ) -> Vec<String> {
@@ -429,25 +536,20 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
     });
     by_key!(
         surfaces,
-        |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x, y) {
-            (SurfaceSlot::Pending, SurfaceSlot::Pending) => vec![],
-            (SurfaceSlot::Described(x), SurfaceSlot::Described(y)) => {
-                let x_shape = format!("{:?}", MapScalar::crossed_to(x, &ValueChannel));
-                let y_shape = format!("{:?}", MapScalar::crossed_to(y, &ValueChannel));
+        |x: &SurfaceSlot<T>, y: &SurfaceSlot<U>| match (x.described(), y.described()) {
+            (Err(_), Err(_)) => vec![],
+            (Ok(xs), Ok(ys)) => {
+                let x_shape = format!("{:?}", MapScalar::projected(xs));
+                let y_shape = format!("{:?}", MapScalar::projected(ys));
                 let mut differ = Vec::new();
-                if n(x) != n(y) || x_shape != y_shape {
+                if n(xs) != n(ys) || x_shape != y_shape {
                     differ.push("surface");
                 }
-                // An approximating surface's certificate, whole: the
-                // one record a surface holds that its map leaves behind.
-                let offset = |s: &dyn core::fmt::Debug| format!("{s:?}");
-                match (x, y) {
-                    (geom::Surface::Approx(x), geom::Surface::Approx(y))
-                        if offset(x.certificate()) != offset(y.certificate()) =>
-                    {
-                        differ.push("certificate");
-                    }
-                    _ => {}
+                // An approximating slot's certificate, whole: the one
+                // record a slot holds that its surface's map leaves
+                // behind.
+                if format!("{:?}", x.certificate()) != format!("{:?}", y.certificate()) {
+                    differ.push("certificate");
                 }
                 differ
             }
@@ -459,7 +561,7 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
     }
     by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
         (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
-        (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
+        (CurveGeom::NoCarrier(x), CurveGeom::NoCarrier(y)) => debug(x, y),
         _ => vec!["kind"],
     });
     by_key!(
@@ -482,11 +584,8 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
 /// reader that names a spline or approximating payload by its address
 /// reads as one surface.
 #[cfg(any(test, feature = "test-support"))]
-fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
-    let payload = |slot: &SurfaceSlot<T>| match slot {
-        SurfaceSlot::Described(s) => payload_of(s),
-        SurfaceSlot::Pending => None,
-    };
+fn sharing<T: geom_core::Real>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+    let payload = |slot: &SurfaceSlot<T>| slot.described().ok().and_then(payload_of);
     let mut first = std::collections::HashMap::new();
     body.surfaces
         .iter()
@@ -536,19 +635,16 @@ mod tests {
     #[test]
     fn a_shared_surface_payload_stays_shared() {
         use geom_core::Dual64;
-        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let lifted = || geom::test_support::unit_patch().fixture_at(geom_core::lift::Embed);
         let patch: geom::Surface<Dual64> = lifted();
         let mut body = crate::Body::<Dual64>::new();
-        let a = body
-            .surfaces
-            .insert(super::SurfaceSlot::Described(patch.clone()));
-        let b = body.surfaces.insert(super::SurfaceSlot::Described(patch));
-        let c = body
-            .surfaces
-            .insert(super::SurfaceSlot::Described(lifted()));
+        let plain = |s| super::SurfaceSlot::plain(s).unwrap();
+        let a = body.surfaces.insert(plain(patch.clone()));
+        let b = body.surfaces.insert(plain(patch));
+        let c = body.surfaces.insert(plain(lifted()));
         let copy = super::copied_out(&body, geom_core::Tol::witness()).unwrap();
-        let payload = |k| match copy.surfaces[k] {
-            super::SurfaceSlot::Described(geom::Surface::Nurbs(ref n)) => std::sync::Arc::clone(n),
+        let payload = |k| match copy.surfaces[k].described() {
+            Ok(geom::Surface::Nurbs(n)) => std::sync::Arc::clone(n),
             _ => unreachable!("a spline slot copies to a spline slot"),
         };
         assert!(

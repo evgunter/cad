@@ -475,7 +475,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -563,9 +566,9 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
     // true gap.
     let recomputed = witness_distance(&report);
     assert!(
-        (recomputed - v.geometry.distance).abs() <= 1e-12,
+        (recomputed - crate::fixture::pair(v).distance).abs() <= 1e-12,
         "the report's distance {} is not the distance between its own points {recomputed}",
-        v.geometry.distance
+        crate::fixture::pair(v).distance
     );
     // A witness is A violating configuration, not the extremal one:
     // the engine reports the first cell pair its deterministic walk
@@ -576,7 +579,10 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
         recomputed >= 0.4 - 1e-9,
         "and no closer than the geometry allows: {recomputed}"
     );
-    assert!(v.geometry.a != v.geometry.b, "a pair of distinct faces");
+    assert!(
+        crate::fixture::pair(v).a != crate::fixture::pair(v).b,
+        "a pair of distinct faces"
+    );
     let r = report.receipt();
     assert!(r.holds(), "receipt identity under a violation: {r:?}");
     assert!(r.violated > 0);
@@ -1173,12 +1179,12 @@ fn a_driver_certified_leaf_carries_the_certificate() {
 
 /// **A leaf is replayed on the lane the drive certified it on.** The
 /// two-hole plate at `1e4·ε` of its real study certifies in one leaf
-/// only with the symbolic tier on (`m10_10_the_plate_needs_no_door`;
-/// the plain `Interval` lane builds it to `1.47e3·ε`), so its `Interval`
-/// replay is not the build the leaf's verdict is about. The fold over that leaf answers the holes' clearance, and so
-/// does the per-leaf door asked at the drive's tier; the same leaf on
-/// the numeric replay (the replay both used before they read a lane)
-/// does not hold.
+/// only with the symbolic rules on (`m10_10_the_plate_needs_no_door`),
+/// so its replay at the pair with every rule off
+/// ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)) is not the build the leaf's
+/// verdict is about. The fold over that leaf answers the holes'
+/// clearance, and so does the per-leaf door asked at the drive's tier;
+/// the same leaf replayed with the rules off does not hold.
 #[test]
 fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
     let tol = Tol::witness();
@@ -1215,7 +1221,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
         ClearanceVerdict::Holds,
         "the holes clear 0.3 mm over the leaf, read on its own lane"
     );
-    let numeric = clearance_at_dials(
+    let rules_off = clearance_at_dials(
         &plate.doc,
         &leaf.box_,
         &a,
@@ -1225,7 +1231,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
             crate::fixture::no_stop(),
             tol,
         )
-        .certified_at(editor_core::drive::SymbolicDials::off()),
+        .certified_at(editor_core::drive::SymbolicDials::rules_off()),
     );
     assert_eq!(
         *clearance_at_dials(
@@ -1240,9 +1246,9 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
         "the per-leaf door at the drive's tier answers as the fold does"
     );
     assert_ne!(
-        *numeric.verdict(),
+        *rules_off.verdict(),
         ClearanceVerdict::Holds,
-        "the numeric replay of a symbolic-tier leaf is not the build it certified"
+        "a symbolic-tier leaf replayed with the rules off is not the build it certified"
     );
     // The same fold under a canceled stop refuses as canceled, and
     // prices no leaf: the cancel stopped it before its one leaf's answer.
@@ -1525,15 +1531,12 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
     });
     let doc = r.doc;
     let sel = Selection::body_of(loft);
-    // On the numeric lane by name: at the symbolic tier this loft does
-    // not build (work/pcert/loft-builds-at-interval-and-refuses-a-rational-column-at-sym.md).
     let report = clearance_at_dials(
         &doc,
         &box_of(&doc, "place"),
         &sel,
         &sel,
-        &ClearanceQuery::strictly_positive(crate::fixture::no_stop(), Tol::witness())
-            .certified_at(editor_core::drive::SymbolicDials::off()),
+        &ClearanceQuery::strictly_positive(crate::fixture::no_stop(), Tol::witness()),
     );
     assert_eq!(
         report.verdict(),
@@ -1544,9 +1547,13 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
 }
 
 /// **A band is one subdivision** (the fused sweep). The tube's walls
-/// are 0.5 apart, and a bound under that by more than the depths' pads
-/// is answered at the root, so the two bounds here sit inside the pads:
-/// `≥ 0.5 − 2·escalate` and `≤ 0.5 − escalate`, each undecided at every
+/// are 0.5 apart, and the walk's radial reading (`topo::clearance`'s
+/// depths about a curved carrier's locus, PR 8948) reads two coaxial
+/// walls' gap exactly at the root, so a bound under 0.5 by more than the
+/// escalation band is answered there (`≥ 0.5 − 2·escalate` holds with no
+/// split, and one `escalate` short is decided at the band's edge at
+/// ε 1e-6 and 1e-12). The two bounds here sit strictly inside the band:
+/// `≥ 0.5 − escalate/2` and `≤ 0.5 − escalate/4`, each undecided at every
 /// cell pair until a split would take a cell below `2^-6` of its window,
 /// where each refuses. Asked as one
 /// band, the sweep splits as often as either bound alone, not as often
@@ -1578,7 +1585,7 @@ fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
     let step = geom_core::Band::linear(Tol::witness())
         .expect("the witness tolerance forms a band")
         .escalate();
-    let (lo, hi) = (0.5 - 2.0 * step, 0.5 - step);
+    let (lo, hi) = (0.5 - 0.5 * step, 0.5 - 0.25 * step);
     let lower = run(ClearanceBound::AtLeast(at(lo)));
     let upper = run(ClearanceBound::AtMost(at(hi)));
     let band = run(ClearanceBound::Within {

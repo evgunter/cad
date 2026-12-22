@@ -345,7 +345,7 @@ fn every_section_face_passes_check_6() {
                 problems.push(format!("{} {part:?}: tier 3 {errors:?}", case.name));
             }
             for f in &sections {
-                if !half.get_face(*f).unwrap().sense {
+                if !half.get_face(*f).unwrap().sense.same_sense() {
                     problems.push(format!(
                         "{} {part:?}: section {f:?} is clockwise",
                         case.name

@@ -57,13 +57,13 @@ fn image(u: f64) -> Arc<NurbsCurve2<f64>> {
 #[test]
 fn a_general_image_certifies_against_its_chart_alone() {
     let got = PcurveCache::certify_general(
-        image(0.0),
+        std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
         &ruling(),
         &quarter_cylinder_wall(),
         band(),
-        Some(FittedLane::certified()),
+        FittedLane::certified(),
     )
     .expect("the ruling's column certifies with no mate in hand");
     assert!(
@@ -80,13 +80,13 @@ fn a_general_image_certifies_against_its_chart_alone() {
 #[test]
 fn a_general_image_of_the_wrong_column_refuses_definitely() {
     let got = PcurveCache::certify_general(
-        image(1.0),
+        std::sync::Arc::unwrap_or_clone(image(1.0)),
         0.0,
         1.0,
         &ruling(),
         &quarter_cylinder_wall(),
         band(),
-        Some(FittedLane::certified()),
+        FittedLane::certified(),
     );
     assert!(
         matches!(
@@ -143,13 +143,13 @@ fn the_closed_form_door_refuses_a_general_image() {
 fn an_analytic_chart_refuses_a_fitted_grade_image() {
     let cylinder = surf::cylinder::<f64>(1.0);
     let got = PcurveCache::certify_general(
-        image(0.0),
+        std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
         &ruling(),
         &cylinder,
         band(),
-        Some(FittedLane::certified()),
+        FittedLane::certified(),
     );
     assert!(
         matches!(
@@ -168,13 +168,13 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
         geom_core::Vec3::new(0.6_f64.cos(), 0.0, -0.6_f64.sin()),
     );
     let got = PcurveCache::certify_general(
-        image(0.0),
+        std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
         &circle,
         &surf::sphere::<f64>(1.0),
         band(),
-        Some(FittedLane::certified()),
+        FittedLane::certified(),
     );
     assert!(
         matches!(
@@ -196,13 +196,13 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
 #[test]
 fn the_general_and_fitted_doors_certify_alike() {
     let general = PcurveCache::certify_general(
-        image(0.0),
+        std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
         &ruling(),
         &quarter_cylinder_wall(),
         band(),
-        Some(FittedLane::certified()),
+        FittedLane::certified(),
     )
     .expect("the ruling certifies through the general door");
     assert!(
@@ -293,16 +293,15 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
     T: geom_core::Certifies + geom_core::CertifiedBounds,
 >() {
     let lift = |x: f64| T::from_f64(x);
-    let wall = Surface::Nurbs(Arc::new(fixture::quarter_cylinder_wall().map_scalar(lift)));
+    let wall = Surface::Nurbs(Arc::new(fixture::quarter_cylinder_wall().fixture_at(lift)));
     for (name, carrier) in [("the circle", circle(0.5)), ("the ellipse", ellipse())] {
         let span = (0.1, 1.4);
-        let image = Arc::new(chorded_image(&carrier, span, 9).map_scalar(lift));
-        let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
+        let image = Arc::new(chorded_image(&carrier, span, 9).fixture_at(lift));
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
         let (t0, t1) = (lift(span.0), lift(span.1));
-        let refused = PcurveCache::certify_general(
-            Arc::clone(&image),
-            t0,
-            t1,
+        let refused = PcurveCache::certify_stated_image(
+            &geom_brep::Pcurve::General(Arc::clone(&image)),
+            (t0, t1),
             &carrier,
             &wall,
             band(),
@@ -392,13 +391,13 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
     ] {
         let image = stated_image(&carrier, span);
         let got = PcurveCache::certify_general(
-            Arc::clone(&image),
+            std::sync::Arc::unwrap_or_clone(Arc::clone(&image)),
             span.0,
             span.1,
             &carrier,
             &wall,
             band(),
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -412,13 +411,13 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
             got.certificate()
         );
         let refused = PcurveCache::certify_general(
-            image,
+            std::sync::Arc::unwrap_or_clone(image),
             span.0,
             span.1,
             &off,
             &wall,
             band(),
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         );
         assert!(
             matches!(
@@ -481,12 +480,11 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
     let span = (0.1, 1.4);
     let lift = Interval::from_f64;
     let at_interval = |image: &NurbsCurve2<f64>, carrier: &Curve3<f64>| {
-        PcurveCache::certify_general(
-            Arc::new(image.map_scalar(lift)),
-            lift(span.0),
-            lift(span.1),
-            &carrier.map_scalar(geom_core::lift::Stated(lift)),
-            &wall.map_scalar(geom_core::lift::Stated(&lift)),
+        PcurveCache::certify_stated_image(
+            &geom_brep::Pcurve::General(Arc::new(image.fixture_at(lift))),
+            (lift(span.0), lift(span.1)),
+            &carrier.fixture_at(geom_core::lift::Stated(lift)),
+            &wall.fixture_at(geom_core::lift::Stated(&lift)),
             band(),
             Some(FittedLane::<Interval>::certified()),
         )
@@ -494,13 +492,13 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
     };
     let at_f64 = |image: &Arc<NurbsCurve2<f64>>, carrier: &Curve3<f64>| {
         PcurveCache::certify_general(
-            Arc::clone(image),
+            std::sync::Arc::unwrap_or_clone(Arc::clone(image)),
             span.0,
             span.1,
             carrier,
             &wall,
             band(),
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         )
         .map(|_| ())
     };
@@ -568,13 +566,13 @@ fn a_spline_image_short_of_the_edge_refuses() {
         ((0.2, 0.8), true),
     ] {
         let got = PcurveCache::certify_general(
-            image(0.0),
+            std::sync::Arc::unwrap_or_clone(image(0.0)),
             a,
             b,
             &ruling(),
             &quarter_cylinder_wall(),
             band(),
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         );
         if certifies {
             assert!(got.is_ok(), "[{a}, {b}] lies in the image: {got:?}");
@@ -616,13 +614,13 @@ fn a_general_image_wrong_between_samples_refuses_at_the_hull() {
     );
     for (name, carrier) in [("spline", ruling()), ("line", line)] {
         let got = PcurveCache::certify_general(
-            Arc::clone(&bent),
+            std::sync::Arc::unwrap_or_clone(Arc::clone(&bent)),
             0.0,
             1.0,
             &carrier,
             &quarter_cylinder_wall(),
             band(),
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         );
         let Err(refusal @ PcurveCertifyError::FittedLimb { limb, .. }) = got else {
             panic!("{name}: the bend between samples refuses at the hull: {got:?}");
@@ -657,9 +655,9 @@ fn flat_wall() -> NurbsSurface<f64> {
 /// **The derived route for a closed-form carrier**: the mint's two
 /// doors in its order, `general_image` over the edge's interval and
 /// then `certify_general`. An off-iso line on a flat wall has a
-/// straight foot path, and its degree-1 image certifies. A circle's and
-/// an ellipse's foot path bends, and their image is the finer one the
-/// producer climbs to, which certifies on the quarter cylinder and on a
+/// straight foot path, and its chain's image certifies. A circle's and
+/// an ellipse's foot path bends, and their image takes the knots its
+/// miss asks for, which certifies on the quarter cylinder and on a
 /// ring wall in two sub-arcs, where the circle crosses the knot line
 /// between them and the image breaks there.
 fn the_derived_route_certifies_a_line_and_a_bending_carrier<
@@ -682,8 +680,8 @@ fn the_derived_route_certifies_a_line_and_a_bending_carrier<
     );
 }
 
-/// `general_image` over `span` and then `certify_general`, which
-/// certifies within ε. At `Interval` a degree-5 image is about 1e-12 m
+/// `general_image` over `span`, which fits the image and admits it
+/// through `certify_general` within ε. At `Interval` a degree-5 image is about 1e-12 m
 /// wide at a sample, which an ε of that size reads in band.
 fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     name: &str,
@@ -693,21 +691,10 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
 ) {
     let lane = FittedLane::<T>::certified();
     let lift = |x: f64| T::from_f64(x);
-    let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
-    let wall = wall.map_scalar(lift);
+    let carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
+    let wall = wall.fixture_at(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
-    let image = lane
-        .general_image(&carrier, (t0, t1), &wall, band())
-        .unwrap_or_else(|e| panic!("{name}: the image derives at {}: {e:?}", T::NAME));
-    let got = PcurveCache::certify_general(
-        Arc::new(image),
-        t0,
-        t1,
-        &carrier,
-        &Surface::Nurbs(Arc::new(wall)),
-        band(),
-        Some(lane),
-    );
+    let got = lane.general_image(&carrier, (t0, t1), &Surface::Nurbs(Arc::new(wall)), band());
     match got {
         Ok(row) => assert!(
             matches!(row.pcurve(), Pcurve::General(_))
@@ -716,8 +703,9 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
             T::NAME,
             row.certificate()
         ),
+        // The lane's gap: a map residual escalated, as the lane names it.
         Err(PcurveCertifyError::Escalated {
-            check: geom_brep::PcurveCheck::MapResidual,
+            check: geom_brep::PcurveCheck::GeneralLane,
             ..
         }) if T::NAME == "interval" && band().zero() < 2e-12 => {}
         Err(e) => panic!("{name}: the derived image certifies at {}: {e:?}", T::NAME),

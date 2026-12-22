@@ -1051,9 +1051,8 @@ mod tests {
     /// with `ρ − |d| = δ + 2r·cos²(t/2)`, `δ = R − r − |d|` from the
     /// exact two-sum of `R − r`.
     pub(super) fn walked((big, r, d): (f64, f64, f64), (t0, t1): (f64, f64), n: u32) -> f64 {
-        let s = big - r;
-        let b = s - big;
-        let delta = (s - d.abs()) + ((big - (s - b)) + (-r - b));
+        let (s, e) = geom_core::exact::two_sum(big, -r);
+        let delta = (s - d.abs()) + e;
         let rho = |t: f64| big + r * t.cos();
         let f = |t: f64| {
             let c = (t / 2.0).cos();

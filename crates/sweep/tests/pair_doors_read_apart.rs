@@ -3,15 +3,16 @@
 //! own geometry aims (an axis toward the other face's nearest boundary
 //! point, an arc's chord, the line between two axes or centres) and
 //! reads a sphere patch no further than its rim at a pole it does not
-//! hold (`cross_solid_apart`). The operand gate, the NURBS extent test
-//! and the split's carrier gate refuse a face kind only through a pair
-//! or a plane it may meet, and read the same directions and the same
-//! reach (`topo::separating::faces_apart`, `cover::face_cover_toward`).
+//! hold (`cross_solid_apart`). The operand gate and the split's carrier
+//! gate refuse a face kind only through a pair or a plane it may meet,
+//! and read the same directions and the same reach
+//! (`topo::separating::faces_apart`, `cover::face_cover_toward`).
 //!
-//! The partner the boolean does not serve is a box whose top cap wears a
-//! plain NURBS chart (the extent test's kind) or a certified `Approx`
-//! (off the operand gate's roster), set beside a rod's wall or between
-//! the two lumps a bar leaves cut through a ball.
+//! The partners are a box whose top cap wears a plain NURBS chart (the
+//! containment fallback's section pass reads it against the faces it may
+//! meet) or a certified `Approx` (off the operand gate's roster), set
+//! beside a rod's wall or between the two lumps a bar leaves cut through
+//! a ball.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -54,10 +55,13 @@ fn caps() -> [(&'static str, Body<f64>); 2] {
 }
 
 /// Whether `e` is the refusal the door for `name`'s kind raises on the
-/// cap: the NURBS extent test, or the operand gate.
+/// cap: the fallback's edge lying in the NURBS cap, or the operand gate.
 fn refused_on_the_cap(name: &str, e: &BooleanError) -> bool {
     match e {
-        BooleanError::NurbsExtentUnsupported { .. } => name == "the NURBS cap",
+        BooleanError::EdgeInFace {
+            gap: topo::EdgeInFaceGap::SplineFace,
+            ..
+        } => name == "the NURBS cap",
         BooleanError::CurvedPairUnsupported {
             site: topo::PairRefusalSite::OperandGate,
             kind: geom::SurfaceKind::Approx,

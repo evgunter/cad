@@ -44,8 +44,8 @@ use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
-use geom_brep::ladder::read_identity;
 use geom_core::UnitVec3;
+use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
 
 use crate::rim_wedge::Rim;
@@ -139,6 +139,10 @@ fn unmated_boundary<T: Decide>(
             return Ok(None);
         }
         for boundary in f.boundary() {
+            // loop-discard: audited — a non-cycle outline answers None (not closed, not wrapping),
+            // which sends every caller to its per-face or windowed class; each of those reads the
+            // same outer loop in its own reading (sphere_chart_trim, region::boundary), and that
+            // walk is where a non-cycle is answered
             let BoundaryMember::Edge { he, edge, .. } = boundary else {
                 return Ok(None);
             };
@@ -224,10 +228,6 @@ pub(super) fn scope_members<'c, T: Decide>(
 /// # Panics
 ///
 /// As [`unmated_boundary`], on a torn hop past a resolved member.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn wrap_rims_within<T: Decide>(
     body: &Body<T>,
     members: &[FaceKey],
@@ -253,7 +253,7 @@ pub(super) fn wrap_rims_within<T: Decide>(
     Ok(Some(
         found
             .into_iter()
-            .map(|(_, circle)| Rim::on_frame(circle.frame(), circle.radius_size()))
+            .map(|(_, circle)| Rim::of_circle(&circle))
             .collect(),
     ))
 }

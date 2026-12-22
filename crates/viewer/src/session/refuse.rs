@@ -271,6 +271,142 @@ fn parse_said(f: &mut core::fmt::Formatter<'_>, error: &ParseError) -> core::fmt
     write!(f, "the expression did not parse: {error}")
 }
 
+/// The toolbar door that abandons a value drag
+/// ([`crate::session::DocSession::cancel_doors`]): the exit a drag
+/// stranded with no pointer behind it has, which
+/// [`Refusal::GestureInFlight`] names.
+pub const CANCEL_DRAG: &str = "Cancel drag";
+
+/// **The names Windows keeps for devices**: no file may have one, with
+/// or without an extension. The one list the refusal checks and says.
+pub const RESERVED_FILE_NAMES: [&str; 30] = [
+    "CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+    "COM8", "COM9", "COM¹", "COM²", "COM³", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",
+    "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
+];
+
+/// The most bytes a file's name may hold on the systems a document
+/// travels to.
+pub const FILE_NAME_BYTES: usize = 255;
+
+/// **Why a name is not one file's name** on every system a document
+/// may travel to — what [`Refusal::NotAFileName`] says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileNameFault {
+    /// It holds a `/` or a `\`, which name folders.
+    Separator,
+    /// It is only dots once the document extension is off (`.`, `..`,
+    /// `..pncad`), which name folders.
+    Dots,
+    /// It starts with a dot, which hides the file on macOS and Linux.
+    LeadingDot,
+    /// It is one of [`RESERVED_FILE_NAMES`], with or without an
+    /// extension.
+    Reserved,
+    /// It holds a character no Windows file name may hold.
+    Character(char),
+    /// It ends in a dot, which Windows drops.
+    TrailingDot,
+    /// The file it names, with the document extension Save As… adds,
+    /// is longer than [`FILE_NAME_BYTES`].
+    TooLong,
+}
+
+impl FileNameFault {
+    /// The fault in `name` (already trimmed), if it has one.
+    #[must_use]
+    pub fn of(name: &str) -> Option<Self> {
+        let extension = pncad::workspace::DOC_EXTENSION;
+        let stem = name
+            .strip_suffix(extension)
+            .and_then(|rest| rest.strip_suffix('.'))
+            .unwrap_or(name);
+        let file_bytes = if stem.len() == name.len() {
+            name.len() + 1 + extension.len()
+        } else {
+            name.len()
+        };
+        if name.contains(['/', '\\']) {
+            return Some(Self::Separator);
+        }
+        if stem.chars().all(|c| c == '.') {
+            return Some(Self::Dots);
+        }
+        if name.starts_with('.') {
+            return Some(Self::LeadingDot);
+        }
+        if let Some(bad) = name
+            .chars()
+            .find(|c| c.is_control() || ['<', '>', ':', '"', '|', '?', '*'].contains(c))
+        {
+            return Some(Self::Character(bad));
+        }
+        if name.ends_with('.') {
+            return Some(Self::TrailingDot);
+        }
+        if file_bytes > FILE_NAME_BYTES {
+            return Some(Self::TooLong);
+        }
+        let device = name.split('.').next().unwrap_or(name).trim_end();
+        RESERVED_FILE_NAMES
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(device))
+            .then_some(Self::Reserved)
+    }
+}
+
+impl core::fmt::Display for FileNameFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const LEAD: &str = "a document's name is the name of one file on every system";
+        match self {
+            Self::Separator => write!(f, "{LEAD}, so it cannot hold a / or a \\"),
+            Self::Dots => write!(f, "{LEAD}, so it cannot be only dots, which name folders"),
+            Self::LeadingDot => write!(
+                f,
+                "{LEAD}, so it cannot start with a dot: macOS and Linux hide such a file"
+            ),
+            Self::Reserved => write!(
+                f,
+                "{LEAD}, and Windows keeps that one for a device ({})",
+                RESERVED_FILE_NAMES.join(", ")
+            ),
+            Self::Character(c) if c.is_control() => {
+                write!(f, "{LEAD}, so it cannot hold a control character")
+            }
+            Self::Character(c) => write!(f, "{LEAD}, so it cannot hold {c}"),
+            Self::TrailingDot => {
+                write!(f, "{LEAD}, so it cannot end in a dot, which Windows drops")
+            }
+            Self::TooLong => write!(
+                f,
+                "{LEAD}, so with the .{} Save As… adds it can be at most {FILE_NAME_BYTES} bytes",
+                pncad::workspace::DOC_EXTENSION
+            ),
+        }
+    }
+}
+
+/// **A document's name that is one file's name** on every system it
+/// may travel to, trimmed: what New… gave a document
+/// ([`crate::session::Backing::Named`]). Its only maker is
+/// [`Refusal::new_document_name`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileName(String);
+
+impl FileName {
+    /// The name as typed, trimmed.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl core::fmt::Display for FileName {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -355,6 +491,10 @@ pub enum Refusal {
     },
     /// The New door was asked for a blank name.
     EmptyName,
+    /// The New door was asked for a name that is not one file's name on
+    /// every system the document may travel to, so it cannot be offered
+    /// as the file it is saved to.
+    NotAFileName(FileNameFault),
     /// A creation op named a node that is not the kind its seat
     /// requires — absent, or of another kind. Refusing here keeps
     /// "that is not a profile/axis" a fact stated at the door rather
@@ -734,6 +874,7 @@ impl Refusal {
             unspoken @ (Self::NoSuchVariable(_)
             | Self::NotABodyRead { .. }
             | Self::EmptyName
+            | Self::NotAFileName(_)
             | Self::Dimension(_)
             | Self::Frame(_)
             | Self::Parse(_)
@@ -766,6 +907,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
+            | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -827,6 +969,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
+            | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -953,28 +1096,29 @@ impl Refusal {
 
     /// **The new-document name rule, and its one home**: the name a
     /// [`super::SessionOp::NewDocument`] is built from, or the refusal
-    /// a blank one is answered with.
+    /// a blank one, or one that is not one file's name
+    /// ([`FileNameFault`]), is answered with.
     ///
     /// Both consumers call this — `DocSession::new_document`, which
     /// refuses, and the New-document form's Create button, which
     /// disables and shows the words.
     ///
-    /// It hands back the trimmed name, which the form sends in the op.
-    /// Nothing past this check reads the name yet: the door validates
-    /// it and discards it
-    /// (`work/vseam/a-new-documents-typed-name-is-kept-nowhere`).
+    /// It hands back the trimmed name, which the door keeps as the
+    /// document's name until it is saved.
     ///
     /// The name says `new_document` and not `name`: a blank
     /// *variable* name is a different question with a different
     /// answer — no door refuses one at all
     /// (`work/edit/no-door-refuses-a-blank-parameter-name`) — and a
     /// general name here would be an inviting wrong door for it.
-    pub fn new_document_name(typed: &str) -> Result<&str, Self> {
+    pub fn new_document_name(typed: &str) -> Result<FileName, Self> {
         let name = typed.trim();
         if name.is_empty() {
             Err(Self::EmptyName)
+        } else if let Some(fault) = FileNameFault::of(name) {
+            Err(Self::NotAFileName(fault))
         } else {
-            Ok(name)
+            Ok(FileName(name.to_owned()))
         }
     }
 
@@ -1083,14 +1227,26 @@ impl Refusal {
     /// attempt, and the pane is describing a selection, not answering
     /// one.
     pub fn undeclared_wording(var: &SpokenVar) -> String {
-        Self::undeclared_said(var, Speaker::TAG).to_string()
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
+        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
     /// mention said by `by`.
     #[must_use]
     pub fn undeclared_said(var: &SpokenVar, by: Speaker<'_>) -> Sentence {
-        pncad::document::sentence!("variable ", by.var(var), " is not in this document")
+        // A named variable is called a variable before its name; an
+        // unnamed one's mention says what it is itself.
+        let noun = if var.name().is_some() {
+            "variable "
+        } else {
+            ""
+        };
+        pncad::document::sentence!(noun, by.var(var), " is not in this document")
     }
 
     /// The create-offer sentence, and its one home — shown over the
@@ -1122,7 +1278,12 @@ impl Refusal {
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<pncad::geom_brep::recourse::ReadAt>) -> String {
-        self.said(Speaker::TAG, Some(at.into())).to_string()
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
+        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1170,16 +1331,13 @@ impl Refusal {
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
                 format_args!(" — {UNKNOWN_VAR_RECOURSE}")
             ),
-            Self::ConstantRefused { var: held, source } => {
-                let source = source.to_string();
-                say!(
-                    out,
-                    "the value typed for ",
-                    var(held),
-                    " does not evaluate: ",
-                    source
-                )
-            }
+            Self::ConstantRefused { var: held, source } => say!(
+                out,
+                "the value typed for ",
+                var(held),
+                " does not evaluate: ",
+                Said(source, by)
+            ),
             Self::NotOffered(held) => say!(
                 out,
                 var(held),
@@ -1193,6 +1351,7 @@ impl Refusal {
                  the offer without giving it another"
             ),
             Self::EmptyName => say!(out, "a new document needs a name"),
+            Self::NotAFileName(fault) => say!(out, format_args!("{fault}")),
             Self::WrongNodeKind {
                 node: held,
                 wanted,
@@ -1255,15 +1414,13 @@ impl Refusal {
                 say!(out, text)
             }
             Self::NoGesture => say!(out, "no drag is in progress"),
-            Self::GestureInFlight => say!(out, "finish the drag first"),
+            Self::GestureInFlight => say!(
+                out,
+                format_args!("a drag is still open: {CANCEL_DRAG}, in the toolbar, abandons it")
+            ),
             Self::WrongGesture => say!(out, "that is not the drag in progress"),
             Self::Io(error) => match &**error {
-                DocIoError::Persist(error) => {
-                    say!(
-                        out,
-                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
-                    )
-                }
+                DocIoError::Persist { said, .. } => say!(out, said),
                 DocIoError::Read { .. } => {
                     let text = error.to_string();
                     say!(out, text)
@@ -1271,6 +1428,12 @@ impl Refusal {
                 DocIoError::History(error) => {
                     say!(
                         out,
+                        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its
+                        // spelling with no document (a pane says it through `Refusal::said` by its
+                        // document); `undeclared_wording`, whose variable is a mention already
+                        // spoken; and `WorkspaceError`'s labelled sentence, which has no sentence
+                        // of its own yet
+                        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                         pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
                     )
                 }
@@ -1293,10 +1456,20 @@ impl Refusal {
             ),
             Self::Workspace(error) => say!(
                 out,
+                // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
+                // no document (a pane says it through `Refusal::said` by its document);
+                // `undeclared_wording`, whose variable is a mention already spoken; and
+                // `WorkspaceError`'s labelled sentence, which has no sentence of its own yet
+                // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
             ),
             Self::SaveNotHeld { error, off_pin, .. } => say!(
                 out,
+                // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
+                // no document (a pane says it through `Refusal::said` by its document);
+                // `undeclared_wording`, whose variable is a mention already spoken; and
+                // `WorkspaceError`'s labelled sentence, which has no sentence of its own yet
+                // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                 pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
                 if *off_pin {
                     "; the evaluation holds that part, but its document no longer writes as that \
@@ -1318,9 +1491,10 @@ impl Refusal {
             ),
             Self::BundleStale { node: held } => say!(
                 out,
+                "the bundle of ",
                 node(held),
-                "'s bundle changed since the editor loaded it; the editor's draft was not \
-                 written — the editor now shows the bundle as it is"
+                " changed since the editor loaded it; the editor's draft was not written — \
+                 the editor now shows the bundle as it is"
             ),
             Self::PlaceOnACopy { copy } => say!(
                 out,
@@ -1465,7 +1639,12 @@ impl Refusal {
 /// Its payload alone, its mentions said in no document.
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{}", self.said(Speaker::TAG, None))
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
+        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
     }
 }
 

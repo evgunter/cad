@@ -44,7 +44,7 @@ At 1e-6 the sweep also left out `cylinder_sphere_frame`, `germ_plane_torus_frame
 
 ## Red in the same sweep, already held
 
-- `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds`, 1e-12 (`SquareToAxis`, margin 1.0000000000001e-12): `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
+- `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds`, 1e-12 (`SquareToAxis`, margin 1.0000000000001e-12): `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`. Judged right and re-stated in PR 9526 (2026-12-17); the row passes at 1e-12 there.
 - `a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge`, 1e-12 and 1e-6 (`offset_moved_edge_in_region`): `work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`.
 - `cone_operand_rows::an_oblique_rod_and_a_tilted_cone_inside_or_clear_build_their_closed_forms`, 1e-12 and 1e-6 (`FallbackExtentUnsupported`): `work/germ/an-oblique-rod-clear-of-a-cone-refuses-the-extent-scan-at-1e-12.md`.
 - `a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`, 1e-6 (`2 section ends found no partner`): `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps.md` names it.

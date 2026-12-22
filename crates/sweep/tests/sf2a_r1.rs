@@ -665,7 +665,7 @@ fn wide_dump(body: &Body<f64>) -> String {
         let _ = writeln!(
             s,
             "f {k:?} sense={} rings={} {surf}",
-            f.sense,
+            f.sense.same_sense(),
             f.rings.len()
         );
     }

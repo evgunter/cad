@@ -2,7 +2,10 @@
 id: a-cell-a-few-ulps-short-of-a-shared-edges-line-reads-its-end-with-no-zero
 kind: issue
 title: A cell a few ulps short of the line a shared edge lies on, cut by a clip through the edge's end, is presented with no zero: the end lies at the rectangle's corner and no zero names it
-status: open
+status: closed
+closed: 2026-12-14
+pr: 9301
+branch: embedchart/after-torus-carrier
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -123,3 +126,41 @@ reading) is re-measured.
 ## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
 
 Its witness, `germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body`, is embedded on bare main `c92f4d1355` without the torus carrier (which separator answers there is untraced), so this row no longer moves with PR 8652. Re-read whether the finding still has a body that reaches it.
+
+## Closed (2026-12-14, lane `embedchart/after-torus-carrier`)
+
+No body reaches the finding. Measured on main `98ddaa2650` with probes on
+`embedchart/after-torus-carrier-measure` @ `50d3ee6595` (dev opt-level 1).
+
+- **The witness embeds, with or without the carrier.** All 18 of the box
+  edge's bodies (`h = −0.1, −0.3, −0.45`, six ops) read `Embedded`, and
+  so do both census pairs
+  (`crates/sweep/tests/germ_plane_torus_chord.rs:733`, green at the
+  default ε, 1e-6 and 1e-12). With `implicit_of`'s torus arm switched
+  off (`TMP_NOTORUS`) the 18 still read `Embedded`, so the pairs no
+  longer need the separator this row was parked on.
+- **The reading still happens, and costs nothing.** `zero_of`
+  (`crates/topo/src/injective.rs:6957`) still names `Zero::None` for a
+  cell whose shared edge's end sits at the rectangle's corner with no
+  near vertex listed. `rect_corners` (`:6854`) reads only
+  `near_vertices` (`:6861`). The probe `TMP_A` reported such cells on
+  the box edge (20, at coarse depths, the end at a corner within the
+  line's enclosure) and on the four reflex-corner witnesses of
+  `a_reflex_corner_on_a_cells_side.rs` (185; 32 of them within the
+  one-sided touch). Each of those bodies holds its pin: the cells are
+  parted below or by another separator. A `None` zero never forges a
+  reading (`zero_of`'s doc, "A loose vertex adds a zero and never
+  forbids one"), so naming it would add liveness only, and no body
+  refuses for want of it.
+- **Every refusal that remains in those files exits elsewhere.** Traced
+  at the depth floor, each is a torus cell beside a reflex corner that
+  is unpresented (`Local(None)` at `sides_are_the_faces`, `:5761`), not
+  one presented with no zero. Those refusals are re-homed by
+  `a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner`'s
+  close.
+- **A face with no carrier** (spindle, NURBS, `Approx`: `implicit_of`
+  returns `None`, `:17505`) is where a corner like this one has no
+  reading. That is already filed as
+  `work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`,
+  whose title still lists the torus, which PR 8652 now carries. No
+  witness of this row's exact shape on such a face is known.

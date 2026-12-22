@@ -17,14 +17,13 @@
 use core::f64::consts::FRAC_PI_2;
 
 use geom::Surface;
-use mesh::cert::dist_point_triangle;
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
 // The `swept_elbow` corpus body (#212 / #210) — a 0.5 m square carried
 // through a 90° arc of radius 3 at nine stations, v-degree 3, so walls
 // of degree 1×3 — is `sweep::test_support`'s, shared with the suite
 // that derives its Pappus bracket and with the STEP fixture.
 use crate::common;
-use geom_core::Tol;
+use geom_core::{Point3, Tol};
 use sweep::test_support::{ELBOW_H, ELBOW_R, loft_prism};
 
 #[test]
@@ -139,5 +138,27 @@ fn nurbs_tessellation_is_deterministic() {
     }
     for (qa, qb) in a.patches.iter().zip(&b.patches) {
         assert_eq!(qa.triangles, qb.triangles);
+    }
+}
+
+/// The distance from `p` to the triangle `abc`: its foot on the plane
+/// where that lies inside, else the nearest of the three sides (the test's
+/// oracle, read in `f64` at the scale of these meshes).
+fn dist_point_triangle(p: Point3<f64>, a: Point3<f64>, b: Point3<f64>, c: Point3<f64>) -> f64 {
+    let segment = |u: Point3<f64>, v: Point3<f64>| {
+        let e = v - u;
+        let t = ((p - u).dot(e) / e.norm_squared()).clamp(0.0, 1.0);
+        let t = if t.is_nan() { 0.0 } else { t };
+        (u + e * t - p).norm()
+    };
+    let side = segment(a, b).min(segment(b, c)).min(segment(c, a));
+    let n = (b - a).cross(c - a);
+    let inside = [(a, b), (b, c), (c, a)]
+        .iter()
+        .all(|&(u, v)| (v - u).cross(p - u).dot(n) >= 0.0);
+    if inside && n.norm() > 0.0 {
+        ((p - a).dot(n) / n.norm()).abs().min(side)
+    } else {
+        side
     }
 }

@@ -359,9 +359,8 @@ fn refused(
 /// Whether `face` holds `p`, a touch point on its carrier, strictly
 /// inside it. The touch is the closed form of a point of both carriers
 /// (a plane's foot, or a sphere's point the touch's own reading decided
-/// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band,
-/// so it is held in band ([`crate::held::Held::in_band`]) and placed with
-/// no on-carrier decision ([`super::placed`]).
+/// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band
+/// ([`super::placed`]).
 fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -369,7 +368,7 @@ fn in_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<bool> {
-    match super::placed(body, face, crate::held::Held::in_band(p), band, errors)? {
+    match super::placed(body, face, p, band, errors)? {
         Some(at) => Some(at == FaceContainment::In),
         None => {
             errors.push(refused(
@@ -547,7 +546,7 @@ fn lies_in_face<T: geom_brep::ScalarLanes>(
     if clear {
         let he = crate::live::proven(&body.edges, edge, EntityId::Edge).he_plus;
         let p = crate::cover::edge_end_point(body, edge, he, "he_plus");
-        match super::placed(body, face, crate::held::Held::in_band(p), band, errors) {
+        match super::placed(body, face, p, band, errors) {
             Some(Some(FaceContainment::Out)) => return Read::Stale,
             // The placement escalated or refused, and pushed why: read and
             // left undecided, which refuses.
