@@ -57,6 +57,8 @@
 //! arm's bound from below over the whole edge, a touch at the reach's
 //! bounds as a station's is ([`ContactArms`]).
 
+use std::borrow::Cow;
+
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
@@ -262,8 +264,8 @@ impl<T: Real> Bern<T> {
     }
 
     /// The same polynomial at degree `n`, at least its own.
-    fn elevated(&self, n: usize) -> Self {
-        let mut c = self.0.clone();
+    fn elevated(&self, n: usize) -> Cow<'_, [T]> {
+        let mut c = Cow::Borrowed(self.0.as_slice());
         while c.len() - 1 < n {
             let m = c.len();
             let up = T::integer(m);
@@ -282,15 +284,15 @@ impl<T: Real> Bern<T> {
                     (a + b) / up
                 })
                 .collect();
-            c = next;
+            c = Cow::Owned(next);
         }
-        Self(c)
+        c
     }
 
     fn zip(&self, o: &Self, f: impl Fn(T, T) -> T) -> Self {
         let n = self.degree().max(o.degree());
         let (a, b) = (self.elevated(n), o.elevated(n));
-        Self(a.0.iter().zip(&b.0).map(|(&x, &y)| f(x, y)).collect())
+        Self(a.iter().zip(b.iter()).map(|(&x, &y)| f(x, y)).collect())
     }
 
     pub(crate) fn plus(&self, o: &Self) -> Self {

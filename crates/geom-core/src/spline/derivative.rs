@@ -190,7 +190,7 @@ use crate::real::Real;
 
 use super::knot_values::Knots;
 use super::knots::Span;
-use super::pieces::{binomial, span_row};
+use super::pieces::{binomial_row, span_row};
 
 /// The degree ceiling of the quotient bound (module docs): the highest
 /// common degree whose binomials are all exact `f64`s.
@@ -684,15 +684,9 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
     Some(out)
 }
 
-/// The Bernstein product of the grids `a` and `b` under the bilinear
-/// `mul` (module docs: the degree ceiling): coefficient `(k, l)` is
-/// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
-/// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` above [`QUOTIENT_MAX_DEGREE`].
-///
 /// **The Bernstein product of two rows at any scalar**, of degrees `p`
-/// and `q` (from their lengths), as a row of degree `p + q`: [`product`]
-/// on two one-column grids, so a curve's row takes the same association
+/// and `q` (from their lengths), as a row of degree `p + q`: the grids'
+/// `product` on two columns, so a curve's row takes the same association
 /// as the tensor grids (exact integer numerators, one division per
 /// coefficient). `None` for an empty row, or where `p + q` passes
 /// [`QUOTIENT_MAX_DEGREE`], past which a binomial is no exact `f64` and
@@ -701,13 +695,30 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
-    let column = |r: &[T]| Grid::column(r.iter().map(|&v| Vector([v])).collect());
-    let grid = product(&column(x)?, &column(y)?, |a: [T; 1], b: [T; 1]| {
-        [a[0] * b[0]]
-    })?;
-    Some(grid.c.iter().map(|v| v.0[0]).collect())
+    let c = product_coefficients((x, 1), (y, 1), |a, b| Vector([a * b]))?;
+    Some(c.into_iter().map(|v| v.0[0]).collect())
 }
 
+/// The Bernstein product of the grids `a` and `b` under the bilinear
+/// `mul` ([`product_coefficients`]).
+fn product<T: Real, const A: usize, const B: usize, const C: usize>(
+    a: &Grid<T, A>,
+    b: &Grid<T, B>,
+    mul: impl Fn([T; A], [T; B]) -> [T; C],
+) -> Option<Grid<T, C>> {
+    let c = product_coefficients((&a.c, a.nv), (&b.c, b.nv), |x, y| Vector(mul(x.0, y.0)))?;
+    Grid::new(a.nv + b.nv - 1, c)
+}
+
+/// The coefficients of the Bernstein product of two row-major grids
+/// under the bilinear `mul` (module docs: the degree ceiling), each
+/// grid its coefficients and its `v` count: coefficient `(k, l)` is
+/// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
+/// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
+/// ascending `b` index (D9). `None` for an empty grid, or above
+/// [`QUOTIENT_MAX_DEGREE`]. The coefficients are borrowed as their
+/// caller holds them, so a row of scalars is not copied into a grid.
+///
 /// **`compose`'s `bern_mul_row` states the same product with the other
 /// association**: a memoized outward quotient weight per term, on
 /// univariate certification rows. Each association is the tighter one
@@ -721,39 +732,36 @@ pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
 /// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
 /// the measurement is in
 /// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
-fn product<T: Real, const A: usize, const B: usize, const C: usize>(
-    a: &Grid<T, A>,
-    b: &Grid<T, B>,
-    mul: impl Fn([T; A], [T; B]) -> [T; C],
-) -> Option<Grid<T, C>> {
+fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
+    (a, a_nv): (&[X], usize),
+    (b, b_nv): (&[Y], usize),
+    mul: impl Fn(X, Y) -> Vector<T, C>,
+) -> Option<Vec<Vector<T, C>>> {
+    let (ma, na) = ((a.len() / a_nv).checked_sub(1)?, a_nv - 1);
+    let (mb, nb) = ((b.len() / b_nv).checked_sub(1)?, b_nv - 1);
     #[cfg(test)]
     tests::PRODUCTS.with(|n| n.set(n.get() + 1));
-    let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
-    let (mu, mv) = (ma + mb, na + nb);
-    if mu > QUOTIENT_MAX_DEGREE || mv > QUOTIENT_MAX_DEGREE {
-        return None;
-    }
-    let row = |m: usize| (0..=m).map(|i| binomial(m, i)).collect::<Vec<_>>();
-    let (ca, cb, da, db) = (row(ma), row(mb), row(na), row(nb));
-    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; (mu + 1) * (mv + 1)];
-    for (i, (x_row, ci)) in a.c.chunks_exact(na + 1).zip(&ca).enumerate() {
-        for (j, (x, dj)) in x_row.iter().zip(&da).enumerate() {
-            for (k, (y_row, ck)) in b.c.chunks_exact(nb + 1).zip(&cb).enumerate() {
-                let slots = acc.get_mut((i + k) * (mv + 1) + j..)?;
-                for ((y, dl), slot) in y_row.iter().zip(&db).zip(slots) {
-                    let term = Vector(mul(x.0, y.0)).times(ci * ck).times(dj * dl);
+    // A row past the exact binomials is `None`: the degree ceiling. No
+    // factor's degree passes its product's, so those rows are all held.
+    let (cu, cv) = (binomial_row(ma + mb)?, binomial_row(na + nb)?);
+    let (ca, cb) = (binomial_row(ma)?, binomial_row(mb)?);
+    let (da, db) = (binomial_row(na)?, binomial_row(nb)?);
+    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; cu.len() * cv.len()];
+    for (i, (x_row, ci)) in a.chunks_exact(a_nv).zip(ca).enumerate() {
+        for (j, (&x, dj)) in x_row.iter().zip(da).enumerate() {
+            for (k, (y_row, ck)) in b.chunks_exact(b_nv).zip(cb).enumerate() {
+                let slots = acc.get_mut((i + k) * cv.len() + j..)?;
+                for ((&y, dl), slot) in y_row.iter().zip(db).zip(slots) {
+                    let term = mul(x, y).times(ci * ck).times(dj * dl);
                     *slot = Some(slot.map_or(term, |s| s + term));
                 }
             }
         }
     }
-    let (cu, cv) = (row(mu), row(mv));
-    let c = acc
-        .into_iter()
+    acc.into_iter()
         .zip(cu.iter().flat_map(|u| cv.iter().map(move |v| (u, v))))
         .map(|(s, (u, v))| Some(s?.over(*u).over(*v)))
-        .collect::<Option<Vec<_>>>()?;
-    Grid::new(mv + 1, c)
+        .collect()
 }
 
 fn scale_by<T: Real, const D: usize>(v: Vector<T, D>, w: Vector<T, 1>) -> Vector<T, D> {
@@ -3122,7 +3130,8 @@ mod tests {
         b: &super::Grid<Interval, B>,
         mul: impl Fn([Interval; A], [Interval; B]) -> [Interval; C],
     ) -> Option<super::Grid<Interval, C>> {
-        use super::{Vector, binomial};
+        use super::super::pieces::binomial;
+        use super::Vector;
         let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
         let (mu, mv) = (ma + mb, na + nb);
         let mut acc: Vec<Option<Vector<Interval, C>>> = vec![None; (mu + 1) * (mv + 1)];
@@ -3495,7 +3504,7 @@ mod tests {
     fn both_bernstein_products_enclose_the_exact_rational_product() {
         use super::super::compose::exact_q::Q;
         let q = |x: i128| Q::from_f64(x as f64);
-        let choose = |n: usize, k: usize| Q::from_f64(super::binomial(n, k));
+        let choose = |n: usize, k: usize| Q::from_f64(super::super::pieces::binomial(n, k));
         let iv = |x: i128| Interval::from_f64(x as f64);
         let grid = |r: &[i128]| {
             super::Grid::new(1, r.iter().map(|&x| super::Vector([iv(x)])).collect())
