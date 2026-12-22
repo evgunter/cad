@@ -72,9 +72,10 @@
 //!
 //! The stored parameter leaves the door beside what bounds its other
 //! candidates ([`Stored`], [`Candidates`]), at every scalar: a reader that
-//! decides where the crossing stands (inside a face's trim, or on its
-//! boundary) decides for every candidate within the reach
-//! (`geom-core` README, DL5.2).
+//! decides where the crossing stands decides for every candidate
+//! (`geom-core` README, DL5.2), within the reach, or as a face's trim does,
+//! of the span about the crossing, which holds them all
+//! ([`Stored::near`]).
 //!
 //! - a side that is not built refuses, typed
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a

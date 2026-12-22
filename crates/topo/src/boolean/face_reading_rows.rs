@@ -1054,6 +1054,8 @@ fn a_spline_crossing_on_the_trim_reads_the_edge() {
 /// face's trim edge stands where the curve is `over` zero bands above the
 /// plane, so the crossing stands `10³·over` zero bands inside the edge
 /// (outside, where `over` is negative).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which
+// carries it; reads no bracket of its own
 fn beside_the_trim<T>(spline: bool, over: f64) -> String
 where
     T: geom_core::Certifies

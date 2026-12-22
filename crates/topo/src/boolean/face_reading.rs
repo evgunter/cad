@@ -327,6 +327,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                     Ok(at) => at,
                     Err(why) => return Ok(FaceCrossings::Unstored(why)),
                 };
+                // question-mark: which — a crossing's side of the trim: which meeting the face
+                // holds first is the event.
                 let read = trim_side(y, (face_is, face), surface, span, (stored, nappe), band)?;
                 let (t, p, placed) = match read {
                     TrimSide::Placed(t, p, placed) => (t, p, placed),
