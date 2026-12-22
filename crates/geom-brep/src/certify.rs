@@ -12405,16 +12405,11 @@ mod edge_contact_tests {
 }
 
 #[allow(clippy::disallowed_methods)]
-<<<<<<< HEAD
-fn lens_point<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(c: &Curve3<T>, t: T) -> Point3<T> {
-    if true {
-=======
 fn lens_point<T: geom_core::CertifiedBounds + geom_core::SpanLocate>(
     c: &Curve3<T>,
     t: T,
 ) -> Point3<T> {
-    if false {
->>>>>>> embedcorner/lens-1e12-measure
+    if true {
         c.eval(T::from_f64(0.5 * (t.lo() + t.hi())))
     } else {
         c.eval(t)
