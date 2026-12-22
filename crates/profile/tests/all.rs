@@ -166,6 +166,8 @@ mod path_program;
 mod path_property;
 #[path = "pen.rs"]
 mod pen;
+#[path = "prefix_emission.rs"]
+mod prefix_emission;
 #[path = "r1_bool11_review_probes.rs"]
 mod r1_bool11_review_probes;
 #[path = "r2_bool11_review_probes.rs"]
