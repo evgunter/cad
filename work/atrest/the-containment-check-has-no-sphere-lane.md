@@ -40,4 +40,4 @@ is) and that row reads quietable, quiet under its `Gap`.
 COINCIDE, `the-at-rest-containment-check-has-no-sphere-lane`, whose
 Closed section says what landed: `beyond` has the ball and the shell
 arm, and the witness reads quietable, quiet under its `Gap`
-(`intent_s5_c_quietable::a_ball_in_a_concentric_socket_is_quietable`).
+(`intent_s5_c_quietable::a_ball_in_a_socket_is_quietable`).
