@@ -15,7 +15,7 @@ at every cell holding `v` (a corner no chart of the face reads,
 `unread_corners`) and the other face is presented, `injective::first_order`
 falls through to its departure fallback,
 `let (Ok(px), Ok(py)) = (&px, &py) else { … Outcome::Split { arm: Departure } }`
-(`crates/topo/src/injective.rs:21806`). The pair splits to the depth floor, and
+(`crates/topo/src/injective.rs:21930`). The pair splits to the depth floor, and
 the floor reads as `Uncertified { a, b, Vertex(v), Departure }`
 (`clearance`'s depth-floor refusal). It spends the whole depth on a
 corner the presentation has already typed as read at no depth, and the

@@ -1,7 +1,7 @@
 ---
 id: a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant
 kind: issue
-title: The vertex-alone quadrant reading covers a plane's and a cylinder's charts only: a torus's corner of a parallel and a wall image, and a cone's or sphere's corner, at a vertex the pair shares alone, still read Structural
+title: The vertex-alone quadrant reading covers a plane, a cylinder and a sphere's line-and-curve corner only: a torus's corner of a parallel and a wall image, a cone's corner, and a sphere's corner of two curves, at a vertex the pair shares alone, still read Structural
 status: open
 opened: 2026-11-17
 priority: P2
@@ -30,12 +30,20 @@ Three kinds of chart fall outside it, and `beside_curve` still says
   in chart coordinates and combined, not a mapped curve.
 - **A cone's corner.** The chart collapses at the apex, so `R`'s
   affine image must be kept off it.
-- **A sphere's corner.** Its curved edges off the axis are neither
-  coordinate lines nor harmonic in the chart (`curved-presentation-reads-plane-and-cylinder-images-only`).
+- **A sphere's corner of two curves.** Its curved edges off the axis
+  are neither coordinate lines nor harmonic in the chart
+  (`curved-presentation-reads-plane-and-cylinder-images-only`). Its corner
+  of a coordinate line and a curve is read since 2026-12-22 (below).
 
 The reading is sound on any chart regular over `R` whose edge images
 are exact. The cylinder's argument (the PR that landed it) states it
 in that form. The guard is `vertex_corner`'s surface match.
+Exactness is more than the argument uses. `leaves_line` decides the
+curve's copy through `V` leaves into `y > 0` and `x > 0` and stays there
+within `R`, and it decides that over the curve's enclosure. An
+enclosed-only row (`ChartCurve::is_enclosed_only`, the sphere's stored
+rows) holds the true image, so a sign decided over it holds for every
+point of the true curve. An enclosure is therefore enough.
 
 ## Evidence
 
@@ -102,9 +110,9 @@ CLOSED for the sphere's corner of a coordinate line and a curve.
 `quadrant` asks `chart_regular` of the quadrant's reach, so a sphere's
 quadrant is read only where its reach is decided off the poles. On a
 sphere a corner is admitted only where `present_vertex_corner`'s side
-test decides it convex (`convex_on_sphere`), so a reflex or undecided
-corner stays unread in every chart and `unread_corners` types it
-`Structural`, as before. The witness is the oblique trihedron's fillet
+test decides it convex (`sphere_admits`), so a reflex or undecided
+corner stays unread on that chart, and where no other chart reads it
+`unread_corners` types it `Structural`. The witness is the oblique trihedron's fillet
 (`work/embedgate/the-oblique-trihedron-fillet-at-the-dual-scalar-is-refused-departure-on-the-merge.md`):
 a corner sphere's seam meridian against a general circle, at a vertex it
 shares alone with the face it touches.

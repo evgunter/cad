@@ -10,7 +10,7 @@ cost: E
 
 ## Finding
 
-`injective::curves_lean` (`crates/topo/src/injective.rs:16145`) reads the
+`injective::curves_lean` (`crates/topo/src/injective.rs:16263`) reads the
 lean of two curves at their common vertex as the sine of the angle between
 their tangents times the shorter of the two edges' chords
 (`:16168`), and `SELF_INTERSECTION_CORNER` decides that against the

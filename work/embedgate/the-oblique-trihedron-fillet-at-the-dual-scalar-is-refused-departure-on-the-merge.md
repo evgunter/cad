@@ -110,8 +110,8 @@ touches `sign_on`'s per-axis reading, which the pinned-joint fork (PR
 Instrumentation (2026-12-22, dev, the dual row): `eprintln` at
 `clearance`'s depth-floor refusal, in `injective::first_order` before its
 departure fallback, in `pieces_parted`, and in `unread_corners`. The
-patches are `scratch/oblique-trihedron/merged-gate-probe.patch` (on
-`2f3cc3c2a1`) and `scratch/oblique-trihedron/pre-merge-gate-probe.patch`
+patches are `probes/oblique-trihedron/merged-gate-probe.patch` (on
+`2f3cc3c2a1`) and `probes/oblique-trihedron/pre-merge-gate-probe.patch`
 (on `c4175e1de3`).
 
 - **On the gate tip** (`2f3cc3c2a1`): pair A reaches `first_order` 531
@@ -164,10 +164,14 @@ routing stands.
   read only where its latitudes are decided strictly inside each pole
   latitude's enclosure. A reach up to a pole is left to a smaller cell.
 - On a sphere a corner is admitted only where `present_vertex_corner`'s
-  side test decides it convex (`vertex_side`, `convex_on_sphere`), in
-  `vertex_corner_in` itself. A reflex corner, or one whose side is
-  undecided, stays unread in every chart, the stored one and every pose,
-  so `unread_corners` types it `Structural` as before. A sphere's poses
+  side test decides it convex (`vertex_side`, `sphere_admits`), in
+  `vertex_corner_in` itself, and only at a vertex decided off the
+  chart's poles. A reflex corner, or one whose side is undecided, is read
+  by no quadrant on that chart; where no chart reads it (the stored one
+  and every pose), `unread_corners` types it `Structural`. The side is a
+  point read, so a cusp's side is a rounding's
+  (`work/embedchart/a-quadrants-side-test-decides-a-cusps-side-at-a-rounding.md`).
+  A sphere's poses
   carry no pose's own `Structural` (`present_posed`), so without this
   filter a reflex corner's stored `Structural` was lost to a pose's
   `Local`.
@@ -175,6 +179,14 @@ routing stands.
 What it reads:
 - Pair A's sphere side is presented at 20v1 as `Zero::Point` in the cells
   about it. The dual row and its `f64` twin finish.
+- Where the dual row's time goes (dev, 17.8 s, a timing probe on
+  `clearance`'s near-pair arm): the gate's whole-body ask asks 1,821
+  plain near pairs in 11.7 s. The asks are spread over the body, the top
+  five face pairs 1.2–1.8 s each, four of them against the fillet's faces
+  `27v1`, `29v1` and `30v1`. Its 16 routed vertex-alone asks take 0.11 s
+  and no pair is routed to a shared edge. So the cost is the finish's own
+  certification, not the routing. Why the pre-merge gate took 0.2 s was
+  not traced.
 - With A's routing put back to the pre-merge gate's
   (`&& sh.shares_edge()`), pair B certifies too. Both rows pass in both
   modes (dev: 23.4 s and 40.8 s plain, 19.6 s and 36.7 s swapped).
