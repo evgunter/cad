@@ -1090,6 +1090,7 @@ fn zz_rim_explore() {
     let pose = rim_pose(tol);
     let (kc, oc) = (pose.k.1, pose.other.1);
     let fine = meet_volume(&kc, &oc, pose.along, 400);
+    let mut lines = Vec::new();
     for (name, a, b) in [
         ("K first", &pose.k.0, &pose.other.0),
         ("K second", &pose.other.0, &pose.k.0),
@@ -1108,13 +1109,14 @@ fn zz_rim_explore() {
                 },
                 Err(e) => format!("REFUSED {e:?}"),
             };
-            println!(
+            lines.push(format!(
                 "[rim] eps {:e} {name} {op} ({:.0} s): {what}; oracle meet {fine}, K {}, rod {}",
                 tol.eps(),
                 t0.elapsed().as_secs_f64(),
                 kc.volume(),
                 oc.volume()
-            );
+            ));
         }
     }
+    panic!("{}", lines.join("\n"));
 }
