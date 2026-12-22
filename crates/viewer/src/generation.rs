@@ -77,6 +77,18 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
         *memo = Some((generation, key.clone(), value.clone()));
         value
     }
+
+    /// The value last kept for `key`, whatever generation derived it: for
+    /// a question not asked again while the document moves under a drag.
+    pub fn last(&self, key: &K) -> Option<V> {
+        let memo = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        memo.as_ref()
+            .filter(|(_, kept, _)| kept == key)
+            .map(|(_, _, value)| value.clone())
+    }
 }
 
 /// **Values derived once per generation and key, every key kept**: a

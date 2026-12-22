@@ -3140,20 +3140,40 @@ refused (`Refusal::BundleStale`).
 (`one_mate::OneMate`): where the draft is held as overconstrained over
 exactly two mates, one button under the refusal strikes the rows it
 stands for and puts its mate in, and the draft it leaves is offered as
-any change is, so it is one undo step. An axis mate beside a plane mate
-on faces square to that axis becomes a frame mate, each side the frame
-through its axis and a corner of its face, the plane mate's offset
-the frame's own, and the turn the copy stands at written into it, since
-a frame fixes the turn the two leave. An axis mate beside a point mate
-off that axis becomes the frame mate through the same picks. A direction
-mate beside a mate along the same direction, and any mate beside a frame
-mate that holds it, is struck and the other kept. **The offer is made
-only where it holds the copy where the two would**: the changed draft is
-solved as its commit would be, and the copy so solved must hold both
-mates and stand at the turn it had. So senses that contradict, points
-that cannot meet, and faces not square to the axis are offered nothing,
-nor is a pair whose spin the person drives by a variable or a typed
-number not yet landed, which a frame would freeze.
+any change is, so it is one undo step. What a mate means is the
+kernel's: `mate_implies` answers whether every pose one mate allows
+holds another, and `mate_holds` whether one pose does, both read off the
+poses each mate allows and never off its kind.
+
+- A mate the other implies is struck and the other kept, the first where
+  each implies the other. Where the one kept is the bundle the document
+  holds, the press writes nothing and the refusal goes.
+- An axis mate beside a plane mate on faces square to that axis becomes
+  a frame mate, each side the frame through its axis and a corner, the
+  plane mate's offset the frame's own. The two leave the copy its turn
+  and a frame fixes it, so the turn the copy stands at is written into
+  it as a number, which the button's hover says.
+- An axis mate beside a point mate off that axis becomes the frame mate
+  through the same picks.
+
+**No later change of a size may turn the copy**, so the corner is one
+of the mated face whose direction off the axis a size does not move: in
+line with a corner of what the axis was picked on (a hole's or a tube's
+own seam), or, for an axis along a straight edge, beside the corner it
+runs through, along the face's boundary, never across the face. The pair
+of corners standing the least turn apart is taken, and among pairs that
+tie within the tolerance the first in that order, so rounding chooses
+nothing. With neither corner there is no offer.
+
+**The button is drawn only where one press lands and the copy then holds
+both mates** at the turn it had: the changed draft is judged by the
+document's door, which solves it from the landed run and refuses a
+document the history would not hold, and the press lands with that same
+judgement. So senses that contradict, points that cannot meet, and faces
+not square to the axis are offered nothing, nor is a pair whose spin the
+person drives by a variable or a typed number not yet landed, which a
+frame would freeze. While a value is dragged the answer last given
+stays, and it is judged again where the drag ends.
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

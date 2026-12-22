@@ -12327,10 +12327,10 @@ mod properties_pane_tests {
         assert!(!frames[5], "and is not landing for ever: {frames:?}");
     }
 
-    /// **The button leaves and comes back under a drag, and the control
-    /// under it stays where the pointer rests on it.**
+    /// **The button stays through a drag, and the control under it stays
+    /// where the pointer rests on it.**
     #[test]
-    fn rv_the_offer_leaving_moves_nothing_under_a_resting_pointer() {
+    fn rv_the_offer_stays_through_a_drag_and_moves_nothing() {
         let (mut driven, _) = rv_refused_tubes(false);
         let at = Driven::only(&driven.quiet(), crate::widgets::CANCEL);
         driven.hovered(at);
@@ -12380,8 +12380,7 @@ mod properties_pane_tests {
                 "settled: {before:?} then {now:?}"
             );
         }
-        eprintln!("drawn {drawn:?}");
-        assert!(drawn.contains(&false), "premise: the button left");
+        assert!(drawn.iter().all(|&button| button), "{drawn:?}");
     }
 
     /// **What is under the pointer after the offer is pressed**: nothing

@@ -6211,35 +6211,35 @@ impl DocSession {
 
     /// **The one mate that says what `tool`'s two refused mates say**
     /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
-    /// and draft. `None` while the picture answers an older document
-    /// than the committed one, which the offer would be judged against.
+    /// and draft. Judged by the door's own judgement of the change
+    /// ([`Self::bundle_judgement`]), which the press then lands with.
+    /// While a value is dragged it is the answer last given for the
+    /// draft, neither solved again at each landing nor taken away; asked
+    /// otherwise while the picture answers an older document than the
+    /// committed one, which it would be judged against, it is `None`.
     pub fn one_mate(
         &self,
         tool: &crate::placement::PlacementEditor,
     ) -> Option<crate::one_mate::OneMate> {
+        let key = (tool.proposal_inputs(), tool.pending().is_some());
+        if self.gesture.held().is_some() {
+            return self.one_mates.last(&key)?;
+        }
         if self.busy() {
             return None;
         }
         let landed = self.landed_generation()?;
         let (doc, ev) = self.landed_pair()?;
-        let key = (tool.proposal_inputs(), tool.pending().is_some());
         self.one_mates.get_or(landed, &key, || {
             crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
-                // Solved apart from the memo of the draft's own judgement,
-                // which the panel reads again next frame.
-                let SessionOp::SetBundle {
-                    placement,
-                    base,
-                    target,
-                    constraints,
-                } = op
-                else {
+                let SessionOp::SetBundle { placement, .. } = op else {
                     return None;
                 };
-                let stood = self
-                    .bundle_judged(*placement, base, target, constraints)
-                    .ok()??;
-                Some(stood.copies.get(placement)?.1.affine())
+                match self.bundle_judgement(op).ok()? {
+                    Some(stood) => Some(stood.copies.get(placement)?.1.affine()),
+                    // The document's own bundle: the copy stays put.
+                    None => pncad::document::SolvedPoses::of(doc, ev).relative_map(*placement),
+                }
             })
         })
     }
@@ -6260,7 +6260,10 @@ impl DocSession {
         (unlanded && held).then(|| Arc::clone(&landing.stood))
     }
 
-    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved.
+    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved from
+    /// the landed run ([`Self::memo`]), so only what the bundle moves is
+    /// worked out again, and checked as its commit is: a document the
+    /// history refuses to hold is refused here.
     fn bundle_judged(
         &self,
         placement: RecipeNodeId,
@@ -6276,9 +6279,11 @@ impl DocSession {
         let mut run = Recording::start(doc, self.tol);
         bundle_run(&mut run, placement, target, constraints.to_vec())
             .map_err(|error| BundleRefusal::Edit(Box::new(error.respoken(doc))))?;
+        pncad::workspace::history::Version::of(run.doc(), self.tol)
+            .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
         let evaluation: Evaluation<f64> = pncad::document::evaluate(
             run.doc(),
-            None,
+            self.memo().as_deref(),
             &pncad::document::CancelToken::new(),
             &self.eval_options(),
             self.tol,

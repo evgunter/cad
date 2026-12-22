@@ -7,37 +7,42 @@
 //!
 //! # What is offered
 //!
-//! - an axis mate and a plane mate on faces square to that axis: a
-//!   frame mate, each side the frame through its axis and a corner of
-//!   its face;
-//! - an axis mate and a point mate off that axis: the frame mate through
-//!   the two picks of each side;
 //! - a pair whose one mate holds what the other asks wherever it leaves
-//!   the copy: that mate alone. It is a direction mate beside a mate
-//!   along the same direction, or any mate beside a frame mate.
+//!   the copy ([`mate_implies`]): that mate alone, the first where each
+//!   holds the other;
+//! - an axis mate and a plane mate on faces square to that axis: a
+//!   frame mate, each side the frame through its axis and a corner
+//!   ([`corners`]);
+//! - an axis mate and a point mate off that axis: the frame mate through
+//!   the two picks of each side.
 //!
-//! # Only where it holds the copy where the two would
+//! What a mate means is the kernel's ([`mate_holds`], [`mate_implies`],
+//! both off the poses a mate allows); this module holds no account of
+//! its own.
+//!
+//! # Only where one press lands and the copy holds both
 //!
 //! An offer is judged before it is made ([`OneMate::find`]): the draft
 //! with the mate in place is solved as its commit would be, and is
-//! offered only where the copy so solved holds both mates asked for.
-//! An axis and a plane leave the copy its spin about the axis, which a
-//! frame mate fixes, so the frame is written at the turn the copy stands
-//! at, and a spin the person drives is never replaced.
+//! offered only where the door takes it and the copy so solved holds
+//! both mates asked for. An axis and a plane leave the copy its spin
+//! about the axis, which a frame mate fixes, so the frame is written at
+//! the turn the copy stands at, and a spin the person drives is never
+//! replaced.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use editor_core::mate::seat::{self, Seat, written_constant};
+use editor_core::mate::{mate_holds, mate_implies};
 use editor_core::pose::PoseValue;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Dimension, Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSense, Node,
-    Operand, ProfileProgram, SolvedPoses, VarKind,
+    BodyRead, Dimension, Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSense, Operand,
+    ProfileProgram, VarKind,
 };
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
 use pncad::geom_core::{Band, Real, Tol};
-use pncad::tolerance::SESSION_BOX_EXTENT;
 
 use crate::placement::{
     PlacementEditor, PlacementProposal, ValueFrom, offset_side, read_offset, written_side,
@@ -58,7 +63,13 @@ pub struct OneMate {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Says {
     /// A frame mate written in place of the two rows.
-    Frame(Box<Mate<Formula>>),
+    Frame {
+        /// The mate.
+        mate: Box<Mate<Formula>>,
+        /// The turn of the copy the pair leaves free and the frame
+        /// fixes, in radians; `None` where the pair fixes it already.
+        fixes: Option<f64>,
+    },
     /// This row of the pair, the other struck out.
     Row(usize),
 }
@@ -70,7 +81,7 @@ impl OneMate {
     pub fn label(&self) -> String {
         let [a, b] = self.pair.map(|row| row + 1);
         match self.says {
-            Says::Frame(_) => format!("replace mates {a} and {b} with one frame mate"),
+            Says::Frame { .. } => format!("replace mates {a} and {b} with one frame mate"),
             Says::Row(kept) => format!("keep only mate {}", kept + 1),
         }
     }
@@ -80,10 +91,15 @@ impl OneMate {
     pub fn hover(&self) -> String {
         let [a, b] = self.pair.map(|row| row + 1);
         match self.says {
-            Says::Frame(_) => format!(
-                "one frame mate holds the copy where mates {a} and {b} together ask it to be, \
-                 and fixes its turn as well"
-            ),
+            Says::Frame { fixes, .. } => {
+                let holds = format!(
+                    "one frame mate holds the copy where mates {a} and {b} together ask it to be"
+                );
+                match fixes {
+                    None => holds,
+                    Some(turn) => format!("{holds}, and keeps the turn it has now{}", turned(turn)),
+                }
+            }
             Says::Row(kept) => {
                 let kept = kept + 1;
                 let struck = if kept == a { b } else { a };
@@ -103,7 +119,7 @@ impl OneMate {
                 tool.strike(row, true);
             }
         }
-        if let Says::Frame(mate) = &self.says {
+        if let Says::Frame { mate, .. } = &self.says {
             tool.add_written(doc, mate);
         }
     }
@@ -112,9 +128,9 @@ impl OneMate {
     /// `doc`, `ev`: `None` where the draft is not held as overconstrained
     /// over exactly two mates, where no one mate says both, or where the
     /// copy solved on it does not stand as the two ask. `solve` is the
-    /// door's judgement of a change: where its scratch solve stands the
-    /// placement's copy, `None` for a change it refuses or that writes
-    /// nothing.
+    /// door's judgement of a change: where the copy stands once it lands
+    /// (where it stands now, for one that writes what the document
+    /// holds), `None` for a change the door refuses.
     #[must_use]
     pub fn find(
         doc: &Doc<ProfileProgram>,
@@ -140,41 +156,56 @@ impl OneMate {
         let [Some(a), Some(b)] = &seated else {
             return None;
         };
-        let kinds = pair.map(|row| tool.rows()[row].kind());
-        let (says, stands) = match kinds {
-            [VarKind::Axis, VarKind::Plane] => {
-                let (mate, stands) = through_corners(doc, ev, &proposal, [a, b], band)?;
-                (Says::Frame(Box::new(mate)), Some(stands))
-            }
-            [VarKind::Plane, VarKind::Axis] => {
-                let (mate, stands) = through_corners(doc, ev, &proposal, [b, a], band)?;
-                (Says::Frame(Box::new(mate)), Some(stands))
-            }
-            [VarKind::Axis, VarKind::Point] => {
-                (Says::Frame(Box::new(through_points(doc, [a, b])?)), None)
-            }
-            [VarKind::Point, VarKind::Axis] => {
-                (Says::Frame(Box::new(through_points(doc, [b, a])?)), None)
-            }
-            _ if says_direction(kinds[0], a, b, band) => (Says::Row(pair[0]), None),
-            _ if says_direction(kinds[1], b, a, band) => (Says::Row(pair[1]), None),
-            _ => return None,
+        let implies = |kept: &Asked<'_>, other: &Asked<'_>| {
+            Some(mate_implies(kept.poses()?, other.poses()?, band) == Some(true))
+        };
+        let (says, stands) = if implies(a, b)? {
+            (Says::Row(pair[0]), None)
+        } else if implies(b, a)? {
+            (Says::Row(pair[1]), None)
+        } else {
+            let (mate, fixes, stands) = match pair.map(|row| tool.rows()[row].kind()) {
+                [VarKind::Axis, VarKind::Plane] => {
+                    through_corners(doc, ev, &proposal, [a, b], band)?
+                }
+                [VarKind::Plane, VarKind::Axis] => {
+                    through_corners(doc, ev, &proposal, [b, a], band)?
+                }
+                [VarKind::Axis, VarKind::Point] => (through_points(doc, [a, b]), None, None),
+                [VarKind::Point, VarKind::Axis] => (through_points(doc, [b, a]), None, None),
+                _ => return None,
+            };
+            let mate = Box::new(mate);
+            (Says::Frame { mate, fixes }, stands)
         };
         let offer = Self { pair, says };
         let mut taken = tool.clone();
         offer.put(doc, &mut taken);
         let op = taken.proposal(doc, ev, tol).ok()?.op();
         let at = solve(&op)?;
-        let held = [(kinds[0], a), (kinds[1], b)]
-            .into_iter()
-            .all(|(kind, asked)| kind == VarKind::Frame || asked.holds(&at, band));
-        let unturned = stands.is_none_or(|wanted| {
+        for asked in [a, b] {
+            if mate_holds(asked.poses()?, &at, band) != Some(true) {
+                return None;
+            }
+        }
+        let unturned = stands.is_none_or(|wanted: Affine3<f64>| {
             let (l, r) = (at.linear, wanted.linear);
             [l.c0 - r.c0, l.c1 - r.c1, l.c2 - r.c2]
                 .into_iter()
-                .all(|off| level(off.norm(), band))
+                .all(|off| seat::same_number(0.0, off.norm(), Dimension::Angle, band))
         });
-        (held && unturned).then_some(offer)
+        unturned.then_some(offer)
+    }
+}
+
+/// `turn` radians as the hover says it: the number the frame writes, to
+/// a tenth of a degree, and nothing where that is no number to read.
+fn turned(turn: f64) -> String {
+    let tenths = (turn.abs().to_degrees() * 10.0).round() / 10.0;
+    if tenths > 0.0 {
+        format!(", {tenths}°, as a number")
+    } else {
+        String::new()
     }
 }
 
@@ -190,25 +221,8 @@ fn overconstrained(refusal: &Refusal) -> bool {
     )
 }
 
-/// Whether the sine `tilt` is no tilt: within the band across the
-/// session box, the extent the seat's own turn is levered over.
-fn level(tilt: f64, band: Band) -> bool {
-    tilt * SESSION_BOX_EXTENT <= band.zero()
-}
-
-/// Whether two unit directions are one, the same way round.
-fn same_way(a: Vec3<f64>, b: Vec3<f64>, band: Band) -> bool {
-    a.dot(b) > 0.0 && level(a.cross(b).norm(), band)
-}
-
-/// Whether two unit directions lie along one line, either way round.
-fn along(a: Vec3<f64>, b: Vec3<f64>, band: Band) -> bool {
-    level(a.cross(b).norm(), band)
-}
-
 /// **One mate of the pair, read**: the mate, where the copy stands
-/// seated on it alone, and its poses there ([`Seat::mates`]; `None` for
-/// a frame mate the seat reads none of).
+/// seated on it alone, and its poses there ([`Seat::mates`]).
 struct Asked<'m> {
     mate: &'m Mate<Formula>,
     seat: Seat,
@@ -236,70 +250,14 @@ impl<'m> Asked<'m> {
 
     /// The mate's `on` in the copy's coordinates and its `to` as the
     /// mate equates it.
-    fn poses(&self) -> Option<&(PoseValue<f64>, PoseValue<f64>)> {
-        self.seat.mates().first()
-    }
-
-    /// The directions of the mate's two poses, `on`'s in the copy's
-    /// coordinates; `None` for a point or a frame.
-    fn directions(&self) -> Option<[Vec3<f64>; 2]> {
-        let of = |pose: &PoseValue<f64>| match pose {
-            PoseValue::Plane { normal, .. } => Some(normal.get()),
-            PoseValue::Axis(line) => Some(line.dir().get()),
-            PoseValue::Direction { dir } => Some(dir.get()),
-            PoseValue::Point { .. } | PoseValue::Frame(_) => None,
-        };
-        let (on, to) = self.poses()?;
-        Some([of(on)?, of(to)?])
-    }
-
-    /// **Whether the mate holds with the copy standing at `at`.**
-    fn holds(&self, at: &Affine3<f64>, band: Band) -> bool {
-        let near = |off: f64| off.abs() <= band.zero();
-        match self.poses() {
-            Some((PoseValue::Point { position: on }, PoseValue::Point { position: to })) => {
-                near((at.transform_point(*on) - *to).norm())
-            }
-            Some((PoseValue::Direction { dir: on }, PoseValue::Direction { dir: to })) => {
-                same_way(at.linear * on.get(), to.get(), band)
-            }
-            Some((PoseValue::Axis(on), PoseValue::Axis(to))) => {
-                let foot = at.transform_point(on.foot());
-                same_way(at.linear * on.dir().get(), to.dir().get(), band)
-                    && near((foot - to.foot_of(foot)).norm())
-            }
-            Some((
-                PoseValue::Plane { normal: on, offset },
-                PoseValue::Plane {
-                    normal: to,
-                    offset: height,
-                },
-            )) => {
-                let point = at.transform_point(Point3::origin() + on.get() * *offset);
-                same_way(at.linear * on.get(), to.get(), band)
-                    && near(to.get().dot(point - Point3::origin()) - height)
-            }
-            _ => false,
-        }
+    fn poses(&self) -> Option<(&PoseValue<f64>, &PoseValue<f64>)> {
+        self.seat.mates().first().map(|(on, to)| (on, to))
     }
 
     /// Whether the mate turns its `to` round.
     fn opposed(&self) -> bool {
         self.mate.sense() == Some(MateSense::Opposed)
     }
-}
-
-/// **Whether `kept`, a mate of `kind`, may say what `other` asks**: a
-/// frame fixes every freedom, and a mate along `other`'s own direction,
-/// where `other` asks a direction and nothing more, holds it however the
-/// copy moves on it. Whether it does is the solved copy's to say.
-fn says_direction(kind: VarKind, kept: &Asked<'_>, other: &Asked<'_>, band: Band) -> bool {
-    kind == VarKind::Frame
-        || (matches!(other.poses(), Some((PoseValue::Direction { .. }, _)))
-            && matches!(
-                (kept.directions(), other.directions()),
-                (Some([a, _]), Some([b, _])) if along(a, b, band)
-            ))
 }
 
 /// The frame through `axis` and `point`, a mate's side.
@@ -335,103 +293,79 @@ fn frame_mate(on: Operand, to: Operand, opposed: bool) -> Mate<Formula> {
 
 /// **The frame mate through an axis mate's axes and a point mate's
 /// points.**
-fn through_points(
-    doc: &Doc<ProfileProgram>,
-    [axis, point]: [&Asked<'_>; 2],
-) -> Option<Mate<Formula>> {
+fn through_points(doc: &Doc<ProfileProgram>, [axis, point]: [&Asked<'_>; 2]) -> Mate<Formula> {
     let side = |axis: &RoleRead<Operand>, point: &RoleRead<Operand>| {
         through(as_written(doc, axis), as_written(doc, point))
     };
-    Some(frame_mate(
+    frame_mate(
         side(&axis.mate.on, &point.mate.on),
         side(&axis.mate.to, &point.mate.to),
         axis.opposed(),
-    ))
+    )
 }
 
-/// **The frame mate through an axis mate's axes and a corner of each
-/// face a plane mate is read off, and where it is to stand the copy**:
-/// seated on the axis, slid along it until the planes meet, its turn as
-/// it is. The corners are the two nearest one turn about the axis; what
-/// turn is left between them is written into the frame, and so is the
-/// plane mate's offset. `None` where the faces are not square to the
-/// axis, a side is not one face's plane, a face has no corner off the
-/// axis, or the person drives the copy's spin.
+/// **The frame mate through an axis mate's axes and a corner beside
+/// each** ([`corners`]), the turn it writes, and where the copy stands
+/// seated on the axis alone, whose turn the frame keeps. Of the pairs of
+/// corners, one of the copy's and one of the target's, the first within
+/// the band of the least turn apart about the axis is taken; that turn
+/// is written into the frame, and so is the plane mate's offset. `None`
+/// where the faces are not square to the axis or face the wrong way for
+/// it, a side has no such corner, or the person drives the copy's spin.
 fn through_corners(
     doc: &Doc<ProfileProgram>,
     ev: &Evaluation<f64>,
     proposal: &PlacementProposal,
     [axis, plane]: [&Asked<'_>; 2],
     band: Band,
-) -> Option<(Mate<Formula>, Affine3<f64>)> {
+) -> Option<(Mate<Formula>, Option<f64>, Option<Affine3<f64>>)> {
     if drives_a_turn(doc, proposal) {
         return None;
     }
-    let (PoseValue::Axis(line), PoseValue::Axis(target)) = axis.poses()? else {
-        return None;
-    };
     let (
-        PoseValue::Plane { normal, offset },
-        PoseValue::Plane {
-            normal: facing,
-            offset: height,
-        },
-    ) = plane.poses()?
+        (line, PoseValue::Axis(target)),
+        (PoseValue::Plane { normal, .. }, PoseValue::Plane { normal: facing, .. }),
+    ) = (axis.poses()?, plane.poses()?)
     else {
         return None;
     };
-    let (d, n) = (target.dir().get(), facing.get());
-    if !along(line.dir().get(), normal.get(), band) || !along(d, n, band) {
+    // Square, the way round the plane mate asks: every pose the axis mate
+    // allows turns the copy's normal onto the target's.
+    let normals = [*normal, *facing].map(|dir| PoseValue::Direction { dir });
+    let along = (line, &PoseValue::Axis(*target));
+    if mate_implies(along, (&normals[0], &normals[1]), band) != Some(true) {
         return None;
     }
-    let seated = axis.seat.stands();
-    let resting = seated.transform_point(Point3::origin() + normal.get() * *offset);
-    let slide = (height - n.dot(resting - Point3::origin())) / n.dot(d);
-    let stands = Affine3::from_parts(seated.linear, seated.translation + d * slide);
-
-    let copy_face = as_written(doc, &plane.mate.on);
+    let (d, n) = (target.dir().get(), facing.get());
     let (target_face, stood_off) = read_offset(&as_written(doc, &plane.mate.to), PoseRole::Normal);
     // The target's axis and normal as read, before the mates' senses.
     let z = if axis.opposed() { -d } else { d };
     let outward = if plane.opposed() { -n } else { n };
     let off = |p: Point3<f64>| p - target.foot_of(p);
-    // An instance's or a datum's side reads its own output, which stands
-    // where the copy now stands; a placement's reads its shape.
-    let placement = proposal.door.placement;
-    let carried = match doc.node(placement)? {
-        Node::InstantiatePart { .. } | Node::Datum { .. } => {
-            let now = SolvedPoses::of(doc, ev).relative_map(placement)?;
-            let back = now.linear.transpose();
-            stands * Affine3::from_parts(back, -(back * now.translation))
-        }
-        _ => stands,
-    };
-    let copies = corners(doc, ev, &copy_face, band, |p| {
-        off(carried.transform_point(p))
+    let copies = corners(doc, ev, [&axis.mate.on, &plane.mate.on], band, |p| {
+        off(axis.seat.near_point(p))
     })?;
-    let targets = corners(doc, ev, &target_face, band, off)?;
-    let turn = |from: Vec3<f64>, onto: Vec3<f64>| {
-        // atan2: turn — the angle about the axis between two corners
-        Real::atan2(z.dot(from.cross(onto)), from.dot(onto))
-    };
-    let (copy_corner, target_corner, by) = copies
+    let targets = corners(doc, ev, [&axis.mate.to, &target_face], band, off)?;
+    let turns: Vec<_> = copies
         .iter()
         .flat_map(|(on, x)| {
-            targets
-                .iter()
-                .map(move |(to, from)| (on, to, turn(*from, *x), (x.norm() - from.norm()).abs()))
+            targets.iter().map(move |(to, from)| {
+                // atan2: turn — the angle about the axis between two corners
+                let by = Real::atan2(z.dot(from.cross(*x)), from.dot(*x));
+                (on, to, by)
+            })
         })
-        .min_by(|a, b| {
-            let close = |angle: f64| seat::same_number(0.0, angle, Dimension::Angle, band);
-            match (close(a.2), close(b.2)) {
-                (true, true) => a.3.total_cmp(&b.3),
-                _ => a.2.abs().total_cmp(&b.2.abs()).then(a.3.total_cmp(&b.3)),
-            }
-        })
-        .map(|(on, to, by, _)| (on.clone(), to.clone(), by))?;
+        .collect();
+    let least = turns
+        .iter()
+        .map(|turn| turn.2.abs())
+        .min_by(f64::total_cmp)?;
+    let (copy_corner, target_corner, by) = turns
+        .into_iter()
+        .find(|turn| seat::same_number(least, turn.2.abs(), Dimension::Angle, band))?;
 
     let about = as_written(doc, &axis.mate.to);
-    let mut to = through(about.clone(), RoleRead::plain(target_corner));
+    let mut to = through(about.clone(), RoleRead::plain(target_corner.clone()));
     if !seat::same_number(0.0, by, Dimension::Angle, band) {
         to = Operand::Pose(Box::new(PoseDef::Spin {
             pose: RoleRead::plain(to),
@@ -447,8 +381,15 @@ fn through_corners(
         };
         to = offset_side(to, PoseRole::Z, by);
     }
-    let on = through(as_written(doc, &axis.mate.on), RoleRead::plain(copy_corner));
-    Some((frame_mate(on, to, axis.opposed()), stands))
+    let on = through(
+        as_written(doc, &axis.mate.on),
+        RoleRead::plain(copy_corner.clone()),
+    );
+    Some((
+        frame_mate(on, to, axis.opposed()),
+        Some(by),
+        Some(axis.seat.stands()),
+    ))
 }
 
 /// **Whether the person drives a turn of the copy**: a turn typed in the
@@ -467,24 +408,76 @@ fn drives_a_turn(doc: &Doc<ProfileProgram>, proposal: &PlacementProposal) -> boo
         })
 }
 
-/// **The corners of the face `side` is the plane of, as frames' points**,
-/// each beside its offset `off` the axis; one on the axis is left out,
-/// since no frame runs through it. `None` where `side` is not one face's
-/// plane, or that face is read in a body no evaluation answers.
+/// **The corners of the face `face` is the plane of that a frame about
+/// an axis mate's `axis` may run through**, each beside its offset `off`
+/// the axis, in the order they are preferred. The frame's origin is the
+/// foot of its corner on the axis, so a corner of the face puts it in
+/// the plane mated. No later change of a size may turn the copy, so the
+/// corner is one whose direction off the axis a size does not move:
+///
+/// - one in line along the axis with a corner of what the axis was
+///   picked on: a hole's or a tube's own seam, at this face;
+/// - where all of those are on the axis, which then runs along a
+///   straight edge: the corners the face's boundary reaches in one edge
+///   from the corner the axis runs through, never one across the face.
+///
+/// `None` where there is neither, or a side is not one entity picked.
 fn corners(
     doc: &Doc<ProfileProgram>,
     ev: &Evaluation<f64>,
-    side: &RoleRead<Operand>,
+    [axis, face]: [&RoleRead<Operand>; 2],
     band: Band,
     off: impl Fn(Point3<f64>) -> Vec3<f64>,
-) -> Option<Vec<(Operand, Vec3<f64>)>> {
+) -> Option<Vec<Off>> {
+    let clear = |x: &Vec3<f64>| x.norm() > band.escalate();
+    let on_axis = |x: &Vec3<f64>| x.norm() <= band.zero();
+    let picked: Vec<Vec3<f64>> = boundary(doc, ev, &as_written(doc, axis), &off)?
+        .into_iter()
+        .flatten()
+        .map(|(_, x)| x)
+        .collect();
+    let along_an_edge = picked.iter().all(on_axis);
+    let round = boundary(doc, ev, &as_written(doc, face), &off)?;
+    let found: Vec<Off> = if along_an_edge {
+        round
+            .into_iter()
+            .filter_map(|[a, b]| match (on_axis(&a.1), on_axis(&b.1)) {
+                (true, false) => Some(b),
+                (false, true) => Some(a),
+                _ => None,
+            })
+            .filter(|(_, x)| clear(x))
+            .collect()
+    } else {
+        round
+            .into_iter()
+            .flatten()
+            .filter(|(_, x)| clear(x) && picked.iter().any(|own| on_axis(&(*own - *x))))
+            .collect()
+    };
+    (!found.is_empty()).then_some(found)
+}
+
+/// A corner as a frame's point, beside its offset from an axis.
+type Off = (Operand, Vec3<f64>);
+
+/// **The two ends of each edge round the face, or of the edge, `side`
+/// reads its plane or its axis off** ([`pncad::select::boundary_corners`]).
+/// `None` where `side` is not read off one picked entity, or that is read
+/// in a body no evaluation answers.
+fn boundary(
+    doc: &Doc<ProfileProgram>,
+    ev: &Evaluation<f64>,
+    side: &RoleRead<Operand>,
+    off: impl Fn(Point3<f64>) -> Vec3<f64>,
+) -> Option<Vec<[Off; 2]>> {
     let Operand::Pose(def) = &side.read else {
         return None;
     };
-    let (None, PoseDef::Plane { face }) = (side.role, &**def) else {
+    let (None, PoseDef::Plane { face: of } | PoseDef::Axis { of }) = (side.role, &**def) else {
         return None;
     };
-    let Operand::Select { body, names } = face else {
+    let Operand::Select { body, names } = of else {
         return None;
     };
     let [name] = &names[..] else {
@@ -506,18 +499,17 @@ fn corners(
         let read = BodyRead::<Formula>::indexed(Operand::Var(read.read), at);
         (doc.through_sources(var).read, read.written_member(doc)?)
     };
-    // A face whose corners do not read offers no frame mate: the refused
+    // A pick whose corners do not read offers no frame mate: the refused
     // draft states its own refusal beside where the offer would stand.
-    let found = pncad::select::face_corners(ev, var, &member, name).ok()?;
+    let found = pncad::select::boundary_corners(ev, var, &member, name).ok()?;
+    let corner = |(name, at)| {
+        let of = Operand::select((**body).clone(), vec![name]);
+        (Operand::Pose(Box::new(PoseDef::Point { of })), off(at))
+    };
     Some(
         found
             .into_iter()
-            .map(|(corner, at)| (corner, off(at)))
-            .filter(|(_, x)| x.norm() > band.escalate())
-            .map(|(corner, x)| {
-                let of = Operand::select((**body).clone(), vec![corner]);
-                (Operand::Pose(Box::new(PoseDef::Point { of })), x)
-            })
+            .map(|[a, b]| [corner(a), corner(b)])
             .collect(),
     )
 }

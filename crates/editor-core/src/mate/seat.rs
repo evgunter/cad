@@ -28,7 +28,7 @@
 //! of it.
 
 use geom_core::linalg::{Affine3, Mat3, Point3, Vec3};
-use geom_core::{Band, Tol, UnitVec3};
+use geom_core::{Band, RigidMotion, Tol, UnitVec3};
 
 use crate::node::{ConstraintId, RecipeNodeId};
 use crate::pose::PoseValue;
@@ -111,7 +111,12 @@ fn unplaced(pose: PoseValue<f64>, at: &Affine3<f64>, tol: Tol) -> Option<PoseVal
         PoseValue::Point { position } => PoseValue::Point {
             position: Point3::origin() + back * (position - Point3::origin() - t),
         },
-        PoseValue::Frame(_) => return None,
+        PoseValue::Frame(frame) => PoseValue::Frame(
+            RigidMotion::check_rigid(at)
+                .and_then(RigidMotion::inverse)
+                .and_then(|back| back.compose(frame))
+                .ok()?,
+        ),
     })
 }
 
@@ -139,9 +144,26 @@ pub struct Seat {
     leaves: Option<(Vec3<f64>, usize)>,
     /// Every mate's two poses: what [`Self::mates`] answers.
     mates: Vec<(PoseValue<f64>, PoseValue<f64>)>,
+    /// Where the copy stood, for a placement whose near sides read its
+    /// own output there ([`reads_its_own_output`]): what
+    /// [`Self::near_point`] carries a point back from.
+    reads_at: Option<Affine3<f64>>,
 }
 
 impl Seat {
+    /// **Where the seat stands a point the placement's near side reads**:
+    /// `p` as a mate's `on` would read it, in the target space.
+    #[must_use]
+    pub fn near_point(&self, p: Point3<f64>) -> Point3<f64> {
+        let own = match &self.reads_at {
+            Some(at) => {
+                Point3::origin() + at.linear.transpose() * (p - Point3::origin() - at.translation)
+            }
+            None => p,
+        };
+        self.at.transform_point(own)
+    }
+
     /// **Where the seat stands the copy**: its pose in its target space.
     #[must_use]
     pub fn stands(&self) -> Affine3<f64> {
@@ -313,6 +335,7 @@ pub fn seat_after(
     before: impl FnOnce(&mut Recording<'_, crate::ProfileProgram>) -> Result<(), EditError>,
 ) -> Option<Seat> {
     let at = crate::SolvedPoses::of(doc, ev).relative_map(placement)?;
+    let reads_at = reads_its_own_output(doc.node(placement)?).then_some(at);
     let mut run = Recording::start(doc, tol);
     let written = before(&mut run).is_ok()
         && run
@@ -328,6 +351,7 @@ pub fn seat_after(
         chart: None,
         leaves: None,
         mates: Vec::new(),
+        reads_at,
     };
     if !written {
         return Some(unseated);
@@ -372,6 +396,7 @@ pub fn seat_after(
             chart: None,
             leaves: None,
             mates: poses,
+            reads_at,
         });
     };
     let (copy_dir, d) = (mated.copy_dir.get(), mated.dir.get());
@@ -400,6 +425,7 @@ pub fn seat_after(
         chart: Some((on.clone(), to.clone(), against)),
         leaves: Some((copy_dir, slides)),
         mates: poses,
+        reads_at,
     })
 }
 

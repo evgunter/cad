@@ -13,8 +13,7 @@ cost: E
 
 Found by the UX lane building `crates/viewer/src/one_mate.rs`. Mate a
 copy to an edge of member 2 of a pattern, then strike the mate in the
-placement editor. The door (`DocSession::bundle_door`) takes the change
-and the commit refuses it: "document … refused to save: persist: invalid
+placement editor. The change is refused: "document … refused to save: persist: invalid
 snapshot: an unnamed variable has no name and nothing reads it, and a
 variable with no name is one something reads"
 (`SnapshotError::AnonymousVarUnread`). Every change that takes such a mate
@@ -34,9 +33,11 @@ persist check then finds it.
 The sweep follows a selection's reads. `definition_edges` also orders
 evaluation (`definition_order`), so either selections join it, or the
 sweep reads the edges it needs apart; the second leaves the order as it
-is. The door and the commit disagree on this document, which is a defect
-of its own: `door` runs the sweep and not the check that refuses.
+is. The kernel's edit doors (`door` in `crates/editor-core/src/edit.rs`)
+run the sweep and not the check that refuses, so a recording hands out a
+document no save takes; the viewer's bundle door runs that check itself
+(`DocSession::bundle_judged`), so the editor holds the draft and says why.
 
-`a_pattern_members_axis_and_plane_are_offered_one_frame_mate`
-(`crates/viewer/tests/one_mate.rs`) stops at the offer because of this
-row. It should take the offer once this is fixed.
+`a_change_the_history_would_refuse_is_not_offered`
+(`crates/viewer/tests/one_mate.rs`) pins that no button is offered there.
+Once this is fixed it should take the offer.
