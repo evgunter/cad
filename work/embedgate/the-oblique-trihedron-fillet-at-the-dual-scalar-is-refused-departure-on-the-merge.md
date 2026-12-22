@@ -8,6 +8,7 @@ priority: P1
 cost: M
 branch: embedgate/oblique-trihedron-departure
 refs: [a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant]
+pr: 9757
 ---
 
 
