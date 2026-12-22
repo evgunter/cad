@@ -17,7 +17,8 @@ later round's narrower enclosure could answer. Found by the sweep of
 `an-undecided-ring-at-the-first-converged-round-refuses-instead-of-refining`;
 neither is measured to fire.
 
-1. **`props_quad_face_extent`**, read on the converged enclosure in
+1. *(Fixed by PR 9775; see the last section.)*
+   **`props_quad_face_extent`**, read on the converged enclosure in
    every lane (`cylinder_cut_face_rounds`, the rational and integral
    patch lanes, `trimmed_patch_face_rounds`, `rim_face_rounds`):
    an in-band margin escalates, and a `Zero` refuses
@@ -55,20 +56,31 @@ Both halves still hold, at new homes.
    `DegenerateFace` from a cancelled lever still ends a sizing walk at
    the round it fires.
 
-## Item 1 fixed (branch `sectarms/extent-gate-straddle`, 2026-12-22)
+## Item 1 fixed (PR 9775, 2026-12-22)
 
-`run::face_extent` now passes on a lower bound clear of the band, and
-otherwise reads the whole area enclosure at the interval scalar: an upper
-bound in the band (or below it) is `DegenerateFace`, and an enclosure
-straddling the band escalates as an enclosure-kind reading. `Run::ask`
-refines past that reading where the lane's later rounds narrow the area
-(`AreaRounds::Narrows`: the rotational and spiric lanes) and the round is
-refinable inside the window; elsewhere it is the call's end. The patch,
-rational, cell and trimmed lanes read their area once per call
-(`AreaRounds::Held`), so their straddle stands at once: no round of the
-call narrows it. Rows: `run::tests::the_extent_gate_escalates_a_straddle_and_refuses_only_an_area_in_band`
-(red on main: `DegenerateFace`) and
-`a_straddling_extent_refines_only_where_a_later_round_narrows_the_area`.
+`run::face_extent` reads twice under its one name. The first reading,
+`lo/perimeter` at the lane's scalar, is the only one that passes a face,
+so a face that measures records what it did before. When it does not
+pass, the second reading takes the enclosure met with `[0, ∞)` at the
+interval scalar: an upper bound in the band is `DegenerateFace` whatever
+the lower bound, an enclosure straddling the band escalates as an
+enclosure-kind reading, and an enclosure wholly below zero is a
+`Defect`. `Run::ask` refines past a straddle where the lane's later
+rounds narrow the area (`AreaRounds::Narrows`: the rotational and spiric
+lanes) and the call goes on past the round; elsewhere it is the call's
+end. A call that sent a round back and then ends on a round its caller
+declines ends on that escalation. The patch, rational and cell lanes
+read their area once per call by a round-independent rule
+(`AreaRounds::Held`), so a straddle there is at the lane's floor. The
+trimmed lane holds its area per call too, at the entering round's
+chords, so a straddle stands at once, though a later entering round
+would read narrower (closed by `sectarms/trim-piece-degree-pad`).
+
+Rows: `run::tests::the_extent_gate_escalates_a_straddle_and_refuses_only_an_area_in_band`
+(red on main: `DegenerateFace`),
+`a_straddling_extent_refines_only_where_a_later_round_narrows_the_area`,
+and, through the real torus lane,
+`a_straddling_round_zero_extent_refines_to_a_measured_face`.
 
 Item 2 (`mean_boundary_displacement`'s lever guard) is untouched and
 keeps this item open.

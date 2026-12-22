@@ -290,8 +290,8 @@ const MONOTONE_BISECTIONS: usize = 4;
 /// area's honest width, exactly as it does there. A lower count was
 /// tried and is what a curved chart cannot afford: at 16 the pad on an
 /// ordinary bidegree-(2,2) chart is the size of the face's own area,
-/// `area.lo()` goes negative and the extent gate answers
-/// `DegenerateFace`.
+/// `area.lo()` goes negative and the extent gate cannot pass the face
+/// (it escalates the straddle).
 const CHORD_AREA_CELLS: usize = 64;
 
 /// **The share's area is enough**: `area`, the face's enclosure read at
