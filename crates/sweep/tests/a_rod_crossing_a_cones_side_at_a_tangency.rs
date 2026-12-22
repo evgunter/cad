@@ -30,13 +30,15 @@
 //! partner's parts outside `K`); and over a `5³` grid. Where the door
 //! refuses a point `PartialConeFace` (a cone face a marched arc bounds,
 //! `work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`)
-//! the point is unanswered, never wrong. Most points are answered; each
-//! part holds an answered point; and each run answers points about the
-//! node both in its body and out of it, so the check parts two of the
-//! node's sectors in every op. Near the node the door leaves unanswered
-//! most points whose rays must cross `K`'s cone face, which the arcs
-//! bound (in `∪`, every point there in `K`). A run reads both the
-//! volume and the points before it fails, and names each it misses.
+//! the point is unanswered, never wrong. Near the node the door leaves
+//! every point in `K` unanswered (the rod along `z`, every run: its rays
+//! meet `K`'s cone face, which the arcs bound), so there the check parts
+//! the partner's sectors outside `K` from the sectors in neither. Most
+//! points are answered; each part holds an answered point; and each run
+//! answers a point about the node out of its body, and one in it where
+//! its body holds points there outside `K` (`∪`, and the partner less
+//! `K`). A run reads both the volume and the points before it fails, and
+//! names each it misses.
 //!
 //! The partners, each in ∪, ∩ and ∖ with `K` first and second:
 //!
@@ -560,9 +562,11 @@ struct Answers {
     among: [usize; 4],
     among_near: [usize; 4],
     /// The answered points about the node the run's body holds, and
-    /// those it leaves out.
+    /// those it leaves out; and the points about the node outside `K`
+    /// that the body holds, answered or not.
     near_in: usize,
     near_out: usize,
+    near_in_past_k: usize,
     /// Each answer the truth disagrees with, and each other refusal.
     wrong: Vec<String>,
 }
@@ -585,6 +589,9 @@ fn answers(
             continue;
         }
         out.asked += 1;
+        if i < near && d > 0.0 && k.depth(p) < 0.0 {
+            out.near_in_past_k += 1;
+        }
         match topo::point_in_solid(body, p, band, tol) {
             Ok(topo::SolidContainment::In) if d > 0.0 => out.near_in += usize::from(i < near),
             Ok(topo::SolidContainment::Out) if d < 0.0 => out.near_out += usize::from(i < near),
@@ -717,12 +724,16 @@ fn in_orders(
                         got.asked
                     );
                     assert!(
-                        got.among.iter().all(|&n| n > 0) && got.near_in > 0 && got.near_out > 0,
+                        got.among.iter().all(|&n| n > 0)
+                            && got.near_out > 0
+                            && (got.near_in > 0 || got.near_in_past_k == 0),
                         "{label}: a part holds no answered point ({:?}), or none about the \
-                         node is in the body ({}) or out of it ({})",
+                         node is out of the body ({}), or in it ({}) where the body holds \
+                         points there outside K ({})",
                         got.among,
+                        got.near_out,
                         got.near_in,
-                        got.near_out
+                        got.near_in_past_k
                     );
                 }
                 (Want::Builds, Err(e)) => panic!("{label}: refused {e:?}"),
