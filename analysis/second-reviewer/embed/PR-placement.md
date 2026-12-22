@@ -139,3 +139,5 @@ Next: R1's delta check.
 The first run was cut off by the usage limit at about 06:50Z on 21 Dec and resumed in the same session. CLOSED at `4ed2a9380a`: every finding and brief item, no MAJOR or MINOR left, four NOTEs. Saved verbatim in `PR-placement-R1-delta.md`. NOTE 1 (`witness`'s doc) and NOTE 3 (a table cell) are fixed on the PR; 2 and 4 are left as they are.
 
 **No row.** The experiment concluded on 2026-12-22 with this unit in flight, so it finishes as drawn and records no row in either experiment (`docs/doc-ledger/second-reviewer-experiment-concludes.md`).
+
+**Merged** 2026-12-22 as PR 9713 (`a7cf847e34`), on local results: topo 5650/5650, sweep + geom-core + geom-brep 7818/7818, gates clean.
