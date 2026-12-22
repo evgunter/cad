@@ -1805,15 +1805,13 @@ pub(super) fn decide_joint<T: Decide>(
     chart: DescribedChart<'_, T>,
     image: &Pcurve<T>,
     entry_t: T,
-    Arrived {
-        exit: prev,
-        fit: arrived_fit,
-    }: Arrived<T>,
+    arrived: Arrived<T>,
     vertex: geom_core::Point3<T>,
     periods: ChartPeriods<T>,
     band: Band,
     sides: JointSides<'_, T>,
 ) -> Result<JointElement, PinMiss> {
+    let prev = arrived.exit;
     let surface = chart.surface();
     let u_period = periods.u();
     let spline = surface.spline_chart().is_some();
@@ -1823,18 +1821,7 @@ pub(super) fn decide_joint<T: Decide>(
     // place a deck becomes an element (`lift_agreement_rows`' census).
     let by = |rule| {
         Ok(JointElement(decide_joint_by(
-            chart,
-            image,
-            entry_t,
-            Arrived {
-                exit: prev,
-                fit: arrived_fit,
-            },
-            vertex,
-            periods,
-            band,
-            sides,
-            rule,
+            chart, image, entry_t, arrived, vertex, periods, band, sides, rule,
         )?))
     };
     let Singular::Sides(on) = singular else {
@@ -1873,16 +1860,17 @@ fn decide_joint_by<T: Decide>(
     chart: DescribedChart<'_, T>,
     image: &Pcurve<T>,
     entry_t: T,
-    Arrived {
-        exit: prev,
-        fit: arrived_fit,
-    }: Arrived<T>,
+    arrived: Arrived<T>,
     vertex: geom_core::Point3<T>,
     periods: ChartPeriods<T>,
     band: Band,
     sides: JointSides<'_, T>,
     rule: AzimuthRule,
 ) -> Result<Deck, PinMiss> {
+    let Arrived {
+        exit: prev,
+        fit: arrived_fit,
+    } = arrived;
     let surface = chart.surface();
     let u_period = periods.u();
     let spline = surface.spline_chart().is_some();
@@ -2402,10 +2390,9 @@ fn fit_gap_within_allowance<T: Decide>(
         if free {
             continue;
         }
-        match decide("pcurve_loop_fit_gap", gap, padded) {
-            Ok(Sign::Positive) => return Err(PinMiss::Discontinuity),
-            Ok(Sign::Zero | Sign::Negative) => {}
-            Err(cause) => return Err(PinMiss::Escalated(cause)),
+        let sign = decide("pcurve_loop_fit_gap", gap, padded).map_err(PinMiss::Escalated)?;
+        if sign == Sign::Positive {
+            return Err(PinMiss::Discontinuity);
         }
     }
     #[cfg(test)]

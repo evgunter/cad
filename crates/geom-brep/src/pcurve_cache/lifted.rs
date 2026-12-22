@@ -46,6 +46,7 @@ impl<T: Real> LiftedImage<T> {
     /// does not round, and the bound over-charges it.
     #[must_use]
     pub fn beside_rounding(at: Point2<T>) -> T {
+        // bare-rounding: re-pose — a hand charge of the beside sum's one rounding, owed a re-posing.
         (at.x.abs() + at.y.abs()) * T::lit(geom_core::lit!(f64::EPSILON))
     }
 

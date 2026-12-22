@@ -790,8 +790,8 @@ impl<T: Decide> TrimChart<T> {
         if !self.winding(body, lift)?.is_zero() {
             return Err(SplineTrimGap::NoClosedLift);
         }
-        // A fit among the rows charges every reading of a trim the loop
-        // bounds: read off the arm, here alone.
+        // A fit among the rows charges every reading of the trim this
+        // loop is part of, read off the arm, here alone.
         let allowance = lift
             .iter()
             .find_map(|row| geom_brep::FitAllowance::of_image(row.image.stored_form(), self.band));

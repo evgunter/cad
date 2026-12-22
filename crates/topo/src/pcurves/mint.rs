@@ -270,7 +270,7 @@ impl PcurveMintError {
             ),
             Self::FitGap { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} misses its predecessor's in its face's \
+                "the pcurve of half-edge {half_edge} misses its predecessor's in its face's \
                  spline chart by no more than the fits on that joint were certified within, \
                  so another fit their certificates admit could meet it: the gap is the drawn \
                  fits', not shown the face's"
