@@ -1625,11 +1625,16 @@ failure-output = "immediate-final"
 #   37.5 s  topo injective::lap_review_rows::a_second_lap_crossing_the_first_is_two_runs
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
-# The rest reading's rows (embed/rest-trim-bound; local, gate env, opt 1, alone, the slowest of three runs):
-#    1.37 s topo rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
-#    1.16 s topo rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
-#    0.43 s topo rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
+# The rest reading's rows, each piece of a head the surface stratum reads
+# placed (embed/rest-head-strata; local, gate env, opt 1, alone, the
+# slowest of three runs):
+#    5.38 s topo rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
+#    5.03 s topo rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width
+#    0.41 s topo rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
 #    0.37 s topo rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
+#    0.53 s topo rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
+#    0.50 s topo rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part
+#    0.28 s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
 # The tiled chart side's review rows of PR 9698 (hosted gate, alone, scaled to the median runner):
 #    0.70 s  topo spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature
 #    0.32 s  topo spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it
@@ -1683,7 +1688,7 @@ failure-output = "immediate-final"
 #   16.0 s   editor-core::all intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today
 default-filter = """
 not (
-  (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears))) |
+  (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets))) |
   (binary_id(editor-core::all) & (test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today))) |
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
