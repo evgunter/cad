@@ -2961,6 +2961,7 @@ impl DocSession {
             }
             SessionOp::SetProduct { bodies } => self.set_product(bodies),
             SessionOp::AddToProduct { node, body } => self.add_to_product(node, body),
+            SessionOp::CopyIntoProduct { bodies } => self.copy_into_product(&bodies),
             SessionOp::CreateLabelled { creation, label } => {
                 self.perform_op(creation.into_op(), Some(label), outside)
             }
@@ -5650,17 +5651,7 @@ impl DocSession {
                     }
                     copy
                 }
-                ProductDoor::Place(read) => {
-                    let placement = run.insert(Node::place(
-                        pncad::document::BodyRead::plain(read),
-                        Operand::Var(VarId::WORLD),
-                        editor_core::stand().bundle(),
-                    ))?;
-                    let Some(copy) = run.doc().output(placement, 0) else {
-                        unreachable!("a placement defines its copy")
-                    };
-                    copy
-                }
+                ProductDoor::Place(read) => placed_in_world(run, read)?,
             };
             // A stray the product read already keeps its place in the slot.
             if crate::world::product_reads(run.doc()).contains(&copy) {
@@ -5669,6 +5660,65 @@ impl DocSession {
             let bodies = crate::world::product_with(run.doc(), copy);
             write_product(run, &bodies)
         })
+    }
+
+    /// **Bodies copied into the product where they stand**
+    /// ([`SessionOp::CopyIntoProduct`]), as one action.
+    fn copy_into_product(&mut self, bodies: &[VarId]) -> OpOutcome {
+        for &body in bodies {
+            if let Err(refusal) = self.copyable_into_product(body) {
+                return OpOutcome::refused(refusal);
+            }
+        }
+        self.commit_run(|run| {
+            let mut product = crate::world::product_reads(run.doc());
+            for &body in bodies {
+                let copy = if run.doc().space_of(body) == Some(VarId::WORLD) {
+                    body
+                } else {
+                    placed_in_world(run, Operand::Var(body))?
+                };
+                if product.contains(&body) {
+                    for read in product.iter_mut().filter(|read| **read == body) {
+                        *read = copy;
+                    }
+                } else {
+                    product.push(copy);
+                }
+            }
+            let reads: Vec<Operand> = product.into_iter().map(Operand::Var).collect();
+            write_product(run, &reads)
+        })
+    }
+
+    /// Whether [`Self::copy_into_product`] takes `body`: one the run gave
+    /// a value, that the product does not read in the world already.
+    fn copyable_into_product(&self, body: VarId) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        let read = Operand::Var(body);
+        let Some((node, _)) = crate::world::read_output(doc, &read) else {
+            return Err(Refusal::NotABodyRead {
+                read: Box::new(read),
+            });
+        };
+        if self.run_standing().lacks(node) {
+            return Err(Refusal::NoValue {
+                node: doc.spoken(node),
+            });
+        }
+        self.require_placeable(&read)?;
+        let product = crate::world::product_reads(doc);
+        let in_world = (doc.space_of(body) == Some(VarId::WORLD)).then_some(body);
+        if crate::world::world_copies_of_read(doc, &read)
+            .into_iter()
+            .chain(in_world)
+            .any(|copy| product.contains(&copy))
+        {
+            return Err(Refusal::InTheProduct {
+                copy: doc.spoken(node),
+            });
+        }
+        Ok(())
     }
 
     /// **Whether one history step on the path to the cursor, between
@@ -6555,6 +6605,22 @@ fn add_hollow_tube(
     })
 }
 
+/// `read` placed into the world by the identity bundle: its copy.
+fn placed_in_world(
+    run: &mut Recording<'_, ProfileProgram>,
+    read: Operand,
+) -> Result<VarId, EditError> {
+    let placement = run.insert(Node::place(
+        pncad::document::BodyRead::plain(read),
+        Operand::Var(VarId::WORLD),
+        editor_core::stand().bundle(),
+    ))?;
+    let Some(copy) = run.doc().output(placement, 0) else {
+        unreachable!("a placement defines its copy")
+    };
+    Ok(copy)
+}
+
 /// **The product slot written as `bodies`**: the one body, a `⊔` of
 /// several inserted first, or nothing; the `⊔` the slot read before,
 /// where nothing else reads it, deleted in the same run — the action
@@ -7397,6 +7463,12 @@ fn target_change_held(
         },
         target,
     })
+}
+
+/// Whether the product door would hold `placement`'s move into the world
+/// in its editor ([`Refusal::TargetHeld`]) rather than land it.
+pub(crate) fn holds_its_space(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
+    target_change_held(doc, placement, PlaceTarget::space(VarId::WORLD)).is_err()
 }
 
 /// **`placement`'s bundle as authored**: each constraint re-authored,

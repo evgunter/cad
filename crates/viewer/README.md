@@ -3366,7 +3366,13 @@ mate's `to`, a value along a direction or about an axis), the change is
 held as the editor holds it: the door refuses `Refusal::TargetHeld` and
 the placement editor opens on the copy with its target set to the world,
 those rows marked to re-pick or strike; any other body is
-placed into the world by the identity bundle and that copy added. A
+placed into the world by the identity bundle and that copy added. An
+offer beside a failure lands when pressed, so where the door would hold
+the copy's move, and where a product outside the world reads several
+bodies, the offer is another act, `SessionOp::CopyIntoProduct`, and its
+label says a copy is made: each body is placed into the world by the
+identity bundle and the product reads that copy, the body and its mates
+left as they are. A
 fresh body therefore reports `unused` (D10 `[operations]`), with this
 door as its recourse.
 
