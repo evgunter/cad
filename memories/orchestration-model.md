@@ -32,10 +32,10 @@ Ev's standing instructions for implementation work:
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
   runs a phase**: an implementer and its fix pass run on Opus,
-  whichever version is current (Ev, 2026-12-22),
-  and a review on Fable 5.2 unless its tier below says otherwise (Ev,
-  2026-12-04, concluding the model comparison); an experiment that specifies a phase's model
-  governs it ([[experiments]]); anywhere else, use the default, or
+  whichever version is current, and a reviewer runs on the model its
+  experiment gives it (Ev, 2026-12-22): the review tiers below name
+  the experiment. Any other phase an experiment specifies follows that
+  experiment ([[experiments]]); anywhere else, use the default, or
   whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
   2026-11-14). Wall-clock time to done is the cost to minimize. Work
