@@ -37,9 +37,13 @@ re-exported by `lib.rs`, and it declares nothing `pub(crate)`. Nothing
 outside it imports from it, test code included, and neither operation
 imports the other. A shared reading refuses in its own error type,
 never in an operation's. A K name's prefix is the module that decides
-the margin, never a caller's lane. The gate
-`scripts/gates/engine-leaves.sh` holds this, and a red there means
-that what you need belongs at the root or below.
+the margin, never a caller's lane. Visibility holds the leaf: an
+operation's insides are `pub(in crate::<operation>)`, so naming one
+from outside does not compile. A door of one operation used inside the
+other belongs at the root (rule 2), and the gate
+`scripts/gates/engine-doors-cross.sh` holds that: it reads each
+operation's doors from `lib.rs`'s re-exports, keeps no list of its own,
+and a red there means the door you need belongs at the root.
 
 ## Where in the code
 
