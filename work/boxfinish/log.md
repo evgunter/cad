@@ -5510,3 +5510,10 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - It conflicts with main again (9745, 9756, 9763); the merge folds into the D1 pass.
 - **Class:** an unlogged decision ("it only chooses which reading to try") stays answer-neutral only while every reading it can fall to is attempted. Once a reading is moved behind a door, re-check every unlogged chooser in front of it.
 - 2026-12-22: closed `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (PR 9750 at 7259fae716). Both deletion rows pass on the merge, at 13.5 s and 7.6 s. All gates and the closure tests are green.
+
+**2026-12-22 17:45Z — PR 9750 merged (6378c86de4).** Census-walk lane archived (impl, r1, r2). Notes from r2's scratch merge, for the deletion's resume:
+- the merge conflicts in `.config/nextest.toml`, `editor-core/tests/all.rs`, `editor-core/tests/ops_over_an_overlapping_assemble.rs` and the census tracker row;
+- in `ops_over_an_overlapping_assemble.rs`, keep the deletion side and add main's `volumes` field;
+- nextest.toml still gives the two rows at 0.84 s and 0.90 s, so retime them (13.5 s and 7.6 s on the merge) and consider the slow set.
+
+PR 9751 now merges main as the second of the two `curve_pair` PRs.
