@@ -52,8 +52,8 @@ The tilted slab is built further over the edge, by `TILTED_ROUNDING` =
 1.2e-14 m on its height (`review_blend_k_rk_probes.rs`). The bracket's
 lower end above falls 3.0e-15 m short of the height built, and the
 margin is four times that. It is a length and not a fraction of ε,
-because the rounding is the frame's coordinates'. The untilted poses
-and every assertion are unchanged.
+because the rounding is the frame's coordinates'. It is added on
+the tilted plane only, and every assertion is unchanged.
 
 Swept on `embedgate/gate` `9053a00a6d` (runs 51150680035 at ε = 1e-9,
 51150709724 at 1e-6), the two poses tilted across the short chord, K =
