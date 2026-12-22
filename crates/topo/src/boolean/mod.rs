@@ -312,9 +312,6 @@ pub use voids::{
 /// coincidence where its crescent reads in band, and
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
-/// `geom_core`'s arm decision's key, for [`decision_words`]'s match.
-const UNIT_DIRECTION_ARM: &str = geom_core::UnitDirection::Arm.key();
-
 #[must_use]
 pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
@@ -328,6 +325,15 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         .find(|reading| reading.predicate == predicate)
     {
         return Some(reading.coincide.subject());
+    }
+    // `geom_core`'s lever on a dimensionless direction, which the narrow
+    // phase's normals read.
+    if let Some(arm) = geom_core::decision::Decision::of_key(predicate) {
+        return Some(match arm {
+            geom_core::UnitDirection::Arm => {
+                "whether the reach a direction is read over has any length"
+            }
+        });
     }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
@@ -561,9 +567,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::cover::SPHERE_SEAM => {
             "whether a sphere's seam direction is square to its polar axis"
         }
-        // `geom_core`'s lever on a dimensionless direction, which the
-        // narrow phase's normals read.
-        UNIT_DIRECTION_ARM => "whether the reach a direction is read over has any length",
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
         }
