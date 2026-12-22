@@ -57,10 +57,10 @@ The certify job now runs `evaluate_reads` over the clearance assertions, startin
 
 **The page, after an edit.** The certify job's time in a release build on one thread, a native build and not wasm, for a block with a clearance on itself, then a fillet, a chamfer and a shell of that block:
 
-| Edit | Before | After |
-|---|---|---|
-| to a node the assertion does not read | BEFORE_UNREAD | under 1 ms |
-| to the block it reads | BEFORE_READ | 6 ms |
+| Edit | Now |
+|---|---|
+| to a node the assertion does not read | under 1 ms |
+| to the block it reads | 6 ms |
 
 An edit the assertion does read costs what it reads: a clearance over filleted bodies still evaluates those fillets at `Interval`, on the browser's one thread.
 
