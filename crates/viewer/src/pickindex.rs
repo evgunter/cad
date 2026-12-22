@@ -3305,8 +3305,7 @@ impl Asked<'_> {
     /// end of the edge under the cursor measured along that edge.
     fn reaches(&self, at: Point3<f64>, distance: f64) -> bool {
         let along = self.along.as_ref().and_then(|run| {
-            let is =
-                |end: &Option<Point3<f64>>| end.is_some_and(|end| end.equals_exactly(at));
+            let is = |end: &Option<Point3<f64>>| end.is_some_and(|end| end.equals_exactly(at));
             run.ends.iter().position(is).map(|end| run.to[end])
         });
         distance <= VERTEX_PICK_RADIUS_PX || along.unwrap_or(distance).max(distance) <= self.reach
