@@ -7261,9 +7261,8 @@ mod lane_rows {
     /// **A flush pair that is answered leaves no escalation**, so a leaf
     /// certifies on it. Two tops from one edge, the second longer by `g`:
     /// over boxes of `g` that hold zero and at an `f64` `g` in band, each
-    /// logs what the pair a millimetre apart does. Red where a reading of
-    /// the pair runs outside its one question, the question having
-    /// escalated by then.
+    /// logs what the pair a millimetre apart does. Red where an undecided
+    /// match is a reading of the pair and the witness answers past it.
     #[test]
     fn a_flush_pair_that_is_answered_certifies_over_a_box() {
         // bounds: chart-region — the door under test, at its own bound
@@ -7285,6 +7284,33 @@ mod lane_rows {
             let leaf = symbolically(|| flush(over("lane_rows_len", 1.0 + lo, 1.0 + hi)));
             assert_eq!(nominal, leaf, "g over [{lo:e}, {hi:e}]");
         }
+    }
+
+    /// **A near-flush pair the interior witness answers leaves no
+    /// escalation**: a top inside another, one edge three zeros off the
+    /// other's, so the walk ends in band there. Red where the witness is
+    /// read outside the pair's one question.
+    #[test]
+    fn a_near_flush_pair_the_witness_answers_leaves_no_escalation() {
+        let near = 3.0 * Band::linear(Tol::witness()).unwrap().zero();
+        let over = |(x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
+            let mut body = Body::<f64>::new();
+            let profile = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            let faces = prism_ops(
+                &mut body,
+                &profile,
+                (0.0, 1.0),
+                Point3::new,
+                FaceGeometry::Certified,
+                Tol::witness(),
+            );
+            let face = faces.seed.face;
+            (body, face)
+        };
+        let (a, b) = (over((0.0, 1.0), (0.0, 1.0)), over((0.2, 0.8), (near, 0.5)));
+        let (got, log, escalated) = asked_on(&a, &b, CarrierPremise::Decided);
+        assert_eq!(got, Ok(ChartOverlap::PositiveArea));
+        assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
     }
 
     /// The wall of a unit cylinder over the azimuths `u`.
