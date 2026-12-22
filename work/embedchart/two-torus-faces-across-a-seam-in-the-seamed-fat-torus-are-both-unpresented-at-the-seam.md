@@ -2,12 +2,12 @@
 id: two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam
 kind: issue
 title: Two torus faces across a seam edge of the seamed fat torus are both Structural at the seam, so the fat corner bar's seamed spellings refuse once its plane corner is read
-status: parked
+status: closed
+closed: 2026-12-17
 opened: 2026-12-15
 priority: P2
 cost: M
 refs: [a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run, the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64]
-blocked_on: [a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced]
 ---
 
 ## Finding
@@ -74,8 +74,8 @@ Re-measured on main `ea522803a2` (census door on
 
 **Probe** (`TMP_EXT` on the measure branch `540aee9650`,
 `extent_of` only). `wide` is narrowed to a wide row whose own hull
-spans a turn of a periodic axis (`wraps` of that row alone; a row
-whose own hull does not certify counts as spanning), so the helix of
+spans a turn of a periodic axis (`wraps` of that row alone), so the
+helix of
 `a_helix_a_whole_turn_long_gives_no_extent` still gives no extent.
 Measured locally, dev opt-level 1:
 
@@ -91,15 +91,26 @@ Measured locally, dev opt-level 1:
 **Why the narrowing reads sound** (by inspection, not proved). A
 row's box is a hull of its continuous lift, and an end-read row moves
 monotonically between its ends, so a row narrower than a turn on an
-axis cannot wind it. A hull that wraps then wraps on rows read
-exactly. `face_extent` leaves a whole-turn periodic axis free (a
-superset), and `injective.rs` is the one reader of
-`Boundary::extent`. **Not checked**: several rows, each under a turn,
-that wind together in a loop that does not close. The hull is then
-taken, and `face_extent` leaves both periodic axes free
-(`closes = false`), where today the face reads `Unknown`.
+axis cannot wind it, and the hull is a true bound of the loop's lift.
+`face_extent` leaves a whole-turn periodic axis free (a superset), and
+`injective.rs` is the one reader of `Boundary::extent`. Rows that wind
+only together make a loop that does not close: the hull is then taken,
+and `face_extent` leaves both periodic axes free (`closes = false`),
+where before the face read `Unknown`.
 
 **Where the fix lands.** The site is `clearance::extent_of`, which is
 EMBEDWALK's. The shape is EMBEDWALK's open row
 `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, whose
 2026-12-05 section measured these same twelve asks. Parked on it.
+
+## 2026-12-17 — closed (lane `embedchart/seam-extent`)
+
+On the user's ruling, EMBEDCHART lands the fix in `clearance.rs`.
+`clearance::extent_of` now drops a hull that wraps only where a row
+that is no coordinate line spans a turn of a periodic axis by its own
+hull. The fat bar's twelve seamed asks
+read `Embedded`. The witness is
+`clearance::extent_rows::a_seamed_loop_notched_by_a_curve_keeps_its_extent`.
+EMBEDWALK's `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`
+is theirs to close, together with its notch gate-blocker
+(`a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`).

@@ -209,19 +209,19 @@ impl core::fmt::Display for VoidInsertError {
         match self {
             Self::MissingEvidence { shell } => write!(
                 f,
-                "cavity shell {shell:?} carries no containment \
+                "cavity shell {shell} carries no containment \
                  certificate — the door never derives containment; the caller \
                  must certify every cavity shell strictly inside the target"
             ),
             Self::NotStrictlyContained { shell } => write!(
                 f,
-                "cavity shell {shell:?}'s certificate is not a \
+                "cavity shell {shell}'s certificate is not a \
                  strict-inside claim — a cavity boundary must be strictly \
                  contained in the target's material"
             ),
             Self::ForeignShell { shell } => write!(
                 f,
-                "evidence names shell {shell:?}, which the \
+                "evidence names shell {shell}, which the \
                  cavity body does not hold (caller desync)"
             ),
             Self::HollowCavity { .. } => write!(
@@ -231,12 +231,12 @@ impl core::fmt::Display for VoidInsertError {
             ),
             Self::DuplicateEvidence { shell } => write!(
                 f,
-                "evidence certifies shell {shell:?} twice — the door \
+                "evidence certifies shell {shell} twice — the door \
                  never resolves conflicting certificates by list order (caller desync)"
             ),
             Self::StaleSolid { solid } => write!(
                 f,
-                "destination solid {solid:?} does not resolve in the destination body"
+                "destination solid {solid} does not resolve in the destination body"
             ),
             Self::SolidCount {
                 destinations,

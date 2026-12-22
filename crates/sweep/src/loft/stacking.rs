@@ -555,6 +555,8 @@ fn arc_pair_meets<T: geom::StoresFoot>(
     };
     let (a, b) = (Span::new(&x.carrier, x.span), Span::new(&y.carrier, y.span));
     match curve_pair::meet(&a, &b, band) {
+        // Along a run a witness inside both spans is among the points, so a
+        // meeting beside it could add nothing.
         Ok(met) => Ok(met.points.iter().any(off_shared)),
         Err(refusal) => match refusal.fault.kind() {
             MeetKind::Fault { what } => Err(what),

@@ -222,7 +222,7 @@ fn rational_carrier_refuses_typed() {
         vec![1.0, 2.0, 1.0],
     )
     .unwrap();
-    let dual = curve.map_scalar(geom_core::Dual64::constant);
+    let dual = curve.fixture_at(geom_core::Dual64::constant);
     let edges = vec![LoopEdge::hand_built(
         Curve3::Nurbs(std::sync::Arc::new(curve)),
         0.0,

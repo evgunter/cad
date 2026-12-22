@@ -308,7 +308,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -454,7 +457,8 @@ fn the_combs_violation_witness_re_verifies_from_its_own_points() {
     };
     let mine = witness_distance(&report);
     assert_eq!(
-        mine, v.geometry.distance,
+        mine,
+        crate::fixture::pair(v).distance,
         "the reported distance IS the distance between the reported points"
     );
     assert!(
@@ -488,7 +492,7 @@ fn the_combs_violation_witness_re_verifies_from_its_own_points() {
          admit: {mine} against 0.5"
     );
     assert!(
-        v.geometry.a != v.geometry.b,
+        crate::fixture::pair(v).a != crate::fixture::pair(v).b,
         "a face is never at a distance from itself"
     );
 }
@@ -596,11 +600,11 @@ fn a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation() {
 /// coincident produces a witness in one cell, so an interpenetration is
 /// reported rather than refused, at any budget.
 ///
-/// **The honest residue, pinned below.** What the witness reports is a
-/// COINCIDENCE — two points within ε of each other on the two surfaces
-/// — not a signed penetration depth: a consumer learns "these faces
-/// touch", not "they overlap by 0.5 m". Filed as
-/// `work/curved/signed-penetration-depth.md`.
+/// What the witness reports is a COINCIDENCE — two points within ε of
+/// each other on the two surfaces — and that is the witness intended: a
+/// violating pair, never a penetration depth (ERROR-DESIGN E3). A
+/// consumer learns "these faces touch", and how much material the two
+/// share is the census's question.
 #[test]
 fn an_interpenetration_is_reported_violated_not_refused() {
     // Two unit blocks overlapping by half their width.
@@ -637,9 +641,9 @@ fn an_interpenetration_is_reported_violated_not_refused() {
         // two reported points are within the run's ε of each other even
         // though the bodies overlap by 0.5 m.
         assert!(
-            v.geometry.distance <= Tol::witness().eps(),
+            crate::fixture::pair(v).distance <= Tol::witness().eps(),
             "the witness is a coincidence: {}",
-            v.geometry.distance
+            crate::fixture::pair(v).distance
         );
         // Cheap at every budget, because the sweep stops at the witness.
         assert!(
@@ -902,8 +906,17 @@ fn a_single_face_against_itself_meets_itself_and_reads_zero() {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("a face against itself is 0 apart: {}", report.serialize());
     };
-    assert_eq!(v.geometry.distance, 0.0, "{}", report.serialize());
-    assert_eq!(v.geometry.a, v.geometry.b, "on the face itself");
+    assert_eq!(
+        crate::fixture::pair(v).distance,
+        0.0,
+        "{}",
+        report.serialize()
+    );
+    assert_eq!(
+        crate::fixture::pair(v).a,
+        crate::fixture::pair(v).b,
+        "on the face itself"
+    );
     assert!(report.receipt().holds());
     assert_eq!(report.receipt().splits, 0, "decided at the root");
 }

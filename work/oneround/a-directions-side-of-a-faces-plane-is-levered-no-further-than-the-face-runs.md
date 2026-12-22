@@ -2,12 +2,11 @@
 id: a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs
 kind: unit
 title: A direction's side of a face's plane is levered at the lesser of its extent and the face's along it, unless its foot lies decidedly outside the face (PR 8972's decision 2)
-status: parked
+status: open
 opened: 2026-12-16
 priority: P2
 cost: M
 refs: [8972, 8333, what-a-direction-drawn-inside-a-sector-is-levered-at]
-blocked_on: [8333]
 ---
 
 **Approved by Ev on PR 8972** (decision 2): "sounds good also (assuming that you're proposing this because the current state is unsound?)" on 2026-12-12, then "looks good!" on 2026-12-16, after the orchestrator answered that the code is unsound here in the sense the band is for.

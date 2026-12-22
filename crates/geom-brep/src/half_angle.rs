@@ -144,25 +144,67 @@ pub enum Terms<'a, T: geom_core::Real> {
     Local(Local<'a, T>),
 }
 
-/// **`F` read locally**: its jet at a carrier parameter, each term with
-/// a bound on its rounding, a bound on `|F⁗|` over every angle, and the
-/// degree `F` has as a trigonometric polynomial (at most four), which
-/// bounds the roots round the turn. A reading of the true `F` that does
-/// not pass through harmonics, so posing `F` about a far origin charges
-/// it nothing.
+/// **`F` read locally**: its jet at a carrier parameter, how `|F⁗|` is
+/// bounded ([`Fourth`]), and the degree `F` has as a trigonometric
+/// polynomial (at most four), which bounds the roots round the turn. A
+/// reading of the true `F` that does not pass through harmonics, so
+/// posing `F` about a far origin charges it nothing.
 #[derive(Clone, Copy)]
 pub struct Local<'a, T> {
-    /// `F`, `F′`, `F″` and `F‴` at a parameter.
-    pub at: &'a Jet<'a, T>,
-    /// The bound on `|F⁗|` over every angle.
-    pub fourth: T,
+    /// `F`, `F′`, `F″` and `F‴` at a parameter ([`LocalJet`]).
+    pub at: LocalJet<'a, T>,
+    /// How `|F⁗|` is bounded: over every angle, or per piece.
+    pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
+}
+
+/// **How a door bounds `|F⁗|`** ([`Local::fourth`]).
+#[derive(Clone, Copy)]
+pub enum Fourth<'a, T> {
+    /// One bound over every angle.
+    Everywhere {
+        /// The bound on `|F⁗|`.
+        bound: T,
+        /// A ceiling on `|F| / |residual|` over each piece `[m − w, m + w]`,
+        /// `per_metre(m, w)`, read in place of the frame's
+        /// `f_per_metre_hi`; `None`, the frame's.
+        per_metre: Option<&'a dyn Fn(T, T) -> T>,
+    },
+    /// A bound per piece ([`PerPiece`]), the frame's ceiling on `|F|` per
+    /// metre read on every piece.
+    PerPiece(PerPiece<'a, T>),
+}
+
+/// **A bound on `|F⁗|` over each piece** `[m − w, m + w]`, `over(m, w)`,
+/// or `None` where the piece may reach where `F`'s jet is not read (a
+/// spine its reading divides by): such a piece is decided on its value
+/// alone, `|F|` moving at most `slope_hi` per radian, and is clear or
+/// cut, never read monotone.
+#[derive(Clone, Copy)]
+pub struct PerPiece<'a, T> {
+    /// The piece's bound, or `None`.
+    pub over: &'a dyn Fn(T, T) -> Option<T>,
+    /// A bound on `|F′|` everywhere.
+    pub slope_hi: T,
 }
 
 /// `F` and its first three derivatives at a carrier parameter, each
 /// with a bound on its rounding ([`Local`]).
 pub type Jet<'a, T> = dyn Fn(T) -> [Rounded<T>; 4] + 'a;
+
+/// **How a door reads `F`'s jet** ([`Local::at`]).
+#[derive(Clone, Copy)]
+pub enum LocalJet<'a, T> {
+    /// Each term with a bound on its rounding, which the walk's Taylor
+    /// bounds charge.
+    Charged(&'a Jet<'a, T>),
+    /// Each term's value as read, with no claim about its rounding: the
+    /// walk reads the values alone (`crates/geom-core/README.md` DL5.2).
+    /// A walk with a root-slack meter or a touch reader charges a jet's
+    /// rounding, and refuses this one as [`RootFault::UnchargedJet`].
+    Read(&'a dyn Fn(T) -> [T; 4]),
+}
 
 /// **The root-slack meter** a caller of [`certified_subdivision`] may
 /// hand it: `residual`, the surface's residual (metres) at a carrier
@@ -413,7 +455,7 @@ fn ladder_roots<T: Decide>(
 
 /// The pieces the whole turn is cut into before [`certified_subdivision`]
 /// starts.
-const SUBDIVISION_START: u32 = 16;
+pub(crate) const SUBDIVISION_START: u32 = 16;
 
 /// Where a piece may be split, as shares of its width, tried in order
 /// until the residual's sign there is definite. The same shares, of one
@@ -633,29 +675,11 @@ pub fn half_angle_roots_past<T: Decide>(
 /// bracket is never a pair of numbers a caller states. What a reader can
 /// read again is the residual's sign at its two ends, at the scalars it
 /// was proved at.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Bisected<T> {
     lo: T,
     hi: T,
     speed_hi: T,
-}
-
-/// **A dual's bracket on its value channel**, for the storing door's
-/// dual side alone: the bracket the base's own walk closes on, as the
-/// dual's walk decided on the value channel (`curve_face::store`). It
-/// exists from a dual to its base and nowhere else.
-impl<B: Real, D> Bisected<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Bisected<B> {
-        let Self { lo, hi, speed_hi } = self;
-        Bisected {
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-            speed_hi: speed_hi.without_tangent(),
-        }
-    }
 }
 
 impl<T: Real> Bisected<T> {
@@ -698,16 +722,59 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
-    /// The windows.
-    pub refused: Vec<((T, T), RootRefusal)>,
+    /// The windows, each with what refused it and, where it is one
+    /// root's slack about it, that root ([`Located`]).
+    pub refused: Vec<Refused<T>>,
 }
+
+/// A window of [`ReadPast`]: where its meetings lie, why the walk
+/// refused it, and the root it holds where it is that root's slack.
+pub type Refused<T> = ((T, T), RootRefusal, Option<Located<T>>);
 
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
-    refused: Vec<((T, T), RootRefusal)>,
+    refused: Vec<Refused<T>>,
+}
+
+/// **A root the walk located and its slack meter refused**
+/// ([`RootSlack`]): the root bisected on its monotone piece, and the
+/// parameters its slack away each side, held as a bracket's two scalars
+/// and read as one ([`Self::ends`], [`Self::length`]), though the
+/// residual's sign is proved at neither.
+///
+/// The piece holds one root of `F`, and the true one lies within the
+/// slack of the root bisected: so the window holds the piece's root.
+/// It is not clipped to the piece, so past the piece's ends it may hold
+/// roots of `F` that other pieces read too. Where along it the piece's
+/// root stands is what the meter could not read to the band.
+///
+/// Only a walk makes one: the meter's bound is the walk's own reading,
+/// which a reader of the two scalars cannot make again.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct Located<T> {
+    root: T,
+    slack: Bisected<T>,
+}
+
+impl<T: Real> Located<T> {
+    /// The root the walk bisected.
+    pub const fn root(&self) -> T {
+        self.root
+    }
+
+    /// The parameters that hold the piece's root, ascending.
+    pub const fn ends(&self) -> (T, T) {
+        self.slack.ends()
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.slack.length()
+    }
 }
 
 impl<T: Real> Walk<T> {
@@ -803,18 +870,61 @@ fn subdivision<T: Decide>(
         ..
     } = *frame;
     let two = T::from_f64(2.0);
-    let (degree, fourth_hi) = match terms {
-        Terms::Poly(f) => (f.degree(), f.fourth_bound()),
+    // How `|F⁗|` is bounded: a polynomial's by its coefficients, over
+    // every angle; a local reading's as its door says.
+    let (degree, top) = match terms {
+        Terms::Poly(f) => (
+            f.degree(),
+            Fourth::Everywhere {
+                bound: f.fourth_bound(),
+                per_metre: None,
+            },
+        ),
         Terms::Local(local) => (local.degree, local.fourth),
     };
     let n_deg = usize::from(degree);
     // `F` and its first three derivatives at `t`, each with a bound on
     // its distance from the true one: the door's jet where it reads `F`
     // locally, else the polynomial's at the point.
+    let read = match terms {
+        Terms::Local(Local {
+            at: LocalJet::Read(read),
+            ..
+        }) => {
+            if slack.is_some() || touch.is_some() {
+                return Err(RootFault::UnchargedJet.into());
+            }
+            Some(read)
+        }
+        _ => None,
+    };
+    // A charged jet, which every reader of a term's bound reads: the slack
+    // meter and the touch reader, which a `Read` jet never reaches (above).
     let taylor = |t: T| -> [Rounded<T>; 4] {
         match terms {
-            Terms::Local(local) => (local.at)(t),
+            Terms::Local(Local {
+                at: LocalJet::Charged(jet),
+                ..
+            }) => jet(t),
             Terms::Poly(f) => f.jet_at(t),
+            Terms::Local(Local {
+                at: LocalJet::Read(_),
+                ..
+            }) => unreachable!("a read jet is refused before a charged reader"),
+        }
+    };
+    // `F` at `t` and the Taylor bounds over the piece of half-width `w`
+    // about it, on the jet as the door reads it.
+    let piece_at = |t: T, top: T, w: T| -> (T, Taylor<T>) {
+        match read {
+            Some(read) => {
+                let jet = read(t);
+                (jet[0], Taylor::of_values(jet, top, w))
+            }
+            None => {
+                let jet = taylor(t);
+                (jet[0].value, Taylor::over(jet, top, w))
+            }
         }
     };
     let definitely_as = |row, m: T| matches!(decide(row, Margin::of(m), band), Ok(Sign::Positive));
@@ -880,12 +990,54 @@ fn subdivision<T: Decide>(
     let mut roots: Vec<T> = Vec::new();
     let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
+    // A piece neither settled nor refused: cut at a share whose sign is
+    // definite, until its arc length is inside the band.
+    let cut_piece = |l: T, sl: Sign, r: T, sr: Sign| {
+        if !definitely_as(rows.width(), speed_hi * (r - l)) {
+            return Step::Stop((None, Unsettled::Tangency.into()));
+        }
+        first_in_gap.set(None);
+        let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
+            let c = l + (r - l) * T::lit(share);
+            side(c).map(|s| (c, s))
+        }) else {
+            return Step::Stop((None, uncut()));
+        };
+        Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
+    };
     let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
         let m = l + half;
+        // The piece's bound on `|F⁗|` and its ceiling on `|F|` per metre
+        // of residual: the everywhere bound and the door's ceiling per
+        // piece, else the frame's ([`Fourth::Everywhere`]); or the door's
+        // bound per piece and the frame's ceiling ([`Fourth::PerPiece`]).
+        let (fourth_hi, f_per_metre_hi) = match top {
+            Fourth::Everywhere { bound, per_metre } => (
+                bound,
+                per_metre.map_or(f_per_metre_hi, |over| over(m, half)),
+            ),
+            Fourth::PerPiece(cell) => {
+                let fourth = match (cell.over)(m, half) {
+                    Some(bound) => bound,
+                    None => {
+                        // Decided on its value alone: `|F|` moves at most
+                        // `slope_hi` per radian, and the piece is clear or cut.
+                        let clear = (piece_at(m, T::zero(), T::zero()).0.abs()
+                            - cell.slope_hi * half)
+                            / f_per_metre_hi;
+                        let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
+                        if definitely_as(rows.clear(), clear) {
+                            return Step::Settled;
+                        }
+                        return cut_piece(l, sl, r, sr);
+                    }
+                };
+                (fourth, f_per_metre_hi)
+            }
+        };
         // The true `F` over the piece, from its jet at `m`.
-        let jet = taylor(m);
-        let piece = Taylor::over(jet, fourth_hi, half);
+        let (_, piece) = piece_at(m, fourth_hi, half);
         let clear = piece.least / f_per_metre_hi;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
         if definitely_as(rows.clear(), clear) {
@@ -961,7 +1113,14 @@ fn subdivision<T: Decide>(
                         // The true root lies within the slack of it.
                         let slack = reach / lever;
                         return Step::Stop((
-                            Some((root - slack, root + slack)),
+                            Some(Located {
+                                root,
+                                slack: Bisected {
+                                    lo: root - slack,
+                                    hi: root + slack,
+                                    speed_hi,
+                                },
+                            }),
                             Unsettled::Meter { row: meter.row }.into(),
                         ));
                     }
@@ -979,7 +1138,7 @@ fn subdivision<T: Decide>(
             let exactly = |x: T| geom_core::k_stats::prove(touch.convex(), Margin::of(x)).ok();
             // A lower bound on `G″` over the piece where it is positive,
             // the one place it is read.
-            let curve = oriented(jet[2]).toward_zero() - piece.bend_drift;
+            let curve = oriented(taylor(m)[2]).toward_zero() - piece.bend_drift;
             // Locates `θ*` and bounds nothing: the spread charges `F′`'s
             // bound, and the end signs are proved past it below.
             let slope = |t: T| oriented(taylor(t)[1]).value;
@@ -1027,23 +1186,13 @@ fn subdivision<T: Decide>(
         // The clear margin is a lower bound on the residual, not a
         // reading of it: a looser bound reads it lower, so where it falls
         // says how good the bound is, not how near the carrier passes.
-        if !definitely_as(rows.width(), speed_hi * (r - l)) {
-            return Step::Stop((None, Unsettled::Tangency.into()));
-        }
-        first_in_gap.set(None);
-        let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
-            let c = l + (r - l) * T::lit(share);
-            side(c).map(|s| (c, s))
-        }) else {
-            return Step::Stop((None, uncut()));
-        };
-        Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
+        cut_piece(l, sl, r, sr)
     };
     // Read past: a refused piece is recorded and the walk goes on. Each
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
-    let mut refused: Vec<((T, T), RootRefusal)> = Vec::new();
+    let mut refused: Vec<Refused<T>> = Vec::new();
     let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
         let ((l, _), (r, _)) = piece;
         match (visit(piece), past) {
@@ -1053,7 +1202,8 @@ fn subdivision<T: Decide>(
             (Step::Stop((window, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                refused.push((window.unwrap_or((l - moved, r - moved)), why));
+                let at = window.map_or((l - moved, r - moved), |w| w.ends());
+                refused.push((at, why, window));
                 Step::Settled
             }
         }
@@ -1402,8 +1552,11 @@ mod subdivision_guard_rows {
             };
             certified_subdivision_touching(
                 Terms::Local(Local {
-                    at: &jet,
-                    fourth: 1.0,
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: f64| 1.0 - (t - a).cos() + delta,
@@ -1435,6 +1588,63 @@ mod subdivision_guard_rows {
     /// band and the roots are certified; `10⁻⁷`, ten bands, refuses the
     /// meter. Read on the root's own negative room, the second's arc is
     /// negative and it is certified.
+    /// **A jet read with no claim on its rounding is refused by a walk
+    /// that charges it** ([`LocalJet::Read`], [`RootFault::UnchargedJet`]):
+    /// the same `sin (θ − a)` handed as a `Read` jet to a walk with a
+    /// root-slack meter is a kernel fault, not an answer; with no meter it
+    /// answers its two roots.
+    #[test]
+    fn a_read_jet_handed_to_a_metered_walk_is_a_fault() {
+        let eps = 1e-9;
+        let a = 0.3;
+        let read = |t: f64| {
+            let (s, c) = (t - a).sin_cos();
+            [s, c, -s, -c]
+        };
+        let frame = SubdivisionFrame {
+            t0: -0.5,
+            t1: 0.5,
+            speed_hi: 1.0,
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| Rounded::exact((t - a).sin());
+        let walk = |slack: Option<&RootSlack<'_, f64>>| {
+            certified_subdivision(
+                Terms::Local(Local {
+                    at: LocalJet::Read(&read),
+                    fourth: Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: f64| (t - a).sin(),
+                &frame,
+                &ROWS,
+                slack,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        };
+        let meter = RootSlack {
+            row: "half_angle_guard_root_slack",
+            residual: &residual,
+            f_per_metre_hi: 1.0,
+        };
+        assert!(
+            matches!(
+                walk(Some(&meter)),
+                Err(RootRefusal::Fault(RootFault::UnchargedJet))
+            ),
+            "a metered walk on a read jet answered"
+        );
+        match walk(None) {
+            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
+            other => panic!("{other:?} for the read jet with no meter"),
+        }
+    }
+
     #[test]
     fn a_root_slope_inside_its_bound_is_metered_on_the_piece() {
         let eps = 1e-9;
@@ -1460,8 +1670,11 @@ mod subdivision_guard_rows {
             };
             certified_subdivision(
                 Terms::Local(Local {
-                    at: &jet,
-                    fourth: 1.0,
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: f64| (t - a).sin(),
@@ -1527,8 +1740,11 @@ mod subdivision_guard_rows {
         };
         let got = certified_subdivision(
             Terms::Local(Local {
-                at: &jet,
-                fourth: 1.0,
+                at: LocalJet::Charged(&jet),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: 1.0,
+                    per_metre: None,
+                },
                 degree: 1,
             }),
             &|t: f64| (t - a).sin(),
@@ -1590,8 +1806,11 @@ mod subdivision_guard_rows {
             };
             certified_subdivision(
                 Terms::Local(Local {
-                    at: &jet,
-                    fourth: Interval::one(),
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: Interval::one(),
+                        per_metre: None,
+                    },
                     degree: 1,
                 }),
                 &|t: Interval| (t - a).sin_cos().0,
@@ -2050,8 +2269,11 @@ pub(crate) mod fixture {
         pub(crate) fn read<R>(&self, noise: T, go: impl FnOnce(Terms<'_, T>) -> R) -> R {
             let jet = |t| self.taylor_at(t, noise);
             go(Terms::Local(Local {
-                at: &jet,
-                fourth: self.fourth_bound(noise),
+                at: crate::half_angle::LocalJet::Charged(&jet),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: self.fourth_bound(noise),
+                    per_metre: None,
+                },
                 degree: self.degree.min(4),
             }))
         }

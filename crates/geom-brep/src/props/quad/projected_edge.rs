@@ -4,7 +4,6 @@
 //! scalar the image holds.
 
 use geom_core::Bounds;
-use geom_core::Real;
 use geom_core::interval::Interval;
 
 use super::rotational::{FramedQ, ProjectedEdgeQ, RotationalChartQ};
@@ -31,7 +30,7 @@ impl ProjectedEdgeQ {
     /// chart's, inexact
     /// carrier interval ends, or a net the curved rims' rule cannot
     /// decompose ([`crate::props::rational_rim::rational_edge_q_split`]).
-    pub fn of_image<T: Real>(
+    pub fn of_image<T: geom_core::CertifiedBounds>(
         image: &ProjectedImage<T>,
         chart: RotationalChartQ,
         (t0, t1): (Interval, Interval),
@@ -117,7 +116,7 @@ impl ProjectedEdgeQ {
         };
         let carrier = match image.carrier() {
             FramedCarrier::Net(net) => FramedQ::Net(rational_edge_q_split(
-                &net.map_scalar(&iv),
+                &geom_core::scalar_map::Reads::read_brackets(&**net),
                 (t0, t1),
                 true,
                 geom_core::Point3::origin(),

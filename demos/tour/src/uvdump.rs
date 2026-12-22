@@ -497,7 +497,7 @@ pub fn emit(label: &str, body: &Body<f64>, outdir: &str, tol: Tol) -> Vec<FaceDu
 
         let (svg, stats, note) = match walked {
             Ok(loops) if loops.iter().all(|l| !l.is_empty()) => {
-                let (rings, stats) = measure(&loops, face.sense);
+                let (rings, stats) = measure(&loops, face.sense.same_sense());
                 (
                     draw_face(label, ord, chart, &loops, &rings, &stats),
                     stats,
