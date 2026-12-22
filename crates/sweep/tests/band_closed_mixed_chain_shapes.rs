@@ -462,6 +462,47 @@ pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
     }
 }
 
+/// The rims whose fillet stops at `Interval` at ε = 1e-12 on a contact
+/// edge's touch, each with its enclosure's upper end: read over the
+/// whole edge, the touch encloses `[0, hi]`, thousands of times its
+/// band's width, and neither touches nor crosses
+/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, &str)] = &[
+    ("pentagon at Interval", "5.670"),
+    ("barrel at Interval", "5.963"),
+];
+
+/// What the row `what` does at the tightest `Interval`: the stop
+/// [`TOUCH_UNREAD_AT_THE_TIGHTEST`] lists it with, or it builds.
+fn at_the_tightest(what: &str) -> Tightest {
+    if TOUCH_UNREAD_AT_THE_TIGHTEST.iter().any(|(w, _)| *w == what) {
+        Tightest::Refuses(|what, e| {
+            let (_, hi) = TOUCH_UNREAD_AT_THE_TIGHTEST
+                .iter()
+                .find(|(w, _)| *w == what)
+                .expect("a listed rim");
+            assert_contact_touch_escalates(what, e, hi);
+        })
+    } else {
+        Tightest::Builds
+    }
+}
+
+/// The stop of [`TOUCH_UNREAD_AT_THE_TIGHTEST`], its enclosure's upper
+/// end starting with `hi`.
+pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: &str) {
+    let text = format!("{e:?}");
+    for piece in [
+        "surgery contact edge",
+        "Escalated { check: Transversality",
+        &format!("Enclosure {{ lo: 0.0, hi: {hi}"),
+        "Band { zero: 1e-12, escalate: 1e-11 }",
+        "predicate: Some(\"contact_touch\")",
+    ] {
+        assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
+    }
+}
+
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at
 /// any scalar: tier 3, one band face per link of each rim, Euler, and
 /// the volume removed at Pappus's closed form within a tight enclosure.
@@ -470,7 +511,6 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     o: &Outline,
     h: f64,
     r: f64,
-    tightest: Tightest,
 ) -> Option<Body<T>> {
     let body = prism::<T>(o, 0.0, h);
     let out = built_or_pinned(
@@ -481,7 +521,7 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
             T::from_f64(r),
             tol(),
         ),
-        tightest,
+        at_the_tightest(what),
     )?;
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let (f0, _, _) = counts(&body);
@@ -516,7 +556,7 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 
 /// [`plate_row`] at `f64`, with membership near the rims.
 fn plate_check(what: &str, o: &Outline, h: f64, r: f64) {
-    let out = plate_row::<f64>(what, o, h, r, Tightest::Builds).expect("f64 never skips");
+    let out = plate_row::<f64>(what, o, h, r).expect("f64 never skips");
     let (lo, hi) = o.bbox();
     membership(
         what,
@@ -542,7 +582,7 @@ fn plate_check(what: &str, o: &Outline, h: f64, r: f64) {
 /// Both scalars.
 fn plate_both(what: &str, o: &Outline, h: f64, r: f64) {
     plate_check(what, o, h, r);
-    plate_row::<Interval>(&format!("{what} at Interval"), o, h, r, Tightest::Builds);
+    plate_row::<Interval>(&format!("{what} at Interval"), o, h, r);
 }
 
 /// **Off the axes**: the rounded rectangle turned in its plane, and the
@@ -599,26 +639,7 @@ pub(crate) fn barrel() -> Outline {
 /// between two arcs on different cylinders.
 #[test]
 fn a_four_arc_barrel_fillets_whole() {
-    let (o, h, r) = (barrel(), 0.5, 0.05);
-    plate_check("barrel", &o, h, r);
-    let tightest = Tightest::Refuses(|what, e| assert_contact_touch_escalates(what, e, "5.963"));
-    plate_row::<Interval>("barrel at Interval", &o, h, r, tightest);
-}
-
-/// A stop at `Interval` at ε = 1e-12: a contact edge's touch, read over
-/// the whole edge, encloses `[0, hi]`, far wider than its band
-/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: &str) {
-    let text = format!("{e:?}");
-    for piece in [
-        "surgery contact edge",
-        "Escalated { check: Transversality",
-        &format!("Enclosure {{ lo: 0.0, hi: {hi}"),
-        "Band { zero: 1e-12, escalate: 1e-11 }",
-        "predicate: Some(\"contact_touch\")",
-    ] {
-        assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
-    }
+    plate_both("barrel", &barrel(), 0.5, 0.05);
 }
 
 /// A plate with a hole of radius `hole_r` at `hole_at` in its top, at
