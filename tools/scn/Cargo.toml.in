@@ -1,0 +1,15 @@
+[workspace]
+[package]
+name = "scn"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[dependencies]
+geom-core = { path = "@TREE@/crates/geom-core" }
+profile = { path = "@TREE@/crates/profile" }
+sweep = { path = "@TREE@/crates/sweep" }
+topo = { path = "@TREE@/crates/topo" }
+# benches/Cargo.toml's posture: optimised, debug assertions off.
+[profile.release]
+debug = 1
+debug-assertions = false

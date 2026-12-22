@@ -1,0 +1,72 @@
+# Daily speed-up: measurements and log
+
+Ev's standing job (2026-12-22): each day, find and speed up one thing in the
+kernel or in CI, one to three fixes a day, more only for a new regression or
+something egregious. This branch is where every session of that job reads the
+old measurements and adds its own. It is an orphan: it shares no history with
+`main`, is never merged, and holds no kernel code.
+
+**Rule: append, never rewrite.** A number that turns out wrong gets a dated
+line under it that says so. A new day is a new file.
+
+## What is here
+
+| path | what |
+|---|---|
+| `days/<date>.md` | one entry a day: what was measured, what was picked, what landed with before and after, what looked slow and was left |
+| `kernel/` | kernel measurements, one file per reading, named by date |
+| `ci/` | CI measurements, one file per reading, named by date |
+| `tools/` | the scripts that produced them, so a reading can be repeated |
+
+The work itself goes through the repo's own trackers (`work/perf/` for the
+kernel, `work/ciw/` for CI) and lands by ordinary pull requests to `main`.
+
+## Starting a new day
+
+1. Read the newest file in `days/`, then its "Left" list.
+2. Take the nightly table (below) and compare the newest rows **on the same CPU
+   model** with the last ones. A step above about 10% that both CPU models
+   agree on is a regression: find it first.
+3. Take the CI reading and compare with the last one in `ci/`.
+4. Pick, fix, and measure the same way before and after.
+
+## How each measurement is made
+
+### Kernel, nightly (stopwatch, hosted runner)
+
+`docs/perf-data/criterion/*.json` on `main`: the nightly's own benchmark,
+one file a night. `python3 tools/kernel_nightly_table.py` prints it as a table
+(it reads `/home/claude/cad`; change the path at the top if your clone is
+elsewhere). The runner's CPU changes from night to night: EPYC 9V45 is about
+twice as fast as EPYC 7763. Compare rows of one CPU model only. Two runs on one
+model differ by 3 to 10%.
+
+### Kernel, instructions (exact, any machine)
+
+`tools/scn/` runs the benchmark's own scenarios without criterion and without
+`editor-core`, so it builds in a few minutes. Build one copy per kernel tree:
+
+```
+git worktree add --detach /somewhere/tree-x <commit>
+tools/scn/build.sh /somewhere/tree-x /somewhere/scn-x
+RAYON_NUM_THREADS=1 /somewhere/scn-x/target/release/scn validate 300    # µs per iteration
+tools/scn/count.sh /somewhere/scn-x                                    # instructions per iteration
+```
+
+`count.sh` uses callgrind and reports instructions per iteration, which repeat
+to well under 1% and do not depend on the machine. Compare those across days.
+The stopwatch is only for same-machine, same-hour comparisons.
+
+### CI
+
+`tools/ci_fetch_runs.py` then `tools/ci_fetch_jobs.py` read the Actions API
+with `gh` (set `SINCE=<date four days back>` and `SINCE_JOBS=<UTC time a day back, like 2026-12-21T21>`) into `/root/work/ci/*.json`; then
+
+- `ci_last_job.py`: wall time of pull-request runs of `ci.yml` from creation to
+  completion, how long they waited for a first runner, and which job finished last;
+- `ci_run_stats.py`: wall time per day for `ci`, `closure` and `probe`;
+- `ci_job_stats.py`: job minutes and medians by job name.
+
+The repo's own bar: 15 minutes at most for a pull request and usually under 10
+(25 for one that touches `geom-core`, `geom`, `geom-brep` or `topo`), and the
+nightly's alarm fires when the day's median passes 20.
