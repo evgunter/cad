@@ -3210,3 +3210,14 @@ closes with 9153: that press is refused now.
 approved text says it "reports and never refuses", and a `Severity` lets a
 caller set Error. A count a person wants enforced is said in the document,
 `assert(solids(x) = n)`.
+
+**23:54Z. Why the lanes were slow: my messages were not being read.** A
+message to a running cloud lane waits in its queue until the lane's turn
+ends, with `priority: next` as much as with none. PR 9818's rulings of
+23:05Z were read at 23:50Z, and the lanes of 9819, 9153, 9816, 9783 and 9789
+had rulings or requests waiting while they tested heads that were about to
+change. Only `priority: now` interrupts. Eight lanes were interrupted at
+23:53Z and told to read. The lane briefs now say: call `ReadNotifications`
+before and after every long step, and push at least every 45 minutes. My own
+rule: a ruling to a lane in the middle of a turn goes with `now`, and the
+lane's next step is looked at ten minutes later.
