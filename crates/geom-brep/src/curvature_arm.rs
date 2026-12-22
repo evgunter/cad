@@ -118,7 +118,9 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
 /// of the edge than that, so the arm bounds the chart's at every point of
-/// the edge from below. `None` where the read refuses.
+/// the edge from below. A middle or a reach known to a bracket is read
+/// outward ([`crate::ChartArmCells::arm_outward`]). `None` where the read
+/// refuses.
 #[must_use]
 pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     read: crate::ArmReader<T>,
@@ -127,15 +129,16 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     (a, b): (T, T),
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
-    let (cells, point, above) = read(chart).ok()?;
+    let (cells, ends) = read(chart).ok()?;
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
+    let middle = carrier.eval(m);
     let arm = cells
-        .arm_within(
-            carrier.eval(m).map(point),
-            above(far),
-            point(reach.length()),
+        .arm_outward(
+            [middle.x, middle.y, middle.z].map(ends),
+            ends(far).1,
+            ends(reach.length()),
         )
         .ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
@@ -234,7 +237,7 @@ mod tests {
     fn read(
         chart: &geom::NurbsSurface<f64>,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
-        Ok((crate::ChartArmCells::spans(chart)?, |x| x, |x| x))
+        Ok((crate::ChartArmCells::spans(chart)?, |x| (x, x)))
     }
 
     /// **An edge's arm bounds the chart's arm at every point of the edge
@@ -275,6 +278,111 @@ mod tests {
             assert!(
                 over <= at,
                 "at t = {t}: the edge's arm {over} is longer than the chart's {at}"
+            );
+        }
+    }
+
+    /// The chart whose net is a flat 3 × 3 grid of side `0.2` about
+    /// `(10, 0, 0)`, its middle control point pressed `0.2` down.
+    fn dented() -> geom::NurbsSurface<f64> {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let control = (0..3)
+            .flat_map(|i| {
+                (0..3).map(move |j| {
+                    let (u, v) = (f64::from(i) - 1.0, f64::from(j) - 1.0);
+                    let z = if i == 1 && j == 1 { -0.2 } else { 0.0 };
+                    Point3::new(10.0 + 0.1 * u, 0.1 * v, z)
+                })
+            })
+            .collect();
+        geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap()
+    }
+
+    /// **An arm read from brackets bounds every member's from below**: over
+    /// a box of points and a bracket of reaches the arm is no longer than
+    /// the one read at each point and reach in them. Two boxes, each red
+    /// for its own reading taken inward: far from the dent, where the arm
+    /// is the reach, a bracket `[0.5, 2]` read at its high end answers `2`;
+    /// and a box `1.6` long that ends `0.3` short of the dent, read at its
+    /// middle with no slack, misses the bend its near end reaches.
+    #[test]
+    fn an_arm_read_from_brackets_is_no_longer_than_any_members() {
+        let cells = crate::ChartArmCells::spans(&dented()).unwrap();
+        let point = |x: f64| (x, x);
+        for (x, reach) in [((0.0, 0.2), (0.5, 2.0)), ((8.0, 9.6), (3.0, 3.0))] {
+            let arm = cells
+                .arm_outward([x, point(0.0), point(0.0)], 0.0, reach)
+                .expect("the cells bound an arm");
+            assert!(arm > 0.0, "a positive bound: {arm}");
+            for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
+                let at = |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 8.0;
+                let member = cells
+                    .arm(Point3::new(at(x, i), 0.0, 0.0), at(reach, j))
+                    .expect("a member's arm");
+                assert!(
+                    arm <= member,
+                    "x in {x:?}, reach in {reach:?}: {arm} is longer than {member} at \
+                     x = {}, reach {}",
+                    at(x, i),
+                    at(reach, j)
+                );
+            }
+        }
+    }
+
+    /// **A bracket of one number is that number**: the arm read outward
+    /// from points is [`crate::ChartArmCells::arm_within`]'s own, bit for
+    /// bit, so a point scalar's arm does not know of brackets.
+    #[test]
+    fn an_arm_read_from_points_is_the_arm_at_them() {
+        let cells = crate::ChartArmCells::spans(&dented()).unwrap();
+        for (x, slack, reach) in [(0.1, 0.0, 0.7), (9.3, 0.1, 3.0), (9.7, 0.0, 0.2)] {
+            assert_eq!(
+                cells.arm_outward([(x, x), (0.3, 0.3), (0.0, 0.0)], slack, (reach, reach)),
+                cells.arm_within(Point3::new(x, 0.3, 0.0), slack, reach),
+                "x = {x}"
+            );
+        }
+    }
+
+    /// **A reach one rounding wide is read**: `√2` at `Interval` is two
+    /// neighbouring numbers, and an edge's middle computed there is as
+    /// wide. The arm over the edge and the arm at a point are each no
+    /// longer than `f64`'s and within a rounding of it. Red where the
+    /// reach, or the point, is read only as one number: no arm at all.
+    #[test]
+    fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
+        use geom_core::{Bounds, Interval, Real};
+        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T> + Copy) -> [T; 2] {
+            let c = T::from_f64;
+            let chart = dented().fixture_at(c);
+            let edge = Curve3::line(
+                Point3::new(0.1, 0.0, 0.5),
+                geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+            )
+            .fixture_at(geom_core::lift::Embed);
+            let reach = Lever::curvature_radius(c(2.0).sqrt());
+            let third = c(1.0) / c(3.0);
+            [
+                super::chart_arm_over(lane.arm_reader(), &chart, &edge, (c(0.0), third), reach)
+                    .expect("an edge's arm")
+                    .length(),
+                super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach).length(),
+            ]
+        }
+        let wide = Interval::from_f64(2.0).sqrt();
+        assert!(wide.lo() < wide.hi(), "the premise: √2 is no one number");
+        let at_f64 = over::<f64>(crate::NurbsLane::certified());
+        let boxed = over::<Interval>(crate::NurbsLane::certified());
+        for (what, at_f64, boxed) in [
+            ("the edge", at_f64[0], boxed[0]),
+            ("the point", at_f64[1], boxed[1]),
+        ] {
+            assert!(
+                boxed.hi() <= at_f64 && boxed.lo() >= at_f64 * (1.0 - 1e-12),
+                "{what}: {boxed:?} against f64's {at_f64}"
             );
         }
     }

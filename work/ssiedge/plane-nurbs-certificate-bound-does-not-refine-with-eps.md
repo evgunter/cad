@@ -2,11 +2,10 @@
 id: plane-nurbs-certificate-bound-does-not-refine-with-eps
 kind: issue
 title: Limb 2's between-samples bound is a function of a FIXED sample schedule, so an exact intensional description refuses at small enough epsilon
-status: parked
+status: open
 opened: 2026-09-15
 priority: P1
 cost: H
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -289,3 +288,7 @@ Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve
 What remains is a unit on top of PR 7537, so this row is parked on it:
 - the edge lanes read limbs 1–2 off the row;
 - the image's cap is typed as a cap reached. It can take SCALAR's type if that has landed, or name the cap in a typed arm of its own until it does.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main, so the unit named above can be picked up.

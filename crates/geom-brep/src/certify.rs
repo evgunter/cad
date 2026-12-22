@@ -3324,10 +3324,10 @@ pub struct NurbsLane<T: geom_core::Certifies> {
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
-/// What an [`ArmReader`] reads a chart into: its cells, the read of a
-/// coordinate at `T` as one point, and of a length at `T` as a bound from
-/// above.
-pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> f64, fn(T) -> f64);
+/// What an [`ArmReader`] reads a chart into: its cells, and the read of a
+/// number at `T` as its certified bracket's two ends, poison where it has
+/// none.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> (f64, f64));
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3372,33 +3372,29 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     }
 
     /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
-    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]), with the read of a coordinate at
-    /// `T` as one point there, poison otherwise, and of a length as its
-    /// bracket's upper end.
+    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]),
+    /// with the read of a number at `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
-        fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            match x.certified_bracket() {
-                Some((lo, hi)) if lo == hi => lo,
-                _ => f64::NAN,
-            }
-        }
-        fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
-        }
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
-            point::<T>,
-            above::<T>,
+            Self::ends,
         ))
     }
 
-    /// [`crate::offset_meters::chart_arm`] at `T`, read where every
-    /// control coordinate, weight and knot of the chart, the point and the
-    /// reach are each one point at `T`. A wider value is a set of charts or
-    /// points, whose cells this door does not enclose, so it reads as
-    /// poison and no arm is read.
+    /// `x`'s certified bracket, poison at both ends where it has none.
+    fn ends(x: T) -> (f64, f64) {
+        x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
+    }
+
+    /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
+    /// read outward ([`crate::ChartArmCells::arm_outward`]), so the arm
+    /// bounds from below the arm at every point and reach they stand for,
+    /// and the chart read where every control coordinate, weight and knot
+    /// is one point at `T`. A wider chart is a set of charts, whose cells
+    /// this door does not enclose, so it reads as poison and no arm is
+    /// read.
     fn certified_chart_arm(
         chart: &geom::NurbsSurface<T>,
         p: Point3<T>,
@@ -3407,8 +3403,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::scalar_map::Reads;
         crate::offset_meters::chart_arm(
             &chart.certified_points(),
-            p.certified_points(),
-            reach.certified_points(),
+            [p.x, p.y, p.z].map(Self::ends),
+            Self::ends(reach),
         )
     }
 
