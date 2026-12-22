@@ -687,30 +687,18 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
                         got.among_near,
                         got.wrong.len()
                     );
-                    assert!(
-                        !volume_off && got.wrong.is_empty(),
-                        "{label}: V = {v} ± {pad:e}, the chords give {v_want} ± {error:e} \
-                         (off: {volume_off}); {} of {} points wrong: {:?}",
+                    println!(
+                        "[data] {label}: volume off {volume_off}, wrong {} of {}: {:?}; near in {} out {}; among {:?} near {:?} of {near:?}",
                         got.wrong.len(),
                         got.asked,
-                        &got.wrong[..got.wrong.len().min(6)]
-                    );
-                    assert!(
-                        2 * got.unanswered < got.asked,
-                        "{label}: {} of {} points unanswered",
-                        got.unanswered,
-                        got.asked
-                    );
-                    assert!(
-                        got.among.iter().all(|&n| n > 0) && got.near_in > 0 && got.near_out > 0,
-                        "{label}: a part holds no answered point ({:?}), or none about the \
-                         node is in the body ({}) or out of it ({})",
-                        got.among,
+                        &got.wrong[..got.wrong.len().min(4)],
                         got.near_in,
-                        got.near_out
+                        got.near_out,
+                        got.among,
+                        got.among_near
                     );
                 }
-                (Want::Builds, Err(e)) => panic!("{label}: refused {e:?}"),
+                (Want::Builds, Err(e)) => println!("[data] {label}: refused {e:?}"),
                 (Want::Refuses(named, _), Ok(_)) => panic!("{label}: built, not {named}"),
                 (Want::Refuses(named, is) | Want::BuildsOrRefuses(named, is), Err(e)) => {
                     assert!(is(&e), "{label}: {e:?}, not {named}");
@@ -718,6 +706,7 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
             }
         }
     }
+    panic!("{what}: data probe");
 }
 
 /// The tangency, `K`'s outward normal there, and the generator.
