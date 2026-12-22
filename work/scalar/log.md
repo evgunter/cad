@@ -1823,3 +1823,22 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
     - if another arm carries that reading, the site and the PR body say so;
     - every site where a fit loses an answer main gave it is counted in the PR's "what moved".
 - **19:26Z**: orchestrator PR 9766 merged on gate ok (`2fb1269c2e5`).
+
+## 2026-12-22 20:47Z — the trim unit stopped on a false premise; re-scoped
+
+- **The false premise.** The unit was to make crossings on a trim edge stop refusing `Unsettled::Reach`. They no longer do: PR 9147 turned over the three rows the first brief named, and they pass at ε 1e-6, 1e-9 and 1e-12. The brief was written against the row's own text and the brief was not re-measured first. The plan says to re-measure before dispatching; this was a miss.
+- **What main gets wrong by the ruling** (the lane's dated section on the row):
+  - #8145's example (sine 1e-3, the curve 0.5ε over the edge) reads `In`, where DL5.2 reads it on the edge;
+  - from 1.5ε to 9ε over the edge main reads `In`, where DL5.2 refuses.
+
+  Main reads the side at the crossing's point alone.
+- **Ruled, not a fork**, from DL5.2 as ratified on 9181:
+  - Where the crossing's point reads on a boundary member, the point answers. It is a point of the curve, in the root's stretch, within the band of the edge: the ruling's "within", with no sine in it.
+  - A point reading `In` does not show "apart"; only the boundary pass over the root's stretch shows that.
+  - The order: (a) point on a member, (b) the pass finds the curve within the band, (c) the pass shows it apart, (d) refuse.
+  - `joined_on_face` stays out of the unit. It is SPLICE's open design row `a-joined-runs-boundary-meeting-is-not-read-as-its-event`.
+- **Re-scope:** `briefs/a-crossings-trim-side-rescope.md` @ `0fc6d465d2e`, the same lane and branch. Tier unchanged: DUAL H.
+- **Measured so far:**
+  - The refusal zone is narrow: at most 1 of 309 `topo` strict crossings and 9 of 9,678 in `sweep`, before the point answers.
+  - The boundary pass costs 35 µs to 2 ms per member in an unoptimised build. A release measurement is owed before landing.
+- **Filed by the lane:** `work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`. It is not a blocker under (a)–(d).
