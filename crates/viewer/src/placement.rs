@@ -5172,6 +5172,7 @@ mod side_tests {
     /// `words` a shape's. The sentence must name each thing a waiting side
     /// held and only those, suggest only what the kind reads, and each
     /// word it uses must hold of every shape the word covers.
+    #[allow(clippy::panic)]
     mod kind_changes {
         use super::super::*;
         use pncad::geom::{CurveKind as C, SurfaceKind as S};

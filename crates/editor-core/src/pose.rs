@@ -1225,12 +1225,18 @@ impl Carrier {
     pub fn has(self, kind: crate::VarKind) -> bool {
         use crate::VarKind as K;
         use geom::{CurveKind as C, SurfaceKind as S};
-        match (kind, self) {
-            (K::Plane, Self::Surface(S::Plane))
-            | (K::Axis, Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle))
-            | (K::Axis, Self::Curve(C::Line | C::Circle | C::Ellipse))
-            | (K::Point, Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone))
-            | (K::Point, Self::Curve(C::Circle | C::Ellipse)) => true,
+        match kind {
+            K::Plane => matches!(self, Self::Surface(S::Plane)),
+            K::Axis => matches!(
+                self,
+                Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle)
+                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+            ),
+            K::Point => matches!(
+                self,
+                Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
+                    | Self::Curve(C::Circle | C::Ellipse)
+            ),
             _ => false,
         }
     }
