@@ -25,6 +25,7 @@ ignore-interior-mutability = ["editor_core::names::role::NameRef"]
 # attribute is the site's marker, and nothing counts the reads.
 # `scripts/gates/conic-centre-reads.sh` holds the wiring.
 disallowed-methods = [
+    { path = "geom_core::SpanLocate::structure_bracket", reason = "probe: does the lint fire through a generic receiver" },
     # THE READER DOOR'S NAMED ITEMS (scripts/gates/reader-door-catches.sh):
     # each production call takes a reading outside the record or holds a
     # run as a value, so its site says why, in an
