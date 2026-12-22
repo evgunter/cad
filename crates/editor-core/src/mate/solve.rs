@@ -159,7 +159,8 @@ pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
         return match (y.point_value(), x.point_value()) {
             (Some(a), Some(b)) if a == 0.0 && b == 0.0 => T::zero(),
             (Some(_), Some(_)) => azimuth.near(window.centre()),
-            _ => window.start::<T>().enclosure_hull(window.end()),
+            // `(y + x)·0`: a refused direction leaves a refused angle.
+            _ => window.start::<T>().enclosure_hull(window.end()) + (y + x) * T::zero(),
         };
     }
     geom_core::k_stats::unlogged("F31", || {
