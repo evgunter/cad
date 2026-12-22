@@ -1426,11 +1426,11 @@ fn foot_near(
 /// ([`inside_span`]), so does all of `s`, and `e(s(t))` is a point of the
 /// edge: `D(t) = c(t) − e(s(t))` is at least as long as `c(t)`'s distance
 /// to it. `D` differs from the segment between `D(t₀)` and `D(t₁)` by a
-/// term that is zero at both ends and whose rate is `D′` less its mean
-/// over the range, so no longer than half the range times twice the most
-/// `D′` differs from any one of its values. Read from its value at the
-/// middle, `t̄`:
-/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + (t₁ − t₀) · |D′ − D′(t̄)|`.
+/// term `E` that is zero at both ends. Let `t̄` be the middle and
+/// `G = D′ − D′(t̄)`. At a fraction `λ` along the range, `E` is `1 − λ`
+/// times `G`'s integral up to there less `λ` times its integral from
+/// there, so `|E| ≤ 2λ(1 − λ)(t₁ − t₀) · sup|G|`, and
+/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + ½(t₁ − t₀) · sup|D′ − D′(t̄)|`.
 /// Straight against straight, `D′` is constant and the two ends decide.
 ///
 /// Nothing of `s₀` and `s₁` is owed but their place in the span, which is
@@ -1459,12 +1459,16 @@ fn farthest_from_edge(
 ) -> Option<f64> {
     let (a, b) = inside_span(span)?;
     let ends = s.ends();
-    let near = match edge.whole_net() {
-        Some(net) => net.project_seed(ends[0]),
-        None => place_mid(edge.param_near(ends[0], middle((a, b)))?),
-    };
     let inside = |t: f64| (a < t && t < b).then_some(t);
-    let s0 = inside(foot_near(edge, &ends[0], near, (a, b)))?;
+    // A spline's sampled seed may take the far side of a closed edge's
+    // seam, and its search then ends there: it is tried from each end too.
+    let seeds = match edge.whole_net() {
+        Some(net) => vec![net.project_seed(ends[0]), a, b],
+        None => vec![place_mid(edge.param_near(ends[0], middle((a, b)))?)],
+    };
+    let s0 = seeds
+        .into_iter()
+        .find_map(|seed| inside(foot_near(edge, &ends[0], seed, (a, b))))?;
     let s1 = inside(foot_near(edge, &ends[1], s0, (a, b)))?;
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let at = Interval::from_f64;
@@ -1481,7 +1485,7 @@ fn farthest_from_edge(
         Some(rate_over(curve, t)? - curve.deriv(middle(t)))
     };
     let turned = turns(carrier, (t0, t1))? - turns(edge, (s0.min(s1), s0.max(s1)))? * slope;
-    Some(hi(at(far) + turned.norm() * length))
+    Some(hi(at(far) + turned.norm() * length * at(0.5)))
 }
 
 /// **Whether a stretch is within `level` of the face's surface stratum**:
