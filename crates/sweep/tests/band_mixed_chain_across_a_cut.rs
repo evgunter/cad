@@ -47,7 +47,7 @@
 
 use core::f64::consts::{PI, SQRT_2};
 
-use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
+use crate::band_closed_mixed_chain_shapes::{assert_contact_touch_escalates, tightest_interval};
 use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
@@ -133,16 +133,16 @@ impl Verb {
     }
 
     /// The refusal pinned at `Interval` at ε = 1e-12, as these
-    /// witnesses read it: a section's shared row escalates its touch, as
-    /// on every mixed rim ([`assert_touch_escalation`]), or does not admit
-    /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
+    /// witnesses read it: a contact edge's touch escalates
+    /// ([`assert_contact_touch_escalates`]), or a section's shared row does
+    /// not admit ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
     /// refuses as every one does. Which of the fillet's two comes first is
     /// the fixture's, by its radius and pose: the pins say what these
     /// bodies do, not what every crossing does at that ε.
     fn tightest(self, what: &str, e: &BlendError) {
         match self {
-            Self::Fillet if format!("{e:?}").contains("shared_row_touch") => {
-                assert_touch_escalation(what, e);
+            Self::Fillet if format!("{e:?}").contains("contact_touch") => {
+                assert_contact_touch_escalates(what, e, "5.891");
             }
             Self::Fillet => assert_shared_row_unadmitted(what, e),
             Self::Chamfer => assert_chamfer_unbuilt_at_the_tightest(what, e),
