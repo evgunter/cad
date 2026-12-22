@@ -33,6 +33,7 @@
 
 use super::MateRead;
 use geom_core::Real;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::linalg::{Point3, UnitVec3, UnitVec3Error};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
@@ -639,7 +640,9 @@ fn perpendicular<T: SolveScalar>(
             MateRead::AxisNormalPerpendicular,
             Margin::levered_at(cosine, lever),
             band,
-        )? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Zero => None,
             Sign::Positive | Sign::Negative => Some(cosine),
         },
@@ -829,5 +832,9 @@ pub(crate) fn spun_in_place<T: SolveScalar>(
         dir: direction,
     }
     .offset(p);
-    Ok(decide(MateRead::AxisPointOffset, Margin::norm3(off + off), band)? == Sign::Zero)
+    Ok(
+        decide(MateRead::AxisPointOffset, Margin::norm3(off + off), band)
+            .map_err(Escalation::erased)?
+            == Sign::Zero,
+    )
 }
