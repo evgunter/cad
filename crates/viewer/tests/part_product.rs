@@ -56,10 +56,10 @@ mod driven {
     /// pin of exploratory drive 2, or the plate with a rectangle. The
     /// body is left out of the product, as a fresh body lands.
     fn extruded(driver: &mut Driver, loop_button: &str) {
-        click(driver, "Add feature", 0);
+        click(driver, "Add", 0);
         click(driver, "New profile", 0);
         click(driver, loop_button, 0);
-        click_opening(driver, "Extrude \"Profile 1\"");
+        click(driver, "Extrude", 0);
         driver.settle().expect("settles");
     }
 
@@ -99,7 +99,7 @@ mod driven {
         plate
             .save(&asm.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         let dump = plate.dump();
         assert!(plate.shows("pin.pncad"), "the pin is listed: {dump}");
@@ -154,6 +154,7 @@ mod driven {
             plate.dump()
         );
         click(&mut plate, "add", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         click(&mut plate, "add", 0);
         assert_eq!(
@@ -257,10 +258,9 @@ mod driven {
             "and it is the red badge's: {broken:?}"
         );
 
-        let tag = pncad::document::sentence!(
+        let tag = viewer::tree::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(driver.session().doc()).node(extrude)
-        )
-        .to_string();
+        ));
         click(&mut driver, &tag, 0);
         click(&mut driver, "Add to the product", 0);
         let mended = entries(&driver);
@@ -291,7 +291,7 @@ mod driven {
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         click(&mut plate, "Open pin.pncad", 0);
         assert_eq!(
@@ -324,7 +324,7 @@ mod driven {
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         click(&mut plate, "add", 0);
         let pinned = |driver: &Driver| {
@@ -353,9 +353,10 @@ mod driven {
             .expect("the pin saves again");
         assert!(pin.session().doc().product().is_none(), "the premise");
 
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         click(&mut plate, "Cancel", 0);
-        click_opening(&mut plate, "\"pin 1\"");
+        click_opening(&mut plate, "pin 1");
         click_opening(&mut plate, "Accept updated version");
         assert_eq!(
             pinned(&plate),
@@ -434,13 +435,14 @@ mod driven {
     fn add_part_is_greyed_before_the_first_save() {
         let dir = common::tempdir("part-product-unsaved");
         let mut driver = started(&dir, "unsaved");
-        click(&mut driver, "Assemble parts", 0);
+        click(&mut driver, "Assemble", 0);
         click(&mut driver, "Add part…", 0);
         assert!(
             !driver.shows("Rescan"),
             "the chooser did not open: {}",
             driver.dump()
         );
+        click(&mut driver, "Assemble", 0);
         driver.hover("Add part…", 0).expect("the door is drawn");
         assert!(
             driver
@@ -482,7 +484,7 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
     let doc = session.committed_doc();
     let by = pncad::document::Speaker::of(doc);
     let [block, boss] =
-        [block, boss].map(|node| pncad::document::sentence!(by.node(node)).to_string());
+        [block, boss].map(|node| viewer::tree::said(&pncad::document::sentence!(by.node(node))));
     assert_eq!(
         viewer::frame::product_entry(doc, false)
             .expect("a product")
@@ -507,11 +509,16 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
             .made
             .expect("a profile");
         session.pump();
+        // Labelled, so the five read apart: an unlabelled node is said
+        // by its kind alone (GUI-DESIGN G4).
+        let creation = viewer::session::Creation::of(SessionOp::AddExtrude {
+            profile,
+            distance: viewer::test_support::len(0.001),
+        })
+        .expect("an extrude is a creation");
+        let label = pncad::document::Label::new(format!("body {k}")).expect("a label");
         let extrude = session
-            .perform(SessionOp::AddExtrude {
-                profile,
-                distance: viewer::test_support::len(0.001),
-            })
+            .perform(SessionOp::CreateLabelled { creation, label })
             .made
             .expect("an extrude");
         session.pump();
@@ -531,7 +538,7 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
         "five bodies, three named: {}",
         entry.label()
     );
-    let last = pncad::document::sentence!(by.node(made[4])).to_string();
+    let last = viewer::tree::said(&pncad::document::sentence!(by.node(made[4])));
     assert!(
         !entry.label().contains(&last)
             && entry.detail().is_some_and(|detail| detail.contains(&last)),

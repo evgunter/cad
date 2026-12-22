@@ -2734,7 +2734,7 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
         _ => sentence!("product: ", Sentence::joined(shown, ", ")),
     };
     let detail = if bodies.len() > PRODUCT_NAMED {
-        let all = Sentence::joined(bodies.iter().map(named), ", ");
+        let all = crate::tree::said(&Sentence::joined(bodies.iter().map(named), ", "));
         format!("{PRODUCT_MEANS}. It reads {all}")
     } else {
         PRODUCT_MEANS.to_owned()
@@ -4212,7 +4212,7 @@ mod tests {
         // outside the product.
         let (part, block, _) = crate::test_support::boss_on_block("frame-product-entry", tol);
         let named = product_entry(&part, false).expect("a product is said");
-        let block = sentence!(Speaker::of(&part).node(block)).to_string();
+        let block = crate::tree::said(&sentence!(Speaker::of(&part).node(block)));
         assert_eq!(
             named.label(),
             format!("product: {block}"),

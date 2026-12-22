@@ -39,21 +39,11 @@ mod driven {
         }
     }
 
-    fn click_opening(driver: &mut Driver, prefix: &str) {
-        let text = driver
-            .screen()
-            .iter()
-            .find(|landed| landed.text.starts_with(prefix) && landed.visible().is_some())
-            .map(|landed| landed.text.clone())
-            .unwrap_or_else(|| panic!("nothing opens with `{prefix}`:\n{}", driver.dump()));
-        click(driver, &text, 0);
-    }
-
     fn extruded(driver: &mut Driver, loop_button: &str) {
-        click(driver, "Add feature", 0);
+        click(driver, "Add", 0);
         click(driver, "New profile", 0);
         click(driver, loop_button, 0);
-        click_opening(driver, "Extrude \"Profile 1\"");
+        click(driver, "Extrude", 0);
         driver.settle().expect("settles");
     }
 
@@ -111,7 +101,7 @@ mod driven {
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         let dump = plate.dump();
         assert!(
@@ -154,7 +144,7 @@ mod driven {
             "the premise: the plate saved"
         );
         std::fs::write(dir.join("empty.pncad"), "").expect("the empty file writes");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         assert!(
             plate.shows("pin.pncad"),
@@ -179,7 +169,7 @@ mod driven {
         plate
             .save(&dir.join("plate-copy.pncad"))
             .expect("the plate saves as a copy");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         let dump = plate.dump();
         assert!(
@@ -249,7 +239,7 @@ mod driven {
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         add_on_row(&mut plate, "Extrude.pncad");
         let doc = plate.session().doc();
@@ -276,12 +266,13 @@ mod driven {
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
-        click(&mut plate, "Assemble parts", 0);
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         add_on_row(&mut plate, "pin.pncad");
         std::fs::rename(dir.join("pin.pncad"), dir.join("pin-old.pncad"))
             .expect("the part renames");
         let _new = part_with_a_product(&dir, &dir.join("pin.pncad"));
+        click(&mut plate, "Assemble", 0);
         click(&mut plate, "Add part…", 0);
         click(&mut plate, "Rescan", 0);
         add_on_row(&mut plate, "pin.pncad");
@@ -320,7 +311,8 @@ mod driven {
             "the premise: the entry is drawn: {dump}"
         );
         assert!(
-            pin.shows(viewer::theme::Theme::DEFAULT.name),
+            pin.screen().iter().any(|landed| landed.visible().is_some()
+                && landed.text.ends_with(viewer::theme::Theme::DEFAULT.name)),
             "the palette picker is on screen: {dump}"
         );
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");

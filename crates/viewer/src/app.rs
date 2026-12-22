@@ -11850,8 +11850,8 @@ mod properties_pane_tests {
             .into_owned();
         let mut driven = Driven::with(vec![SessionOp::Save(dir.join("assembly.pncad"))]);
         driven.settle();
-        driven.click(crate::pane::create::ASSEMBLE_PARTS);
         for _ in 0..2 {
+            driven.click(crate::pane::create::ASSEMBLE_PARTS);
             driven.click(ADD_PART);
             let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
             assert!(
