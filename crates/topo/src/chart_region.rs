@@ -150,7 +150,7 @@
 use geom::Surface;
 use geom_brep::ssi::ChartAxis;
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Magnitude, Pick, choose, decide_magnitude, read_in_turn_after,
+    AttemptEnd, Ended, Magnitude, Pick, choose_at, decide_magnitude, read_in_turn_after,
 };
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
@@ -1993,12 +1993,11 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// [`ChartRegionError::Escalated`] when the span sits in the sliver
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cylinder wrap read forward: spliced where it reads a span, superseded where the answer comes from the other way round"
 )]
-fn wrap_band<T: Decide + Bounds>(
+fn wrap_band<T: Decide>(
     uv: &FaceUv<T>,
     radius: T,
     band: Band,
@@ -2042,7 +2041,7 @@ fn wrap_band<T: Decide + Bounds>(
 /// The face whose outer loop is the rectangle `corners`, its first edge on
 /// a row: a row's rectangle, with no body behind it.
 #[cfg(test)]
-pub(crate) fn full_wrap<T: Decide + Bounds>(
+pub(crate) fn full_wrap<T: Decide>(
     corners: [Point2<T>; 4],
     radius: T,
     band: Band,
@@ -2871,6 +2870,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
 /// term is the structural zero; [`geom_brep::Pcurve::coordinate_line`]
 /// asks for a plain constant there, which a wrapper scalar's zero, reached
 /// by arithmetic, is not.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate: a linear term's structural zero
 fn held_axis<T: Decide + Bounds>(image: &geom_brep::Pcurve<T>) -> Option<ChartAxis> {
     use geom_brep::{Channel, Pcurve};
     match image {
@@ -3365,17 +3365,18 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 /// ```
 ///
 /// Over the two boundaries' mean length that is their mean width less `g`.
-/// It holds whatever `g` is, so nothing decides that the regions are one:
-/// two copies of a face are the pair it serves best, and any other pair
-/// it certifies does share that area. The rings are deducted as the walk
-/// deducts them.
+/// It holds whatever `g` is, so no answer rests on the regions being one.
+/// The rings are deducted as the walk deducts them.
 ///
 /// # Which rotations are read
 ///
-/// The bound falls as `g` grows vertex by vertex, so a rotation is passed
-/// over at the first vertex that takes it below zero: a choice of which
-/// reading to try (ledger row F58), not a reading of the pair. A bound left
-/// in band is one, and ends the attempt undecided.
+/// This reading is for near copies, two trims the region walk cannot
+/// serve because they share their boundary. A rotation is passed over at
+/// the first pair of matched vertices definitely apart, and the walk reads
+/// the pair: a choice of which reading to try (ledger row F58), not a
+/// reading of the pair. Vertices in band of each other, or over a box that
+/// holds them together, are read on: the width pays for their distance. A
+/// width left in band is a reading, and ends the attempt undecided.
 fn matched_area<T: Decide>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -3391,18 +3392,19 @@ fn matched_area<T: Decide>(
         (a, b),
         same_face,
     );
-    let width = |gap: T| Margin::over_lever(net_2a - gap * perimeter, tot_p);
     let mut gap = T::zero();
     for i in 0..n {
-        gap = gap.max((a.outer[i] - b.outer[(i + shift) % n]).norm());
-        if choose("chart_region_match_route", width(gap), "F58") == Pick::Negative {
+        let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
+        if choose_at("chart_region_match_route", Margin::of(apart), "F58", band) == Pick::Positive {
             return Err(Ended {
                 ending: AttemptEnd::Unread,
                 report: None,
             });
         }
+        gap = gap.max(apart);
     }
-    decide_positive("chart_region_area", width(gap), band)
+    let width = Margin::over_lever(net_2a - gap * perimeter, tot_p);
+    decide_positive("chart_region_area", width, band)
         .map(|()| Sign::Positive)
         .map_err(|diag| Ended {
             ending: AttemptEnd::Undecided(diag),
@@ -4052,8 +4054,8 @@ fn shared_area<T: Decide + Bounds>(
 }
 
 /// [`shared_area`] of two regions with no interior witness to read.
-#[cfg(test)]
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+#[cfg(test)]
 fn overlap_of_regions<T: Decide + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -7166,6 +7168,7 @@ mod lane_rows {
         Vec<Option<&'static str>>,
     );
 
+    // bounds: chart-region — the door under test, at its own bound
     fn asked_on<T: geom_brep::ScalarLanes + CertifiedBounds>(
         (a, fa): &(Body<T>, FaceKey),
         (b, fb): &(Body<T>, FaceKey),
