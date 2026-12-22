@@ -2914,3 +2914,17 @@ the decoded copy.
 
 **For whoever keeps the fork log:** two rows in it are numbered 261 (PR
 6600's among them).
+
+**9153 approved** ("yes to both!", 20:49Z). Question 2 goes with
+`ux/connectedness`. Question 3, the intersection exception and the words
+of an empty result are built on the PR's own branch
+(`ux/ev-holes-checks`). `ux/loft-refusal` is dispatched too: it changes
+the words of today's loft refusal only, and builds none of 9154.
+
+**9272, delta review 2 adjudicated.** Nothing major. The host rewrote a
+part's finding by putting "open the part and" in front of its act, which
+reads as nonsense for five findings. My ruling: the host says what is
+wrong and that the way out is in the part, and never repeats the act.
+Three smaller fixes, one row to file (a part served from its kept version
+says nothing when its file is gone or damaged), two declined. I read the
+last delta myself.
