@@ -47,7 +47,7 @@
 
 use core::f64::consts::{PI, SQRT_2};
 
-use crate::band_closed_mixed_chain_shapes::{assert_contact_touch_escalates, tightest_interval};
+use crate::band_closed_mixed_chain_shapes::tightest_interval;
 use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
@@ -133,17 +133,14 @@ impl Verb {
     }
 
     /// The refusal pinned at `Interval` at ε = 1e-12, as these
-    /// witnesses read it: a contact edge's touch escalates
-    /// ([`assert_contact_touch_escalates`]), or a section's shared row does
-    /// not admit ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
-    /// refuses as every one does. Which of the fillet's two comes first is
-    /// the fixture's, by its radius and pose: the pins say what these
-    /// bodies do, not what every crossing does at that ε.
+    /// witnesses read it where one refuses and [`TOUCH_UNREAD`] does not
+    /// list it: a section's shared row does not admit
+    /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
+    /// refuses as every one does. Which witness refuses is the fixture's,
+    /// by its radius and pose: the pins say what these bodies do, not what
+    /// every crossing does at that ε.
     fn tightest(self, what: &str, e: &BlendError) {
         match self {
-            Self::Fillet if format!("{e:?}").contains("contact_touch") => {
-                assert_contact_touch_escalates(what, e, "5.891");
-            }
             Self::Fillet => assert_shared_row_unadmitted(what, e),
             Self::Chamfer => assert_chamfer_unbuilt_at_the_tightest(what, e),
         }
@@ -424,6 +421,44 @@ fn witnesses<T: Scalar>() -> Vec<Witness<T>> {
     .into()
 }
 
+/// The fillets that stop at `Interval` at ε = 1e-12 on an edge whose
+/// touch the whole-edge contact reader does not read, each with its
+/// stop: a contact edge's touch encloses `[0, 5.9e-8]`, or a seam of
+/// the join reads smooth at its stations and no bound carries that
+/// along it
+/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+const TOUCH_UNREAD: &[(&str, &[&str])] = &[
+    (
+        "Interval: the stadium's closed rim Filleted at 0.1, moved off the grid",
+        &["hi: 5.891", "predicate: Some(\"contact_touch\")"],
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
+         as built",
+        &["SeamUnspanned"],
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
+         moved off the grid",
+        &["hi: 5.891", "predicate: Some(\"contact_touch\")"],
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
+         as built",
+        &["SeamUnspanned"],
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
+         moved off the grid",
+        &["SeamUnspanned"],
+    ),
+    (
+        "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.25, \
+         moved off the grid",
+        &["SeamUnspanned"],
+    ),
+];
+
 /// Blend `w` at `r` under `verb` in every pose and check the carve:
 /// tier 3, naming total, one band face over the post's two arcs and one
 /// per other link, the post's cut kept below the band, and the volume
@@ -440,7 +475,17 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
     let da = per_length * (w.lines + w.turn) + per_radian * (w.turn + w.mitre) - a * w.cut_offs;
     for (pose, body) in poses(w.body.clone()) {
         let what = format!("{scalar}: {} {verb:?}ed at {r}, {pose}", w.what);
-        let out = match verb.run(&body, &w.edges, T::from_f64(r)) {
+        let run = verb.run(&body, &w.edges, T::from_f64(r));
+        let unread = TOUCH_UNREAD.iter().find(|(at, _)| *at == what);
+        if let (true, Some((_, stop))) = (tightest_interval::<T>(), unread) {
+            let got = format!("{:?}", run.map(|_| "built"));
+            assert!(
+                stop.iter().all(|piece| got.contains(piece)),
+                "{what}: pinned to stop on {stop:?}, got {got}"
+            );
+            continue;
+        }
+        let out = match run {
             Ok(out) => out,
             Err(e) if tightest_interval::<T>() => {
                 verb.tightest(&what, &e);
