@@ -1524,7 +1524,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// positive ([`Positivity`]): by their sign alone on an image with an
     /// apex end, in metres against the band on every other.
     pub(crate) fn positivity(&self) -> Positivity {
-        if self.has_apex_end() {
+        if self.has_apex_end() || probe(30) {
             Positivity::Sign
         } else {
             Positivity::Metres

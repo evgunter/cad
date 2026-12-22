@@ -1284,3 +1284,168 @@ fn zz_probe_5_rows_under_mutants() {
     drop(std::panic::take_hook());
     panic!("PROBE-5\n{out}");
 }
+
+/// Claim 2: a net leaving the apex (stated) whose edge stops short of its
+/// far apex end, inside the band of the axis there, with a control by
+/// that end moved off the cone by `δ`: parts off the end span, in band,
+/// decided by sign, bounded by the ordinary incidence and fidelity.
+fn zz_window(mutant: u8) -> String {
+    zz_mutant(mutant);
+    let mut out = String::new();
+    let z = band().zero();
+    let add = [
+        0.5,
+        1.0 - 1e6 * z,
+        1.0 - 1e3 * z,
+        1.0 - 10.0 * z,
+        1.0 - z,
+        1.0 - 0.1 * z,
+    ];
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut total_past = 0;
+    let stated = SingularEnds {
+        start: true,
+        end: false,
+    };
+    for short in [300.0, 30.0, 3.0, 0.3] {
+        let tend = 1.0 - short * z;
+        for frac in [0.0, 0.01, 0.1, 0.3, 1.0, 3.0] {
+            let delta = frac * z;
+            let (mut ok, mut refused, mut past, mut iok, mut split) = (0, 0, 0, 0, 0);
+            let (mut tight, mut most, mut least) = (0.0_f64, 0.0_f64, f64::INFINITY);
+            for oblique in [false, true] {
+                let s = cone(0.5_f64.atan(), oblique);
+                let (_, e) = projected::chart_frame(&s).unwrap();
+                let base = net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &add, (1.0, 0.0));
+                let Curve3::Nurbs(net) = &base else {
+                    unreachable!("the carrier is a net")
+                };
+                let n = net.control().len() - 1;
+                for back in [2, 3, 4] {
+                    for (d, dir) in [e[0], e[1], e[2], -e[2]].into_iter().enumerate() {
+                        let mut points = net.control().to_vec();
+                        points[n - back] = points[n - back] + dir * delta;
+                        let c = Curve3::Nurbs(Arc::new(
+                            NurbsCurve3::new(
+                                net.knot_values().clone(),
+                                points,
+                                net.weights().to_vec(),
+                            )
+                            .unwrap(),
+                        ));
+                        let head = format!(
+                            "short {short} δ {frac}·zero back {back} dir {d} obl {oblique}"
+                        );
+                        let f = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            certified_over(
+                                &c,
+                                &s,
+                                stated,
+                                (0.0, tend),
+                                |x| x,
+                                Some(crate::FittedLane::<f64>::certified()),
+                            )
+                        }));
+                        let f_ok = matches!(f, Ok(Ok(_)));
+                        match f {
+                            Err(_) => {
+                                refused += 1;
+                                *kinds.entry("f64: PANIC".to_owned()).or_default() += 1;
+                            }
+                            Ok(Err(err)) => {
+                                refused += 1;
+                                *kinds.entry(format!("f64: {}", zz_short(&err))).or_default() += 1;
+                            }
+                            Ok(Ok((image, cert))) => {
+                                ok += 1;
+                                let envelope = cert.certificate().limbs().1;
+                                let p = Pcurve::Projected(Box::new(image));
+                                let mut ts: Vec<f64> =
+                                    (0..=200).map(|i| tend * f64::from(i) / 200.0).collect();
+                                for i in 0..=400 {
+                                    ts.push(tend - 2e6 * z * f64::from(i) / 400.0);
+                                    ts.push(tend - 2e3 * z * f64::from(i) / 400.0);
+                                    ts.push(tend - 40.0 * z * f64::from(i) / 400.0);
+                                }
+                                let mut worst = (0.0_f64, 0.0_f64);
+                                for t in ts {
+                                    if !(0.0..=tend).contains(&t) {
+                                        continue;
+                                    }
+                                    let q = p.eval(t);
+                                    let miss = s.eval(q.x, q.y).distance(c.eval(t));
+                                    if !(miss <= worst.0) {
+                                        worst = (miss, t);
+                                    }
+                                }
+                                tight = tight.max(worst.0 / envelope);
+                                most = most.max(worst.0);
+                                least = least.min(envelope);
+                                if !(worst.0 <= envelope) {
+                                    past += 1;
+                                    if total_past < 16 {
+                                        out += &format!(
+                                            "PAST {head}: miss {:e} at 1-t {:e} envelope {envelope:e}\n",
+                                            worst.0,
+                                            1.0 - worst.1
+                                        );
+                                    }
+                                    total_past += 1;
+                                }
+                            }
+                        }
+                        let i = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            certified_over(
+                                &c,
+                                &s,
+                                stated,
+                                (0.0, tend),
+                                Interval::from_f64,
+                                Some(crate::FittedLane::<Interval>::certified()),
+                            )
+                        }));
+                        match i {
+                            Ok(Ok(_)) => iok += 1,
+                            Ok(Err(err)) => {
+                                if f_ok {
+                                    split += 1;
+                                }
+                                *kinds
+                                    .entry(format!("Interval: {}", zz_short(&err)))
+                                    .or_default() += 1;
+                            }
+                            Err(_) => {
+                                *kinds.entry("Interval: PANIC".to_owned()).or_default() += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            out += &format!(
+                "short {short} zeros, δ {frac} zeros: f64 ok {ok} refused {refused} past {past} worst miss/envelope {tight:.3e} (largest miss {most:e}, least envelope {least:e}); Interval ok {iok}; f64-ok-Interval-refused {split}\n"
+            );
+        }
+    }
+    out += &format!("mutant {mutant} zero {z:e} TOTAL past {total_past}\n");
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    out
+}
+
+#[test]
+fn zz_probe_6_window_short_of_the_far_apex() {
+    panic!("PROBE-6\n{}", zz_window(0));
+}
+#[test]
+fn zz_probe_6_window_short_of_the_far_apex_sector_undecided() {
+    panic!("PROBE-6\n{}", zz_window(21));
+}
+#[test]
+fn zz_probe_6_window_short_of_the_far_apex_lever_undecided() {
+    panic!("PROBE-6\n{}", zz_window(22));
+}
+#[test]
+fn zz_probe_6_window_short_of_the_far_apex_floor_undecided() {
+    panic!("PROBE-6\n{}", zz_window(23));
+}
