@@ -5568,3 +5568,12 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - The plate certifies whole just short of the flip with the deletion; main's half is running.
   - CLASS: a lane-parity row that runs only where a finish is taken cannot see a finish that a switch skips. Before removing a skip, drive documents on both trees and compare certificates, not only the red list.
 - 2026-12-22 23:12Z: the contact split is traced. The crossing's arm (`curvature_arm::chart_arm_over`) takes the reach and the edge's midpoint only as exact numbers, so a reach of √2, one rounding wide at `Interval`, reads no arm, and the box lane asks no crossing. **Approved:** reach at its low end, midpoint at its middle with the half-width as `arm_within`'s slack (read against `arm_within`'s contract; both only lower the arm). `f64` does not move. The deletion's impl builds it. **Tier: single, FULL, letter S**, one reader and one-sided.
+
+**2026-12-22 23:35Z — The certification sweep, interim (72 of 197 cases on both trees): four cases certify on main only, from three causes.** 47 certify on both, none on the deletion only; the rest refuse or time out.
+- **1. Two lofts:** the contact split. The deletion's impl builds the approved fix, `boxfinish/contact-crossing-splits-the-lanes`.
+- **2. `kitchen_sink` #21:** the corner's gap, decided once at `f64` and twice over a box (`the-gap-between-two-rays-…`, now P1). New lane, `boxfinish/a-corners-gap-asks-alike`.
+- **3. `heat_sink` #24:** `FlipCrossing` at `bool_point_in_solid_denom`; the box lane's ray has one more face (inferred). New lane, `boxfinish/solid-rays-record-alike`. It touches ATTEMPTS' `the-foots-gap-the-solid-rays-and-the-pair-walk-…`, which stays with ATTEMPTS; if the fix needs that row's open design question, the lane stops and brings it to me.
+- **All three block the deletion.** Lanes 2 and 3 trace and propose before building.
+- **Tiers:** lane 2 single FULL, letter M. Lane 3 dual, letter H if it goes through the reader door, set again at its proposal.
+- **Released:** `declared_tangency` certifies on both trees for the four single variables tried, so its 188 readings are set-aside attempts and it is re-pinned. `m10_10` certifies whole short of the flip on both, and its row is re-cut to assert that.
+- **No result** is its own column: a case that times out on both trees is not agreement.
