@@ -108,9 +108,11 @@ point, an edge or an area (`crate::coincidence`), for the document's
 `unproven-coincidence` lint; a margin in band refuses, with nothing to
 bridge it; structure is decided at the document's door, not here. At rest,
 certification runs both ways: a record with no witness is
-`StaleContactDeclaration`, and a touch no record backs is
-`UnrecordedContact` inside one group of the body (one op's result, one
-copy) — and between two groups (two copies, two imported instances)
+`StaleContactDeclaration`, and a touch no record backs between two
+solids of one group of the body (one op's result, one copy) is
+`UnrecordedContact`; within one solid it is the embedding question's
+to refuse (DESIGN `[topology.tiers]`), and the census reads a solid's
+own cells only where a record names them — and between two groups (two copies, two imported instances)
 the census records it, a row of its own Zero and a record citing it,
 which its next pass confirms like any other (`record_at_rest`, D1
 (iii)).
@@ -203,14 +205,13 @@ side clears only
 
 and refuses `CensusUndecidable` otherwise. Within one solid, two
 distinct-key curved faces touching along a tangent locus through both
-interiors are discovered like any touch, and refuse `UnrecordedContact`
-where no record backs them; that discovery is the C9 exclusion ring
-for same-solid pairs. Its line lane is built
-(`census::sweep_same_solid_tangent_lines`): faces of one solid sharing
-no edge, on distinct carriers whose closed-form tangent line runs
-through both, read on the lane that confirms a two-carrier face–face
-record, where a material crescent is `CuspEdgesMissing` (C4); the
-rest of the ring is Open.
+interiors with no record backing them are a meeting no tie states,
+which the embedding question refuses (DESIGN `[topology.tiers]`); the
+census reads such a pair only where a record names it. Two faces of
+one solid sharing no edge, on distinct carriers whose closed-form
+tangent line runs through both, are read on the lane that confirms a
+two-carrier face–face record, where a material crescent is
+`CuspEdgesMissing` (C4).
 
 A record licenses a coincidence, never a side. Every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
@@ -993,10 +994,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      certifier on one carrier or two planes and the jet schedule
      along the closed-form tangent line on two other carriers,
      cross-solid pairs with a curved
-     side in reach refuse as undecidable, same-solid distinct-key
-     pairs touching along a closed-form tangent line are discovered
-     (C2), and the other same-solid distinct-key curved pairs stay
-     undetected until C9/C6 (`topo::census` module docs). A record or candidate outside a certifier's lane refuses
+     side in reach refuse as undecidable, and within one solid the
+     census reads only the pairs a record names, the embedding
+     question searching the rest (DESIGN `[topology.tiers]`). A record or candidate outside a certifier's lane refuses
      typed `CensusUnsupported`, never samples. Every comparison is a
      named trilean ([verdicts]); indeterminates surface as typed
      `CensusEscalated`, never a silent skip.
@@ -2359,5 +2359,4 @@ reads no extent.
   two coincident cusp edges, which no op builds yet
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
-  `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
-  curved pairs is built for the closed-form tangent line only (C2).
+  `ChartDivergence`.

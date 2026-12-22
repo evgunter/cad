@@ -2,9 +2,10 @@
 id: a-spline-crossing-on-a-trim-edge-within-its-reach-refuses
 kind: issue
 title: A spline edge's crossing whose reach holds a trim edge refuses, where an edge-edge meeting over the reach would place it
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
+branch: scalar/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge
 ---
 
 

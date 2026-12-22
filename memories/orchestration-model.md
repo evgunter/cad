@@ -23,17 +23,18 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/SECOND-REVIEWER-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/REVIEWER-COMPARE-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
 - The top-level agent is **orchestrator and (meta-)reviewer**: central
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
-  runs a phase**: an implementer and its fix pass run on Opus 5.5,
-  and a review on Fable 5.2 unless its tier below says otherwise (Ev,
-  2026-12-04, concluding the model comparison); an experiment that specifies a phase's model
-  governs it ([[experiments]]); anywhere else, use the default, or
+  runs a phase**: an implementer and its fix pass run on Opus,
+  whichever version is current, and a reviewer runs on the model its
+  experiment gives it (Ev, 2026-12-22): the review tiers below name
+  the experiment. Any other phase an experiment specifies follows that
+  experiment ([[experiments]]); anywhere else, use the default, or
   whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
   2026-11-14). Wall-clock time to done is the cost to minimize. Work
@@ -60,10 +61,10 @@ Ev's standing instructions for implementation work:
   - **Orchestrator's read**: a mechanical change, where neither
     correctness nor style is meaningfully at risk, merges on green CI
     and the orchestrator's own read — no review lane.
-  - **Single review** (the default): one reviewer, on Fable 5.2.
-    The orchestrator may put an easy unit's review on Opus 5.5
-    instead, where the change can be read and believed and a missed
-    defect would be cheap; the tier line names the model and why.
+  - **Single review** (the default): one reviewer, on the model
+    drawn for it, Opus or Fable, by
+    `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
+    unit's review included; read it at dispatch.
     **When Fable's usage limit is exhausted**, a single review the
     orchestrator judges low-risk runs on Opus without asking Ev, and
     the unit's log says so; any other single review waits for Ev,
@@ -77,9 +78,9 @@ Ev's standing instructions for implementation work:
     it, the review carries the correctness claims too.
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
-    would be hard to change later. Who its reviewers are and how they
-    run is `docs/SECOND-REVIEWER-PROTOCOL.md`'s alone ([[experiments]]),
-    so read it at dispatch.
+    would be hard to change later. Its two reviewers are one Opus and
+    one Fable, and how they run is `docs/REVIEWER-COMPARE-PROTOCOL.md`'s
+    alone ([[experiments]]), so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
   elaborations of a ratified plan) self-merge with their full writeups;
