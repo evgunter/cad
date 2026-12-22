@@ -11598,6 +11598,189 @@ mod properties_pane_tests {
         }
     }
 
+    /// **The placement editor's mate rows, driven as a person drives
+    /// them**: which row takes the next pick, how a mate is removed and
+    /// put back, and what a row says of the picks a kind change let go.
+    mod mate_rows {
+        use super::*;
+        use pncad::document::VarKind;
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+
+        /// The two blocks of [`crate::test_support::two_blocks_apart`]
+        /// under the app, the right one's copy rested on the left one's
+        /// top by two picked faces, landed, and the editor reopened on
+        /// it, nothing selected: a plane mate as its bundle wrote it.
+        struct Mated {
+            driven: Driven,
+            gate: std::sync::Arc<std::sync::atomic::AtomicBool>,
+            blocks: [RecipeNodeId; 2],
+            copies: [RecipeNodeId; 2],
+        }
+
+        impl Mated {
+            fn new() -> Self {
+                let (doc, blocks, copies) =
+                    crate::test_support::two_blocks_apart(pncad::tolerance::witness());
+                let (mut driven, gate) = gated_over(|_| doc);
+                driven.settle();
+                driven.app.tools.open(crate::tools::ToolKind::Place);
+                let mut mated = Self {
+                    driven,
+                    gate,
+                    blocks,
+                    copies,
+                };
+                let (under, top) = (mated.cap(1, CapEnd::Start), mated.cap(0, CapEnd::End));
+                mated
+                    .driven
+                    .click_through(vec![under.clone(), under, top, Selection::None]);
+                mated.reopen();
+                assert_eq!(
+                    mated.rows(),
+                    [(VarKind::Plane, false)],
+                    "premise: one landed plane mate"
+                );
+                mated
+            }
+
+            fn reopen(&mut self) {
+                let editor = crate::placement::PlacementEditor::edit(
+                    self.driven.app.session.committed_doc(),
+                    self.copies[1],
+                )
+                .expect("the copy is a placement");
+                self.driven.app.tools.open_placement(editor);
+                self.driven.quiet();
+            }
+
+            /// Block `at`'s cap at `end`, picked on its copy.
+            fn cap(&self, at: usize, end: CapEnd) -> Selection {
+                Selection::Face(crate::session::FaceSelection {
+                    name: StableName {
+                        kind: EntityKind::Face,
+                        node: self.blocks[at],
+                        path: vec![RoleSeg::Cap(end)],
+                    },
+                    node: self.copies[at],
+                    body: 0,
+                })
+            }
+
+            fn editor(&self) -> &crate::placement::PlacementEditor {
+                self.driven
+                    .app
+                    .tools
+                    .placement()
+                    .expect("the placement editor is open")
+            }
+
+            /// Each row's kind and whether it is removed.
+            fn rows(&self) -> Vec<(VarKind, bool)> {
+                self.editor()
+                    .rows()
+                    .iter()
+                    .map(|row| (row.kind(), row.struck()))
+                    .collect()
+            }
+
+            /// The gate shut behind a rename, so a change made now is
+            /// held until [`Self::let_land`].
+            fn hold(&mut self) {
+                self.gate.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.driven.app.perform_batch(vec![SessionOp::SetLabel {
+                    node: self.blocks[0],
+                    label: label("held"),
+                }]);
+                assert!(self.driven.app.session.busy(), "the picture is behind");
+            }
+
+            fn let_land(&mut self) {
+                self.gate.store(true, std::sync::atomic::Ordering::SeqCst);
+                self.driven.quiet();
+            }
+
+            /// Two frames with the pointer away, nothing waited for.
+            fn painted(&mut self) -> Vec<(String, egui::Rect)> {
+                self.driven
+                    .frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                self.driven
+                    .frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)])
+            }
+
+            /// Click the `nth` run reading exactly `text`.
+            fn click(&mut self, text: &str, nth: usize) -> egui::Pos2 {
+                let painted = self.painted();
+                let at = painted
+                    .iter()
+                    .filter(|(run, _)| run == text)
+                    .nth(nth)
+                    .unwrap_or_else(|| panic!("run {nth} of {text:?}: {painted:?}"))
+                    .1
+                    .center();
+                self.driven.click_at(at);
+                at
+            }
+        }
+
+        /// **A control clicked in a mate row focuses the row**, and it
+        /// stays focused once the change it made lands, so the next pick
+        /// fills it rather than starting another mate.
+        #[test]
+        fn a_sense_clicked_in_a_mate_row_focuses_the_row() {
+            let mut mated = Mated::new();
+            assert_eq!(mated.editor().active(), None, "premise: nothing focused");
+            mated.click("flush", 0);
+            mated.driven.quiet();
+            assert_eq!(
+                mated.editor().active(),
+                Some(0),
+                "the row whose sense was clicked takes the next pick"
+            );
+            let side = mated.cap(0, CapEnd::Start);
+            mated.driven.click_through(vec![side]);
+            assert_eq!(
+                mated.rows().len(),
+                1,
+                "the pick fills the focused row and starts no other"
+            );
+        }
+
+        /// **A mate row is removed by a button that reads `remove`**,
+        /// and put back by one while the removal has not landed; landed,
+        /// it is one undo step.
+        #[test]
+        fn a_mate_row_is_removed_by_its_remove_button_and_put_back() {
+            let mut mated = Mated::new();
+            mated.hold();
+            mated.click("remove", 0);
+            assert_eq!(mated.rows(), [(VarKind::Plane, true)]);
+            mated.click("put back", 0);
+            assert_eq!(mated.rows(), [(VarKind::Plane, false)]);
+            mated.click("remove", 0);
+            let states = mated.driven.app.session.history().len();
+            mated.let_land();
+            assert_eq!(mated.rows(), [], "landed, the row is gone");
+            assert_eq!(
+                mated.driven.app.session.history().len(),
+                states + 1,
+                "the removal is one undo step"
+            );
+        }
+
+        /// **A kind change that empties a row's seats says so**: the
+        /// landed plane mate's two flat faces read no axis.
+        #[test]
+        fn a_kind_change_says_which_picks_the_new_kind_cannot_read() {
+            let mut mated = Mated::new();
+            mated.click("axis", 0);
+            let painted = mated.painted();
+            assert!(
+                painted.iter().any(|(run, _)| run.contains("flat faces")),
+                "the row says the faces it let go: {painted:?}"
+            );
+        }
+    }
+
     /// **The placement editor's "copy of" names the body it copies, and
     /// a click on it selects the body.**
     ///
