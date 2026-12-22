@@ -6,7 +6,7 @@ Branch prefix **`oneround/`**; away-channel tag `(ONEROUND orchestrator)`.
 
 ## Charter
 
-Every f64 rounding charge, lever arm and consumed extent reads its one ratified home (`crates/geom-core/README.md`, "Float rounding"), and the gates that ratchet them shrink to their oracles.
+Every f64 rounding charge reads its one ratified home (`crates/geom-core/README.md`, "Float rounding"), and the gate that ratchets the charges shrinks to its oracle. Levers, the consumed extent and the claims over an extent are LEVER's (`work/lever/plan.md`), which split from this track on 2026-12-22 (Ev, in chat).
 
 ## Posture
 
@@ -22,11 +22,11 @@ State on 2026-12-22. Account outages have stopped every session four times; the 
   - **In a fix pass, merging after the floor:** a stored frame is its rotation (PR 9031, on PR 9007's text).
   - **A chart corner's reach, cover and touch** (PR 9588, `[ev]` off): its rule changed in round 23. Where an enclosure holds a value, a reader claims only what is true of every value held. The unit builds it on `oneround/corner-readings-land`; the PR is then rewritten and goes back to Ev.
   - The pair-section unit follows these. No unit adds a door to `running` or moves a formula into one. A class of valid bodies that newly refuses goes to Ev before it lands, unless nobody would write it naturally (Ev, PR 8299).
-- **The definite-sign line is building** on `oneround/ev-definite-sign` (PR 7948's text, with PRs 8214, 8239 and 9596 merged into it; all approved): three claims over an extent, `AllZero`, `AllNonzero`, `SomeNonzero`, each a type that holds what proves it. `oneround/claim-types` (PR 9004) landed there on 2026-12-18. The face-pair door (`oneround/face-pair-door`, head `b72f9938aa`; H, a dual review) is built and about to be reviewed. After it: the split, the wedge on a line hinge, corners, step-import and the offsets, the spline lanes. The text lands with the code.
-- **The link's cone** (PR 7634's sentences, landed 2026-12-05): `the-links-cone-takes-the-departure-record` LANDED as PR 8333 on 2026-12-18, after a concurrent pair, two dual delta reads and three fix passes. The class it leaves refused that the base decided is stated to Ev on PR 8972 (merged). PR 8972's decision 2 (the cap at the face) is the open row `a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs` (P2). After the unit: `the-booleans-cones-take-the-direction-picture`, the other records, the removal of `Lever::length`, the bare arms of `Margin::over_lever`, the deletion of the `unsourced` doors.
-- **One record per set of faces: closed on this track.** TOPO built the rule on main (`crates/topo/README.md`'s `[topo.one-record]`, PR 8544). This track's unit and PRs 7926, 8330 and 8351 are closed unmerged. Left here: `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid`, parked on PR 8221.
+- **The definite-sign line is LEVER's** (PR 7948's branch, the face-pair door PR 9767, the spline tube check, the gathered cone's tie). This orchestrator runs those three lanes until LEVER has its own, then hands them over by message.
+- **The link's cone** landed (PR 8333, 2026-12-18); what follows it is LEVER's.
+- **One record per set of faces: closed on this track.** TOPO built the rule on main (`crates/topo/README.md`'s `[topo.one-record]`, PR 8544).
 - **The session box:** landed (PRs 7225, 7272, 9413).
 - **With Ev:** nothing. PR 9588 follows once its rule is settled.
 - **Ev's answers are read from state, not from a time window.** At each check-in, take the newest comment of Ev's on every open PR of the track and check that the body or a later comment of ours answers it. PR 9594's answer was missed for three days because each check looked only past the last check's time.
 - **Answered by Ev and merged:** PR 9594 (2026-12-19, into PR 7948's branch: a pose's arm is owed what its reader acts on, a claim where read as geometry and the divisor's budget where it only divides), PR 7523 (what a reader may ask a conic; its third decision is now on the re-posing row), PR 8274 (a memory correction), PR 8239 (into PR 7948's branch).
-- **Tail:** `site-rounding-charges-owed-a-re-posing` (P2), `the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9` (P2), `extent-reads-made-outside-the-extent-home` (P2), `a-curved-covers-far-distance-carries-a-nan-derivative-on-the-dual-lane` (P2), `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face` (P2), `consumed-extent-wraps-extent-ball` (P3).
+- **Tail:** `the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9` (P2), and the P2 and P3 rows on the board.
