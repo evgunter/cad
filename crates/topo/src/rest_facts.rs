@@ -247,8 +247,9 @@ impl<T: geom_core::Real> RecordTies<T> {
     /// (`clearance::PointTies::of_tied`). What the question answered of
     /// such a face it answered beside the tie.
     pub(crate) fn faces_read(&self, body: &Body<T>) -> std::collections::BTreeSet<FaceKey> {
-        // Every kind of tie by name: a new one is read here or does not
-        // compile.
+        // Every kind of tie by name, so a new kind is named here before it
+        // compiles. Naming is not reading, and a new cell inside a
+        // `SpanTie`, `SlitTie` or `MeetingTie` compiles unread.
         let Self {
             vertices,
             edges,
@@ -268,30 +269,42 @@ impl<T: geom_core::Real> RecordTies<T> {
             .chain(spans.iter().flat_map(|s| s.edges))
             .chain(slits.iter().map(|s| s.edge))
             .chain(meetings.iter().flat_map(|m| m.edges));
-        faces.extend(
-            named_edges
-                .filter_map(|e| body.edges.get(e))
-                .flat_map(|e| [e.he_plus, e.he_minus])
-                .filter_map(|he| body.face_of_half_edge(he)),
+        for e in named_edges {
+            let sides = (body.edges.get(e)).and_then(|e| {
+                let [plus, minus] = [e.he_plus, e.he_minus].map(|he| body.face_of_half_edge(he));
+                Some([plus?, minus?])
+            });
+            debug_assert!(
+                sides.is_some(),
+                "a tie names {e:?}, which bounds no face of the body"
+            );
+            faces.extend(sides.into_iter().flatten());
+        }
+        let named_vertices = (vertices.iter().flatten().copied())
+            .chain(on_edges.iter().map(|&(v, _)| v))
+            .chain(on_faces.iter().map(|&(v, _)| v))
+            .chain(spans.iter().flat_map(|s| s.ends))
+            .chain(slits.iter().flat_map(|s| s.ends));
+        let mut points = std::collections::BTreeSet::new();
+        for v in named_vertices {
+            let point = body.vertices.get(v).map(|v| v.point);
+            debug_assert!(point.is_some(), "a tie names {v:?}, no vertex of the body");
+            points.extend(point);
+        }
+        debug_assert!(
+            faces.iter().all(|&f| body.faces.contains_key(f)),
+            "a tie names a face the body does not hold: {faces:?}"
         );
-        let points: std::collections::BTreeSet<crate::PointKey> =
-            (vertices.iter().flatten().copied())
-                .chain(on_edges.iter().map(|&(v, _)| v))
-                .chain(on_faces.iter().map(|&(v, _)| v))
-                .chain(spans.iter().flat_map(|s| s.ends))
-                .chain(slits.iter().flat_map(|s| s.ends))
-                .filter_map(|v| Some(body.vertices.get(v)?.point))
-                .collect();
         if !points.is_empty() {
-            faces.extend(body.face_views().filter_map(|f| {
-                f.boundary()
-                    .any(|m| {
-                        body.vertices
-                            .get(m.vertex())
-                            .is_some_and(|v| points.contains(&v.point))
-                    })
-                    .then(|| f.key())
-            }));
+            let named = |v: VertexKey| {
+                let vertex = body.vertices.get(v);
+                vertex.is_some_and(|v| points.contains(&v.point))
+            };
+            faces.extend(
+                body.face_views()
+                    .filter(|f| f.boundary().any(|m| named(m.vertex())))
+                    .map(crate::live::FaceView::key),
+            );
         }
         faces
     }

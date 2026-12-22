@@ -23,10 +23,15 @@
 //! each operand's, and a pair both of whose faces lie in one operand is
 //! that operand's pair, wherever the door took the faces from.
 //!
-//! **A face the operand's question read under a record tie matches none**
+//! **Two things are called a tie.** A *kept tie* is a tier-3 fact: two
+//! edges leaving one vertex along one ray ([`crate::TiedVertex`]); a face
+//! with one is not matched. A *record tie* is a contact a record states
+//! between two cells of one solid, which the question reads as one shared
+//! cell ([`crate::rest_facts::RecordTies`]). A face the operand's question
+//! read under a record tie matches none either
 //! ([`crate::rest_facts::RecordTies::faces_read`]): its answers were given
-//! beside that tie, and only a solid with no tie of its own reaches the
-//! carry (`validate`'s at-rest gate asks a tied solid whole).
+//! beside that tie, and only a solid with no record tie of its own reaches
+//! the carry (`validate`'s at-rest gate asks a tied solid whole).
 //!
 //! **A finished body's image under an isometry** keeps every keyed cell
 //! of its source ([`FinishedOperand::image_of`]): its faces are compared
@@ -173,7 +178,11 @@ fn curve<T: Real>(b: &Body<T>, e: EdgeKey) -> Option<(HalfEdgeKey, &geom_brep::E
 }
 
 /// **Whether two faces read as one to the embedding question** (module
-/// docs): every input it reads of either, place for place, one value.
+/// docs): the inputs listed there, place for place, one value each. The
+/// list is kept by hand
+/// (`work/embedgate/the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads.md`),
+/// and a record tie is none of them: [`Carry::new`] leaves the faces that
+/// read one out before any is compared.
 fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     let (Ok(sx), Ok(sy)) = (x.body.face_surface(x.face), y.body.face_surface(y.face)) else {
@@ -303,15 +312,17 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
         let operands = operands
             .iter()
             .map(|operand| {
-                // Per face, not per solid: a tie reaches the question by two
-                // ways, each through one face alone. The face's lifted
-                // boundary (`clearance::boundary_of`, the one reader of
-                // `PointTies`): its punctures and slits, its edges' classes,
-                // cuts and spans, its vertices' class names. And the runs
-                // tier 3' keeps at a tie (`Tier3Facts::keep_record_ties`),
-                // kept for the faces at the tie. A face not in this set holds
-                // none of those cells, so both are what they would be with
-                // no tie, and a pair of two such faces reads no other face.
+                // Per face, not per solid. A record tie enters the question
+                // at one place: `PointTies::of_tied`, handed through
+                // `windows_tied` to `boundary_of`, which lifts one face. It
+                // changes that face's edges by a tie on an edge of the face
+                // (a class, a cut, a span) or on the face (a slit, a
+                // puncture), and its names by a vertex's class. The runs
+                // tier 3' keeps at a tie (`keep_record_ties`) are of the
+                // faces at the tie. So a face none of whose edges, vertices
+                // or points a tie names, and which no tie names, has the
+                // boundary, names and facts it has with no tie, and a pair
+                // of two such faces reads no third face.
                 let tied = operand.facts.record_ties().faces_read(&operand.body);
                 let faces: BTreeMap<FaceKey, Boundary> = operand
                     .body
