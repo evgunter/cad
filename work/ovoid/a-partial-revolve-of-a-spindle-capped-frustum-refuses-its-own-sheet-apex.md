@@ -8,6 +8,7 @@ closed: 2026-12-22
 priority: P1
 cost: M
 branch: ovoid/part-turn-spindle-cap
+pr: 9764
 ---
 
 
