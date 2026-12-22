@@ -179,12 +179,14 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
 }
 
 /// The image of `carrier` over its domain with `ends` stated, and its
-/// certificate's envelope, at the scalar `T`.
-fn certified<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
+/// certificate's envelope, at the scalar `T`, read through `lane` (the
+/// fitted door at `T`, `Some(FittedLane::certified())`).
+fn certified<T: Decide>(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     ends: SingularEnds,
     at: impl Fn(f64) -> T + Copy,
+    lane: Option<impl crate::FittedLaneOf<T>>,
 ) -> Result<(ProjectedImage<T>, PcurveCache<T>), PcurveCertifyError> {
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -194,15 +196,7 @@ fn certified<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
     let Pcurve::Projected(image) = chart_pcurve_over_ends(&c, t0, t1, ends, &s, band())? else {
         panic!("a net's image on a cone is the projected one")
     };
-    let cert = PcurveCache::certify_projected(
-        (*image).clone(),
-        t0,
-        t1,
-        &c,
-        &s,
-        band(),
-        Some(crate::FittedLane::certified()),
-    )?;
+    let cert = PcurveCache::certify_projected((*image).clone(), t0, t1, &c, &s, band(), lane)?;
     Ok((*image, cert))
 }
 
@@ -221,15 +215,27 @@ fn certified<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
 fn a_net_ending_at_a_cones_apex_certifies_at_every_scalar() {
     for (name, c, s, ends) in cases() {
         let stated = ends.stated();
-        let (image, _) = certified(&c, &s, stated, |x| x)
-            .unwrap_or_else(|e| panic!("{name}: certifies at f64, got {e:?}"));
+        let (image, _) = certified(
+            &c,
+            &s,
+            stated,
+            |x| x,
+            Some(crate::FittedLane::<f64>::certified()),
+        )
+        .unwrap_or_else(|e| panic!("{name}: certifies at f64, got {e:?}"));
         assert_eq!(
             image.apex(),
             stated,
             "{name}: the image reads its stated ends"
         );
-        certified(&c, &s, stated, Interval::from_f64)
-            .unwrap_or_else(|e| panic!("{name}: certifies at Interval, got {e:?}"));
+        certified(
+            &c,
+            &s,
+            stated,
+            Interval::from_f64,
+            Some(crate::FittedLane::<Interval>::certified()),
+        )
+        .unwrap_or_else(|e| panic!("{name}: certifies at Interval, got {e:?}"));
     }
 }
 
@@ -270,7 +276,14 @@ fn a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex() {
 fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
     for (name, c, s, ends) in cases() {
         let stated = ends.stated();
-        let (image, cert) = certified(&c, &s, stated, |x| x).unwrap();
+        let (image, cert) = certified(
+            &c,
+            &s,
+            stated,
+            |x| x,
+            Some(crate::FittedLane::<f64>::certified()),
+        )
+        .unwrap();
         let envelope = cert.certificate().limbs().1;
         let pcurve = Pcurve::Projected(Box::new(image));
         let (_, e) = projected::chart_frame(&s).unwrap();
@@ -348,12 +361,8 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
     let delta = 0.1 * band().zero();
     let mut points = net.control().to_vec();
     points[0] = o + e[0] * delta;
-    let moved = NurbsCurve3::new(
-        net.knots_f64_interim().clone(),
-        points,
-        net.weights_f64_interim().to_vec(),
-    )
-    .unwrap();
+    let moved =
+        NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
     let c = Curve3::Nurbs(Arc::new(moved));
     let ci = c.fixture_at(geom_core::lift::Stated(at));
     let stated = Ends::Leaving.stated();

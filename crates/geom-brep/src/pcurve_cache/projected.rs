@@ -600,11 +600,16 @@ pub(super) fn apex_span<T: SpanLocate>(
     apex: SingularEnds,
     (lo, hi): (f64, f64),
 ) -> Option<ApexSpan<T>> {
-    let (d0, d1) = net.knots_f64_interim().domain();
-    let knots = net.knots_f64_interim().knots();
+    let (d0, d1) = held_domain(net)?;
+    let values = net.knot_values().values();
     let (k1, kl) = (
-        *knots.iter().find(|&&k| k > d0)?,
-        *knots.iter().rev().find(|&&k| k < d1)?,
+        values
+            .iter()
+            .find_map(|&k| held_point(k).filter(|&k| k > d0))?,
+        values
+            .iter()
+            .rev()
+            .find_map(|&k| held_point(k).filter(|&k| k < d1))?,
     );
     let (leaves, arrives) = (apex.start && hi <= k1, apex.end && lo >= kl);
     let (a, b) = match (leaves, arrives) {
@@ -637,6 +642,20 @@ pub(super) fn apex_span<T: SpanLocate>(
         held: (held_param(held, a), held_param(held, b)),
         g,
     })
+}
+
+/// A held knot as the point it is: a carrier's knots are points
+/// (`CarrierKnotNotAPoint`), and a knot that reads as none names no break.
+fn held_point<T: SpanLocate>(k: T) -> Option<f64> {
+    k.structure_bracket()
+        .filter(|(lo, hi)| lo == hi)
+        .map(|(lo, _)| lo)
+}
+
+/// A net's knot domain off its held knots ([`held_point`]).
+fn held_domain<T: SpanLocate>(net: &NurbsCurve3<T>) -> Option<(f64, f64)> {
+    let (d0, d1) = net.knot_values().domain();
+    Some((held_point(d0)?, held_point(d1)?))
 }
 
 /// One end span of a net on a cone's apex ([`apex_span`]).
@@ -2357,11 +2376,11 @@ pub(crate) fn project_ending<T: Decide>(
     // span's apex control is the end's point.
     let apex = match (&framed, &chart, span) {
         (FramedCarrier::Net(net), ProjectedChart::Cone { .. }, Some((t0, t1))) => {
-            let (d0, d1) = net.knots_f64_interim().domain();
-            let at = |t: T, d: f64| t.structure_bracket() == Some((d, d));
+            let at = |t: T, d: Option<f64>| d.is_some() && held_point(t) == d;
+            let domain = held_domain(net);
             SingularEnds {
-                start: ends.start && at(t0, d0),
-                end: ends.end && at(t1, d1),
+                start: ends.start && at(t0, domain.map(|d| d.0)),
+                end: ends.end && at(t1, domain.map(|d| d.1)),
             }
         }
         _ => SingularEnds::default(),
@@ -3329,7 +3348,9 @@ fn apex_cuts<T: Decide>(
         if !on {
             continue;
         }
-        let (d0, d1) = twin_net.knots_f64_interim().domain();
+        let Some((d0, d1)) = held_domain(twin_net) else {
+            continue;
+        };
         let at = if leaves { d0 } else { d1 };
         let Some(end) = apex_span(twin_net, image.apex, (at, at)) else {
             continue;
@@ -3464,15 +3485,24 @@ fn apex_reading<T: Decide>(
         image: PcurveKind::Projected,
         why,
     };
-    let (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) =
-        (image.chart, twin)
+    // The twin's own sine and cosine, as its metre conversion reads them.
+    let (
+        ProjectedChart::Cone { sin, cos, .. },
+        Some(Meters::Cone {
+            sin: twin_sin,
+            cos: twin_cos,
+            ..
+        }),
+    ) = (image.chart, Meters::of(twin, image.chart.locus(), |x| x))
     else {
         return Err(refuse(
             "an image with an apex end is a net's on a cone chart",
         ));
     };
-    let (d0, d1) = net.knots_f64_interim().domain();
-    let at = |t: T, end: f64| t.structure_bracket() == Some((end, end));
+    let Some((d0, d1)) = held_domain(net) else {
+        return Err(refuse("the net's knot domain is not two points"));
+    };
+    let at = |t: T, end: f64| held_point(t) == Some(end);
     if (image.apex.start && !at(t0, d0)) || (image.apex.end && !at(t1, d1)) {
         return Err(refuse(
             "an apex end of the image is not the edge's end at the net's domain end",
@@ -3488,14 +3518,19 @@ fn apex_reading<T: Decide>(
         .zip(twin_net.control())
         .map(|(q, p)| q.distance(*p))
         .collect();
-    let (knots, degree) = (
-        net.knots_f64_interim().knots(),
-        net.knots_f64_interim().degree(),
-    );
+    let knots: Vec<f64> = net
+        .knot_values()
+        .values()
+        .iter()
+        .map(|&k| held_point(k).unwrap_or(f64::NAN))
+        .collect();
+    let degree = net.knot_values().degree();
+    // A NaN knot fails both comparisons, so its control is read wherever
+    // its other end reaches; a support missing an end is read everywhere.
     let gap_over = |(a, b): (f64, f64)| {
         gaps.iter()
             .enumerate()
-            .filter(|&(i, _)| knots[i] < b && knots[i + degree + 1] > a)
+            .filter(|&(i, _)| !(knots[i] >= b || knots[i + degree + 1] <= a))
             .fold(T::zero(), |m, (_, &g)| m.max(g))
     };
     let window = window_of(hull, (t0, t1))?.parts;
@@ -3530,7 +3565,7 @@ fn apex_reading<T: Decide>(
         &apex,
         true,
     )?;
-    let (s, c) = (half_angle.sin().abs(), half_angle.cos().abs());
+    let (s, c) = (twin_sin.abs(), twin_cos.abs());
     let (mut ratio, mut fidelity) = (T::zero(), T::zero());
     for j in window.filter(|j| !apex.contains(j)) {
         let span = &hull.spans[j];
