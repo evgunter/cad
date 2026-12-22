@@ -63129,8 +63129,13 @@ mod posed_rows {
     /// meridian's heading), and against one east of the meridian (the two
     /// sharing the meridian's heading). Both pairs lie on one carrier
     /// through a common sector or ray at the vertex, so no separator parts
-    /// them strictly: neither is certified. Red, certified, if a quadrant
-    /// is read on the wrong side.
+    /// them strictly: neither is certified, each read (split, or refused
+    /// uncertified), not refused for want of tier 3's facts. It holds the
+    /// reading to "never certified" only: a corner read on the wrong side
+    /// is refused, not certified, so it does not go red on that. The
+    /// certifying side is the oblique trihedron's fillet
+    /// (`sweep general_circle_octant_dual`, `m5_pr12_fix_pass` f4), a plane
+    /// against a corner sphere opposite it at the vertex.
     #[test]
     fn two_sphere_corners_whose_sectors_meet_at_a_vertex_alone_are_not_certified() {
         let s = sphere();
@@ -63158,7 +63163,7 @@ mod posed_rows {
                 ball,
             }
         }
-        let a = meridian_corner(phi, lat, (1.0, 0.4), geom_brep::FaceSense::ALONG);
+        let a = meridian_corner(phi, lat, (1.0, 0.4), geom_brep::FaceSense::ALONG).with_runs();
         let (la, ba) = reach(&s, &a, cell);
         for (other, what) in [
             (
@@ -63178,7 +63183,15 @@ mod posed_rows {
                 &near,
                 band(),
             );
-            assert!(!matches!(got, Outcome::Certified { .. }), "{what}: {got:?}");
+            // Read, with tier 3's facts on both faces, not refused for
+            // want of them.
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Split { .. } | Outcome::Refuse(EngineRefusal::Uncertified { .. })
+                ),
+                "{what}: {got:?}"
+            );
         }
     }
 
