@@ -385,7 +385,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::{Curve3, Surface};
 use geom_brep::PolygonOrientation;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
-use geom_core::{Band, Bounds, Ends, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
@@ -1959,7 +1959,7 @@ fn unled_at_collapse(
     };
     [st.x, st.y, st.z]
         .iter()
-        .all(|c| !c.is_certified() || (certified_lo(c) <= 0.0 && 0.0 <= certified_hi(c)))
+        .all(|c| !c.is_certified() || (certified_lo(*c) <= 0.0 && 0.0 <= certified_hi(*c)))
 }
 
 /// **A spline face one-to-one over `rect` but at its collapsed side**:
@@ -6312,7 +6312,7 @@ fn spline_ends(
     let one_real = |p: Point3<Interval>| {
         [p.x, p.y, p.z]
             .iter()
-            .all(|c| certified_lo(c) == certified_hi(c))
+            .all(|c| certified_lo(*c) == certified_hi(*c))
     };
     let sound = ends
         .iter()
@@ -7830,7 +7830,7 @@ fn posed_extent(
     let mut prev: Option<(f64, f64)> = None;
     for &(i, plus) in order {
         let (carrier, (t0, t1)) = b.edges.get(i)?.arc.as_ref()?;
-        let mut pieces = pieces_of((certified_lo(t0), certified_hi(t1)), PIECES);
+        let mut pieces = pieces_of((certified_lo(*t0), certified_hi(*t1)), PIECES);
         if !plus {
             pieces.reverse();
         }
@@ -8536,7 +8536,7 @@ fn wall_told(
 ) -> bool {
     let pieces: Vec<(f64, f64)> = pieces_of(span, PIECES)
         .iter()
-        .map(|t| (certified_lo(t), certified_hi(t)))
+        .map(|t| (certified_lo(*t), certified_hi(*t)))
         .collect();
     let reach = reach_of(
         pieces
@@ -10532,7 +10532,7 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
     let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
-    ChartCurve::of(row, (certified_lo(t0), certified_hi(t1)), closed(rim))
+    ChartCurve::of(row, (certified_lo(*t0), certified_hi(*t1)), closed(rim))
 }
 
 /// **The form [`present_curved`] reads an edge's chart curve in on
@@ -11078,7 +11078,7 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
         let d = x - y;
         let k = (0.5 * (certified_lo(d) + certified_hi(d)) / (0.5 * TURN)).round();
         let off = d - half_turn * at(k);
-        (certified_lo(off) > 0.0 || certified_hi(off) < 0.0)
+        certified_lo(off) > 0.0 || certified_hi(off) < 0.0
     };
     meridians
         .iter()
@@ -12319,7 +12319,7 @@ impl ChartCurve {
         let deck = turns(k as f64);
         let gap = DECK_GAP
             * [a, b].iter().fold(1.0, |m, x| {
-                max_bound(m, x.ends().map_or(f64::NAN, Ends::mag))
+                max_bound(m, x.ends().map_or(f64::NAN, geom_core::Ends::mag))
             });
         let off = (moved - deck).abs();
         (certified_hi(off) <= gap).then(|| (k, hull(deck, moved)))
@@ -13121,7 +13121,7 @@ fn conic_arc(r: &Rim) -> bool {
 /// [`ruled_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
     r.arc.as_ref().is_some_and(|(_, (t0, t1))| {
-        let (lo, hi) = (certified_lo(t0), certified_hi(t1));
+        let (lo, hi) = (certified_lo(*t0), certified_hi(*t1));
         lo.is_finite() && hi.is_finite() && !whole_turn(lo, hi)
     })
 }
@@ -13584,7 +13584,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let ((p0, d0), (_, d1)) = (jet(*t0), jet(*t1));
     // The span's ends only place the half point: `boundary_of` admits the
     // lifted span only where it certifies.
-    let (half, _) = jet(at(geom::mid_param(certified_lo(t0), certified_hi(t1))));
+    let (half, _) = jet(at(geom::mid_param(certified_lo(*t0), certified_hi(*t1))));
     let chord = (half - p0).norm();
     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
     // A choice between a refusal and a decision, unasked. False: no join,
@@ -15482,7 +15482,10 @@ fn present_line_corner<'a>(
     // `R`: the cell, the line, and the vertices `ends` on it.
     let rect = |ends: &[Interval]| {
         let along = ends.iter().fold((mlo, mhi), |(a, z), m| {
-            (min_bound(a, certified_lo(m)), max_bound(z, certified_hi(m)))
+            (
+                min_bound(a, certified_lo(*m)),
+                max_bound(z, certified_hi(*m)),
+            )
         });
         let (x, y) = match held {
             Axis::U => (across, along),
@@ -16429,7 +16432,7 @@ fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
     Some((
         end,
         end.pick((*t0, *t1)),
-        (certified_lo(t0), certified_hi(t1)),
+        (certified_lo(*t0), certified_hi(*t1)),
     ))
 }
 
@@ -17067,7 +17070,7 @@ fn piece_images(h: &ChartCurve, span: (f64, f64)) -> Vec<PieceImage> {
     pieces_of(span, PIECES)
         .iter()
         .map(|t| {
-            let pq = (certified_lo(t), certified_hi(t));
+            let pq = (certified_lo(*t), certified_hi(*t));
             (pq, h.at(Interval::from_bounds(pq.0, pq.1)))
         })
         .collect()
@@ -17875,7 +17878,7 @@ fn walk_from_vertex(
         // The pieces in order from the vertex, each with its depth.
         let mut todo: Vec<((f64, f64), u32)> = pieces
             .iter()
-            .map(|t| ((certified_lo(t), certified_hi(t)), 0))
+            .map(|t| ((certified_lo(*t), certified_hi(*t)), 0))
             .collect();
         if end == End::Start {
             todo.reverse();
@@ -18264,8 +18267,8 @@ fn graph_read(
     // next edge's other runs are held apart by the second `apart`, on the
     // `R` its run grows.
     let gap = |g: &Interval| {
-        let d = crate::chain_parity::gap((certified_lo(g), certified_hi(g)), (b0, b1));
-        if d.is_nan() || certified_lo(g).is_nan() || certified_hi(g).is_nan() {
+        let d = crate::chain_parity::gap((certified_lo(*g), certified_hi(*g)), (b0, b1));
+        if d.is_nan() || certified_lo(*g).is_nan() || certified_hi(*g).is_nan() {
             f64::INFINITY
         } else {
             d
@@ -19106,7 +19109,10 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
     let (lo, hi) = reach
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), r| {
-            (min_bound(l, certified_lo(r)), max_bound(h, certified_hi(r)))
+            (
+                min_bound(l, certified_lo(*r)),
+                max_bound(h, certified_hi(*r)),
+            )
         });
     if !(lo.is_finite() && hi.is_finite()) {
         return None;
@@ -23881,8 +23887,6 @@ fn planes_through(
 /// **A plane separator that holds a piece of the boundary by its
 /// construction**, and the one mint of that claim.
 mod anchored {
-    use geom_core::Bounds;
-
     use super::{Curve3, EdgeKey, Interval, Point3, Psi, Rim, Vec3, VertexKey, at};
 
     /// **A plane `ψ = n·(x − q)` and what it holds by construction**, one
@@ -23924,7 +23928,10 @@ mod anchored {
             return None;
         };
         Some((
-            line.eval(at(geom::mid_param(certified_lo(t0), certified_hi(t1)))),
+            line.eval(at(geom::mid_param(
+                super::certified_lo(*t0),
+                super::certified_hi(*t1),
+            ))),
             dir.get(),
         ))
     }
@@ -24016,7 +24023,7 @@ fn one_stored_line(r: &Rim, s: &Rim) -> bool {
     let zero = |v: Vec3<Interval>| {
         [v.x, v.y, v.z]
             .iter()
-            .all(|c| certified_lo(c) == 0.0 && certified_hi(c) == 0.0)
+            .all(|c| certified_lo(*c) == 0.0 && certified_hi(*c) == 0.0)
     };
     match (r.arc.as_ref(), s.arc.as_ref()) {
         (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {

@@ -3005,7 +3005,7 @@ fn displaces<T: Bounds>(
     let Some((m, r)) = held else {
         return true;
     };
-    match certified_hi(margin).total_cmp(&certified_hi(m)) {
+    match certified_hi(margin).total_cmp(&certified_hi(*m)) {
         core::cmp::Ordering::Equal => match (named(refusal), named(r)) {
             (Some(a), Some(b)) => entity_order(a, b).is_lt(),
             _ => false,
