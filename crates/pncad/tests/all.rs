@@ -7864,6 +7864,12 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
+///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
+///   emitted of each piece: where a read of an earlier piece's centre,
+///   start or ray resolves inside the document layer's resolution
+///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
+///   resolves it.
 /// - `reversed_joint`, where joint `j` of a chain lands when the chain
 ///   is reversed: the document layer's loop anchor
 ///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
@@ -7881,13 +7887,18 @@ fn the_root_readers_read_statements_not_lines() {
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 7] = [
+const PROFILE_NOT_CARRIED: [&str; 12] = [
+    "Emission",
     "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
+    "PieceCarrier",
+    "PieceEmission",
+    "PrefixEmission",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "prefix_emission",
     "reversed_joint",
 ];
 

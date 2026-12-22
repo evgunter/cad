@@ -1329,25 +1329,16 @@ fn a_tangent_plane_lists_a_point_at_an_extreme_and_a_loop_at_a_saddle() {
 /// and every `h` (0, 0.01, −0.3, and each critical value offset by
 /// `±1e-2`, `±1e-4`, `±1e-6`), in both orders, the value either counts
 /// exactly that many loops, or decides a tangency, or refuses in band;
-/// it never miscounts. A transverse pose carries (in one order, the
-/// offsets `±1e-2` and the three plain heights) to exactly the counted
-/// loops, or refuses typed; it never desyncs.
+/// it never miscounts. A height nearer a critical value than the band's
+/// reach (its escalation, `K·ε`) cannot be read transverse; every pose
+/// past that reach counts its loops, neither refusing nor deciding a
+/// tangency, and the reach stays under the offset `1e-4`, so at least the
+/// 418 poses at the plain heights and the offsets `±1e-2`, `±1e-4` are
+/// held to it. A transverse pose carries (in one order, the offsets
+/// `±1e-2` and the three plain heights) to exactly the counted loops, or
+/// refuses typed; it never desyncs.
 #[test]
 fn the_count_is_the_morse_count_at_every_pose_near_every_critical_height() {
-    // Pinned red at ε 1e-6: 418 of the 594 poses count transverse there,
-    // under the row's floor of 500; whether the floor is one number for
-    // every band or scales with the band's reach is the open row
-    // (`work/orbit/the-morse-count-rows-floor-is-one-number-for-every-band.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the Morse count at ε 1e-6",
-        &["418 transverse poses counted of 594"],
-        count_is_the_morse_count_at_every_pose_near_every_critical_height,
-    );
-}
-
-fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
     use geom_brep::Components;
     let axis = Vec3::new(0.2, 0.9, -0.4).normalize();
     let u = axis.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
@@ -1357,7 +1348,13 @@ fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
         ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     let (big, r) = (2.0_f64, 0.5_f64);
-    let mut checked = 0;
+    let reach = band().escalate();
+    assert!(
+        reach < 1e-4,
+        "the band's reach {reach:e} covers the offset 1e-4, so the row would hold only its \
+         plain heights and the offsets ±1e-2 past it"
+    );
+    let (mut past, mut missed) = (0, Vec::new());
     for s in [
         0.05, 0.2, 0.24, 0.249, 0.251, 0.26, 0.3, 0.5, 0.7, 0.9, 0.99,
     ] {
@@ -1382,6 +1379,7 @@ fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
                 frame: geom::Frame::new(center + n * h, n, side),
             };
             let what = format!("s {s}, h {h}");
+            let past_reach = crit.iter().all(|c| (h - c).abs() >= reach);
             for (k, (a, b)) in [(&plane, &torus), (&torus, &plane)].into_iter().enumerate() {
                 let section =
                     match geom_brep::pair_section(a, b, None, None::<geom_core::NoLane>, band()) {
@@ -1389,17 +1387,28 @@ fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
                         Ok(SectionRead::Elsewhere(_)) => {
                             panic!("{what}: a tilted plane is the value's")
                         }
-                        Err(SectionError::Escalated(_)) => continue,
+                        Err(SectionError::Escalated(_)) => {
+                            if past_reach {
+                                missed.push(format!("{what} (order {k}): escalated"));
+                            }
+                            continue;
+                        }
                         Err(e) => panic!("{what}: {e:?}"),
                     };
                 if !section.decided().is_empty() {
+                    if past_reach {
+                        missed.push(format!(
+                            "{what} (order {k}): decided {:?}",
+                            section.decided()
+                        ));
+                    }
                     continue;
                 }
                 let Components::Counted(listed) = section.components() else {
                     panic!("{what}: counted");
                 };
                 assert_eq!(listed.len(), morse(h), "{what}: the Morse count");
-                checked += 1;
+                past += usize::from(past_reach);
                 if carry && k == 0 && !listed.is_empty() {
                     match section.carry(Some(SsiLane::marched()), band()) {
                         Ok(carried) => assert_eq!(
@@ -1414,7 +1423,11 @@ fn count_is_the_morse_count_at_every_pose_near_every_critical_height() {
             }
         }
     }
-    assert!(checked >= 500, "{checked} transverse poses counted of 594");
+    assert!(
+        missed.is_empty(),
+        "{} poses past the band's reach {reach:e} did not count transverse ({past} did): {missed:#?}",
+        missed.len()
+    );
 }
 
 /// **A torus at a placement that is no finite number escalates against

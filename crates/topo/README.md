@@ -108,9 +108,11 @@ point, an edge or an area (`crate::coincidence`), for the document's
 `unproven-coincidence` lint; a margin in band refuses, with nothing to
 bridge it; structure is decided at the document's door, not here. At rest,
 certification runs both ways: a record with no witness is
-`StaleContactDeclaration`, and a touch no record backs is
-`UnrecordedContact` inside one group of the body (one op's result, one
-copy) — and between two groups (two copies, two imported instances)
+`StaleContactDeclaration`, and a touch no record backs between two
+solids of one group of the body (one op's result, one copy) is
+`UnrecordedContact`; within one solid it is the embedding question's
+to refuse (DESIGN `[topology.tiers]`), and the census reads a solid's
+own cells only where a record names them — and between two groups (two copies, two imported instances)
 the census records it, a row of its own Zero and a record citing it,
 which its next pass confirms like any other (`record_at_rest`, D1
 (iii)).
@@ -186,7 +188,11 @@ side clears only
   within twice the zero threshold of those edges, inside the pads: a
   block in a plate's reflex notch, its base in the plate top's plane
   and its walls standing on it, which no direction or depth parts, or
-- where the pair meets, by the touch analysis, which reads planar faces,
+- where the pair meets, by reading each meeting's sides: along one line
+  between planar faces by tier 3′'s wedge reading (two coincident edges,
+  an edge lying in a face) where no sheet it levers at an edge's length
+  runs shorter than that, and otherwise by the touch analysis, which
+  reads planar faces,
   and a sphere or cylinder face holding the touch point strictly inside
   it, with nothing else of its solid there, as its carrier's side
   (`topo::link`'s `Round`) against the other solid's planar link: any
@@ -199,19 +205,20 @@ side clears only
 
 and refuses `CensusUndecidable` otherwise. Within one solid, two
 distinct-key curved faces touching along a tangent locus through both
-interiors are discovered like any touch, and refuse `UnrecordedContact`
-where no record backs them; that discovery is the C9 exclusion ring
-for same-solid pairs. Its line lane is built
-(`census::sweep_same_solid_tangent_lines`): faces of one solid sharing
-no edge, on distinct carriers whose closed-form tangent line runs
-through both, read on the lane that confirms a two-carrier face–face
-record, where a material crescent is `CuspEdgesMissing` (C4); the
-rest of the ring is Open.
+interiors with no record backing them are a meeting no tie states,
+which the embedding question refuses (DESIGN `[topology.tiers]`); the
+census reads such a pair only where a record names it. Two faces of
+one solid sharing no edge, on distinct carriers whose closed-form
+tangent line runs through both, are read on the lane that confirms a
+two-carrier face–face record, where a material crescent is
+`CuspEdgesMissing` (C4).
 
 A record licenses a coincidence, never a side. Every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
-a recorded face pair — is read by the one touch analysis, and the pair
-clears only when each meeting reads Rest. A touch at a point is read
+a recorded face pair — is read for sides, along one line between planar
+faces by tier 3′'s wedge reading where every sheet it levers runs at
+least the edge's length, and elsewhere by the one touch analysis, and
+the pair clears only when each meeting reads Rest. A touch at a point is read
 once for the solid pair and the point, each side the solid's link there
 — every face of it at a vertex on the point's keys, or tied to the
 point by a record or a finding — and every meeting at the point shares
@@ -271,8 +278,12 @@ pair is from the two cells' carriers:
 The shared chart comes from one of three authorities, tried in fixed
 order (`glued_pair_overlap`):
 
-1. one chart (`declared_chart`: one key, or two bit-identical
-   descriptions);
+1. one chart, where the two faces have one: one key, and, for the kinds
+   the two authorities below do not serve, two bit-identical
+   descriptions (`declared_chart`). A point scalar can read two
+   descriptions bit-identical and an enclosure with width cannot, so a
+   planar or cylinder pair under two keys takes the authority every
+   scalar asks;
 2. for a recorded **planar** pair, the shared world carrier: one plane
    description taken as the representative frame. This is legitimate by
    the frame-invariance lemma at `world_carrier` (both chart maps are
@@ -784,8 +795,17 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    ban is independent: a promoted detached cycle ring disconnects a
    shell with neither an empty loop nor a strut).
 3. **Tier 3 "geometric"** — [tolerance.residuals] residual certification, plus the
-   **material wedge-angle predicate**: at every edge the material wedge
-   ∈ (0, 2π), bounded away from the ends by θ = ε/r; wedge = π is the
+   **material wedge-angle predicate**: at every edge the two faces'
+   tangent planes either part, a **crease**, or are one plane, a
+   **tangency**. They part only where no move within the band takes the
+   edge off either face or turns their surfaces tangent beside it.
+   Today's means: the greatest parting the first two orders give
+   across the edge over the narrower face's run R from it,
+   max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²), held against the
+   band, with θ the angle between the tangent planes and κ_rel the
+   surfaces' relative normal curvature across the edge, unsigned; a
+   crease reads it from below and a tangency from above. At a crease
+   the material wedge ∈ (0, 2π); at a tangency wedge = π is the
    legal smooth-seam case; and the ends carry a **second-order arm**:
    wedge = 0 (a cusp) and wedge = 2π (a knife slit, an isolated cusp's
    `revert` image — legal together or not at all) are legal iff the tangency is
@@ -987,10 +1007,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      certifier on one carrier or two planes and the jet schedule
      along the closed-form tangent line on two other carriers,
      cross-solid pairs with a curved
-     side in reach refuse as undecidable, same-solid distinct-key
-     pairs touching along a closed-form tangent line are discovered
-     (C2), and the other same-solid distinct-key curved pairs stay
-     undetected until C9/C6 (`topo::census` module docs). A record or candidate outside a certifier's lane refuses
+     side in reach refuse as undecidable, and within one solid the
+     census reads only the pairs a record names, the embedding
+     question searching the rest (DESIGN `[topology.tiers]`). A record or candidate outside a certifier's lane refuses
      typed `CensusUnsupported`, never samples. Every comparison is a
      named trilean ([verdicts]); indeterminates surface as typed
      `CensusEscalated`, never a silent skip.
@@ -1547,8 +1566,10 @@ crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOrient
 `SameSide`, and two distinct planes answer for nothing. The census reads sides in three
 other places. Along one line it reads them by one wedge reading: two
 coincident edges' material wedges (pass 5, `line_wedges`, the reading
-the Boolean's result gate takes too), and an edge lying in a face of its
-own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
+the Boolean's result gate takes too, and arm 2 for two solids' unrecorded
+pair), and an edge lying in a face (`edge_in_face_sides`: pass 4 for a
+face of its own solid, planar or curved; arm 2 for a planar face of
+another solid), each edge's
 wedge from its two faces' sheets at a point, a direction strictly inside
 it by tier 3's pinch-corner reading under names of its own, and a face
 as the straight wedge its tangent plane makes. Against a planar face,
@@ -1558,9 +1579,16 @@ read as its chord across the edge (`FaceSector::chord`): the wedge
 reading would take such a face's side from its tangent at the edge's
 length, where the arc may already have bent back across the plane, and
 the chord reading takes it at the face's own lever. A wall on a curved
-face's tangent plane refuses in band. The other two places read through the touch analysis's `rest` module: arm 2's
-touches between two solids (`TouchSite::verdict`, by `rest::judge`);
-and every point where one
+face's tangent plane refuses in band. Between two solids, a line touch
+with a face that is not planar is not read by the wedge reading: the
+touch analysis refuses it, as the exclusion step says. Nor is one where
+a sheet the reading levers at an edge's length, a wall's or the face's,
+runs shorter than that length: a sign read past the sheet's own end
+could decide a touch the geometry leaves in band, so the touch analysis
+reads it at its own scale (`TouchSite::along_a_line`). The other two
+places read through the touch analysis's `rest` module: arm 2's touches
+between two solids at a point (`TouchSite::verdict_at`, by
+`rest::judge`); and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
 by `rest::one_material`), a link holding a curved face, a face with a
 curved edge held at its corner, a planar face with a spline edge, or a
@@ -2344,5 +2372,4 @@ reads no extent.
   two coincident cusp edges, which no op builds yet
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 - Sphere, cone and torus cross-description recorded pairs refuse
-  `ChartDivergence`; the C9 exclusion ring for same-solid distinct-key
-  curved pairs is built for the closed-form tangent line only (C2).
+  `ChartDivergence`.

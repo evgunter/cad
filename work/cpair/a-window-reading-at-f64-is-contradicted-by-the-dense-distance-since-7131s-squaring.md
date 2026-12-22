@@ -152,3 +152,15 @@ aspect is at most 13 across them (four of the six contradictions read
 ## 2026-12-17: the rate on main, and seven more seeds red at every eps (GREEN lane C)
 
 On main `5e043ae29`, the sweep run alone at fresh random seeds is red at 15 of 200 with `CAD_TOLERANCE_EPS=1e-12` and 9 of 100 at the default ε, about 8%, every red an `f64` `Recedes` at the needle band. CONIC's seven seeds from PR 9157's review (`0x7e480d85753c24d8`, `0x8fbd8293ee15d987`, `0x07a98f9a09176d41`, `0xf4b64c49cc3b7770`, `0x391f23e391179275`, `0x3dacc4b93ae01457`, `0xfe80e90576b45ebf`) and the 12-15 nightly's `0xd4ec372cfe800e10` are each red at the default ε and at 1e-12 with the same count of contradictions: the band is the sweep's own, so the eps row does not matter. GREEN leaves the sweep enabled under Ev's 20% rule (`work/green/main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12.md`, closed).
+
+## 2026-12-22: another seed (BOXFINISH, PR 9750)
+
+`CAD_FUZZ_SEED=0x3ef22034c2bdf167 CAD_FUZZ_EFFORT=1` on PR 9750's slow
+set (run 50990227310): draw 34, an `f64` `Recedes` on a circle of radius
+797.6 m, at the needle band. The same seed gives the same draw on main
+`3787c9bca9`, so it is this row's shape and not that PR's.
+
+Another PR 9750 slow set (run 51098971175) drew
+`CAD_FUZZ_SEED=0x9226327b9414a0dc CAD_FUZZ_EFFORT=1`: draw 42, an `f64`
+`Recedes` on (-3.0449e-10, -3.0433e-10) of a circle centred about 333 m out.
+The same seed gives the same draw and interval on main `126147c7d6`.

@@ -2054,11 +2054,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     // ---- the sealed hollow: the document's own value ----
-    let pot = body_at(&ev, r.pot, tol);
+    let pot = finished_at(&ev, r.pot, tol);
     let crate::StepRoundTrip {
         voids: sealed_voids,
         volume: sealed_volume,
-    } = crate::step_round_trip("teapot_sealed", &pot, tol);
+    } = crate::read_back(
+        "teapot_sealed",
+        &crate::node_step("teapot_sealed", &ev, r.pot, tol),
+        &pot,
+        tol,
+    );
     let (pv, pe, pf) = (
         pot.vertices().count(),
         pot.edges().count(),
@@ -3060,8 +3065,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 records_at(&ev, r.joined),
             )
             .transparent(45)
-            .named(&ev, r.joined),
-            SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
+            .named(&ev, r.joined)
+            .of_node(&ev, r.joined, tol),
+            SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
+                .named(&ev, r.lid)
+                .of_node(&ev, r.lid, tol),
         ],
     }]
 }

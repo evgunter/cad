@@ -1165,7 +1165,7 @@ mod sampled_and_fuzzed {
 mod small_arc_fuzz {
     use core::f64::consts::TAU;
     use geom::{Curve3, Surface};
-    use geom_brep::chart_singularity::{Lies, Located, Unread};
+    use geom_brep::chart_singularity::{Lies, Located, Singularity, Unread};
     use geom_brep::props::LoopEdge;
     use geom_core::{Band, Point3, Vec3};
 
@@ -1544,6 +1544,65 @@ mod small_arc_fuzz {
         assert!(
             t.right * 2 > t.right + t.straddle,
             "the walk decides most sides: {t:?}"
+        );
+    }
+
+    /// **A sliver through a pole whose walk is refined to its budget and
+    /// never clears.** Three small-circle arcs on sampled carriers, the
+    /// north pole on the third: the south pole is read by the walk, whose
+    /// area refinement bisects the steps beside the north pole, certifies
+    /// again a half the detour gave up, and spends its budget before the
+    /// area clears its bound. The south pole is then refused as its loop
+    /// (`Unread::Loop`, which tier 3 exempts at a pole), not as a
+    /// straddle.
+    #[test]
+    fn a_sliver_through_a_pole_refined_to_its_budget_is_refused_as_its_loop() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let verts = [
+            Vec3::new(
+                1.5682272607768902e-5,
+                0.0003559529105301209,
+                0.9999999365257938,
+            ),
+            Vec3::new(
+                3.175254348424182e-5,
+                0.000706332795368297,
+                0.999999750042848,
+            ),
+            Vec3::new(
+                -6.310069618054537e-5,
+                -0.001338533195810969,
+                0.9999991021731899,
+            ),
+        ];
+        let betas = [
+            0.0073478414741078996,
+            -0.010917607417957357,
+            -0.01308981215870629,
+        ];
+        let edges: Vec<LoopEdge<f64>> = (0..3)
+            .map(|i| {
+                small_arc(
+                    verts[i],
+                    verts[(i + 1) % 3],
+                    betas[i],
+                    true,
+                    i as u32,
+                    ((i + 1) % 3) as u32,
+                )
+            })
+            .collect();
+        let got = run(&sphere(), core::slice::from_ref(&edges), true, band);
+        let at = |s: Singularity| &got.iter().find(|l| l.singularity == s).unwrap().lies;
+        assert!(
+            matches!(at(Singularity::North), Ok(Lies::InsideEdge { .. })),
+            "the north pole lies on the sliver: {:?}",
+            at(Singularity::North)
+        );
+        assert!(
+            matches!(at(Singularity::South), Err(Unread::Loop { r#loop: 0 })),
+            "the south pole, read by the walk that never clears, is refused as its loop: {:?}",
+            at(Singularity::South)
         );
     }
 

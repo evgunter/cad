@@ -2,11 +2,10 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: parked
+status: dispatched
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory, a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes]
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 branch: boxfinish/delete-sweep-leaf-switch
 ---

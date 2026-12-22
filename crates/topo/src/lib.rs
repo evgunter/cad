@@ -438,7 +438,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 

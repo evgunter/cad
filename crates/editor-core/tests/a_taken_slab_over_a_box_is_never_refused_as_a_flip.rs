@@ -2,7 +2,7 @@
 //! millionth to a tenth of its depth** (`topo`'s side reader,
 //! `side_reader::aimed_ray`, read by the union's take in both lanes).
 //!
-//! `onehome_switch_parity_interval` pins this document at half-widths
+//! `a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval` pins this document at half-widths
 //! `1e-6` and `1e-9`, where every ray reads in both lanes. Over wider
 //! boxes the box lane's first aimed ray is set aside before another
 //! reads, where the witness reads by its first: this prints what the

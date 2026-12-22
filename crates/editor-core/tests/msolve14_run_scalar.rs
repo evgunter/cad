@@ -2424,3 +2424,56 @@ fn a_part_instancing_document_is_admitted_to_the_range_search() {
         "a replay that resolves its parts proves ground: {answer:?}"
     );
 }
+
+/// **A `⊔`'s finish logs alike at `f64` and over a box.** The bolted
+/// document's gather holds the bolt and its pattern's first copy in one
+/// place, so their faces, trims and corners are bit-equal at `f64` and of
+/// positive width over `± 1e-9` on the spacing, where the box holds the
+/// document's rounding many times over. The gather finishes at its door,
+/// so its node's record holds the census, and a drive certifies a leaf on
+/// equal records: every question the census asks of the pair is one both
+/// lanes ask.
+///
+/// *Red where* a point scalar takes a shortcut an enclosure cannot:
+/// bit-equal planes on one chart, bit-equal trims as one region, a
+/// carrier read at a span's end, or a reach placed at its own point
+/// decided at one bound.
+#[test]
+fn a_gathers_finish_logs_alike_over_a_box() {
+    let b = bolted("msolve14-lanes");
+    let gather = b
+        .doc
+        .product()
+        .and_then(|var| b.doc.operation_of(var))
+        .expect("the product is a gather");
+    macro_rules! recorded {
+        ($t:ty, $opts:expr) => {{
+            let ev = run_at::<$t>(&b.doc, $opts, None);
+            if let Some(e) = ev.node_error(gather) {
+                panic!("the gather finishes: {:?}", e.kind);
+            }
+            let held = ev.result(gather).expect("the gather evaluates");
+            let escalations = held.escalations().expect("the gather holds a record");
+            assert!(escalations.is_empty(), "{escalations:?}");
+            held.verdicts()
+                .expect("the gather holds a record")
+                .to_vec()
+        }};
+    }
+    let witness = recorded!(f64, &b.opts);
+    assert!(
+        witness
+            .iter()
+            .any(|v| v.predicate == "chart_region_carrier_tilt"),
+        "the census reads a declared pair"
+    );
+    let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);
+    let leaf = crate::fixture::in_session(|| recorded!(Boxed, &boxed));
+    let parted = witness.iter().zip(&leaf).position(|(w, l)| w != l);
+    assert_eq!(
+        parted.map(|at| (at, &witness[at], &leaf[at])),
+        None,
+        "the first decision the lanes part at"
+    );
+    assert_eq!(witness.len(), leaf.len(), "one record's length");
+}

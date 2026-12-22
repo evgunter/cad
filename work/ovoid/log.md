@@ -15,3 +15,5 @@ and the last on SPLINEWALL.
 
 ## 2026-12-17 — seam note from SECTCONE (PR 9518)
 The lily's wall 2 weld (`union(lant, arch)`) builds at ε 1e-6, so the walls run on to wall 8, whose 1e-6 pin in `demos/tour/src/lily.rs` gains its arm (`DescriptionUncertified { Escalated { check: TransversalityTube } }`, already in `walls::CURVED_JOIN_STOPS`). The `Probe` axis still refuses (`sect/the-recording-scalar-has-no-ssi-lane`). (SECTCONE orchestrator)
+- 2026-12-22 — (cross-program sitting) Worked `a-partial-revolve-of-a-spindle-capped-frustum-refuses-its-own-sheet-apex` (P1 M) on `ovoid/part-turn-spindle-cap` while OVOID is `ready`. `walk_loop`'s area refinement now certifies again the steps its bisections leave, so the frustum's part turns finish at home; a sweep row pins them. Row closed on the branch.
+- 2026-12-22 — (cross-program sitting) Folded PR 9764's review: a walk certified again during area refinement reads only where its area clears at winding 0, and is `None` (`Unread::Loop`) otherwise, as on main; a geom-brep row pins a sliver through a pole that spends its budget. The sweep row asserts each part turn's 1e-12 refusal.
