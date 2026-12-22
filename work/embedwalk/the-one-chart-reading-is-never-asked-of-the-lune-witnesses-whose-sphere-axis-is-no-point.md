@@ -50,7 +50,23 @@ is "never a coincidence decision"). Results, `slow=true`:
 - On main + `lune-column`: both are `Embedded`, with 2,124 and 482
   splits (run 49918944042).
 
-## Owed (a design fork, not settled by either row)
+**Not every body stops here.** The revolved ball cut by
+`sweep::test_support::two_lunes` has a carrier whose every datum is a
+point, so its pair `1v3`/`2v1` reaches the reading and is certified at
+the root with nothing split
+(`a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows`).
+What never reaches it is `lunes_poled`, and any ball whose lifted axis is
+rounded.
+
+## The fork, settled (2026-12-22)
+
+It converged on record identity: two faces are on one sphere where they
+name one stored surface (`SurfaceKey` equality), not where their lifted
+data agree. The record is on the branch
+`analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`. The
+unit `sphere-key` builds it and closes this row.
+
+## What the fork weighed
 
 How two faces of one stored sphere are certified as one sphere, given
 that their lifted data are rounded brackets. Candidates:

@@ -18,7 +18,7 @@ The one-chart reading of two faces of one sphere
 (`injective::one_sphere_meets_on_shared`, asked by `clearance::one_sphere`)
 places each column between the shared meridians off one face by its
 station, through the face's point door in space
-(`cell_region::station_region`, through `clearance::station_off`). The
+(`cell_region::station_region`, through what is now `clearance::Candidate::station_door`). The
 door decides at the band. A column within the band of a shared meridian
 has its station within the band of the meridian too, so neither face's
 door places it, and the reading declines.
@@ -54,10 +54,16 @@ hold:
 - the station is in the band;
 - the westmost crossing on its latitude certifies that the loop runs
   with the face's sense;
-- on every whole-turn copy of the chain, the signed crossings of the
-  ray east from the station sum to zero;
+- on every whole-turn copy of the chain, each box meets the next, and
+  the signed crossings of the ray east from the station sum to zero;
 - every box that holds both the station's latitude and its longitude is
   halved off the ray, or the reading declines.
+
+It rests on more than premise P: `places_off`'s docs list what is checked
+(no ring, a lift that closes, the loop's sense) and what is assumed (the
+face on its sense's side of its loop, a simple lifted loop). It places no
+station at a latitude the loop does not cross, and none within about
+`1e-9` of a curved row.
 
 `clearance::one_sphere` composes this placement with the point door:
 
@@ -70,7 +76,9 @@ verdict kind. A column whose middle rounds onto its open end is read at
 its closed end. One of the witnesses' columns, at `u = −5e−324`, is such
 a column.
 
-**The witnesses never reach the reading.** Their sphere's lifted axis
+**The witnesses never reach the reading.** (The `two_lunes` revolved
+ball does: its carrier is a point enclosure, and its root pair is
+certified there unsplit.) Their sphere's lifted axis
 is no point enclosure, so `one_sphere_value` reads it as two spheres. On
 main, at 9355's merge, and on the gate, `1v3`/`2v1` refuse
 `Budget(Pairs)` as before PR 9355.
