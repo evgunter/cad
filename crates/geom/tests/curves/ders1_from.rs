@@ -8,6 +8,7 @@
 test_utils::gated_to!["crates/geom/src/curves/",];
 
 use geom::{NurbsCurve3, ParamSide};
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
@@ -47,7 +48,7 @@ fn a_crease_reads_each_sides_own_derivative() {
     let (_, above) = c.ders1_from(0.5, ParamSide::Above);
     assert!(close(below, [-0.4, 0.0, 0.0]), "from below: {below:?}");
     assert!(close(above, [0.0, -0.4, 0.0]), "from above: {above:?}");
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let half = Interval::from_f64(0.5);
     let (_, below_i) = ci.ders1_from(half, ParamSide::Below);
     assert!(
@@ -77,7 +78,7 @@ fn a_crease_reads_each_sides_own_derivative() {
 /// span's first is read alone.
 #[test]
 fn an_enclosure_astride_the_crease_reads_both_sides() {
-    let ci = creased().map_scalar(<Interval as Real>::from_f64);
+    let ci = creased().included::<geom_core::Interval>();
     let t = Interval::from_bounds(0.49, 0.51);
     let (_, hull) = ci.ders1(t);
     for side in [ParamSide::Below, ParamSide::Above] {
@@ -111,7 +112,7 @@ fn an_enclosure_astride_the_crease_reads_both_sides() {
 /// below is not added (the reading is the leg above's alone).
 #[test]
 fn a_below_reading_whose_lower_end_is_a_knot_holds_the_span_below() {
-    let ci = creased().map_scalar(<Interval as Real>::from_f64);
+    let ci = creased().included::<geom_core::Interval>();
     let (_, below) = ci.ders1_from(Interval::from_bounds(0.5, 0.6), ParamSide::Below);
     assert!(
         holds(below.x, -0.4) && holds(below.y, -0.4),

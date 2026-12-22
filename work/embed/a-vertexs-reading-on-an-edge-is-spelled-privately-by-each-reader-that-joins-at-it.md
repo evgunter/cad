@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: M
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs, no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 

@@ -113,6 +113,7 @@ fn fold<T: Decide>(
     let (lo, hi) = found
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
+    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
     if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
         == Ok(geom_core::k_stats::Magnitude::Positive)
     {
@@ -366,6 +367,7 @@ fn passes<T: geom::StoresFoot>(
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
     let clear = match carrier.clearance(seed) {
+        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
         Some(lower) => decide("curve_carrier_clear", Margin::of(lower), band) == Ok(Sign::Positive),
         None => matches!(
             carrier.foot(seed, near, band).on_carrier(band),

@@ -23,4 +23,12 @@ The row's offsets (…7, 15…) skip `k = 10`; its doc names this row as the off
 
 ## Fix
 
-The join's Euler refusal over a minted edge's description stands as that description's own standing (an in-band width is row 1, ranked by its margin), not as a kernel fault; or the width the faces' angle is measured across is read at a sample the band decides. Then add `k = 10` to the row's offsets.
+The join's Euler refusal over a minted edge's description stands as that description's own standing (an in-band width is row 1, ranked by its margin), not as a kernel fault; or the width the faces' angle is measured across is read at a sample the band decides. Then add `k = 10` to the row's offsets, and read the rim's vertex one zero off (excluded below).
+
+## A second instance (2026-12-21)
+
+The same row, pose *the rim's vertex* (`B` through), one zero off, on SPLICE's `one-owner-of-an-end` branch (PR 9688). There a joined root is its end's on the plane door. All six cells end `BooleanError::Join` on a minted chord's description: `Escalated { check: EndpointStart }`, predicate `carrier_endpoint_start`, margin about `1.0000002e-9` in the band `(1e-9, 1e-8)`, `refusal()` `Err(Aborts)`. On main (`29a9975d36`) those cells escalate `Crossing(OnEdge)` and stand `Margin`.
+
+**The mechanism is two f64 readings of one distance straddling the band's edge** (measured by PR 9688's review, instrumenting `factored_crossing::plane_reads` at k = 0.8, 1.0, 1.2, 1.35 and 1.5). At k = 1: each end's carrier reads `0.707ζ` from each bisector plane (`Zero`); `cross` answers `Joined` with its run certified `On`; the end agreement (`curve_face::ends_agree`) agrees; the end's distance off the partner, its plane distance times the lever (`bool_factored_end_on_partner`), reads `0.99999997ζ` (`Zero`); the join then reads the same vertex-to-node distance as `1.00000016ζ` and escalates. No run certificate ran out and no reading sat in the band's gap: the two readings differ by about 2e-7 relative, ulp-scale on coordinates near 1. At k = 1.2 and 1.35 the same pose refuses typed in both operand orders (`VertexOnCurvedFace`, standing `Margin`); 21 asymmetric poses (the seam vertex offset in y and z, axes at 90°, 60° and 45°, three operations each) built or refused typed, none aborted. A sample, not a proof that the region is a knife edge.
+
+A reader-level refusal would not catch it: the reader's `(pw − node).norm()` reads `Zero`. The cure is this row's (the join's Euler refusal standing as its description's own standing, `Margin`), or the join consuming the reader's decided margin rather than re-reading the distance. The row excludes the cell, as it does `k = 10`; read it again with this row's fix.

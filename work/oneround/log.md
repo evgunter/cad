@@ -3729,3 +3729,4 @@ Times in this entry are clock readings where given. The first three items happen
     - what a cell's side at or inside a line's enclosure reads, and whether PR 9588's bullet reads it rightly;
     - where the fault sits (the reading, the walk, the presentation, or Departure's past reading);
     - the landing state.
+- 18:35Z (GREEN, lane A, PR 9611) Filed `tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance` (P2): since PR 9446 TAIL_TURBINE refuses at `#170`'s end foot at every ε, ahead of IMPORTGATE's `#217` reading; GREEN pinned it.

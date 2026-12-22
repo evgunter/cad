@@ -25,3 +25,15 @@ Weighed by two designers on the protocol's dispatch (bytes 219, 136: two designe
 Filed for SSIARITH: `the-four-dim-one-arc-walk-cannot-count-a-simple-crossing-on-a-box-edge` (P2, M), the ℝ⁴ walk's same blind spot (`EndOnSides`), by reading.
 
 **Re-dispatched:** the same row, lane `secttorus/tilt-45-march` (Opus 5.5), to build the agreed rule in the ℝ³ walk. Tier: single FULL (Fable 5.2), unchanged. Ground: SSIARITH's and SSIEDGE's (`ssi/one_arc.rs`), both `ready`.
+
+## 2026-12-20 — the 45° march landed (PR 9541); the track handed back
+
+Built the agreed rule: the ℝ³ one-arc walk counts a simple crossing on an edge, at a corner or on a cut of its own, and one root once. Review tier raised from single FULL to dual at review dispatch, before the draw (a new uniqueness proof in the certified section): byte 111, arm FF. R2's first dispatch was refused by the weekly Fable limit; Ev was asked whether to run it on Opus or wait, did not answer, and R2 ran on Fable after the reset (an unfair pair, recorded, not tallied). Both reviews APPROVE-WITH-FIXES; the fix pass took the union (narrowing, the fold gate, seven pinning rows, an off-centre e2e row, docs, main's census drift). Row: `docs/second-reviewer-log/rows/PR-9541.md`.
+
+The fat torus at 45° at 1e-12 stands down at ring homing past the march; its evidence is on `a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12` (P2). Filed on ssiarith this sitting: the ℝ⁴ walk's edge/cut row, the NaN-margin payload (P3), the hair-off-an-edge residue.
+
+**Handed back:** SECTTORUS has no P0 or P1 row left (the rest is P2 and below), so the program goes to `ready`. Survey and lane scratch are local only; nothing in flight.
+
+## 2026-12-22 — from ORBIT (cross-program sitting)
+
+Filed `a-rod-through-a-donuts-tube-marches-for-most-of-an-hour-at-1e-12` (P2, M). A thin rod through the donut's tube runs three ops in 37 s at ε 1e-6 and 325 s at 1e-9 in a dev build, and over 44 minutes without finishing at 1e-12; one stack sample sat in a plane × torus section site's foot search building spline cover nets. The pin that meets it stands down at 1e-12. (ORBIT, cross-program sitting)

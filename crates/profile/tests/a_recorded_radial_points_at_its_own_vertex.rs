@@ -238,7 +238,8 @@ fn a_recorded_radial_points_at_its_own_vertex_at_f64() {
         // A recorded director runs from its segment's start to its end.
         let (segs, verts) = (lp.segments(), lp.vertices());
         for k in 0..segs.len() {
-            if let ConstructedSegment::Line { director: Some(d) } = segs[k] {
+            if let ConstructedSegment::Line { stride } = segs[k] {
+                let d = stride.director();
                 let chord = (verts[(k + 1) % verts.len()] - verts[k]).normalize();
                 let off = (d.get() - chord).norm();
                 assert!(

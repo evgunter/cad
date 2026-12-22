@@ -156,7 +156,7 @@ pub use curved::{
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_closed_form, curved_face, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, whole_surface,
+    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -188,7 +188,7 @@ pub use loop_area::{
 /// `topo`'s flattening satisfies the contract by construction
 /// (first-seen traversal order over the half-edge cycle); callers
 /// constructing `LoopEdge`s by hand own it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct LoopEdge<T: Real> {
     /// The edge's carrier locus.
     pub carrier: Curve3<T>,
@@ -238,11 +238,23 @@ impl<T: Real> VertexPoints<T> {
         self.0.get(tag as usize).copied()
     }
 
-    /// The same table with every point carried by `f` (a lift to another
-    /// scalar, a translation).
+    /// The same table with every point moved by `f`, at this scalar: a
+    /// carry, not a crossing. It takes any map of a point to a point at
+    /// the same scalar; its one caller moves the table by a translation
+    /// (`topo`'s quadrature lane, `moved_point`).
     #[must_use]
-    pub fn map<U: Real>(&self, f: impl Fn(Point3<T>) -> Point3<U>) -> VertexPoints<U> {
+    pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
+    }
+}
+
+/// **A vertex table in a record map** ([`geom_core::scalar_map`]): every
+/// point walked, in tag order, into one new table.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for VertexPoints<T> {
+    type At<U: Real> = VertexPoints<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> VertexPoints<W::To> {
+        let Self(points) = self;
+        VertexPoints(points.iter().map(|p| p.walked(walk)).collect())
     }
 }
 
@@ -350,27 +362,13 @@ impl<T: SpanLocate> LoopEdge<T> {
     }
 }
 
-impl<T: Real> LoopEdge<T> {
-    /// The edge carried to another scalar: `carrier`, already carried,
-    /// and every scalar the edge states, its interval and its loop's
-    /// vertex points, through `f`.
-    #[must_use]
-    pub fn lifted<U: Real>(&self, carrier: Curve3<U>, f: impl Fn(T) -> U) -> LoopEdge<U> {
-        LoopEdge {
-            carrier,
-            carrier_id: self.carrier_id,
-            t0: f(self.t0),
-            t1: f(self.t1),
-            forward: self.forward,
-            start: self.start,
-            end: self.end,
-            vertices: self
-                .vertices
-                .as_ref()
-                .map(|v| v.map(|p| Point3::new(f(p.x), f(p.y), f(p.z)))),
-        }
-    }
-}
+/// **A loop edge read by name** ([`geom_core::scalar_map::Reads`]): its
+/// carrier, interval and vertex points, geometry with no certificate.
+/// Its carrier holds a direction or a frame, so its brackets are read and
+/// its `f64` shadow only at a point scalar.
+impl<T: Real> geom_core::scalar_map::Reads<T> for LoopEdge<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for VertexPoints<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for VertexPoints<T> {}
 
 /// The identity of the original edge a boundary edge is a piece of —
 /// the root of its split lineage in the owning body, opaque here. A
@@ -384,6 +382,9 @@ impl<T: Real> LoopEdge<T> {
 /// geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CarrierId(u64);
+
+/// An identity names no number and no proof.
+impl geom_core::scalar_map::HoldsNoScalar for CarrierId {}
 
 impl CarrierId {
     /// The one constructor. `topo`'s flattening is the minter in

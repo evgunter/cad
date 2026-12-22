@@ -503,6 +503,36 @@ fn a_certified_decision_is_proven_and_the_read_is_its_dial() {
     );
 }
 
+/// **A decision the form spells as a perfect square is read through its
+/// root.** `(x + 1/4)²` is `1/16 + x/2 + x²` as a form, which read term
+/// by term over `x ∈ [−0.16, 0]` is `[−0.0175, 0.0881]` while the square
+/// is `[0.0081, 0.0625]` there: the shape of a cylinder seam's radial
+/// sag, whose `select_le_zero(q₀·q₁, …)` reads the dot of two radials
+/// of length `1/4 + x`. Where the root's own enclosure holds zero the
+/// square may be zero, and no arm is taken.
+#[test]
+fn a_decision_that_is_a_perfect_square_is_read_through_its_root() {
+    let s = SymRules::shipped();
+    let square = |lo: f64| {
+        how(s, || {
+            let x = over("x", lo, 0.0);
+            let a = over("a", 3.0, 4.0);
+            let r = x + lit(0.25);
+            (r * r).select_le_zero(a, a + lit(1.0)) - (a + lit(1.0))
+        })
+    };
+    let l = row(
+        "select((x+1/4)², a, a+1) - (a+1), x in [-0.16, 0]",
+        square(-0.16),
+    );
+    assert_eq!(l, "proven", "the square is positive over the box");
+    let l = row(
+        "select((x+1/4)², a, a+1) - (a+1), x in [-0.5, 0]",
+        square(-0.5),
+    );
+    assert_ne!(l, "proven", "the square is zero at x = -1/4");
+}
+
 /// **The order read picks the arm its DIFFERENCE signs, and a
 /// difference the budget refuses picks none.** `min(x, y)` with `x`
 /// below `y` over the box is `x` there, and `max(x, y)` is `y`: a read

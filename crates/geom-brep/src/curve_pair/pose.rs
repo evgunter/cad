@@ -2529,7 +2529,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// **At an enclosure the belly is one real read two ways**, and the
 /// result is their meet ([`geom_core::Real::meet_readings`]). A frame at
 /// an enclosure scalar holds a rotation: one lifted from `f64`
-/// ([`geom_core::RigidMotion::map_scalar`]) encloses the polar factor of
+/// (`RigidMotion`'s walk) encloses the polar factor of
 /// its stored axes, and so does `RigidMotion::squared` (through
 /// `squared_as_stated`); `squared_about` squares at the scalar; the exact
 /// axis mints state orthonormal points. Both `belly_along` and the

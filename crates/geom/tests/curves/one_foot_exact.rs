@@ -389,7 +389,7 @@ fn a_dual_foots_tangent_is_a_finite_difference_on_curved_carriers() {
         let at = |x: f64| base.foot(Point3::new(x, q.y, q.z), seed, band9()).seed();
         let h = 1e-5;
         let fd = (at(q.x + h) - at(q.x - h)) / (2.0 * h);
-        let dual = base.map_scalar(geom_core::lift::Stated(&lift));
+        let dual = base.fixture_at(geom_core::lift::Stated(&lift));
         let qd = Point3::new(Dual64::variable(q.x), lift(q.y), lift(q.z));
         let foot = dual.foot(qd, lift(seed), band9());
         let on = foot.on_carrier(band9());

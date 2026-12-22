@@ -54,3 +54,17 @@ is the model), or a body whose cone face refuses on a sliver past its
 ruling to drive it. The arm is one more case of `cover::ChartChannels::of`, a `u`
 channel on the radius floor, behind the nappe guard. The door, the
 fold and the finisher are shared.
+
+## 2026-12-20: the bounded side no longer needs straight images
+
+`embed/share-nothing-parts` reads the loop's signed chart area over
+curved harmonic images as well, enclosed piece by piece
+(`bounded_side_loops`, `crates/topo/src/cover.rs`), so a cylinder face
+whose loop holds an ellipse takes its loop's span where it is the
+loop's bounded side.
+
+That does not reach the cone. The cone has no chart channel
+(`ChartChannels::of`), since its chord slack needs a radius that falls
+to zero at the apex, and `window_of` gives it the whole turn without
+asking. The radius floor and nappe guard this row names are still what
+it needs.

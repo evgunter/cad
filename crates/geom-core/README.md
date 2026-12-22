@@ -14,7 +14,7 @@ did not ask it to.
 | The ring and its instantiations | `src/real.rs`, `src/dual.rs`, `src/interval.rs`, `src/sym.rs`, `src/k_stats.rs` (the `Probe` recorder) |
 | Decisions and tolerance | `src/predicate.rs`, `src/tolerance.rs`, `src/bit_identity.rs` |
 | Refusal text | `src/told.rs` (`Told`, the told quantity a refusal's payload holds and a sentence quotes, and `Compared`, two of them told in their order: "A number told to a person" below), `src/readable.rs` (`Readable`, an `f64` spelled exactly, for text that must read back) |
-| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
+| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dd.rs` (`Dd`, double-double arithmetic, each operation a double-word algorithm with its error bound cited), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
 | Linear algebra | `src/linalg.rs`, `src/linalg/` |
 | The planar arc carrier | `src/arc.rs` (`Arc2`: centre, radius and signed sweep, the one arc value `profile` and `geom-brep` share, and its one evaluation) |
 | Two coplanar circles | `src/arc/pair.rs` (`Circles`: the identity, external, reach, internal, nesting and secant margins and the radical foot and half-chord, from one `d`, `r₁ + r₂` and `r₁ − r₂`; `CirclesAt`, and `Circles2` in the plane: the foot and the chord's ends placed at the centres) |
@@ -177,7 +177,7 @@ back is sorted by what the `f64` is:
 | The `f64` is | What the code does with it |
 |---|---|
 | a bound to decide against: a floor, a rounding pad, a lever arm, a hull bound | decides at `f64`, or carries it as an `f64` allowance term of the margin. It never becomes a `T` |
-| a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). A place is never a `T`, so it has no tangent; what is evaluated there can be decided on, and is not a `T` a body can hold. A place may be read off a value only inside an operation whose result is the same set at every place it could have been, and it does not leave that operation |
+| a place the code chose to evaluate at: a sample, a station, a cell corner, the point a cell is subdivided at | hands it to the evaluator as an `f64` argument, and gets the point back on the value channel (`T::Value`: the scalar with its tangent removed, `f64` at `Dual<f64>`, `Interval` at `Dual<Interval>`, the scalar itself elsewhere). Inside the evaluator a place is a `T` that moves with nothing, a zero tangent at a dual, and no caller holds it as one; what is evaluated there can be decided on, and is not a `T` a body can hold. A place may be read off a value only inside an operation whose result is the same set at every place it could have been, and it leaves that operation only inside that result (an anchored axis point carries its place). In the expression graph a number the code chose (a sample of a schedule fixed in advance, a split point, an anchor's middle) is a node of its own carrying that number (today `Real::from_place`): it is the same number at every member, so a read of the expression over the box that chose it, by either of its methods, takes that number as its enclosure, and the identity test and the re-valuation instrument take it as an unknown, since a build at other values would choose another place. A solved value that is only evaluated at (a foot, an iterate of a search) is a place too and takes this row, but it stands in for each member's own root, so it enters the expression as an unknown, which the expression's read does not take at its number (E12); the value channel still reads it at its point |
 | data the model determines, built whole at `f64`: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction is the data's definition, so there is nothing to check a lifted copy against |
 | a constant: a number no valuation of the document's unknowns moves, the structure the run selected held fixed (`[scalars]`' continuous choice) | enters through the door that shows why it is one: a literal through a door that takes only a compile-time constant; an integer (a count, an index, a degree, a rational's part) as an integer; a share that `f64` structure holds bit for bit (a knot, a break) as the pair of integers it is the quotient of, through a door that takes that pair and never an `f64`; a setting of the run (its tolerance, an evaluation option) as the setting's own type, whose door builds the claim at `T`; an authored value through the document's parameter door; a test's number or setting (a fixture's coordinate, a second computing frame) through the test's door, which only test builds compile. A number another formula must agree with exactly (a joint's angle, an authored rational) is computed at `T` from its integers and literals, never entered as their rounded quotient. A count of the structure the run selected is a constant however that structure was selected (a refinement, a banded decision); an integer that encodes a value is that value. A door shows the source at the call and cannot check it: the source is what review reads |
 
@@ -227,9 +227,14 @@ to, two solved corners agreeing) is a decision read at the admitted
 value with its bound, not part of its admission. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
-(DL5.3), so no number carrying a derivative reaches them, and with the
-evaluators' private step for a place they are the only callers of
-`Real::from_computed`. A stored crossing parameter's door has a dual
+(DL5.3), so no number carrying a derivative reaches them. The rule
+admits three callers of `Real::from_computed`: the doors, a scalar's
+own impl, and the private step of an evaluator that is handed a solved
+value it only evaluates at (a place by the table's row, which enters
+as an unknown). A step for a number the code chose calls
+`Real::from_place` instead. A call the rule does not
+yet admit is owed to a work item and marked where it stands (today
+`scripts/gates/from-computed-sites.sh` holds the list). A stored crossing parameter's door has a dual
 side beside the admit door: at a dual the base scalar's admit door
 runs on the value channel, in the same build, and the dual side keeps
 the admitted value's bits and adds the tangent of the equation the
@@ -259,7 +264,9 @@ feature (an end, a trim edge, another root), searched or closed form, is
 asked of the model in a form the crossing's sine does not enter (today:
 whether the curve comes within the band of the trim edge; whether the
 end's point lies within the band of the surface; whether the curve
-between the two roots stays within the band). Where the model puts the
+between the two roots stays within the band; whether a fillet ended at
+its leg's end, tangent there, stays within the band of the other leg).
+Where the model puts the
 two within the band of each other, the root and the feature are one
 meeting, which is the answer and where the body is split. Where it shows
 them apart, the side is read at the stored number, which stands on the
@@ -274,7 +281,9 @@ on, or the one drawn did not, which is the kernel's own frontier.
 The door is for a value the body stores: a parameter an edge is split
 at, an end an edge is re-anchored to. A solved value that is only
 evaluated at, to decide (a normal read at a foot, an iterate of a
-search), is a place, and takes the table's row. At an enclosure scalar
+search), is a place, and takes the table's row, where it enters the
+expression as an unknown, not at its number, since it stands in for
+each member's own root. At an enclosure scalar
 the admitted value is one number, or one net, for the whole family: a
 parameter or an image the construction states, the same for every
 member, with every member's point there, or every member's wall
@@ -389,8 +398,8 @@ code that branches on numbers, so a `Sym<T>` run records a trace: each
 op computes `T`'s number, so the run takes the plain run's branches,
 and mints a content-hashed node beside it. A `Sym`'s number is its node
 evaluated at `T` under the run's inputs. Inputs are leaves whose number
-comes from outside: a literal, π, a parameter, an opaque value, the
-free variable. Every other number is made by one function from the op
+comes from outside: a literal, π, a parameter, an opaque value, a
+place (a number the code chose, held on its node), the free variable. Every other number is made by one function from the op
 and its operands' numbers, which re-valuation also calls; a reading of
 `Real` that is more than one operation (`difference_dot`,
 `harmonic_belly`, `quartic_sign_algebra`, `sin_of_a_twelfth`) and
@@ -663,7 +672,16 @@ This section is where that rule's parts live.
   curve, searched or closed form, is a quotient of this kind, its
   residual over its crossing's sine, but a re-posing removes it: what is
   decided from that place is asked with none of that crossing's sine in
-  it (DL5.2), so the pole's reach does not apply to it. A read made
+  it (DL5.2), so the pole's reach does not apply to it. A tangent
+  joint is a place of the same kind as a crossing's root: it lies along
+  two of the body's curves where they agree within ε, it claims nothing
+  along them in any frame, and what is decided from it is asked with
+  none of its lever in it (today: a fillet's fit asks how far its arc
+  would move if the fillet ended at the leg's end). What is built from a
+  place is not decided from it: where the place's lever moves the body's
+  own points (today: a fillet's centre, which carries its arc, as the
+  sweep nears a half turn), no re-posing removes it, and the pose's band
+  reaches to the rounding reach as the least turn's pole's does. A read made
   before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
