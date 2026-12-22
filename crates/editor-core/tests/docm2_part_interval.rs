@@ -101,7 +101,11 @@ fn assert_parts_are_their_bodies(ev: &Evaluation<Sym<Interval>>, doc: &ProfileDo
         };
         let family = crate::fixture::gathered(ev, of);
         let read = crate::fixture::every_body(&family)[1].finished();
-        assert!(std::sync::Arc::ptr_eq(part.finished(), read), "{label}: node {}'s Arc", id.0);
+        assert!(
+            std::sync::Arc::ptr_eq(part.finished(), read),
+            "{label}: node {}'s Arc",
+            id.0
+        );
         assert_eq!(bits(part.body()), bits(read), "{label}: node {}", id.0);
     }
 }

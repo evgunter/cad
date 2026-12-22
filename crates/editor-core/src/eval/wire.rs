@@ -3800,17 +3800,8 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     }
     let target_table = read_table(value_as(results, target, super::family::BODY)?);
     let (ab, bb) = (as_body(&above), as_body(&below));
-    let emitted = names::name_split(
-        id,
-        ab,
-        bb,
-        &naming,
-        target,
-        &target_table,
-        body,
-        tol,
-    )
-    .map_err(NodeErrorKind::Naming)?;
+    let emitted = names::name_split(id, ab, bb, &naming, target, &target_table, body, tol)
+        .map_err(NodeErrorKind::Naming)?;
     // Each half is its own output with its own names (N1, the scope).
     let outputs = emitted
         .iter()
@@ -3902,11 +3893,13 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         topo::Reflection::across_unit(PoseValue::plane_foot(*normal, *offset), *normal);
     // The image is its source's body, moved by the reflection, its
     // verdict carried.
-    let image = topo::FinishedBody::mirrored(&**body.finished(), &reflection, tol)
-        .map_err(|refused| match refused {
-            topo::MoveError::Map(error) => NodeErrorKind::Mirror(error),
-            topo::MoveError::NotFinished(findings) => {
-                NodeErrorKind::stood(super::StoodBy::Reflection)(findings)
+    let image =
+        topo::FinishedBody::mirrored(&**body.finished(), &reflection, tol).map_err(|refused| {
+            match refused {
+                topo::MoveError::Map(error) => NodeErrorKind::Mirror(error),
+                topo::MoveError::NotFinished(findings) => {
+                    NodeErrorKind::stood(super::StoodBy::Reflection)(findings)
+                }
             }
         })?;
     let value = value_as(results, source, super::family::BODY)?;
@@ -5324,9 +5317,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     ) = {
         let run = verbs::Members { op: nary, apart };
         run.run_members(&placed, boolean_sweep, tol)
-            .map_err(|(i, findings)| {
-                NodeErrorKind::placed_in(nodes[i], frame_of)(findings)
-            })?
+            .map_err(|(i, findings)| NodeErrorKind::placed_in(nodes[i], frame_of)(findings))?
     };
     // Each member as the run read it, in the computing frame, which the
     // names below compare the result's points with: a member the door moved

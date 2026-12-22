@@ -1787,8 +1787,8 @@ fn stepped_drum_off_the_grid<T: Scalar>() -> topo::AtRestBody<T> {
         .map(|(x, y)| Point2::new(x, y)),
     )]);
     revolve(&profile, axis_y(), Revolution::Full, tol())
-            .unwrap()
-            .body
+        .unwrap()
+        .body
 }
 
 /// **Bodies built off the dyadic grid hold in every pose.** The

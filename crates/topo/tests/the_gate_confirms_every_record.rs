@@ -158,11 +158,7 @@ fn a_move_and_a_mirror_keep_the_records() {
     );
     for (what, iso) in [("moved", &slide), ("mirrored", &flip)] {
         let image = FinishedBody::moved_by(&kiss, iso, tol()).unwrap();
-        assert_eq!(
-            image.records().kinds().collect::<Vec<_>>(),
-            held,
-            "{what}"
-        );
+        assert_eq!(image.records().kinds().collect::<Vec<_>>(), held, "{what}");
     }
 }
 

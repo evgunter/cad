@@ -12,9 +12,9 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
 use editor_core::{
-    Bodies, CancelToken, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
-    FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
-    evaluate, run_checks,
+    Bodies, CancelToken, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation, FreeVar,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName, evaluate,
+    run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 

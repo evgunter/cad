@@ -88,8 +88,8 @@ impl Vessel {
             dir: Vec2::new(0.0, 1.0).map(T::from_f64),
         };
         revolve(&profile, axis, Revolution::Full, tol())
-                .unwrap()
-                .body
+            .unwrap()
+            .body
     }
 
     fn hollowed<T: Scalar>(self) -> Result<topo::AtRestBody<T>, topo::ShellError<T>> {

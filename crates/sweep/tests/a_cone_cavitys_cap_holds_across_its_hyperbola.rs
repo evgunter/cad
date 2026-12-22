@@ -112,13 +112,13 @@ impl Cavity {
             dir: Vec2::new(0.0, 1.0).map(T::from_f64),
         };
         let operand = revolve(
-                &profile,
-                axis,
-                Revolution::Partial(T::from_f64(self.turn)),
-                tol(),
-            )
-            .unwrap()
-            .body;
+            &profile,
+            axis,
+            Revolution::Partial(T::from_f64(self.turn)),
+            tol(),
+        )
+        .unwrap()
+        .body;
         topo::shell(&operand, T::from_f64(self.t), tol()).map(|s| s.body)
     }
 

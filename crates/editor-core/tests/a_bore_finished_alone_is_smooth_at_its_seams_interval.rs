@@ -123,5 +123,8 @@ fn the_pads_bore_finishes_alone_over_the_box_at_sym_interval() {
         refused, None,
         "the pad evaluates whole over the box at Sym<Interval>"
     );
-    assert!(seamed > 0, "the pad holds a seamed extrude at Sym<Interval>");
+    assert!(
+        seamed > 0,
+        "the pad holds a seamed extrude at Sym<Interval>"
+    );
 }

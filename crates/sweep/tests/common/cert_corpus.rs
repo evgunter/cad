@@ -90,12 +90,7 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
         ),
         geom_core::Tol::witness(),
     );
-    let res = split(
-        &cyl.clone(),
-        &plane,
-        tol,
-    )
-    .unwrap();
+    let res = split(&cyl.clone(), &plane, tol).unwrap();
     if let SplitPart::Body(above) = &res.above {
         out.push(("cut_cylinder_above".into(), topo::Body::clone(above)));
     }

@@ -501,14 +501,15 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {
         let motion = other.moving_into(frame).map_err(GraftIn::Motion)?;
-        dst.graft_finished(&other.body, motion, tol).map_err(|e| match e {
-            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
-                GraftIn::Moved(topo::MoveError::under_a_motion(e))
-            }
-            topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
-                GraftIn::Graft(Box::new(e))
-            }
-            topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
-        })
+        dst.graft_finished(&other.body, motion, tol)
+            .map_err(|e| match e {
+                topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Move(e)) => {
+                    GraftIn::Moved(topo::MoveError::under_a_motion(e))
+                }
+                topo::AssembleError::Graft(topo::boolean::PlacedGraftError::Graft(e)) => {
+                    GraftIn::Graft(Box::new(e))
+                }
+                topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
+            })
     }
 }

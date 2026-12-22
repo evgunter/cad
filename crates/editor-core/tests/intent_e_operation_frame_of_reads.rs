@@ -715,10 +715,7 @@ fn a_measure_between_two_copies_maps_no_body() {
         "the measure maps neither copy's body: {counted:?}"
     );
     assert!(
-        Arc::ptr_eq(
-            framed(&ev, up).finished(),
-            framed(&ev, over).finished()
-        ),
+        Arc::ptr_eq(framed(&ev, up).finished(), framed(&ev, over).finished()),
         "the premise: both references are the block's own Arc"
     );
 }

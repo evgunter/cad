@@ -1799,14 +1799,13 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-pub use finish::{
-    AssembleError, Assembled, Built, CensusDecision,
-    CensusEscalation, Censused, Completed, CompletedAssembled, FindingFamily,
-    FinishedBody, KeptVerdict, KernelOnly, MoveError, NotFinished,
-    finish, finish_assembled, points_in_session_box, session_box_at,
-};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
+pub use finish::{
+    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, Completed,
+    CompletedAssembled, FindingFamily, FinishedBody, KeptVerdict, KernelOnly, MoveError,
+    NotFinished, finish, finish_assembled, points_in_session_box, session_box_at,
+};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};

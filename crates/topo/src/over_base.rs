@@ -348,11 +348,7 @@ where
         self.base.asked_at(&base_motion(motion), tol)
     }
 
-    fn placed_image(
-        &self,
-        motion: &RigidMotion<S>,
-        tol: Tol,
-    ) -> Result<Body<S>, MoveError> {
+    fn placed_image(&self, motion: &RigidMotion<S>, tol: Tol) -> Result<Body<S>, MoveError> {
         placed_dual(self, motion, tol, |base, at| base.asked_at(at, tol))
     }
 }

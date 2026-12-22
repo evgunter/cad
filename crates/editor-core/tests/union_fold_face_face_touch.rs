@@ -830,8 +830,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
             panic!("{what}: not a boolean body");
         };
         assert_eq!(body.body().solids().count(), 2, "{what}: two solids");
-        let bar = body.finished()
-            .bar();
+        let bar = body.finished().bar();
         assert_eq!(bar, topo::Bar::Tier3Prime, "{what}: the census confirms");
         let finished = topo::test_support::finished(
             "the rods' union",
