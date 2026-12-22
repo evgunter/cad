@@ -12,7 +12,7 @@
 //! vertex's point; how the face meets itself (a seam's two uses, a closed
 //! edge, a vertex met twice); and tier 3's facts on that boundary (each
 //! edge's class and run, each vertex's run, its singular vertices, no
-//! tie). A pair of two such faces of one solid of one operand is
+//! kept tie). A pair of two such faces of one solid of one operand is
 //! unchanged where the two share, place for place, the edges, vertices
 //! and points they shared there. The question asked of a pair reads only
 //! those, so its answer is the operand's.
@@ -22,6 +22,11 @@
 //! its faces match in. A face bit-identical to faces of both operands is
 //! each operand's, and a pair both of whose faces lie in one operand is
 //! that operand's pair, wherever the door took the faces from.
+//!
+//! **A face the operand's question read under a record tie matches none**
+//! ([`crate::rest_facts::RecordTies::faces_read`]): its answers were given
+//! beside that tie, and only a solid with no tie of its own reaches the
+//! carry (`validate`'s at-rest gate asks a tied solid whole).
 //!
 //! **A finished body's image under an isometry** keeps every keyed cell
 //! of its source ([`FinishedOperand::image_of`]): its faces are compared
@@ -57,11 +62,6 @@ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
 }
 
 impl<T: Real> FinishedOperand<T> {
-    #[cfg(test)]
-    pub(crate) fn probe_facts(&self) -> Tier3Facts<T> {
-        (*self.facts).clone()
-    }
-
     /// A finished body and tier 3's facts on it.
     pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self {
@@ -277,7 +277,8 @@ fn bucket<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> Option<Bucket
     Some((b.sense, body.face_surface(face).ok()?.kind()))
 }
 
-/// One operand read once for a finish: its faces' boundaries, bucketed.
+/// One operand read once for a finish: the boundaries of its faces that
+/// read no record tie, bucketed.
 struct Read<'a, T: Real> {
     operand: &'a FinishedOperand<T>,
     faces: BTreeMap<FaceKey, Boundary>,
@@ -302,9 +303,20 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
         let operands = operands
             .iter()
             .map(|operand| {
+                // Per face, not per solid: a tie reaches the question by two
+                // ways, each through one face alone. The face's lifted
+                // boundary (`clearance::boundary_of`, the one reader of
+                // `PointTies`): its punctures and slits, its edges' classes,
+                // cuts and spans, its vertices' class names. And the runs
+                // tier 3' keeps at a tie (`Tier3Facts::keep_record_ties`),
+                // kept for the faces at the tie. A face not in this set holds
+                // none of those cells, so both are what they would be with
+                // no tie, and a pair of two such faces reads no other face.
+                let tied = operand.facts.record_ties().faces_read(&operand.body);
                 let faces: BTreeMap<FaceKey, Boundary> = operand
                     .body
                     .faces()
+                    .filter(|(k, _)| !tied.contains(k))
                     .filter_map(|(k, _)| Some((k, boundary_of(&operand.body, k)?)))
                     .collect();
                 let mut buckets: BTreeMap<Bucket, Vec<FaceKey>> = BTreeMap::new();
@@ -427,27 +439,6 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
             Asked::Nothing
         } else {
             Asked::These(asked)
-        }
-    }
-}
-
-#[cfg(test)]
-mod probe {
-    #[test]
-    fn probe_on_plane() {
-        let tol = geom_core::Tol::witness();
-        let b = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-        let b = crate::finish(crate::Built::of(b), tol).expect("finishes");
-        let op = crate::AtRestBody::operand(&b);
-        let faces: Vec<_> = b.faces().map(|(f, _)| f).collect();
-        let kept = (*op.facts).clone();
-        let n: usize = faces.iter().map(|&f| kept.on_plane(f).len()).sum();
-        let mut none = kept.clone();
-        none.probe_forget_on_plane();
-        for (name, facts) in [("same", &kept), ("on_plane gone", &none)] {
-            let ops = [op.clone()];
-            let asked = super::Carry::new(&b, facts, &ops).asked(&faces);
-            eprintln!("PROBE {n} on_plane; {name}: {asked:?}");
         }
     }
 }
