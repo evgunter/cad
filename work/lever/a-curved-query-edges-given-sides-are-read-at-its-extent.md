@@ -4,6 +4,8 @@ kind: issue
 title: A curved query edge's given sides are read at its extent while the cone reads the edge over its reach
 status: open
 opened: 2026-12-19
+priority: P2
+cost: M
 ---
 
 

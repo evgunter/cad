@@ -2,11 +2,13 @@
 id: a-definite-sign-over-a-face-is-levered-past-its-displacement-arm
 kind: issue
 title: a definite sign over a face is levered at its far distance from a point, which is past the arm of a turn about an axis through that point
-status: open
+status: dispatched
 opened: 2026-11-30
 priority: P1
 cost: H
 refs: [8239]
+pr: 9767
+branch: oneround/face-pair-door
 ---
 
 
@@ -102,3 +104,4 @@ The reports: the scoping, the disposition and every designer reply are in the or
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): The join's arc-clear and `off_conic_slack` are gone (`join::travel` with them): one `decide_across` caller fewer.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-22: `dispatched`. Both demonstrated defects are in flight on `oneround/ev-definite-sign`: the split's whole-face mint on a plane face landed there (PR 9598), and the boolean's one-carrier read is PR 9767. The split's reading of a curved wall is its own row, `parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex`. This row closes when the branch reaches main.

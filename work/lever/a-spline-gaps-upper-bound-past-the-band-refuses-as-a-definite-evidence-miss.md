@@ -4,6 +4,8 @@ kind: issue
 title: step-import's spline gap is an upper bound, and past the band it refuses as a definite evidence miss
 status: open
 opened: 2026-12-19
+priority: P3
+cost: M
 ---
 
 

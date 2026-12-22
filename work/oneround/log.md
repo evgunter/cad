@@ -3818,3 +3818,7 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-22 21:26Z — PR 9797 (the split, with this tracker) is open; its gates pass locally and its hosted run is queued.
 - 2026-12-22 21:28Z — **The gathered cone's tie (LEVER's; run here for now): step 1 is in, and the build is approved.** No wrong answer on main: twice the tie covers every definite sign the Boolean reaches (535,540 random ray pairs, none wrong at the pair's own distance; its claims, unreviewed). The apex rides on the operand, M.
   - Ruled: gathered cones only, with the tangent link's two readings filed; `HeldFace::holds` and `to_one_side` filed, not charged; the plane side's lever left as pinned and documented, as evidence for the corners design question; one widening method in `extent.rs`.
+- 2026-12-22 21:32Z — **Check-in.** Ev's newest comment on every open PR is answered; nothing waits on Ev.
+  - Rows banded and priced: eight live rows here had no band, and the four main reds in flight on `oneround/main-reds` still read `open`. The load is 39 of 30, not 70.
+  - Lanes: PR 9580 is running its suites at the default ε with no red; PR 9767 is wiring the fix list on a merged base; main-reds has row 1 fixed and is on rows 3 and 4; the spline tube check is running its slow set before the audit; the dual's role is building; PR 9031 passes at the default ε and 1e-6, with 1e-12 running.
+  - PR 7948's hosted run at `b0a400f7a6`: 7 green, 5 skipped, 10 not finished, no failure.

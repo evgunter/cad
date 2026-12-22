@@ -4,6 +4,8 @@ kind: issue
 title: A face presented in no cell of its own window passes silently
 status: open
 opened: 2026-12-19
+priority: P3
+cost: M
 ---
 
 

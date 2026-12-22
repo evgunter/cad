@@ -4,6 +4,8 @@ kind: issue
 title: A cone apex's nappe readings take a bound at its extent from below (BoundSupport::point)
 status: open
 opened: 2026-12-19
+priority: P2
+cost: M
 ---
 
 
