@@ -12779,7 +12779,20 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 } else {
                     carry.asked(&faces)
                 };
-                solid_embedding_finding(&geometric, faces, asked, band)
+                let n = faces.len() * (faces.len() + 1) / 2;
+                let k = match &asked {
+                    crate::clearance::Asked::Every => n,
+                    crate::clearance::Asked::Nothing => 0,
+                    crate::clearance::Asked::These(p) => p.len(),
+                };
+                let t = std::time::Instant::now();
+                let out = solid_embedding_finding(&geometric, faces, asked, band);
+                if let Ok(p) = std::env::var("CARRY_LOG") {
+                    use std::io::Write as _;
+                    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+                    f.write_all(format!("{} {} {:.4} {}\n", n, k, t.elapsed().as_secs_f64(), std::env::args().nth(1).unwrap_or_default()).as_bytes()).unwrap();
+                }
+                out
             })
             .collect();
         if findings.is_empty() {

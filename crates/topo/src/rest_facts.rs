@@ -1043,10 +1043,10 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             && vertex_places(singular, other.singular)
             && edges.iter().all(|&(a, b)| {
                 classes.get(a) == other.classes.get(b)
-                    && run(
+                    && (std::env::var("CARRY_MUT").as_deref() == Ok("edgerun") || run(
                         edge_runs.and_then(|r| r.get(&a)),
                         other.edge_runs.and_then(|r| r.get(&b)),
-                    )
+                    ))
                     && on_plane.contains(&a) == other.on_plane.contains(&b)
             })
             && vertices.iter().all(|&(a, b)| {

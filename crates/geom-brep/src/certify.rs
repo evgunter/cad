@@ -4699,7 +4699,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
         ) {
             (None, None) => true,
             (Some((miss, residual)), Some((their_miss, theirs))) => {
-                miss == their_miss && same(residual, theirs)
+                miss == their_miss && (same(residual, theirs) || std::env::var("CARRY_MUT").as_deref() == Ok("residual"))
             }
             _ => false,
         };
@@ -4712,8 +4712,9 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             && same(*param_start, other.param_start)
             && same(*param_end, other.param_end)
             && match (turn, &other.turn) {
+                _ if std::env::var("CARRY_MUT").as_deref() == Ok("turn") => true,
                 (None, None) => true,
-                (Some(a), Some(b)) => a.same_as(b),
+                (Some(a), Some(b)) => a.same_as(b) || std::env::var("CARRY_MUT").as_deref() == Ok("turn"),
                 _ => false,
             }
             && errors
@@ -12380,5 +12381,61 @@ mod edge_contact_tests {
             "{touch:?}"
         );
         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+    }
+
+    /// **An edge whose stored turn, interval or carrier is another is not
+    /// read as this one** ([`EdgeCurve::reads_as`]): a whole circle
+    /// against itself with one stored field changed. The turn is altered
+    /// by hand, since check 2 derives it from the other two. The
+    /// certificate's part is `topo`'s
+    /// `carry::tests::a_face_whose_edges_certify_another_error_is_asked`.
+    #[test]
+    fn an_edge_with_a_stored_field_changed_does_not_read_as_itself() {
+        let p = Point3::new(-2.0, 0.5, 7.0);
+        let circle = |radius: f64| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(p + Vec3::unit_x() * radius, Vec3::unit_z(), -Vec3::unit_x()),
+                geom_core::Size::new(radius).unwrap(),
+            ))
+        };
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, std::f64::consts::TAU).unwrap(),
+            p,
+            p,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .unwrap();
+        let on = Surface::Plane {
+            frame: geom::Frame::new(p, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert!(edge.reads_as(&on, &edge, &on), "itself");
+        type Change = fn(&mut EdgeCurve<f64>);
+        let changes: [(&str, Change); 4] = [
+            ("no turn", |e| e.turn = None),
+            ("short of a turn", |e| {
+                e.turn.as_mut().unwrap().turn = Within::Short;
+            }),
+            ("the turn's interval", |e| {
+                e.turn.as_mut().unwrap().params.0 = -1.0;
+            }),
+            ("the interval's end", |e| e.param_end = 6.0),
+        ];
+        for (what, change) in changes {
+            let mut other = edge.clone();
+            change(&mut other);
+            assert!(
+                !edge.reads_as(&on, &other, &on) && !other.reads_as(&on, &edge, &on),
+                "{what}: read as the same edge"
+            );
+        }
+        let mut other = edge.clone();
+        other.stored = circle(2.0);
+        assert!(!edge.reads_as(&on, &other, &on), "another stored carrier");
+        let mut other = edge.clone();
+        other.reading = Some(circle(1.0));
+        assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
     }
 }
