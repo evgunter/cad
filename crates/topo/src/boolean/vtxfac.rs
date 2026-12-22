@@ -2308,6 +2308,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         (None, Some(fan)) => fan_runs(fan, Operand::B, normals_agree)?,
         (None, None) => node_runs(node, a_along, b_along)
             .iter()
+            .take(if geom_brep::probe_mut() == 16 { 1 } else { 2 })
             .map(|&(s, e)| (NodeGerm::OnRay(s), NodeGerm::OnRay(e)))
             .collect(),
     };

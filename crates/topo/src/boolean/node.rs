@@ -524,13 +524,26 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             }
+            let pm = geom_brep::probe_mut();
+            let nudged = geom_brep::SectionNode {
+                point: node.point + node.lines[0] * <T as geom_core::Real>::from_f64(1e-5),
+                ..*node
+            };
+            let node = if pm == 11 { &nudged } else { node };
             out.push(super::vtxfac::mint_node(
                 (&mut *a, &mut *b),
                 (NodeSide::Lone(fa), NodeSide::Lone(fb)),
                 tips,
                 node,
                 (
-                    &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
+                    &|ray: usize, _| {
+                        let ray = match pm {
+                            10 => (ray + 2) % 4,
+                            19 => ray ^ 1,
+                            _ => ray,
+                        };
+                        Ok(geom_brep::SectionPick::Component(arcs[ray]))
+                    },
                     &trace,
                     (line_sides, mints),
                 ),
@@ -1389,6 +1402,477 @@ mod crossing_rows {
                 "the apex is the pierce's"
             );
         }
+    }
+
+    // ---- review probe (probe branch only; never merged) ----
+
+    #[derive(Clone, Copy, Debug)]
+    enum PSolid {
+        Cone {
+            apex: Point3<f64>,
+            axis: Vec3<f64>,
+            alpha: f64,
+        },
+        Rod {
+            on: Point3<f64>,
+            axis: Vec3<f64>,
+            r: f64,
+        },
+        Ball {
+            c: Point3<f64>,
+            r: f64,
+        },
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct PMotion {
+        k: Vec3<f64>,
+        ang: f64,
+        shift: Vec3<f64>,
+    }
+
+    impl PMotion {
+        fn vec(&self, v: Vec3<f64>) -> Vec3<f64> {
+            let (s, c) = self.ang.sin_cos();
+            v * c + self.k.cross(v) * s + self.k * (self.k.dot(v) * (1.0 - c))
+        }
+        fn pt(&self, x: Point3<f64>) -> Point3<f64> {
+            Point3::origin() + self.vec(x - Point3::origin()) + self.shift
+        }
+    }
+
+    impl PSolid {
+        /// Positive inside the solid (a cone's one nappe).
+        fn depth(&self, p: Point3<f64>) -> f64 {
+            match *self {
+                Self::Cone { apex, axis, alpha } => {
+                    let w = p - apex;
+                    let s = w.dot(axis);
+                    let rho = (w - axis * s).norm();
+                    (s * alpha.tan() - rho) * alpha.cos()
+                }
+                Self::Rod { on, axis, r } => {
+                    let w = p - on;
+                    let s = w.dot(axis);
+                    r - (w - axis * s).norm()
+                }
+                Self::Ball { c, r } => r - (p - c).norm(),
+            }
+        }
+        fn surface(&self) -> geom::Surface<f64> {
+            match *self {
+                Self::Cone { apex, axis, alpha } => cone(apex, axis, alpha),
+                Self::Rod { on, axis, r } => cylinder(on, axis, r),
+                Self::Ball { c, r } => geom::Surface::Sphere {
+                    frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture(r, Tol::witness()),
+                },
+            }
+        }
+        fn moved(self, m: &PMotion) -> Self {
+            match self {
+                Self::Cone { apex, axis, alpha } => Self::Cone {
+                    apex: m.pt(apex),
+                    axis: m.vec(axis),
+                    alpha,
+                },
+                Self::Rod { on, axis, r } => Self::Rod {
+                    on: m.pt(on),
+                    axis: m.vec(axis),
+                    r,
+                },
+                Self::Ball { c, r } => Self::Ball { c: m.pt(c), r },
+            }
+        }
+    }
+
+    /// `h` with `s`'s side at `q + n·h`, by Newton from zero.
+    fn p_height(s: &PSolid, q: Point3<f64>, n: Vec3<f64>) -> Option<f64> {
+        let f = |h: f64| s.depth(q + n * h);
+        let mut h = 0.0_f64;
+        for _ in 0..40 {
+            let slope = (f(h + 1e-7) - f(h - 1e-7)) / 2e-7;
+            if !slope.is_finite() || slope.abs() < 1e-6 {
+                return None;
+            }
+            h -= f(h) / slope;
+        }
+        (f(h).abs() < 1e-11 && h.abs() < 0.5).then_some(h)
+    }
+
+    fn p_check(
+        node: &geom_brep::SectionNode<f64>,
+        (sx, sy): (&PSolid, &PSolid),
+        at: Point3<f64>,
+        n_true: Vec3<f64>,
+        step: f64,
+    ) -> String {
+        let mut bad: Vec<String> = Vec::new();
+        let mut soft: Vec<String> = Vec::new();
+        let rays = node.rays();
+        let nn = node.normal;
+        let off = (node.point - at).norm();
+        if off > 1e-6 {
+            soft.push(format!("POINT-OFF {off:.2e}"));
+        }
+        let ndot = nn.dot(n_true);
+        if ndot < 0.999_999 {
+            soft.push(format!("NORMAL {ndot:.6}"));
+        }
+        let gap = |m: Vec3<f64>| -> Option<f64> {
+            let q = node.point + m * step;
+            Some(p_height(sx, q, nn)? - p_height(sy, q, nn)?)
+        };
+        let mut mids = [0.0_f64; 4];
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            if rays[i].cross(rays[j]).dot(nn) <= 0.0 {
+                bad.push(format!("WRONG-TURN rays {i}->{j}"));
+            }
+            if rays[i].dot(nn).abs() > 1e-6 {
+                soft.push(format!("RAY-OFF-PLANE {i}"));
+            }
+            let want_first = node.above_in(i) == geom_brep::PairSide::First;
+            for (fi, f) in [0.25_f64, 0.5, 0.75].into_iter().enumerate() {
+                let m = (rays[i] * (1.0 - f) + rays[j] * f).normalize();
+                match gap(m) {
+                    Some(g) if g.abs() > 1e-13 => {
+                        if (g > 0.0) != want_first {
+                            bad.push(format!(
+                                "WRONG-SIDE sector {i} at {f}: gap {g:.3e}, above_in first={want_first}"
+                            ));
+                        }
+                        if fi == 1 {
+                            mids[i] = g.abs();
+                        }
+                    }
+                    Some(g) => soft.push(format!("GAP-TINY sector {i} at {f}: {g:.1e}")),
+                    None => soft.push(format!("NO-HEIGHT sector {i} at {f}")),
+                }
+            }
+        }
+        for i in 0..4 {
+            if let Some(g) = gap(rays[i]) {
+                let near = mids[i].min(mids[(i + 3) % 4]);
+                if near > 0.0 && g.abs() > 0.2 * near {
+                    soft.push(format!("RAY-NOT-NULL {i}: {:.2}", g.abs() / near));
+                }
+            }
+        }
+        for (a_along, b_along) in [(true, true), (true, false), (false, true), (false, false)] {
+            let runs = super::super::vtxfac::node_runs(node, a_along, b_along);
+            let n_b = if b_along { nn } else { -nn };
+            for (s0, e0) in runs {
+                let m = (rays[s0] + rays[e0]).normalize();
+                if let Some(g) = gap(m) {
+                    if g.abs() > 1e-13 && (g > 0.0) != a_along {
+                        bad.push(format!(
+                            "WRONG-RUN ({s0},{e0}) senses ({a_along},{b_along}) gap {g:.3e}"
+                        ));
+                    }
+                }
+                if rays[e0].cross(rays[s0]).dot(n_b) <= 0.0 {
+                    bad.push(format!(
+                        "WRONG-RUN-TURN ({s0},{e0}) senses ({a_along},{b_along})"
+                    ));
+                }
+            }
+        }
+        if bad.is_empty() {
+            format!("OK above={:?} {}", node.above, soft.join("; "))
+        } else {
+            format!("WRONG {} || {}", bad.join("; "), soft.join("; "))
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn p_case(
+        label: &str,
+        (kc, oc): (PSolid, PSolid),
+        at: Point3<f64>,
+        n_true: Vec3<f64>,
+        step: f64,
+        lines: &mut Vec<String>,
+        tally: &mut std::collections::BTreeMap<String, usize>,
+    ) {
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        let (ks, os) = (kc.surface(), oc.surface());
+        for (order, x, y, sx, sy) in [
+            ("cone-first", &ks, &os, &kc, &oc),
+            ("cone-second", &os, &ks, &oc, &kc),
+        ] {
+            let t0 = std::time::Instant::now();
+            let verdict = match geom_brep::pair_section(
+                x,
+                y,
+                Some(region),
+                None::<geom_core::NoLane>,
+                band(),
+            ) {
+                Ok(geom_brep::SectionRead::Built(section)) => {
+                    let near: Vec<&geom_brep::SectionNode<f64>> = section
+                        .nodes()
+                        .iter()
+                        .filter(|nd| (nd.point - at).norm() < 1e-4)
+                        .collect();
+                    if near.len() == 1 {
+                        let mints = NodePair::of((x.kind(), y.kind()))
+                            .is_some_and(|pair| pair.mints(&section).unwrap_or(false));
+                        format!(
+                            "{} mints={mints} nodes={}",
+                            p_check(near[0], (sx, sy), at, n_true, step),
+                            section.nodes().len()
+                        )
+                    } else {
+                        format!(
+                            "NODES-{}-listed-{}-at-the-tangency",
+                            section.nodes().len(),
+                            near.len()
+                        )
+                    }
+                }
+                Ok(geom_brep::SectionRead::Elsewhere(_)) => "ELSEWHERE".to_owned(),
+                Err(e) => {
+                    let s = format!("{e:?}");
+                    let pred = s
+                        .find("predicate")
+                        .map(|i| s[i..].chars().take(60).collect::<String>())
+                        .unwrap_or_default();
+                    format!(
+                        "ERR-{} {pred}",
+                        s.chars().take(28).collect::<String>().replace(' ', "_")
+                    )
+                }
+            };
+            let key = verdict
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .to_owned()
+                + if verdict.starts_with("ERR") {
+                    verdict.split_whitespace().nth(2).unwrap_or("")
+                } else {
+                    ""
+                };
+            *tally.entry(key).or_insert(0) += 1;
+            lines.push(format!(
+                "{label} | {order} | {:.1}s | {verdict}",
+                t0.elapsed().as_secs_f64()
+            ));
+        }
+    }
+
+    fn p_init(eps: f64) {
+        geom_core::Tolerance::init(geom_core::Tolerance::with_eps(eps)).unwrap();
+    }
+
+    fn p_motion(i: usize) -> Option<PMotion> {
+        if i % 2 == 0 {
+            return None;
+        }
+        let f = i as f64;
+        Some(PMotion {
+            k: Vec3::new((1.3 * f).sin(), (0.7 * f).cos(), 0.4 + (2.1 * f).sin()).normalize(),
+            ang: 0.3 + 0.37 * (f % 7.0),
+            shift: Vec3::new(
+                0.3 * (0.9 * f).sin(),
+                -0.2 * (1.7 * f).cos(),
+                0.25 * (0.5 * f).sin(),
+            ),
+        })
+    }
+
+    fn p_report(
+        name: &str,
+        eps: f64,
+        (done, total): (usize, usize),
+        lines: &[String],
+        tally: &std::collections::BTreeMap<String, usize>,
+    ) -> ! {
+        let mut s = format!("[probe-report] {name} eps={eps:e}: {done} of {total} poses read\n");
+        for (k, v) in tally {
+            s.push_str(&format!("  tally {v:4}  {k}\n"));
+        }
+        for l in lines {
+            s.push_str(l);
+            s.push('\n');
+        }
+        panic!("{s}");
+    }
+
+    /// The tangency on the generator at azimuth zero of the cone about
+    /// `z` from the origin: the point, the outward normal, the
+    /// circumferential direction and the generator.
+    fn p_frame(alpha: f64, t: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+        let g = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+        let n = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
+        (Point3::origin() + g * t, n, Vec3::unit_y(), g)
+    }
+
+    fn p_run(
+        name: &str,
+        eps: f64,
+        total: usize,
+        stride: usize,
+        make: &dyn Fn(usize) -> (String, PSolid, PSolid, Point3<f64>, Vec3<f64>, f64),
+    ) {
+        p_init(eps);
+        let t0 = std::time::Instant::now();
+        let mut lines = Vec::new();
+        let mut tally = std::collections::BTreeMap::new();
+        let mut done = 0;
+        for step_i in 0..total {
+            if t0.elapsed().as_secs() > 1500 {
+                break;
+            }
+            let i = (step_i * stride) % total;
+            let (label, mut kc, mut oc, mut at, mut nt, scale) = make(i);
+            let m = p_motion(i);
+            if let Some(m) = m {
+                kc = kc.moved(&m);
+                oc = oc.moved(&m);
+                at = m.pt(at);
+                nt = m.vec(nt);
+            }
+            let label = format!("{label} moved={}", m.is_some());
+            p_case(
+                &label,
+                (kc, oc),
+                at,
+                nt,
+                2e-3 * scale,
+                &mut lines,
+                &mut tally,
+            );
+            done += 1;
+        }
+        p_report(name, eps, (done, total), &lines, &tally);
+    }
+
+    fn p_rods(eps: f64) {
+        let alphas = [0.2, 0.463_647_609, FRAC_PI_4, 1.0, 1.3];
+        let ts = [0.7, 2.0];
+        let rs = [0.05, 0.2, 0.5, 3.0];
+        let psis = [0.0, 0.3, -0.6, 1.0, 1.3, -1.45];
+        p_run("rods", eps, 240, 97, &|i| {
+            let (alpha, t, r, psi): (f64, f64, f64, f64) =
+                (alphas[i % 5], ts[(i / 5) % 2], rs[(i / 10) % 4], psis[(i / 40) % 6]);
+            let (p, n, e, g) = p_frame(alpha, t);
+            (
+                format!("rod a={alpha:.3} t={t} r={r} psi={psi}"),
+                PSolid::Cone {
+                    apex: Point3::origin(),
+                    axis: Vec3::unit_z(),
+                    alpha,
+                },
+                PSolid::Rod {
+                    on: p - n * r,
+                    axis: e * psi.cos() + g * psi.sin(),
+                    r,
+                },
+                p,
+                n,
+                r.min(t * alpha.sin()).min(1.0),
+            )
+        });
+    }
+
+    fn p_cones(eps: f64) {
+        let alphas = [0.463_647_609, FRAC_PI_4, 1.0];
+        let ts = [0.7, 2.0];
+        let betas = [0.1, 0.2, 0.35];
+        let ls = [1.0, 2.0];
+        let psis = [0.0, 0.5, -1.0];
+        p_run("cones", eps, 108, 77, &|i| {
+            let (alpha, t, beta, l, psi): (f64, f64, f64, f64, f64) = (
+                alphas[i % 3],
+                ts[(i / 3) % 2],
+                betas[(i / 6) % 3],
+                ls[(i / 18) % 2],
+                psis[(i / 36) % 3],
+            );
+            let (p, n, e, g) = p_frame(alpha, t);
+            let u = e * psi.cos() + g * psi.sin();
+            (
+                format!("cone a={alpha:.3} t={t} beta={beta} l={l} psi={psi}"),
+                PSolid::Cone {
+                    apex: Point3::origin(),
+                    axis: Vec3::unit_z(),
+                    alpha,
+                },
+                PSolid::Cone {
+                    apex: p - u * l,
+                    axis: u * beta.cos() - n * beta.sin(),
+                    alpha: beta,
+                },
+                p,
+                n,
+                (l * beta.sin()).min(t * alpha.sin()).min(1.0),
+            )
+        });
+    }
+
+    fn p_balls(eps: f64) {
+        let alphas = [0.2, 0.463_647_609, FRAC_PI_4, 1.0, 1.3];
+        let ts = [0.7, 2.0];
+        let fs = [0.7, 1.05, 1.5, 3.0];
+        p_run("balls", eps, 40, 7, &|i| {
+            let (alpha, t, f): (f64, f64, f64) = (alphas[i % 5], ts[(i / 5) % 2], fs[(i / 10) % 4]);
+            let (p, n, _, _) = p_frame(alpha, t);
+            let rr = f * t * alpha.sin() / alpha.cos();
+            (
+                format!("ball a={alpha:.3} t={t} R={rr:.4} (f={f}, crossing where f>1)"),
+                PSolid::Cone {
+                    apex: Point3::origin(),
+                    axis: Vec3::unit_z(),
+                    alpha,
+                },
+                PSolid::Ball {
+                    c: p - n * rr,
+                    r: rr,
+                },
+                p,
+                n,
+                (t * alpha.sin()).min(1.0),
+            )
+        });
+    }
+
+    #[test]
+    fn probe_scan_rods_1e6() {
+        p_rods(1e-6);
+    }
+    #[test]
+    fn probe_scan_rods_1e9() {
+        p_rods(1e-9);
+    }
+    #[test]
+    fn probe_scan_rods_1e12() {
+        p_rods(1e-12);
+    }
+    #[test]
+    fn probe_scan_cones_1e6() {
+        p_cones(1e-6);
+    }
+    #[test]
+    fn probe_scan_cones_1e9() {
+        p_cones(1e-9);
+    }
+    #[test]
+    fn probe_scan_cones_1e12() {
+        p_cones(1e-12);
+    }
+    #[test]
+    fn probe_scan_balls_1e6() {
+        p_balls(1e-6);
+    }
+    #[test]
+    fn probe_scan_balls_1e9() {
+        p_balls(1e-9);
+    }
+    #[test]
+    fn probe_scan_balls_1e12() {
+        p_balls(1e-12);
     }
 }
 

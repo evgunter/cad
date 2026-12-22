@@ -1243,7 +1243,7 @@ impl<T: Decide> Nodes<T> {
         let flip = self.keys[node].2;
         // The ray is `±raw[k]`, `+` where `along`; `lines[1]` is `raw[1]`
         // reversed where `flip`.
-        let reversed = k == 1 && flip;
+        let reversed = (k == 1 && flip) != (k == 1 && crate::probe_mut() == 17);
         Ok(NodeEnd {
             node,
             line: if k == 0 {
@@ -1335,7 +1335,14 @@ fn crossing_side<T: Decide>(
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PairSide, SectionError> {
-    match geom_core::k_stats::decide(CROSSING_SIDE, Margin::sagitta(curvature, lever), band)
+    let probe_margin = match crate::probe_mut() {
+        1 => Margin::levered(curvature * T::from_f64(0.5), lever),
+        2 => Margin::levered(curvature, lever),
+        3 => Margin::sagitta(curvature * T::from_f64(2.0), lever),
+        4 => Margin::sagitta(curvature * T::from_f64(0.5), lever),
+        _ => Margin::sagitta(curvature, lever),
+    };
+    match geom_core::k_stats::decide(CROSSING_SIDE, probe_margin, band)
         .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok(cone),
@@ -1470,6 +1477,23 @@ mod crossing_rows {
                 Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
             ),
             "the sagitta at a quarter of the lever, decided Zero"
+        );
+    }
+
+    /// Review probe: the side row under each once-levered (and mis-halved) mutant.
+    #[test]
+    fn probe_f1_mutants() {
+        let red = |m: u32| {
+            crate::PROBE_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
+            let r = std::panic::catch_unwind(a_crossings_side_is_read_on_its_decided_sagitta).is_err();
+            crate::PROBE_MUT.store(0, core::sync::atomic::Ordering::Relaxed);
+            r
+        };
+        let got = [0u32, 1, 2, 3, 4].map(red);
+        panic!(
+            "[probe-report] F1 side row red under: none={} levered(k/2,L)={} levered(k,L)={} \
+             sagitta(2k)={} sagitta(k/2)={}; band zero {:e} escalate {:e} K {}",
+            got[0], got[1], got[2], got[3], got[4], band().zero(), band().escalate(), band().k()
         );
     }
 }

@@ -361,3 +361,14 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+
+/// Review-probe mutant switch (probe branch only; never merged).
+#[doc(hidden)]
+pub static PROBE_MUT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// The review probe's mutant in force, `0` for none.
+#[doc(hidden)]
+#[must_use]
+pub fn probe_mut() -> u32 {
+    PROBE_MUT.load(core::sync::atomic::Ordering::Relaxed)
+}
