@@ -533,8 +533,8 @@ builds when followed (`sugar::HalfTurnRecourse`, `HalfTurnRadius`):
 The margin is on cos(sweep/2), so it needs no side test and cannot
 refuse at a small sweep, where the chord is near 2. A decided tangency
 places one centre and reads no crossing. The class runs to
-`2·asin(box/R)` of a half turn: about 0.023° at ε = 1e-9 and 23° at
-ε = 1e-12. `tests/fillet_centre.rs` pins the review's lens and a line ×
+`2·asin(box/R)` of a half turn: about 0.045° at ε = 1e-9 and 33° at
+the least ε, 1.37e-12. `tests/fillet_centre.rs` pins the review's lens and a line ×
 arc cap refusing typed, the radius each names building, and the radius
 named building on ten of the review's bodies whose legs do not hold the
 touching fillet.
@@ -553,9 +553,9 @@ touching fillet.
    fits. The rival may stand at the pair's other corner. It arises only
    where the rival's run is within its window.
 4. A fillet within `2·asin(box/R)` of a half turn whose offset curves
-   are not decided tangent: about 0.023° at ε = 1e-9 and 23° at
-   ε = 1e-12. At 1e-12 that is a fillet rounding a hairpin, a direction
-   turning by more than about 157°. The largest radius that fits still
+   are not decided tangent: about 0.045° at ε = 1e-9 and 33° at the
+   least ε. At the least ε that is a fillet rounding a hairpin, a
+   direction turning by more than about 147°. The largest radius that fits still
    builds, through the decided-tangent arm.
 
 Small-sweep fillets on nearly tangent legs, which the fitted gate

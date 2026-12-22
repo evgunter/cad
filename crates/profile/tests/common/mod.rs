@@ -78,7 +78,7 @@ pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
 /// **What the half-turn class takes from grid A at this ε row**:
 /// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
 /// the authorings that built and now refuse. At the least ε a fillet
-/// within about 23° of a half turn refuses `NearHalfTurn`
+/// within about 33° of a half turn refuses `NearHalfTurn`
 /// (`fillet_half_turn`); at the wider rows the run's rounding reach
 /// covers every grid-A corner. Pinned per row, measured on the commit
 /// that adds the class.
@@ -89,17 +89,17 @@ pub fn grid_a_half_turn() -> (usize, usize, usize) {
     }
 }
 
-/// Grid A's anchor-fit entries the half-turn class takes at 1e-12, on
+/// Grid A's anchor-fit entries the half-turn class takes at the least ε, on
 /// the incoming and the outgoing leg, and the authorings it newly
 /// refuses ([`grid_a_half_turn`]).
-const HALF_TURN_IN: usize = 23;
-const HALF_TURN_OUT: usize = 35;
-const HALF_TURN_REFUSALS: usize = 27;
+const HALF_TURN_IN: usize = 69;
+const HALF_TURN_OUT: usize = 93;
+const HALF_TURN_REFUSALS: usize = 75;
 
 /// **A request followed through the half-turn class**: the request at
 /// radius `r`; where its fillet turns so nearly a half turn that the
 /// run's rounding reach does not place it (`CornerReason::NearHalfTurn`:
-/// at ε = 1e-12, within about 23° of a half turn), the refusal's two
+/// at the least ε, within about 33° of a half turn), the refusal's two
 /// levers in turn: the largest radius it names, which the decided-tangent
 /// arm builds where the legs hold it, then a radius well below, `r`
 /// halved until the fillet turns clear of the half turn.
