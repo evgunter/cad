@@ -110,9 +110,9 @@ pub use appearance::{
 };
 pub use checks::CarriedAssertion;
 pub use checks::at_rest::{
-    AtRestEvidence, AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
-    CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    AtRestEvidence, AtRestRead, AtRestRow, CarriedAtRestFinding, CarriedCoincidence,
+    CarriedCoincidenceRows, CarriedFindings, CarriedInterference, CopyRef, FaceSite,
+    InterferenceFinding, Overlap, PinnedDoc, Route, RouteHop, Unlocalized,
 };
 pub use checks::quieting::{OpposedPair, Quieting, QuietingRef};
 pub use checks::{
@@ -143,17 +143,17 @@ pub use edit::{
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use eval::ComputingTwist;
-pub use eval::measure::ObservedRefusal;
+pub use eval::measure::{MeasureRead, ObservedRefusal};
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, ContentKey, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
-    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Failure, FailureLever,
-    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed,
-    PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces,
-    Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
+    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalRead, EvalScalar, Evaluation, Failure,
+    FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt,
+    NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue,
+    NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane,
+    ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop,
+    Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
     failure_notation, traced_faces,
 };
 pub use eval::{
@@ -179,7 +179,7 @@ pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
 pub use label::{Label, LabelFault};
 pub use mate::{
     Composing, Constraint, ConstraintKind, Coord, Coset, FrameMove, LeverRefusal, Mate, MateFault,
-    MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
+    MateRead, MateRef, MateSense, MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE,
     Orientation, PinRefusal, Placed, Placing, PoseRefusal, PoseSymmetry, ReachRefusal,
     SenseWritten, Sensed, SignedAxis, SlideAxes, SolvedPoses, Subgroup, SubgroupFamily, TargetAxis,
     UNPINNED_RECOURSE, Unobservable, Value, corner_frame, corner_frame_in, head_face, head_of,
@@ -191,7 +191,7 @@ pub use mc::{
     monte_carlo, sample_offsets,
 };
 pub use measure::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, ClearanceSeat, MeasurePrimitive, MeasureReads, MeasureVerb, PairMeasure,
     ReshapedEnd, UnevaluatedReason,
 };
@@ -201,15 +201,15 @@ pub use names::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal, CrossingSensesShape,
     CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKey, EntityKind,
     EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred, InterrogateError, JoinShape,
-    KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
-    NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef,
-    ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
-    SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet,
-    TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    band, band_rim, carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind,
-    face_frame, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
-    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRead, NameRef,
+    NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
+    SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
+    SelectionRead, Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat,
+    UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,
+    band_rim, carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind, face_frame,
+    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
+    select, select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -270,7 +270,8 @@ pub use step_handle::{
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
 pub use trace::{
-    TraceMark, TraceMarks, TraceRefusal, TraceStepFault, TracedFace, Traces, pen_fault, trace_marks,
+    TraceMark, TraceMarks, TraceRead, TraceRefusal, TraceStepFault, TracedFace, Traces, pen_fault,
+    trace_marks,
 };
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,

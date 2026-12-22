@@ -192,8 +192,8 @@ pub enum SegmentError {
     /// points sweeping a full turn or more, or an arc back to its own
     /// start that is not one full turn. A section's validation decides
     /// its segments' degeneracy under the band before a loft or sweep
-    /// converts them (`profile::validate`'s `vertex_separation`,
-    /// `segment_straightness` and `arc_diameter_clearance`), and this
+    /// converts them (`profile::validate`'s `profile::Gate::VertexSeparation`,
+    /// `profile::Gate::SegmentStraightness` and `profile::Gate::ArcDiameterClearance`), and this
     /// arm names the same recourse those doors do.
     Degenerate {
         /// What was degenerate.
@@ -1945,7 +1945,7 @@ fn skin_strips<T: SpanLocate>(
 /// end is its evaluation ([`segment_curve`]): a constructed arc lands on
 /// its vertex to the rotation's rounding, and a table arc validated under
 /// `Consistency::Decide` lands within the tolerance band of it (its
-/// `arc_landing` margin is Zero at the band), so the share moves the end
+/// `profile::Gate::ArcLanding` margin is Zero at the band), so the share moves the end
 /// by up to ε. The wall stays within ε of its segment: a clamped curve's
 /// last control point is its end point, and moving one control point
 /// moves every point of the curve by at most that distance, since a

@@ -32,6 +32,7 @@
 //! refuses as its placement's node does, and the placements that read
 //! that copy are poisoned through it, as any reader is.
 
+use super::MateRead;
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -163,7 +164,7 @@ pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
         };
     }
     geom_core::k_stats::unlogged("F31", || {
-        azimuth.principal_as("mate_spin_cut_side", geom_core::predicate::Band::least())
+        azimuth.principal_as(MateRead::SpinCutSide, geom_core::predicate::Band::least())
     })
 }
 

@@ -42,10 +42,11 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
+pub(crate) use wire::DECISION_WORDS;
+pub use wire::EvalRead;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
-pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, reference_body_in, resolve_name};

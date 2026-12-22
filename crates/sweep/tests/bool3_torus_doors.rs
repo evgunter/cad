@@ -722,7 +722,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             .verdicts
             .iter()
             .map(|v| v.predicate)
-            .filter(|&p| p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key())
+            .filter(|&p| {
+                p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+            })
             .collect()
     };
     for (what, b, crossing) in [

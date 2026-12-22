@@ -211,7 +211,8 @@ fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
                 !boxed.contains("Side(In)"),
                 "{at}: the side no member has: {boxed}"
             );
-            if !(boxed.starts_with("Ok(SetAside(Crossing(") && boxed.contains(geom::CarrierRead::Gap.key()))
+            if !(boxed.starts_with("Ok(SetAside(Crossing(")
+                && boxed.contains(geom::CarrierRead::Gap.key()))
             {
                 elsewhere.push(format!("{at}: {boxed}"));
             }

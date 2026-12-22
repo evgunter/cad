@@ -653,7 +653,7 @@ pub enum RevolveError {
     /// sphere's wall holds its arc's radius, whose witness
     /// ([`geom::Radius::new`]) is minted on the run's band, the band the
     /// profile's own gate decided that radius positive on
-    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
     /// that is no finite length. Carries no recourse.
     WallInvariant {

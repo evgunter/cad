@@ -1214,10 +1214,9 @@ fn spiric_plane<T: ScalarLanes>(
             // not a fault: the regime's margin read as its rejection.
             let in_band = PoseRefusal::in_band(PoseRung::SpiricRegime);
             let (name, margin) = match regime {
-                geom::SpiricRegime::ThroughAxis => (
-                    geom::SpiricSite::CurveFaceOffAxis,
-                    Margin::of(offset.abs()),
-                ),
+                geom::SpiricRegime::ThroughAxis => {
+                    (geom::SpiricSite::CurveFaceOffAxis, Margin::of(offset.abs()))
+                }
                 _ => (
                     geom::SpiricSite::CurveFaceTwoOvals,
                     Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
@@ -1232,7 +1231,8 @@ fn spiric_plane<T: ScalarLanes>(
                     read,
                     band,
                     geom_core::SizedPass::Positive,
-                ).erased(),
+                )
+                .erased(),
             });
         }
     }

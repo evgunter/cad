@@ -532,7 +532,7 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
             ResolveError::Vanished {
                 name: name(EntityKind::Face),
                 diagnosis: Diagnosis::PredicateFlip {
-                    predicate: "name_frag_on_member_edge",
+                    predicate: editor_core::NameRead::OnMemberEdge.key(),
                     from: geom_core::Sign::Zero,
                     to: geom_core::Sign::Positive,
                 },

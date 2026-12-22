@@ -57,7 +57,10 @@ fn sliver_radius_is_typed() {
     // mint: under the revolve's own row, on the run's band.
     match e {
         RevolveError::SliverRadius { source, .. } => {
-            assert_eq!(source.predicate, Some(geom::RadiusMint::RevolveVertex.key()));
+            assert_eq!(
+                source.predicate,
+                Some(geom::RadiusMint::RevolveVertex.key())
+            );
             assert_eq!(
                 source.band,
                 geom_core::Band::linear(Tol::witness()).unwrap()
@@ -162,7 +165,10 @@ fn child_a_wall_parallel_to_the_axis_from_a_pinned_vertex() {
                 refusal: geom::RadiusRefusal::Band(source),
                 ..
             }) => {
-                assert_eq!(source.predicate, Some(geom::RadiusMint::RevolveVertex.key()));
+                assert_eq!(
+                    source.predicate,
+                    Some(geom::RadiusMint::RevolveVertex.key())
+                );
                 assert_eq!(source.band, geom_core::Band::linear(tol).unwrap());
             }
             other => panic!("a pinned start's parallel wall: {other:?}"),

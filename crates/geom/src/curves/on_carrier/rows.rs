@@ -1,8 +1,8 @@
 //! [`Curve3::foot`] and [`Curve3::on_carrier`] on every kind: a point a
 //! stated number of zero bands off the carrier, read at its foot.
 
-use crate::curves::one_foot::FootRead;
 use crate::curves::on_carrier::CarrierRead;
+use crate::curves::one_foot::FootRead;
 use geom_core::{Band, Point3, Vec3};
 
 use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal};

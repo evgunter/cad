@@ -194,7 +194,13 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
 #[test]
 fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
     let (ring, torus) = torus();
-    let gap = || escalated(geom::CarrierRead::Gap.key(), MarginDiag::value(1.0728716e-9), false);
+    let gap = || {
+        escalated(
+            geom::CarrierRead::Gap.key(),
+            MarginDiag::value(1.0728716e-9),
+            false,
+        )
+    };
     for (tilt, stood_in) in [(0.0, true), (core::f64::consts::FRAC_PI_2, false)] {
         let (flat, face) = plane(tilt);
         assert_ne!(face, torus, "the two faces' keys tell them apart");
@@ -237,7 +243,11 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         ),
         (
             "the gap's bounds straddling",
-            escalated(geom::CarrierRead::Straddle.key(), MarginDiag::value(2e-9), false),
+            escalated(
+                geom::CarrierRead::Straddle.key(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (

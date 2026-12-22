@@ -31,6 +31,7 @@
 //! never checked: each side's equation holds by construction, so
 //! nothing is re-measured.
 
+use super::MateRead;
 use geom_core::Real;
 use geom_core::k_stats::decide;
 use geom_core::linalg::{Point3, UnitVec3, UnitVec3Error};
@@ -610,7 +611,7 @@ fn parallel<T: SolveScalar>(
     band: Band,
     lever: geom_core::Lever<f64>,
 ) -> Result<Option<UnitVec3<T>>, Indeterminate> {
-    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, "mate_axes_parallel", band) {
+    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, MateRead::AxesParallel, band) {
         Ok(line) => Ok(Some(line)),
         Err(UnitVec3Error::Degenerate | UnitVec3Error::UnderflowedLength) => Ok(None),
         Err(UnitVec3Error::Escalated(diag)) => Err(diag),
@@ -635,7 +636,7 @@ fn perpendicular<T: SolveScalar>(
     let cosine = u.get().dot(n.get());
     Ok(
         match decide(
-            "mate_axis_normal_perpendicular",
+            MateRead::AxisNormalPerpendicular,
             Margin::levered_at(cosine, lever),
             band,
         )? {
@@ -828,5 +829,5 @@ pub(crate) fn spun_in_place<T: SolveScalar>(
         dir: direction,
     }
     .offset(p);
-    Ok(decide("mate_axis_point_offset", Margin::norm3(off + off), band)? == Sign::Zero)
+    Ok(decide(MateRead::AxisPointOffset, Margin::norm3(off + off), band)? == Sign::Zero)
 }

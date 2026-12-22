@@ -2958,7 +2958,8 @@ mod tests {
                 );
                 assert!(
                     !recorded.verdicts.iter().any(|v| {
-                        v.predicate == geom::CarrierRead::Clear.key() && v.sign == geom_core::Sign::Positive
+                        v.predicate == geom::CarrierRead::Clear.key()
+                            && v.sign == geom_core::Sign::Positive
                     }),
                     "{label}: an Off on the closed-form lower bound"
                 );

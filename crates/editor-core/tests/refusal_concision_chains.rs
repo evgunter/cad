@@ -1980,7 +1980,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "Escalated",
             NodeErrorKind::Escalated {
-                source: named("revolve_full_vs_partial"),
+                source: named(editor_core::EvalRead::RevolveFullTurn.key()),
             },
         ),
         row(
@@ -1992,7 +1992,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PlacementAxisEscalated",
             NodeErrorKind::PlacementAxisEscalated {
-                source: named("eval_direction_norm"),
+                source: named(editor_core::EvalRead::DirectionNorm.key()),
             },
         ),
         row(
@@ -4607,7 +4607,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::Segment(a),
                 gate: profile::Gate::VertexSeparation,
-                source: named("vertex_separation"),
+                source: named(profile::Gate::VertexSeparation.key()),
             },
         ),
         (
@@ -4615,7 +4615,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::SegmentPair(a, b),
                 gate: profile::Gate::CollinearOverlap,
-                source: named("collinear_overlap"),
+                source: named(profile::Gate::CollinearOverlap.key()),
             },
         ),
         ("Structure", E::Structure(structure_refusal())),
@@ -4648,7 +4648,7 @@ fn structure_refusal_indeterminate() -> profile::StructureRefusal {
         },
         kind: StructureRefusalKind::Indeterminate {
             gate: profile::Gate::LoopOrientation,
-            source: payloads::named("loop_orientation"),
+            source: payloads::named(profile::Gate::LoopOrientation.key()),
         },
     }
 }
@@ -4760,7 +4760,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 turn: a(1e-9),
                 radius: gl(0.1),
                 arc_length: l(1e-10),
-                predicate: "fillet_arc_storage",
+                gate: profile::Gate::VertexSeparation,
                 margin: l(1e-12),
             },
         ),
@@ -4771,7 +4771,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 radius: gl(1e-9),
                 scale: l(10.0),
                 resolution: l(1e-8),
-                predicate: "fillet_scene_resolution",
+                gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
         ),
@@ -4884,7 +4884,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::Escalated {
                 site: profile::EscalatedAt::Door,
                 gate: profile::Gate::RaySide,
-                source: named("ray_side"),
+                source: named(profile::Gate::RaySide.key()),
             },
         ),
         (
@@ -5126,7 +5126,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     radius: gl(1e-9),
                     scale: l(10.0),
                     resolution: l(1e-8),
-                    predicate: "fillet_scene_resolution",
+                    gate: profile::Gate::PathJunctionTurn,
                     margin: l(1e-12),
                 }),
             },
@@ -5695,7 +5695,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated",
             NamingError::Escalated {
-                source: named("name_frag_on_member_edge"),
+                source: named(editor_core::NameRead::OnMemberEdge.key()),
             },
         ),
     ];

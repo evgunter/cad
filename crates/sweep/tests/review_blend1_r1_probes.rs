@@ -388,7 +388,7 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
 /// station of one run wall.
 #[test]
 fn r1_a_near_collinear_profile_vertex_and_the_convexity_arm() {
-    // Two levers. The profile's `chord_side` meters the vertex's
+    // Two levers. The profile's `profile::Gate::ChordSide` meters the vertex's
     // perpendicular miss from the previous chord (d), the battery's
     // wedge fold meters sin(turn) · the faces' extent arm. Separating them by L and h puts the
     // first definitely off zero and the second in band.

@@ -9283,10 +9283,10 @@ mod the_hollowed_box_through_the_facade {
 
 /// The three consistency checks D1 puts on a stored arc.
 const CONSISTENCY: [&str; 4] = [
-    "arc_radius",
-    "arc_start_on_carrier",
-    "arc_landing",
-    "arc_sweep_range",
+    profile::Gate::ArcRadius.key(),
+    profile::Gate::ArcStartOnCarrier.key(),
+    profile::Gate::ArcLanding.key(),
+    profile::Gate::ArcSweepRange.key(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
@@ -9360,7 +9360,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
     if 0.25 * landing_reach(tol) < d_shape_reach() {
         match d_shape(1.0, tol).map_err(|e| e.refusal().clone()) {
             Err(PathError::ArcMissBelowSceneResolution { read, .. }) => {
-                assert_eq!(read.gate().predicate(), "path_arc_landing");
+                assert_eq!(read.gate(), profile::Gate::PathArcLanding);
             }
             other => panic!("the 40 km D past the scene's resolution: {other:?}"),
         }
@@ -9390,7 +9390,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&profile::Gate::ArcStartOnCarrier.key()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -9432,7 +9432,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&"arc_start_on_carrier"),
+        asked.contains(&profile::Gate::ArcStartOnCarrier.key()),
         "the tables decide the checks: {asked:?}"
     );
 }

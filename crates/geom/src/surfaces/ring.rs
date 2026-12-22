@@ -172,8 +172,7 @@ impl<T: Decide> RingTorus<T> {
     /// then the ring `major − minor > 0` under the convention's
     /// ([`RingConvention::Ring`]), each on `band` and logged once.
     fn decided(major: T, minor: T, tube: RadiusMint, band: Band) -> Result<(), NotARing> {
-        half(tube, minor, band)
-            .map_err(|(site, verdict)| NotARing::Tube { site, verdict })?;
+        half(tube, minor, band).map_err(|(site, verdict)| NotARing::Tube { site, verdict })?;
         half(RingConvention::Ring, major - minor, band)
             .map_err(|(site, verdict)| NotARing::Ring { site, verdict })
     }
@@ -267,13 +266,7 @@ impl<T: Decide> RingTorus<T> {
     ///
     /// As [`RingTorus::of`].
     pub fn given(major: T, minor: T, band: Band) -> Result<Self, NotARingTorus> {
-        Self::of(
-            major,
-            minor,
-            SizeRole::Given,
-            RadiusMint::TorusTube,
-            band,
-        )
+        Self::of(major, minor, SizeRole::Given, RadiusMint::TorusTube, band)
     }
 
     /// **A fixture's ring**: sizes the run's linear band reads a ring,
@@ -455,15 +448,26 @@ mod tests {
         let (half, row, verdict) = read(2.0, mid);
         assert_eq!((half, row), ("tube", tube), "a tube in the band");
         assert_eq!(verdict.expect_err("undecided").predicate, Some(tube));
-        assert_eq!(read(0.5, 0.5), ("ring", RingConvention::Ring.key(), Ok(Sign::Zero)), "a horn");
+        assert_eq!(
+            read(0.5, 0.5),
+            ("ring", RingConvention::Ring.key(), Ok(Sign::Zero)),
+            "a horn"
+        );
         assert_eq!(
             read(0.5, 0.75),
             ("ring", RingConvention::Ring.key(), Ok(Sign::Negative)),
             "a spindle"
         );
         let (half, row, verdict) = read(0.5 + mid, 0.5);
-        assert_eq!((half, row), ("ring", RingConvention::Ring.key()), "a ring in the band");
-        assert_eq!(verdict.expect_err("undecided").predicate, Some(RingConvention::Ring.key()));
+        assert_eq!(
+            (half, row),
+            ("ring", RingConvention::Ring.key()),
+            "a ring in the band"
+        );
+        assert_eq!(
+            verdict.expect_err("undecided").predicate,
+            Some(RingConvention::Ring.key())
+        );
         let (half, _, verdict) = read(2.0, f64::NAN);
         assert_eq!(half, "tube", "NaN");
         assert!(verdict.expect_err("NaN is undecided").margin.is_invalid());
@@ -608,7 +612,11 @@ mod tests {
             let ring = RingTorus::of_halves(size(tube), size(half), site, b)
                 .expect("a ring at its halves");
             let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(rows, [site.key(), RingConvention::Ring.key()], "({tube}, {half})");
+            assert_eq!(
+                rows,
+                [site.key(), RingConvention::Ring.key()],
+                "({tube}, {half})"
+            );
             assert!(ring.major_radius() - ring.minor_radius() > 0.0);
             assert_eq!(ring.minor_radius(), tube, "the tube is the size handed in");
         }
