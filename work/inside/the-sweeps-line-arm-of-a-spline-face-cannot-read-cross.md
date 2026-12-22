@@ -61,3 +61,7 @@ point. Then `spline_interior`'s line arm reads `cross`, and
 spans (`cross-answers-a-spline-arm-with-a-whole-span-window`).
 
 Signed: (GERM U4d implementer)
+
+## 2026-12-21: what PR 9688 changed under item 1
+
+SPLICE's `one-owner-of-an-end` (PR 9688) deletes `reduce::end_owned_tangencies`, the plane's rule item 1 points to. No reader now gives a window at an end to the end's vertex by its record. What an end owns is `cross`'s answer by the span's end rule (`Span::place_root`), and a vertex's record is only checked against it (`curve_face::ends_agree`). So item 1's rule cannot be a set-aside by the vertex's record. It has to be `line_patch` reading the end's meeting by the end rule (its chord or its run on the face), or the window refusing as it does today. Items 2 to 4 are unchanged.

@@ -32,3 +32,18 @@ bit-identical to `mass_properties`. So the owed pin is now "a sign walk's
 trimmed face reads the schedule's area". The cost half (66 s against
 2.4 s at round 6) was not re-measured. FaceRun is one state now (R11,
 PR 5628), but it holds no area across windows.
+
+## The share, and the price (2026-12-21, PR 9425)
+
+Still holds: the area is taken once per call, at the entering round's
+chords, so a one-round window re-takes it. PR 9425 makes that pass
+cheap where the share settles (each chord's share of 64 `u` cells, not
+64 × 64 cells a chord: a brick face's 8.2 s became 0.19 s), and charges
+it to every entry (`Run::charge_entry`). `LaneRun::next_cost` therefore
+carries it, and a walk sees the re-take in the face's price. Pricing
+the waste makes it honest, not smaller: at low rounds the entry is most
+of what a trimmed face's refinement costs (PR 9425's review read 8.6×
+round 0's cost on the slab wall). Holding the area across windows
+remains the fix. The read still grows with the chord count (every chord
+keeps a column), so the windowed width still differs from the
+schedule's.

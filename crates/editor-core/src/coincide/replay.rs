@@ -311,7 +311,7 @@ fn prove_row(
         };
         return Ok(match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => Ok(Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why))) => Err((numeric(why), None)),
+            Some(Err(CarrierFail::Undischarged(why, _))) => Err((numeric(why), None)),
             Some(Err(CarrierFail::Left(component, why))) => {
                 Err((unestablished(why), Some(component)))
             }
@@ -341,13 +341,14 @@ fn prove_row(
     {
         return Ok(Ok(Rung::MarginIdentity));
     }
-    let mut component = None;
+    let (mut component, mut residual) = (None, replayed.margin);
     if let Ok(band) = band {
         match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => return Ok(Ok(Rung::CarrierVerdict)),
             Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
             Some(Err(CarrierFail::Left(left, _))) => component = Some(left),
-            Some(Err(CarrierFail::Undischarged(_))) | None => {}
+            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = ball,
+            Some(Err(CarrierFail::Undischarged(_, None))) | None => {}
         }
     }
     if cancel.is_canceled() {
@@ -362,7 +363,7 @@ fn prove_row(
             // deciding margin is not the row's whole residual.
             let recourse = match (recourse, component) {
                 (Recourse::OneConstruction, None) => {
-                    one_variable(doc, replayed.margin).unwrap_or(recourse)
+                    one_variable(doc, residual).unwrap_or(recourse)
                 }
                 (recourse, _) => recourse,
             };
@@ -556,8 +557,11 @@ fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 
 /// Why a carrier verdict the replay reads is not proven.
 enum CarrierFail {
-    /// Its Zero is not discharged.
-    Undischarged(deferred::Undischarged),
+    /// Its Zero over the faces is not discharged, for this reason; and,
+    /// for two planes, the margin of their verdict over the ball
+    /// enclosing them ([`topo::boolean::seated_planes_over_ball`]),
+    /// itself not discharged.
+    Undischarged(deferred::Undischarged, Option<geom_core::MarginDiag>),
     /// One cell's body could not be read into the other's frame.
     Frame,
     /// Two cylinders, read as one axis, one radius and one sense
@@ -596,6 +600,11 @@ fn unestablished(why: Unestablished) -> Left {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
+/// Two planes whose verdict over their faces does not discharge are
+/// also read over the ball enclosing them
+/// ([`topo::boolean::seated_planes_over_ball`]), whose bound is
+/// `‖n₁ × n₂‖·R + |e|`; either reading proves the row.
+///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
 /// where `stated` (`[placement.placement]`: the door "reads by what its
@@ -623,10 +632,21 @@ fn carrier_verdict(
     let (Ok(a_in), Ok(b_in)) = (computing.seat(a), computing.seat(b)) else {
         return Some(Err(CarrierFail::Frame));
     };
-    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
-            Some(deferred::discharge_or_why(verdict.margin()).map_err(CarrierFail::Undischarged))
+    let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::One { relation, margin }))) if relation == wanted => {
+            Some(margin)
         }
+        _ => None,
+    };
+    // The faces' reason is the row's; the ball's margin is the residual
+    // a variable edit is read from.
+    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
+            deferred::discharge_or_why(verdict.margin()).or_else(|why| match over_ball() {
+                Some(ball) if deferred::discharge(ball) => Ok(()),
+                ball => Err(CarrierFail::Undischarged(why, ball)),
+            }),
+        ),
         _ => None,
     };
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {

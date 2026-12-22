@@ -280,8 +280,8 @@ FROM_PLACE_STEPS=(
 # each crate-private.
 FROM_COMPUTED_FOUND_STEPS=(
   crates/geom/src/places.rs:at_place
+  crates/geom-brep/src/carrier_image.rs:point
   crates/geom-brep/src/dihedral_side.rs:at_place
-  crates/geom-brep/src/edge_nurbs.rs:station
   crates/topo/src/spline_trim.rs:refined
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )

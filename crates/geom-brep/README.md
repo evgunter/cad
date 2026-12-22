@@ -328,10 +328,14 @@ With none certified, the narrowest rung probed speaks: its enclosure
 decided by the rule below where it did not clear, `SsiError::TubeNotOneArc` with what it found where
 it was a graph but not one arc. For
 plane×NURBS the chain is the
-wall pcurve's per-span windows, padded along each chart axis by the
-radius over that axis's chart speed (minted once over the wall's domain,
-refusing a zero or non-finite axis by name), and the enclosure is the
-chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
+wall pcurve's windows, each the hull of a run of consecutive spans
+(a run grows while its hull stays within its pad along each chart axis,
+so a span wider than its pad is a run alone), or of one span where the
+ladder over runs refused and the ladder over spans certified, the
+certificate recording which (`ChartLayout`), padded along each chart
+axis by the radius over that axis's chart speed (minted once over the
+wall's domain, refusing a zero or non-finite axis by name), and the
+enclosure is the chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
 of boxes in the ℝ⁴ state space, each the product of the two pcurves'
 padded windows over a run of consecutive spans (at most
 `PAIR_TUBE_BOXES` of them, the same windows hulled), and the enclosure
@@ -345,9 +349,10 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-reads both charts' rows of the carrier from the one image function
-(below), decides each interior sample's two normals transversal, and
-certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
+reads each chart's image of the carrier from the one image function
+(below), writes the two on the union of their knots so the chain is one
+list of spans, decides each interior sample's two normals transversal,
+and certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
@@ -357,12 +362,90 @@ extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one image function the
 pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
 are that row's certificate. An image whose refinement reaches its cap
-ends as a cap reached, never as a refusal of the edge. An image is evidence:
-limb 2 bounds its distance from the carrier on the wall's knot
-rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
+is to end as a cap reached, never as a refusal of the edge (Ev, PR
+8918): that rule is decided and not built
+(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`), and
+until it is, the cap refuses as below.
+
+**A spline wall's image of a carrier is one function** of the carrier,
+the wall and the band (`carrier_image::carrier_image`), and reads
+nothing of the edge's other surface: the same beside any partner, and
+for an arc that ends at a node.
+A row known in advance (a side of the wall's net) carries its side's
+own line on the wall's chart as its pcurve, and nothing images it.
+It is the wall's foot path of the carrier, interpolated on the
+carrier's own knots at the carrier's degree and no lower than cubic,
+the knots graded toward a node included; a periodic spline is imaged on
+the knots of its clamped view over the span, the net its certificate
+reads; a closed form (a line, a conic, a spiric) has no knots and takes
+a fixed uniform chain. **A carrier's knot vector is
+the chain its certificate is built on.** The image takes a knot only where its
+measured miss of the foot path exceeds its share of the band: at the
+middle of the span that misses, or, where the path crosses a knot line
+of the wall there across which the wall is less smooth than the image,
+a break at the crossing (the knot at the image's degree, so its own
+control point stands on the line). Past a fixed number of rounds or
+knots it refuses, whatever the miss then reads, carrying the last
+round's sampled miss in limb 2's words: a reading, not a bound. That
+refusal is the interim the cap rule above replaces. **Nothing is stored to pick the path and no caller passes a start.**
+The path is entered at one point of the carrier, a function of the
+carrier alone: the middle of a spline's knot domain, the middle of a
+periodic spline's period whichever interval of it an edge spans, and,
+for a closed form, which has no domain of its own, the middle of the
+interval asked for. There its foot is the wall's one chart point within
+the band of the carrier, by an inversion that answers every such point
+(`geom::NurbsSurface::invert_within`: the wall is subdivided and a
+cell discarded only where its control hull is farther than the band);
+the two chart points of one point of a seam are one foot.
+From there it is followed both ways, each foot Newton's from the last
+and never the wall's nearest point found afresh, and each within the
+band of the carrier, decided as limb 1 decides a foot, or the step
+halves. The miss is read against the path's own foot, continued from
+its neighbour, never against a foot searched for from the image. So
+the path stays on the sheet of a folded wall it was entered on and
+reaches a seam from the side it came by. A carrier with no point of
+the wall within the band, on any sheet, refuses typed as off the wall
+there, with the wall's distance; several points farther apart than the
+band at the entry refuse as an ambiguous branch, which is read at the
+entry alone
+(`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+A path pressed against a side of the wall's rectangle is accepted while
+the carrier is within the band beyond it, and where the image would
+miss the corner the path has at its landing on the side, the image
+breaks there. A seam is not crossed: a carrier that passes a seam by
+more than the band refuses typed as crossing a closed side. The rule
+decided for it is the chart's cover, in which the image would break
+where the path crosses the seam, its foot on the seam line, and the
+certificate would charge the seam's closure gap; that is not built,
+since the projection is clamped to the wall's rectangle and limb 3's
+boxes are cut to it
+(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`). An edge that ends or starts on a seam,
+or runs along one, keeps one image, on the side it runs on. The pcurve mint's rim arms place an edge's end through the same
+inversion and offer each chart point it answers to the iso
+certification. The trace's
+certificate, the pcurve mint and the edge certificate at rest all call
+this function, on one chart operand: limb 3 reads the wall's chart on
+its own cells, and where that refuses, on the certificate's grid
+(`ChartedNurbs::certificate_grid`), the same two steps in a trace and at
+rest. So rest re-derives a trace's certificate bit for bit from the
+carrier alone, at the scalar the trace ran at: the image is one per
+scalar, its feet and knots placed through that scalar's own reads, so
+the `f64` and `Interval` images of one carrier are one curve to the band
+and need not hold the same knots. On a spline pair the two charts'
+images are put on one list of knots, the union of what each asks
+(`carrier_image::carrier_images`), so a pair's image of a chart is the
+function's value refined onto that union: the same curve in the chart
+as the image taken on that chart alone, to rounding, and not the same
+control points. A stored pcurve is the function's value remembered: the
+value itself for one wall, the value on the union for a pair. An image is evidence: limb 2 bounds its distance from the
+carrier on the wall's knot rectangle, and holds the image to the
+rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
-check 4 holds its fitted image the same way. The certificate records the tube
+check 4 holds its fitted image the same way. The image function's own
+images lie in the rectangle, since a control point its interpolation
+puts past a side is put on it and the cost is read with the image's
+miss, so the hold is read on images the function did not make. The certificate records the tube
 by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 On the ℝ³ arm the tube and the pad are two claims about one carrier.
@@ -966,7 +1049,9 @@ naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there.
+mesher's trimmed path; a rational `General` image refuses typed there,
+and the quadrature lane refuses a face under an image of more than
+1024 knot spans (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 
@@ -1545,7 +1630,7 @@ a reach with no finite bound refusing at the door; at a dual the reach
 the base scalar's side stated when it admitted the value is kept beside
 the lifted value. A searched crossing is placed on
 its span
-(`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
+(`curve_face::cross`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or
 the reading refuses (`Unsettled::Reach`). A run of a spline span
 within the band of the surface over part of the span is an undecided
@@ -1616,7 +1701,13 @@ once by the face's placement, at a point decided clear of every boundary
 curve. A root joined to a span end by a run everywhere decided on the
 other object is that end's meeting, whatever its chord to the end; a
 root near an end with no such run, its chord to the end in the band's
-gap, escalates. A root's run to an end is the arc of the carrier
+gap, escalates. An end the band reads in its gap, neither on the
+other object nor decided off it, owns no meeting: it is owed a meeting
+that holds it or lies within the band's escalation width of it, and
+otherwise escalates on its own reading. A run with a point in the gap,
+an end included, or whose certificate did not finish, joins neither
+way, and a root whose place turns on such a run escalates over it.
+A root's run to an end is the arc of the carrier
 between them that passes no other end, the same arc however the root's
 parameter is named, so no answer rests on which copy names it: on an
 open carrier a root past an end has one run, to that end; on a closed
@@ -1634,7 +1725,9 @@ Implemented: the table (`curve_face::route`), the end rule
 (`curve_pair::Span::place_root`, which `cross` places every root by and
 the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
-on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+on no cone or spline surface (a line's run from its root on a plane by
+the end's own offset, `line_run_from_a_root`: the offset is affine and
+zero at the root); a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
 surface is that end's meeting and no inside one. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
@@ -1653,24 +1746,43 @@ is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
 boolean's face reading, which a spline span's reading goes through,
 takes a joined end as its vertex's where the face's boundary is clear
-of the run, and where it is not read the run's part on the span through
-the trim by the stretch reading (below): a root past that part, in the
-end's stretch or in a piece off the face is the end's, one in a piece
-the face holds or in a boundary meeting's stretch a meeting there for
-the trim to place, and one in a piece no placement reads, or a run the
-reading cannot read, refuses (a member the pass cannot read with the
-pass's own why). The stretch reading walks a run at the body's scalar:
+of the run, and where it is not read the run from the root to the end
+through the trim by the stretch reading (below). A joined root is its
+end's: where the face's boundary reaches the run, that end's meeting is
+on the face along its run and is read as an end touch is, its boundary
+meetings the boundary's; never a meeting at the root. Where a boundary
+meeting lies on the run between a root on the face and its end, the
+event is that boundary meeting's, which the face reading does not place,
+and it refuses as unbuilt
+(`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+a root in a piece no placement reads, or a run the reading cannot read,
+refuses (a member the pass cannot read with the pass's own why). The
+stretch reading walks a run at the body's scalar:
 a solved root's run directly, and a searched root's inside its place's
 door (`Place::decide`), on the search's own parameter, answering a
 selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
 several roots, whose far end the meeting does not carry, refuses as
 unbuilt there
 (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
-the planar lane sets a joined touch aside by its own tangency
-reading; the covered posture and the bisector planes read the root at
-its own place; the split plane takes the end by that end's vertex's
-record; and a reader of an untrimmed plane or carrier takes it as the
-end's), the boundary pass
+and a reader of an untrimmed plane or carrier (the split plane, the
+bisector planes, the covered posture) takes it as the end's. What an
+end owns is `cross`'s answer, and whether the end's vertex lies on the
+object is the vertex rows'. A reader that holds both decides neither by
+the other and checks them one way (`curve_face::ends_agree`): a meeting
+at an end, or the span lying in the object, stands on a vertex not
+decided off it; where it does not, the read refuses on the carrier's
+end, escalating where that end reads in the band's gap, and on a
+surface with no distance (a cone, a spline) the end is unread and
+nothing is checked. The readers that call it are the plane readers:
+the split's record (`classify`), the bisector planes
+(`factored_crossing`) and the boolean's planar lane, against the
+vertex's offset from the plane. Readers outside `cross` remain:
+`census::point`
+(`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`),
+the junction window
+(`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`),
+and the cone apex in `topo::boolean::face_reading`, which calls
+`Span::place_root` with a run reading of its own), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, each meeting's stretch
@@ -2364,6 +2476,9 @@ at that distance.
   encloses the same flux about the same anchor (`topo`'s
   `props::quad_lane::planar_face_about`: its part along the normal and
   a slack for the part across it), so the two scalars read one flux.
+  Check 7 decides on that enclosure at a scalar that rounds; a scalar
+  whose sums are already enclosures decides on its walk's own sum of
+  this flux (`topo`'s `props::Round::certify`).
 - **`[geom-brep.face-anchored.datum]` One re-anchoring, for
   coincidence.** `extent::anchored_at` slides a datum along the orbit
   its kind's symmetry forgets (`Forgets`) to the point of it nearest a
