@@ -58,9 +58,7 @@ fn spiric_speed(major: f64, minor: f64, offset: f64, t0: f64, d: Interval) -> In
 /// windows are `[0, x]` and need no such step.
 fn true_defect(t0: f64, t1: f64) -> Interval {
     // `t1 − t0 = s + e` exactly (two-sum), `2π = τ + τ_lo` to ~1e-32.
-    let s = t1 - t0;
-    let bb = s - t1;
-    let e = (t1 - (s - bb)) + (-t0 - bb);
+    let (s, e) = geom_core::exact::two_sum(t1, -t0);
     let tau_lo = 2.449_293_598_294_706_4e-16;
     let head = s - TAU;
     if (s - TAU).abs() > 1e-3 {
@@ -260,7 +258,7 @@ fn conic_defect_bounds_and_verdicts_against_the_true_defect() {
                             let m = t0 - 0.5 * hf;
                             let lo = turn_defect_speed_lo(&ellipse(a, b), t0, extent).get();
                             let hi = turn_defect_speed_hi(&ellipse(a, b), t0, extent).get();
-                            let civ = ellipse(a, b).map_scalar(geom_core::lift::Embed);
+                            let civ = ellipse(a, b).fixture_at(geom_core::lift::Embed);
                             let ext_iv =
                                 Extent::hull([Interval::from_f64(t0), Interval::from_f64(t1)])
                                     .unwrap();
@@ -438,7 +436,7 @@ fn spiric_defect_sup_against_the_true_defect() {
                         let extent = Extent::hull([t0, t1]).unwrap();
                         let curve = spiric(major, minor, offset);
                         let hi = turn_defect_speed_hi(&curve, t0, extent).get();
-                        let civ = curve.map_scalar(geom_core::lift::Embed);
+                        let civ = curve.fixture_at(geom_core::lift::Embed);
                         let ext_iv =
                             Extent::hull([Interval::from_f64(t0), Interval::from_f64(t1)]).unwrap();
                         let hi_iv =

@@ -167,6 +167,16 @@ new_key_type! {
     pub struct VertexKey;
 }
 
+geom_brep::key_display!(
+    SolidKey,
+    ShellKey,
+    FaceKey,
+    LoopKey,
+    HalfEdgeKey,
+    EdgeKey,
+    VertexKey
+);
+
 /// A solid: one piece of material (`docs/DESIGN.md`, "A solid is one
 /// piece of material") — its one outer shell and the void shells of the
 /// cavities in its material, which together bound that material and
@@ -260,23 +270,22 @@ pub struct Face {
     /// The surface this face is a region of (D2: faces reference
     /// surfaces).
     pub surface: SurfaceKey,
-    /// Orientation sense: `true` iff the material side agrees with the
-    /// surface's chart normal (i.e. the face's outward normal is `+n`);
-    /// `false` iff it is reversed (outward normal `-n`).
+    /// Orientation sense: [`geom_brep::FaceSense::ALONG`] iff the
+    /// material side agrees with the surface's chart normal (the face's
+    /// outward normal is `+n`), [`geom_brep::FaceSense::AGAINST`] iff it
+    /// is reversed (outward normal `-n`).
     ///
-    /// **The bit is the whole representation of reversal, and it
-    /// never leaves as a scalar.** A consumer that wants the outward
-    /// normal obtains it typed, as a [`geom_brep::OutwardNormal`]:
-    /// through [`crate::face_normal`]'s doors, which resolve the face
-    /// and fold the bit in, or by naming
+    /// **The sense is the whole representation of reversal, and it
+    /// never leaves as a scalar or a bare `bool`.** A consumer that
+    /// wants the outward normal obtains it typed, as a
+    /// [`geom_brep::OutwardNormal`]: through [`crate::face_normal`]'s
+    /// doors, which resolve the face and apply the sense, or by naming
     /// [`geom_brep::OutwardNormal::from_chart`] — the type's only
-    /// constructor — on a chart normal it holds, in this crate or
-    /// out of it. A consumer that wants a signed SCALAR (a winding, an
-    /// area) spells the bit as a conditional negation at the point of
-    /// use. There is no `±1` accessor, so a sign crossing a function
-    /// boundary as a `T` cannot be minted from this field by name; a
-    /// vector negated under the bit by hand can be, and
-    /// `face_normal`'s tree-wide row is what stands against that.
+    /// constructor — on a chart normal it holds. A consumer that wants
+    /// a signed quantity (a winding, an area, a vector) asks the sense
+    /// for it ([`geom_brep::FaceSense::signed`]): a `FaceSense` is not a
+    /// `bool`, so `if sense { v } else { -v }` does not compile, and
+    /// there is no `±1` accessor to multiply by.
     ///
     /// **Writers.** `mvfs` writes its caller's bit, and `mef`, `mfkrh`
     /// and [`crate::Body::set_face_surface`](crate::construction::Construct::set_face_surface) write the bit their
@@ -284,14 +293,14 @@ pub struct Face {
     /// (`Body::resolve_face_surface`), so every construction that
     /// charts a face states or derives its bit through those doors. [`crate::Body::revert`] flips every
     /// face of a body at once, and [`crate::Body::set_face_sense`](crate::construction::Construct::set_face_sense)
-    /// writes the bit on a chart that stands still. The test-only door
+    /// writes the sense on a chart that stands still. The test-only door
     /// [`crate::Body::flipped_face_sense_for_tests`] exercises the
     /// *incoherent* single-face flip.
     ///
     /// STEP alignment: this is exactly `advanced_face.same_sense`
     /// (ISO 10303-42 `face_surface`), which PR 13's exporter consumes
     /// directly rather than deriving.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
     /// The outer boundary loop (see the type docs: a maintained
     /// designation). Not a member of `rings`.
     pub outer: LoopKey,
@@ -564,13 +573,13 @@ pub enum EntityId {
 impl core::fmt::Display for EntityId {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Solid(k) => write!(f, "solid {k:?}"),
-            Self::Shell(k) => write!(f, "shell {k:?}"),
-            Self::Face(k) => write!(f, "face {k:?}"),
-            Self::Loop(k) => write!(f, "loop {k:?}"),
-            Self::HalfEdge(k) => write!(f, "half-edge {k:?}"),
-            Self::Edge(k) => write!(f, "edge {k:?}"),
-            Self::Vertex(k) => write!(f, "vertex {k:?}"),
+            Self::Solid(k) => write!(f, "solid {k}"),
+            Self::Shell(k) => write!(f, "shell {k}"),
+            Self::Face(k) => write!(f, "face {k}"),
+            Self::Loop(k) => write!(f, "loop {k}"),
+            Self::HalfEdge(k) => write!(f, "half-edge {k}"),
+            Self::Edge(k) => write!(f, "edge {k}"),
+            Self::Vertex(k) => write!(f, "vertex {k}"),
         }
     }
 }
@@ -590,9 +599,9 @@ pub enum GeomRef {
 impl core::fmt::Display for GeomRef {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Point(k) => write!(f, "point {k:?}"),
-            Self::Curve(k) => write!(f, "curve {k:?}"),
-            Self::Surface(k) => write!(f, "surface {k:?}"),
+            Self::Point(k) => write!(f, "point {k}"),
+            Self::Curve(k) => write!(f, "curve {k}"),
+            Self::Surface(k) => write!(f, "surface {k}"),
         }
     }
 }

@@ -1211,7 +1211,7 @@ fn every_tilted_cut_section_face_is_counter_clockwise() {
             });
             if in_a_cut {
                 sections += 1;
-                if !face.sense {
+                if !face.sense.same_sense() {
                     problems.push(format!("{}: section face {key:?} is clockwise", case.name));
                 }
             }

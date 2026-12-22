@@ -59,6 +59,8 @@ mod span_fixtures;
 mod a_drives_table_and_what_is_outside_it;
 #[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
+#[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
+mod a_plane_direction_crosses_a_records_map_as_lifted_does;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
@@ -67,8 +69,6 @@ mod ambiguity_k_env;
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]
@@ -155,6 +155,8 @@ mod review_m5_pr7_svd;
 mod review_m5_pr7b_tensor;
 #[path = "review_margin_probe.rs"]
 mod review_margin_probe;
+#[path = "review_two_doors_2.rs"]
+mod review_two_doors_2;
 #[path = "ring0_review_probes.rs"]
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
@@ -191,6 +193,10 @@ mod sym_rule_f_interval_rows;
 mod sym_rule_f_rows;
 #[path = "the_gap_reads_the_difference.rs"]
 mod the_gap_reads_the_difference;
+#[path = "the_reader_door.rs"]
+mod the_reader_door;
+#[path = "the_reader_door_review.rs"]
+mod the_reader_door_review;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 
@@ -249,3 +255,5 @@ mod m10_10_r2_probes;
 mod polar_enclosure_contains_the_polar_factor;
 #[path = "shape_report_render_budget.rs"]
 mod shape_report_render_budget;
+#[path = "sym_square_read_review.rs"]
+mod sym_square_read_review;

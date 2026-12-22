@@ -78,8 +78,9 @@ pub enum CarryRefusal {
     /// drawn from a divided cell's images, could not be read: the
     /// census's confirm pass escalated, or has no lane for the pair; or,
     /// for two minted edges, the one reading of the pair names no one
-    /// point where they meet (they meet at two or more, or the reading
-    /// did not settle that its one meeting is all of them).
+    /// point or run as all of their meeting (they meet at two or more
+    /// points, or at one beside a run they share, or the reading did not
+    /// settle that what it found is all of it).
     Unread {
         /// The record's index in the input's list.
         record: u32,
@@ -188,17 +189,27 @@ impl CarryRefusal {
     }
 }
 
+/// The pair as a sentence names it.
+impl core::fmt::Display for ContactPairError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::OneCell(cell) => write!(f, "both cells are {cell}"),
+            Self::Incident([a, b]) => write!(f, "{a} bounds {b}"),
+        }
+    }
+}
+
 impl core::fmt::Display for CarryRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unmapped { record, cell } => write!(
                 f,
-                "record {record}'s cell {cell:?} has no image the result holds, and the op \
+                "record {record}'s cell {cell} has no image the result holds, and the op \
                  states no removal of it"
             ),
             Self::Pair { record, error } => write!(
                 f,
-                "every pair of record {record}'s images is structure, not a touch ({error:?})"
+                "every pair of record {record}'s images is structure, not a touch ({error})"
             ),
             Self::Parted { record } => write!(
                 f,
@@ -207,7 +218,8 @@ impl core::fmt::Display for CarryRefusal {
             ),
             Self::Unread { record, cells } => write!(
                 f,
-                "whether record {record}'s touch is on {cells:?} could not be read"
+                "whether record {record}'s touch is on {cells} could not be read",
+                cells = geom_core::prose::List(cells)
             ),
             Self::Stale { record } => write!(
                 f,
@@ -217,7 +229,8 @@ impl core::fmt::Display for CarryRefusal {
             Self::MintedMeeting { record, cells } => write!(
                 f,
                 "two cells the op minted on record {record}'s cells meet at a point, \
-                 {cells:?}, and the op cannot back the meeting"
+                 {cells}, and the op cannot back the meeting",
+                cells = geom_core::prose::List(cells)
             ),
         }
     }
@@ -1085,7 +1098,13 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
-                                    EdgesMeeting::Along(_) => {}
+                                    EdgesMeeting::Along { alone: true, .. } => {}
+                                    // A run is structure to land on; what
+                                    // is beside it is a minted meeting no
+                                    // landing here names.
+                                    EdgesMeeting::Along { alone: false, .. } => {
+                                        return Err(unread_pair());
+                                    }
                                     EdgesMeeting::Point(met) => meeting = Some(met),
                                 }
                             }
@@ -1519,6 +1538,85 @@ mod tests {
             Ok(0),
             "the corner, minted in the bottom's division, is structure"
         );
+    }
+
+    /// **A crossing beside a run is read with the run, and neither hides the
+    /// other.** Two triangles in one plane, one side of each a span of one
+    /// self-crossing cubic: the two sides share a run and cross beside it.
+    /// The pair reads as a run that is not all of their meeting; a record of
+    /// it still has the run's two wedges read; and a record of the two faces,
+    /// carried through a division of each into its spline side, refuses to
+    /// land on the pair as on a run, for the crossing is a minted meeting no
+    /// record backs. Cut so that the crossing's two parameters lie on neither
+    /// side, the pair reads as a run alone, and the record lands. Red where
+    /// the crossing is dropped after the run, and where a run with a crossing
+    /// beside it is read as no one point and its wedges go unread.
+    #[test]
+    fn a_crossing_beside_a_run_hides_neither() {
+        use crate::census::{EdgesMeeting, RecordConfirm, confirm_only};
+        use crate::props::AtRestPolicy;
+        use crate::validate::ValidationError;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let region = <f64 as AtRestPolicy>::region_lane;
+        for (spans, alone) in [([(0.0, 0.6), (0.4, 1.0)], false), ([(0.2, 0.7); 2], true)] {
+            let (body, [a, b], faces) =
+                crate::merge_faces::winding_arm_tests::two_sides_on_a_looped_cubic(spans, tol);
+            let read = RecordConfirm::of(&body, band, region()).edges_meet(a, b);
+            assert!(
+                matches!(
+                    read.unwrap().meeting,
+                    EdgesMeeting::Along { alone: said, .. } if said == alone
+                ),
+                "{spans:?}: a run, all of the meeting: {alone}"
+            );
+
+            let one_record = |x, y| -> ContactRecords {
+                let pair = Contact::new(&body, x, y).unwrap();
+                [Cited::new(pair, Cites::decided(0))].into_iter().collect()
+            };
+            let sides = one_record(Cell::Edge(a), Cell::Edge(b));
+            let said = confirm_only(&body, &sides, band, region()).refused;
+            assert!(
+                matches!(
+                    said[..],
+                    [ValidationError::CoincidentWedgesOverlap { .. }
+                        | ValidationError::CoincidentWedgesOverlapUndecided { .. }]
+                ),
+                "{spans:?}: the run's wedges are read: {said:?}"
+            );
+
+            let into = |side| {
+                crate::Fate::Divided(crate::Division {
+                    pieces: vec![],
+                    minted: vec![Cell::Edge(side)],
+                    removed: vec![],
+                })
+            };
+            let lineage = crate::Lineage::new()
+                .with(Cell::Face(faces[0]), into(a))
+                .unwrap()
+                .with(Cell::Face(faces[1]), into(b))
+                .unwrap();
+            let carried = one_record(Cell::Face(faces[0]), Cell::Face(faces[1])).carried_through(
+                0,
+                &lineage,
+                &body,
+                band,
+                region(),
+            );
+            let refused = super::CarryRefusal::Unread {
+                record: 0,
+                cells: Contact::new(&body, Cell::Edge(a), Cell::Edge(b))
+                    .unwrap()
+                    .cells(),
+            };
+            assert_eq!(
+                carried.map(|r| r.len()),
+                if alone { Ok(1) } else { Err(refused) },
+                "{spans:?}: the crossing is not lost"
+            );
+        }
     }
 
     /// **Two minted edges meeting at a point are a minted meeting; two

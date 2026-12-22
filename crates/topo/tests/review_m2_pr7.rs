@@ -156,7 +156,7 @@ fn volume_check_is_gated_on_otherwise_clean_reports() {
             surface: Surface::Plane {
                 frame: geom::Frame::new(origin + normal * 0.05, normal, u_ref),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

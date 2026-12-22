@@ -179,7 +179,9 @@ impl<T: SpanLocate> Pcurve<T> {
     /// spiric off the two-oval regime or a focal section whose `|β|` is
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
-    /// or whose azimuth is read off a pole end's reduced radial;
+    /// or whose azimuth is read off a pole end's or an apex end's reduced
+    /// radial (over every span of such an image, its end span's included:
+    /// this box reads the carrier's own radial);
     /// `NetUnbounded` for a net whose stretch has no positive weight.
     ///
     /// A net read at a point (`t₀ = t₁`) holds both one-sided derivatives
@@ -557,17 +559,22 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
 }
 
 impl<T: Real> Pcurve<T> {
-    /// **The same image at another scalar**, every number crossed by
-    /// `lift` and every structure (an angle channel's winding, a held
-    /// line's axis, a NURBS image's or a projected image's knots and
-    /// branch centres, a wall's torus, a cone's nappe) kept: a row read at
-    /// the scalar its reader encloses at, as a carrier is
-    /// ([`geom::Curve3::map_scalar`]). The lift is sealed, so a reader
-    /// crossing a row through it is told of every value that does not
-    /// certify. Poison travels.
+    /// **A test's fixture row built at `U`**, every number through
+    /// `lift` ([`Self::walk`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        let f = |x: T| lift.of(x);
+    pub fn fixture_at<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        self.walk(&geom_core::lift::Stated(|x| lift.of(x)))
+    }
+
+    /// **The same image at another scalar**, by a record map's walk:
+    /// every number through it and every structure (an angle channel's
+    /// winding, a held line's axis, a NURBS image's or a projected
+    /// image's knots and branch centres, a wall's torus, a cone's nappe)
+    /// kept. Poison travels.
+    fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Pcurve<W::To> {
+        use geom_core::scalar_map::MapScalar;
+        let f = |x: T| w.of(x);
         let p2 = |p: Point2<T>| Point2::new(f(p.x), f(p.y));
         let v2 = |v: Vec2<T>| Vec2::new(f(v.x), f(v.y));
         let channel = |c: super::Channel<T>| match c {
@@ -581,7 +588,7 @@ impl<T: Real> Pcurve<T> {
                 b: f(b),
                 l: f(l),
             },
-            super::Channel::Along(p) => super::Channel::Along(p.map_scalar(&lift)),
+            super::Channel::Along(p) => super::Channel::Along(p.walked(w)),
         };
         let line = |l: super::ChartLine<T>| super::ChartLine {
             axis: l.axis,
@@ -592,8 +599,8 @@ impl<T: Real> Pcurve<T> {
                 u: channel(*u),
                 v: channel(*v),
             },
-            Pcurve::Fitted(n) => Pcurve::Fitted(std::sync::Arc::new(n.map_scalar(f))),
-            Pcurve::General(n) => Pcurve::General(std::sync::Arc::new(n.map_scalar(f))),
+            Pcurve::Fitted(n) => Pcurve::Fitted(n.walked(w)),
+            Pcurve::General(n) => Pcurve::General(n.walked(w)),
             Pcurve::IsoLine { line: l, at0, rate } => Pcurve::IsoLine {
                 line: line(*l),
                 at0: f(*at0),
@@ -651,16 +658,19 @@ impl<T: Real> Pcurve<T> {
                 beta: f(i.beta),
                 sense: f(i.sense),
             }),
-            Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
+            Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.walk(w))),
         }
     }
 }
 
-/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
-/// ([`Pcurve::map_scalar`]).
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own walk.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
     type At<U: Real> = Pcurve<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        Pcurve::map_scalar(self, lift)
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Pcurve<W::To> {
+        self.walk(lift)
     }
 }
+
+/// **A row's image read by name** ([`geom_core::scalar_map::Reads`]):
+/// geometry, which holds no certificate (the row's sits on its cache).
+impl<T: Real> geom_core::scalar_map::Reads<T> for Pcurve<T> {}

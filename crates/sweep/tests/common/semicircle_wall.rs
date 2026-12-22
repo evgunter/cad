@@ -97,7 +97,7 @@ pub fn recharted<T: AtRestPolicy>(
         wall,
         FaceSurface::New {
             surface: Surface::Nurbs(std::sync::Arc::new(remap(&net))),
-            sense: sense != flip_sense,
+            sense: if flip_sense { !sense } else { sense },
         },
     )
     .unwrap();

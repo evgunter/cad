@@ -650,7 +650,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             let same_sense = face_args.ends_with(".T.");
             assert_eq!(
                 same_sense,
-                face.sense != void_faces.contains(face_key),
+                face.sense.same_sense() != void_faces.contains(face_key),
                 "CHART-AXIS: {name}: same_sense IS Face::sense, negated on a void's face"
             );
             if same_sense {
@@ -1001,7 +1001,7 @@ fn hollow_ring_exports_its_cavity_as_a_void() {
             .iter()
             .filter(|row| row.role == role)
             .flat_map(|row| ring.body.get_shell(row.shell).expect("shell").faces.clone())
-            .map(|face| ring.body.get_face(face).expect("face").sense)
+            .map(|face| ring.body.get_face(face).expect("face").sense.same_sense())
             .collect()
     };
     let (outer_senses, cavity_senses) = (

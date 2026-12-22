@@ -36,3 +36,5 @@ that the turn creates, so first find what that decision compares.
 - Moved to HONEPOSE (`work/honepose/`) by `git mv`, id and body unchanged: the P2 track opened for in-band refusals at measured poses: a reading that lands in band where the pose is not near a decision. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `bool_join_arc_ahead` is gone: no germ reads a half-turn now; germs along a conic edge are ordered by their feet on the edge's carrier (`join::edge_facing`), and plane × sphere rides the carried lane (PR 7354). The pose above was not re-run here.

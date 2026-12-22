@@ -67,9 +67,13 @@
 //! marched from its witness by [`PairSection::carry`]
 //! (`ssi::march_cone_ruled`), save the points a tangency or a touch
 //! lists and a coaxial cylinder's circles. A crossing tangency is a node
-//! (C5), its arcs ending at it, one node-joined set; the apex on the partner is another. The ℝ³ march
-//! ends no branch at a node, so a section that lists a node is
-//! classified and its carry refuses ([`super::NoCarrier::ConeNode`]).
+//! (C5), its arcs ending at it, one node-joined set; the apex on the
+//! partner is another. The ℝ³ march ends an arc at each node
+//! (C2's node end, `ssi::march::NodeExit`): at the apex's, the apex's
+//! closed form its box; at a crossing's, a cube about the zero of the
+//! pair's tangency system that the Krawczyk operator proves alone
+//! there (`ssi::crossing`), which the certificate reads again about the
+//! carrier's end; and the carry names each end's ray.
 
 use geom::Surface;
 use geom_core::k_stats::{decide_across_reported, decide_reported};
@@ -220,7 +224,7 @@ pub enum ConeRead<T: Real> {
     /// [`super::ClosedDoor::ConeSphereCoaxial`]), or two cones through one
     /// apex or on parallel axes with one aperture, which no reading
     /// classifies ([`CONES_UNCLASSIFIED`]).
-    Elsewhere(super::ClosedDoor<T>),
+    Elsewhere(super::ClosedDoor),
 }
 
 /// Why two cones the section value reads elsewhere are not classified.
@@ -737,6 +741,9 @@ impl<T: Decide> ConeRuledPose<T> {
                     .max(T::zero() - T::one())
                     .min(T::one())
                     .acos()
+                    // copysign-mint: owed — the angle ψ takes the sign of s2; the nominal census
+                    // not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     .copysign(s2);
                 let open = ((T::zero() - h) / r)
                     .max(T::zero() - T::one())
@@ -883,9 +890,11 @@ enum SphereTangency<T: Real> {
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] where the sweep escalates, and
-/// [`SectionError::Unaccounted`] where its readings disagree or the
-/// passes through the apex are not the stance's.
+/// [`SectionError::Escalated`] where the sweep escalates, or a
+/// crossing's turn or side is in band ([`crossing_turn`],
+/// [`crossing_side`]); [`SectionError::Unordered`] where either is
+/// decided `Zero`; and [`SectionError::Unaccounted`] where its readings
+/// disagree or the passes through the apex are not the stance's.
 pub(crate) fn cone_ruled<T: Decide>(
     mut pose: ConeRuledPose<T>,
     band: Band,
@@ -998,7 +1007,12 @@ pub(crate) fn cone_ruled<T: Decide>(
             (divided.arcs, found)
         }
     };
-    let nodes = Nodes::read(&pose, &arcs, found, band);
+    let partner_arm = match partner {
+        Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
+        _ => region.lever_from(pose.ruled.partner.at),
+    };
+    let lever = pose.ruled.lever.min(partner_arm);
+    let nodes = Nodes::read(&pose, &arcs, found, lever, band)?;
     for arc in &arcs {
         let Some([from, to]) = arc.ends else {
             listed.push(SectionComponent::closed_form(
@@ -1041,11 +1055,6 @@ pub(crate) fn cone_ruled<T: Decide>(
     }
     let nodes = nodes.listed;
     let node_sets = node_joined(&listed, nodes.len(), [false, false]);
-    let partner_arm = match partner {
-        Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
-        _ => region.lever_from(pose.ruled.partner.at),
-    };
-    let lever = pose.ruled.lever.min(partner_arm);
     pose.unclaimed = unclaimed;
     let pose = match (&pose.first, &pose.second) {
         (Surface::Cone { .. }, Surface::Cone { .. }) => PairPose::ConeCone(pose),
@@ -1090,7 +1099,13 @@ struct Nodes<T: Real> {
 impl<T: Decide> Nodes<T> {
     /// The nodes `arcs` end at: one per crossing angle they pass, or the
     /// apex where they pass it.
-    fn read(pose: &ConeRuledPose<T>, arcs: &[Swept<T>], found: Found<T>, band: Band) -> Self {
+    fn read(
+        pose: &ConeRuledPose<T>,
+        arcs: &[Swept<T>],
+        found: Found<T>,
+        lever: geom_core::Lever<T>,
+        band: Band,
+    ) -> Result<Self, SectionError> {
         let mut out = Self {
             listed: Vec::new(),
             keys: Vec::new(),
@@ -1111,7 +1126,7 @@ impl<T: Decide> Nodes<T> {
                     }
                     let x = pose.ruled.crossing(phi);
                     let [a, b, c] = x.form;
-                    let (flip, l1) = turned(x.lines, x.normal, band);
+                    let (flip, l1) = crossing_turn(x.lines, x.normal, lever, band)?;
                     // The sector from `lines[0]` to `lines[1]` holds the
                     // image of `(1, m+) + (±1, ±m−)`; the form's sign on it
                     // is the partner's residual on the cone there, and the
@@ -1120,8 +1135,18 @@ impl<T: Decide> Nodes<T> {
                     let sign = if flip { T::zero() - T::one() } else { T::one() };
                     let (cphi, ct) = (T::one() + sign, x.slopes[0] + sign * x.slopes[1]);
                     let h = a * cphi.powi(2) + T::from_f64(2.0) * b * cphi * ct + c * ct.powi(2);
-                    // NO-DECISION: a label for the sectors, which no reader of a cone pair decides on.
-                    let above = above_where((h * x.outward).sign_within(band), pose.ruled_side());
+                    let step = x.steps[0] * cphi + x.steps[1] * ct;
+                    let above = crossing_side(
+                        Bend {
+                            form: h,
+                            outward: x.outward,
+                            gradient: x.gradient,
+                            step,
+                        },
+                        pose.ruled_side(),
+                        lever,
+                        band,
+                    )?;
                     out.listed.push(SectionNode {
                         point: x.point,
                         normal: x.normal,
@@ -1137,7 +1162,8 @@ impl<T: Decide> Nodes<T> {
                     let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
                     let w = rulings[0] + l1;
                     let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
-                    // NO-DECISION: a label for the sectors, which no reader of a cone pair decides on.
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
+                    // NO-DECISION: a label for the apex's sectors, which no reader decides on.
                     let above = above_where(inside.sign_within(band), pose.ruled_side());
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
@@ -1149,7 +1175,7 @@ impl<T: Decide> Nodes<T> {
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     /// **An arc's end at the node it passes at `pass`**, `start` the end
@@ -1243,7 +1269,11 @@ impl<T: Decide> Nodes<T> {
 
 /// `lines[1]` turned counterclockwise from `lines[0]` about `normal` by
 /// less than a half turn: whether that reversed it, and the line.
-fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>, band: Band) -> (bool, Vec3<T>) {
+pub(super) fn turned<T: Decide>(
+    lines: [Vec3<T>; 2],
+    normal: Vec3<T>,
+    band: Band,
+) -> (bool, Vec3<T>) {
     // NO-DECISION: an orientation of two lines the pose read apart, a selection.
     let turn = lines[0].cross(lines[1]).dot(normal).sign_within(band);
     let flip = matches!(
@@ -1256,14 +1286,298 @@ fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>, band: Band) -> (bool,
     (flip, if flip { -lines[1] } else { lines[1] })
 }
 
+/// **A crossing's two lines in their turn** ([`SectionNode::lines`]):
+/// whether `lines[1]` must be reversed to stand counterclockwise of
+/// `lines[0]` about `normal` by less than a half turn, and the line so
+/// turned. The sine `(l₀ × l₁)·n̂` of the two unit lines is decided at
+/// `lever` (`ruling_crossing_turn`): the node pass orders the four rays
+/// by it (`topo` `boolean::vtxfac::node_runs`).
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] where the sine is in band, and
+/// [`SectionError::Unordered`] where it is decided `Zero`: two lines a
+/// crossing's claim parted, which a tighter band may turn.
+fn crossing_turn<T: Decide>(
+    lines: [Vec3<T>; 2],
+    normal: Vec3<T>,
+    lever: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(bool, Vec3<T>), SectionError> {
+    let sine = lines[0].cross(lines[1]).dot(normal);
+    match geom_core::k_stats::decide(CROSSING_TURN, Margin::levered(sine, lever), band)
+        .map_err(SectionError::Escalated)?
+    {
+        Sign::Positive => Ok((false, lines[1])),
+        Sign::Negative => Ok((true, -lines[1])),
+        Sign::Zero => Err(SectionError::Unordered {
+            predicate: CROSSING_TURN,
+        }),
+    }
+}
+
+/// [`crossing_turn`]'s sine.
+const CROSSING_TURN: &str = "ruling_crossing_turn";
+
+/// **What a crossing reads of its sector 0's middle**, in the cone's
+/// chart there ([`ruling::Crossing`]): the partner's form on the
+/// middle's chart step, the sign it grows with outward (`±1`), the norm
+/// of the partner's residual's gradient, and the step's image on the
+/// cone (`t·v′·δφ + v·δt`).
+#[derive(Clone, Copy, Debug)]
+struct Bend<T: Real> {
+    form: T,
+    outward: T,
+    gradient: T,
+    step: Vec3<T>,
+}
+
+impl<T: Real> Bend<T> {
+    /// The partner's relative curvature along the middle (1/m):
+    /// `h·σ/(‖∇f‖·‖s‖²)`, the form's value signed outward, turned into
+    /// metres off the partner by the gradient's norm, over the step's
+    /// squared length. Positive puts the cone on the normal's side.
+    fn curvature(self) -> T {
+        self.form * self.outward / (self.gradient * self.step.norm_squared())
+    }
+}
+
+/// **`above` at a crossing** ([`SectionNode::above`]): `cone` where the
+/// cone stands on the normal's side of the partner in sector 0, the
+/// partner otherwise. It reads the partner's relative curvature along
+/// the sector's middle there ([`Bend::curvature`], 1/m), decided as the
+/// sagitta `κ·L²/2` the two surfaces stand apart at `lever` along the
+/// middle (`ruling_crossing_side`): the node pass decides which sectors
+/// of each surface lie in the other's material by it (`topo`
+/// `boolean::vtxfac::node_run_sectors`).
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] where the sagitta is in band, and
+/// [`SectionError::Unordered`] where it is decided `Zero`: the two
+/// surfaces osculate along the middle of a sector their lines bound,
+/// which a crossing's claim rules out to within a tighter band.
+fn crossing_side<T: Decide>(
+    bend: Bend<T>,
+    cone: PairSide,
+    lever: geom_core::Lever<T>,
+    band: Band,
+) -> Result<PairSide, SectionError> {
+    match geom_core::k_stats::decide(
+        CROSSING_SIDE,
+        Margin::sagitta(bend.curvature(), lever),
+        band,
+    )
+    .map_err(SectionError::Escalated)?
+    {
+        Sign::Positive => Ok(cone),
+        Sign::Negative => Ok(cone.other()),
+        Sign::Zero => Err(SectionError::Unordered {
+            predicate: CROSSING_SIDE,
+        }),
+    }
+}
+
+/// [`crossing_side`]'s sagitta.
+const CROSSING_SIDE: &str = "ruling_crossing_side";
+
 /// **`above` at a node** ([`SectionNode::above`]): `cone` where the
 /// reading on sector 0 is positive, the partner otherwise.
-fn above_where(read: Result<Decided, geom_core::Indeterminate>, cone: PairSide) -> PairSide {
+pub(super) fn above_where(
+    read: Result<Decided, geom_core::Indeterminate>,
+    cone: PairSide,
+) -> PairSide {
     match read {
         Ok(Decided {
             sign: Sign::Positive,
             ..
         }) => cone,
         _ => cone.other(),
+    }
+}
+
+#[cfg(test)]
+mod crossing_rows {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use geom_core::{Band, Tol, Vec3};
+
+    use super::{Bend, CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The middle of the escalation band at a unit lever: decided neither
+    /// way.
+    fn in_band() -> f64 {
+        0.5 * (band().zero() + band().escalate())
+    }
+
+    /// A middle whose chart reads the relative curvature `kappa` as it
+    /// stands: the form `κ` on a unit step, growing outward, at a unit
+    /// gradient.
+    fn bend(kappa: f64) -> Bend<f64> {
+        Bend {
+            form: kappa,
+            outward: 1.0,
+            gradient: 1.0,
+            step: Vec3::unit_x(),
+        }
+    }
+
+    /// `l₁` at the sine `sine` counterclockwise of `x̂` about `ẑ`.
+    fn near(sine: f64) -> Vec3<f64> {
+        Vec3::new((1.0 - sine * sine).sqrt(), sine, 0.0)
+    }
+
+    /// **A crossing's lines are put in their turn, decided**
+    /// ([`super::crossing_turn`]): `l₁` a quarter turn counterclockwise of
+    /// `l₀` about `n` stays; clockwise it is reversed; a sine in band
+    /// escalates `ruling_crossing_turn`, and one decided `Zero` refuses
+    /// `Unordered`. The sine is levered, each way: at a lever of `4` a
+    /// sine of half the band's escalation is decided (either sense), where
+    /// the bare sine is in band; at a lever of `¼` one of two zero
+    /// thresholds is decided `Zero`, where the bare sine is in band. Red
+    /// against a turn that never reverses the second line, reads an
+    /// undecided sine as either side, or reads the sine unlevered
+    /// (`Margin::of`).
+    #[test]
+    fn a_crossings_lines_are_turned_on_a_decided_sine() {
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let n = Vec3::unit_z();
+        let (l0, l1) = (Vec3::unit_x(), Vec3::unit_y());
+        let (flip, second) = super::crossing_turn([l0, l1], n, lever, band()).unwrap();
+        assert!(!flip && (second - l1).norm() < 1e-15, "counterclockwise");
+        let (flip, second) = super::crossing_turn([l0, -l1], n, lever, band()).unwrap();
+        assert!(flip && (second - l1).norm() < 1e-15, "clockwise, reversed");
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(in_band())], n, lever, band()),
+                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_TURN)
+            ),
+            "a sine in band"
+        );
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(0.5 * band().zero())], n, lever, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+            ),
+            "a sine decided Zero"
+        );
+        // The pins below part the levered sine from the bare one for any
+        // band whose `K` passes `2`.
+        assert!(band().k() > 2.0, "the run's K");
+        let long = geom_core::test_support::fixture_lever(4.0);
+        let sine = 0.5 * band().escalate();
+        let (flip, _) = super::crossing_turn([l0, near(sine)], n, long, band()).unwrap();
+        assert!(!flip, "a sine at four times the lever, counterclockwise");
+        let (flip, _) = super::crossing_turn([l0, near(-sine)], n, long, band()).unwrap();
+        assert!(flip, "a sine at four times the lever, clockwise");
+        let short = geom_core::test_support::fixture_lever(0.25);
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(2.0 * band().zero())], n, short, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+            ),
+            "a sine at a quarter of the lever, decided Zero"
+        );
+    }
+
+    /// **A crossing's sector 0 names the surface on the normal's side,
+    /// decided** ([`super::crossing_side`]): a positive relative curvature
+    /// is the cone, a negative one the partner, either side the cone is
+    /// on; the sagitta `κ·L²/2` in band escalates `ruling_crossing_side`,
+    /// and one decided `Zero` refuses `Unordered`. The lever is squared,
+    /// each way: at a lever of `4` a curvature of `3/16` of the band's
+    /// escalation is decided (its sagitta is `1.5` of it), where `κ·L`
+    /// and `κ·L/2` stay in band; at a lever of `¼` one of `16` zero
+    /// thresholds is decided `Zero` (its sagitta is half of one), where
+    /// `κ·L` and `κ·L/2` are in band. Red against a side swapped, the
+    /// curvature read unlevered, or levered once (`κ·L`, `κ·L/2`).
+    #[test]
+    fn a_crossings_side_is_read_on_its_decided_sagitta() {
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        for cone in [PairSide::First, PairSide::Second] {
+            assert_eq!(
+                super::crossing_side(bend(0.5), cone, lever, band()).unwrap(),
+                cone
+            );
+            assert_eq!(
+                super::crossing_side(bend(-0.5), cone, lever, band()).unwrap(),
+                cone.other()
+            );
+        }
+        assert!(
+            matches!(
+                super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
+                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+            ),
+            "a sagitta in band"
+        );
+        assert!(
+            matches!(
+                super::crossing_side(bend(band().zero()), PairSide::First, lever, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+            ),
+            "a sagitta decided Zero"
+        );
+        // The two pins below part the sagitta from a once-levered reading
+        // for any band whose `K` passes `4`.
+        assert!(band().k() > 4.0, "the run's K");
+        let long = geom_core::test_support::fixture_lever(4.0);
+        let decided = 3.0 / 16.0 * band().escalate();
+        for cone in [PairSide::First, PairSide::Second] {
+            assert_eq!(
+                super::crossing_side(bend(decided), cone, long, band()).unwrap(),
+                cone,
+                "the sagitta at four times the lever, decided"
+            );
+        }
+        let short = geom_core::test_support::fixture_lever(0.25);
+        assert!(
+            matches!(
+                super::crossing_side(bend(16.0 * band().zero()), PairSide::First, short, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+            ),
+            "the sagitta at a quarter of the lever, decided Zero"
+        );
+    }
+
+    /// **A crossing's side meters its chart's reading as a curvature**
+    /// ([`super::Bend::curvature`], `h·σ/(‖∇f‖·‖s‖²)`): a form of `esc/16`
+    /// on a step of squared length `⅛`, at a gradient of `⅛`, is a
+    /// curvature of `4·esc` (its sagitta at a unit lever `2·esc`,
+    /// decided), the cone's side where the form grows outward and the
+    /// partner's where it shrinks, whichever operand the cone is. Read
+    /// without the gradient's norm, or without the step's squared length,
+    /// or over its length, the sagitta is `esc/4` or `0.71·esc`, in band
+    /// wherever `K` passes `4`. Red against either factor dropped, the
+    /// step's length unsquared, or the outward sign dropped.
+    #[test]
+    fn a_crossings_side_meters_its_chart_as_a_curvature() {
+        assert!(band().k() > 4.0, "the run's K");
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let form = band().escalate() / 16.0;
+        for (outward, sign) in [(1.0, 1.0), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0)] {
+            let chart = Bend {
+                form: sign * form,
+                outward,
+                gradient: 0.125,
+                step: Vec3::new(0.25, -0.25, 0.0),
+            };
+            for cone in [PairSide::First, PairSide::Second] {
+                let want = if outward * sign > 0.0 {
+                    cone
+                } else {
+                    cone.other()
+                };
+                assert_eq!(
+                    super::crossing_side(chart, cone, lever, band()).unwrap(),
+                    want,
+                    "the form {}, outward {outward}",
+                    sign * form
+                );
+            }
+        }
     }
 }

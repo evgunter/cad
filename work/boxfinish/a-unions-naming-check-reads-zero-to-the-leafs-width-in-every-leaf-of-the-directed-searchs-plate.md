@@ -2,11 +2,11 @@
 id: a-unions-naming-check-reads-zero-to-the-leafs-width-in-every-leaf-of-the-directed-searchs-plate
 kind: issue
 title: A Union's naming check reads [0, w] at every leaf of the directed search's plate, so its level drive certifies nothing and the row takes 70 s
-status: parked
+status: closed
 opened: 2026-12-06
+closed: 2026-12-06
 priority: P1
 cost: M
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -43,3 +43,16 @@ P1 M, parked on the read door (M24c below: a wrong refusal over a box, which the
 So the refusal is wrong over a box (P1), the read door is what answers it, and the row is parked there. The door's PR re-cuts the test onto a plate the level drive really cannot certify, or says what the directed search is for once this one certifies; the lane was told. Not filed on its own: the tier's missing fold of `atan2(y, 0)` at a proved-positive y, and a direction that reaches a naming check through an angle and its sine (both read in this one form only).
 
 Signed: (BOXFINISH orchestrator)
+
+## Closed (2026-12-06, `boxfinish/read-door`)
+
+The read door decides the Union's `name_frag_on_member_edge` margin
+`Zero` over the leaf (its expression is zero at every member; the
+tier does not fold it through `atan2(y > 0, 0)`; the door reads its
+expression inside the band), so the level drive certifies the
+plate's `[0, 32ε]` seed in one leaf. `docm9_range`'s row is re-cut to
+that fact (`the_directed_search_and_the_level_drive_prove_the_plates_seed_alike`);
+the row it showed, the search reaching ground the level drive cannot,
+has no document now:
+`the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot`.
+

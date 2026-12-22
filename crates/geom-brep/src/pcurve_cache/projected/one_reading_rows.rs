@@ -123,7 +123,7 @@ fn meet((a_lo, a_hi): (f64, f64), (b_lo, b_hi): (f64, f64), tol: f64) -> bool {
 fn compare<T: Decide>(lift: impl Fn(f64) -> T, bracket: Bracket<T>) -> usize {
     let mut compared = 0;
     for (name, surface) in charts() {
-        let surface_t = surface.map_scalar(geom_core::lift::Stated(&lift));
+        let surface_t = surface.fixture_at(geom_core::lift::Stated(&lift));
         let inverse = ChartInverse::of(&surface_t)
             .unwrap_or_else(|e| panic!("{name}: an analytic chart: {e}"));
         let (origin, e) = chart_frame(&surface_t).unwrap_or_else(|| panic!("{name}: a frame"));
@@ -161,6 +161,7 @@ fn compare<T: Decide>(lift: impl Fn(f64) -> T, bracket: Bracket<T>) -> usize {
                             v_off: T::zero(),
                             v_sign: T::one(),
                             pole: None,
+                            apex: Default::default(),
                         };
                         let psi = image.raw(framed, 0);
                         let theta = f64::from(m) * FRAC_PI_2;
@@ -235,6 +236,7 @@ fn the_sphere_latitude_at_negative_zero_height_reads_positive_zero() {
         v_off: 0.0,
         v_sign: 1.0,
         pole: None,
+        apex: Default::default(),
     };
     let v = image.raw(Vec3::new(0.6, 0.1, -0.0), 0).y;
     assert_eq!(

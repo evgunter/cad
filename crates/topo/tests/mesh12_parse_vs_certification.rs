@@ -74,12 +74,12 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
     let a = c.eval(t0);
     let b = c.eval(t1);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -114,9 +114,21 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
         Err(e) => Disp::Other(format!("{e:?}")),
     }
 }
+/// The parse's disposition of the span. A pair of one great circle run
+/// twice that passes every span decision is refused after them, at its
+/// junctions (`props_sphere_loop_cusp`, a census Zero): its span was
+/// admitted.
 fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
     match r {
         Ok(_) => Disp::Admit,
+        Err(PropsError::SphereLoop {
+            what: "props_sphere_loop_cusp",
+        }) => Disp::Admit,
+        Err(PropsError::Escalated { cause, .. })
+            if cause.predicate == Some("props_sphere_loop_cusp") =>
+        {
+            Disp::Admit
+        }
         Err(PropsError::Escalated { cause, .. })
             if cause.predicate == Some(NAME) || cause.predicate == Some(ARC_NAME) =>
         {
@@ -169,7 +181,12 @@ fn mev_certification_and_the_parse_agree_rung_by_rung() {
             LoopEdge::hand_built(meridian(), t0, t1, true, 0, 1),
             LoopEdge::hand_built(meridian(), t1, t0 + 4.0 * PI, true, 1, 0),
         ];
-        let flux = parse_disp(&curved_face(&sphere(), &edges, true, bd));
+        let flux = parse_disp(&curved_face(
+            &sphere(),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            bd,
+        ));
         let door = parse_disp(&require_one_chart_branch(&sphere(), &edges, bd));
         let agrees = |parse: &Disp| match (&cert, parse) {
             (Disp::RefuseInBand, Disp::Escalate) => true,

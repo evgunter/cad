@@ -57,12 +57,14 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
     let tol = Tol::witness();
     let pt = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(pt(SQUARE[0]), true).unwrap();
+    let seed = body
+        .mvfs(pt(SQUARE[0]), geom_brep::FaceSense::ALONG)
+        .unwrap();
     // The identity chart: row-major over `u` then `v`.
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(geom_core::Real::from_f64),
-        Knots::from(unit()).lift(geom_core::Real::from_f64),
+        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(pt)
@@ -75,7 +77,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -134,7 +136,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
         let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
         let (p, q) = (at(start), at(end));
         let image = NurbsCurve2::new(
-            Knots::from(unit()).lift(geom_core::Real::from_f64),
+            Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
             vec![Point2::new(p.x, p.y), Point2::new(q.x, q.y)],
             vec![Real::one(); 2],
         )
@@ -145,7 +147,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
             Carrier::Spline => (
                 Curve3::Nurbs(Arc::new(
                     NurbsCurve3::new(
-                        Knots::from(unit()).lift(geom_core::Real::from_f64),
+                        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
                         vec![p, q],
                         vec![Real::one(); 2],
                     )

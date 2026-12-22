@@ -2264,7 +2264,10 @@ fn a_lever_refusal_names_the_instance_and_why() {
     };
     let mut body = topo::Body::<f64>::new();
     let face = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
         .unwrap()
         .face;
     let reach = |refusal| LeverRefusal::Reach {
@@ -2390,7 +2393,10 @@ test_utils::f6_variants! {
 fn keys() -> (topo::EdgeKey, topo::FaceKey, topo::VertexKey) {
     let mut body = topo::Body::<f64>::new();
     let born = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs births a solid, shell, face and lone vertex");
     let edge = body
         .mev_line(

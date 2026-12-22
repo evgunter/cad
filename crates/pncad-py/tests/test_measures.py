@@ -442,10 +442,12 @@ class TestTheClearanceRequirement(unittest.TestCase):
                 self.assertIsNone(answer.holds)
                 self.assertEqual(answer.refusal, "needs_certifying_lane")
                 self.assertIn("certify it at Sym<Interval>", answer.reason)
-                # No clearance value exists, and no pair decided it.
+                # No clearance value exists, and no pair or shared
+                # point decided it.
                 self.assertIsNone(answer.measured)
                 self.assertIsNone(answer.bound)
                 self.assertIsNone(answer.pair)
+                self.assertIsNone(answer.buried)
                 self.assertIsNone(answer.side_change)
 
     def test_a_crossing_reads_where_and_from_which_side(self):

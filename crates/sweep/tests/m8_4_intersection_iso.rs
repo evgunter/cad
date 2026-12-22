@@ -171,7 +171,7 @@ fn intrinsic_seam_at(
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -443,7 +443,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -469,8 +469,9 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// The same wall geometry on the widened chart, where both seams are
 /// INTERIOR columns. An interior column has no boundary-row closed form
 /// and never will, so U2's answer is the `General` curve in UV at the
-/// honest Fitted grade: the image the wall's own foot schedule
-/// measures, certified against the operand PAIR.
+/// honest Fitted grade: the wall's foot path of the carrier
+/// interpolated on the carrier's knots, certified against the operand
+/// PAIR.
 ///
 /// **What the row it replaces did wrong.** `posture()` accepted
 /// `Refused` OR `Escalated` — teeth of "does not mint", which a fixture
@@ -1193,7 +1194,7 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
             .collect();
         let feet: Vec<_> = ts
             .iter()
-            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).unwrap())
+            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).best.unwrap())
             .collect();
         let mut knots = vec![t0];
         knots.extend(&ts);
@@ -1231,8 +1232,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
 /// On `knots_u = [0.1, 0.1, 0.2, 0.3, 0.3]`, `0.2 + 0.2` is not
 /// `0.1 + 0.3` in ℝ, so a carrier on the row's own knots with its net
 /// reversed is not the row run back: no row candidate is offered for
-/// it, and the rim falls through to the `General` image the wall's
-/// foot schedule measures, which certifies against the cap plane.
+/// it, and the rim falls through to the `General` image, the wall's
+/// foot path of it, which certifies against the cap plane.
 /// (The shape a STEP file writes: decimal knots, a rim oriented
 /// against the row.)
 #[test]

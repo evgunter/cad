@@ -221,17 +221,25 @@ fn both_sweeps_evaluate_in_one_document() {
 /// **Pinned, unjudged** in
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
 /// `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
-/// and, for PR 7354's later move,
-/// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
+/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
+/// PR 7354's move of it is judged: only the boss rim's arcs on the top
+/// plane moved. One is re-seated a whole turn lower (`[2π/3, 4π/3]`
+/// reads `[-4π/3, -2π/3]`, the same points), so the rim's three arcs
+/// now run on one unbroken parameter span; its neighbour's start at
+/// `−2π/3`, which it now shares, moved an ulp, and so did that arc's
+/// extent. Every vertex, face, edge and description reads as it did, and
+/// the two arcs' largest residual rose from `1.39e-16` to `4.44e-16`.
 /// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
 /// radii became minted sizes, on
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// `kitchen_sink`'s earlier pin was blessed without that move, on
 /// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-/// All three moved again at PR 9108, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
-/// and `cut_cylinder` once more at PR 9159, on
+/// All three moved again at PR 9108, judged right: it renamed the type of an
+/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
+/// `fixture::digest::canonical` keeps, and no stored value or cell
+/// moved, on
+/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
+/// `cut_cylinder` moved once more at PR 9159, on
 /// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
 /// and at PR 9006, on
 /// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.

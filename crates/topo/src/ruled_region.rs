@@ -227,7 +227,7 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     surface: Ruled<T>,
     /// The face's sense bit: `false` points its outward normal at the
     /// axis.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The face's reach: the cylinder's radius, or the cone face's ball
     /// about the apex. Its scale is the lever of the crossing's sine.
     reach: RuledReach<T>,
@@ -329,7 +329,7 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// composite ([`region::landings`]). The premise is that every edge lies on the face's
 /// surface, as a line on a cylinder or a cone is then a ruling and a
 /// conic a plane section: tier 3 places each edge on both its faces'
-/// carriers at rest (at a dual, [`crate::Replay`]'s "A tier-3 premise at a dual"), and on the
+/// carriers at rest (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual"), and on the
 /// reduction's working copies an edge a face gains is a section of its carrier with the other
 /// operand's, on both by construction.
 ///
