@@ -2228,7 +2228,6 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
             &naming,
             red.plane.frame(),
             solids,
-            band,
             tol,
         )?;
     }
@@ -2484,9 +2483,9 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
     naming: &SplitNaming,
     plane: geom::Frame<T>,
     solids: Option<&super::OperandSolids>,
-    band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let slit_loop = body
         .get_face(slit)
         .ok_or(unresolved(EntityId::Face(slit)))?

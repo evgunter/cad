@@ -109,15 +109,16 @@ struct Built {
     solids: usize,
     /// Each solid's volume, summed.
     volume: f64,
-    /// Each solid's volume, smallest first ([`solid_volumes`]).
+    /// Each solid's volume, smallest first, where every face is planar
+    /// ([`solid_volumes`]).
     volumes: Vec<f64>,
     records: topo::ContactRecords,
 }
 
 /// **Each solid's volume, smallest first**, by the divergence theorem
 /// over its faces' polygonal loops: the cone from the origin over each
-/// oriented loop. Exact for the planar, straight-edged bodies these rows
-/// build, and checked against the certified total where it is read.
+/// oriented loop: exact for a planar, straight-edged body ([`assert_volumes`]
+/// checks it against the certified total), wrong for a curved one.
 fn solid_volumes(body: &topo::Body<f64>) -> Vec<f64> {
     let at = |v| {
         let point = body.get_vertex(v).expect("a live vertex").point;
@@ -128,11 +129,8 @@ fn solid_volumes(body: &topo::Body<f64>) -> Vec<f64> {
         .map(|(solid, _)| {
             let mut six = 0.0;
             for face in body.faces_of_solid(solid).expect("a live solid") {
-                let data = body.get_face(face).expect("a live face");
-                for l in std::iter::once(data.outer).chain(data.rings.iter().copied()) {
-                    let topo::LoopBoundary::Cycle { first } =
-                        body.get_loop(l).expect("a live loop").boundary
-                    else {
+                for (_, l, _) in body.face(face).expect("a live face").loops() {
+                    let topo::LoopBoundary::Cycle { first } = l.boundary else {
                         continue;
                     };
                     let ring: Vec<_> = body
@@ -190,10 +188,6 @@ fn at_f64(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Built, String>
         .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
     let volume = topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume;
     let volumes = solid_volumes(value.body());
-    assert!(
-        (volumes.iter().sum::<f64>() - volume).abs() < 1e-9,
-        "{id:?}: the solids' volumes {volumes:?} do not sum to {volume}"
-    );
     Ok(Built {
         solids: value.body().solids().count(),
         volume,
@@ -267,8 +261,15 @@ fn assert_built(
     built
 }
 
-/// Each solid of `built` at the volume `want` holds, smallest first.
+/// Each solid of `built` at the volume `want` holds, smallest first, on
+/// a planar body: the solids' volumes sum to the certified total.
 fn assert_volumes(what: &str, built: &Built, want: &[f64]) {
+    assert!(
+        (built.volumes.iter().sum::<f64>() - built.volume).abs() < 1e-9,
+        "{what}: the solids' volumes {:?} do not sum to {}",
+        built.volumes,
+        built.volume
+    );
     assert!(
         built.volumes.len() == want.len()
             && built

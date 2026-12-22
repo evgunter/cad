@@ -56,38 +56,67 @@ Interval. The ruling decides the answer: DESIGN `[operations.operators]`
 says a one-input operation over an assembly "acts on its pieces the same
 way and keeps them pieces". Nothing about it was open.
 
-What landed (`crates/topo/src/splitting/mod.rs` `Pieces`): the split
-still reads an operand of two or more solids as one, but it now keeps
-each shell's operand solid and uses it in two places.
+What landed (`crates/topo/src/splitting/mod.rs` `OperandSolids`): the
+split still reads an operand of two or more solids as one, but it now
+keeps each shell's operand solid and uses it in two places.
 
 - **Each side's piece sort.** The solid each side shell descends from is
-  read through the split's lineage. `topo::pieces::sort_into_pieces`
-  takes that descent (`pieces::Descent`), and its screen never probes two
-  shells of different operand solids against each other. One piece's
-  outer inside another's is then not `Overlapping`, and a piece in
-  another's cavity is not an island of it.
-- **The section nesting** (`section_loops::nest`, at
-  `finish::nest_hole_sections`). An outline never takes as a ring a hole
-  of another operand solid's section. The sweep found that main
-  answered wrongly here **without saying so**. A tube 4 × 4 × 4 with a
-  2 × 2 bore, assembled with a rod 3 × 3 × 2 that fills the bore and
-  reaches into the wall, was split across z = 2. On main each side
-  built one solid with one 16-face shell crossing itself: the rod's
-  section had taken the tube's bore as a ring. The volume was right
-  (33), and both the f64 and the Interval gates passed it. Now each side
-  builds two solids, at both scalars, with the `⊔`'s one finding.
+  read through the split's lineage (`OperandSolids::descent`).
+  `topo::pieces::sort_into_pieces` takes that descent
+  (`pieces::Descent`), and its screen never probes two shells of
+  different operand solids against each other. One piece's outer inside
+  another's is then not `Overlapping`, and a piece in another's cavity
+  is not an island of it. A side shell whose faces descend from two
+  operand solids, or from none, refuses
+  `Split(Pieces(Descent { shell, solids }))` rather than being sorted
+  as one piece.
+- **The section nesting.** One holder rule, `section_loops::may_hold`:
+  a section outline holds a hole or a slit only of its own operand
+  solid. Two nestings read it, and both were answering wrongly on main
+  **without saying so**:
+  - the holes (`section_loops::nest` at `finish::nest_hole_sections`).
+    A tube 4 × 4 × 4 with a 2 × 2 bore, assembled with a rod 3 × 3 × 2
+    that fills the bore and reaches into the wall, was split across
+    z = 2. On main each side built one solid with one 16-face shell
+    crossing itself: the rod's section had taken the tube's bore as a
+    ring. The volume was right (33), and both the f64 and the Interval
+    gates passed it. Now each side builds two solids, 9 and 24, at both
+    scalars, with the `⊔`'s one finding.
+  - the slits (`finish::nest_slit`). The block 4 × 4 × 4 less a blind
+    pocket 1 × 1 from z 2, assembled with a rod 1 × 2 × 2 through the
+    pocket's floor, split by the plane x + z = 3.5, which holds the
+    floor edge: a slit trace of the block's section inside the rod's
+    section outline. With only the holes fixed, side 0 built at f64 one
+    solid of one 18-face shell, 39.5, and `finished()` passed it: the
+    slit had been ringed into the rod's section. Now each side builds
+    two solids at f64, 37.5 and 2 above, 24.5 and 2 below, with the
+    `⊔`'s one finding. At Interval this split refuses in its join
+    (`OrderEscalated`) with the rod through the floor edge, clear of it,
+    or apart from the block, while the holed block alone builds: filed
+    as `a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval`.
+    That refusal comes before any nesting, and this unit leaves it
+    pinned.
 
-An operand of one solid takes none of this, so its path is unchanged.
+An operand of one solid takes none of this (`OperandSolids::of` is
+`None`), so its path is unchanged. A key the rules must resolve and do
+not refuses typed (`Unresolved`), and a shell of the working body that
+is not the operand's panics: the split mints shells only when it parts
+them (`movefac`), after both nestings.
 
-Pinned in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`:
+Pinned in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`,
+each solid's volume asserted (`solid_volumes`, checked against the
+certified total):
 `a_split_of_a_tee_whose_end_lies_inside_its_neighbour_splits_each_piece`
 (across y, z and x, both sides, at f64 and Interval, one finding each),
-`a_split_leaving_one_piece_buried_in_the_other_keeps_both`, and
-`a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own`. In
-topo: `pieces::tests::a_descent_keeps_each_operand_solids_shells_its_own_piece`.
-A mutant run with no descent passed to the split's sort turned all three
-editor tests red, each refusing `Overlapping`. Without the nesting
-predicate, the tube and rod built one solid.
+`a_split_leaving_one_piece_buried_in_the_other_keeps_both`,
+`a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own`, and
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`.
+In topo: `pieces::tests::a_descent_keeps_each_operand_solids_shells_its_own_piece`
+and `splitting::section_loops::operand_solids_row::an_outline_never_holds_a_loop_of_another_operand_solid`.
+A mutant run with no descent passed to the split's sort turned the tee,
+buried and tube editor tests red, each refusing `Overlapping`. Without
+the holes' rule, the tube and rod built one solid; without the slits',
+the pocket's floor edge did.
 
 Sweep, by shape (an operand's solids merged under one solid, then read
 across solids):
@@ -96,20 +125,27 @@ across solids):
   `boolean/ops.rs` exit passes no descent. That is
   `a-boolean-of-a-body-whose-solids-overlap-refuses`, this slate's
   plan step 1, which the Boolean's solid descent closes. Not this unit.
-- `section_loops::nest` callers: `finish::nest_hole_sections` (fixed);
-  `finish::record_islands`, which writes naming only, over side pieces
-  whose shells are re-minted after the cut, so no operand solid is read
-  there. It passes no predicate, and the lineage-held descent could
-  give it one. `section::section`, the body's section, not the split, has
-  a one-solid operand. Neither is a topology fault here.
+- Readers of the section's loops across the working body:
+  `finish::nest_hole_sections` and `finish::nest_slit` (fixed, one rule);
+  `finish::record_islands`, which writes naming only, over side bodies
+  whose shells are re-minted after the cut, so no operand shell is read
+  there: filed as `a-splits-island-naming-reads-rings-across-operand-solids`.
+  `section::section`, the body's section door, not the split: its
+  operand is never merged. The promotion's ring and outer reads
+  (`split_finish`) read one null face's two loops, which lie on one
+  shell.
 - The other rows of the test file, re-run on this branch, are unchanged:
   the cut and meet count two findings (TALLY); the union refuses
   `JoinDesync` (pin 4); the centre cut, the shell and the clear fillet
   hold; the fillet reaching its neighbour refuses `FaceClearance`
   (BAND); the whole-body Boolean of a crossed side refuses (step 1).
-- Blind spot: a split side shell whose faces descend from two operand
-  solids. The split never makes one, since the cut joins shells only
-  through a section face and the nesting now stops that across solids.
-  It would be probed against every shell, today's behaviour, rather
-  than refused. Curved overlapping pieces were not probed.
-
+- Blind spots: the `Descent` refusal has no fixture that reaches it (no
+  valid input found that joins two operand solids' shells: a section
+  face lies on one shell, and the join of two pieces' points on the
+  plane refuses first, as above). Curved overlapping pieces were not
+  probed: `a-split-of-curved-overlapping-pieces-is-unprobed`.
+- The gate gap both wrong answers went through (one shell crossing
+  itself, passed by `finished()`: the tube and rod at f64 and at
+  Interval, the floor edge at f64) is evidence
+  added to `an-op-over-an-assembly-answers-only-for-what-it-made`
+  (rule 3) and `work/atrest/a-solids-own-pierce-blocking-its-pair-has-no-fixture-tier-3-passes.md`.
