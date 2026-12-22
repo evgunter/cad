@@ -35,6 +35,13 @@ an edge and a ridge on a floor refused either way: at a corner of three
 faces tier 3 keeps a face's run from the vertex only where a record ties
 it, so the compared runs differed.
 
+**A crossing record is a second way in, with no such guard.** Two edges a
+record ties at a point inside both are read cut there, under a key no
+vertex holds, which `same_face` never looks up. The unit cube and a part
+whose edge crosses the cube's, joined by a bracket, every corner of three
+faces: refused alone without its record, and finished beside its tied
+self.
+
 ## Reach
 
 The wrong answer needs a caller of `Built` that hands an operand and
@@ -58,8 +65,9 @@ record only where a cell was removed, moved or merged, or the touch lay on
 a removed member or became structure; else the door refuses.
 
 A door did reach the reuse itself: where it cut away the other side of a
-tie, the faces left whole kept answers read beside it. No wrong verdict
-was found there. This was traced by reading, not proved.
+tie, the faces left whole kept answers read beside it. Cutting the tied
+pyramid off above its tip carried 67 pairs, and carries 56 now: the box's
+top is asked again. No wrong verdict was found there. This was traced by reading, not proved.
 
 ## Fix
 

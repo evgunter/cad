@@ -296,15 +296,15 @@ impl<T: geom_core::Real> RecordTies<T> {
             "a tie names a face the body does not hold: {faces:?}"
         );
         if !points.is_empty() {
-            faces.extend(body.face_views().filter_map(|f| {
-                f.boundary()
-                    .any(|m| {
-                        body.vertices
-                            .get(m.vertex())
-                            .is_some_and(|v| points.contains(&v.point))
-                    })
-                    .then(|| f.key())
-            }));
+            let named = |v: VertexKey| {
+                let vertex = body.vertices.get(v);
+                vertex.is_some_and(|v| points.contains(&v.point))
+            };
+            faces.extend(
+                body.face_views()
+                    .filter(|f| f.boundary().any(|m| named(m.vertex())))
+                    .map(crate::live::FaceView::key),
+            );
         }
         faces
     }

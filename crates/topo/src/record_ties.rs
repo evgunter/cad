@@ -3616,7 +3616,15 @@ fn an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it() {
                 .solids()
                 .map(|(s, _)| cut.faces_of_solid(s).expect("a solid").len())
                 .collect();
-            eprintln!("CUT {sizes:?} records {:?} asked {asked}", cut.records());
+            // Joined body, pyramid's cut top on its bar, and the tip: its
+            // record of the top is now between two solids.
+            assert_eq!(sizes, [16, 6, 5], "the solids of the cut");
+            let every: usize = sizes.iter().map(|&n| pairs(n)).sum();
+            assert_eq!(
+                every - asked,
+                pairs(10) + 1,
+                "the cut carries the pairs of the faces it left whole, but for the top's"
+            );
         }
         let _ = bare;
     }
