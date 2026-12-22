@@ -468,6 +468,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_LEAD"),
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
+    NameCarrier::Const("CELL_REGION_NEAR"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
     NameCarrier::Const("VERTEX_SECTION_SINE"),
     NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
@@ -497,6 +498,7 @@ const CARRIERS: &[NameCarrier] = &[
     // "decided as" the row it is handed.
     NameCarrier::Call("charged_cmp"),
     NameCarrier::Call("clear_as"),
+    NameCarrier::Call("clear_at_band"),
     NameCarrier::Call("stop_clear"),
     NameCarrier::Call("contains_step"),
     NameCarrier::Call("decided_as"),
@@ -763,6 +765,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("bound_side.rs: read_plane_side: dir", CARRIER_CALL),
     ("cell_region.rs: cell_region_lifted: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_as: row", FORWARDS),
+    ("cell_region.rs: clear_at_band: row", FORWARDS),
     ("cell_region.rs: stop_clear: row", FORWARDS),
     ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
     ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),

@@ -65,7 +65,7 @@ pub(crate) enum AimReach<T: Real> {
     Shifted(PlacedReach<T>),
     /// A direction with neither: a divider of a sector that does not yet
     /// carry its corner's arm (the boolean's, until
-    /// `work/oneround/the-bound-side-reading-takes-the-departure-record.md`),
+    /// `work/lever/the-bound-side-reading-takes-the-departure-record.md`),
     /// read at the bound's reach alone.
     Bare,
 }
@@ -389,7 +389,7 @@ mod tests {
 
     /// **The cut's corner reading decides a jet in two readings, a row at
     /// today's outcome, which is false** (the review's probe of the
-    /// departure unit; `work/oneround/the-bound-side-reading-takes-the-departure-record.md`
+    /// departure unit; `work/lever/the-bound-side-reading-takes-the-departure-record.md`
     /// carries it). A corner of two line bounds (+x, +y) reaching 1e-3; a
     /// circle arc `d` leaving `a·l = 0.9e-9` below +x, inside the band's
     /// zero, and bending toward +y, `κ·l²/2 = 1.6e-9`, past its
