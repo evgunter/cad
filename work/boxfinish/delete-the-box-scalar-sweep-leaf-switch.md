@@ -279,3 +279,42 @@ pass; none has been run under its mutant.
 names it); `demo-tour certified` through its pins' export; `viewer`,
 `pncad-py`'s Python suite and clippy with all features, none of which was
 run; merge main; open the PR.
+
+## 2026-12-22, later: main merged, the five causes named
+
+Main `070c2daef1` (PRs 9750 and 9751) is merged at `9b416b0b89`. Measured on a 4-core container, the
+test profile at opt-level 1, default ε, both trees; 170 rows run on the branch, its reds and three more on main.
+
+**The two class-c defects are gone.** The two boxed-loft rows pass (13.4 s and 8.9 s), all 21
+`msolve14_run_scalar` rows pass, and PR 9751's gather row passes, re-aimed at the gather node's own record.
+
+**The five causes.** Each is a predicate the extrude's or the `⊔`'s own finish asks at its node, which
+main asked nowhere on that document.
+
+| row | predicate and door | trace |
+|---|---|---|
+| `m10_3` the certification width | `bool_ring_run_winding`, check 6, the slab's four side walls | The reading is `2A/P`, and over the box `A` takes the depth's low end where `P` takes its high end, so it clears from a low end of `(1 + depth_hi)·10ε`. Predicted 20, 30 and 40 ε for high ends 1, 2 and 3 m; measured 20.000, 30.000, 40.000. The gate exempts an undecided winding, but its escalation is on the node, so the leaf bisects. The true margin clears at 10ε. |
+| `m10_10` the plate's ceiling is the flip | `side_at_infinity_winding`, the side reader, the two holes' finishes | 14 of 38 windings undecided or invalid at `s = 0.624875` and `0.63`, none at `0.2`. Each is an aimed ray set aside; a later aim reads the side. No node holds an escalation and nothing refuses. |
+| `m10_sym_profile` the plain's ledger | `props_meridian_on_surface`, check 7, the two holes | 16 residuals, only with `decision_read` off (two of the four dial sets); each is a zero within 2.2e-19 that the decision read proves. None under the shipped set. |
+| `m10_sym_profile` the growth guard | `side_at_infinity_winding` 256, `side_at_infinity_vertex` 24, `bool_wall_turn_true` 14, `curve_carrier_clear` 4: the side reader's rays, all checks | They sum to the 298 frozen early forms, each on the coefficient bound. The instrument alone builds them, for definite margins; the replay's own receipt has `frozen 0`. |
+| `revalue_declared_tangency` | `curve_pair_walk_held_end`, the `⊔`'s census | Choice 5028 of 7824 reads 0 at `p0` and `4.2e-16` at `p1`, so the apart move parts there, as `cut_cylinder`'s does at its period mark. A second assertion stands behind it: 188 `curve_carrier_piece` and `_clear_by` readings of the point walk have no sign (in band, so the walk halves), where the row pins none. |
+
+None is a defect the switch hid. `m10_3`'s is a loose reading over a box: sound, and it costs the
+range between 10ε and `(1 + depth_hi)·10ε`.
+
+**A sixth, not on that list: `revalue_cut_cylinder`.** It is red on main with another count (3081 against
+its pin's 2569) and compares in step there. Here the in-step move parts too, at choice 3108 of 139,977,
+in the `⊔`'s census: `curve_foot_on` asked at `p0` (`-5.6e-17`, zero) and not at `p1`.
+
+**One hidden defect, on a row main has red for another cause:** `m10_4`'s boxed loft
+(`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`).
+
+**Red list, merged tree (26 of the 170, and `m10_4` run apart).**
+- Green on main, 16, the deletion's: `decide_3`; `m10_10` ×3; `m10_3`; `m10_6`; `m10_9`; `m10_sym_profile` ×2;
+  `localizing_takes_each_copy_once`; `corpus_finish_count` (318); the dual build's finishes;
+  `two_nodes_with_one_records_content_..`; `revalue_declared_tangency`; `sym_9` ×2. The counts are those in the table above
+  (`m10_9` 56, `m10_10` 232 and 32, `sym_9` 3140 and 2717/4434, `decide_3` 198). `corpus_finish_count` was not run on main here.
+- Red on both: `m10_bulge` ×3; `revalue` boss, plate and `cut_cylinder`; `m10_2`'s cusp loft; `wavy_loft`; `loft_prism`; `m10_4`;
+  `a_filleted_box_refuses_..` (`a-filleted-boxs-verdict-over-its-box-depends-on-the-machine`: it builds in this container).
+  Boss (2969/4779) and plate (3861/4061) read the same numbers on both trees.
+- No result: the rest of `editor-core`'s slow set, `topo` and `sweep`, on the merged tree.
