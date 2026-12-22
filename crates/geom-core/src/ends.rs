@@ -54,12 +54,17 @@ impl Ends {
         (self.lo, self.hi)
     }
 
-    /// `hi − lo`, rounded to nearest: how wide the enclosure is, for a
-    /// driver that splits the widest. `NaN` at an infinite point. A
-    /// width a bound is built on is formed at [`Interval`].
+    /// An upper bound on `hi − lo`: the difference stepped one ulp up,
+    /// since it is inexact in general; zero for a point, and `+∞` for an
+    /// infinite side.
     #[must_use]
+    // Equality of the two stored ends, as in [`Ends::point`].
+    #[allow(clippy::float_cmp)]
     pub fn width(self) -> f64 {
-        self.hi - self.lo
+        if self.lo == self.hi {
+            return 0.0;
+        }
+        (self.hi - self.lo).next_up()
     }
 
     /// The magnitude, `max |x|`: no value stood for is larger.
@@ -173,9 +178,9 @@ mod tests {
             let e = Interval::from_bounds(lo, hi).ends().unwrap();
             (e.width(), e.mig(), e.mag(), e.point())
         };
-        assert_eq!(read(1.0, 3.0), (2.0, 1.0, 3.0, None));
-        assert_eq!(read(-3.0, -1.0), (2.0, 1.0, 3.0, None));
-        assert_eq!(read(-3.0, 1.0), (4.0, 0.0, 3.0, None));
+        assert_eq!(read(1.0, 3.0), (2.0_f64.next_up(), 1.0, 3.0, None));
+        assert_eq!(read(-3.0, -1.0), (2.0_f64.next_up(), 1.0, 3.0, None));
+        assert_eq!(read(-3.0, 1.0), (4.0_f64.next_up(), 0.0, 3.0, None));
         assert_eq!(read(2.0, 2.0), (0.0, 2.0, 2.0, Some(2.0)));
     }
 

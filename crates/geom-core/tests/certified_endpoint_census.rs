@@ -538,9 +538,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        9,
+        11,
         3,
-        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
+         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -749,10 +750,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/interval.rs",
-        56,
-        22,
-        "the type's own body. The 22 that ask are the two refusal doors (`certified_bracket`, \
-         `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
+        58,
+        24,
+        "the type's own body. The 24 that ask are the three refusal doors (`Bounds::ends`, \
+         `certified_bracket`, `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
          and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
          `meet_readings`' 8 (the four ends it meets, and the four \
@@ -811,6 +812,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
     (
+        "crates/geom-core/src/sym.rs",
+        2,
+        0,
+        "`door_bracket`'s 2, the ends of `sym::read::bracket`'s answer, which is `None` where the \
+         read does not certify",
+    ),
+    (
         "crates/geom-core/src/sym/read.rs",
         48,
         22,
@@ -858,6 +866,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          derivative over the cell is read about, which certifies nothing and needs not \
          (`rational_slope` refuses unless the weight hull is certainly positive)",
     ),
+    ("crates/geom/src/surfaces/along.rs", 2, 2, ""),
     (
         "crates/geom/src/surfaces/nurbs.rs",
         20,
@@ -942,9 +951,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        441,
-        181,
-        "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
+        469,
+        191,
+        "The 28 reads added since the pin of 441, 10 of them in a function that asks, are not \
+         yet dispositioned: they are settled when this file reads through `Bounds::ends` \
+         (PR 9769). Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
          that row's to say; the eleven are inside this count). \
