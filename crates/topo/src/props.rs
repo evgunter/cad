@@ -10254,6 +10254,53 @@ pub(crate) mod role_unread_rows {
         }
     }
 
+    /// **A certificate holding zero is its limit's**, and one holding zero
+    /// at a world-origin width is read again tight, which decides where it
+    /// can; a quadrature's is not read twice.
+    #[test]
+    fn a_certificate_holding_zero_is_its_limits_and_a_world_origin_width_is_read_tight() {
+        use super::{ShellRole, SignLimit};
+        let read = |untight: SignLimit, tight: (f64, f64, SignLimit)| {
+            let asked = core::cell::Cell::new(0);
+            let certified = certify_role(
+                |is_tight| {
+                    asked.set(asked.get() + 1);
+                    let (lo, hi, limit) = if is_tight {
+                        tight
+                    } else {
+                        (-1.0, 1.0, untight)
+                    };
+                    certificate(lo, hi).map(|(volume, _)| (volume, Some(limit)))
+                },
+                "role_unread_rows",
+            );
+            (certified, asked.get())
+        };
+        let decides = (1.0, 2.0, SignLimit::WorldOrigin);
+        let open = (-1.0, 1.0, SignLimit::WorldOrigin);
+        assert!(
+            matches!(
+                read(SignLimit::WorldOrigin, decides),
+                (Certified::Role(ShellRole::Outer), 2)
+            ),
+            "a world-origin width, decided tight"
+        );
+        assert!(
+            matches!(
+                read(SignLimit::WorldOrigin, open),
+                (Certified::Unresolved(_, SignLimit::WorldOrigin), 2)
+            ),
+            "a world-origin width, open tight"
+        );
+        assert!(
+            matches!(
+                read(SignLimit::Quadrature, decides),
+                (Certified::Unresolved(_, SignLimit::Quadrature), 1)
+            ),
+            "a quadrature's width"
+        );
+    }
+
     /// A certificate wholly on one side of zero is that role, however
     /// thin: the band never holds it.
     #[test]
