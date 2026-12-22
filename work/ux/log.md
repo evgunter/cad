@@ -2989,3 +2989,21 @@ run is read when it lands. What the lanes run is `local-gate.md` on
 
 **The brief for `web-files` was wrong** that the desktop asks before Open…
 or New… replaces unsaved work. It does not, and the lane filed it.
+
+**21:55Z. 9788 folds into 9783.** Its FULL review found the "Place a copy
+of X into the world" button offered where pressing it leaves the product
+failed (another product body rests on the stray), and where it is refused
+(a copy is in the product already). Both are cases its list of conditions
+missed. The approved group replaces that button, so it is deleted and not
+fixed, and the P0 row closes with 9783. What this settles for the group:
+
+- An offer that answers a fault is checked by its outcome: the act is
+  applied to a scratch copy of the document and the faults are read before
+  and after. A list of conditions is a fallback, with its cost shown.
+- The product keeps one door, and it reuses a copy that already stands in
+  the world.
+- The answer does not depend on which body was added first.
+- "Into a space of its own" on a mated copy is under the same rule.
+
+The reviewer's eight rows (`ux/into-the-world-reviewer-tests`) go in as
+ordinary tests.
