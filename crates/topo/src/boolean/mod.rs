@@ -4799,8 +4799,13 @@ pub enum BooleanError {
     /// A cone face's crossing tangency with a cylinder, cone or sphere
     /// face (C5) is built where it lies inside both faces; on an edge or
     /// a vertex of either, or where a trim places it nowhere, it refuses
-    /// here (`UntaggedBoundary`, `Unplaced`). Every other node refuses
-    /// here, naming A's and B's faces and why ([`NodeWhy`]).
+    /// here (`UntaggedBoundary`, `Unplaced`). No pose measured reaches
+    /// that refusal for a cone node: a crossing on `K`'s base rim (the
+    /// rod along `z`, and turned `0.6`), on a rod's end rim, or `10⁻⁶`
+    /// from `K`'s rim refuses earlier, at the rim's pierce
+    /// (`CurvedPierceEscalated { conic_quadric_sub_side }`, the second
+    /// review's scan of PR 9749). Every other node refuses here, naming
+    /// A's and B's faces and why ([`NodeWhy`]).
     ///
     /// Radius equality and coplanar axes are decided by their margins
     /// (`geom_brep::cylinder_cylinder_section`); at definitely unequal

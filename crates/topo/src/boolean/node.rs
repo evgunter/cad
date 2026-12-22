@@ -22,6 +22,11 @@
 //! `ruling_crossing_side`), and each face takes a ring vertex there. No
 //! vertex the sweep records is tagged at such a node, so one on an edge
 //! or a vertex of either face refuses ([`super::NodeWhy::UntaggedBoundary`]).
+//! No pose measured reaches that refusal: a crossing on a rim of either
+//! face, or `10⁻⁶` from one, refuses earlier at the rim's pierce
+//! (`CurvedPierceEscalated { conic_quadric_sub_side }`), and one `10⁻³`
+//! inside `K`'s base rim refuses later, at a minted edge's description
+//! (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 //!
 //! It also holds the readers of a cone's apex on a face of the other
 //! operand, curved or a plane through it, which the vertex pierce calls
@@ -67,9 +72,15 @@ enum Placed {
 /// (each wall's outward radial there is the node's normal to within
 /// `band.escalate()`, as `geom_brep`'s bisector pose asserts; a
 /// crossing is listed at the ruling sweep's point, which the march's
-/// node cube about the tangency's Krawczyk zero holds), so it is held in
-/// band ([`crate::held::Held::in_band`]). A reading off a face is a
-/// desync.
+/// node cube about the tangency's Krawczyk zero held in every pose
+/// measured, a measurement and no guard: under `2·10⁻³` of the band,
+/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]). A
+/// reading off a face is a desync.
+///
+/// What holds a cone node near an edge is the pierce before this pass,
+/// not this reading: a crossing on a rim, or `10⁻⁶` from one, refuses at
+/// the rim's pierce, and none measured reaches `UntaggedBoundary` here
+/// (module docs).
 fn placed<T: geom_brep::ScalarLanes>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
@@ -111,8 +122,9 @@ fn placed<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// Whether a face's surface is a cylinder wall: the faces whose
-/// overlapping pairs [`mint_nodes`] reads.
+/// Whether a face's surface is a cylinder wall: the faces whose pairs
+/// [`bisectors`] reads as the bisector pose. The faces whose
+/// overlapping pairs [`mint_nodes`] reads are [`holds_nodes`]'.
 pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
     matches!(s, geom::Surface::Cylinder { .. })
 }
@@ -727,18 +739,20 @@ pub(super) fn node_at<T: Decide + crate::props::AtRestPolicy>(
     Ok((tag, node.point))
 }
 
-/// **A wall's sense at a point of it where it is tangent to its
+/// **A face's sense at a point of it where it is tangent to its
 /// partner**: whether its outward normal `n` there points along `normal`
 /// (`true`) or against it, `normal` unit, the margin levered at `arm`.
 /// The one reading of the fact: at a node, `normal` is the node's common
-/// normal and `arm` the section's scale (the node pass); at a pierce,
+/// normal and `arm` the section's scale (the node pass, whose faces are
+/// cylinder walls, cone sides and spheres, [`holds_nodes`]); at a pierce
+/// of a cylinder wall,
 /// the radial, the point less its foot on the axis, at the wall's radius
 /// (the pierce: `true` where the wall bounds a rod, `false` a bore).
 ///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the two read square,
-/// which a wall tangent to its partner there never does (`n` is
+/// which a face tangent to its partner there never does (`n` is
 /// `±normal`, the margin `±arm`); an undecided margin escalates
 /// [`super::Coincide::Sectors`].
 pub(super) fn wall_sense<T: Decide>(
@@ -756,7 +770,7 @@ pub(super) fn wall_sense<T: Decide>(
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(BooleanError::ClassificationInvariant {
-            what: "a wall reads its outward normal square to its partner's",
+            what: "a face reads its outward normal square to its partner's",
         }),
         Err(diag) => Err(BooleanError::coincidence(
             super::Coincide::Sectors,

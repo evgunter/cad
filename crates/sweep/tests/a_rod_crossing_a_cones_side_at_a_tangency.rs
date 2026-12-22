@@ -60,6 +60,10 @@
 //!   base past `K` (a cone × cone crossing): five runs build, and the
 //!   narrow cone less `K` refuses at its shell probe, `PartialConeFace`;
 //!   at ε `1e-6` every run escalates the ruling tangency;
+//! - the rod along `z` tangent `10⁻³` inside `K`'s base rim: every run
+//!   refuses, at the default ε at a minted edge's description, at `1e-6`
+//!   at the rim's pierce, at `1e-12` at the ruling tangency
+//!   (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`);
 //! - a ball of radius `0.8` tangent inside (a cone × sphere crossing):
 //!   the section refuses at the pose, `Pinched { kc_sphere_tangency }`,
 //!   in every run
@@ -778,6 +782,25 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
     }
 }
 
+/// **The rod along `z` tangent to `K`'s side `10⁻³` inside its base
+/// rim**: the tangency at axial distance `2 − 10⁻³` from the apex,
+/// `(0.9995, 10⁻³, 0)`, the rod of radius `0.2` from inside, which runs
+/// past the base plane.
+fn rim_pose(tol: Tol) -> Pose {
+    let (_, n, _) = tangency();
+    let s = 2.0 - 1e-3;
+    let q = Point3::new(0.0, 2.0, 0.0) - Vec3::unit_y() * s + Vec3::unit_x() * (0.5 * s);
+    let r = 0.2;
+    Pose {
+        k: k(tol),
+        other: rod(q - n * r, Vec3::unit_z(), 1.0, r, 2.5, tol),
+        along: Vec3::unit_z(),
+        at: q,
+        normal: n,
+        answers_partner: true,
+    }
+}
+
 /// The motion off every frame: turned `0.9` about `(1, 0.4, −0.7)`, then
 /// moved by `(0.3, −0.2, 0.5)`.
 fn off_frame() -> Affine3<f64> {
@@ -906,6 +929,81 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
         },
         tol,
     );
+}
+
+/// **The rod along `z` crossing `K`'s side `10⁻³` inside its base rim
+/// refuses in every run** ([`rim_pose`]), a narrowing of the node pass:
+/// at the default ε at a minted edge's description, its end-endpoint
+/// residual (`DescriptionUncertified { Minted, EndpointEnd }`: past the
+/// band with `K` first, in band with `K` second); at `1e-6` at the base
+/// rim's pierce of the rod's wall (`CurvedPierceEscalated {
+/// conic_quadric_sub_side }`, naming `K`'s operand); at `1e-12` at the
+/// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
+/// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
+#[test]
+fn a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order() {
+    let tol = Tol::witness();
+    every_order(
+        "the rod by the base rim",
+        &rim_pose(tol),
+        &|name, _| rim_runs(name, tol),
+        tol,
+    );
+}
+
+/// What each of the rim pose's runs refuses ([`rim_pose`]).
+fn rim_runs(name: &str, tol: Tol) -> Want {
+    if tol.eps() >= 1e-6 {
+        if name == "K first" {
+            Want::Refuses("the base rim's pierce, K as A", |e| {
+                matches!(
+                    e,
+                    BooleanError::CurvedPierceEscalated {
+                        operand: topo::Operand::A,
+                        diag,
+                        ..
+                    } if diag.predicate == Some("conic_quadric_sub_side")
+                )
+            })
+        } else {
+            Want::Refuses("the base rim's pierce, K as B", |e| {
+                matches!(
+                    e,
+                    BooleanError::CurvedPierceEscalated {
+                        operand: topo::Operand::B,
+                        diag,
+                        ..
+                    } if diag.predicate == Some("conic_quadric_sub_side")
+                )
+            })
+        }
+    } else if tol.eps() <= 1e-11 {
+        Want::Refuses("the ruling tangency escalated", |e| {
+            matches!(
+                e,
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+            )
+        })
+    } else {
+        Want::Refuses("a minted edge's end-endpoint residual", |e| {
+            matches!(
+                e,
+                BooleanError::Join(j) if matches!(
+                    j.error(),
+                    topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+                        edge: topo::EdgeSubject::Minted,
+                        error: geom_brep::CertifyError::ResidualExceeded {
+                            check: geom_brep::CertCheck::EndpointEnd,
+                            ..
+                        } | geom_brep::CertifyError::Escalated {
+                            check: geom_brep::CertCheck::EndpointEnd,
+                            ..
+                        },
+                    })
+                )
+            )
+        })
+    }
 }
 
 /// **A narrow cone crossing `K`'s side, a cone × cone crossing**:

@@ -890,9 +890,11 @@ enum SphereTangency<T: Real> {
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] where the sweep escalates, and
-/// [`SectionError::Unaccounted`] where its readings disagree or the
-/// passes through the apex are not the stance's.
+/// [`SectionError::Escalated`] where the sweep escalates, or a
+/// crossing's turn or side is in band ([`crossing_turn`],
+/// [`crossing_side`]); [`SectionError::Unordered`] where either is
+/// decided `Zero`; and [`SectionError::Unaccounted`] where its readings
+/// disagree or the passes through the apex are not the stance's.
 pub(crate) fn cone_ruled<T: Decide>(
     mut pose: ConeRuledPose<T>,
     band: Band,
