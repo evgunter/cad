@@ -1,6 +1,6 @@
 THIN SLAB REVIEW
 
-PR 9814 at frozen head `89502f537a`. Probe branch `embed/thin-slab-review-a6831b` (pushed, 2 commits: probes, env-gated mutants, my own oracle, logs under `scratch/review-thin-slab/`).
+PR 9814 at frozen head `89502f537a`. Probe branch `embed/thin-slab-review-a6831b` (pushed: probes, env-gated mutants, my own oracle, logs under `scratch/review-thin-slab/`).
 
 **Verdict: APPROVE-WITH-FIXES.** No MAJOR. No re-pinned verdict hides a kernel defect that I could find; every one checks against exact arithmetic on the stored coordinates. The fixes are to what the row and its text claim, and to one pin that does not pin what it says. Conditional on hosted green, which I did not read.
 
@@ -112,6 +112,6 @@ Exercised: Q1 (prose and constants greps over the touched test and `crates/sweep
 
 ## Executed, as against read
 
-- Executed: two probe tests of my own (30 bodies at f64 and 25 at `Interval`, every face pair of the on-edge ones asked alone, 300 and 250 asks, opt 0); my exact-rational oracle over the f64 vertices and the `Interval` midpoints; the three tests at opt 1 unmutated at three ε; thirteen mutant runs; two timed runs with per-ask timing.
+- Executed: two probe tests of my own (30 bodies at f64 and 25 at `Interval`, every face pair of the on-edge ones asked alone, 300 and 250 asks, opt 0); my exact-rational oracle over the f64 vertices and the `Interval` midpoints; the three tests at opt 1 unmutated at three ε; eleven mutant runs; two timed runs with per-ask timing.
 - Read only: DESIGN `[topology.tiers]`, `[verdicts]`, `[tolerance.measure]`; `part_distance.rs` `ask`, `read_to_face`, `past_the_band`; `sign_within` at f64 and `Interval`; the two tracker rows; main's T; the PR body (no comments on the PR). Hosted CI not read.
 - Wall-clock: about 1 h 20 min, most of it builds (the sweep test binary at opt 1 took 12 min).
