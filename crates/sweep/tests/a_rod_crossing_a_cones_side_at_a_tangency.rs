@@ -1220,48 +1220,15 @@ fn probe_runs(what: &str, pose: &Pose, runs: &[(&str, &str)], tol: Tol, out: &mu
                 Box::new(move |p| ac.depth(p).min(-bc.depth(p))),
             ),
         };
-        let verdict = match run {
-            Err(_) => "PANICKED in the boolean".to_owned(),
-            Ok(Err(e)) => {
-                let s = format!("{e:?}");
-                format!(
-                    "REFUSED{} {}",
-                    if kernel_invariant(&e) { "-DEFECT" } else { "" },
-                    s.chars().take(320).collect::<String>()
-                )
-            }
-            Ok(Ok(res)) => {
-                let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let Some(built) = res.body() else {
-                        return "BUILT-NO-MATERIAL".to_owned();
-                    };
-                    let body = &built.body;
-                    let tier3 = topo::validate_geometric(body, tol)
-                        .map(|_| ())
-                        .map_err(|e| format!("{e:?}"));
-                    let (v, pad) = measure(&label, body);
-                    let off = (v - v_want).abs() > pad + 4.0 * error;
-                    let got = answers(body, &*truth, (&kc, &oc), (&points, about), tol);
-                    let ok = !off && got.wrong.is_empty() && tier3.is_ok();
-                    format!(
-                        "BUILT-{} tier3={tier3:?} V={v} pad={pad:e} want={v_want} err={error:e} \
-                         dV={:e} asked={} unanswered={} among={:?} near={:?} near_in={} \
-                         near_out={} wrong={} {:?}",
-                        if ok { "OK" } else { "WRONG" },
-                        v - v_want,
-                        got.asked,
-                        got.unanswered,
-                        got.among,
-                        got.among_near,
-                        got.near_in,
-                        got.near_out,
-                        got.wrong.len(),
-                        &got.wrong[..got.wrong.len().min(4)]
-                    )
-                }));
-                checked.unwrap_or_else(|_| "BUILT-then-CHECK-PANICKED".to_owned())
-            }
-        };
+        let verdict = probe_verdict(
+            &label,
+            run,
+            (v_want, error),
+            &*truth,
+            (&kc, &oc),
+            (&points, about),
+            tol,
+        );
         let line = format!(
             "[probe] {label} | {:.0}s | {verdict}",
             t0.elapsed().as_secs_f64()
@@ -1415,4 +1382,150 @@ fn probe_s_near_rim() {
 #[test]
 fn probe_s_balls() {
     probe_go("balls R .6 and 2", &[12, 13], 1e-9, &PROBE_TWO, 0);
+}
+
+/// A run's verdict line: refused, or built and held to the oracle.
+fn probe_verdict(
+    label: &str,
+    run: std::thread::Result<Result<topo::BooleanResult<f64>, BooleanError>>,
+    (v_want, error): (f64, f64),
+    truth: &Depth,
+    (kc, oc): (&Convex, &Convex),
+    (points, about): (&[Point3<f64>], usize),
+    tol: Tol,
+) -> String {
+    match run {
+        Err(_) => "PANICKED in the boolean".to_owned(),
+        Ok(Err(e)) => {
+            let s = format!("{e:?}");
+            format!(
+                "REFUSED{} {}",
+                if kernel_invariant(&e) { "-DEFECT" } else { "" },
+                s.chars().take(320).collect::<String>()
+            )
+        }
+        Ok(Ok(res)) => {
+            let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let Some(built) = res.body() else {
+                    return "BUILT-NO-MATERIAL".to_owned();
+                };
+                let body = &built.body;
+                let tier3 = topo::validate_geometric(body, tol)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:?}"));
+                let (v, pad) = measure(label, body);
+                let off = (v - v_want).abs() > pad + 4.0 * error;
+                let got = answers(body, truth, (kc, oc), (points, about), tol);
+                let ok = !off && got.wrong.is_empty() && tier3.is_ok();
+                format!(
+                    "BUILT-{} tier3={tier3:?} V={v} pad={pad:e} want={v_want} err={error:e} \
+                     dV={:e} asked={} unanswered={} among={:?} near={:?} near_in={} \
+                     near_out={} wrong={} {:?}",
+                    if ok { "OK" } else { "WRONG" },
+                    v - v_want,
+                    got.asked,
+                    got.unanswered,
+                    got.among,
+                    got.among_near,
+                    got.near_in,
+                    got.near_out,
+                    got.wrong.len(),
+                    &got.wrong[..got.wrong.len().min(4)]
+                )
+            }));
+            checked.unwrap_or_else(|_| "BUILT-then-CHECK-PANICKED".to_owned())
+        }
+    }
+}
+
+#[test]
+fn probe_s_cavity() {
+    let tol = probe_init(1e-9);
+    let pose = rod_pose(0.0, None, tol);
+    let (kc, oc) = (pose.k.1, pose.other.1);
+    let slab = finished(
+        "the slab",
+        sweep::test_support::brick::<f64>((-1.5, 1.5), (0.3, 1.7), (-1.5, 1.5), tol),
+        tol,
+    );
+    let holed = match topo::subtract(&slab, &pose.k.0, tol) {
+        Ok(res) => match res.body() {
+            Some(b) => place(&b.body, &Affine3::identity(), "the holed slab", tol),
+            None => panic!("[probe-report] cavity: the slab less K is empty"),
+        },
+        Err(e) => panic!("[probe-report] cavity: the slab less K refused {e:?}"),
+    };
+    let slab_depth = |p: Point3<f64>| {
+        (p.x + 1.5)
+            .min(1.5 - p.x)
+            .min(p.y - 0.3)
+            .min(1.7 - p.y)
+            .min(p.z + 1.5)
+            .min(1.5 - p.z)
+    };
+    let a_depth = move |p: Point3<f64>| slab_depth(p).min(-kc.depth(p));
+    let fine = meet_volume(&kc, &oc, pose.along, 400);
+    let error = (fine - meet_volume(&kc, &oc, pose.along, 200)).abs();
+    let v_a =
+        3.0 * 1.4 * 3.0 - PI * 1.4 / 3.0 * (0.85_f64.powi(2) + 0.85 * 0.15 + 0.15_f64.powi(2));
+    let mut points = about_node(&kc, &oc, pose.at, pose.normal);
+    let about = points.len();
+    points.extend(kc.inside());
+    points.extend(oc.inside());
+    points.extend(crate::common::solid_truth::grid(
+        Point3::new(-1.7, 0.1, -1.7),
+        Point3::new(1.7, 1.9, 1.7),
+        6,
+    ));
+    let rod = &pose.other.0;
+    let mut out = Vec::new();
+    {
+        let label = "cavity: the holed slab alone".to_owned();
+        let (v, pad) = measure(&label, &holed);
+        out.push(format!(
+            "[probe] {label}: V={v} pad={pad:e} want={v_a} dV={:e}",
+            v - v_a
+        ));
+    }
+    for (name, op) in PROBE_ALL {
+        let first = name == "K first";
+        let label = format!("cavity (the holed slab for K), {name}, {op}");
+        let t0 = std::time::Instant::now();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match (first, op) {
+            (true, "∪") => topo::union(&holed, rod, tol),
+            (true, "∩") => topo::intersect(&holed, rod, tol),
+            (true, _) => topo::subtract(&holed, rod, tol),
+            (false, "∪") => topo::union(rod, &holed, tol),
+            (false, "∩") => topo::intersect(rod, &holed, tol),
+            (false, _) => topo::subtract(rod, &holed, tol),
+        }));
+        let (v_want, truth): (f64, Box<Depth>) = match (first, op) {
+            (_, "∪") => (v_a + fine, Box::new(move |p| a_depth(p).max(oc.depth(p)))),
+            (_, "∩") => (
+                oc.volume() - fine,
+                Box::new(move |p| a_depth(p).min(oc.depth(p))),
+            ),
+            (true, _) => (
+                v_a - oc.volume() + fine,
+                Box::new(move |p| a_depth(p).min(-oc.depth(p))),
+            ),
+            (false, _) => (fine, Box::new(move |p| oc.depth(p).min(-a_depth(p)))),
+        };
+        let verdict = probe_verdict(
+            &label,
+            run,
+            (v_want, error),
+            &*truth,
+            (&kc, &oc),
+            (&points, about),
+            tol,
+        );
+        let line = format!(
+            "[probe] {label} | {:.0}s | {verdict}",
+            t0.elapsed().as_secs_f64()
+        );
+        println!("{line}");
+        out.push(line);
+    }
+    panic!("[probe-report] cavity\n{}", out.join("\n"));
 }
