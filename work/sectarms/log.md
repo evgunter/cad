@@ -1668,3 +1668,11 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - m-b: `chart_foot`'s widening has no row.
 - Ruling: fix both before merging. Both are small, and m-a is a soundness hole in the rule itself. Resumed the m7537 lane (brief `fix-7537-r6.md`). After it, I merge on my own read of the diff plus CI, with no further full review.
 - The reviewer notes that last round's `cone_fuzz` main-red check is weaker evidence than reported, because a shared target dir mixed the two worktrees. The fixture defect lies outside the PR, so the reading stands.
+
+## 2026-12-22 ~01:00Z — 7537 sixth pass in; merges of main reviewed
+
+- Sixth pass is `f025a6bec14`.
+  - m-a: `pressed` now states the side clause positively, through a `Reading {Decides, InBand, Unreadable}` helper. A NaN fall refuses; −∞ decides Negative and is accepted, as the door already accepts it. I read the diff and agree.
+  - m-b: two rows in `carrier_image_rows.rs`. Each goes red at all three ε under its mutant (chart_foot on the old door; the old negated clause).
+- Main merged in twice: `6ba32171712` and `e162b73d6e0`. I read the combined diffs: each conflict is only in `.config/nextest.toml`'s slow-set list, with both sides' entries kept.
+- CI on `6ba3217` was all green, including the 1e-12 walk. Ruling: merge `e162b73` once the kernel/app/lint/slow-set jobs are green. I won't wait for its 1e-12 walk, since the only conflict was the slow-set list and the previous head's walk was green.
