@@ -5494,3 +5494,18 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - **Slow-set red at 1fcc7bdcf:** `pose::window::oracle::each_window_reading_holds_on_a_dense_distance`, random seed 0x9226327b9414a0dc at 1e-12, on a Circle pair. It looks like the open CPAIR window-oracle class; the impl is confirming on main.
 - **Then:** reviewer 2 re-runs the deletion rows on a merge of the final head, and the row is closed and merged.
 - **PR 9751:** 3768ab3f4b has its suites green, apparently with main merged in. The impl's report is pending.
+
+**2026-12-22 17:15Z — 9750 at its final head; 9751 held on D1.**
+- **PR 9750 at 7259fae71.**
+  - The `Clear` red at 47b00e9a4 was main's piece-budget defect, measured: a 2 cm span and a 3 m span of one degree-1 net are halved in turn, taking 2,051 halvings; halving the longer reach first takes 59. It is on CPAIR's `the-curve-pair-walk-halves-its-two-pieces-in-turn-...`, now P2/E. The `Clear` class fails on any escalation, except one budget refusal a run that cites the row.
+  - The window-oracle seed is inherited: the same draw reds on main.
+  - p11/p13 is filed as CPAIR P3 `a-bent-rails-abutting-spans-over-a-box-...`.
+  - `Crossing` is split and capped at 25%.
+  - Reviewer 2 re-runs the deletion rows on this head; the hosted gate is pending.
+- **PR 9751 at 4070a702fd.** Reviewer 1's delta read:
+  - MAJOR-1 is closed, re-measured, and `wrap_band` is closed: alike in 9 frames, and README clause 1 holds.
+  - **D1 (MAJOR by lane parity; the harm to a drive is likely):** `matched_area` ends an undecided vertex distance `Unread`, unlogged under F58. Where no witness answers (planar InBand, the cylinder arm), a box refuses `TouchingBoundary` with 0 escalations where f64 answers `PositiveArea`. `same_side_overlap` goes on past that refusal, so the drive could see a parting rather than bisect. F58's stated reasons stopped holding once the witness moved inside the door.
+  - **Ruled (a):** decide the distance on the ordinary door, end `Undecided`, and drop F58. The known cost is that f64 InBand pairs at zero gap now escalate, truthfully. The impl measures escalation deltas with the harness and the editor-core slow set.
+  - Also: F57, which F58 split, goes back whole; two NITs.
+  - It conflicts with main again (9745, 9756, 9763); the merge folds into the D1 pass.
+- **Class:** an unlogged decision ("it only chooses which reading to try") stays answer-neutral only while every reading it can fall to is attempted. Once a reading is moved behind a door, re-check every unlogged chooser in front of it.
