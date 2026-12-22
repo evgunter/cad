@@ -10,7 +10,7 @@ redesign, and every row on what it is rewriting: the count tables and
 their gates, the recourse rosters and `test_utils::source`, the bracket
 bounds, and the Boolean's error type. CIW's closed rows stay with it.
 
-Path citations of the moved rows in `work/` were updated. Six code and
+Path citations of the moved rows in `work/` were updated. Five code and
 configuration files still cite a moved row under `work/ciw/`, in comments
 only, and were left so that this change runs no slow tests: they are listed on
 `tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut`. Older logs

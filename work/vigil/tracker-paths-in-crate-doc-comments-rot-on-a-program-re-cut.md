@@ -41,7 +41,7 @@ reform/tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut.md
 
 **2026-12-22, a fresh instance.** Opening VIGIL moved 120 rows out of
 `work/ciw/`. These cite a moved row by its old path, in comments:
-`.config/nextest-nightly.toml`, `.github/workflows/nightly.yml`,
+`.config/nextest-nightly.toml`,
 `crates/editor-core/tests/corpus/mod.rs`,
 `crates/editor-core/tests/mate6r2_probes.rs`,
 `crates/test-utils/src/roster.rs` and
