@@ -1,6 +1,6 @@
 //! **A face within the band of a plane over the whole of it is refused,
 //! because a definite sign over a face is levered past its displacement
-//! arm** (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! Both whole-face mints lever a tilt at a far distance from a point: the
 //! split's at the face's reach from a vertex, the boolean's over a ball
