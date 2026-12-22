@@ -2727,8 +2727,20 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
         return None;
     }
     let by = Speaker::of(doc);
+    // A node with one body output is named; one with several (a
+    // split's halves) has the body named as the output it is.
+    let bodies_out = |node: RecipeNodeId| {
+        doc.node(node).map_or(0, |node| {
+            node.outputs()
+                .iter()
+                .filter(|port| {
+                    port.kind == pncad::document::PortKind::Of(pncad::document::VarKind::Body)
+                })
+                .count()
+        })
+    };
     let body_said = |var: pncad::document::VarId| match doc.operation_of(var) {
-        Some(node) if doc.outputs(node).len() <= 1 => sentence!(by.node(node)),
+        Some(node) if bodies_out(node) <= 1 => sentence!(by.node(node)),
         _ => by.output(var),
     };
     let named = |&(var, copies): &(pncad::document::VarId, usize)| match copies {

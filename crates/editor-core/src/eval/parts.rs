@@ -615,7 +615,7 @@ fn without_its_acts(said: &crate::Sentence) -> crate::Sentence {
     let lines = said.lines();
     for (at, line) in lines.iter().enumerate() {
         if at > 0 {
-            out.write_str("\n");
+            let _ = out.write_str("\n");
         }
         match line.before_last("Recourse: ") {
             Some(account) => {
@@ -1732,7 +1732,6 @@ mod tests {
         }])
         .expect("one wall");
         let finding = topo::ValidationError::OutsideSessionBox { walls };
-        // reads-at: at_rest — the part's own rendering, for the premise
         let own = finding.render(geom_brep::recourse::Reading::AtRest);
         assert!(
             own.contains("Recourse: place the geometry nearer the origin"),
