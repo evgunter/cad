@@ -140,8 +140,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
-    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
+    ChartLayout, CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS,
+    SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use crossing::CrossingRefusal;
 pub use ends::NODE_GRADE_LEVELS;
@@ -2030,9 +2030,10 @@ pub enum TubeDegeneracy {
     /// A narrower window lies inside this one, where the stretch bound
     /// is zero as well.
     WallConstantAcrossLocus,
-    /// The pcurve's tangent at a span midpoint is zero or not finite, so
-    /// it names no direction to read the wall across. The tangent is the
-    /// pcurve's alone, whatever the pad.
+    /// The pcurve's tangent at one of its span midpoints is zero or not
+    /// finite, so it names no direction to read the wall across. The
+    /// span midpoints are the pcurve's alone, whatever the pad, and the
+    /// probe reads every one at every rung.
     PcurveTangentUnusable,
 }
 
@@ -2796,13 +2797,14 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
     ) = (&branch.pcurve_b, branch.certificate.tube)
     else {
         return Vec::new();
     };
-    certify::chart_tube(pc, (pad_u, pad_v), nodes)
+    certify::chart_tube(pc, (pad_u, pad_v), nodes, layout)
         .into_iter()
         .flatten()
         .map(|w| w.rect)
