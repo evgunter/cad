@@ -4,7 +4,7 @@ kind: issue
 title: Tier 3 reads no edge tangent to a face inside the face's corner at a vertex, so the body's tangency DESIGN lists keeps no fact
 status: open
 opened: 2026-12-22
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -24,3 +24,7 @@ The at-rest gate's order-two reading of an edge tangent to a separator at a shar
 ## Fix
 
 Tier 3 reads an edge tangent to a face inside the face's corner at a vertex: it decides the edge's bend off the face's tangent plane at the edge's reach, past the band, and keeps it as a vertex fact; a jet-indeterminate one refuses. Check whether one row also covers DESIGN's fourth kind ("two faces at a vertex", the unread sector, `ff72690c3de`).
+
+## Raised to P1 (2026-12-22)
+
+A no-tie edge lying within 0.0001 ε of a face for 3 m from the shared vertex is certified by a prototype of the gate's order-two reading, and nothing else refuses it (the implementer's flat-hugger probe on `embedgate/pinned-two-face-pair`). With a tie present, tier 3 refuses the same hug (`TiedVertexUnread`). Fork 3 (`[ev]` PR 9753) makes the gate refuse such a pair, naming the vertex, until this row lands, and then hold the reading to the fact kept here. The reading is the tie's (`read_tie`'s two bounds at the edge's reach), with the second edge's curvature replaced by the face's normal curvature along the ray. DESIGN's fourth kind of body's tangency, two faces at a vertex (the unread sector), fails closed by the same rule.
