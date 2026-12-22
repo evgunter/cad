@@ -68,6 +68,10 @@ comparing that value.
   one or the other.
 - Which faces a kind of tie reaches is stated once (`RecordTies::reaches`).
 
+`carry::boundary_of` is still a third walk of a face's boundary beside
+`clearance::boundary_of` and `cover::bounded_side_loops`, and goes with the
+row below, whose one face value is what all three would read.
+
 A reader that takes a field left out, or another face, is still caught by
 nothing: `the-embedding-question-reads-a-body-where-it-should-read-one-face`.
 

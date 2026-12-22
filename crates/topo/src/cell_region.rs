@@ -478,7 +478,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         // end: a line's error has it already, a curved edge's adds it.
         let pinned = match e.certified() {
             Some(curve) if matches!(curve.carrier(), geom::Curve3::Line(_)) => error,
-            Some(curve) => error.pinned(curve),
+            Some(curve) => surface.map_or(StopError::Band, |s| error.pinned(curve, s)),
             None => StopError::Band,
         };
         for v in [start, end] {
@@ -569,34 +569,30 @@ impl StopError {
         curve: &geom_brep::EdgeCurve<T>,
         surface: &geom::Surface<T>,
     ) -> Self {
-        let certificate = T::held(curve.certificate());
-        let Some(locus) = certificate.locus() else {
+        let Some(error) = curve.error_off(surface) else {
             return Self::Band;
         };
-        if !locus
-            .pair()
-            .iter()
-            .any(|s| s.shares_content_by(surface, T::same_value))
-        {
-            return Self::Band;
-        }
-        let miss = Self::Certified(locus.decided_miss());
+        let miss = Self::Certified(error.miss);
         match curve.carrier() {
-            geom::Curve3::Line(_) => miss.pinned(curve),
+            geom::Curve3::Line(_) => miss.pinned(curve, surface),
             _ => miss,
         }
     }
 
     /// This error plus the edge's own residuals, its pinned ends among
-    /// them (`Certificate::max_residual`, which every sample's residual
-    /// is folded into), read at the certified scalar's upper end.
+    /// them ([`geom_brep::EdgeError::residual`], which every sample's
+    /// residual is folded into), read at the certified scalar's upper end.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the edge's certified
     // residual lifted through Interval::from_certified, read at its upper end
-    fn pinned<T: Decide + CertifiedBounds>(self, curve: &geom_brep::EdgeCurve<T>) -> Self {
-        let Self::Certified(miss) = self else {
+    fn pinned<T: Decide + CertifiedBounds>(
+        self,
+        curve: &geom_brep::EdgeCurve<T>,
+        surface: &geom::Surface<T>,
+    ) -> Self {
+        let (Self::Certified(miss), Some(error)) = (self, curve.error_off(surface)) else {
             return Self::Band;
         };
-        let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
+        let pin = Interval::from_certified(error.residual);
         match geom_core::CertifiedEnclosure::certified_bracket(pin) {
             Some((_, hi)) if hi.is_finite() => Self::Certified(miss + hi.abs()),
             _ => Self::Band,

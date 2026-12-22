@@ -6572,15 +6572,18 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
     #[must_use]
     pub fn same_as(&self, other: &Self) -> bool {
         let same = T::same_value;
-        // Every stored field by name: a new one is compared here or does
-        // not compile. `certified` is read as its certificate, its support
-        // left out as the docs say.
+        // Every stored field by name, so a new one is compared here or left
+        // out before it compiles.
         let Self {
             pcurve,
             param_start,
             param_end,
-            certified: _,
+            certified,
         } = self;
+        let RowCertificate {
+            certificate,
+            support: _, // the row's carrier and chart, as the docs say
+        } = T::held(certified);
         let image = match (pcurve, &other.pcurve) {
             (Pcurve::Harmonic { u, v }, Pcurve::Harmonic { u: u2, v: v2 }) => {
                 u.same_by(*u2, same) && v.same_by(*v2, same)
@@ -6646,7 +6649,7 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
         image
             && same(*param_start, other.param_start)
             && same(*param_end, other.param_end)
-            && self.certificate().same_as(other.certificate())
+            && certificate.same_as(other.certificate())
     }
 }
 

@@ -917,8 +917,13 @@ impl<T: CertifiedBounds> Windows<'_, T> {
     /// certified.
     fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
         for w in &mut self.of {
+            // The cells behind the names the lifted boundary holds.
+            let edges = w.boundary.edges.iter().map(|r| r.key);
+            let edges = edges.flat_map(|e| Named::behind(&w.named.edges, e));
+            let vertices = w.boundary.vertices.keys();
+            let vertices = vertices.flat_map(|&v| Named::behind(&w.named.vertices, v));
             w.boundary.facts = Some(injective::Facts::of(
-                &crate::rest_facts::FaceFacts::of(kept, w.face),
+                &crate::rest_facts::FaceFacts::of(kept, w.face, edges, vertices),
                 &w.boundary.edges,
                 &w.boundary.vertices,
                 (&w.named.vertices, &w.named.edges, &w.named.slits),
@@ -6345,6 +6350,14 @@ pub(crate) struct Named {
     edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
     /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
     slits: BTreeSet<EdgeKey>,
+}
+
+impl Named {
+    /// The face's own cells behind the name `k`: `k` itself where the name
+    /// is the cell's own.
+    fn behind<K: Ord + Copy>(names: &BTreeMap<K, BTreeSet<K>>, k: K) -> BTreeSet<K> {
+        names.get(&k).cloned().unwrap_or_else(|| [k].into())
+    }
 }
 
 /// **A solid's ties, each named as one cell** (`[topology.tiers]`, the

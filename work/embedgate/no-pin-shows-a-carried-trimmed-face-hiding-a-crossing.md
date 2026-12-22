@@ -43,3 +43,6 @@ It refuses beside the operand, and finishes under the mutant that matches
 a face on its carrier and sense alone. It replaces the `sweep` test of the
 same name, which tier 3 refused (`MixedDihedral`) before the carry was
 asked, on the gate too (probe run 51172644864).
+
+`a_crossing_of_a_carried_curved_face_with_a_new_one_refuses` beside it is
+the curved case, a drum's wall carried with its rows and joints.

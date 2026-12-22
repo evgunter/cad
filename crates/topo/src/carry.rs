@@ -5,17 +5,11 @@
 //! finds unchanged in one of them and asks the rest.
 //!
 //! **Unchanged is compared, never declared.** A face is its operand
-//! face's where every input the embedding question reads of it is the
-//! same value ([`Real::same_value`]): its carrier and sense; its loops,
-//! each with its role, half-edge by half-edge in cycle order, each edge's
-//! carrier, range, direction, turn and certified residual, its pcurve row
-//! and joint, and each vertex's point; how the face meets itself (a seam's two uses, a closed
-//! edge, a vertex met twice); and tier 3's facts on that boundary (each
-//! edge's class and run, the edges read on its plane, each vertex's run,
-//! its singular vertices, no kept tie). A pair of two such faces of one solid of one operand is
-//! unchanged where the two share, place for place, the edges, vertices
-//! and points they shared there. The question asked of a pair reads only
-//! those, so its answer is the operand's.
+//! face's where every value the two bodies and tier 3 keep of it is the
+//! same ([`same_face`], which says what is compared, what is left out and
+//! what nothing holds it to). A pair of two such faces of one solid of one
+//! operand is unchanged where the two share, place for place, the edges,
+//! vertices and points they shared there, and its answer is the operand's.
 //!
 //! **A pair from two operands is asked.** Each face is matched within
 //! each operand alone, and a pair is carried only from the operand both
@@ -214,11 +208,12 @@ fn stored_of<T: Real>(body: &Body<T>, half: HalfEdgeKey, edge: EdgeKey) -> Optio
         loops: _,
         half_edges: _,
         vertices: _,
-        edges,
+        edges: _,
+        // Read through the edge's view.
+        curves: _,
         // Compared by content in `same_face`.
         points: _,
         surfaces: _,
-        curves,
         pcurves,
         joints,
         // Construction state: a finished body holds no null face.
@@ -234,29 +229,56 @@ fn stored_of<T: Real>(body: &Body<T>, half: HalfEdgeKey, edge: EdgeKey) -> Optio
         #[cfg(debug_assertions)]
             surgery: _,
     } = body;
+    let view = body.edge(edge)?;
     let crate::Edge {
         he_plus,
-        he_minus: _, // the other of the two: `he_plus` tells which `half` is
-        curve,
-    } = *edges.get(edge)?;
+        // Read for its start, the next place of its loop, and for its face:
+        // whether both halves are this face's, which `shares` compares.
+        he_minus: _,
+        curve: _, // through the view
+    } = *view.record();
     Some(Stored {
-        curve: curves.get(curve)?.certified()?,
+        curve: view.certified()?,
         plus: he_plus == half,
         row: pcurves.get(half),
         joint: joints.get(half),
     })
 }
 
-/// **Whether two faces read as one to the embedding question** (module
-/// docs): everything the two bodies store of either, place for place, one
-/// value each, but what is left out by name where it is read
-/// ([`boundary_of`], [`stored_of`], [`geom_brep::EdgeCurve::reads_as`],
-/// [`FaceFacts::same_as`]).
+/// A side's facts at its face's own cells.
+fn facts_of<'a, T: Real>(s: &Side<'a, T>) -> FaceFacts<'a, T> {
+    let slots = &s.boundary.slots;
+    FaceFacts::of(
+        s.facts,
+        s.face,
+        slots.iter().filter_map(|slot| slot.edge),
+        slots.iter().map(|slot| slot.vertex),
+    )
+}
+
+/// **Whether two faces read as one to the embedding question**: everything
+/// the two bodies store of either, place for place, each scalar by
+/// [`Real::same_value`], but what is left out by name.
 ///
-/// Tier 3's facts reach the question only through [`FaceFacts`], so it can
-/// read none this does not compare. The body it is handed whole: a reader
-/// that starts to take a field left out here, or that walks to another
-/// face, is caught by nothing
+/// **Compared**, each record taken apart by field, so a new field does not
+/// compile until it is compared or left out: the face, its loops,
+/// half-edges and vertices ([`boundary_of`]); an edge's row, joint and
+/// certified curve ([`stored_of`], [`geom_brep::EdgeCurve::reads_as`],
+/// [`geom_brep::PcurveCache::same_as`]); tier 3's facts at the face's cells
+/// ([`FaceFacts::same_as`]). A surface and a carrier compare by the values
+/// that state them (`shares_content_by`, `same_content_by`).
+///
+/// **Left out inside those two**, with nothing that asks again when they
+/// grow: a frame's third axis, the cross of the two compared; and an
+/// approximating slot's fit certificate, which no reading of a face takes
+/// (its fit is compared by identity).
+///
+/// **What nothing catches.** `injective::Facts::of` is handed
+/// [`FaceFacts`] and can read no fact off it. Its caller
+/// (`clearance::Windows::reading`) holds the whole [`Tier3Facts`], and the
+/// readers of a face's shape hold the whole body: one that starts to take a
+/// field left out here, or walks to another face, makes a carried answer
+/// stale with nothing red
 /// (`work/embedgate/the-embedding-question-reads-a-body-where-it-should-read-one-face.md`).
 fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
@@ -306,8 +328,8 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
         && shares(&x.boundary.slots, &x.boundary.slots)
             == shares(&y.boundary.slots, &y.boundary.slots)
         && slots().all(|(a, b)| places_agree(a, b))
-        && FaceFacts::of(x.facts, x.face).same_as(
-            &FaceFacts::of(y.facts, y.face),
+        && facts_of(x).same_as(
+            &facts_of(y),
             &slots()
                 .filter_map(|(a, b)| a.edge.zip(b.edge))
                 .collect::<Vec<_>>(),
@@ -351,16 +373,10 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
             .iter()
             .map(|operand| {
                 // Per face, not per solid. A record tie enters the question
-                // at one place: `PointTies::of_tied`, handed through
-                // `windows_tied` to `boundary_of`, which lifts one face. It
-                // changes that face's edges by a tie on an edge of the face
-                // (a class, a cut, a span) or on the face (a slit, a
-                // puncture), and its names by a vertex's class. The runs
-                // tier 3' keeps at a tie (`keep_record_ties`) are of the
-                // faces at the tie. So a face none of whose edges, vertices
-                // or points a tie names, and which no tie names, has the
-                // boundary, names and facts it has with no tie, and a pair
-                // of two such faces reads no third face.
+                // where `PointTies` names the cells of one face's lifted
+                // boundary, and in the runs tier 3' keeps at the tie; both
+                // bear on the faces `RecordTies::reaches` states and on no
+                // other, and a pair of two others reads no third face.
                 let tied = operand.facts.record_ties().faces_read(&operand.body);
                 let faces: BTreeMap<FaceKey, Boundary> = operand
                     .body
@@ -617,51 +633,11 @@ mod tests {
         );
     }
 
-    /// **A crossing between a carried face and a new one refuses.** A base,
-    /// a post and a plate over the base, with an arm hanging from the plate
-    /// short of the base: united, and finished. Then the arm's tip is moved
-    /// down through the base's top by hand, as no door would, which leaves
-    /// every face but the arm's five as it was. Alone it refuses, and
-    /// beside the finished body it refuses the same: the base's top is
-    /// carried against every face it was apart from, and asked against the
-    /// arm, whose sides keep their carriers and grow past the operand's.
-    /// Red (it finishes) if a face is matched on its carrier and sense.
-    #[cfg(debug_assertions)] // the counts
-    #[test]
-    fn a_crossing_of_a_carried_face_with_a_new_one_refuses() {
-        use crate::test_support::{asking, pairs};
-        use crate::{AtRestBody, BooleanResult, Built};
-        let block = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
-            let b = crate::test_support::brick::<f64>(x, y, z, tol());
-            crate::finish(Built::of(b), tol()).expect("a block finishes")
-        };
-        let unite = |a: AtRestBody<f64>, b: AtRestBody<f64>| match crate::union(&a, &b, tol()) {
-            Ok(BooleanResult::Body(r)) => r.body,
-            other => panic!("the union builds: {other:?}"),
-        };
-        let whole = [
-            block((0.0, 0.5), (0.2, 0.8), (-0.5, 2.0)),
-            block((0.1, 3.0), (0.1, 0.9), (1.5, 2.2)),
-            block((2.0, 2.5), (0.3, 0.7), (0.5, 1.7)),
-        ]
-        .into_iter()
-        .fold(block((-0.2, 3.2), (0.0, 1.0), (-1.0, 0.0)), unite);
-
-        let mut body: Body<f64> = (*whole).clone();
-        let height = |body: &Body<f64>, f: FaceKey| match body.face_surface(f) {
-            Ok(geom::Surface::Plane { frame }) if frame.axis().z.abs() > 0.5 => {
-                Some(frame.origin().z)
-            }
-            _ => None,
-        };
-        let at = |z: f64| {
-            let mut found = (body.faces()).filter(|&(f, _)| height(&body, f) == Some(z));
-            let (face, _) = found.next().expect("a face at that height");
-            assert!(found.next().is_none(), "one face at {z}");
-            face
-        };
-        let (tip, top) = (at(0.5), at(0.0));
-        let down = geom_core::Vec3::new(0.0, 0.0, -0.8);
+    /// `body` with the face `tip`, the plane end of an arm, moved by `by`
+    /// along the arm: its corners and edges with it, and the arm's edges
+    /// longer on the carriers they had. No door does this.
+    fn pushed(body: &Body<f64>, tip: FaceKey, by: geom_core::Vec3<f64>) -> Body<f64> {
+        let mut body = body.clone();
         let tip_edges = body.proven_face(tip).edge_set();
         let vertices: Vec<_> = (body.proven_face(tip).boundary())
             .map(|m| m.vertex())
@@ -675,14 +651,14 @@ mod tests {
             .collect();
         for &v in &vertices {
             let key = body.vertices[v].point;
-            body.points[key] = body.points[key] + down;
+            body.points[key] = body.points[key] + by;
         }
-        let surface = body.faces[tip].surface;
         let Ok(&geom::Surface::Plane { frame }) = body.face_surface(tip) else {
             panic!("the tip is a plane");
         };
+        let surface = body.faces[tip].surface;
         body.surfaces[surface] = crate::SurfaceSlot::plain(geom::Surface::Plane {
-            frame: geom::Frame::new(frame.origin() + down, frame.axis(), frame.u_ref()),
+            frame: geom::Frame::new(frame.origin() + by, frame.axis(), frame.u_ref()),
         })
         .expect("a plane is no approximation");
         for e in edges {
@@ -700,7 +676,7 @@ mod tests {
                 panic!("an intersection of its faces, at a witness");
             };
             if tip_edges.contains(&e) {
-                line.origin = line.origin + down;
+                line.origin = line.origin + by;
             } else {
                 let (a, b) = crate::query::edge_ends(&body, e);
                 let place = |v: crate::VertexKey| body.points[body.vertices[v].point];
@@ -711,24 +687,158 @@ mod tests {
             body.set_edge_curve(e, spec, tol())
                 .expect("the moved edge certifies");
         }
+        body
+    }
 
-        let crosses = |r: &Result<AtRestBody<f64>, crate::NotFinished>| {
+    /// Asserts that `whole` with its arm's `tip` pushed by `by` is refused
+    /// as meeting itself at `crossed`, alone and beside `whole`, where only
+    /// the pairs of the arm's five faces are asked.
+    fn assert_a_pushed_arm_refuses(
+        whole: &crate::AtRestBody<f64>,
+        (tip, crossed): (FaceKey, FaceKey),
+        by: geom_core::Vec3<f64>,
+    ) {
+        use crate::Built;
+        let body = pushed(whole, tip, by);
+        let crosses = |r: &Result<crate::AtRestBody<f64>, crate::NotFinished>| {
             r.as_ref().err().is_some_and(|e| {
                 e.as_slice().iter().any(|f| {
                     matches!(f, crate::ValidationError::BoundaryMeetsItself { faces, .. }
-                        if faces.contains(&top))
+                        if faces.contains(&crossed))
                 })
             })
         };
         let alone = crate::finish(Built::of(body.clone()), tol());
         assert!(crosses(&alone), "alone: {alone:?}");
-        let n = body.faces().count();
-        let (beside, asked) = asking(|| crate::finish(Built::of(body).built_from([&whole]), tol()));
-        assert!(crosses(&beside), "beside its operand: {beside:?}");
-        assert_eq!(
-            asked,
-            pairs(n) - pairs(n - 5),
-            "of {n} faces, the pairs with the arm's five are asked, and no other"
+        let beside = || crate::finish(Built::of(body.clone()).built_from([whole]), tol());
+        #[cfg(debug_assertions)]
+        let (refused, asked) = crate::test_support::asking(beside);
+        #[cfg(not(debug_assertions))]
+        let refused = beside();
+        assert!(crosses(&refused), "beside its operand: {refused:?}");
+        #[cfg(debug_assertions)]
+        {
+            use crate::test_support::pairs;
+            let n = body.faces().count();
+            assert_eq!(
+                asked,
+                pairs(n) - pairs(n - 5),
+                "of {n} faces, the pairs with the arm's five are asked, and no other"
+            );
+        }
+    }
+
+    fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> crate::AtRestBody<f64> {
+        let b = crate::test_support::brick::<f64>(x, y, z, tol());
+        crate::finish(crate::Built::of(b), tol()).expect("a block finishes")
+    }
+
+    /// `first ∪` each of `rest`, in order.
+    fn united<const N: usize>(
+        first: crate::AtRestBody<f64>,
+        rest: [crate::AtRestBody<f64>; N],
+    ) -> crate::AtRestBody<f64> {
+        rest.into_iter().fold(first, |a, b| {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            match crate::union(&a, &b, tol()) {
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                Ok(crate::BooleanResult::Body(r)) => r.body,
+                other => panic!("the union builds: {other:?}"),
+            }
+        })
+    }
+
+    /// The one plane face of `body` across `axis` at `at` on it.
+    fn plane_at(body: &Body<f64>, axis: geom_core::Vec3<f64>, at: f64) -> FaceKey {
+        let mut found = (body.faces()).map(|(f, _)| f).filter(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame })
+                if frame.axis().dot(axis).abs() > 0.5
+                    && (frame.origin() - geom_core::Point3::origin()).dot(axis) == at)
+        });
+        let face = found.next().expect("a face there");
+        assert!(found.next().is_none(), "one face at {at}");
+        face
+    }
+
+    /// **A crossing between a carried plane and an arm grown through it
+    /// refuses.** A base, a post and a plate over the base, with an arm
+    /// hanging from the plate short of the base; then the arm's tip is
+    /// pushed down through the base's top ([`pushed`]). The faces that
+    /// cross it are no new carriers: they are the operand's own four sides
+    /// of the arm, trimmed further down. Red (it finishes) if a face is
+    /// matched on its carrier and sense.
+    #[test]
+    fn a_crossing_of_a_carried_face_with_a_new_one_refuses() {
+        let whole = united(
+            block((-0.2, 3.2), (0.0, 1.0), (-1.0, 0.0)),
+            [
+                block((0.0, 0.5), (0.2, 0.8), (-0.5, 2.0)),
+                block((0.1, 3.0), (0.1, 0.9), (1.5, 2.2)),
+                block((2.0, 2.5), (0.3, 0.7), (0.5, 1.7)),
+            ],
         );
+        let z = geom_core::Vec3::unit_z();
+        let faces = (plane_at(&whole, z, 0.5), plane_at(&whole, z, 0.0));
+        assert_a_pushed_arm_refuses(&whole, faces, z * -0.8);
+    }
+
+    /// A drum standing on a base, beside a post with an arm pointing at the
+    /// drum's wall and stopping short of it; and the wall.
+    fn drum_and_arm() -> (crate::AtRestBody<f64>, FaceKey) {
+        let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+        let drum = crate::finish(crate::Built::of(drum), tol()).expect("the drum finishes");
+        let whole = united(
+            block((-1.5, 4.0), (-1.3, 1.3), (-0.5, 0.0)),
+            [
+                drum,
+                block((3.0, 3.5), (-0.3, 0.3), (-0.2, 0.9)),
+                block((1.5, 3.2), (-0.15, 0.15), (0.4, 0.6)),
+            ],
+        );
+        let wall = (whole.faces())
+            .map(|(f, _)| f)
+            .find(|&f| matches!(whole.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .expect("the drum's wall");
+        (whole, wall)
+    }
+
+    /// **A crossing between a carried cylinder and an arm grown through it
+    /// refuses**: the arm of [`drum_and_arm`] pushed into the drum. The
+    /// wall is carried with its two rims' rows, joints and turns. Red as
+    /// the planar one is.
+    #[test]
+    fn a_crossing_of_a_carried_curved_face_with_a_new_one_refuses() {
+        let (whole, wall) = drum_and_arm();
+        let x = geom_core::Vec3::unit_x();
+        let tip = plane_at(&whole, x, 1.5);
+        assert_a_pushed_arm_refuses(&whole, (tip, wall), x * -1.0);
+    }
+
+    /// **A curved face with a row or a joint changed is asked**: the drum's
+    /// wall beside the same body with one rim's row mirrored or
+    /// dropped, or the joint into it dropped. Red if the row or
+    /// the joint is left out of [`super::same_face`].
+    #[test]
+    fn a_curved_face_with_a_row_or_a_joint_changed_is_asked() {
+        type Change = fn(&mut Body<f64>, crate::HalfEdgeKey);
+        let (whole, wall) = drum_and_arm();
+        let rim = whole.proven_face(wall).half_edges()[0];
+        assert!(asked_beside(&whole, &whole).is_empty(), "beside itself");
+        let changes: [(&str, Change); 3] = [
+            ("the row mirrored", |b, he| {
+                b.pcurves[he] = b.pcurves[he].mirrored_v().expect("a mirror row");
+            }),
+            ("the row dropped", |b, he| {
+                b.pcurves.remove(he);
+            }),
+            ("the joint dropped", |b, he| {
+                assert!(b.joints.remove(he).is_some(), "a joint into the rim");
+            }),
+        ];
+        for (what, change) in changes {
+            let mut body: Body<f64> = (*whole).clone();
+            change(&mut body, rim);
+            assert_eq!(asked_beside(&body, &whole), [wall], "{what}");
+        }
     }
 }

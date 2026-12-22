@@ -4650,7 +4650,45 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     }
 }
 
+/// **How far an edge's certificate bounds it from one surface**
+/// ([`EdgeCurve::error_off`]).
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeError<T> {
+    /// The bound the carrier's distance from the surface was decided
+    /// within ([`LocusCertificate::decided_miss`]).
+    pub miss: f64,
+    /// The edge's own worst residual, its pinned ends' among them
+    /// ([`Certificate::max_residual`]).
+    pub residual: T,
+}
+
+impl<T: Real> EdgeError<T> {
+    /// Whether `other` is this error, by value.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self { miss, residual } = *self;
+        miss.to_bits() == other.miss.to_bits() && residual.same_value(other.residual)
+    }
+}
+
 impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
+    /// **The error this edge's certificate bounds off `surface`**, `None`
+    /// where its locus was not certified on that surface: the one reading
+    /// of a certificate beside a face, which the face's trim is placed by
+    /// (`topo`'s `cell_region`) and [`Self::reads_as`] compares.
+    #[must_use]
+    pub fn error_off(&self, surface: &Surface<T>) -> Option<EdgeError<T>> {
+        let Certificate {
+            samples: _, // how many the schedule ran, no bound
+            max_residual,
+            locus,
+        } = T::held(&self.certificate);
+        Some(EdgeError {
+            miss: locus.as_ref()?.miss_on(surface)?,
+            residual: *max_residual,
+        })
+    }
+
     /// **Whether a reader of this edge beside a face on `on` reads what it
     /// reads of `other` beside a face on `other_on`**, each scalar by
     /// [`Real::same_value`]: the carrier as stored and as read, the
@@ -4662,9 +4700,8 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     ///
     /// Left out: the description and its authority, which say how the
     /// locus was determined (a reader asks [`Self::description`] or
-    /// [`Self::authority`]); the certificate's sample count; and the other
-    /// surface of the locus's pair ([`LocusCertificate::pair`]), which a
-    /// reader beside this face has no use for.
+    /// [`Self::authority`]), and what [`Self::error_off`] leaves out of the
+    /// certificate.
     #[must_use]
     pub fn reads_as(&self, on: &Surface<T>, other: &Self, other_on: &Surface<T>) -> bool {
         let same = T::same_value;
@@ -4676,31 +4713,11 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             param_start,
             param_end,
             turn,
-            certificate,
+            certificate: _, // `error_off`, below
         } = self;
-        let Certificate {
-            samples: _,
-            max_residual,
-            locus,
-        } = T::held(certificate);
-        let theirs = T::held(&other.certificate);
-        // A reader takes the certificate as an error off its face's own
-        // surface, so where the locus names no such surface there is none
-        // and the residual is not read.
-        let error = |locus: &Option<LocusCertificate<T>>, residual: T, on: &Surface<T>| {
-            let locus = locus.as_ref()?;
-            (locus.pair().iter())
-                .any(|s| s.shares_content_by(on, same))
-                .then(|| (locus.decided_miss().to_bits(), residual))
-        };
-        let errors = match (
-            error(locus, *max_residual, on),
-            error(&theirs.locus, theirs.max_residual, other_on),
-        ) {
+        let errors = match (self.error_off(on), other.error_off(other_on)) {
             (None, None) => true,
-            (Some((miss, residual)), Some((their_miss, theirs))) => {
-                miss == their_miss && same(residual, theirs)
-            }
+            (Some(a), Some(b)) => a.same_as(&b),
             _ => false,
         };
         stored.same_content_by(&other.stored, same)
@@ -12380,5 +12397,61 @@ mod edge_contact_tests {
             "{touch:?}"
         );
         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+    }
+
+    /// **An edge whose stored turn, interval or carrier is another is not
+    /// read as this one** ([`EdgeCurve::reads_as`]): a whole circle
+    /// against itself with one stored field changed. The turn is altered
+    /// by hand, since check 2 derives it from the other two. The
+    /// certificate's part is `topo`'s
+    /// `carry::tests::a_face_whose_edges_certify_another_error_is_asked`.
+    #[test]
+    fn an_edge_with_a_stored_field_changed_does_not_read_as_itself() {
+        let p = Point3::new(-2.0, 0.5, 7.0);
+        let circle = |radius: f64| {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(p + Vec3::unit_x() * radius, Vec3::unit_z(), -Vec3::unit_x()),
+                geom_core::Size::new(radius).unwrap(),
+            ))
+        };
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::arc_of_circle(circle(1.0), 0.0, std::f64::consts::TAU).unwrap(),
+            p,
+            p,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .unwrap();
+        let on = Surface::Plane {
+            frame: geom::Frame::new(p, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        assert!(edge.reads_as(&on, &edge, &on), "itself");
+        type Change = fn(&mut EdgeCurve<f64>);
+        let changes: [(&str, Change); 4] = [
+            ("no turn", |e| e.turn = None),
+            ("short of a turn", |e| {
+                e.turn.as_mut().unwrap().turn = Within::Short;
+            }),
+            ("the turn's interval", |e| {
+                e.turn.as_mut().unwrap().params.0 = -1.0;
+            }),
+            ("the interval's end", |e| e.param_end = 6.0),
+        ];
+        for (what, change) in changes {
+            let mut other = edge.clone();
+            change(&mut other);
+            assert!(
+                !edge.reads_as(&on, &other, &on) && !other.reads_as(&on, &edge, &on),
+                "{what}: read as the same edge"
+            );
+        }
+        let mut other = edge.clone();
+        other.stored = circle(2.0);
+        assert!(!edge.reads_as(&on, &other, &on), "another stored carrier");
+        let mut other = edge.clone();
+        other.reading = Some(circle(1.0));
+        assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
     }
 }

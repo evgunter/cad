@@ -1,8 +1,9 @@
-//! **A body carrying a crossing in a pair its door touched still
-//! refuses** (`[topology.tiers]`'s carry), finished beside a holding
-//! operand whose unchanged pairs it carries: a crossing of two new faces.
-//! One of a carried face with a new one is `topo`'s
-//! `carry::tests::a_crossing_of_a_carried_face_with_a_new_one_refuses`.
+//! **Two new walls that cross refuse beside a holding operand**
+//! (`[topology.tiers]`'s carry): handing a finish an operand it shares a
+//! face with excuses no crossing of two faces the operand never held.
+//! Nothing is carried here. A crossing with a carried face is `topo`'s
+//! `carry::tests::a_crossing_of_a_carried_face_with_a_new_one_refuses` and
+//! `a_crossing_of_a_carried_curved_face_with_a_new_one_refuses`.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -36,16 +37,12 @@ const NOTCHED: [(f64, f64); 5] = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 1.0)
 /// through each other, and the finish refuses them as meeting. Beside it,
 /// a holding loft on the same bottom pentagon.
 ///
-/// The bottom cap is not carried here: all 28 of the 7 faces' pairs are
-/// asked, where the same holding loft beside an unswung top (the pentagon
-/// shifted by `1/2`) carries the cap's own pair, 27 of 28. Which input of
-/// the carry's face comparison the swung walls change is open
+/// The bottom cap is not carried: all 28 of the 7 faces' pairs are asked.
+/// Which input of the carry's face comparison the swung walls change is open
 /// (`work/embedgate/the-carry-misses-a-loft-cap-whose-new-operands-top-is-swung.md`).
-/// Asking more than it needs costs price, not soundness. A fold through a
-/// corner (the carvetail) would let the cap be carried, but main's
-/// dihedral checks refuse it first, as they should.
+/// Asking more than it needs costs price, not soundness.
 #[test]
-fn a_crossing_in_a_pair_with_a_new_face_refuses_beside_a_carried_operand() {
+fn two_new_walls_crossing_refuse_beside_an_operand() {
     let tol = Tol::witness();
     let shifted = NOTCHED.map(|(x, y)| (x + 0.25, y));
     let holding = topo::finish(Built::of(lofted(NOTCHED, shifted, tol)), tol)

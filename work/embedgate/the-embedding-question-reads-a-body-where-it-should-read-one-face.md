@@ -25,6 +25,14 @@ caught by nothing:
 
 Either makes a carried answer stale with no test red.
 
+Tier 3's facts have the same gap one step up: `injective::Facts::of` is
+handed one face's, but `clearance::Windows::reading` holds the whole
+`Tier3Facts`, and `windows_tied` hands `record_ties` to `PointTies`.
+
+`carry::boundary_of`, `clearance::boundary_of` and
+`cover::bounded_side_loops` are three walks of one face's boundary, which
+one face value would make one.
+
 ## Done when
 
 The readers the question reaches take a value of one face, which is what
@@ -47,3 +55,14 @@ programs `work.py territory` names for each (2026-12-22):
 - the depth gap, `census/depth_gap.rs`: ATREST, CENSUSREAD, HELDRECORDS.
 
 Each serves callers outside the question too.
+
+## The pairs the certified error costs
+
+The carry compares an edge's certified error off the face
+(`EdgeCurve::error_off`), and with it 3,194 pairs are carried over 554
+finishes of `topo`'s suite against 3,868 without its residual. A reviewer's
+argument for winning them back: where the carrier, the interval and the
+vertices are equal, the residual of either edge bounds the same geometry off
+the same surface, so an answer decided under one is true under the other.
+That is reasoning, not proof. It would have to be shown for every reader of
+the error, and for a residual that also folds in the edge's other surface.

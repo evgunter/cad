@@ -69591,7 +69591,12 @@ mod lens_reading_rows {
         let points: BTreeMap<VertexKey, Point3<Interval>> =
             vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect();
         let facts = Facts::of(
-            &crate::rest_facts::FaceFacts::of(&kept, FaceKey::default()),
+            &crate::rest_facts::FaceFacts::of(
+                &kept,
+                FaceKey::default(),
+                edges.iter().map(|e| e.key),
+                points.keys().copied(),
+            ),
             &edges,
             &points,
             (

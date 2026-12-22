@@ -10,7 +10,7 @@ cost: M
 
 ## Finding
 
-`sweep::all a_carried_face_pair_hides_no_crossing::a_crossing_in_a_pair_with_a_new_face_refuses_beside_a_carried_operand` (`crates/sweep/tests/a_carried_face_pair_hides_no_crossing.rs`) finishes a degree-1 loft beside a holding one. The setup:
+`sweep::all two_new_walls_crossing_refuse_beside_an_operand` (`crates/sweep/tests/two_new_walls_crossing_refuse_beside_an_operand.rs`) finishes a degree-1 loft beside a holding one. The setup:
 - The holding loft runs from the notched pentagon `(0,0) (4,0) (4,3) (2,1) (0,3)` to itself shifted by `1/4` in `x`.
 - The new loft runs from the same pentagon to a swung top, `(-0.5,3.5) (0.25,-3.5) (6,2.5) (0.25,-3) (3.5,2)`.
 
@@ -27,3 +27,9 @@ The miss asks a pair the carry could have kept. It costs price, not soundness: t
 ## Next
 
 Dump `same_face`'s inputs for the two caps (holding against swung) and name the input that differs. Then decide whether that input is a reading of the cap alone, so it should compare equal, or one of the cap against its walls, so the cap is rightly not "unchanged".
+
+**2026-12-22:** the list above, and the count of 27 of 28, are from before
+the carry compared the edges' certified error, turn and `on_plane`
+(`embedgate/carry-one-source`). An edge's `max_residual` folds in its other
+face's, a loft wall here, so it is one more candidate, and one that is
+rightly no reading of the cap alone. Measure again before anything else.

@@ -929,25 +929,31 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     }
 }
 
-/// **Tier 3's facts as they bear on one face**: all the embedding
-/// question is handed of them (`injective::Facts::of`), and what the carry
-/// compares ([`Self::same_as`]). A fact is stored in [`Tier3Facts`], named
-/// in [`Self::of`], and then compared or left out by name in
-/// [`Self::same_as`]: until it is, it does not compile, and until it is
-/// here, the question cannot read it.
-#[derive(Clone, Copy)]
+/// **Tier 3's facts at the cells of one face**: what the embedding
+/// question's facts are built from (`injective::Facts::of`), and what the
+/// carry compares ([`Self::same_as`]). It holds the face's facts and those
+/// of the edges and vertices it was made over, and answers nothing of any
+/// other cell. A fact is stored in [`Tier3Facts`], named in [`Self::of`],
+/// and then compared or left out by name in [`Self::same_as`]: until it is,
+/// it does not compile, and until it is here, `Facts::of` cannot read it.
+#[derive(Clone, Debug)]
 pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
-    classes: &'a SecondaryMap<EdgeKey, EdgeClass>,
+    classes: BTreeMap<EdgeKey, EdgeClass>,
     edge_runs: Option<&'a BTreeMap<EdgeKey, Lever<T>>>,
     vertex_runs: Option<&'a BTreeMap<VertexKey, Lever<T>>>,
     singular: &'a [VertexKey],
-    ties: &'a SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
     on_plane: &'a [EdgeKey],
 }
 
 impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
-    /// `kept`'s facts of `face`.
-    pub(crate) fn of(kept: &'a Tier3Facts<T>, face: FaceKey) -> Self {
+    /// `kept`'s facts of `face`, over its cells `edges` and `vertices`.
+    pub(crate) fn of(
+        kept: &'a Tier3Facts<T>,
+        face: FaceKey,
+        edges: impl IntoIterator<Item = EdgeKey>,
+        vertices: impl IntoIterator<Item = VertexKey>,
+    ) -> Self {
         let Tier3Facts {
             classes,
             edge_runs,
@@ -962,18 +968,22 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             records: _,
         } = kept;
         Self {
-            classes,
+            classes: (edges.into_iter())
+                .filter_map(|e| Some((e, *classes.get(e)?)))
+                .collect(),
             edge_runs: edge_runs.get(face),
             vertex_runs: vertex_runs.get(face),
             singular: singular.get(face).map_or(&[], Vec::as_slice),
-            ties,
+            ties: (vertices.into_iter())
+                .filter_map(|v| Some((v, ties.get(v)?.as_slice())))
+                .collect(),
             on_plane: on_plane.get(face).map_or(&[], Vec::as_slice),
         }
     }
 
-    /// [`Tier3Facts::class`].
+    /// [`Tier3Facts::class`]; `None` for an edge the face was not made over.
     pub(crate) fn class(&self, edge: EdgeKey) -> Option<EdgeClass> {
-        self.classes.get(edge).copied()
+        self.classes.get(&edge).copied()
     }
 
     /// [`Tier3Facts::edge_run`] of the face.
@@ -991,9 +1001,9 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         self.singular
     }
 
-    /// [`Tier3Facts::ties`].
+    /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
     pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
-        self.ties.get(vertex).map_or(&[], Vec::as_slice)
+        self.ties.get(&vertex).copied().unwrap_or_default()
     }
 
     /// [`Tier3Facts::on_plane`] of the face.
@@ -1042,7 +1052,7 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             && edge_places(on_plane, other.on_plane)
             && vertex_places(singular, other.singular)
             && edges.iter().all(|&(a, b)| {
-                classes.get(a) == other.classes.get(b)
+                classes.get(&a) == other.classes.get(&b)
                     && run(
                         edge_runs.and_then(|r| r.get(&a)),
                         other.edge_runs.and_then(|r| r.get(&b)),
@@ -1054,9 +1064,9 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
                     vertex_runs.and_then(|r| r.get(&a)),
                     other.vertex_runs.and_then(|r| r.get(&b)),
                 ) && singular.contains(&a) == other.singular.contains(&b)
-                    && ties.get(a).is_none_or(Vec::is_empty)
-                    && other.ties(b).is_empty()
             })
+            && ties.values().all(|t| t.is_empty())
+            && other.ties.values().all(|t| t.is_empty())
     }
 }
 
@@ -1302,10 +1312,36 @@ mod rows {
         let vertices: Vec<_> = (view.boundary())
             .map(|m| (m.vertex(), m.vertex()))
             .collect();
+        fn at<'a>(
+            kept: &'a Tier3Facts<f64>,
+            face: crate::FaceKey,
+            (edges, vertices): (
+                &[(crate::EdgeKey, crate::EdgeKey)],
+                &[(crate::VertexKey, crate::VertexKey)],
+            ),
+        ) -> FaceFacts<'a, f64> {
+            FaceFacts::of(
+                kept,
+                face,
+                edges.iter().map(|e| e.0),
+                vertices.iter().map(|v| v.0),
+            )
+        }
         let same = |a: &Tier3Facts<f64>, b: &Tier3Facts<f64>| {
-            FaceFacts::of(a, face).same_as(&FaceFacts::of(b, face), &edges, &vertices)
+            let places = (&edges[..], &vertices[..]);
+            at(a, face, places).same_as(&at(b, face, places), &edges, &vertices)
         };
         assert!(same(&kept, &kept), "a face against itself");
+        // Another face's edge, which tier 3 classed, is no cell of this
+        // one: its facts answer nothing of it.
+        let facts = at(&kept, face, (&edges, &vertices));
+        let foreign = (body.edges())
+            .map(|(e, _)| e)
+            .find(|&e| edges.iter().all(|&(own, _)| own != e))
+            .expect("an edge off the face");
+        assert!(kept.class(foreign).is_some() && facts.class(edges[0].0).is_some());
+        assert_eq!(facts.class(foreign), None, "an edge off the face");
+        assert!(facts.edge_run(foreign).is_none());
         let changes: [(&str, Change); 9] = [
             ("class gone", |k, _, e, _| {
                 k.classes.remove(e);
