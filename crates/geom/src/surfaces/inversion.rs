@@ -392,9 +392,8 @@ fn proved(net: &[Vec<Hom>], target: [Interval; 3], su: (bool, bool), sv: (bool, 
     // certify, here and below, proves nothing.
     let positive = |f: Interval| f.ends().is_some_and(|f| f.lo() > 0.0);
     let negative = |f: Interval| f.ends().is_some_and(|f| f.hi() < 0.0);
-    let falls_to_no_side = |f: Interval, (low, high): (bool, bool)| {
-        (positive(f) && !low) || (negative(f) && !high)
-    };
+    let falls_to_no_side =
+        |f: Interval, (low, high): (bool, bool)| (positive(f) && !low) || (negative(f) && !high);
     if falls_to_no_side(dot(&h, &hs), su) || falls_to_no_side(dot(&h, &ht), sv) {
         return Proved::Empty;
     }
@@ -552,9 +551,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // How far the cell runs in space along each chart direction:
             // its net's longest control polygon that way, which is no
             // shorter than any of its iso-curves.
-            let point = |k: usize, l: usize| {
-                cartesian(&net[k][l]).map(|x| x.middle().unwrap_or(f64::NAN))
-            };
+            let point =
+                |k: usize, l: usize| cartesian(&net[k][l]).map(|x| x.middle().unwrap_or(f64::NAN));
             let step = |a: [f64; 3], b: [f64; 3]| {
                 (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>().sqrt()
             };

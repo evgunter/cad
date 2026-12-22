@@ -310,16 +310,16 @@ fn held(rel: &str) -> bool {
 const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/geom-brep/src/carrier_net.rs",
-        4,
+        6,
         0,
-        "all 4 are `outer_ends`' reads, `T: Bounds` reads of an edge interval's evaluation \
+        "4 are `outer_ends`' reads, `T: Bounds` reads of an edge interval's evaluation \
          bracket (blind spot 1), not a certification bracket: the interval's outer ends, the one \
          spelling of that rule, and it branches on nothing. Its callers are `carrier_span` (the \
          closed-form certificate span and the general image's schedule), the fitted row's \
          coverage gate and the analytic rung-3 tube's piece, each behind a check 2 that has \
          decided `t1 - t0` through `decide` and so refused an uncertified parameter; a NaN end \
          that reached the fitted gate fails it, and `chart_image`'s domain door refuses one in a \
-         span",
+         span. Of the rest, 2 read an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
@@ -336,6 +336,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          finite (`Unadmitted::Unbounded`). `end_state`'s 2, the middle of each of the \
          projection run's brackets, a seed: the foot it stops at is only where the end's \
          state is evaluated, at that exact point (`self.at`), and decides nothing itself",
+    ),
+    (
+        "crates/geom-brep/src/extent.rs",
+        6,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/intersect/section_bounds.rs",
@@ -454,7 +460,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/patch_carrier.rs", 2, 2, ""),
     (
         "crates/geom-brep/src/pcurve_cache.rs",
-        9,
+        11,
         2,
         "`certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
          5 schedule reads and 2 basis selections. `Parts::of`'s 3 are `ByTurn`'s count of a span's parts: its controls' \
@@ -471,7 +477,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          coordinate axis least along it as the reference (a selection of a basis, no \
          decision): the reference's part square to the axis is formed in the scalar and the \
          frame squared about it there, so the reading picks which basis, never what the frame \
-         holds; a NaN reading compares false and picks `z`",
+         holds; a NaN reading compares false and picks `z`. Of the rest, 2 read an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/pcurve_cache/patch.rs",
@@ -649,7 +655,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
-        51,
+        57,
         40,
         "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
          refuse by name, and so do a cone's apex standing alone (`apex_alone`, 3), the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
@@ -664,12 +670,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          above, over that upper end rounded down: a lower bound. `Clearance::clear`'s 2 and \
          `Clearance::least`'s 6 read the ends of a `Clearance`, whose enclosure is certified \
          wherever one is built (argued at `ssi/certify.rs`'s note); `least`'s straddle `reach` \
-         only selects which of two sound straddles it keeps",
+         only selects which of two sound straddles it keeps. Of the rest, 6 read an `Ends`, which only a value that certifies yields",
     ),
     ("crates/geom-brep/src/ssi/exhaust.rs", 2, 2, ""),
     (
         "crates/geom-brep/src/ssi/four.rs",
-        7,
+        9,
         4,
         "the 4 that ask are `image`'s, the Krawczyk image's preconditioner midpoint and image \
          reads, which refuse a piece unless every image row is certified; its containment and \
@@ -678,7 +684,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          any fixed direction is sound, and the form built along it is read only through `sign`, \
          which refuses an uncertified enclosure by name. `row_cover`'s 1 reads the graph \
          margin's sign only after `tube_margin` has answered `Some`, which it does only for a \
-         margin that certifies",
+         margin that certifies. Of the rest, 2 read an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-brep/src/ssi/implicit_chart.rs",
@@ -752,17 +758,15 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/interval.rs",
-        58,
-        24,
-        "the type's own body. The 24 that ask are the three refusal doors (`Bounds::ends`, \
-         `certified_bracket`, `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
-         and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
+        52,
+        18,
+        "the type's own body. The asking reads are the refusal door `Bounds::ends`, `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
          `meet_readings`' 8 (the four ends it meets, and the four \
          its disjointness defect names), which refuses an uncertified reading by name before \
          reading either, `is_finite_enclosure`'s 2 (its own ends, behind its ask), \
          and `square_frame`'s 2 (each entry's middle, read only \
-         once every entry `is_finite_enclosure`). The other 34 are not certification reads at all — blind spot 1: \
+         once every entry `is_finite_enclosure`). The others are not certification reads at all, or read an `Ends` — blind spot 1: \
          they are the evaluation scalar's own implementation reads of the `DInterval` it wraps \
          (the `Bounds` forwarders, `repr_bits`, `copysign`, the kink selectors, the two \
          `select_le_zero` arms, and `is_bounded`'s endpoint finiteness, which only refuses: a \
@@ -789,30 +793,40 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/lift.rs",
-        5,
+        4,
         0,
         "none certification reads, blind spot 1: each is a `T: Bounds` read of the value a \
          lift is handed. `Bracket::of`'s 2 read a bracket into an enclosure without certifying \
-         it, as its docs say, in test builds' fixture maps; `LowerEnd::try_of`'s 2 take a \
-         stored size's lower end, refusing a bracket across zero, and `LowerEnds::of`'s 1 a \
+         it, as its docs say, in test builds' fixture maps; `LowerEnd::try_of`'s take a \
+         stored size's lower end, refusing a bracket across zero, and `LowerEnds::of`'s a \
          number's, for `geom::Curve3::stated_lower_ends` (`clearance`'s stated rims), which \
          reads them only at a point scalar (`Witness::Inexact`), where the two ends are the \
          one stored value",
     ),
-    ("crates/geom-core/src/spline/algebra.rs", 1, 1, ""),
-    ("crates/geom-core/src/spline/blossom.rs", 2, 2, ""),
+    (
+        "crates/geom-core/src/spline/algebra.rs",
+        1,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
+    (
+        "crates/geom-core/src/spline/blossom.rs",
+        2,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
     (
         "crates/geom-core/src/spline/compose.rs",
-        3,
+        1,
         0,
-        "`mid`'s 2 are the `f64` middles a span's `TorusPose::of` is read from: a selection of \
-         the expansion and its anchor, the same polynomial whichever is read, so they decide \
-         nothing. Pinned red at main's count since PR 7801 (INSIDE): the third, the \
-         weight's `w.lo() > 0.0`, is not yet dispositioned \
-         (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
-    ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    (
+        "crates/geom-core/src/spline/compose/patch.rs",
+        4,
+        2,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
     (
         "crates/geom-core/src/sym.rs",
         2,
@@ -823,25 +837,22 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          construction",
     ),
     (
+        "crates/geom-core/src/sym/point.rs",
+        4,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
+    (
         "crates/geom-core/src/sym/read.rs",
-        48,
-        22,
-        "the 26 that do not ask read a first-order form's range or a part `make` admitted \
-         (`make` and `fresh` return `None` for a part that is not certified, so every `Affine`'s \
-         `v` certifies by construction), `remainder_band`'s bands, each built from finite parts \
-         `make` admitted (it returns before building one from a midpoint or radius that is not \
-         finite), or, in `meet`, the value's enclosure after the door \
-         asked `is_certified` and a method's enclosure",
+        26,
+        16,
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-core/src/sym/signed.rs",
-        22,
-        12,
-        "the 10 that do not ask read a bracket `enclose_deep` returned (`read_decision`'s 6, the \
-         decision read's halves, `square_tightened`'s 2, whether a half straddles zero before \
-         its square's root is read, and `classify`'s 2, the profiling instrument's denominator), \
-         and `enclose_deep` hands back `None` for a refused bracket \
-         (`is_certified().then_some`), so every bracket read there certifies by construction",
+        20,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/geom-core/src/test_support.rs",
@@ -851,7 +862,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          interval box lies against the unit circle, which reads the box's ends as numbers \
          and certifies nothing",
     ),
-    ("crates/geom/src/azimuth.rs", 3, 3, ""),
+    ("crates/geom/src/azimuth.rs", 1, 1, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
         2,
@@ -861,35 +872,24 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          refuses one outside it. Its hull weight (`h[3]`) is asked through \
          `certainly_positive`, which reads no endpoint here",
     ),
-    ("crates/geom/src/curves/second_derivative.rs", 1, 1, ""),
     (
-        "crates/geom/src/net.rs",
-        2,
+        "crates/geom/src/curves/second_derivative.rs",
+        1,
         0,
-        "the 2 are `cell_origin`'s, a cell image's middle to `f64`: the point a rational net's \
-         derivative over the cell is read about, which certifies nothing and needs not \
-         (`rational_slope` refuses unless the weight hull is certainly positive)",
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     ("crates/geom/src/surfaces/along.rs", 2, 2, ""),
     (
+        "crates/geom/src/surfaces/inversion.rs",
+        3,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
+    (
         "crates/geom/src/surfaces/nurbs.rs",
-        20,
-        2,
-        "the 2 that ask by name are `certified_finite`'s, beside its `is_certified()`. \
-         `quotient_pieces`' 8 do not ask: 4 take a cut only where both span knots are points, \
-         2 read those points' values and 2 the meet ends, the clip's point brackets. A point \
-         knot that does not certify is still safe there: the held knots scale every \
-         derivative row `N_d` is formed from, so its decoration flows into every `a_k`, and \
-         `quotient_slopes` refuses the hull when `certified_finite` fails. The rest do not ask \
-         by name: the restriction's weight guard is \
-         `spline::algebra::certainly_positive`, the one spelling of it, which asks \
-         `is_certified()` there. Eight are `read_rect_net`'s and `read_rect_jet`'s 4 knot reads \
-         each: the domain check and the span clip select cells and clip ends, which are minted \
-         as fresh point brackets and re-admitted to the span's own knots by the blossom door \
-         (`admit`). The other 2 are `restricted_jet`'s cell middle, the point its derivative is \
-         read about (`net::cell_origin`), which certifies nothing and needs not: what the jet \
-         claims is gated by `rational_slope`'s positive-weight guard, and a control point that \
-         does not certify carries its decoration through the restriction into the answer",
+        10,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/step-import/src/on_built.rs",
@@ -909,8 +909,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          sums and products of exact points (the overshoot past either end), checked finite",
     ),
     (
+        "crates/topo/src/cell_region.rs",
+        3,
+        0,
+        "every read is of an `Ends`, which only a value that certifies yields",
+    ),
+    (
         "crates/topo/src/clearance.rs",
-        61,
+        63,
         19,
         "the 19 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          winding (2), `extent_of` (6: the hull's 2, each end asked, and a joint's \
@@ -941,7 +947,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          bound along any direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
          refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
-         site, and report the confirmed separation's upper end (1)",
+         site, and report the confirmed separation's upper end (1). Of the rest, 2 read an `Ends`, which only a value that certifies yields",
     ),
     (
         "crates/topo/src/injective.rs",
