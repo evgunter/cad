@@ -313,6 +313,20 @@ impl<T: Decide> Stored<T> {
         let (lo, hi) = self.over.unwrap_or((self.t, self.t));
         (lo.min(self.t) - reach, hi.max(self.t) + reach)
     }
+
+    /// **The part of `span` near `surface` about this crossing**, for a
+    /// reader that asks whether the span comes within the band of a
+    /// feature of the surface there (`geom-core`'s README, DL5.2): it holds
+    /// every candidate, and all of the span about them within twice the
+    /// band's escalation of the surface ([`super::stretch::near_surface`]).
+    /// A point of the span outside it and joined to the crossing only
+    /// through its ends is farther than the escalation from any feature
+    /// within the band of the surface.
+    #[must_use]
+    pub fn near(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
+        let (lo, hi) = self.over.unwrap_or((self.t, self.t));
+        super::stretch::near_surface(span, surface, (lo.min(self.t), hi.max(self.t)), band)
+    }
 }
 
 impl<T: StoresCrossing> Place<T> {

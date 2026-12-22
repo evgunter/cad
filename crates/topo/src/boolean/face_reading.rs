@@ -327,38 +327,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                     Ok(at) => at,
                     Err(why) => return Ok(FaceCrossings::Unstored(why)),
                 };
-                // A searched crossing is placed for every parameter its
-                // check admits: a placement that is not all of theirs
-                // refuses, as the crossing's own window.
-                let window = stored.window(span, band);
-                let (t, p, candidates) = stored.into_parts();
-                let placed = crate::contain::placed_within_reach(
-                    candidates,
-                    band,
-                    |band| place_meeting(y, face_is, face, surface, p, nappe, band),
-                    |placed| match *placed {
-                        super::reduce::Placed::At(
-                            at @ (FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)),
-                            _,
-                        ) => Some(at),
-                        _ => None,
-                    },
-                )?;
-                let Ok(placed) = placed else {
-                    let Place::Proposed(found) = &m.place else {
-                        unreachable!("a root in closed form is placed at the band")
-                    };
-                    // Over every candidate's parameter, as the placement
-                    // records its own reach refusals.
-                    return Ok(FaceCrossings::Refused(Undecided {
-                        window: (window.0.without_tangent(), window.1.without_tangent()),
-                        why: CrossWhy::Method {
-                            door: found.door(),
-                            fault: geom_brep::curve_pair::MeetFault::Unsettled(
-                                geom_brep::roots::Unsettled::Reach,
-                            ),
-                        },
-                    }));
+                let read = trim_side(y, (face_is, face), surface, span, (stored, nappe), band)?;
+                let (t, p, placed) = match read {
+                    TrimSide::Placed(t, p, placed) => (t, p, placed),
+                    TrimSide::Unresolved(why) => {
+                        // Over every candidate's parameter, as the placement
+                        // records its own refusals.
+                        let window = stored.window(span, band);
+                        return Ok(FaceCrossings::Refused(Undecided {
+                            window: (window.0.without_tangent(), window.1.without_tangent()),
+                            why,
+                        }));
+                    }
                 };
                 let decisive = matches!(
                     placed,
@@ -377,6 +357,208 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         meetings: out,
         windowed,
     })
+}
+
+/// **A crossing read against a face's trim** ([`trim_side`]).
+enum TrimSide<T: Real> {
+    /// Its parameter, its point, and where that stands: the crossing's own,
+    /// or the boundary meeting it is one with.
+    Placed(T, Point3<T>, super::reduce::Placed),
+    /// Neither one with a boundary member nor shown apart from every one.
+    Unresolved(CrossWhy),
+}
+
+/// What [`trim_side`] refuses where the span runs along a boundary edge
+/// about a crossing whose own point does not read on that edge.
+const RUN_ALONG_THE_TRIM: &str = "a crossing's span that runs along an edge of the face about the \
+     crossing, the crossing's own point off that edge";
+
+/// What [`trim_side`] refuses where the boundary pass puts a point on the
+/// boundary and the containment door puts it off.
+const MEETING_OFF_THE_TRIM: &str = "a crossing's meeting with the face's boundary that the trim's \
+     own reading does not put on the boundary";
+
+/// **The side of `face`'s trim a crossing strictly inside `span` stands
+/// on**, asked of the span against the boundary (`geom-core`'s README,
+/// DL5.2), in this order:
+///
+/// 1. **The crossing's point reads on a boundary member**: that is the
+///    meeting. The point is the span's, so the span is within the band of
+///    the member there.
+/// 2. **The span, over its part near the surface about the crossing
+///    ([`geom_brep::curve_face::Stored::near`]), meets a member**: the
+///    crossing and the member are one meeting, at the point the boundary
+///    pass found; or, where the pass could not read a member, at a point
+///    of that part that reads on one, as the crossing's own would.
+/// 3. **The pass reads every member and the span meets none**: the
+///    crossing's own point is every candidate's side.
+/// 4. **Otherwise** it is unresolved, by the pass's own why.
+///
+/// A meeting at an end of the span is that end's, and settles nothing
+/// here: the end rule already told the crossing apart from the end. A
+/// point off the face's own nappe, or one the containment door cannot
+/// read, keeps that answer.
+///
+/// # Errors
+///
+/// The placement's, where the pass shows the crossing apart or cannot
+/// read it; a kernel fault of the pass.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
+fn trim_side<T: geom_brep::ScalarLanes + Bounds>(
+    y: &Body<T>,
+    (face_is, face): (super::Operand, FaceKey),
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    (stored, nappe): (
+        geom_brep::curve_face::Stored<T>,
+        Option<super::reduce::ConeNappe<T>>,
+    ),
+    band: Band,
+) -> Result<TrimSide<T>, BooleanError> {
+    use super::reduce::Placed;
+    use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Place};
+    // The other candidates are not read: 1 is the span's own point, and 3
+    // rests on the span about the crossing, which holds them all.
+    let (t, p, _) = stored.into_parts();
+    let place = |p| place_meeting(y, face_is, face, surface, p, nappe, band);
+    let on_boundary = |placed: &Placed| {
+        matches!(
+            placed,
+            Placed::At(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_), _)
+        )
+    };
+    let at_point = place(p);
+    match at_point {
+        Err(e) if e.refusal().is_err() => return Err(e),
+        Ok(placed @ (Placed::OffNappe | Placed::Unplaced | Placed::NappeGap(_))) => {
+            return Ok(TrimSide::Placed(t, p, placed));
+        }
+        Ok(placed) if on_boundary(&placed) => return Ok(TrimSide::Placed(t, p, placed)),
+        _ => {}
+    }
+    let apart = |at_point: Result<Placed, BooleanError>| {
+        at_point.map(|placed| TrimSide::Placed(t, p, placed))
+    };
+    let run = stored.near(span, surface, band);
+    let Some(boundary) = boundary_near(y, face, span.carrier(), run, band)? else {
+        return apart(at_point);
+    };
+    let near = Span::new(span.carrier(), run);
+    let located = boundary.located(&near, band);
+    let door = geom_brep::curve_face::route(span.carrier().kind(), surface.kind()).door;
+    let method = |fault| CrossWhy::Method { door, fault };
+    // A vertex's meeting ahead of an edge's, then the pass's order.
+    let met = located
+        .meetings()
+        .iter()
+        .filter(|m| matches!(m.on_span, Hit::On { .. }))
+        .min_by_key(|m| matches!(m.on_boundary, geom_brep::curve_face::OnBoundary::Edge(..)));
+    if let Some(met) = met {
+        let t = near.at(met.on_span);
+        let p = span.carrier().eval(t);
+        let placed = place(p)?;
+        return Ok(if on_boundary(&placed) {
+            TrimSide::Placed(t, p, placed)
+        } else {
+            TrimSide::Unresolved(method(MeetFault::Unsupported {
+                pose: MEETING_OFF_THE_TRIM,
+            }))
+        });
+    }
+    if let Some(BoundaryRefusal::Met(MeetKind::Fault { what })) = located.fault() {
+        return Err(BooleanError::ClassificationInvariant { what });
+    }
+    let unread = located.undecided().first().map(|u| boundary_fault(u.why));
+    let along = located.runs_along().then_some(MeetFault::Unsupported {
+        pose: RUN_ALONG_THE_TRIM,
+    });
+    match unread.or(along) {
+        Some(fault) => {
+            // A point of the span near the crossing that reads on a member
+            // is their meeting whether or not the pass could read it.
+            for edge in &boundary.edges {
+                let edge = Span::new(edge.curve.carrier(), edge.curve.params());
+                let t = near.beside(&edge, t, band);
+                let p = span.carrier().eval(t);
+                if matches!(span.place_param(t, band), Ok(Place::Inside))
+                    && let Ok(placed) = place(p)
+                    && on_boundary(&placed)
+                {
+                    return Ok(TrimSide::Placed(t, p, placed));
+                }
+            }
+            // The placement's own refusal names the member it read in band.
+            at_point.map(|_| TrimSide::Unresolved(method(fault)))
+        }
+        None => apart(at_point),
+    }
+}
+
+/// **The boundary members of `face` the run `run` of `carrier` may come
+/// near**, as the boundary pass reads them; `None` where it comes near
+/// none. A member is left out only where it is decided farther than the
+/// band's escalation from every point of the run: it is clear of the ball
+/// about the run's middle that holds the run at the carrier's greatest
+/// speed, widened by the escalation.
+///
+/// # Errors
+///
+/// [`BooleanError::ClassificationInvariant`] for an edge with no certified
+/// curve.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
+fn boundary_near<'y, T: Decide + Bounds>(
+    y: &'y Body<T>,
+    face: FaceKey,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    band: Band,
+) -> Result<Option<crate::face_boundary::FaceBoundary<'y, T>>, BooleanError> {
+    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let centre = carrier.eval(geom::mid_param(run.0, run.1));
+    let radius = geom_core::bisect::reach(speed, run) + band.escalate_width().at::<T>();
+    let (mut edges, mut lone) = (Vec::new(), Vec::new());
+    for member in y.proven_face(face).boundary() {
+        match member {
+            BoundaryMember::Isolated { vertex, point } => {
+                if !gap_clears((point - centre).norm(), radius, band) {
+                    lone.push(vertex);
+                }
+            }
+            BoundaryMember::Edge { edge, .. } => {
+                if !edge_clear_of_ball(y, edge.key(), centre, radius, band)? {
+                    edges.push(edge.key());
+                }
+            }
+        }
+    }
+    if edges.is_empty() && lone.is_empty() {
+        return Ok(None);
+    }
+    let mut boundary = crate::face_boundary::face_boundary(y, face)?.ok_or(
+        BooleanError::ClassificationInvariant {
+            what: "a crossed face's boundary edge with no certified curve",
+        },
+    )?;
+    boundary.edges.retain(|e| edges.contains(&e.key));
+    boundary.lone.retain(|(v, _)| lone.contains(v));
+    Ok(Some(boundary))
+}
+
+/// A boundary pass's refusal as the crossing reading's method fault.
+fn boundary_fault(why: BoundaryRefusal) -> geom_brep::curve_pair::MeetFault {
+    use geom_brep::curve_pair::{MeetFault, MeetKind};
+    match why {
+        BoundaryRefusal::Escalated(diag) | BoundaryRefusal::Met(MeetKind::Escalated(diag)) => {
+            MeetFault::Escalated(diag)
+        }
+        BoundaryRefusal::Met(MeetKind::Touch(diag)) => MeetFault::Touch(diag),
+        BoundaryRefusal::Met(MeetKind::Unread(unread)) => unread.fault(),
+        BoundaryRefusal::Met(MeetKind::Fault { what }) => {
+            MeetFault::Contradiction { readings: what }
+        }
+    }
 }
 
 /// **Where a meeting at `p` stands against `face`**, a face of
@@ -858,18 +1040,9 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
         Ok(RunOutcome::Held) => return refused(RUN_ACROSS_THE_TRIM),
         // The pass's own why: the pair reading's refusal of a member.
         Ok(RunOutcome::Unread(why)) => {
-            use geom_brep::curve_pair::{MeetFault, MeetKind};
             return Ok(Err(CrossWhy::Method {
                 door,
-                fault: match why {
-                    BoundaryRefusal::Escalated(diag)
-                    | BoundaryRefusal::Met(MeetKind::Escalated(diag)) => MeetFault::Escalated(diag),
-                    BoundaryRefusal::Met(MeetKind::Touch(diag)) => MeetFault::Touch(diag),
-                    BoundaryRefusal::Met(MeetKind::Unread(unread)) => unread.fault(),
-                    BoundaryRefusal::Met(MeetKind::Fault { what }) => {
-                        MeetFault::Contradiction { readings: what }
-                    }
-                },
+                fault: boundary_fault(why),
             }));
         }
         Err(BooleanError::ClassificationInvariant { what }) => return Err(what),

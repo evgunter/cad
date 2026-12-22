@@ -903,6 +903,34 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **A parameter of this span where it comes close to `other`**,
+    /// searched from `near`: the closest pair's polish
+    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// never a decision: a reader that finds the span's point there on
+    /// `other` holds a point of both, and one that does not has learnt
+    /// nothing.
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> T
+    where
+        T: geom::StoresFoot,
+    {
+        let from = other
+            .foot(
+                self.carrier.eval(near),
+                geom::mid_param(other.t0, other.t1),
+                band,
+            )
+            .seed();
+        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
+        super::polish::pair_held(
+            |s| self.carrier.ders1(s),
+            |t| other.carrier.ders1(t),
+            (near, from),
+            |_| true,
+            (hold(self), hold(other)),
+        )
+        .0
+    }
+
     /// **Whether a foot inside the span is no place of `q` on it**: a
     /// foot that is not the nearest point (an ellipse's, a spiric's, a
     /// spline's) whose gap is decided past the band

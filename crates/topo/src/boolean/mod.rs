@@ -626,6 +626,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
+        // How far along its edge a crossing is asked against the face's
+        // boundary (`geom_brep::curve_face::Stored::near`).
+        "curve_face_near_surface" => {
+            "whether an edge has left the face's carrier beside a crossing"
+        }
         "curve_carrier_gap"
         | "curve_carrier_clear"
         | "curve_carrier_straddle"

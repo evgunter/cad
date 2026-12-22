@@ -4341,33 +4341,6 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// The boundary cell a spline face's meeting stands on, with its margin,
-/// or that it is clear of the boundary ([`meeting_on_rim`]).
-type OnRim = Option<(FaceContainment, MarginDiag)>;
-
-/// **A spline face's meeting against the face's boundary, for every
-/// parameter of the box it was found in** ([`spline_interior`]): on a
-/// boundary cell, or clear of the boundary, at each
-/// ([`crate::contain::placed_within_reach`], the meeting's reach the
-/// span's length over its box).
-///
-/// # Errors
-///
-/// The boundary pre-pass's; inside, [`crate::contain::BeyondReach`].
-fn meeting_on_rim<T: geom::StoresFoot>(
-    y: &Body<T>,
-    face: FaceKey,
-    m: &geom_brep::curve_face::spline_face::ChartMeeting<T>,
-    band: Band,
-) -> Result<Result<OnRim, crate::contain::BeyondReach>, crate::contain::ContainError> {
-    crate::contain::placed_within_reach(
-        geom_brep::curve_face::Candidates::Within(m.reach),
-        band,
-        |band| crate::contain::curved_boundary_containment(y, face, m.point, band),
-        |on| on.as_ref().map(|&(at, _)| at),
-    )
-}
-
 /// **An edge's interior against a spline face** (C5's interior arm):
 /// the meetings of the edge's span with the face's chart
 /// ([`geom_brep::NurbsLane::chart_meetings`]), each placed on the face,
@@ -4439,15 +4412,13 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     })?;
     for m in found {
         let esc_y = |e| esc(e, x_is.other(), face);
+        // Read at the meeting's own point (`geom-core`'s README, DL5.2):
+        // on a boundary cell it is a point of the edge there, and off every
+        // one its side is every candidate's, since the boundary pass
+        // ([`spline_face`]) read the edge's interior clear of the boundary.
         // question-mark: which — spline_interior: which crossing is the event.
-        let on_rim = meeting_on_rim(y, face, &m, band).map_err(esc_y)?;
-        let Ok(on_rim) = on_rim else {
-            return Err(spline_unsettled(
-                (x, x_is, edge_key),
-                face,
-                geom_brep::roots::Unsettled::Reach,
-            )?);
-        };
+        let on_rim =
+            crate::contain::curved_boundary_containment(y, face, m.point, band).map_err(esc_y)?;
         if let Some((at, margin)) = on_rim {
             return Ok(CurvedEvent::Pierce {
                 t: m.t,
@@ -9871,62 +9842,6 @@ mod spline_face_rows {
             band(),
             Tol::witness(),
         )
-    }
-
-    /// **A spline face's meeting is read against the face's boundary for
-    /// every parameter of the box it was found in**
-    /// ([`super::meeting_on_rim`], what [`super::spline_interior`] asks of
-    /// each meeting). The point stands on the sheet's patch two
-    /// escalations from its straight edge at azimuth `0.2`.
-    ///
-    /// A meeting whose box is as an `f64` walk's, far narrower than the
-    /// band, is clear of the boundary. One whose box is three escalations
-    /// long has the edge within its reach, and the reading escalates: no
-    /// answer is every parameter's. The box of a walk at `f64` is some
-    /// `10⁻¹⁵` m, which no fixture brings to the band, so the box is
-    /// stated through the test's enclosure door here.
-    ///
-    /// Mutant: the meeting read with no reach, the long box reads clear.
-    #[test]
-    fn a_spline_face_meeting_is_read_against_the_rim_for_every_parameter_of_its_box() {
-        use geom_brep::curve_face::spline_face::ChartMeeting;
-        use geom_core::solved::{Checked, decide_admit};
-        let (y, face) = spline_sheet((0.2, 1.4));
-        let escalate = band().escalate();
-        // The straight edge at azimuth `0.2`, and a point of the face's
-        // sheet beside it at mid height: off the edge along the wall.
-        let (u, off) = (0.2_f64, 2.0 * escalate);
-        let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
-        let meeting = |along: f64| {
-            let (admitted, ()) = decide_admit::<f64, ()>(
-                "spline_face_root_on",
-                0.5,
-                &geom_core::test_support::enclosure((0.5, 0.5), along),
-                band(),
-                |_| Checked {
-                    residual: geom_core::Margin::of(0.0),
-                    witness: (),
-                },
-            )
-            .unwrap();
-            let (t, reach) = admitted.into_parts();
-            ChartMeeting {
-                t,
-                reach,
-                uv: (0.0, 0.5),
-                point,
-            }
-        };
-        let narrow = super::meeting_on_rim(&y, face, &meeting(1e-15), band());
-        assert!(
-            matches!(narrow, Ok(Ok(None))),
-            "a box far narrower than the band is clear of the edge: {narrow:?}"
-        );
-        let long = super::meeting_on_rim(&y, face, &meeting(3.0 * escalate), band());
-        assert!(
-            matches!(long, Err(crate::contain::ContainError::Escalated { .. })),
-            "the edge is within a three-escalation box: {long:?}"
-        );
     }
 
     /// **A rim along part of a spline face's rim lies along it**: its

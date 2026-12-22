@@ -1628,11 +1628,18 @@ composite's about the metred residual's sign change
 carrier is its reach (`curve_face::Along`, `geom_core::solved::Reach`),
 a reach with no finite bound refusing at the door; at a dual the reach
 the base scalar's side stated when it admitted the value is kept beside
-the lifted value. A searched crossing is placed on
-its span
-(`curve_face::cross`) and in a face's trim (the
-face reading's containment) for every candidate within the reach, or
-the reading refuses (`Unsettled::Reach`). A run of a spline span
+the lifted value. A searched crossing is placed on its span
+(`curve_face::cross`) for every candidate within the reach, or the
+reading refuses (`Unsettled::Reach`). In a face's trim the face reading
+asks a crossing's side, solved or searched, of the span against the
+boundary (geom-core DL5.2). Where the crossing's own point reads on a
+boundary member, that is the meeting. Otherwise the boundary pass reads
+the part of the span near the surface about the crossing
+(`curve_face::Stored::near`): a member the span comes within the band of
+there is one meeting with the crossing, which stands at that member;
+where the pass shows the span apart from every member, the crossing's
+own point is every candidate's side; and where it shows neither, the
+reading refuses by the pass's own why. A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose

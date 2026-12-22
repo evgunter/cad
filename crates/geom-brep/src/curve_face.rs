@@ -390,6 +390,14 @@ impl<T: Decide> Located<T> {
         &self.undecided
     }
 
+    /// Whether the span shares a run of positive length with a member
+    /// ([`shares_a_run`]), whose points are no meeting of
+    /// [`Self::meetings`].
+    #[must_use]
+    pub fn runs_along(&self) -> bool {
+        self.reading.shared.iter().any(|&(_, run)| run)
+    }
+
     /// **Where the span is cut**: each meeting's parameter strictly inside
     /// it, and each undecided window's two ends. No member crosses the
     /// open run between two cuts outside every window.

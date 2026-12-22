@@ -83,6 +83,60 @@ pub fn stretch<T: geom::StoresFoot>(
     }
 }
 
+/// **The part of `span` near `surface` about the parameters `about`**: a
+/// run of the span that holds `about` and every point of the span joined
+/// to it by points within twice the band's escalation of the surface.
+///
+/// Each end of the run is an end of the span, or a point decided past
+/// twice the escalation from the surface (`curve_face_near_surface`), read
+/// at the probes of a stretch ([`reach_toward`]). Nothing is read between
+/// the probes, and nothing rests there: a run of the span within that
+/// distance of the surface cannot leave `about` without passing a point
+/// where it is not, so the run given holds all of it, and may hold more.
+///
+/// On a surface with no distance here (a spindle's sheet, a spline) it is
+/// the whole span.
+#[must_use]
+pub(super) fn near_surface<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    (from, to): (T, T),
+    band: Band,
+) -> (T, T) {
+    let (t0, t1) = super::ascending(span.params());
+    let height = |q: Point3<T>| match *surface {
+        geom::Surface::Cone {
+            frame, half_angle, ..
+        } => Some(crate::cone_elevation(
+            geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            },
+            half_angle.get(),
+            None,
+            q,
+        )),
+        _ => super::carrier_distance::distance(surface, q).map(|(dist, ..)| dist),
+    };
+    let far = |q: Point3<T>| {
+        height(q).is_some_and(|dist| {
+            matches!(
+                geom_core::k_stats::decide(
+                    "curve_face_near_surface",
+                    Margin::of(dist.abs()).less(band.escalate()),
+                    band,
+                ),
+                Ok(Sign::Positive)
+            )
+        })
+    };
+    let within = |t: T| t.max(t0).min(t1);
+    (
+        reach_toward(span, &far, within(from), t0, band).1,
+        reach_toward(span, &far, within(to), t1, band).1,
+    )
+}
+
 /// A point decided past the band from the vertex at `v`.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
     matches!(
