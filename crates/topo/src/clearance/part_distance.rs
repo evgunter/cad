@@ -3662,7 +3662,12 @@ mod rows {
             ),
             ("a plane, outside", &cube, over(1.2, 1.5, 0.5), false),
             ("a wall, inside", &drum, ruling(0.2, 0.8), true),
-            ("a wall, to its rim", &drum, ruling(0.2, 1.0 - 100.0 * level), true),
+            (
+                "a wall, to its rim",
+                &drum,
+                ruling(0.2, 1.0 - 100.0 * level),
+                true,
+            ),
             ("a wall, across its rim", &drum, ruling(0.8, 1.2), false),
             ("a wall, past its rim", &drum, ruling(1.2, 1.5), false),
         ];
