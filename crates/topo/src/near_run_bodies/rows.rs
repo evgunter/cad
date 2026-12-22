@@ -1164,37 +1164,60 @@ fn the_split_top(h: f64) -> Built {
     )
 }
 
-/// **A face wholly within the band of the other is refused by the
-/// wholeness ask, and one with a point past the band is not**
-/// (`docs/DESIGN.md` `[topology.tiers]`: where a face has no part beside
-/// what two faces share, one point of it certified more than the band
-/// from the other). The split top ([`the_split_top`]), read by the two
-/// asks alone ([`crate::clearance::AsksOf`], no walk: the two faces lie
-/// in one plane, which tier 3 and the walk read as faces to merge): at
-/// `h` half a band no point of `B` stands more than the band from `A`,
-/// and the asks refuse as the wholeness search's spent budget
-/// ([`crate::clearance::CellBudget::WitnessCells`]); at `h = 0.3` a point of `B` clears and the asks pass. Red
-/// where wholeness is skipped or asked only of a face that has a part.
+/// **A face wholly within the band of the other is refused, by an edge of
+/// it with no rest where the rests are asked and by the wholeness ask
+/// where they stand down** (`docs/DESIGN.md` `[topology.tiers]`). The
+/// split top ([`the_split_top`]), read by the asks alone
+/// ([`crate::clearance::AsksOf`], no walk: the two faces lie in one plane,
+/// which tier 3 and the walk read as faces to merge). `B` holds one edge
+/// `A` does not, `P0–P1`, both ends on vertices they share; a point of it
+/// at `x` stands `min(x, 1 − x)·2h/√(1 + 4h²)` from `A`, so its farthest,
+/// its middle, stands `h/√(1 + 4h²)`:
+/// - at `h` half a band that is half a band, and no point of the edge is
+///   past the band. At `f64` the asks refuse naming the edge whole. At
+///   `Interval`, where no rest is asked, no point of `B` clears and the
+///   wholeness search spends its budget
+///   ([`crate::clearance::CellBudget::WitnessCells`]);
+/// - at `h = 0.3` that is `0.257`: the edge's rest clears, or a point of
+///   `B` does, and the asks pass.
+///
+/// Red where an edge with no rest is read as clear (`f64`), or where
+/// wholeness is skipped or asked only of a face that has a part
+/// (`Interval`; at `f64` the cap rows hold it,
+/// [`super::cap_rows`]).
 #[test]
-fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
-    let band_ = Band::linear(tol()).unwrap();
+fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_name_or_by_wholeness() {
     let ask = |h: f64| {
         let built = the_split_top(h);
-        crate::clearance::AsksOf::asks_of(&built.body, [built.faces["A"], built.faces["B"]], band_)
-            .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"))
+        let asked = crate::clearance::AsksOf::asks_of(
+            &built.body,
+            [built.faces["A"], built.faces["B"]],
+            band_of(),
+        )
+        .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"));
+        (asked, edge_named(&built, "P0", "P1"))
     };
-    let thin = ask(0.5 * band());
-    assert!(
+    let (thin, edge) = ask(0.5 * band());
+    let refused = if SCALAR == "Interval" {
         matches!(
             thin,
             Some(EngineRefusal::Budget {
                 stop: crate::clearance::CellBudget::WitnessCells { .. },
                 ..
             })
-        ),
+        )
+    } else {
+        matches!(
+            &thin,
+            Some(EngineRefusal::Sliver { near: Some(n), .. })
+                if n.of == Which::Second && n.stranger == StrangerPart::WholeEdge(edge)
+        )
+    };
+    assert!(
+        refused,
         "the split top half a band thin at {SCALAR}: {thin:?}"
     );
-    let open = ask(0.3);
+    let (open, _) = ask(0.3);
     assert!(
         open.is_none(),
         "the split top 0.3 open at {SCALAR}: {open:?}"

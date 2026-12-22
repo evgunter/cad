@@ -2158,10 +2158,14 @@ pub(super) fn ask(
         }
         for rest in rests {
             let span = (place(rest.span.0).0, place(rest.span.1).1);
-            let (cut, heads) = ask_times::timed(ask_times::Kind::Head, || {
+            let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
                 split(rest.carrier, span, rest.on, face, theirs, region, band)
             });
-            let Split::Rest { span: (a, b), .. } = cut else {
+            let Split::Rest {
+                span: (a, b),
+                stops,
+            } = cut
+            else {
                 return Some(sliver(
                     of,
                     StrangerPart::WholeEdge(rest.key),
@@ -2174,7 +2178,14 @@ pub(super) fn ask(
                 distance_to_face(&at, face, theirs, region, band)
             });
             if matches!(read, Read::InBand(_) | Read::AtBand(_))
-                && let Some(stop) = short_head(&rest, span, heads, face, theirs, region, band)
+                && let Some(stop) = short_head(
+                    &rest,
+                    [(span.0, a, stops[0]), (span.1, b, stops[1])],
+                    face,
+                    theirs,
+                    region,
+                    band,
+                )
             {
                 return Some(budget(stop));
             }
@@ -2218,11 +2229,12 @@ pub(super) fn ask(
 /// ([`RunStop::Floor`]) at a point whose own distance to the face is past
 /// the band: the edge has left the band there, so what its rest finds in
 /// the band is the edge come back. One stopped on its cuts
-/// ([`RunStop::Cuts`]) did not finish.
+/// ([`RunStop::Cuts`]) did not finish. Each of `heads` is the end it was
+/// read from, where it reached and its stop, `None` where no head was read
+/// from that end ([`Split::Rest`]).
 fn short_head(
     rest: &Rest<'_, Interval>,
-    span: (f64, f64),
-    heads: [Option<Within>; 2],
+    heads: [(f64, f64, Option<RunStop>); 2],
     face: &FaceRead<'_>,
     theirs: &Keyed<Interval>,
     region: &mut Regions<'_>,
@@ -2230,12 +2242,8 @@ fn short_head(
 ) -> Option<CellBudget> {
     // from_f64: concrete — parameters of the edge the reading chose, exact f64 places
     let at = |t: f64| rest.carrier.eval(Interval::from_f64(t));
-    for (head, end) in heads.into_iter().zip([span.0, span.1]) {
-        let Some(Within {
-            reached,
-            stop: Some(stop),
-        }) = head
-        else {
+    for (end, reached, stop) in heads {
+        let Some(stop) = stop else {
             continue;
         };
         let there = at(reached);
@@ -3074,6 +3082,67 @@ mod rows {
                 found,
                 super::Whole::Found,
                 "the hole at ({cx}, {cy}): {searches:?}"
+            );
+        }
+    }
+
+    /// **A head that stopped short of where its edge leaves the band is
+    /// told from one that finished** ([`super::short_head`]), on the
+    /// described unit cube's top face against the segment from its middle
+    /// straight up:
+    /// - stopped at the cutter's floor at the middle itself, on the face: a
+    ///   budget naming the edge at no reach;
+    /// - stopped there half a unit up, past the band: finished, and nothing
+    ///   refuses;
+    /// - stopped on its cuts, wherever it reached: a budget naming the edge
+    ///   and its reach, from either end.
+    ///
+    /// Red where a head's stop at the floor is taken as its leave unread,
+    /// or where one stopped on its cuts is taken as finished.
+    #[test]
+    fn a_head_stopped_short_of_its_leave_is_told_from_one_that_finished() {
+        use super::RunStop::{Cuts, Floor};
+        use crate::clearance::CellBudget;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let (cube, top) = cube_top(tol);
+        let (carrier, span) = piece([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let edge = crate::EdgeKey::default();
+        let rest = crate::injective::near_run::Rest {
+            key: edge,
+            carrier: &carrier,
+            span: (at(span.0), at(span.1)),
+            on: [true, true],
+        };
+        let read = |heads| {
+            on_body(&cube, top, None, band, |face, square, regions| {
+                super::short_head(&rest, heads, face, square, regions, band)
+            })
+        };
+        let none = (1.0, 1.0, None);
+        assert_eq!(
+            read([(0.0, 0.0, Some(Floor)), none]),
+            Some(CellBudget::HeadFloor { edge, reached: 0.0 }),
+            "stopped at the floor on the face"
+        );
+        assert_eq!(
+            read([(0.0, 0.5, Some(Floor)), none]),
+            None,
+            "stopped at the floor past the band"
+        );
+        for heads in [
+            [(0.0, 0.5, Some(Cuts)), none],
+            [(0.0, 0.25, Some(Floor)), (1.0, 0.5, Some(Cuts))],
+        ] {
+            let got = read(heads);
+            assert!(
+                matches!(
+                    got,
+                    Some(CellBudget::HeadCuts { edge: e, reached, max_run_cuts: super::RUN_CUTS })
+                        if e == edge && (reached - 0.5).abs() < 1e-12
+                ),
+                "stopped on its cuts: {got:?}"
             );
         }
     }
