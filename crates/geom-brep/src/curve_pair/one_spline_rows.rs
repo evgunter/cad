@@ -11,7 +11,7 @@ use geom::curves::one_foot::{HeldEnd, Settled};
 use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
-use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::{Band, Bounds as _, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
 
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 
@@ -143,10 +143,10 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
 
 /// A cubic that crosses itself at `(0.5, 0.375)`, at the parameters
 /// `½ ∓ √0.1875`, about `0.067` and `0.933`, lifted `dy` along `y`.
-fn loop_of(dy: f64) -> Curve3<f64> {
+fn loop_of<T: StoresFoot>(dy: f64) -> Curve3<T> {
     let control = [[0.0, dy], [3.0, 2.0 + dy], [-2.0, 2.0 + dy], [1.0, dy]];
     let control = control.into_iter().map(|[x, y]| at([x, y, 0.0])).collect();
-    spline::<f64>(3, control, &[1.0; 4])
+    spline(3, control, &[1.0; 4])
 }
 
 /// The one meeting of `points`, at the loop's crossing.
@@ -172,6 +172,46 @@ fn a_crossing_beside_a_shared_run_is_read_beside_it() {
             let met = meet(&Span::new(&c, s), &Span::new(&copy, t), band());
             is_a_run(&met, &label);
             is_the_crossing(&met.unwrap().beside, &label);
+        }
+    }
+}
+
+/// **At `Interval` a run's part is read as at `f64`.** A straight rail and
+/// the self-crossing cubic, each against its copy, over `(0, 0.6)` and
+/// `(0.4, 1)`, the cut at `0.4` exact and enclosed `10⁻¹⁶` and `10⁻¹⁰` to
+/// each side. The rail's two share a run and nothing else. So do the cubic's,
+/// and its crossing is beside it; at the widest cut the pair may refuse,
+/// with nothing beside the run that is not that crossing. Red where two
+/// pieces of a part are joined by comparing the parameter they share, which
+/// an enclosure never decides equal: each piece beside the cut then reads as
+/// a return to it.
+#[test]
+fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
+    let f = Interval::from_f64;
+    let both = |c: &Curve3<Interval>, d: &Curve3<Interval>, w: f64| {
+        let cut = Interval::from_bounds(0.4 - w, 0.4 + w);
+        let (a, b) = (Span::new(c, (f(0.0), f(0.6))), Span::new(d, (cut, f(1.0))));
+        [meet(&a, &b, band()), meet(&b, &a, band())]
+    };
+    for w in [0.0, 1e-16, 1e-10] {
+        for met in both(&rail(f(0.5)), &rail(f(0.5)), w) {
+            is_a_run(&met, &format!("the rail, {w:e}"));
+            let beside = met.unwrap().beside;
+            assert!(beside.is_empty(), "the rail, {w:e}: {beside:?}");
+        }
+        for met in both(&loop_of(0.0), &loop_of(0.0), w) {
+            let label = format!("the cubic, {w:e}");
+            let (shared, beside, settled) = match met {
+                Ok(met) => (met.shared, met.beside, true),
+                Err(why) => (why.shared, why.beside, false),
+            };
+            assert_eq!(shared, Some(Sense::Same), "{label}: one curve");
+            assert!(settled || w == 1e-10, "{label}: settles");
+            assert!(!settled || beside.len() == 1, "{label}: {beside:?}");
+            for m in &beside {
+                let off = m.point - at([0.5, 0.375, 0.0]);
+                assert!(off.norm().hi() < 1e-8, "{label}: the crossing: {m:?}");
+            }
         }
     }
 }
