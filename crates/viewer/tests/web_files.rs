@@ -298,6 +298,39 @@ mod driven {
         assert!(driver.shows("bracket"), "its name: {}", driver.dump());
     }
 
+    /// **Text still in a field when a file control is clicked is in
+    /// what it hands over**: the click commits the field, and the page
+    /// gets the document after that commit. Here the field is the
+    /// selected node's name.
+    #[test]
+    fn a_field_the_click_commits_is_in_the_file() {
+        for control in ["Save As…", "Copy document"] {
+            let (mut driver, page) = in_page("web-drive-field");
+            draw(&mut driver);
+            // The graph's box is painted first, the property pane's
+            // field after it.
+            driver.click("Profile 1", 1).expect("the name's field");
+            driver.settle().expect("settles");
+            driver.type_text("zebra").expect("typed");
+            assert!(
+                !driver
+                    .session()
+                    .document_text()
+                    .expect("saves")
+                    .contains("zebra"),
+                "the premise: the text is still only in the field"
+            );
+            click(&mut driver, control);
+            let handed = match control {
+                "Copy document" => page.copies(),
+                _ => page.downloads().into_iter().map(|(_, text)| text).collect(),
+            };
+            assert_eq!(handed.len(), 1, "{control}");
+            assert!(handed[0].contains("zebra"), "{control}: {}", handed[0]);
+            assert!(!driver.session().unsaved() || control == "Copy document");
+        }
+    }
+
     /// **What a download leaves behind is said on the button**, before
     /// the click: nothing on a document with no past, its undo history
     /// once it has one.
