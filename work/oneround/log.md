@@ -3869,3 +3869,7 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-22 23:30Z — **The main reds are PR 9825** (`9752c4817d`). Row 1 was a wrong reading: a run's walk stopped at a middle in the band's gap though the run goes 0.41 m off the surface; it now goes on. Rows 2 to 4 are re-pins with their causes, and four more reds of ONEROUND's from the nightly are filed.
   - **Letter M, tier SINGLE, a FULL review.** Reason: one kernel function changes what a run answers, which wants claims falsified, and the re-pins want their causes checked; it is small and nothing downstream is designed on it. Logged before the draw. Brief: `briefs/review-main-reds.md` @ `c5dcd3bb5c`.
 - 2026-12-22 23:31Z — PR 9825's review is drawn and dispatched on `9752c4817d`, frozen. Its lane commits carry a co-author trailer (a blinding relaxation, for the row). The lane bands the four items it filed and says of each whether it is a wrong answer.
+- 2026-12-22 23:32Z — **PR 9767, A8 is built and accepted** (local to the lane). The two lost findings are back at their pins; the corner row's `f64` part now asserts the two pierces and the interference, which are stronger.
+  - Crossed planks in band only over the crossing: the whole census says the same 13 findings on main and on the branch, so the rule needs no reading over the shared area.
+  - A recorded rest on a plate 100 times wider, turned 5e-10: main refuses it too, so nothing newly refuses. Filed at P2 for LEVER in this PR.
+  - Left: the rest of the fix list, the mutants, three ε and the tour walk.
