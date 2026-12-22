@@ -1098,8 +1098,11 @@ tiers".
   distances decided past the band, with their signs, and the rest are
   placements in the faces; nothing inside the band is read, and no
   length or count decides it. The body is told that it crosses, and
-  where. A pair neither certified nor shown to cross is split. Where
-  neither resolves, the walk's budgets refuse it: between faces that
+  where. A pair neither certified nor shown to cross is split if
+  splitting it could show either. If it could not, by any reading the
+  question has, the pair is refused at once, naming the contact and
+  the reading it lacks; its recourse is that reading, not a larger
+  budget. The walk's budgets refuse the rest: between faces that
   meet, a touch from one side away from both faces' boundaries never
   resolves, and nor does a crossing no deeper than the band.
 
