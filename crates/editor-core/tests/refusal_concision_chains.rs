@@ -5151,12 +5151,12 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         .map(|(n, p)| (n.to_owned(), p))
         .chain(routed.into_iter().map(|(site, gate)| {
             (
-                format!("Escalated({site:?}, {})", gate.predicate()),
+                format!("Escalated({site:?}, {})", gate.key()),
                 P::Escalated {
                     site,
                     gate,
                     source: geom_core::Indeterminate {
-                        predicate: Some(gate.predicate()),
+                        predicate: Some(gate.key()),
                         ..diag()
                     },
                 },
