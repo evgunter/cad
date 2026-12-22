@@ -3286,13 +3286,6 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 spec: BooleanSpec::Union(vec![body.into(), (filled(Seat::Member)).into()]),
                 relates: Vec::new(),
             },
-            Seat::IntersectMember => SessionOp::AddBoolean {
-                spec: BooleanSpec::Intersect(vec![
-                    body.into(),
-                    (filled(Seat::IntersectMember)).into(),
-                ]),
-                relates: Vec::new(),
-            },
             Seat::SubtractFrom | Seat::SubtractTool => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: (filled(Seat::SubtractFrom)).into(),
@@ -5538,10 +5531,10 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
 
 /// **Every seat reads a member exactly where its door takes one**: a
 /// viewport pick on member 1 of a family nothing copies reads `[1]` at
-/// a seat [`Seat::reads_member`] says reads one and that reads a click
-/// as the member ([`Seat::reads_a_click_whole`] false: an intersect's
-/// member, the body kept), the family whole at a union's member and a
-/// subtract's tool until the member row chooses `[1]`, and the family whole at every other; and the boolean
+/// a seat [`Seat::reads_member`] says reads one and that takes no family
+/// whole ([`Seat::takes_every`] false: the body kept), the family whole
+/// at a member and a subtract's tool until the member row chooses `[1]`,
+/// and the family whole at every other; and the boolean
 /// door commits a member read at each of its seats. The match is
 /// exhaustive, so a seat added to the vocabulary is a seat this row has
 /// to place.
@@ -5558,7 +5551,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         let mut seats = viewer::seats::Seats::one(seat);
         seats.pick_at(&doc, face.node, Some(face.body));
         let picked = seats.body_read(0).expect("seated");
-        let want = if seat.reads_member() && !seat.reads_a_click_whole() {
+        let want = if seat.reads_member() && !seat.takes_every() {
             member(pattern, 1)
         } else {
             pattern.into()
@@ -5575,7 +5568,6 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         assert_eq!(read, want, "the {} seat, a member chosen", seat.name());
         let spec = match seat {
             Seat::Member => Some(BooleanSpec::Union(vec![read, body.into()])),
-            Seat::IntersectMember => Some(BooleanSpec::Intersect(vec![read, body.into()])),
             Seat::SubtractFrom => Some(BooleanSpec::Subtract {
                 from: read,
                 tool: vec![body.into()],

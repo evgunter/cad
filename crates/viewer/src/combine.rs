@@ -62,9 +62,8 @@ use pncad::document::{SpokenVar, VarId, VarKind};
 /// **A family picked whole at a member or a tool seat (a `Bodies`) is
 /// every member**, and the panel says so ([`crate::seats::pick_said`]).
 /// A graph pick names the family whole at every seat; a click on one
-/// drawn member reads the family whole at a union's member and a
-/// subtraction's tool, and that member at an intersect's member and the
-/// body kept ([`Seat::reads_a_click_whole`]). The panel's member row
+/// drawn member reads it whole at each of those seats, and that member
+/// at the body kept ([`Seat::takes_every`]). The panel's member row
 /// chooses one member (`xs[i]`), or every member again.
 ///
 /// **Changing the operation re-seats what is held**, in pick order: a
@@ -205,9 +204,6 @@ impl BooleanTool {
     /// body kept (`0`) or a tool.
     fn seat(&self, i: usize) -> Seat {
         match (&self.held, i) {
-            (BooleanPicks::Members(_), _) if self.op == BooleanOp::Intersect => {
-                Seat::IntersectMember
-            }
             (BooleanPicks::Members(_), _) => Seat::Member,
             (BooleanPicks::Cut { .. }, 0) => Seat::SubtractFrom,
             (BooleanPicks::Cut { .. }, _) => Seat::SubtractTool,
@@ -274,7 +270,7 @@ impl BooleanTool {
     /// split's half is read by its port, and a family's member, where
     /// the seat reads a click as the member, by its index values. A split
     /// picked in the graph waits for its half ([`Self::choose_half`]); a
-    /// family picked there, or clicked at a union's member or a tool, is
+    /// family picked there, or clicked at a member or a tool, is
     /// read whole until one member is chosen ([`Self::choose_member`]). A
     /// subtraction's pick fills the body kept while it is open, and
     /// appends a tool after.

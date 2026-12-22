@@ -409,18 +409,59 @@ pub enum Readout {
 /// **Which part of a value holds no material**, and its phrase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Emptiness {
-    /// The whole value: a boolean's typed empty result, or a split
-    /// with neither side.
+    /// The whole value, at a node that did not decide it: a copy or a
+    /// feature of an empty body, a split with neither side.
     Whole,
+    /// The whole value of a boolean, and why.
+    Because(EmptyWhy),
     /// One side of a split.
     Half(SplitHalf),
+}
+
+/// **Why a boolean's result holds no material**, read off its operation
+/// and its operands: no failure, and nothing a check finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmptyWhy {
+    /// An intersect: no point is in every operand.
+    NothingShared,
+    /// A subtract whose kept body has material: the tool holds all of
+    /// it, or several tools do between them.
+    AllRemoved {
+        /// Whether it reads more than one tool, or a family of them.
+        several: bool,
+    },
+    /// A subtract whose kept body is itself empty.
+    NothingKept,
+    /// A union: every operand is empty, or it has none.
+    NothingJoined,
+}
+
+impl Emptiness {
+    /// **The emptiness in a word or two**, where there is no room for
+    /// why: a recipe graph box.
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Whole | Self::Because(_) => "empty",
+            Self::Half(SplitHalf::Above) => "above half empty",
+            Self::Half(SplitHalf::Below) => "below half empty",
+        }
+    }
 }
 
 impl std::fmt::Display for Emptiness {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Whole => f.write_str("empty"),
-            Self::Half(half) => write!(f, "{} half empty", split_half_label(*half)),
+            Self::Whole | Self::Half(_) => f.write_str(self.short()),
+            Self::Because(why) => {
+                let why = match why {
+                    EmptyWhy::NothingShared => "its operands share no material",
+                    EmptyWhy::AllRemoved { several: false } => "the tool removes all of it",
+                    EmptyWhy::AllRemoved { several: true } => "the tools remove all of it",
+                    EmptyWhy::NothingKept => "the body it cuts is empty",
+                    EmptyWhy::NothingJoined => "its operands hold no material",
+                };
+                write!(f, "{}: {why}", self.short())
+            }
         }
     }
 }
@@ -1417,13 +1458,61 @@ fn readout_of(
             )),
             _ => Readout::Asserted(asserted(doc, node, verdict)),
         }),
-        ValuePayload::Boolean(BooleanValue::Empty) => Some(Readout::Empty(Emptiness::Whole)),
+        ValuePayload::Boolean(BooleanValue::Empty) => {
+            Some(Readout::Empty(emptiness(doc, node, evaluation)))
+        }
         ValuePayload::Split { above, below } => split_emptiness(above, below).map(Readout::Empty),
         ValuePayload::Body(_)
         | ValuePayload::Boolean(BooleanValue::Body { .. })
         | ValuePayload::Profile(_)
         | ValuePayload::Path(_)
         | ValuePayload::Datum(_) => None,
+    }
+}
+
+/// **Why `node`'s empty value is empty** ([`EmptyWhy`]), or that it is
+/// ([`Emptiness::Whole`]) at a node that only carries an empty body on.
+fn emptiness(
+    doc: &Doc<ProfileProgram>,
+    node: &Node<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+) -> Emptiness {
+    use pncad::document::{Bodies, Spell};
+    Emptiness::Because(match node {
+        Node::Intersect { .. } => EmptyWhy::NothingShared,
+        Node::Union { .. } => EmptyWhy::NothingJoined,
+        Node::Subtract { from, .. }
+            if from.at.is_empty() && reads_empty(doc, from.read, evaluation) =>
+        {
+            EmptyWhy::NothingKept
+        }
+        Node::Subtract { tool, .. } => EmptyWhy::AllRemoved {
+            several: !matches!(tool, Bodies::Spelled(tools) if matches!(tools[..], [Spell::One(_)])),
+        },
+        _ => return Emptiness::Whole,
+    })
+}
+
+/// Whether the body `read` names holds no material in `evaluation`.
+fn reads_empty(
+    doc: &Doc<ProfileProgram>,
+    read: pncad::document::VarId,
+    evaluation: &Evaluation<f64>,
+) -> bool {
+    let Some((node, port)) = doc.defined_by(doc.through_sources(read).read) else {
+        return false;
+    };
+    match evaluation.usable(node).ok().map(|value| &value.payload) {
+        Some(ValuePayload::Boolean(BooleanValue::Empty)) => true,
+        Some(ValuePayload::Split { above, below }) => {
+            let side = match SplitHalf::of_output_body(u32::from(port)) {
+                Some(SplitHalf::Above) => above,
+                Some(SplitHalf::Below) => below,
+                None => return false,
+            };
+            matches!(side, SplitSide::Empty)
+        }
+        _ => false,
     }
 }
 
