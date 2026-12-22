@@ -1742,6 +1742,54 @@ mod tests {
         }
     }
 
+    /// **The act the host is told to make in the part is a person's act
+    /// there** (review of PR 9272, round 2): over every gate finding,
+    /// each "Recourse: open the part and X" must read as an act a person
+    /// makes in the part document. Red where the rewrite meets a
+    /// recourse that opens with a noun ("open the part and the edge is
+    /// not one tangency …"), or one addressed to the kernel's caller
+    /// rather than to the part's author: an API name to call
+    /// (`certify_fitted`, `geom_brep::route`, `validate_pseudomanifold`)
+    /// or a defect to report in the act's own first clause.
+    #[test]
+    fn every_act_said_in_the_part_reads_as_the_part_authors_act() {
+        use crate::product::{ProductError, ProductRefusal};
+        const OPENS: &str = "Recourse: open the part and ";
+        let mut wrong = Vec::new();
+        for (label, finding) in topo::test_support::validation_error_samples() {
+            let said = PartFault::PartProduct {
+                refusal: ProductRefusal::from(ProductError::ProductInvalid {
+                    findings: topo::NotFinished::for_tests(vec![finding]),
+                }),
+                held: Arc::default(),
+            }
+            .to_string();
+            for (at, _) in said.match_indices(OPENS) {
+                let act = &said[at + OPENS.len()..];
+                let act = act.split(['\n']).next().unwrap_or(act);
+                let noun = ["the ", "a ", "an ", "this ", "its "]
+                    .iter()
+                    .any(|article| act.starts_with(article));
+                let api = act.contains('`')
+                    || act
+                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                        .any(|word| word.contains('_'));
+                // A trailing note ("; this refusal may indicate a kernel bug
+                // worth reporting") is no act; the act is the first clause.
+                let first = act.split(';').next().unwrap_or(act);
+                let report = first.contains("report");
+                if noun || api || report {
+                    wrong.push(format!("{label}: {act}"));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} acts said as the part author's that are not: {wrong:#?}",
+            wrong.len()
+        );
+    }
+
     /// **A table never descends, and the store asks once per key.** An
     /// ask the census did not enter refuses `NotEntered`; the store's
     /// row resolves on its first ask and keeps even a faulted answer,
