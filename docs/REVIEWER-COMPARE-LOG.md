@@ -23,5 +23,5 @@ changes, readouts' rulings and the close.
   it: every Opus row there is Opus 5.5, and no row there is pooled
   with these. What differs from the original: the implementer is not
   drawn; dual-tier units stay with the second-reviewer experiment; and
-  the arms are pinned to exact versions, so a later release stops the
-  draws instead of mixing into them.
+  the protocol names no version, a release starting a new era that is
+  analysed apart. The opening era is Opus 5.6 and Fable 5.2.

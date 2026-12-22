@@ -1,32 +1,28 @@
 # Reviewer comparison — protocol
 
-Opened by Ev, in-chat, 2026-12-22, on the Opus 5.6 release. This file
-holds ONLY the protocol in force now; it is edited in place when the
-protocol changes and carries no history — git does. The dated entries
-live in `docs/REVIEWER-COMPARE-LOG.md`, the rows one file each in
+Opened by Ev, in-chat, 2026-12-22. This file holds ONLY the protocol
+in force now; it is edited in place when the protocol changes and
+carries no history — git does. The dated entries, model releases among
+them, live in `docs/REVIEWER-COMPARE-LOG.md`, the rows one file each in
 `docs/reviewer-compare-log/rows/`.
 
-**The question: how do Opus 5.6 and Fable 5.2 compare as REVIEWERS, on
-QUALITY, TIME and TOKEN COST?** It is the reviewer half of the
-concluded model comparison
-(`docs/doc-ledger/model-compare-experiment-concludes.md`), copied and
-asked again of a new Opus. That experiment compared Opus 5.5 with
-Fable 5.2, and its result says nothing about Opus 5.6. This is process
-data, not a design reference: nothing here binds kernel design.
+**The question: how do the current Opus and the current Fable compare
+as REVIEWERS, on QUALITY, TIME and TOKEN COST?** This is process data,
+not a design reference: nothing here binds kernel design.
 
-**The arms are exact versions, and nothing is pooled across versions.**
-The Opus arm is Opus 5.6 and the Fable arm is Fable 5.2.
+**Nothing is pooled across model versions.** Each arm runs on its
+family's current version, and a pair of versions (one Opus, one Fable)
+is an ERA. A release of either starts a new era: it gets a dated note
+in the log, and draws go on.
 
-- No row of an earlier experiment (the model A/B, the model
-  comparison) enters any count, fit, prior or interval here, whichever
-  side it is on: Fable 5.2 rows from the model comparison were read
-  against another Opus, on another population. A readout may show an
-  earlier experiment's result beside this one's, labelled with its
+- Every count, fit, prior and interval uses one era's rows only. A
+  readout may show eras beside each other, labelled with their
   versions.
-- A review served by any other version is recorded in full and
-  excluded from the counts.
-- When a newer Opus or Fable is released, draws stop until Ev says
-  whether this experiment closes or is reopened on the new version.
+- A review served by a version other than its era's is recorded in full
+  and excluded from the counts.
+- No row of an earlier experiment (the model A/B, the model
+  comparison) enters any of them, even where a version matches: the
+  population and the other arm differ.
 
 **Changing the protocol** is Ev's call, and is a commit that edits
 this file. Every row names the protocol it was recorded under by
@@ -61,8 +57,8 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
    a harness fallback to another model, makes the row unfair (rule 8).
 4. **Model version, always.** Every agent the row names — the
    implementer, the fix pass, each reviewer, the orchestrator —
-   carries its model's exact version ("Opus 5.6", "Fable 5.2"), never
-   the family name alone, as the harness reports it for that agent
+   carries its model's exact version ("Fable 5.2"), never the family
+   name alone, as the harness reports it for that agent
    (a session's `get_session` gives
    `external_metadata.last_served_model`; a subagent's comes from its
    result or its definition). Check the reviewer's version when its
@@ -134,10 +130,9 @@ docs/REVIEWER-COMPARE-PROTOCOL.md`, after a fetch).
    The same code read by both models is stronger evidence than two
    different units, and the second-reviewer experiment's Fable + Opus
    concurrent pairs are exactly that. A readout of this question shows
-   those of them whose Opus reviewer is Opus 5.6 and whose Fable
-   reviewer is Fable 5.2, as a separate stratum beside this log's
-   rows, never merged into one count with them. Its Opus 5.5 pairs
-   are another era and stay out.
+   those of them whose two reviewers are the era's versions, as a
+   separate stratum beside this log's rows, never merged into one
+   count with them.
 8. **Fair rows.** A change to one arm's method — a narrowed scope, a
    lifted battery, a permitted substitution, a re-dispatch on the
    other model, an interrupted or truncated phase — is written into

@@ -32,7 +32,7 @@ not what it says.
   build-slot locks, disk, liveness, death recovery, and the ways CI
   silently does not run
 - [Experiments](experiments.md) — the process experiments that are
-  live (design-fork review, second reviewer, Opus 5.6/Fable 5.2
+  live (design-fork review, second reviewer, Opus/Fable
   reviewer comparison) or paused
   (dual Opus review concordance), where each one's normative log is,
   and what any experiment binds
