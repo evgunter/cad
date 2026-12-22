@@ -3583,29 +3583,6 @@ mod rows {
         );
     }
 
-    /// The unit cube, its edges described, and its top face `z = 1`.
-    fn cube_top() -> (crate::Body<f64>, crate::FaceKey) {
-        let tol = Tol::witness();
-        let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
-        crate::test_support_fixtures::describe_as_intersections(&mut body, tol);
-        let top = body
-            .faces()
-            .map(|(k, _)| k)
-            .find(|&f| {
-                let outer = body.get_face(f).unwrap().outer;
-                let crate::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
-                else {
-                    return false;
-                };
-                body.loop_cycle(first).unwrap().iter().all(|&he| {
-                    let v = body.get_half_edge(he).unwrap().start;
-                    body.get_point(body.get_vertex(v).unwrap().point).unwrap().z == 1.0
-                })
-            })
-            .expect("the cube's top face");
-        (body, top)
-    }
-
     /// **A piece is within the head's level of a face where one stratum of
     /// its closure decides it**, on the unit cube's top face `z = 1`
     /// (`crate::clearance::piece_within_of`), at the head's level `L`:
@@ -3630,7 +3607,7 @@ mod rows {
     fn a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it() {
         let level = strata_level();
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let (body, top) = cube_top();
+        let (body, top) = cube_top(Tol::witness());
         let within = |(c, t): (Curve3<Interval>, (f64, f64))| {
             crate::clearance::piece_within_of(&body, top, &c, t, level, band).unwrap()
         };
