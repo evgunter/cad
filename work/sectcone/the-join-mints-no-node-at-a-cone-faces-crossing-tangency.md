@@ -29,8 +29,9 @@ The node's sectors are read off the value, so the value now decides them (`geom_
 
 The node is minted at the point the section lists, the ruling sweep's. Measured against the march's ends (the Krawczyk zero's cube, geom-brep `cone_pair_section` poses, both orders): at most `1.5e-9` at ε 1e-6 (the 60° rod), `1.3e-13` at 1e-9 (the narrow cone), `1e-15` at 1e-12. That is under `2·10⁻³` of the band everywhere.
 
-Rows: sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`, nine rows, each six runs held to a chord-integral oracle (volume, tier 3, point in solid); topo `node::crossing_rows`; geom-brep `cones::crossing_rows`. Left out, filed:
+Rows: sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`, eleven rows (since the second fix pass): nine of six runs each, and the narrow cone's two, one order each, of three runs; every build held to a chord-integral oracle (volume, tier 3, point in solid); topo `node::crossing_rows`; geom-brep `cones::crossing_rows`. Left out, filed:
 - The crossing on the cone's seam refuses at the seam's touch, before the node pass (`a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled`, P2).
 - A sphere's crossing refuses `Pinched` at the pose (`a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose`, existing).
 - The narrow cone less `K` refuses at its shell probe, `PartialConeFace` (`work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`, existing). At ε 1e-6 the narrow cone escalates `ruling_tangency` (existing).
 - At ε 1e-12 the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section (`a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12`, P2). The rows pin a build or that escalation there.
+- A crossing `10⁻³` inside `K`'s base rim refuses at a minted edge's end-endpoint description at the default ε (`a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description`, P2, second fix pass). Nearer a rim the rim's pierce refuses first, so no measured pose reaches `NodeUnbuilt { UntaggedBoundary }` for a cone node.
