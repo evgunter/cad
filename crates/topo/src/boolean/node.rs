@@ -479,7 +479,6 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         let held = match sections.held((a_operand, fa), (b_operand, fb)) {
             Some(Ok(held)) => held,
             Some(Err(_)) => continue,
-            None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => continue,
             None if !sections.unheld_is_desync() => continue,
             None => {
                 return Err(desync(
