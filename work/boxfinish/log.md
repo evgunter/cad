@@ -5434,3 +5434,14 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - D does change the f64 log: the bolted ⊔ goes from 13,488 to 12,680 decisions (D +576; B 1,520 → 40; A tilt 16 → 40; C −96). "No pin moved" only because the pinned documents have no coincident pair; the body must give the figures.
   - MINOR-1: `wrap_band` is f64-only on cylinders that A now routes there, so it parts even at a zero-width box. Main is worse. Docs and README clause 1 overstate what cylinders get. Recommended P1, blocking the deletion.
   - Reviewer 2 still to report.
+
+**2026-12-22 12:15Z — 9750's delta reads are in; 9751's SIGKILL is main's.**
+- **PR 9750.** Both delta reads say mergeable, with no MAJOR. A final pass is with the impl:
+  - **d1 (reviewer 2): a self-crossing on a closed loop is dropped with an Ok when both spans end on it.** `beside_the_run` discards an `End(cut)` meeting. The fix: discard only the run's own ends; p7 becomes a row.
+  - **The fuzz is tightened**, with refusals gated to decidable draws or a per-class floor. An "any Err fails" rule would be red on correct escalations (reviewer 2's correction).
+  - **n1 (reviewer 1): the census lists a crossing beside a run, and every reader then drops it.** `edges_meet` → `Along` breaks its `NotOne` doc. Ruling, as revised on reviewer 1's warning: `Along` carries what lies beside the run, and only single-meeting consumers (records.rs:1096) refuse on it. A bare `NotOne` would skip `confirm_edge_edge`'s wedge reads and ∖'s `CoincidentArcs`. If that is not contained: correct the doc and file a P2 row.
+  - **Reviewer 1's m1 row**, `a_part_with_two_spline_edges_along_one_curve_is_not_subtracted`, is taken.
+  - **The `<1900` ceiling is restored** over the exact 1783: both reviewers called the exact pin brittle.
+- **PR 9751.** Reviewer 2 measured the fillet SIGKILL alone, under an 8 GB cap: main runs out of memory at 301 s and the PR at 308 s, with the same allocation. It is main's.
+  - msolve14 is green on a scratch merge into the deletion branch.
+  - Reviewer 2's probes are still running. The impl is diffing 8 slow-set reds against main.
