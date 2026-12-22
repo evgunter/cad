@@ -1755,12 +1755,6 @@ fn across_its_longer_side(
     }
 }
 
-fn w_plane(s: &geom::Surface<Interval>) -> Option<[[(f64, f64); 3]; 2]> {
-    let f = s.frame()?;
-    let (o, n) = (f.origin(), f.axis_unit().get());
-    Some([[place(o.x), place(o.y), place(o.z)], [place(n.x), place(n.y), place(n.z)]])
-}
-
 /// **The two asks of the pair of windows `x` and `y`**, which share `sh`
 /// ([module docs](self)): `None` where every part of each clears and
 /// each face with no part has a point clear of the other; else the
@@ -1843,21 +1837,9 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            let probed = ask_times::timed(ask_times::Kind::Part, || {
+            match ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
-            });
-            if std::env::var_os("THIN_PROBE").is_some() {
-                let p = |q: &Point3<Interval>| [place(q.x), place(q.y), place(q.z)];
-                let ends = match &at {
-                    PartAt::Edge(c, sp) => vec![p(&c.eval(sp.0)), p(&c.eval(sp.1))],
-                    PartAt::Point(q) => vec![p(q)],
-                };
-                let fr = w_plane(face.surface);
-                let verts: Vec<_> = theirs.vertices.iter().map(|(k, q)| (*k, p(q))).collect();
-                eprintln!("PART pair={:?}/{:?} mine={:?} face={:?} part={:?} read={:?} band=({:e},{:e}) ends={:?} plane={:?} verts={:?}",
-                    x.face, y.face, w.face, face.face, stranger, probed, band.zero(), band.escalate(), ends, fr, verts);
-            }
-            match probed {
+            }) {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
