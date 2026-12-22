@@ -1359,10 +1359,10 @@ failure-output = "immediate-final"
 #    0.90 s  editor-core::all onehome_switch_parity_interval::a_union_of_a_block_and_a_boxed_loft_evaluates
 #    0.84 s  editor-core::all onehome_switch_parity_interval::a_boxed_lofts_placements_finish_at_the_walks_take
 #   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
-#    3.92 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (the same run)
-#    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (the same run, alone)
-#    5 s     geom-brep::all spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box (local, opt 1)
-#    5 s     geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (local, opt 1)
+#   12.0 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (run 51098971175)
+#    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (run 51028666880, alone)
+#    8.4 s  geom-brep::all spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box (the same run)
+#    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
 #    0.58 s  editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_over_a_widened_height
 #    0.40 s  editor-core::all lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width
 #    0.37 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_value_encloses_the_mated_part

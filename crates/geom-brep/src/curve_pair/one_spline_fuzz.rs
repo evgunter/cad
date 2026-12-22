@@ -108,6 +108,18 @@ fn spans_cut_at(rng: &mut Rng, (e, l): Run) -> (Run, Run) {
     }
 }
 
+/// Two spans apart that cross where a curve crosses itself, at `e < l`,
+/// each holding its parameter there well inside.
+fn spans_across(rng: &mut Rng, (e, l): Run) -> (Run, Run) {
+    let part = |rng: &mut Rng, (lo, t, hi): (f64, f64, f64)| {
+        let end = |rng: &mut Rng, far: f64| t + (far - t) * rng.range(0.3, 1.0);
+        (end(rng, lo), end(rng, hi))
+    };
+    let middle = 0.5 * (e + l);
+    let first = part(rng, (0.0, e, middle - 0.02));
+    (first, part(rng, (middle + 0.02, l, 1.0)))
+}
+
 fn span(rng: &mut Rng) -> Run {
     let (x, y) = (rng.unit(), rng.unit());
     let (x, y) = (x.min(y), (x.max(y) + 0.02).min(1.0));
@@ -180,8 +192,8 @@ struct Pair {
 }
 
 impl Pair {
-    /// Draw `draw`: half on a cubic that crosses itself, and half of those
-    /// aimed at its crossing.
+    /// Draw `draw`: half on a cubic that crosses itself, and of those half
+    /// aimed at its crossing and a quarter apart across it.
     fn draw(rng: &mut Rng, draw: usize) -> Self {
         let (degree, control) = net(rng, draw.is_multiple_of(2));
         let weight = |rng: &mut Rng| {
@@ -201,14 +213,19 @@ impl Pair {
         let lift = lifts[rng.below(4)];
         let flat = flat(degree, control, weights);
         let one = copy::<f64>(&flat, 0.0);
-        let cut = if draw.is_multiple_of(4) {
+        let across = draw % 8 == 2;
+        let cut = if draw.is_multiple_of(4) || across {
             let whole = crossings((&one, (0.0, 1.0)), (&one, (0.0, 1.0)));
             whole.into_iter().map(|(c, _)| c).find(|(s, t)| s < t)
         } else {
             None
         };
         let spans = if let Some(cut) = cut {
-            spans_cut_at(rng, cut)
+            if across {
+                spans_across(rng, cut)
+            } else {
+                spans_cut_at(rng, cut)
+            }
         } else {
             let first = span(rng);
             let abuts = draw.is_multiple_of(5) && first.1 < 1.0;
@@ -218,7 +235,7 @@ impl Pair {
             flat,
             lift,
             spans,
-            aimed: cut.is_some(),
+            aimed: cut.is_some() && !across,
             truth: Vec::new(),
             label: format!(
                 "draw {draw}: {:?} against {:?}, lifted {lift:e} ({})",
@@ -276,6 +293,10 @@ impl Pair {
     /// The kind the pair is counted in.
     fn class(&self) -> Class {
         let (lo, hi) = self.common();
+        // The grid's pairs, each more than `10⁻³` inside both spans.
+        let inside = |t: f64, (lo, hi): Run| lo + 1e-3 < t && t < hi - 1e-3;
+        let well_inside =
+            |&((s, t), _): &(Run, f64)| inside(s, self.spans.0) && inside(t, self.spans.1);
         if hi - lo > 1e-3 {
             match self.lift {
                 5e-9 => Class::InTheGap,
@@ -283,16 +304,16 @@ impl Pair {
                 _ if self.aimed => Class::AimedRun,
                 _ => Class::Run,
             }
-        } else if self.aimed || !self.truth.is_empty() || hi >= lo {
-            if self.lift == 5e-9 {
-                Class::InTheGap
-            } else if hi >= lo {
-                Class::Abutting
-            } else {
-                Class::Crossing
-            }
-        } else {
+        } else if hi < lo && !self.aimed && self.truth.is_empty() {
             Class::Clear
+        } else if self.lift == 5e-9 {
+            Class::InTheGap
+        } else if hi >= lo {
+            Class::Abutting
+        } else if !self.aimed && self.truth.iter().all(well_inside) {
+            Class::Crossing
+        } else {
+            Class::AimedApart
         }
     }
 
@@ -387,9 +408,11 @@ enum Class {
     /// No common parameters, and nothing of either in the other's band,
     /// whatever the lift: the walk's, to settle.
     Clear,
-    /// No common parameters, and a crossing, or cut beside one: too few a
-    /// run to hold to a share.
+    /// No common parameters, and every crossing well inside both.
     Crossing,
+    /// No common parameters, and cut at or beside a crossing: too few to
+    /// hold to a share.
+    AimedApart,
     /// End to end.
     Abutting,
     /// Copies in the band's gap of each other, and so wherever they meet: a
@@ -452,13 +475,14 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
         }
     }
     println!("{beside} meetings beside a run; read, refused: {tally:?}");
-    // The most each class refused of its reads over 28 seeds: a run 11 in
-    // 100, one cut at a crossing 33, two spans clear of each other none, two
-    // end to end 19.
+    // The most each class refused of a seed's reads, over 24 seeds: a run 16
+    // in 100, one cut at a crossing 32, two spans clear of each other none
+    // (of 700), two across a crossing 10, two end to end 21.
     for (class, most) in [
         (Class::Run, 0.25),
         (Class::AimedRun, 0.5),
-        (Class::Clear, 0.125),
+        (Class::Clear, 0.0),
+        (Class::Crossing, 0.25),
         (Class::Abutting, 0.5),
     ] {
         let (read, refused) = tally[&class];

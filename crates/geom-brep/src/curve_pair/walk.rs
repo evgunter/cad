@@ -1037,8 +1037,10 @@ fn returns<T: geom::StoresFoot>(
 /// cleared of the point, and a foot off it decides nothing of the rest of
 /// the run: over a box no search may have proved it a foot, and it can lie
 /// anywhere in the run. So a foot decided off the point leaves the run's distance between
-/// its pieces' floor and that gap, and escalates
-/// (`curve_pair_walk_return`).
+/// its pieces' floor and that gap, and escalates: on the floor's own reading
+/// where that lies in the band's gap (`curve_pair_walk_foot_clear`), as a
+/// near miss just past the band does at `f64`, and otherwise as the two
+/// bounds' straddle (`curve_pair_walk_return`), as over a box.
 ///
 /// # Errors
 ///
