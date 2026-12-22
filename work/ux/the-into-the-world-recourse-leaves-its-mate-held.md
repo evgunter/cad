@@ -2,12 +2,13 @@
 id: the-into-the-world-recourse-leaves-its-mate-held
 kind: issue
 title: the product fault's 'Move <copy> into the world' recourse leaves the copy's mate held, so pressing it does not fix the fault it answers
-status: dispatched
+status: review
 opened: 2026-12-18
 priority: P0
 cost: M
 design: true
 branch: ux/into-the-world
+pr: 9788
 ---
 
 

@@ -2,11 +2,12 @@
 id: nothing-says-which-space-a-body-stands-in
 kind: issue
 title: a body in another space than the world looks like one in the world, a placement is said as "Place" and not by what it copies, and the graph marks only a minted space
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: M
 refs: [where-a-copy-stands-and-how-to-reach-the-world-is-unseen]
+branch: ux/spaces-said
 ---
 
 ## Finding

@@ -6,7 +6,6 @@ status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
 branch: ux/connectedness
 ---
 

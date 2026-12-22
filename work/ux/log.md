@@ -2962,3 +2962,30 @@ its own branch:
 `one-reader` asked whether a count of solids selects what it made. It does:
 only the assertion tool's own Commit makes one, so my brief had the wrong
 example.
+
+**21:45Z. Five PRs opened and went to a FULL Opus review each:** 9798
+(`still-callouts`, P0), 9792 (`mate-rows`, three P1), 9796
+(`overconstrained`), 9791 (`unclosed-chain`) and 9804 (`web-files`). FULL
+because each makes claims about behaviour that reading does not settle.
+
+**9789's review: no MAJOR, ten things to fix.** The ones that bind later
+work:
+
+- A swatch stands only for something drawn. A seat whose entity is gone, or
+  hidden, is said in words.
+- Both role marks hold 3:1 on the panel and the ground in every palette, and
+  a cue carries on along an edge, because a silhouette hides half its width.
+- A round rim's vertices are where its arcs join, and nobody sees a corner
+  there, so they are no candidates. Otherwise a small rim is lost to them.
+- GQ7 stands as judged at 21:08Z, with the principle first and the radii as
+  today's means.
+
+**The lanes run the gate themselves today.** At 21:39Z 150 runs were queued,
+46 of them dispatched `probe` runs, and all eight open UX PRs waited. By
+`orchestration-model.md` ("Merging is your judgement"), a reviewed PR merges
+on the gate its lane ran on that head, listed in its body, and the hosted
+run is read when it lands. What the lanes run is `local-gate.md` on
+`ux/briefs`.
+
+**The brief for `web-files` was wrong** that the desktop asks before Open…
+or New… replaces unsaved work. It does not, and the lane filed it.
