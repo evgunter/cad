@@ -731,10 +731,12 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   `Margin::levered`). It is the length at which a tilt (a sine, a
   cosine, an angle between directions) displaces the geometry it
   governs, and a reading is levered only where that displacement is
-  what is held against the tolerance. It is built only from its
-  sources: a read of the
+  what is held against the tolerance. It is a length of the geometry
+  the verdict governs, never one a caller vouches for. Today it is
+  built from three sources: a read of the
   consumed extent, a curvature arm `1/κ_rel`, or the session box where
-  no geometry is in hand. The read runs one way: a length that places
+  no geometry is in hand. A question none of them answers to within ε
+  gets the source or the reading it needs. The read runs one way: a length that places
   or sizes geometry is a read of that geometry, not of a lever. Rates
   are not levers: they go through
   `levered_inv` and the metric doors. A length that is the reading
