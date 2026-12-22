@@ -16,3 +16,5 @@ Found by the review of PR 8994 (BAND, `a-blend-names-a-line-contact-as-its-site`
 - tubes of radius 1 and ½, the larger's seam at 0 (on the line) and the smaller's at π/2.
 
 **Why it matters.** A line contact is a blend site (PR 6807's rule; `crates/sweep/src/blend/contact.rs`), so a kiss with no line record has no site to name: `fillet_edges` cannot be asked for it. The record should not depend on where each circle's chart is split.
+
+- 2026-12-14 — seen again in the review of PR 9300 (BAND, `a-contact-between-pieces-of-unequal-length-refuses-its-ends`), probe `q6_seam_on_line_records`. Two unit tubes, one with its seams at 0 and π (on the line) and the other with its seam at π/2. The union records only the end touches, whether the tubes are equal (`[0, 1]`) or one is shorter (`[0, 0.6]`, `[0.3, 0.6]`). `crates/topo` is the same as main on that branch, so main records the same.

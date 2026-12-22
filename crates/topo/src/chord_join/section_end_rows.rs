@@ -54,6 +54,24 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     }
 }
 
+/// [`far_centre`]'s ellipse held on its arc, as `plane_cylinder_section`
+/// mints a far-centred section: the anchor at `at`, half a radian of
+/// anomaly from the major vertex, and the parameter zero there.
+fn far_held(x: f64, at: Point3<f64>) -> EdgeCurveSpec<f64> {
+    let (s0, c0) = 0.45_f64.sin_cos();
+    EdgeCurveSpec {
+        carrier: geom::Curve3::ellipse_anchored_at(
+            at,
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
+            (c0, s0),
+        )
+        .unwrap(),
+        ..far_centre(x)
+    }
+}
+
 /// The far-centre arc's ends as its carrier evaluates them.
 fn far_ends(spec: &EdgeCurveSpec<f64>) -> (Point3<f64>, Point3<f64>) {
     (
@@ -105,7 +123,14 @@ fn read(
     at: (Point3<f64>, Point3<f64>),
     refusal: EulerOpError,
 ) -> JoinError {
-    section_pin_refusal(reading, FaceKey::default(), (spec, at), refusal, band())
+    section_pin_refusal(
+        reading,
+        FaceKey::default(),
+        (spec, at),
+        (1.0, 1.0),
+        refusal,
+        band(),
+    )
 }
 
 /// On a carrier that resolves the edge, an escalated end pin is the
@@ -151,11 +176,20 @@ fn a_resolved_carriers_pin_is_the_inputs_by_provenance() {
 /// passes `ε/K`, whichever reading of the plane, and its words
 /// name no lever and no defect. Both sides of the line are read:
 /// `x = 1e4` resolves (`ρ ≈ 7e-11`), `x = 3e4` does not (`ρ ≈ 2e-10`).
+/// The ellipse held on its arc ([`far_held`], a far-centred section as
+/// the section table mints it) resolves at every size to `1e6`, its
+/// anchor at the origin and 100 m off it alike: its pin is the gate's
+/// own refusal.
 #[test]
 fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
     let k = band().k();
-    for x in [1e4, 3e4, 1e5, 1e6] {
-        let spec = far_centre(x);
+    let far_off = Point3::new(0.0, 60.0, 80.0);
+    for (x, held) in [1e4, 3e4, 1e5, 1e6]
+        .into_iter()
+        .flat_map(|x| [(x, None), (x, Some(Point3::origin())), (x, Some(far_off))])
+    {
+        let spec = held.map_or_else(|| far_centre(x), |at| far_held(x, at));
+        let held = held.is_some();
         let rho = geom_brep::carrier_resolution::resolution(
             &spec.carrier,
             spec.param_start,
@@ -163,7 +197,11 @@ fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
         )
         .unwrap();
         let unresolved = rho > EPS / k;
-        assert_eq!(unresolved, x > 2e4, "x {x:e}: ρ {rho:e}");
+        assert_eq!(
+            unresolved,
+            x > 2e4 && !held,
+            "x {x:e}, held {held}: ρ {rho:e}"
+        );
         for reading in [SectionEndReading::OnPlane, SectionEndReading::SquareToAxis] {
             let got = read(
                 reading,

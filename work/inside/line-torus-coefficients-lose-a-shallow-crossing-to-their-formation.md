@@ -64,3 +64,13 @@ and do not cancel, or form them as exact expansions of the stored ray
 and torus. The
 `R ≤ 1e3` rows show no loss, so the measure of success is the large-`R`
 in-band `Miss` share without the uncertain share growing at depth.
+
+## 2026-12-11: untouched by `oneround/line-foot`
+
+That unit reads the wall's, the sphere's and the cone's quadratics from
+the line's datum. It tried the torus's `u` the same way (the datum less
+the centre, the datum at one point of its value) and kept the formation
+as it was: the move is rounding-level, the cancellation this row names
+(`M = m + R² − r²` and `m − n²` at `R²` and `R⁴`) is untouched by it, and
+it moved `sweep`'s `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
+onto a reading of the ring. The row stands as filed.

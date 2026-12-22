@@ -27,6 +27,16 @@
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
+//! **What reaches a node's verdict log** is the admission alone. The
+//! search's decisions are its scalar's route, a proof at one scalar and a
+//! pose at the other, so the two lanes would log rows the other cannot
+//! have; they are held off the log (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). A search that shows no foot
+//! would forward an escalation it left live; none does today, since each
+//! refused attempt's record is superseded inside it, and a refused search
+//! costs the driver no cue because its callers escalate or decide on
+//! their own.
+//!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
 //! candidate within the reach or refuses ([`geom_core::solved::Reach`]).
@@ -210,6 +220,10 @@ pub enum FootSearch {
     },
 }
 
+/// The carrier's point and first derivative at an end of the held
+/// interval ([`Reads::end`]).
+pub type EndJet<'a, V> = &'a dyn Fn(HeldEnd) -> (Point3<V>, Vec3<V>);
+
 /// **What the search reads of a carrier**, at places on the value
 /// channel ([`search`]).
 pub struct Reads<'a, V: Real> {
@@ -222,6 +236,13 @@ pub struct Reads<'a, V: Real> {
     /// parameters between two places, read from above: the scale its
     /// points' rounding is relative to ([`steep`]).
     pub far: &'a dyn Fn(f64, f64) -> f64,
+    /// The point and the first derivative at an end of the held interval,
+    /// as the caller holds that end. An end is the model's own parameter
+    /// and no place the search chose: over a box, a point the carrier's
+    /// own end defines reads its residual there identically zero, which a
+    /// place, an unknown of its own, never does. `None` where the caller
+    /// holds its ends as places.
+    pub end: Option<EndJet<'a, V>>,
 }
 
 /// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed
@@ -266,6 +287,7 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         jet: &jet,
         speed_hi: &speed_hi,
         far: &far,
+        end: None,
     })
 }
 
@@ -311,6 +333,10 @@ fn steep(lever: f64, slope: f64, reach: f64) -> bool {
 /// its shallow brackets' ends decided against `band`, and posed at `f64`
 /// against `rounding_reach` ([`steep`]).
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F55): the foot's bracket is the scalar's route, off the log; only a search that shows no foot hands on the escalations it left"
+)]
 pub fn search<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -355,10 +381,24 @@ pub fn search<V: Decide<Value = V>>(
     if !t.is_finite() {
         return FootSearch::Unproved { last: t };
     }
-    match V::WITNESS {
-        geom_core::Witness::Exact => proved(reads, q, t, hold),
-        geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
-    }
+    // The bracket is the scalar's route: proved at a scalar whose
+    // comparisons are proofs, posed at `f64`. Its verdicts stay off the
+    // node's log and only the admission's reach it. Where no foot is shown
+    // an escalation the route left live would reach it; today none is left,
+    // a guard for a future route (ledger row F55).
+    geom_core::k_stats::unlogged_but_escalations(
+        "F55",
+        || match V::WITNESS {
+            geom_core::Witness::Exact => proved(reads, q, t, hold),
+            geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
+        },
+        |found| {
+            matches!(
+                found,
+                FootSearch::Unproved { .. } | FootSearch::Farthest { .. }
+            )
+        },
+    )
 }
 
 /// The residual `g` at a place, at `V`.
@@ -373,6 +413,10 @@ fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64)
 /// `curve_foot_bracket`), the candidate then bisected to the root inside
 /// it and re-bracketed where that is narrower. A held end the residual is
 /// proved not to point into is that end (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a foot proved over a widening window: each window that does not prove it is superseded by the next"
+)]
 fn proved<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -381,7 +425,12 @@ fn proved<V: Decide<Value = V>>(
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let residual = |t: f64| residual_at(reads, q, t);
-    if let Some(end) = held_end_proved(hold, t, &residual) {
+    let at_end = |which: HeldEnd, place: f64| {
+        reads
+            .end
+            .map_or_else(|| residual(place), |end| along(q, end(which)).0)
+    };
+    if let Some(end) = held_end_proved(hold, t, &at_end) {
         return FootSearch::End(end);
     }
     // The narrowest bracket about `t` whose sign change is proved, with
@@ -432,12 +481,17 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
-/// A held end at a proving scalar: `t` at the end, and the residual there
+/// A held end at a proving scalar: `t` at the end, and the residual there,
+/// read at the end as the caller holds it ([`Reads::end`]),
 /// proved not to point into the interval (`curve_foot_held_end`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a held end proved by its residual's sign: spliced where it proves the end, superseded where the search goes on"
+)]
 fn held_end_proved<V: Decide<Value = V>>(
     hold: Option<(f64, f64)>,
     t: f64,
-    residual: &impl Fn(f64) -> V,
+    residual: &impl Fn(HeldEnd, f64) -> V,
 ) -> Option<HeldEnd> {
     let (lo, hi) = hold?;
     let at = |end: f64, out: Sign, which: HeldEnd| {
@@ -446,7 +500,7 @@ fn held_end_proved<V: Decide<Value = V>>(
                 return Some(which);
             }
             let (r, record) =
-                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(end))));
+                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(which, end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 Some(which)
@@ -503,6 +557,10 @@ fn enclosed<V: Real>(
 /// band (`curve_foot_band_end`), positive below and negative above. A
 /// held end is read the same way. Where nothing decides inside the
 /// widening budget, no enclosure is shown.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: an end's pose read on the row it is asked under, held for the search that answers from it or passes"
+)]
 fn posed<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
     q: Point3<V>,
@@ -732,7 +790,49 @@ impl core::fmt::Display for FootUnsettled {
                 "the only root about t = {} is a farthest point of the carrier",
                 geom_core::Readable(*last)
             ),
-            Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why:?}"),
+            Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why}"),
+        }
+    }
+}
+
+impl core::fmt::Display for FootRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use geom_core::Readable;
+        match self {
+            Self::Unadmitted(Unadmitted::Outside {
+                row,
+                candidate,
+                over: (lo, hi),
+            }) => write!(
+                f,
+                "{row}: the candidate t = {} lies outside its enclosure [{}, {}]",
+                Readable(*candidate),
+                Readable(*lo),
+                Readable(*hi)
+            ),
+            Self::Unadmitted(Unadmitted::Off { row, candidate }) => write!(
+                f,
+                "{row}: the residual at t = {} reads off the band",
+                Readable(*candidate)
+            ),
+            Self::Unadmitted(Unadmitted::Undecided(why)) => {
+                write!(f, "the residual is undecided at this tolerance: {why}")
+            }
+            Self::Unadmitted(Unadmitted::Unbounded { row, candidate }) => write!(
+                f,
+                "{row}: the enclosure about t = {} bounds nothing",
+                Readable(*candidate)
+            ),
+            Self::FlatSlope(None) => {
+                write!(
+                    f,
+                    "the residual's slope at the foot is zero: its tangent has no bound"
+                )
+            }
+            Self::FlatSlope(Some(why)) => write!(
+                f,
+                "the residual's slope at the foot straddles zero: its tangent has no bound: {why}"
+            ),
         }
     }
 }

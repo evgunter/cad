@@ -19,6 +19,7 @@ use super::pose::{Pose, pose};
 use super::span::Span;
 
 const PARALLEL: &str = "curve_pair_pose_parallel";
+const CLEAR: &str = "curve_pair_pose_clear";
 
 /// A carrier, built at each scalar from its stated data (a direction
 /// is not carried into a box lane, only built there).
@@ -64,12 +65,15 @@ impl Carrier {
     }
 }
 
-/// What one read of a pair leaves: the pose's kind, the parallel
+/// What one read of a pair leaves: the pose's kind, how many of its
+/// candidates state a window (the polish's), the parallel and clear
 /// verdicts, and every escalation's predicate.
 #[derive(Debug, PartialEq)]
 struct Read {
     pose: Result<&'static str, String>,
+    windows: usize,
     parallel: Vec<Sign>,
+    clear: Vec<Sign>,
     escalated: Vec<&'static str>,
 }
 
@@ -97,14 +101,19 @@ fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
         band(),
     );
     let log = bracket.finish();
+    let signs = |name| {
+        let named = log.verdicts.iter().filter(|v| v.predicate == name);
+        named.map(|v| v.sign).collect()
+    };
+    let windows = match &got {
+        Ok(Pose::Generic(found)) => found.iter().filter(|c| c.bound.is_some()).count(),
+        _ => 0,
+    };
     Read {
         pose: got.as_ref().map(kind).map_err(|f| format!("{f:?}")),
-        parallel: log
-            .verdicts
-            .iter()
-            .filter(|v| v.predicate == PARALLEL)
-            .map(|v| v.sign)
-            .collect(),
+        windows,
+        parallel: signs(PARALLEL),
+        clear: signs(CLEAR),
         escalated: log.escalations.iter().map(|e| e.predicate()).collect(),
     }
 }
@@ -184,7 +193,9 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
                 read,
                 &Read {
                     pose: Ok("Generic"),
+                    windows: 0,
                     parallel: vec![Sign::Negative],
+                    clear: vec![],
                     escalated: vec![],
                 },
                 "{label} at {lane}"
@@ -194,13 +205,12 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 }
 
 /// **A line leaving a circle's rim square to its plane reads its
-/// parallel margin alike at every scalar**: Negative, never in band. The
-/// polish that places the meeting logs escalations of its own
-/// (`curve_carrier_piece_clear_by` at every lane, and
-/// `curve_pair_pose_clear` at the box lanes), which this row does not
-/// read. Red where the window has no pad, and where the pad is `e` with
-/// no rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ± ulp`,
-/// straddles the escalation edge at the box scalars).
+/// parallel margin alike at every scalar**: Negative, never in band.
+/// The polish that places the meeting logs escalations of its own
+/// (`curve_carrier_piece_clear_by`), which this row does not read.
+/// Red where the window has no pad, and where the pad is `e` with no
+/// rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ±
+/// ulp`, straddles the escalation edge at the box scalars).
 #[test]
 fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
     for (lane, read) in three_lanes(&square_to_a_plane()) {
@@ -212,6 +222,33 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
         assert!(
             !read.escalated.contains(&PARALLEL),
             "at {lane}: {:?}",
+            read.escalated
+        );
+    }
+}
+
+/// **The clear screen reads a zero gap alike at every scalar, and
+/// prunes nothing there**: a line leaving a circle's rim square to its
+/// plane, whose reach `ℓ` is the escalation `e` itself and whose
+/// clearance is zero. The window's distance from the second carrier is
+/// bounded below by nothing, so the screen reads Zero at `f64`,
+/// `Interval` and `Sym<Interval>` and escalates at none, and the polish
+/// goes on to state its window. Red where the margin is `clear − ℓ`
+/// unclamped (`−e`, on the band's edge: Negative at `f64`, in band at the
+/// box scalars), and where the screen clears the meeting's window.
+#[test]
+fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
+    for (lane, read) in three_lanes(&square_to_a_plane()) {
+        assert_eq!(read.pose, Ok("Generic"), "at {lane}");
+        assert!(read.windows > 0, "at {lane}: no polished window: {read:?}");
+        assert!(
+            !read.clear.is_empty() && read.clear.iter().all(|s| *s == Sign::Zero),
+            "at {lane}: the clear screen's verdicts {:?}",
+            read.clear
+        );
+        assert!(
+            !read.escalated.contains(&CLEAR),
+            "at {lane}: the clear screen escalated: {:?}",
             read.escalated
         );
     }
@@ -271,7 +308,9 @@ fn near_parallel_and_far_skew_pairs_read_parallel() {
                 read,
                 Read {
                     pose: Ok("Parallel"),
+                    windows: 0,
                     parallel: vec![Sign::Positive],
+                    clear: vec![],
                     escalated: vec![],
                 },
                 "{label} at {lane}"
@@ -321,7 +360,9 @@ fn square_edges_meeting_at_a_point_route_alike_at_the_duals() {
                 read,
                 Read {
                     pose: Ok("Generic"),
+                    windows: 0,
                     parallel: vec![Sign::Negative],
+                    clear: vec![],
                     escalated: vec![],
                 },
                 "{label} at {lane}"

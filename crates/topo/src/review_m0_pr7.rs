@@ -163,7 +163,7 @@ fn build_lone_edge(tol: Tol) -> LoneEdge {
     body.get_solid_mut(solid).unwrap().shells.push(shell);
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: LoopKey::default(),
             rings: vec![],

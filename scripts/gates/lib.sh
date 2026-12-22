@@ -1058,7 +1058,7 @@ gate_view_cache_mounts_key() {
 #
 # WHAT IT COSTS THE CALLER is one line in its clean fixture: the tree a
 # gate calls clean has to carry the skip's own home, the way
-# `bounds-allowlist.sh`'s clean fixture carries every list's own
+# `bounds-allowlist.sh`'s clean fixture carries its alias roster's own
 # subject. That is a gain and not a tax — the skip is LIVE in every
 # fixture, so an anchor that over-narrows reds the clean case rather
 # than waiting for the one fixture written to notice.
@@ -1110,8 +1110,8 @@ gate_ere_escape() {
 # meant. This reading takes the first `:digits:`, which is the SHORTER
 # path. What that costs is per gate and stated where it bites —
 # `bounds-allowlist.sh`'s KNOWN GAP 8 is the worked instance, where the
-# diagnosis names the entry rather than the file that gained the bound
-# and a tail of the path reaches the bound walk as code. Population is
+# site is placed in the shorter path's file rather than the file that
+# gained the bound and a tail of the path reaches the bound walk as code. Population is
 # zero (`find crates/*/src -name '*:*'` returns nothing) and narrower
 # than the plain colon path, which every reader below takes exactly.
 # Closing it means a reader that knows the scan's own file list instead

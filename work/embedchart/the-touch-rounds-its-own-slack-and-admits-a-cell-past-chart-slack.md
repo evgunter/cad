@@ -43,3 +43,14 @@ values this close subtract without rounding, Sterbenz), or give
 `chart_slack` the half ulp the touch's rounding admits. Either is a
 change to a stated concession's spelling, so say which. Then the pin
 in that row goes.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`sheets` now moves a copy by the same enclosed turns a line is placed by,
+so a cell whose side is the line's bound overlaps the copy by nothing,
+below the line and above it; the overlap is still read with
+`chart_slack` on a periodic axis (deleting it refused whole-turn cone and
+cylinder rows: `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`).
+`a_cell_touching_a_line_misses_the_copy_of_an_extent_ending_on_it`
+replaces the two rows that pinned this. The touch still reads its
+`few_ulps` rounded.

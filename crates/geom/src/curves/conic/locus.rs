@@ -7,11 +7,14 @@
 //! statements the two conics store ([`Statement`]), and none hands a
 //! reader a centre or a frame.
 //!
-//! **Every anchor's phase is a quarter-turn vertex.** The exact readings
-//! below (the restatements and the exact constant) are exact because an
+//! **The exact readings hold at a quarter-turn vertex phase.** The
+//! restatements and the exact constant below are exact where an
 //! anchor's stored phase `(cos θ₀, sin θ₀)` is one of `(±1, 0)` and
-//! `(0, ±1)`, so `a·cos θ₀` and `b·sin θ₀` round nothing. A phase
-//! anywhere else restates these.
+//! `(0, ±1)`, so `a·cos θ₀` and `b·sin θ₀` round nothing. A cylinder's
+//! tilted section is held at a general phase; there the exact locus
+//! refuses (reads no answer, so two statements read two), and
+//! [`super::Conic::pairing_gap`] reads the offsets as rounded, inside its
+//! charge.
 //!
 //! **The same locus, exactly.** A conic is the curve its stored numbers
 //! state ([module docs](super), "Where a conic is held"): the image of
@@ -255,9 +258,8 @@ impl<T: Real> Statement<T> {
 
 impl<T: Real> Statement<T> {
     /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
-    /// evaluator crosses it ([`super::Conic::semi_axis_vectors`] reads
-    /// them: one expression, the same bits as `û·a` and `v̂·b` read off the
-    /// conic).
+    /// evaluator crosses it: the same bits as `û·a` and `v̂·b` read off the
+    /// conic's [`super::Conic::plane_basis`].
     pub(super) fn axes(&self) -> (Vec3<T>, Vec3<T>) {
         (
             self.at.u_ref() * self.semi.0.get(),
@@ -389,6 +391,7 @@ impl Locus {
 
 #[cfg(test)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Interval, Point3, Real, Size, Vec3};
 
     use crate::curves::conic::{Circle, Conic, Ellipse};
@@ -708,8 +711,8 @@ mod tests {
     fn a_wide_enclosure_decides_no_locus() {
         let f = Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
         let point = |e: &Ellipse<f64>| {
-            e.map_scalar(
-                |f: &Frame<f64>| f.map_scalar(Interval::from_f64),
+            e.fixture_at(
+                |f: &Frame<f64>| f.included::<geom_core::Interval>(),
                 &geom_core::lift::Embed,
             )
         };
@@ -721,7 +724,7 @@ mod tests {
         ));
         assert_eq!(held.same_locus(&centred), Some(true));
         let wide = Ellipse::new(
-            f.map_scalar(Interval::from_f64).with_origin(Point3::new(
+            f.included::<geom_core::Interval>().with_origin(Point3::new(
                 Interval::from_f64(-1.0),
                 Interval::from_f64(2.0),
                 Interval::from_f64(3.0),

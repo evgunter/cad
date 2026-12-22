@@ -93,14 +93,18 @@ fn pins() -> [(&'static str, ProfileDoc); 4] {
 /// and ladder decides what it decides with none, so the rules-off
 /// baseline is its budget alone. Red where a rule or a retry reads at a
 /// zero budget, which would make the baseline depend on which rules it
-/// names.
+/// names. The read door is shut on both sides: it reads a margin's
+/// expression to first order and builds no normal form, so it decides
+/// at a zero budget by design (`read_door_cost_interval`'s
+/// `read_door_zero_budget_bracket`), and `rules_off` shuts it by name.
 #[test]
 fn at_a_zero_budget_the_rules_and_the_ladder_decide_nothing() {
-    let zero = SymbolicDials {
+    let mut zero = SymbolicDials {
         max_terms: 0,
         max_degree: 0,
         ..SymbolicDials::default()
     };
+    zero.rules.read_door = false;
     for (label, doc) in pins() {
         let shipped_rules = at(&doc, zero);
         let off = at(&doc, editor_core::drive::SymbolicDials::rules_off());

@@ -18,10 +18,10 @@
 //!
 //! # Scope
 //!
-//! STEP only. The STL writers consume a [`mesh::Mesh`], not a body, so
-//! an STL door needs the tessellation layer threaded through the
-//! document surface — a further curation step, recorded rather than
-//! rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
+//! STEP only. The STL writers take a mesh that passed
+//! [`mesh::read_bounds`], not a body, so an STL door needs the
+//! tessellation layer threaded through the document surface — a further
+//! curation step, recorded rather than rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
 //! a `Split` value or a family denotes SEVERAL bodies and gets a
 //! typed refusal naming its kind, not a silent first-element pick.
 //!
@@ -134,11 +134,13 @@ impl Say for ExportError {
             ExportError::Compose(e) => write!(
                 f,
                 "export: the body could not be composed into its space's coordinates: {}",
+                // reads-at: build — the composition is a map the export runs: a build
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             ExportError::Step(e) => write!(
                 f,
                 "export: the STEP writer refused: {}",
+                // reads-at: at_rest — the STEP writer reads the body at rest
                 e.render(geom_brep::recourse::Reading::AtRest)
             ),
             ExportError::Product(e) => say!(f, "export: ", Said(e, by)),

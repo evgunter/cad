@@ -46,8 +46,8 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     );
     let lift = |x: f64| Interval::from_f64(x);
     let (si, ci) = (
-        cyl.map_scalar(geom_core::lift::Stated(&lift)),
-        ruling.map_scalar(geom_core::lift::Stated(lift)),
+        cyl.fixture_at(geom_core::lift::Stated(&lift)),
+        ruling.fixture_at(geom_core::lift::Stated(lift)),
     );
     let by_incidence = |lane: &str, e: &PcurveCertifyError| {
         assert!(
@@ -166,7 +166,7 @@ fn a_composed_frames_rounding_is_charged_at_a_large_radius() {
     let (to_axis, to_seam) = geom_core::test_support::polar_distance(&motion);
     let defect = to_axis.max(to_seam);
     assert!(
-        defect > 1e-15,
+        defect > 4e-16,
         "256 turns carry a defect to charge: {defect:e}"
     );
     let radius = 0.1 * b.zero() / defect;

@@ -856,6 +856,7 @@ ground: `hand-written-box-filters-steer-the-first-turn-unmarked`,
 - The drive names the turned choice first, then the first check that differs (today the check alone).
 - **On your row `hand-written-box-filters-steer-the-first-turn-unmarked`:** the fork settled that a same-named skip (`[p+, p−, …]` against `[p−, …]`) is repaired at the filter that skips without marking, not by a subject on each decision. All three note what it costs meanwhile: the misread turn is a `FlipCrossing`, which `drive::contained` counts as proof that a flip boundary is real, so a kernel defect is reported as refused mass. Weigh the row's band (P2) against that; it is yours.
 - `Parted { node, step }` may become `Parted { node, at }` (what parted): `[ev]` PR 9088. `Diagnosis::Parted` is not touched.
+- 2026-12-15 — (DOCTAIL orchestrator) The `clevis` stop (PR 8971) had no tess-budget baseline rows, an unpinned red on the nightly budget gate since 12-12; folded on LATHE's PR 9347 (26 rows from a full sweep). Second miss of 8971's on gates the PR never ran, after the north-star audit row (PR 9045): a new tour stop owes an audit row and baseline rows.
 
 ## 2026-12-13: (UX orchestrator) a row closed by UX's PR 8981
 

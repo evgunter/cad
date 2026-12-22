@@ -185,9 +185,9 @@ fn ellipse(
         let e = Ellipse::anchored(anchor, n, u, size(a), size(b));
         let ie = Ellipse::anchored(ipt(anchor), ivec(n), ivec(u), isize(a), isize(b));
         let oval = Oval {
-            c: anchor - e.u_ref() * a,
-            a: e.u_ref() * a,
-            b: e.axis().normalize().cross(e.u_ref()) * b,
+            c: anchor - e.plane_basis().0 * a,
+            a: e.plane_basis().0 * a,
+            b: e.axis().normalize().cross(e.plane_basis().0) * b,
         };
         (Curve3::Ellipse(e), Curve3::Ellipse(ie), oval)
     } else {
@@ -877,7 +877,7 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
     use crate::Conic;
     use geom_core::exact::{two_product, two_sum};
     let (a, b) = e.semi_axes();
-    let (u, v) = (e.u_ref(), e.v_ref());
+    let (u, v) = (e.plane_basis().0, e.plane_basis().1);
     let anchor = e.point_at(0.0);
     let along = |x: f64, ux: f64, vx: f64, s: f64| {
         let (p, pe) = two_product(-ux, a);
@@ -890,4 +890,51 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
     along(anchor.x, u.x, v.x, site.x) * v.x
         + along(anchor.y, u.y, v.y, site.y) * v.y
         + along(anchor.z, u.z, v.z, site.z) * v.z
+}
+
+/// **The gauge's coordinates read a point back off its foot and height**
+/// ([`EllipseGauge::coords`], read by `geom_brep::NearRun`'s ellipse piece): on
+/// an ellipse of semi-axes 2 and 0.7 in a generic pose, read from its
+/// point at 0.9 rad, the point `c + s·A + t·B + h·n̂` reads `(s, t, h)`
+/// back, and the point form's distance there is
+/// `√(h² + σ²·(1 − √(s² + t²))²)` with `σ` the least semi-axis, at `f64`
+/// and as an enclosure at `Interval`. Red if `coords` takes another step
+/// than `distance_below` (a second Cramer reading with its own
+/// degenerate behaviour) or reads offsets from the point read from in
+/// place of coordinates about the centre.
+#[test]
+fn the_gauges_coordinates_read_a_point_back_off_its_foot_and_height() {
+    let c = Point3::new(0.3, -1.2, 0.7);
+    let axis = Vec3::new(1.0, 2.0, 3.0);
+    let u = Vec3::new(3.0, 0.0, -1.0);
+    let frame = Frame::new(c, axis, u);
+    let (a, b) = (frame.u_ref() * 2.0, frame.v_ref() * 0.7);
+    let n = a.cross(b) * (1.0 / a.cross(b).norm());
+    let ell = Ellipse::new(frame, Size::fixture(2.0), Size::fixture(0.7));
+    let gauge = ell.gauge_at(0.9);
+    let iell = Ellipse::new(
+        frame.fixture_at(iv),
+        Size::fixture(iv(2.0)),
+        Size::fixture(iv(0.7)),
+    );
+    let igauge = iell.gauge_at(iv(0.9));
+    assert!((gauge.sigma() - 0.7).abs() < 1e-12, "{}", gauge.sigma());
+    for &(s, t, h) in &[(0.3, -0.4, 0.2), (1.5, 0.2, -0.05), (-0.7, 0.71, 0.0)] {
+        let p = c + a * s + b * t + n * h;
+        let (rs, rt, rh) = gauge.coords(p);
+        assert!(
+            (rs - s).abs() < 1e-12 && (rt - t).abs() < 1e-12 && (rh - h).abs() < 1e-12,
+            "({s}, {t}, {h}) reads ({rs}, {rt}, {rh})"
+        );
+        let (is, it, ih) = igauge.coords(ipt(p));
+        assert!(
+            [(is, s), (it, t), (ih, h)]
+                .iter()
+                .all(|(e, x)| e.lo() <= *x + 1e-12 && *x - 1e-12 <= e.hi()),
+            "({s}, {t}, {h}) at Interval: ({is:?}, {it:?}, {ih:?})"
+        );
+        let want = (h * h + (0.7 * (1.0 - (s * s + t * t).sqrt())).powi(2)).sqrt();
+        let got = gauge.distance_below(p);
+        assert!((got - want).abs() < 1e-12, "{want} against {got}");
+    }
 }

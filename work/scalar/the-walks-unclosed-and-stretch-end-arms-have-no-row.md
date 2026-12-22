@@ -1,0 +1,20 @@
+---
+id: the-walks-unclosed-and-stretch-end-arms-have-no-row
+kind: issue
+title: The ring composite's unclosed-steep and stretch end arms, and a joined end over several roots, state a reach no row reaches
+status: open
+opened: 2026-12-14
+priority: P3
+---
+
+Filed by PR 9241's fix pass (`work/scalar/a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone.md`), 2026-12-14; the several-roots arm added by its second fix pass.
+
+`crates/geom-brep/src/curve_face/composite/walk.rs` `near_end` hands each end meeting on with the arc it stands for (`Meeting::End`'s second field, read as the meeting's reach by `curve_pair::on_surface::reach_of`). Two of its arms have no row: a mutant dropping either arc leaves every row green.
+
+- **The steep unclosed arm** (`closed` refuses on `BRACKET_SIDE`, the end reads ON): arc = the run within the band (`near_run`) × the piece's top speed, plus the band's reach past the end (`past_the_end_reach`). Instrumented scans of steep and shallow straight splines crossing a ruling's plane near their end (sines `1` to `10⁻⁵`, `10⁻¹¹` to `10⁻⁶` short of the end and past it) never reached it at `f64`: the walk closed a bracket there every time, or read the end by its continuation.
+- **The stretch arm** (the end's sign not proved, its stretch's chord decided zero): arc = the stretch × the piece's top speed, plus the band's reach past the end. `prove` leaves a sign unproved only where an enclosure straddles zero, so this arm is an enclosure scalar's (`Interval`); the unit's rows run its fixtures at `f64`.
+
+- **A joined end over several roots** (`crates/geom-brep/src/curve_pair/on_surface.rs` `reach_of`, `JoinedEnd { several: true }`): the reach is the whole span's length, the run's hull being carried on the value channel only while the reach is read at `T` (the reason is at the site). No row joins several roots at an end. Tried: quadratic splines dipping across a ruling's plane twice within `10⁻⁹` to `10⁻⁶` of their end (curvatures `10⁻³` to `1`, the end on either half of the axis), on `crates/topo/src/ruled_region_rows.rs`'s cylinder door; each was set aside in band, and an instrumented `reach_of` never reached the arm. `geom-brep`'s `end_rule_rows::the_roots_at_one_end_are_one_meeting_by_the_run` joins several stated roots at the cross level, below `reach_of`.
+
+What the pin needs: a fixture that reaches each arm (for the stretch arm, an `Interval` edge whose end value's enclosure straddles zero), with a row that a dropped arc turns red.
+

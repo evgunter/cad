@@ -758,7 +758,7 @@ fn lift_harmonic(p: &Pcurve<f64>) -> Pcurve<Interval> {
             b: f(b),
             l: f(l),
         },
-        Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
+        Channel::Along(f) => Channel::Along(f.fixture_at(&geom_core::lift::Embed)),
     };
     Pcurve::Harmonic {
         u: lift(u),
@@ -970,6 +970,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let mut stored = jittered(&derived, jitter);
     // A whole turn of the window either way, or none.
     let k = [-1, 0, 1][s.below(3)];
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     stored = stored.shift_branch(k, Period::new(TAU));
     if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
@@ -1082,9 +1083,9 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     let lift = Interval::from_f64;
     if let Ok(at_iv) = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
-        &carrier.map_scalar(geom_core::lift::Stated(lift)),
-        carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
-        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+        &carrier.fixture_at(geom_core::lift::Stated(lift)),
+        carrier_harmonic(&carrier.fixture_at(geom_core::lift::Stated(lift))).unwrap(),
+        &surface.fixture_at(geom_core::lift::Stated(&lift)),
         (lift(t0), lift(t1)),
         lift(reach),
         band(),
@@ -1209,7 +1210,7 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         };
         incidence(
             form_i,
-            &sphere.map_scalar(geom_core::lift::Stated(&f)),
+            &sphere.fixture_at(geom_core::lift::Stated(&f)),
             derivation,
             f(PI),
             &mut terms_i,
@@ -1255,12 +1256,12 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         ) else {
             continue;
         };
-        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
+        let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
             carrier_harmonic(&carrier_i).unwrap(),
-            &cone.map_scalar(geom_core::lift::Stated(&f)),
+            &cone.fixture_at(geom_core::lift::Stated(&f)),
             (f(0.0), f(TAU)),
             f(TAU),
             band(),
@@ -1407,12 +1408,12 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
         terms.total()
     );
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
+    let carrier_i = carrier.fixture_at(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &chart.map_scalar(geom_core::lift::Stated(&lift)),
+        &chart.fixture_at(geom_core::lift::Stated(&lift)),
         (lift(0.0), lift(TAU)),
         lift(reach),
         band(),
@@ -1512,12 +1513,12 @@ fn zero_winding_near_the_pole(
         )
     });
     let lift = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
+    let carrier_i = carrier.fixture_at(geom_core::lift::Stated(lift));
     let at_iv = periodic_envelope(
         channels_of(&lift_harmonic(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &chart.map_scalar(geom_core::lift::Stated(&lift)),
+        &chart.fixture_at(geom_core::lift::Stated(&lift)),
         (lift(t0), lift(t1)),
         lift(reach),
         band(),
@@ -1625,8 +1626,8 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
                 lift_harmonic(image),
                 f(0.0),
                 f(TAU),
-                &carrier.map_scalar(geom_core::lift::Stated(f)),
-                &cone.map_scalar(geom_core::lift::Stated(&f)),
+                &carrier.fixture_at(geom_core::lift::Stated(f)),
+                &cone.fixture_at(geom_core::lift::Stated(&f)),
                 band(),
             )
             .map(|_| ()),
@@ -1638,6 +1639,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         matches!(derivation, Derivation::ConeRim { beta: 0, .. }),
         "a rim of radius {small:e} winds zero: {derivation:?}"
     );
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     let lifted = derived.shift_branch(-1, Period::new(TAU));
     let terms = periodic_envelope(
         channels_of(&lifted),
@@ -1667,6 +1669,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     }
     let wide = 1e3 * band().zero();
     let (cone, carrier, derived, _) = rim(wide);
+    // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
     let lifted = derived.shift_branch(-1, Period::new(TAU));
     for got in certify(&lifted, &carrier, &cone) {
         assert!(
@@ -1760,12 +1763,12 @@ fn the_incidence_terms_read_the_carriers_departure() {
             (read - d).abs() <= ulps,
             "{term:?} reads {read:e} for a move of {d:e}"
         );
-        let carrier_i = carrier.map_scalar(geom_core::lift::Stated(lift));
+        let carrier_i = carrier.fixture_at(geom_core::lift::Stated(lift));
         let at_iv = periodic_envelope(
             channels_of(&lift_harmonic(&stored)),
             &carrier_i,
             carrier_harmonic(&carrier_i).unwrap(),
-            &cyl.map_scalar(geom_core::lift::Stated(&lift)),
+            &cyl.fixture_at(geom_core::lift::Stated(&lift)),
             (lift(t0), lift(t1)),
             lift(reach),
             band(),
@@ -2004,8 +2007,8 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
                     lift_harmonic(&stored),
                     lift(t0),
                     lift(t1),
-                    &carrier.map_scalar(geom_core::lift::Stated(lift)),
-                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                    &carrier.fixture_at(geom_core::lift::Stated(lift)),
+                    &surface.fixture_at(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),
@@ -2362,15 +2365,15 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             );
         }
         let lift = Interval::from_f64;
-        let lifted: Pcurve<Interval> = stored.map_scalar(geom_core::lift::Embed);
+        let lifted: Pcurve<Interval> = stored.fixture_at(geom_core::lift::Embed);
         let Pcurve::FocalSection(lifted_image) = lifted else {
             unreachable!("a lift keeps the image's kind")
         };
-        let lifted_carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
+        let lifted_carrier = carrier.fixture_at(geom_core::lift::Stated(lift));
         let at_iv = focal_section_envelope(
             &lifted_image,
             &lifted_carrier,
-            &surface.map_scalar(geom_core::lift::Stated(&lift)),
+            &surface.fixture_at(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
             (lift(t0), lift(t1)),
         )

@@ -19,7 +19,7 @@ It does not name an arm whose body RETURNS: `Err(_) => return Ok(false)` or `=> 
 
 **Owed.**
 - Either widen the pattern to `return` bodies and re-sweep the register, or name the shape under "WHAT IT CANNOT SEE" with why it is out of scope (perhaps beside the value discards).
-- Then sweep for it, and record each hit's disposition in `escalation-discards.counts`.
+- Then sweep for it, and mark each hit's disposition at its site (`// discard: CLASS — WHY`; the per-file register is gone).
 
 Moved from GUARD to CIW on 2026-11-20, by `git mv`, when GUARD merged into CIW: GUARD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
 
@@ -44,7 +44,7 @@ review). Each passes over a refusal unread, and none matches a one-line
     the arm ahead of it, so it maps only a structural cut-in refusal to
     the section pass's.
 
-  Neither is counted in `escalation-discards.counts`.
+  Neither is counted by `escalation-discards.sh`.
 
 Owed beside the above: widen the pattern to these shapes, or name them
 under "WHAT IT CANNOT SEE", then re-sweep.

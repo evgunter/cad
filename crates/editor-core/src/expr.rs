@@ -314,7 +314,11 @@ impl core::fmt::Display for DimensionError {
                 write!(f, "the constant {num}/{den} is not in lowest terms")
             }
             Self::UnknownDisplayUnit { symbol } => {
-                write!(f, "unknown display unit {symbol:?}")
+                write!(
+                    f,
+                    "unknown display unit {symbol}",
+                    symbol = geom_core::prose::Quoted(symbol)
+                )
             }
             Self::NestedTooDeep { bound } => write!(
                 f,
@@ -2299,6 +2303,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                 (K::Sub(..), O::Two(a, b)) => a - b,
                 (K::Mul(..), O::Two(a, b)) => a * b,
                 (K::Div(..), O::Two(a, b)) => a / b,
+                // atan2: user — an angle the user states or reads
                 (K::Atan2(..), O::Two(y, x)) => y.atan2(x),
                 (K::Min(..), O::Two(a, b)) => a.min(b),
                 (K::Max(..), O::Two(a, b)) => a.max(b),

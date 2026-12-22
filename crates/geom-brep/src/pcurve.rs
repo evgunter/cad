@@ -151,6 +151,8 @@ pub fn ellipse_pcurve_on_plane(
     if !(span.is_finite() && span > 0.0) {
         return Err(PcurveError::DegenerateSpan);
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if span > core::f64::consts::TAU {
         return Err(PcurveError::SpanExceedsPeriod);
     }
@@ -247,6 +249,8 @@ pub fn ellipse_pcurve_on_cylinder(
     if !(span.is_finite() && span > 0.0) {
         return Err(PcurveError::DegenerateSpan);
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if span > core::f64::consts::TAU {
         return Err(PcurveError::SpanExceedsPeriod);
     }

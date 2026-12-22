@@ -106,27 +106,27 @@ fn holds(what: &str, delta: f64, counts: &[Count], inserted: impl Fn(usize) -> b
 const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
     (
         "a bar through, half-width 0.6",
-        1e-1,
-        10,
-        "the correction: one round on each of two faces",
+        1e-2,
+        5,
+        "the lane's points: two on one face and three on the other",
     ),
     (
-        "a bar through, half-width 0.9",
-        1e-1,
-        6,
-        "the join's split: three sides on each of two faces, no round",
-    ),
-    (
-        "a notch beside the seam",
+        "a bar through",
         1e-3,
-        1,
-        "the correction: one round on one face",
+        5,
+        "the lane's points: two on one face and three on the other",
     ),
     (
-        "two notches",
+        "a wide shallow notch",
         1e-3,
-        1,
-        "the correction: one round on one face",
+        2,
+        "the lane's points: two on one face",
+    ),
+    (
+        "a comb of six notches",
+        1e-3,
+        2,
+        "the lane's points: two on one face",
     ),
 ];
 
@@ -137,11 +137,13 @@ const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
 /// of the radius) and the wall cut on a tilt of 0.05, 0.3, 0.8, 1.25 and
 /// 1.35, at δ 10⁻¹, 10⁻² and 10⁻³: every cylinder face holds
 /// `n − 2 + 2h + 2p` triangles, and `p` is nothing on every wall but the
-/// four cells of [`BEYOND_THE_BOUNDARY`]: three where a first
-/// triangulation joins two boundary points more than a column apart at δ
-/// and the correction adds points, and one where the join splits sides
-/// two faces can both make. A face that laid rows would hold a point a
-/// lattice node, on every wall.
+/// four cells of [`BEYOND_THE_BOUNDARY`], where a first triangulation
+/// joins two boundary points more than a column apart at δ. The walls'
+/// rims are divided with their runs (`crates/mesh/README.md`
+/// `[mesh.sizing]`): with the lattice's own columns the cells were
+/// others (a bar of half-width 0.6 and of 0.9 at δ 10⁻¹, a notch beside
+/// the seam and two notches at δ 10⁻³: 18 points against these 14). A
+/// face that laid rows would hold a point a lattice node, on every wall.
 #[test]
 fn a_cut_wall_is_its_boundary_points_alone() {
     for delta in [1e-1, 1e-2, 1e-3] {
@@ -200,22 +202,25 @@ fn a_cut_wall_is_its_boundary_points_alone() {
 /// the cells a column and a half apart at `r = 1` and `10⁻³` mesh at the
 /// first attempt, and it is the cells two columns and a half apart, and
 /// the first `r = 10` cell, that refuse with the correction off. The
-/// points are four to six under the lane's rule
-/// (the middle of the refused triangle's free side whose chord sags
-/// most) and eight under a centroid, which the count would show. Every
-/// cell builds and meshes at every ε the suite runs.
+/// points were four to six under the lane's rule (the middle of the
+/// refused triangle's free side whose chord sags most) and eight under a
+/// centroid, with the lattice's own columns. With the wall's rims divided
+/// with its run (`crates/mesh/README.md` `[mesh.sizing]`) the cells two
+/// columns and a half apart take two each, the `r = 10` cells none, and
+/// three cells a column and a half apart two or three (14 points against
+/// 23). Every cell builds and meshes at every ε the suite runs.
 #[test]
 fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     for (r, delta, h, gap, inserted) in [
-        (1.0, 1e-2, 1.0, 2.5, 4),
-        (1.0, 1e-3, 1.33, 2.5, 6),
-        (1e-3, 1e-5, 1e-3, 2.5, 5),
-        (10.0, 0.1, 10.0, 1.5, 4),
-        (10.0, 0.1, 10.0, 2.5, 4),
-        (1.0, 1e-2, 1.0, 1.5, 0),
-        (1.0, 1e-2, 1.9, 1.5, 0),
+        (1.0, 1e-2, 1.0, 2.5, 2),
+        (1.0, 1e-3, 1.33, 2.5, 2),
+        (1e-3, 1e-5, 1e-3, 2.5, 2),
+        (10.0, 0.1, 10.0, 1.5, 0),
+        (10.0, 0.1, 10.0, 2.5, 0),
+        (1.0, 1e-2, 1.0, 1.5, 3),
+        (1.0, 1e-2, 1.9, 1.5, 2),
         (1.0, 1e-3, 1.33, 1.6, 0),
-        (1e-3, 1e-5, 1e-3, 1.5, 0),
+        (1e-3, 1e-5, 1e-3, 1.5, 3),
         (10.0, 0.1, 13.3, 1.5, 0),
     ] {
         let what = format!("two holes, r {r}, h {h}, gap {gap}");

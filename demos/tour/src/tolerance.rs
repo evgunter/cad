@@ -451,7 +451,7 @@ fn real_study(tol: Tol) {
                 verdict
                     .refused()
                     .iter()
-                    .all(|l| matches!(l.reason, RefusalReason::Budget(_))),
+                    .all(|l| matches!(l.reason, RefusalReason::Budget { .. })),
                 "the caption says every refusal is the leaf budget: {:?}",
                 verdict.receipt()
             );

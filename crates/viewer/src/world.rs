@@ -376,6 +376,10 @@ impl RunStanding {
                 .copied()
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
+                // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
+                // value, or a family evaluated once per member); the tree's re-read moves a
+                // standing between failed and poisoned, never to or from a value, and the hover on
+                // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
                 .collect(),
         ))
@@ -1608,6 +1612,8 @@ impl core::fmt::Display for InSpaces {
             .iter()
             .map(|space| {
                 crate::tree::said(
+                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
+                    // by the document that raised it
                     &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
                 )
             })

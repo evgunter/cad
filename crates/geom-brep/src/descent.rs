@@ -1,12 +1,17 @@
 //! **The stop rule of a certify-and-refine loop.** A loop that refines
 //! until a certified bound clears its target stops, short of that, on
 //! one of two questions: is refinement still paying, and is the work
-//! bounded? Three loops answer both here, each keeping its own body, its
+//! bounded? Four loops answer both here, each keeping its own body, its
 //! own units and its own action on an idle round: the offset fit
 //! ([`crate::offset_fit`]), limb 2's hull subdivision
-//! (`ssi::certify::subdivide`) and limb 3's cover of a carrier at a rung
+//! (`ssi::certify::subdivide`), limb 3's cover of a carrier at a rung
 //! (`ssi::certify`, its bound the widest box still to halve, the one
-//! of the three whose stall is a backstop no row reaches). The
+//! whose stall is a backstop no row reaches), and, past this crate, the
+//! clearance engine's bracket of two faces that share nothing
+//! (`topo::clearance`'s `least_distance`, its bound the bracket's
+//! width). The bracket's round halves one cell of a pair on one axis,
+//! not the whole object, so its two idle rounds are weaker evidence
+//! that refinement has stopped paying than the other loops' are. The
 //! quadrature lanes in `props::quad` take the cumulative budget
 //! ([`Work`]) as their budget stop. None of those lanes takes the stall
 //! today: each splits a round's width into the
@@ -16,7 +21,14 @@
 //! measure door's R2 names, for a lane that cannot split the two. Not
 //! every such loop in the crate reads this home:
 //! `ssi::refine::refine_by_certificate` compares each round with the
-//! previous one and is bounded by the march's step wall.
+//! previous one and is bounded by the march's step wall. Past this
+//! crate, nor does `topo::clearance`'s reading of a part's distance to a
+//! face beside what two faces share (`part_distance::STALL_CUTS`): it
+//! keeps a bracket of two ends, not one bound, and its round cuts one
+//! pair of a frontier, so a round that moves neither end is the common
+//! case while pairs tied at the least low are worked through. Its stall
+//! counts cuts that take no pair off those, at a patience measured in
+//! cuts rather than this module's [`PATIENCE`].
 //!
 //! - **Paying** is measured against the LOWEST certified bound any
 //!   round reached ([`Descent`]): a round that does not lower it is
@@ -28,10 +40,14 @@
 //!   cuts), and a cumulative budget on all rounds together
 //!   ([`Work`]), which bounds the wait where the cap bounds only the
 //!   size.
-//! - **Precedence** ([`Descent::stop`], which every stop of the three
-//!   loops goes through): where a stall and a wall both end one round, the
-//!   stall speaks. It is the finding about the request; a wall says
-//!   only that the loop ran out before learning more.
+//! - **Precedence** ([`Descent::stop`]): where a stall and a wall both
+//!   end one round, the stall speaks. It is the finding about the
+//!   request; a wall says only that the loop ran out before learning
+//!   more. Every stop of the three loops in this crate goes through it.
+//!   The clearance bracket's stall does, and so does its pair budget
+//!   where a round refuses a split for it; a round that would not fit
+//!   the budget at all is not started, by the walk the bracket shares
+//!   with `topo::clearance`'s `min_separation`, and stops it as a wall.
 
 /// How many idle rounds in a row stop a loop: it stops on the second,
 /// so one is let pass.
@@ -51,7 +67,7 @@ pub(crate) const PATIENCE: usize = 2;
 /// reached on it, and how many rounds in a row have not lowered it.
 /// It exists from the first round on, so it always has a lowest bound.
 #[derive(Debug)]
-pub(crate) struct Descent<T> {
+pub struct Descent<T> {
     lowest: (f64, T),
     idle: usize,
 }
@@ -68,7 +84,7 @@ impl<T> Descent<T> {
     /// first round to reach the minimum). While the lowest bound is not
     /// finite no round is idle, and a round that is not finite either
     /// keeps the older `at`.
-    pub(crate) fn after(before: Option<Self>, bound: f64, at: T) -> Self {
+    pub fn after(before: Option<Self>, bound: f64, at: T) -> Self {
         let Some(mut d) = before else {
             return Self {
                 lowest: (bound, at),
@@ -100,7 +116,7 @@ impl<T> Descent<T> {
     /// to refine, or nothing to steer by), which stops it as the stall
     /// does; `wall` is a work bound the next round would pass. A stall
     /// speaks over a wall.
-    pub(crate) fn stop<W>(&self, exhausted: bool, wall: Option<W>) -> Option<Stop<W>> {
+    pub fn stop<W>(&self, exhausted: bool, wall: Option<W>) -> Option<Stop<W>> {
         if exhausted || self.idle >= PATIENCE {
             Some(Stop::Stall)
         } else {
@@ -153,7 +169,7 @@ impl Work {
 
 /// Why a loop stopped short of its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stop<W> {
+pub enum Stop<W> {
     /// Refinement stopped paying: [`PATIENCE`] idle rounds in a row,
     /// or the loop's own exhaustion ([`Descent::stop`]).
     Stall,

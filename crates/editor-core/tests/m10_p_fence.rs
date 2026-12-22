@@ -234,7 +234,7 @@ where
 /// This fixture is the rocker eye and the vesica lens, built through
 /// the typed surface and replayed at the walk's scalar. It uses no
 /// API the lift introduced (`replay` is pre-lift). Its embedding goes
-/// through `profile::Step::map_scalar`, which is younger than the lift,
+/// through `Step`'s walk, which is younger than the lift,
 /// so on a tree older than that door the embed is written out
 /// by hand to carry this file across. A row that REFUSES is
 /// observed as its refusal: the eye does not certify at `Interval`
@@ -284,7 +284,7 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
         let steps: Vec<Step<T>> = closed
             .program
             .iter()
-            .map(|s| s.map_scalar(T::from_f64))
+            .map(|s| s.fixture_at(T::from_f64))
             .collect();
         match profile::replay(&steps, Tol::witness()) {
             Ok(lp) => {
@@ -392,11 +392,17 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
 /// an open row, not a baseline. PR 7354 (SECTCONE, merge
 /// `4a94f7109b`) moved `boss_union`'s `Interval` enclosures, and PR 7299
-/// (judged) narrowed `cut_cylinder`'s; this pin holds PR 7354's move
-/// unjudged, and SECTCONE owes the judgement
-/// (`work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`).
-/// Once that row closes, this pin goes and the row above carries the
-/// fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
+/// (judged) narrowed `cut_cylinder`'s. PR 7354's move is judged: the
+/// boss rim's three arcs on the top plane moved, one arc re-seated a
+/// whole turn lower over the same points, and no outcome moved. Every
+/// moved enclosure is inside the one it had (the seam end from
+/// `±2.0e-14` to `±1.3e-15`) but two, at the junction the re-seated arc
+/// now shares with its neighbour at `−2π/3`: the neighbour's start
+/// widened an ulp each side, to the re-seated arc's end enclosure, and
+/// the re-seated arc's start, shifted `−2π`, widened `1.865e-14` to
+/// `1.954e-14`, an ulp at its new magnitude. The pin now holds main's
+/// later move, unjudged on its own row (below). Once that row closes, this pin goes
+/// and the row above carries the fence. GERM U4c (the planar lane reads `cross`) re-took it: 152
 /// points of eight documents (`heat_sink`, the `nested_islands`
 /// trio, `crossing_slots`, `corner_table`, `boss_union`,
 /// `plate_param`) moved, each to an enclosure inside the one it had,
@@ -425,10 +431,17 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         // its `Instances` value's was `instances` (every per-member node is
         // `NodeResult::Members`); seen as `instances`, main's pin
         // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
-        // Main's value, unjudged: `path_sweeps` joined the corpus and a
-        // second move with f64 unmoved came in beside it
-        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`).
-        (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544),
+        // Main's value before it, unjudged: `path_sweeps` joined the
+        // corpus and a second move with f64 unmoved came in beside it
+        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`):
+        // (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544). Re-pinned with
+        // the line pair (a line's stride read by the doors), f64 unmoved:
+        // on main's tree at `eb7d6574d6` it read
+        // (0x62e4_51b6_adec_f164, 0x9bff_69d8_10ac_6870), and on main's
+        // at `64470cfeb7` the value below (main's own pin above held in
+        // its nightly at `819bd42a26`, between the two). Which reader
+        // moves it is not measured.
+        (0xd062_b52e_53a0_b0e2, 0xcda0_b9ee_cd8a_9636),
         "the corpus's Interval geometry moved"
     );
 }

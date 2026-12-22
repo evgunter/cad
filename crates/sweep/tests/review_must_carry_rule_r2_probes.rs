@@ -330,17 +330,21 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
     // (`stations[0]`, asserted through `deciding > 0` above), so a
     // caller reporting it as the cause would report a margin that
     // passed: {kappas:?} is the spread that makes that concrete.
-    if let MustCarryVerdict::InBand(source) = answer {
-        assert!(
-            source.rung() == MustCarryRung::Bend,
-            "the deciding station's escalation is the second-order reading's: {source:?}"
-        );
-        assert_eq!(
-            source.diag().predicate,
-            Some("tangent_second_order"),
-            "the payload names the deciding station's predicate"
-        );
-    }
+    // The carrier leaves the cylinder, so a station can read a corner
+    // where the one reading of the faces' contact along the carrier reads
+    // a touch: that disagreement refuses at the whole edge's rung and
+    // carries no station's number either.
+    let MustCarryVerdict::InBand(source) = answer else {
+        panic!("the whole edge's reading refuses in band: {answer:?}");
+    };
+    assert_eq!(
+        (source.rung(), source.diag().predicate),
+        (
+            MustCarryRung::Span,
+            Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS)
+        ),
+        "the escalation is the whole edge's, at no station's number: {source:?}"
+    );
 }
 
 /// A sphere and a coaxial cylinder read along a MERIDIAN circle —
