@@ -977,7 +977,9 @@ tiers".
   4. **Tier 3′, pseudomanifold:** the honest at-rest tier for results
      that touch through distinct entities: tier 3, a global coincidence
      census, and certification of contact records in both directions,
-     never scanning to bless.
+     never scanning to bless. Each meeting no record states has one
+     search: between two solids the census's, and within one solid the
+     embedding question's (below).
 
   A **finished body** (`AtRestBody`) holds its contact records, none
   for a body that touches nothing, and passes tier 3′ against them
@@ -999,7 +1001,10 @@ tiers".
   sheets leave it; the injectivity question reads each tie as it reads
   a shared edge or vertex, from those facts, and examines everything
   else of both faces. A meeting no tie states is a crossing, and the
-  defect of the op that made it. A tie the census cannot read (a record
+  defect of the op that made it. Within one solid the question is the
+  one search for such a meeting, on every surface kind: the census
+  reads a solid's own cells only where a tie names them, to confirm it
+  and read its sides, and searches only between solids. A tie the census cannot read (a record
   held on its citation alone), or of a kind the question has no reading
   for yet, refuses typed at the gate, naming it; an area contact inside
   one shell refuses already (`TouchesItself`). Between two solids that
@@ -1260,8 +1265,11 @@ tiers".
   type, never a mutable `Body` field.
 - **The census reads one number per cell pair.** `[topology.census]`
   A census finding decides one number per pair of cells (two edges,
-  an edge and a face, a vertex and a face, two faces), read between
-  the cells themselves, never between the infinite lines or planes
+  an edge and a face, a vertex and a face, two faces), and each such
+  number has one reader: the census reads it between cells of two
+  solids, and at a tie within one; between cells of one solid that no
+  tie joins it is the embedding question's ([topology.tiers]). It is
+  read between the cells themselves, never between the infinite lines or planes
   they lie on, and signed where a face gives a side. For cells that
   share nothing it is their minimum distance. Cells that share a
   vertex, a point key or an edge meet there by construction, and the
@@ -1291,7 +1299,9 @@ tiers".
   leaves on the result a contact record citing it, which every reader
   and every placement of that body carries, so the touch is never
   decided again. Inside one op's
-  result it is that op's defect, refused typed. An overlap between two
+  result it is that op's defect, refused typed: by the census between
+  two of its solids, and by the embedding question within one
+  ([topology.tiers]). An overlap between two
   pieces of an assembly an op was handed is never the op's refusal:
   carried, it stays the `⊔`'s finding, and made by material the op
   added, it is a new finding at that op ([operations.operators]). Every op, the boolean
