@@ -21,8 +21,8 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Sentence, Speaker, Spell,
-    VarDef, VarId, VarKind,
+    BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Speaker, Spell, VarDef,
+    VarId, VarKind,
 };
 
 use crate::world::{Covers, RunStanding};
@@ -205,7 +205,7 @@ pub fn named(doc: &Doc<ProfileProgram>, bodies: &[VarId]) -> String {
     let by = Speaker::of(doc);
     let said: Vec<String> = bodies
         .iter()
-        .map(|&body| crate::tree::said(&Sentence::clone(&by.read(body))))
+        .map(|&body| crate::tree::said(&pncad::document::sentence!(by.read(body))))
         .collect();
     match said.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
