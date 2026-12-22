@@ -220,15 +220,15 @@ hides a defect.
   budget, in place of a search of the debug text.
 - **`f64` and `Interval` are two rows**, both in the slow set.
 
-**What moved**, of the fifty default-ε verdicts. All thirty as-built or
-off-edge ones read `Embedded`. At `h = 1`, for each of the three `f`:
+**What moved**, of the fifty default-ε verdicts. The twenty-six
+as-built or off-edge ones read `Embedded`. At `h = 1`, for each of the three `f`:
 
 | pose | `f64` was listed | `f64` now | `d/(K·ε) − 1` at `f64`, `1v1`/`3v1` | `Interval` now |
 |---|---|---|---|---|
-| turned | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −6.1e-9 | `BandGap 1v1/3v1` |
+| turned | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −2.6e-17 to 6e-18 | `BandGap 1v1/3v1` |
 | a hundred units out | `Pairs`, `BandGap 1v1/2v1` | `Sliver 1v1/3v1` | −6.3e-7 | `BandGap 1v1/3v1` |
 | non-dyadic | `Embedded` | `Embedded` | past or at it | `BandGap 1v1/3v1` |
-| mirrored | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | 0 to 3e-17 | `BandGap 1v1/3v1` |
+| mirrored | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −6.1e-9 | `BandGap 1v1/3v1` |
 
 In closed form each of these pairs stands at `1.0·K·ε`, so each refusal is
 right: none comes from a loose bound. At `Interval` every slab was listed
@@ -238,3 +238,18 @@ as refused at the extrude door.
 and `2v1`/`4v1` of each mirrored on-edge slab, asked alone, stand
 `√(K² + 0.81)·ε = 1.00404·K·ε` apart and refuse. The pin goes red when
 they read `Embedded`, and says that is the bound tightened.
+
+**Mutants**, each red (the first two in the kernel, env-gated in a local
+build and not committed):
+
+| mutant | red at |
+|---|---|
+| the part ask off (every part reads `Clear`) | the default list, at both scalars; at ε 1e-6 the loose pairs' pin (`1v1`/`6v1` reads `Embedded`) |
+| `1v1`/`3v1` read at half its distance | the as-built `(1.002, 1.0)`, `Sliver 1v1/3v1`: `f64` at all three ε, `Interval` at the default |
+| the admission widened to every `h` | `a_refusal_is_admitted_only_at_the_bands_edge`, `BandGap 1v1/3v1` at `h = 1.01` |
+
+**Green** at ε 1e-9, 1e-6 and 1e-12, both scalars: this branch with main
+`4f212d551a` merged, and the same file on `embed/rest-trim-bound`
+`a7cf847e34` (PR 9713) and `embed/rest-head-strata` `cc25f7be15`
+(PR 9718). Local runs. The oracle read this geometry's `f64` parts at the
+three ε rows too: no `Clear` under `K·ε`, no `InBand` at or past it.

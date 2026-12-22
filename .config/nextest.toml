@@ -1522,10 +1522,13 @@ failure-output = "immediate-final"
 # and Interval, every face of each union asked of the embedding door
 # (hosted, alone, four readings from 6.8 s to 14.8 s, PR 9515):
 #   14.8 s  sweep::all rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose
-# A thin slab's end faces read whole: five slabs in five poses at f64 and at
-# Interval, each asked whole at the doors' pair budget (hosted, PR 9513's
-# kernel job, alone, the fastest of three):
-#    4.26 s  sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+# A thin slab's end faces read whole: five slabs in five poses, a row per
+# scalar, each asked whole at the doors' pair budget, and two pairs of each
+# mirrored slab at the band's edge asked alone. The part asks at the band's
+# edge, which no cut decides, are most of the cost (local dev, opt 1, two rows
+# at once, a 4-vCPU box):
+#   24 s     sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
+#   34 s     sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval
 # The buried-body rows (a body seat selects its material): each builds
 # its blocks or its loft and asks the clearance at `Interval`, the
 # nested ones reading the containment door on the `f64` rebuild (local
