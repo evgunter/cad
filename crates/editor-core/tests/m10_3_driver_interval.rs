@@ -672,8 +672,7 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
     let past = slab(1.0, hi);
     let why = one_leafs_undecided(&past, &analyzed_box(&past, &AnalysisPolicy::default()));
     assert_eq!(
-        why,
-        ["bool_ring_run_winding"; 4],
+        why, ["bool_ring_run_winding"; 4],
         "just past the ceiling a ONE-LEAF replay is undecided on the four walls' windings alone; \
          a different predicate means the mechanism that sets the ceiling moved"
     );
