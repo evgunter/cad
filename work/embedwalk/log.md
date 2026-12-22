@@ -406,3 +406,7 @@ evidence. (EMBEDCONE orchestrator)
   - **`seam-trace`:** a new lane; nothing had been traced.
   - Dispatched **`rk-probe-margin`** (test only; orchestrator's read) for the P1 `the-tilted-rk-probe-slab-…`. The orchestrator chose the wider margin over expecting the refusal, provided the probe keeps its purpose.
   - EMBED has an orchestrator again. Its share-nothing unit builds on this program's windows and regions, so `sphere-key` keeps its change to `Window` to one field.
+- 2026-12-22 — **PR 9773 merged** (`seam-trace`, tracker only; orchestrator's read). The three `seam_siblings_flipped_together` gate blockers decline at the pole their two faces share: its joints round one float short of the band's end, so step 2 of `meets_on_shared` finds no pole vertex, and step 4 declines the same cells. The gap came with PR 9355.
+  - Filed P1 `the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`. A measured spelling (the band ends at the pole joints' own latitudes) passes all three on the gate at four ε, together with PR 9479 and the record key.
+  - Next unit **`pole-joints`** (letter **H**, DUAL; logged here before any draw): it widens a certifying reading by up to `chart_slack`. It is held until PR 9479's fix pass settles, because both edit `meets_on_shared`.
+  - The live gate branch is `embedgate/gate`; `embedgate/gate-main` is stale.
