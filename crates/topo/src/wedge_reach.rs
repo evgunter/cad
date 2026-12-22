@@ -855,6 +855,53 @@ pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) ->
     geom_brep::oval_clearance(carrier, line)
 }
 
+/// TEMPORARY CENSUS PROBE.
+pub(crate) fn probe_runs<T: Decide + geom_brep::ScalarLanes>(
+    w: &WedgeReach<'_, T>,
+    faces: [FaceKey; 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> (Lever<T>, Option<Lever<T>>) {
+    let one = |face| {
+        let lo = w.run_from_edge(face, carrier, (t0, t1));
+        let edges: Vec<Used<T>> = {
+            let view = w.body.proven_face(face);
+            let mut m = std::collections::BTreeMap::new();
+            for (_, members, _) in view.boundary_by_loop() {
+                for member in members {
+                    if let BoundaryMember::Edge { edge, .. } = member {
+                        if let Some(c) = edge.certified() {
+                            m.entry(edge.key()).or_insert((c.carrier().clone(), c.params(), 0)).2 += 1;
+                        }
+                    }
+                }
+            }
+            m.into_values().collect()
+        };
+        let small = !matches!(decide("probe_run", Margin::of(lo.length()), band), Ok(Sign::Positive));
+        let lo = if small {
+            spanned(&RimPieces::of(&edges), carrier).map_or(lo, |r| lo.max(r))
+        } else { lo };
+        let read = w.face(face);
+        let hi = w.cover(&read, face).map(|c| {
+            let around = match carrier {
+                Curve3::Line(l) => Some(geom::cover::Around::Line(*l)),
+                Curve3::Circle(ci) => geom_brep::centre_line(carrier).map(|axis| geom::cover::Around::Circle(geom::cover::Core { axis, radius: ci.radius() })),
+                _ => None,
+            };
+            match around {
+                Some(a) => Lever::of_consumed_extent(c.range_about(&a).1),
+                None => ExtentBall::of_cover_from(Some(c), carrier.mid_point(t0, t1)).lever(),
+            }
+        });
+        (lo, hi)
+    };
+    let [(a, ah), (b, bh)] = faces.map(one);
+    let hi = match (ah, bh) { (Some(x), Some(y)) => Some(x.min(y)), (x, y) => x.or(y) };
+    (a.min(b), hi)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rim_fuzz;

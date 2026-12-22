@@ -3257,3 +3257,63 @@ mod tests {
         assert!(matches!(class, Ok(Some(_))), "{class:?}");
     }
 }
+
+/// TEMPORARY CENSUS PROBE.
+#[doc(hidden)]
+pub fn probe_meter<T: Decide>(
+    walk: &WedgeWalk<'_, T>,
+    reach: crate::ReachBounds<'_, T>,
+    run_lo: geom_core::Lever<T>,
+    run_hi: Option<geom_core::Lever<T>>,
+    band: Band,
+) -> Option<String> {
+    let (out, _) = geom_core::k_stats::detached(|| {
+        let stations = read_stations(walk, reach, band).ok()?;
+        let mut lines = Vec::new();
+        for (i, station, [f1, f2]) in stations {
+            let p = station.point();
+            let old = match classify_faces(f1, f2, p, reach, band) {
+                Ok((d, _)) => format!("{:?}", d.class()),
+                Err(_) => "InBand".to_string(),
+            };
+            let jet = crate::tangent::jet_of(f1, f2, p, station.tangent());
+            let s = jet.sin_theta;
+            let one = T::one();
+            let (a1, a2) = (f1.arm(p).length(), f2.arm(p).length());
+            let sum = one / a1 + one / a2;
+            let rel = jet.kappa_rel.abs();
+            let tight = (rel + s * sum).min(sum);
+            let m = |k: T, r: geom_core::Lever<T>| {
+                let q = k * r.length() / s;
+                let g = (one - q.min(one) / T::integer(2)) / q.max(one);
+                Margin::levered(s * g, r)
+            };
+            let sign = |m: Margin<T>| match geom_core::k_stats::decide("probe_meter", m, band) {
+                Ok(s) => format!("{s:?}"),
+                Err(_) => "inband".into(),
+            };
+            let first = sign(Margin::levered(s, run_lo));
+            let (lo, lo_tight) = (sign(m(sum, run_lo)), sign(m(tight, run_lo)));
+            let hi = run_hi.map_or("none".into(), |r| {
+                if sign(Margin::levered(s, r)) == "Zero" { "Zero".into() } else { sign(m(rel, r)) }
+            });
+            let new = |lo: &str| if lo == "Positive" { "Transverse" } else if hi == "Zero" { "Smooth" } else { "InBand" };
+            let arm = reach.folded(f1.arm(p)).folded(f2.arm(p)).below();
+            let bend = |arm: geom_core::Lever<T>| sign(Margin::sagitta(rel, arm));
+            let (b_old, b_new) = if old == "Smooth" || new(&lo_tight) == "Smooth" {
+                (bend(arm), bend(arm.min(run_lo)))
+            } else { (String::new(), String::new()) };
+            if old != new(&lo) || old != new(&lo_tight) || b_old != b_new {
+                lines.push(format!(
+                    "{old}->{}/{} bend {b_old}->{b_new} st{i} first={first} lo={lo} lotight={lo_tight} hi={hi} sin={s:?} rel={rel:?} sum={sum:?} Rlo={:?} Rhi={:?} reach={:?}",
+                    new(&lo), new(&lo_tight), run_lo.length(), run_hi.map(|r| r.length()), reach.below().length()
+                ));
+            }
+        }
+        let n = lines.len();
+        let mut first = lines.into_iter().next()?;
+        first.push_str(&format!(" n={n}"));
+        Some(first)
+    });
+    out
+}
