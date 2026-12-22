@@ -2565,7 +2565,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 piercing: Operand::A,
                 point,
                 normal: ring_normal,
-                strut_side: NewVertexSide::Below,
+                strut_side: NewVertexSide::Above,
                 runs: run_germs
                     .iter()
                     .enumerate()
