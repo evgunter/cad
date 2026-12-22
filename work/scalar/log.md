@@ -1766,7 +1766,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - 2026-12-18 — (ONEROUND, `oneround/spline-drift`, PR 9012) Struck `Carry` from `the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`'s list of `spline_incidence.rs`'s `pub(crate)` items: PR 9012 deletes it. The row's argument stands with the other five names.
 - 2026-12-19 — (SPARE orchestrator, PR 9494) Filed `an-interval-with-double-double-ends` here (P2, H, design: true): an outward-rounded interval with `geom_core::exact::Dd` ends, the use ONEROUND's 17 grazing-circle carriers would need. PR 9494 adds `Dd` to `geom_core::exact`; it touches no SCALAR path except `scripts/gates/interval-square-allowlist.sh`'s `ALLOWLISTED_HOMES`, which gains `exact.rs` and two `conic_oracle` test-support files (their `x * x` are `f64`/`Dd` products).
 
-## 2026-12-22 19:16Z — resumed after the pause; the trim unit dispatched
+## 2026-12-22 19:14Z — resumed after the pause; the trim unit dispatched
 
 - **Resumed** at the user's word at about 19:08Z, after the pause that began 2026-12-14. Main moved about 5,000 commits in that time.
 - **What changed in the binding docs** since the pause (re-read):
