@@ -12,8 +12,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::join::{
-    FrameError, FrameExtent, face_pair_section_loops, germ_branch, germ_rides_carried,
-    pair_section_frame_at,
+    StraightError, StraightExtent, face_pair_straight, germ_branch, germ_rides_carried,
+    pair_section_straight_at,
 };
 use super::section_table::SectionTable;
 use super::{BooleanError, HalfGerm, Locus};
@@ -176,7 +176,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                 first,
                 "{what}: one generator, one component"
             );
-            let framed = face_pair_section_loops(&table, (a, fa), (b, fb), band());
+            let framed = face_pair_straight(&table, (a, fa), (b, fb), band());
             assert!(
                 matches!(framed, Err(BooleanError::JoinDesync { .. })),
                 "{what}: no frame of a pair the value builds, got {framed:?}"
@@ -207,13 +207,13 @@ fn a_plane_cone_pair_is_never_framed_by_its_kinds() {
     ] {
         let plane = plane_at(at, normal);
         for extent in [
-            FrameExtent::Radii,
-            FrameExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 3.0)),
+            StraightExtent::Radii,
+            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 3.0)),
         ] {
             for (x, y) in [(&plane, &cone), (&cone, &plane)] {
-                let got = pair_section_frame_at(x, y, extent.clone(), b);
+                let got = pair_section_straight_at(x, y, extent.clone(), b);
                 assert!(
-                    matches!(got, Err(FrameError::Desync(_))),
+                    matches!(got, Err(StraightError::Desync(_))),
                     "{what}: plane×cone by its kinds, got {got:?}"
                 );
             }
@@ -438,7 +438,7 @@ fn a_pose_that_carries_nothing_refuses_typed() {
                             matches!(got, Ok(SectionPick::Only)),
                             "{what}: an open conic names no component, got {got:?}"
                         );
-                        let framed = face_pair_section_loops(&table, (&a, fa), (&b, fb), band());
+                        let framed = face_pair_straight(&table, (&a, fa), (&b, fb), band());
                         let Err(
                             refused @ BooleanError::GermSectionOpenConic {
                                 conic: got_conic, ..

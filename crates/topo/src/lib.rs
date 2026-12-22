@@ -438,7 +438,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 
@@ -728,7 +730,8 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
+        quadrature_rounds, read_points, region_carries_of, shell_references,
+        volume_role_door_reading, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]

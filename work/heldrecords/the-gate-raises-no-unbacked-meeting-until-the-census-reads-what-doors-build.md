@@ -230,6 +230,7 @@ the split's side. Measured 2026-12-07 (`heldrecords/split-3prime-gate-measure`,
 every ε): editor-core `ops_over_an_overlapping_assemble`
 `a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding`,
 `a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today`
+(now `..._splits_each_piece`, which builds since PR 9739)
 and `a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses`
 refuse `InstanceInterference`, `SameSideInterference` and
 `UnrecordedContact { EdgeFacePierce }` between the two bars.

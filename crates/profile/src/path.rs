@@ -3537,6 +3537,9 @@ pub struct Core<T: Real> {
     /// it was drawn as a segment ([`Core::set_leaving`]) or not drawn at
     /// these values ([`Core::not_drawn`]).
     drawn: Vec<bool>,
+    /// Per piece `drawn` holds as not drawn, in its order, where its
+    /// construction starts it and the carrier it lies on.
+    undrawn: Vec<program::PieceEmission<T>>,
     /// How many of `drawn` are drawn: the segments set so far.
     segments: usize,
     /// Where a step was recorded over one that left something it was
@@ -3587,6 +3590,7 @@ impl<T: Real> Core<T> {
             walk: Ok(Box::new(shape::Walker::new())),
             due: std::collections::VecDeque::new(),
             drawn: Vec::new(),
+            undrawn: Vec::new(),
             segments: 0,
             skipped: None,
             bound_run_out: None,
@@ -3927,10 +3931,17 @@ impl<T: Decide> Core<T> {
 
     /// **The next piece the schedule names for this step is not drawn**
     /// at these values: a run whose fit is `Zero`, or a side a fillet
-    /// arc fills whole. `role` is checked as [`Core::fill`]'s is.
-    fn not_drawn(&mut self, role: PieceRole) -> Result<(), PathError<T>> {
+    /// arc fills whole. `role` is checked as [`Core::fill`]'s is;
+    /// `constructed` is where the run would start and what it would run
+    /// along.
+    fn not_drawn(
+        &mut self,
+        role: PieceRole,
+        constructed: program::PieceEmission<T>,
+    ) -> Result<(), PathError<T>> {
         self.take_due(Due::Fill(role))?;
         self.drawn.push(false);
+        self.undrawn.push(constructed);
         Ok(())
     }
 
@@ -4108,6 +4119,9 @@ impl<T: Real> Core<T> {
     /// Finishes the loop, returning it PAIRED with the program that
     /// produced it (see [`ClosedLoop`]).
     fn finish(mut self, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>> {
+        if let Some(sink) = self.guide.emitting() {
+            sink.put(self.emitted()?);
+        }
         let (links, joints, structure) = self.lower(Ends::Closed, tol)?;
         Ok(ClosedLoop {
             loop_: ConstructedLoop::from_chain(links, joints),
@@ -4170,6 +4184,36 @@ impl<T: Real> Core<T> {
             }
             Leaving::Unset => return Err(disagrees("a chain stored a segment no verb set")),
         })
+    }
+
+    /// **Every piece the chain has emitted**, in its order, with where
+    /// it starts and what it runs along: a drawn piece read off its
+    /// stored segment as it stands, an undrawn one off its construction
+    /// ([`program::prefix_emission`]).
+    fn emitted(&self) -> Result<program::Emitted<T>, PathError<T>> {
+        let fills = self.agreement()?.pieces();
+        if fills.len() != self.drawn.len() {
+            return Err(disagrees(
+                "a replay left a piece its schedule names unfilled",
+            ));
+        }
+        let (mut segment, mut undrawn) = (0, self.undrawn.iter());
+        fills
+            .into_iter()
+            .zip(&self.drawn)
+            .map(|(piece, &drawn)| {
+                let emission = if drawn {
+                    let (start, stored) = self.stored_segment(segment, None)?;
+                    segment += 1;
+                    program::PieceEmission::of(start, stored)
+                } else {
+                    *undrawn
+                        .next()
+                        .ok_or(disagrees("an undrawn piece with no construction"))?
+                };
+                Ok((piece, emission))
+            })
+            .collect()
     }
 
     /// **What the finished chain filled, read off the schedule**
@@ -5332,7 +5376,7 @@ impl<T: Decide> Core<T> {
         let trims =
             self.fit_arc_fillet(arc.resolver, bound_at, [incoming, arrival], arc.radius, tol)?;
         let run = verbs::Pending::Arc(arc).run();
-        self.emit_fillet_in(&trims, run, arc.anchor)?;
+        self.emit_fillet_in(&trims, run, incoming)?;
         match kind {
             ArrivalKind::Seam => {
                 // The fillet arc IS the closing segment; the entry
@@ -5566,7 +5610,13 @@ impl<T: Decide> Core<T> {
         // to the origin, as the fits decided. It records the ray's unit.
         match self.run_in_end(trims.fit_in, trims.t1, pending.origin)? {
             Some(end) => self.push_straight_run_in(end, Some(pending.dir))?,
-            None => self.not_drawn(PieceRole::RunIn)?,
+            None => self.not_drawn(
+                PieceRole::RunIn,
+                program::PieceEmission::on_side(
+                    self.head()?,
+                    arc_fillet::SideCarrier::Ray(pending.dir),
+                ),
+            )?,
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
         // (Positive fit: as the raw fillet; Zero fit: the
@@ -5615,10 +5665,14 @@ impl<T: Decide> Core<T> {
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
         run: Option<verbs::SideRun<T>>,
-        origin: Point2<T>,
+        incoming: arc_fillet::FilletSide<T>,
     ) -> Result<(), PathError<T>> {
-        let Some(end) = self.run_in_end(t.fit_in, t.t1, origin)? else {
-            return self.not_drawn(PieceRole::RunIn);
+        let Some(end) = self.run_in_end(t.fit_in, t.t1, incoming.anchor)? else {
+            let head = self.head()?;
+            return self.not_drawn(
+                PieceRole::RunIn,
+                program::PieceEmission::on_side(head, incoming.carrier),
+            );
         };
         match t.in_arc {
             None => self.push_straight_run_in(end, None),
@@ -7160,8 +7214,11 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
             // an arc-carrier fillet (a Zero fit lands it there), and on a
             // straight pair the tangent point `t2`, which the fit gate has
             // just classified as within ε of `anchor`.
-            self.core.not_drawn(PieceRole::Leg)?;
             let head = self.core.head()?;
+            self.core.not_drawn(
+                PieceRole::Leg,
+                program::PieceEmission::on_side(head, arc_fillet::SideCarrier::Ray(dir)),
+            )?;
             Ok(in_state(self.core, leg_end_tip(head, dir, arc.radius)))
         }
     }

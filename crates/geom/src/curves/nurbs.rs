@@ -222,6 +222,21 @@ struct PlanChain<'a, C, T> {
     fresh: &'a dyn Fn(f64) -> T,
 }
 
+/// Whether two bases are one: one knot structure, and every knot value and
+/// weight one value by `same`.
+fn all_same<T: Real>(
+    knots: &Knots<T>,
+    other_knots: &Knots<T>,
+    weights: &[T],
+    other_weights: &[T],
+    same: &impl Fn(T, T) -> bool,
+) -> bool {
+    let all = |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+    knots.structure() == other_knots.structure()
+        && all(knots.values(), other_knots.values())
+        && all(weights, other_weights)
+}
+
 macro_rules! nurbs_curve {
     ($Curve:ident, $Window:ident, $Point:ident, $Vector:ident, $dim:literal, $($c:ident),+ $(; memo $spans:ident)?) => {
         #[doc = concat!("The control window one knot span selects on **one** [`", stringify!($Curve), "`]")]
@@ -674,17 +689,22 @@ macro_rules! nurbs_curve {
                     accel_spans: _,
                     $($spans: _,)?
                 } = other;
-                let all = |a: &[T], b: &[T]| {
-                    a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y))
-                };
-                knots.structure() == other_knots.structure()
-                    && all(knots.values(), other_knots.values())
+                all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
                     && control
                         .iter()
                         .zip(other_control)
                         .all(|(p, q)| true $(&& same(p.$c, q.$c))+)
-                    && all(weights.values(), other_weights.values())
+            }
+
+            /// **Whether `other` is on this curve's basis**: one knot
+            /// structure, and every knot value and weight one value by
+            /// `same`; the control points are not read. Two curves on one
+            /// basis differ by the same rational combination of their
+            /// control points' differences at every parameter.
+            pub fn same_basis(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+                let weights = (self.weights.values(), other.weights.values());
+                all_same(&self.knots, &other.knots, weights.0, weights.1, &same)
             }
 
             /// The parameter domain (first knot at multiplicity

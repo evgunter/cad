@@ -2714,3 +2714,12 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - **Coupled:** SCALAR's `scalar/a-recorded-end-reads-its-run` rewrites `classify::edge_roots` around `window_at_an_end`, which this deletes; its row carries a note.
 
 2026-12-21 — **`[ev]` PR 9733**: the gap-band half of P0 `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`. Two designers (draw on `analysis/design-fork/splice-gap-band-end`, reports there), two reconciliation rounds, agreed: an end the band reads in its gap owns no meeting and is owed a meeting that holds it or lies within the escalation width of it, else it escalates; a run with a point in the gap joins neither way. One question to Ev: refuse, or report the inside meeting with the end off the face. The unit (the fold goes, every run read three ways, an end-first pass in `cross`, the oracle flips) is built after the answer. Off the question, from round 2: a live silent answer on main, a root just past the stop with the start 3ε off and read by no run (a meeting at the stop, the start silently off the face); it is this unit's to cure. Disclosed in the PR: about 5,700 newly refusing answers on the 182,160-arc end battery (the implementing lane's count for the run change, not re-run).
+2026-12-22 19:17Z: **a note from SCALAR** (shared ground: `curve_face/composite/walk.rs`).
+- SCALAR's recorded-end unit stopped on main: PR 9688 removed `window_at_an_end`, and the route through `edge_roots` was the reader deciding by the vertex's record.
+- It is re-scoped onto your ground. The branch is `scalar/a-recorded-end-is-crosss-meeting`, from main, for SCALAR P1 `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run`.
+- **The change.** The spline composite's `near_end`/`past_the_end` answer an end the walk reads ON, whose run is the end's monotone piece holding one root, as that end's meeting with the run as its allowance, as `OnSpan::Joined` carries one. `edge_roots` is unchanged and reads it through `ends_agree`.
+- **The ground for it:**
+  - DL5.2 as ruled on PR 9181: within the band, the root and the end are one meeting;
+  - your 9688 sentence: what an end owns is `cross`'s answer.
+- **Not touched:** an end the band reads in its gap, the question of your `[ev]` PR 9733. The lane is told to stop if its change would decide one.
+- The PR will announce the seam.
