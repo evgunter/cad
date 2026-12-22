@@ -1676,3 +1676,7 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - m-b: two rows in `carrier_image_rows.rs`. Each goes red at all three ε under its mutant (chart_foot on the old door; the old negated clause).
 - Main merged in twice: `6ba32171712` and `e162b73d6e0`. I read the combined diffs: each conflict is only in `.config/nextest.toml`'s slow-set list, with both sides' entries kept.
 - CI on `6ba3217` was all green, including the 1e-12 walk. Ruling: merge `e162b73` once the kernel/app/lint/slow-set jobs are green. I won't wait for its 1e-12 walk, since the only conflict was the slow-set list and the previous head's walk was green.
+
+## 2026-12-22 01:11Z — PR 7537 merged
+
+- Merged at e162b73d6e (merge commit 15aa795a0c). Every job was green except the 1e-12 tour walk, which was still running; per the ruling, I did not wait for it, as the previous head 6ba3217 had a green walk. The teacost lane's stacked PR retargets to main.
