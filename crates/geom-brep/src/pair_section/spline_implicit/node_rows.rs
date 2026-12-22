@@ -1425,7 +1425,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     let plane = level(0.0);
     let form = crate::ssi::residual::ImplicitForm::of(&plane).unwrap();
     if let Err(why) = crate::ssi::certify::chart_proves(&b, net, &form, band()) {
-        panic!("the chart probe proves the hand-built tube at its pads: {why}");
+        panic!("the chart probe proves the hand-built tube at its pads: {why:?}");
     }
     let got = super::witness(
         &b,

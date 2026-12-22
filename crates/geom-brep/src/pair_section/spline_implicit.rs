@@ -569,6 +569,14 @@ fn witness(
     net: &NurbsSurface<f64>,
     partner: Bracketed<'_>,
 ) -> Option<(Point3<f64>, f64)> {
+    let (at, window) = witness_window(b)?;
+    bracket(net, partner, at, window)
+}
+
+/// The point [`witness`] brackets from, `P(mid)`, and the window of the
+/// branch's certified chart tube, laid as the certificate records, that
+/// holds it.
+fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
@@ -589,7 +597,7 @@ fn witness(
         .into_iter()
         .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)?;
     let at = pcurve.eval(mid);
-    bracket(net, partner, (at.x, at.y), window.rect)
+    Some(((at.x, at.y), window.rect))
 }
 
 /// The most doublings [`bracket`] takes. It is not what ends a search:
@@ -1373,6 +1381,28 @@ fn ray_at(
     let pinched = || SectionError::Pinched {
         predicate: NODE_RAY,
     };
+    let last = before_node(b, end)?;
+    let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
+        .map(|r| NurbsBoxes::new(net).rect_box(r))
+        .ok_or_else(pinched)?;
+    // The end tangent, leaving the node.
+    let (t, sense) = if end == 0 {
+        (b.params.0, 1.0)
+    } else {
+        (b.params.1, -1.0)
+    };
+    let tangent = b.carrier.ders1(t).1 * sense;
+    named_ray(image, tangent, node, extent, band)
+}
+
+/// The window of an arc's certified chart tube, laid as the certificate
+/// records, next to the node's box at its `end` ([`ray_at`]).
+///
+/// # Errors
+///
+/// [`SectionError::Unaccounted`] where the arc's tube does not end in
+/// the node's box, or holds no box of its own before it.
+fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };
@@ -1414,17 +1444,7 @@ fn ray_at(
             "an arc between two nodes holds no window of its own between their boxes",
         ));
     }
-    let image = UvWindow::new(last.rect.u.0, last.rect.u.1, last.rect.v.0, last.rect.v.1)
-        .map(|r| NurbsBoxes::new(net).rect_box(r))
-        .ok_or_else(pinched)?;
-    // The end tangent, leaving the node.
-    let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
-    } else {
-        (b.params.1, -1.0)
-    };
-    let tangent = b.carrier.ders1(t).1 * sense;
-    named_ray(image, tangent, node, extent, band)
+    Ok(last.rect)
 }
 
 /// **The ray an arc end names at its node** (C5), by index in

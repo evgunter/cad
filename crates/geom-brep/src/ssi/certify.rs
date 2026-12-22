@@ -67,8 +67,9 @@
 //! D2's "the branch of S₁∩S₂ through the witness" is only
 //! checkable if branch-uniqueness near the cache is **proved**. Over a
 //! chain of boxes covering the carrier with certified radius ρ — in the
-//! chart form, the pcurve's windows over runs of its spans padded along
-//! each axis by ρ over that axis's chart speed, the pad
+//! chart form, the pcurve's windows over runs of its spans, or one per
+//! span where the certificate records [`ChartLayout::Spans`], padded
+//! along each axis by ρ over that axis's chart speed, the pad
 //! [`SsiTube::Chart`] records —
 //! this module proves what the enclosures actually support — stated exactly,
 //! because a slightly-too-strong claim here is the one that would
@@ -261,7 +262,8 @@ pub enum SsiTube<T> {
         nodes: CubeHalves,
     },
     /// The chart arm (plane × NURBS): a chain of windows over runs of
-    /// the wall pcurve's spans ([`chart_tube`]), padded per axis
+    /// the wall pcurve's spans, or one per span where `layout` is
+    /// [`ChartLayout::Spans`] ([`chart_tube`]), padded per axis
     /// in chart units. The rung is the ladder radius in metres that was
     /// tried, a label and not a metre bound on the region; the pads are
     /// that radius divided by each axis's chart speed, and they are the
@@ -2233,6 +2235,26 @@ pub(crate) struct Rung {
 }
 
 impl Rung {
+    /// Whether the rung's chain is a graph (a zero-free margin) proved
+    /// one arc: the structure a rung is taken on ([`Rung::certifies`],
+    /// [`narrowest_proving`]).
+    fn proved(&self) -> bool {
+        is_graph(self.clearance) && matches!(self.one_arc, Some(Ok(())))
+    }
+
+    /// The rung taken as limb 3's tube ([`limb_three`]): `None` where it
+    /// is not [`Rung::proved`], else its margin decided once at the band
+    /// ([`tube_transversality`]), the transversality or the refusal.
+    fn certifies<T: Decide>(&self, extent: T, band: Band) -> Option<Result<T, SsiError>> {
+        let clearance = self.clearance.filter(|_| self.proved())?;
+        Some(tube_transversality(
+            clearance,
+            extent,
+            (self.boxes, None),
+            band,
+        ))
+    }
+
     /// A rung at which a box's transversality enclosure was refused
     /// ([`tube_margin`]): it measured nothing, so it has no margin and
     /// no proof, and [`limb_three`] counts it rather than reading it.
@@ -2411,21 +2433,28 @@ pub(crate) const NODE_BOX_REACH: f64 = 2.0;
 /// a window per span on a fine image holds it to one.
 pub(crate) const RUN_EXTENT_PADS: f64 = 1.0;
 
-/// **The chart tube's windows** (C2): **one padded rectangle per run of
-/// consecutive nonempty spans** of the pcurve, the run's hull widened by
-/// `pad = (pad_u, pad_v)`, a run growing while its hull's extent along
-/// each axis stays within [`RUN_EXTENT_PADS`] of that axis's own graded
-/// pad (a span wider than its pad is a run alone). Limb 3's probe proves over exactly these, and the
-/// accounting pass banks exactly these, so the two read one region.
+/// **The chart tube's windows** (C2), laid as `layout` says:
 ///
-/// Per run, deliberately — not one rectangle around the whole pcurve:
-/// a bounding box of a curve that wanders across its domain contains
-/// regions the curve never enters, and the accounting pass would
-/// account for cells nobody proved anything about; a window of several
-/// spans is at most three of its pads across. Nor one window per span:
-/// the one-arc proof walks every window's boundary, so its cost grows
-/// with their count, and a pcurve refined to a fine band holds many
-/// spans to a pad.
+/// - [`ChartLayout::Runs`]: **one padded rectangle per run of
+///   consecutive nonempty spans** of the pcurve, the run's hull widened
+///   by `pad = (pad_u, pad_v)`, a run growing while its hull's extent
+///   along each axis stays within [`RUN_EXTENT_PADS`] of that axis's own
+///   graded pad (a span wider than its pad is a run alone);
+/// - [`ChartLayout::Spans`]: one padded rectangle per nonempty span.
+///
+/// Limb 3's probe proves over exactly these, at the layout the
+/// certificate records, and the accounting pass banks exactly these, so
+/// the two read one region.
+///
+/// Per run or per span, deliberately — not one rectangle around the
+/// whole pcurve: a bounding box of a curve that wanders across its
+/// domain contains regions the curve never enters, and the accounting
+/// pass would account for cells nobody proved anything about; a window
+/// of several spans is at most three of its pads across. Runs first
+/// because the one-arc proof walks every window's boundary, so its cost
+/// grows with their count, and a pcurve refined to a fine band holds
+/// many spans to a pad; spans where a run's window reaches farther
+/// sideways than the proof allows ([`chart_ladder`]).
 ///
 /// **Graded toward its node ends**:
 ///
@@ -2455,8 +2484,19 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     nodes: NodeHalves,
     layout: ChartLayout,
 ) -> Option<Vec<ChartWindow>> {
-    let hulls = span_hulls(pcurve)?;
-    let at = |end: usize| pcurve_end(pcurve, &hulls, end);
+    chart_tube_over(pcurve, &span_hulls(pcurve)?, pad, nodes, layout)
+}
+
+/// [`chart_tube`] over the pcurve's span hulls `hulls`, read once by a
+/// caller that reads them again ([`probe_tube_chart`]).
+fn chart_tube_over<T: geom_core::CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+    hulls: &[SpanHull],
+    pad: (f64, f64),
+    nodes: NodeHalves,
+    layout: ChartLayout,
+) -> Option<Vec<ChartWindow>> {
+    let at = |end: usize| pcurve_end(pcurve, hulls, end);
     let mut centres = [None, None];
     for (e, slot) in centres.iter_mut().enumerate() {
         if nodes[e].is_some() {
@@ -2513,22 +2553,28 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
             k += 1;
             continue;
         }
-        // A run grows while its hull stays within its own pad along
-        // each axis, the pad graded for the grown hull; a span wider
-        // than its pad is a run alone.
         let (mut hull, mut ends) = (hulls[k].hull, hulls[k].ends);
         let mut pads = padded(hull);
         let mut m = k + 1;
-        while layout == ChartLayout::Runs && m < n && node_at(m).is_none() {
-            let grown = hull.join(hulls[m].hull);
-            let p = padded(grown);
-            if grown.u.1 - grown.u.0 > RUN_EXTENT_PADS * p.0
-                || grown.v.1 - grown.v.0 > RUN_EXTENT_PADS * p.1
-            {
-                break;
+        match layout {
+            // One window per span: the span alone.
+            ChartLayout::Spans => {}
+            // A run grows while its hull stays within its own pad along
+            // each axis, the pad graded for the grown hull; a span wider
+            // than its pad is a run alone.
+            ChartLayout::Runs => {
+                while m < n && node_at(m).is_none() {
+                    let grown = hull.join(hulls[m].hull);
+                    let p = padded(grown);
+                    if grown.u.1 - grown.u.0 > RUN_EXTENT_PADS * p.0
+                        || grown.v.1 - grown.v.0 > RUN_EXTENT_PADS * p.1
+                    {
+                        break;
+                    }
+                    (hull, ends, pads) = (grown, (ends.0, hulls[m].ends.1), p);
+                    m += 1;
+                }
             }
-            (hull, ends, pads) = (grown, (ends.0, hulls[m].ends.1), p);
-            m += 1;
         }
         out.push(ChartWindow {
             rect: hull.widened(pads),
@@ -2654,7 +2700,8 @@ fn chart_tangent<T: Decide + Bounds + CertifiedEnclosure>(
 /// the pad and can be a knot, where a one-sided derivative may stall
 /// while every span midpoint reads; a span midpoint does not depend on
 /// the pad, and the probe has read every one usable first. `None` only
-/// where no span of the window reads.
+/// where no span of the window reads, which the probe refuses by name
+/// ([`SsiError::TubeDegenerate`]).
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the chart probe's tangent read for a window, at its middle or its nearest span midpoint
 fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
@@ -2707,11 +2754,10 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
     let phi = phi.into();
-    let Some(windows) = chart_tube(pcurve, pad, nodes, layout) else {
+    let Some(spans) = span_hulls(pcurve) else {
         return Ok(None);
     };
-    // `chart_tube` has read every span's hull, so this reads.
-    let Some(spans) = span_hulls(pcurve) else {
+    let Some(windows) = chart_tube_over(pcurve, &spans, pad, nodes, layout) else {
         return Ok(None);
     };
     // The span midpoints are the pcurve's alone, whatever the pad, so an
@@ -2733,9 +2779,14 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     let mut probed = Vec::with_capacity(windows.len());
     for w in windows {
         let ((u0, u1), (v0, v1)) = (w.rect.u, w.rect.v);
-        // Every span midpoint read usable above, so this reads.
+        // Every window holds a span, and every span midpoint read
+        // usable above, so this reads; were it ever not to, the tangent
+        // is the pcurve's whatever the pad, and the probe refuses by
+        // name rather than skip the rung.
         let Some((tx, ty, tn)) = window_tangent(pcurve, &spans, &w) else {
-            return Ok(None);
+            return Err(SsiError::TubeDegenerate(
+                super::TubeDegeneracy::PcurveTangentUnusable,
+            ));
         };
         // A window that names no region has no stretch to read.
         let Some(rect) = UvWindow::new(u0, u1, v0, v1) else {
@@ -3292,26 +3343,15 @@ impl core::fmt::Display for OneArcRefusal {
     }
 }
 
-/// Limb 3's ladder: probe each rung, widest first, and take the first
-/// whose chain is a graph (zero-free margin) and, where one arc was
-/// asked, proved one arc. That rung's margin is decided once
-/// ([`tube_transversality`]).
-///
-/// With no rung taken, the refusal is the narrowest rung's:
-/// - a rung whose enclosure held zero is decided as the enclosure it is
-///   ([`tube_transversality`]): a sliver where it lies wholly inside the
-///   zero band, an escalation otherwise;
-/// - a rung that was a graph but not one arc refuses
-///   [`SsiError::TubeNotOneArc`] with what that rung found.
-///
-/// A narrower rung is the more specific reading of the same carrier, so
-/// it speaks over every wider one.
 /// **The chart arm's ladder, runs first** ([`ChartLayout`]): limb 3's
 /// ladder ([`limb_three`]) over the chain laid as runs of spans, and
 /// where that refuses with a refusal the layout can change
 /// ([`layout_can_change`]), the whole ladder again over a window per
 /// span, whose answer, proof or refusal, is the certificate's. A rung
-/// that certifies records the layout that proved it.
+/// that certifies records the layout that proved it
+/// ([`probe_tube_chart`]).
+///
+/// A pose that refuses on both layouts pays for both ladders.
 fn chart_ladder<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
@@ -3350,20 +3390,153 @@ fn layout_can_change(e: &SsiError) -> bool {
     )
 }
 
+/// **A pose limb 3 proves only per span** (the chart arm's
+/// [`ChartLayout`] rows): a rod of radius 2.4 mm lying 0.69 mm over the
+/// flat unit wall `S(u, v) = (u, v, 0)` along the diagonal cuts it in two
+/// lines 4.6 mm apart; the carrier and its pcurve are one of them, the
+/// pcurve 100 spans each 0.1 mm along `u`. At an extent of 8 cm the
+/// ladder's rungs run from 1 cm to its floor of 1.25 mm (eight band
+/// zeros of 0.1 mm). A window reaching past the midline between the
+/// two lines reads a transverse gradient that changes sign there, so
+/// the rung refuses. An axis-aligned window about a diagonal reaches
+/// `√2·pad` across it per span, and up to `(3/√2)·pad` about a run as
+/// long as its pad: at the floor 1.77 mm per span, short of the
+/// midline's 2.3 mm, and 2.65 mm per run, past it. So runs refuse at
+/// every rung, and spans certify at the floor.
+#[cfg(test)]
+pub(crate) struct SpansOnly {
+    /// The rod.
+    pub(crate) rod: Surface<f64>,
+    /// The flat unit wall.
+    pub(crate) wall: NurbsSurface<f64>,
+    /// The carrier, one of the two lines.
+    pub(crate) carrier: NurbsCurve3<f64>,
+    /// Its pcurve on the wall.
+    pub(crate) pcurve: NurbsCurve2<f64>,
+    /// The extent the ladder's widest rung is read from.
+    pub(crate) extent: f64,
+    /// The band.
+    pub(crate) band: Band,
+}
+
+/// [`SpansOnly`]'s pose.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+pub(crate) fn spans_only() -> SpansOnly {
+    let (c, r) = (0.0023_f64, 0.0024_f64);
+    let s2 = 2f64.sqrt();
+    let (bm, h) = (0.05, (r * r - c * c).sqrt());
+    let ba = bm - c * s2;
+    let rod = Surface::Cylinder {
+        frame: geom::Frame::new(
+            geom_core::Point3::new(0.0, bm, h),
+            geom_core::Vec3::new(1.0, 1.0, 0.0) * (1.0 / s2),
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+        ),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+    };
+    let lin = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let p3 = geom_core::Point3::new;
+    let wall = NurbsSurface::new(
+        lin(),
+        lin(),
+        vec![
+            p3(0.0, 0.0, 0.0),
+            p3(0.0, 1.0, 0.0),
+            p3(1.0, 0.0, 0.0),
+            p3(1.0, 1.0, 0.0),
+        ],
+        vec![1.0; 4],
+    )
+    .unwrap();
+    let (u0, u1, n) = (0.40, 0.41, 100usize);
+    let knots = [0.0, 0.0]
+        .into_iter()
+        .chain((1..n).map(|k| k as f64 / n as f64))
+        .chain([1.0, 1.0])
+        .collect();
+    let pcurve = NurbsCurve2::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        (0..=n)
+            .map(|k| u0 + (u1 - u0) * k as f64 / n as f64)
+            .map(|u| geom_core::Point2::new(u, u + ba))
+            .collect(),
+        vec![1.0; n + 1],
+    )
+    .unwrap();
+    let carrier = NurbsCurve3::new(
+        lin(),
+        vec![p3(u0, u0 + ba, 0.0), p3(u1, u1 + ba, 0.0)],
+        vec![1.0; 2],
+    )
+    .unwrap();
+    SpansOnly {
+        rod,
+        wall,
+        carrier,
+        pcurve,
+        extent: 0.08,
+        band: Band::new(1e-4, 1e-3).unwrap(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+impl SpansOnly {
+    /// The carrier's two end points, as the probe's end boxes.
+    pub(crate) fn ends(&self) -> [Box3; 2] {
+        [0.0, 1.0].map(|t| {
+            let p = self.carrier.eval(t);
+            Box3 {
+                x: Interval::from_certified(p.x),
+                y: Interval::from_certified(p.y),
+                z: Interval::from_certified(p.z),
+            }
+        })
+    }
+
+    /// The carrier certified on the chart lane, limb 3 alone
+    /// ([`certify_located`]).
+    pub(crate) fn certified(&self) -> Result<SsiCertificate<f64>, SsiError> {
+        let lane = Lane::Chart {
+            partner: &self.rod,
+            wall: super::ChartedNurbs::mint(&self.wall).unwrap(),
+            pcurve: &self.pcurve,
+        };
+        certify_located(&self.carrier, lane, self.extent, self.band, Limbs::Tube)
+            .map_err(|l| l.error)
+    }
+
+    /// The branch of the carrier and its pcurve under `certificate`.
+    pub(crate) fn branch(&self, certificate: SsiCertificate<f64>) -> super::SsiBranch {
+        super::SsiBranch {
+            witness: self.carrier.eval(0.5),
+            carrier: Curve3::Nurbs(std::sync::Arc::new(self.carrier.clone())),
+            params: (0.0, 1.0),
+            end: super::BranchEnd::Closed,
+            certificate,
+            pcurve_a: None,
+            pcurve_b: Some(self.pcurve.clone()),
+            march_tol: 1e-9,
+        }
+    }
+}
+
 /// **Whether the chart probe proves a branch's chart certificate** at
 /// the rung, pads, node boxes and layout it records: the probe
 /// ([`probe_tube_chart`]) over the wall `net` against the partner's
-/// `form`, judged as [`limb_three`] judges a rung that certifies (the
-/// cover clear of the zero set's other sheets, one arc proved). A row
+/// `form`, judged by the rule [`limb_three`] takes a rung by
+/// ([`Rung::certifies`]: a graph proved one arc, its margin decided at
+/// the band), at an extent of a metre, the rows' walls' size. A row
 /// that hand-builds a chart certificate asserts it, so the row rests on
-/// a certificate the kernel could have made.
+/// windows the kernel could have proved.
 #[cfg(test)]
 pub(crate) fn chart_proves(
     branch: &super::SsiBranch,
     net: &NurbsSurface<f64>,
     form: &super::residual::ImplicitForm,
     band: Band,
-) -> Result<(), String> {
+) -> Result<(), ChartProofMiss> {
     let SsiTube::Chart {
         rung,
         pad_u,
@@ -3372,9 +3545,12 @@ pub(crate) fn chart_proves(
         layout,
     } = branch.certificate.tube
     else {
-        return Err(format!("no chart tube: {:?}", branch.certificate.tube));
+        return Err(ChartProofMiss::NoChartTube);
     };
-    let pcurve = branch.pcurve_b.as_ref().ok_or("no wall pcurve")?;
+    let pcurve = branch
+        .pcurve_b
+        .as_ref()
+        .ok_or(ChartProofMiss::NoWallPcurve)?;
     let ends = [branch.params.0, branch.params.1].map(|t| {
         let p = branch.carrier.eval(t);
         Box3 {
@@ -3390,20 +3566,57 @@ pub(crate) fn chart_proves(
         (rung, (pad_u, pad_v), nodes, layout),
         (ends, band),
     )
-    .map_err(|e| format!("the probe refuses: {e:?}"))?
-    .ok_or("the probe lays no chain")?;
-    match (
-        probed.clearance.map(|c| c.clear().is_some()),
-        probed.one_arc,
-    ) {
-        (Some(true), Some(Ok(()))) => Ok(()),
-        (clear, one_arc) => Err(format!(
-            "clearance {:?} (clear: {clear:?}), one arc {one_arc:?}",
-            probed.clearance
-        )),
+    .map_err(ChartProofMiss::Refused)?
+    .ok_or(ChartProofMiss::NoChain)?;
+    match probed.certifies(1.0, band) {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(e)) => Err(ChartProofMiss::Margin(e)),
+        None => Err(ChartProofMiss::NotProved {
+            clearance: probed.clearance,
+            one_arc: probed.one_arc,
+        }),
     }
 }
 
+/// Why [`chart_proves`] does not prove a branch's chart certificate.
+/// Rows match on the variant and print the rest.
+#[cfg(test)]
+#[derive(Debug)]
+#[allow(dead_code)]
+pub(crate) enum ChartProofMiss {
+    /// The certificate is no chart tube.
+    NoChartTube,
+    /// The branch carries no wall pcurve.
+    NoWallPcurve,
+    /// The probe refused.
+    Refused(SsiError),
+    /// The probe laid no chain at the recorded pads.
+    NoChain,
+    /// A graph proved one arc, its margin refused at the band.
+    Margin(SsiError),
+    /// The chain is not a graph proved one arc: what the probe read.
+    NotProved {
+        /// The chain's clearance.
+        clearance: Option<Clearance>,
+        /// The one-arc proof's outcome.
+        one_arc: Option<Result<(), Shortfall>>,
+    },
+}
+
+/// Limb 3's ladder: probe each rung, widest first, and take the first
+/// whose chain is a graph (zero-free margin) and, where one arc was
+/// asked, proved one arc. That rung's margin is decided once
+/// ([`tube_transversality`]).
+///
+/// With no rung taken, the refusal is the narrowest rung's:
+/// - a rung whose enclosure held zero is decided as the enclosure it is
+///   ([`tube_transversality`]): a sliver where it lies wholly inside the
+///   zero band, an escalation otherwise;
+/// - a rung that was a graph but not one arc refuses
+///   [`SsiError::TubeNotOneArc`] with what that rung found.
+///
+/// A narrower rung is the more specific reading of the same carrier, so
+/// it speaks over every wider one.
 fn limb_three<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
@@ -3432,16 +3645,14 @@ fn limb_three<T: Decide>(
             refused += 1;
             continue;
         };
-        match (clearance.clear().is_some(), rung.one_arc) {
-            (true, Some(Ok(()))) => {
-                // question-mark: which — limb_three's ladder over radii: the rung that certifies is
-                // the certificate's tube.
-                let t = tube_transversality(clearance, extent, (rung.boxes, None), band)?;
-                return Ok((rung, t));
-            }
-            // A graph whose proof did not run never reads as proved.
-            (true, _) => not_one_arc += 1,
-            (false, _) => {}
+        // question-mark: which — limb_three's ladder over radii: the rung that certifies is
+        // the certificate's tube.
+        if let Some(t) = rung.certifies(extent, band) {
+            return Ok((rung, t?));
+        }
+        // A graph whose proof did not run never reads as proved.
+        if clearance.clear().is_some() {
+            not_one_arc += 1;
         }
         narrowest = Some((rung, clearance));
     }
@@ -3512,7 +3723,7 @@ fn narrowest_proving(
         .rev()
         .find_map(|rung| {
             let read = probe(rung)?;
-            (is_graph(read.clearance) && matches!(read.one_arc, Some(Ok(())))).then_some(
+            read.proved().then_some(
                 NarrowRung {
                     rung,
                     boxes: read.boxes,
@@ -5206,127 +5417,62 @@ mod tests {
         }
 
         /// **A ladder that refuses on runs at every rung is laid again
-        /// per span, and certifies there, recording the layout.** A rod
-        /// of radius 2.4 mm lying 0.69 mm over the flat unit patch along
-        /// the diagonal cuts it in two lines 4.6 mm apart; the pcurve is
-        /// one of them, 200 spans each 0.1 mm along `u`. The ladder's
-        /// rungs run from 1 cm to its floor of 1.25 mm (eight band zeros
-        /// of 0.1 mm). A window reaching past the midline between the two
-        /// lines reads a transverse gradient that changes sign there, so
-        /// the rung refuses. An axis-aligned window about a diagonal
-        /// reaches `√2·pad` across it per span, and up to `(3/√2)·pad`
-        /// about a run as long as its pad: at the floor 1.77 mm per span,
-        /// short of the midline's 2.3 mm, and 2.65 mm per run, past it. So
-        /// runs refuse at every rung, and spans certify at the floor.
+        /// per span, and certifies there, recording the layout**, on
+        /// [`super::super::spans_only`]'s pose: runs refuse at every
+        /// rung, and spans certify at the floor. The accounting pass
+        /// then banks the per-span chain the certificate records.
         ///
         /// Red against: no ladder fallback (the runs' refusal stands); a
         /// fallback that records runs; a reader that lays runs whatever
         /// the certificate records (the accounting pass banks the runs).
         #[test]
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss
-        )]
         fn a_ladder_refusing_on_runs_certifies_per_span_and_records_it() {
             use super::super::{ChartLayout, chart_ladder, limb_three, tests::LADDER_FALLBACKS};
 
-            let (c, r) = (0.0023_f64, 0.0024_f64);
-            let s2 = 2f64.sqrt();
-            let (bm, h) = (0.05, (r * r - c * c).sqrt());
-            let ba = bm - c * s2;
-            let rod = geom::Surface::Cylinder {
-                frame: geom::Frame::new(
-                    geom_core::Point3::new(0.0, bm, h),
-                    Vec3::new(1.0, 1.0, 0.0) * (1.0 / s2),
-                    Vec3::new(0.0, 0.0, 1.0),
-                ),
-                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-            };
-            let form =
-                crate::ssi::certify::chart_partner_form(&rod).expect("a cylinder has a form");
-            let (u0, u1, n) = (0.40, 0.42, 200usize);
-            let us: Vec<f64> = (0..=n)
-                .map(|k| u0 + (u1 - u0) * k as f64 / n as f64)
-                .collect();
-            let mut knots = vec![0.0];
-            knots.extend(us.iter().map(|&u| (u - u0) / (u1 - u0)));
-            knots.push(1.0);
-            let pc = NurbsCurve2::new(
-                geom_core::spline::Knots::from(KnotVector::clamped(knots, 1).expect("valid knots"))
-                    .fixture_at(geom_core::Real::from_f64),
-                us.iter().map(|&u| Point2::new(iv(u), iv(u + ba))).collect(),
-                vec![geom_core::Real::one(); n + 1],
-            )
-            .expect("a pcurve a caller can build");
-            let at = |u: f64| Box3 {
-                x: Interval::from_bounds(u, u),
-                y: Interval::from_bounds(u + ba, u + ba),
-                z: Interval::from_bounds(0.0, 0.0),
-            };
-            let band = geom_core::Band::new(1e-4, 1e-3).expect("a valid band");
-            let patch = unit_patch();
-            let boxes = NurbsBoxes::new(&patch);
+            let pose = super::super::spans_only();
+            let form = crate::ssi::certify::chart_partner_form(&pose.rod)
+                .expect("a cylinder has a form");
+            let boxes = NurbsBoxes::new(&pose.wall);
             let phi = crate::ssi::enclose::ChartPhi(&form);
+            let ends = pose.ends();
             let probe = |radius: f64, layout| {
                 probe_tube_chart(
-                    &pc,
+                    &pose.pcurve,
                     &boxes,
                     phi,
                     (radius, (radius, radius), [None, None], layout),
-                    ([at(u0), at(u1)], band),
+                    (ends, pose.band),
                 )
             };
-            let on_runs = limb_three((0.08, 1.0f64), band, |radius| {
+            let on_runs = limb_three((pose.extent, 1.0f64), pose.band, |radius| {
                 probe(radius, ChartLayout::Runs)
             });
             assert!(on_runs.is_err(), "runs refuse at every rung: {on_runs:?}");
             LADDER_FALLBACKS.with(|k| k.set(0));
-            let (rung, _) = chart_ladder((0.08, 1.0f64), band, probe)
+            let (rung, _) = chart_ladder((pose.extent, 1.0f64), pose.band, probe)
                 .expect("the ladder laid per span certifies");
             assert_eq!(
                 LADDER_FALLBACKS.with(core::cell::Cell::get),
                 1,
                 "the fallback ran once"
             );
-            assert!(
-                matches!(
-                    rung.tube,
-                    crate::ssi::SsiTube::Chart {
-                        layout: ChartLayout::Spans,
-                        ..
-                    }
-                ),
-                "the certificate records the layout that proved it: {:?}",
-                rung.tube
-            );
-            // A reader of the certificate lays the windows it records:
-            // the accounting pass banks the per-span chain, not the runs.
             let crate::ssi::SsiTube::Chart {
                 pad_u,
                 pad_v,
                 nodes,
+                layout: ChartLayout::Spans,
                 ..
             } = rung.tube
             else {
-                unreachable!("matched above")
-            };
-            let flat = NurbsCurve2::new(
-                KnotVector::clamped(
-                    [0.0, 0.0]
-                        .into_iter()
-                        .chain((1..n).map(|k| k as f64 / n as f64))
-                        .chain([1.0, 1.0])
-                        .collect(),
-                    1,
+                panic!(
+                    "the certificate records the layout that proved it: {:?}",
+                    rung.tube
                 )
-                .expect("valid knots"),
-                us.iter().map(|&u| Point2::new(u, u + ba)).collect(),
-                vec![1.0; n + 1],
-            )
-            .expect("a pcurve a caller can build");
+            };
+            // A reader of the certificate lays the windows it records:
+            // the accounting pass banks the per-span chain, not the runs.
             let laid = |layout| {
-                super::super::chart_tube(&flat, (pad_u, pad_v), nodes, layout)
+                super::super::chart_tube(&pose.pcurve, (pad_u, pad_v), nodes, layout)
                     .expect("the chain lays")
                     .into_iter()
                     .map(|w| w.rect)
@@ -5337,37 +5483,43 @@ mod tests {
                 laid(ChartLayout::Spans),
                 "runs and spans lay different chains at the certified pads"
             );
-            let branch = crate::ssi::SsiBranch {
-                carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
-                    geom::NurbsCurve3::new(
-                        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("valid knots"),
-                        vec![
-                            geom_core::Point3::new(u0, u0 + ba, 0.0),
-                            geom_core::Point3::new(u1, u1 + ba, 0.0),
-                        ],
-                        vec![1.0; 2],
-                    )
-                    .expect("a carrier a caller can build"),
-                )),
-                params: (0.0, 1.0),
-                end: crate::ssi::BranchEnd::Closed,
-                certificate: super::super::SsiCertificate {
-                    samples: 0,
-                    on_locus_max: 0.0,
-                    hull_sup: 0.0,
-                    tube: rung.tube,
-                    tube_transversality: 1.0,
-                    tube_boxes: rung.boxes,
-                },
-                witness: geom_core::Point3::new(u0, u0 + ba, 0.0),
-                pcurve_a: None,
-                pcurve_b: Some(flat.clone()),
-                march_tol: 1e-9,
-            };
+            let branch = pose.branch(super::super::SsiCertificate {
+                samples: 0,
+                on_locus_max: 0.0,
+                hull_sup: 0.0,
+                tube: rung.tube,
+                tube_transversality: 1.0,
+                tube_boxes: rung.boxes,
+            });
             assert_eq!(
                 crate::ssi::branch_chart_tubes(&branch),
                 laid(ChartLayout::Spans),
                 "the accounting pass banks the chain the certificate records"
+            );
+        }
+
+        /// **The certificate of a pose limb 3 proves only per span is
+        /// laid per span**: [`super::super::spans_only`]'s carrier through
+        /// [`super::super::certify_located`], limb 3 alone, as the chart
+        /// lane certifies a trace. It certifies, and its tube records
+        /// [`ChartLayout::Spans`](super::super::ChartLayout::Spans).
+        ///
+        /// Red against: the chart lane's ladder over runs alone, without
+        /// [`super::super::chart_ladder`]'s fallback (the pose refuses).
+        #[test]
+        fn a_pose_proved_only_per_span_is_certified_per_span() {
+            let pose = super::super::spans_only();
+            let cert = pose.certified().expect("the chart lane certifies the pose");
+            assert!(
+                matches!(
+                    cert.tube,
+                    crate::ssi::SsiTube::Chart {
+                        layout: super::super::ChartLayout::Spans,
+                        ..
+                    }
+                ),
+                "the certificate records the per-span chain: {:?}",
+                cert.tube
             );
         }
 

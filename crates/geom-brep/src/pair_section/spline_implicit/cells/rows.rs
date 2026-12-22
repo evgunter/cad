@@ -77,7 +77,7 @@ fn carried(arc: &Listed<'_>, b: &SsiBranch) -> CarriedComponent<f64> {
 fn proved(branches: &[&SsiBranch], net: &NurbsSurface<f64>, form: &ImplicitForm, what: &str) {
     for b in branches {
         if let Err(why) = crate::ssi::certify::chart_proves(b, net, form, band()) {
-            panic!("{what}: the chart probe proves the hand-built tube at its pads: {why}");
+            panic!("{what}: the chart probe proves the hand-built tube at its pads: {why:?}");
         }
     }
 }
@@ -679,9 +679,16 @@ fn a_window_that_holds_no_cell_is_a_desync() {
         form: &form,
     };
     let b = line(0.2, 0.0, &[], 0.02, [None, None]);
+    let miss = crate::ssi::certify::chart_proves(&b, &net, &form, band());
     assert!(
-        crate::ssi::certify::chart_proves(&b, &net, &form, band()).is_err(),
-        "the chart probe proves no arc in a tube the rod's form clears"
+        matches!(
+            miss,
+            Err(crate::ssi::certify::ChartProofMiss::NotProved {
+                one_arc: Some(Err(crate::ssi::one_arc::Shortfall::Count(0))),
+                ..
+            })
+        ),
+        "the chart probe finds no arc in a tube the rod's form clears: {miss:?}"
     );
     let arc = Enclosure::first(&b, &net, partner, [None, None], band()).expect("the tube reads");
     assert!(arc.cells.is_empty(), "the rod's form clears every cell");
@@ -693,20 +700,35 @@ fn a_window_that_holds_no_cell_is_a_desync() {
 
 /// The pads of [`two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own`],
 /// in rungs: under half its narrowest gap, `0.55` rungs, less the reach a
-/// window over a span half a rung long at a slope of `0.05` adds.
+/// window over a run of [`SPANS_PER_RUNG`]-ths of a rung at a slope of
+/// `0.05` adds (`0.4 + 0.05·(0.375 + 0.4) ≈ 0.44` rungs across).
 const PAD_RUNGS: f64 = 0.4;
+
+/// How many spans a rung of the same row's lines holds: an eighth of a
+/// rung each, so at [`PAD_RUNGS`] a run hulls three spans, and the chain
+/// laid as runs is not its chain per span.
+const SPANS_PER_RUNG: f64 = 8.0;
 
 /// **Two arcs 1.1, 1.3 and 1.6 rungs apart are carried, each point on
 /// its own arc alone** (the item's done-when), at rungs `0.02` and
 /// `0.005`, at the run's band: on the flat wall, a rod slanted `0.05` in
 /// the wall, its axis over the wall so that it cuts it in two parallel
-/// lines the stated gap apart, each a hand-built branch of spans half a
-/// rung long. Its pads are [`PAD_RUNGS`] of the rung, and the chart
-/// probe proves each line's tube at them: a window that reached past
-/// half the gap would cross the rod's midline, where the partner's
-/// gradient across the line changes sign, so no tube with pads of a
-/// rung proves at these gaps. Forty-one points of each line read on
-/// their own arc and not on the other.
+/// lines the stated gap apart, each a hand-built branch of spans an
+/// eighth of a rung long ([`SPANS_PER_RUNG`]), certified as runs. Its
+/// pads are [`PAD_RUNGS`] of the rung, so its chain hulls runs of three
+/// spans, and the chart probe proves each line's tube at them: a window
+/// that reached past half the gap would cross the rod's midline, where
+/// the partner's gradient across the line changes sign, so no tube with
+/// pads of a rung proves at these gaps. Forty-one points of each line
+/// read on their own arc and not on the other.
+///
+/// The certificate pairs the rung with pads of `0.4` of it, where the
+/// ladder on this wall of unit chart speed pairs a rung with pads of the
+/// rung. The two are separate fields: the pads are the proved region,
+/// which the probe proves here, and the rung is the ladder's label, which
+/// sets the scale the cells read at. The ladder pairs exactly these on a
+/// wall of chart speed `2.5`; the row reads them on the unit wall so its
+/// gaps stay in rungs.
 ///
 /// Red against: arcs held apart by their pads about their carriers, a
 /// rung and more each (every gap refuses); a site read on an arc by its
@@ -738,7 +760,7 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
                 form: &form,
             };
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let spans = (2.0 / rung).ceil() as u32;
+            let spans = (SPANS_PER_RUNG / rung).ceil() as u32;
             let inner: Vec<f64> = (1..spans)
                 .map(|i| f64::from(i) / f64::from(spans))
                 .collect();
@@ -747,6 +769,18 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
             let lines =
                 ys.map(|y| padded_line(y, slope, &inner, (rung, PAD_RUNGS * rung), [None, None]));
             proved(&[&lines[0], &lines[1]], &net, &form, &what);
+            let windows = crate::ssi::certify::chart_tube(
+                lines[0].pcurve_b.as_ref().unwrap(),
+                (PAD_RUNGS * rung, PAD_RUNGS * rung),
+                [None, None],
+                crate::ssi::ChartLayout::Runs,
+            )
+            .unwrap()
+            .len();
+            assert!(
+                windows < spans as usize,
+                "{what}: the chain lays runs, {windows} windows over {spans} spans"
+            );
             let mut arcs: Vec<Listed<'_>> = lines
                 .iter()
                 .map(|b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], band())))
@@ -776,6 +810,75 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
             }
         }
     }
+}
+
+/// **Each reader of a chart certificate laid per span lays it per
+/// span**: [`crate::ssi::certify::spans_only`]'s pose, which limb 3
+/// proves only per span, certified by the chart lane, so its tube
+/// records [`crate::ssi::ChartLayout::Spans`]. The cells read one
+/// window per span ([`Enclosure::first`]), the witness is bracketed in
+/// the span window that holds the pcurve's middle
+/// ([`super::super::witness_window`]), and, with a node's box at its end,
+/// the node's ray is read off the span window before it
+/// ([`super::super::before_node`]): each the chain per span, not the
+/// runs.
+///
+/// Red against: any of the three readers laying runs whatever the
+/// certificate records.
+#[test]
+fn each_reader_lays_a_certificate_laid_per_span_per_span() {
+    use crate::ssi::ChartLayout;
+    let pose = crate::ssi::certify::spans_only();
+    let cert = pose.certified().expect("the chart lane certifies the pose");
+    let b = pose.branch(cert);
+    let SsiTube::Chart {
+        pad_u,
+        pad_v,
+        layout: ChartLayout::Spans,
+        ..
+    } = b.certificate.tube
+    else {
+        panic!("the certificate records spans: {:?}", b.certificate.tube)
+    };
+    let pcurve = b.pcurve_b.as_ref().unwrap();
+    let laid = |nodes, layout| {
+        crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout).unwrap()
+    };
+    let spans = laid([None, None], ChartLayout::Spans);
+    assert!(
+        laid([None, None], ChartLayout::Runs).len() < spans.len(),
+        "the pose's runs are not its spans"
+    );
+    let form = ImplicitForm::of(&pose.rod).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &pose.rod,
+        form: &form,
+    };
+    let enclosure =
+        Enclosure::first(&b, &pose.wall, partner, [None, None], pose.band).expect("the tube reads");
+    assert_eq!(
+        enclosure.spans,
+        spans.iter().map(|w| w.ends).collect::<Vec<_>>(),
+        "the cells read the chain per span"
+    );
+    let (_, window) = super::super::witness_window(&b).expect("a window holds the middle");
+    let mid = geom::mid_param(b.params.0, b.params.1);
+    let held = spans
+        .iter()
+        .find(|w| w.ends.0 <= mid && mid <= w.ends.1)
+        .unwrap();
+    assert_eq!(window, held.rect, "the witness is bracketed in its span's window");
+    let h = 4.0 * pad_u.max(pad_v);
+    let mut noded = b.clone();
+    if let SsiTube::Chart { nodes, .. } = &mut noded.certificate.tube {
+        *nodes = [None, Some((h, h))];
+    }
+    let per_span = laid([None, Some((h, h))], ChartLayout::Spans);
+    assert_eq!(
+        super::super::before_node(&noded, 1),
+        Ok(per_span[per_span.len() - 2].rect),
+        "the node's ray is read off the span window before its box"
+    );
 }
 
 /// **A bending one-span arc's pad stands within two rungs**: on the

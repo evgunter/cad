@@ -330,7 +330,9 @@ it was a graph but not one arc. For
 plane×NURBS the chain is the
 wall pcurve's windows, each the hull of a run of consecutive spans
 (a run grows while its hull stays within its pad along each chart axis,
-so a span wider than its pad is a run alone), padded along each chart
+so a span wider than its pad is a run alone), or of one span where the
+ladder over runs refused and the ladder over spans certified, the
+certificate recording which (`ChartLayout`), padded along each chart
 axis by the radius over that axis's chart speed (minted once over the
 wall's domain, refusing a zero or non-finite axis by name), and the
 enclosure is the chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is

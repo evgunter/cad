@@ -51,8 +51,11 @@ pads under about half the gap.
 - A tube certified on runs is proved on runs, so each run window
   stands short of the midline, and its corner is more than half the gap
   from the other line. For that corner to come within `e` of the other
-  line, `e` would have to exceed half the gap. A span window is nested
-  in its run's window, so it stands farther still.
+  line, `e` would have to exceed half the gap. The family has no node
+  ends, so no window is graded, and a span window is nested in its
+  run's window and stands farther still. (Under node grading a run's
+  pad is graded for the run's hull and can be narrower than a span's,
+  so the nesting does not hold there.)
 - At that size the two lines' bands overlap, and the section refuses
   whatever the layout.
 
@@ -69,8 +72,12 @@ three ε.
 Other pose families are not covered by this argument:
 
 - arcs that are not parallel lines;
-- a partner whose gradient across the line does not change sign
-  between the arcs, so a window may cross the midpoint and still prove;
+- a partner whose gradient across the line changes sign between the
+  arcs away from the midpoint. Between two zeros of one form along a
+  transverse line its derivative vanishes somewhere (Rolle), so a sign
+  change always lies between the arcs. Where it lies nearer one arc,
+  the other arc's proved windows may reach to within less than half
+  the gap of it, and the argument above does not bound them;
 - curved arcs, where a run's hull bulges toward a neighbour.
 
 No row shows one of these refusing on runs and carrying per span.
