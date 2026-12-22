@@ -1,0 +1,22 @@
+---
+id: main-red-geom-breps-recourse-roster-misses-the-end-residual-and-incidence-read-at-forwarders
+kind: issue
+title: Main red: geom-brep's recourse roster reads four forwarders no carrier declares (end_residual, incidence_read_at, pressed, reading)
+status: open
+opened: 2026-12-22
+priority: P2
+cost: E
+---
+
+Found by SECTCONE's `sectcone/crossing-node` lane (hosted probe 50945078087, ε 1e-6, on `2c95a1a18ca`, whose diff adds two `NameCarrier::Const` entries and touches neither file named here).
+
+`crates/geom-brep/tests/recourse_roster.rs` `every_decided_name_is_read` (slow set) fails at `:359`:
+
+- a forwarder no carrier declares: `end_residual` hands its parameter `name` to a decide site (`certify.rs`);
+- a forwarder no carrier declares: `incidence_read_at` hands its parameter `name` to a decide site (`pcurve_cache.rs`);
+- a forwarder no carrier declares: `pressed` hands its parameter `row` to a decide site (`stopped_foot.rs`);
+- a forwarder no carrier declares: `reading` hands its parameter `row` to a decide site (`stopped_foot.rs`).
+
+All four functions are on `origin/main` (`107b9679e91`: `certify.rs:5071`, `pcurve_cache.rs:15357`; `5d6d276dc26`: `stopped_foot.rs:148` `reading`, `:203` `pressed`), and `CARRIERS` names none of them, so main reads the same. PR 9734's geom-brep probe already listed this row red on main. The last two were first missed here: the gate's slow set on `7821ccd028` (run 50974403171) lists all four, and the first review of PR 9749 named them (2026-12-22).
+
+The fix: declare each a `NameCarrier::Call` in `CARRIERS` (checking that every caller hands a literal name), or rename each to the `*_as` forwarder spelling the roster's module doc asks for.

@@ -58,14 +58,17 @@ type EdgeFn = Box<dyn Fn(f64, f64, f64, u32, u32) -> LoopEdge<f64>>;
 /// row.
 fn cylinder_kit(r: f64) -> (Surface<f64>, EdgeFn, EdgeFn) {
     let s = Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: r,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, v), v3(0.0, 0.0, 1.0), r, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, v),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r),
+                v3(1.0, 0.0, 0.0),
+            ),
             u0,
             u1,
             a,
@@ -74,7 +77,10 @@ fn cylinder_kit(r: f64) -> (Surface<f64>, EdgeFn, EdgeFn) {
     };
     let mer = move |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
-            Curve3::line(p3(r * u.cos(), r * u.sin(), 0.0), v3(0.0, 0.0, 1.0)),
+            Curve3::line(
+                p3(r * u.cos(), r * u.sin(), 0.0),
+                geom_core::UnitVec3::exact_z(),
+            ),
             v0,
             v1,
             a,
@@ -129,7 +135,7 @@ fn plus_loop(
 /// closed form is a product of stored quantities).
 fn accepts_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_area: f64) {
     let band = band();
-    match curved_face(s, edges, true, band) {
+    match curved_face(s, edges, geom_brep::FaceSense::ALONG, band) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -145,7 +151,7 @@ fn accepts_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_
 /// A cylinder domain bounded by rims and rulings measures at its exact
 /// chart area, scaled by the radius.
 fn measures_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_area: f64) {
-    let fc = curved_face(s, edges, true, band())
+    let fc = curved_face(s, edges, geom_brep::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("{kind}: the rim-and-ruling domain was refused: {e:?}"));
     let rel = (fc.area - exact_area).abs() / exact_area;
     assert!(
@@ -193,17 +199,15 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     let alpha: f64 = 0.5;
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: alpha,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, v * ca),
                 v3(0.0, 0.0, 1.0),
-                v * sa,
+                geom_core::Size::fixture(v * sa),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -214,7 +218,10 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
     };
     let mer = move |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
-            Curve3::line(p3(0.0, 0.0, 0.0), v3(sa * u.cos(), sa * u.sin(), ca)),
+            Curve3::line(
+                p3(0.0, 0.0, 0.0),
+                crate::shared::point::unit3(sa * u.cos(), sa * u.sin(), ca),
+            ),
             v0,
             v1,
             a,
@@ -250,17 +257,15 @@ fn cone_plus_domain_and_the_rectangle_both_measure() {
 fn sphere_plus_domain_and_the_rectangle_both_measure() {
     let rs = 0.010;
     let s = Surface::Sphere {
-        center: p3(0.0, 0.0, 0.0),
-        radius: rs,
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, rs * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rs * v.cos(),
+                geom_core::Size::fixture(rs * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -274,7 +279,7 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -311,18 +316,15 @@ fn sphere_plus_domain_and_the_rectangle_both_measure() {
 fn torus_plus_domain_and_the_rectangle_both_measure() {
     let (rr, r0) = (0.020f64, 0.005f64);
     let s = Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: rr,
-        minor_radius: r0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(rr, r0, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rr + r0 * v.cos(),
+                geom_core::Size::fixture(rr + r0 * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -336,7 +338,7 @@ fn torus_plus_domain_and_the_rectangle_both_measure() {
             Curve3::circle(
                 p3(rr * u.cos(), rr * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                r0,
+                geom_core::Size::fixture(r0),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -556,14 +558,15 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     let alpha: f64 = 0.5;
     let (sa, ca) = alpha.sin_cos();
     let s = Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: alpha,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let mer = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
-            Curve3::line(p3(0.0, 0.0, 0.0), v3(sa * u.cos(), sa * u.sin(), ca)),
+            Curve3::line(
+                p3(0.0, 0.0, 0.0),
+                crate::shared::point::unit3(sa * u.cos(), sa * u.sin(), ca),
+            ),
             v0,
             v1,
             a,
@@ -580,7 +583,7 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     );
     assert!(
         matches!(
-            curved_face(&s, &edges, true, band),
+            curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::ChartLoopOpen)
         ),
         "and so must the flux lane"
@@ -606,10 +609,8 @@ fn a_rim_free_cone_refuses_at_both_doors() {
 fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
     let rs = 0.010;
     let s = Surface::Sphere {
-        center: p3(0.0, 0.0, 0.0),
-        radius: rs,
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     // The great circle whose plane contains the axis at azimuth `u`;
     // its parameter IS the latitude, so `[−π/2, π/2]` is the half at
@@ -619,7 +620,7 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -648,9 +649,10 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
     // ignored its sense argument would pass the row above and red
     // here. Asserted as an EXACT negation because a conditional
     // negation is exact — the bit selects, it does not scale.
-    let out = curved_face(&s, &hemisphere, true, band()).expect("the outward hemisphere measures");
-    let inward =
-        curved_face(&s, &hemisphere, false, band()).expect("the inward hemisphere measures");
+    let out = curved_face(&s, &hemisphere, geom_brep::FaceSense::ALONG, band())
+        .expect("the outward hemisphere measures");
+    let inward = curved_face(&s, &hemisphere, geom_brep::FaceSense::AGAINST, band())
+        .expect("the inward hemisphere measures");
     assert_eq!(
         inward.area.to_bits(),
         out.area.to_bits(),
@@ -674,17 +676,15 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
 fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
     let rs = 0.010;
     let s = Surface::Sphere {
-        center: p3(0.0, 0.0, 0.0),
-        radius: rs,
-        axis: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
     };
     let great = |u: f64, v0: f64, v1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                rs,
+                geom_core::Size::fixture(rs),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -706,8 +706,13 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
         great(half, half, -half, 1, 0),
     ];
     for (sense, du) in [(true, 3.0 * half), (false, half)] {
-        let fc = curved_face(&s, &lune, sense, band())
-            .expect("a lune on two great circles measures at its own width");
+        let fc = curved_face(
+            &s,
+            &lune,
+            geom_brep::FaceSense::of_same_sense(sense),
+            band(),
+        )
+        .expect("a lune on two great circles measures at its own width");
         let exact = 2.0 * rs * rs * du;
         assert!(
             (fc.area - exact).abs() / exact < 1e-12,
@@ -730,18 +735,15 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
 fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
     let (rr, r0) = (0.020f64, 0.005f64);
     let s = Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: rr,
-        minor_radius: r0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(rr, r0, geom_core::Tol::witness()),
     };
     let rim = move |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, r0 * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                rr + r0 * v.cos(),
+                geom_core::Size::fixture(rr + r0 * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -755,7 +757,7 @@ fn the_material_side_gate_reads_a_torus_l_domain_at_every_rotation() {
             Curve3::circle(
                 p3(rr * u.cos(), rr * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                r0,
+                geom_core::Size::fixture(r0),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -825,7 +827,7 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
                 Curve3::circle(
                     p3(0.0, 0.0, (1.0 - r * r).sqrt()),
                     v3(0.0, 0.0, 1.0),
-                    T::from_f64(r),
+                    geom_core::Size::fixture(T::from_f64(r)),
                     v3(1.0, 0.0, 0.0),
                 ),
                 u0,
@@ -839,7 +841,7 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
                 Curve3::circle(
                     p3(0.0, 0.0, 0.0),
                     v3(u.sin(), -u.cos(), 0.0),
-                    T::from_f64(1.0),
+                    geom_core::Size::fixture(T::from_f64(1.0)),
                     v3(u.cos(), u.sin(), 0.0),
                 ),
                 a,
@@ -859,10 +861,8 @@ fn a_sphere_window_with_a_rim_near_a_pole_is_an_iso_rectangle() {
     }
     fn rows<T: geom_core::Decide>(scalar: &str) {
         let sphere = Surface::Sphere {
-            center: p3(0.0, 0.0, 0.0),
-            radius: T::from_f64(1.0),
-            axis: v3(0.0, 0.0, 1.0),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         for k in [10.5, 11.0, 15.0, 30.0, 100.0] {
             assert_eq!(

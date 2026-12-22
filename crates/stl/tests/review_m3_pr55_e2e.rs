@@ -170,5 +170,10 @@ fn die_from_raw_extrudes_watertight_stl() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = format!("{dir}/die21.stl");
     let mut file = std::fs::File::create(&path).unwrap();
-    stl::write_binary(&mesh, &stl::BinaryOptions::default(), &mut file).unwrap();
+    stl::write_binary(
+        &mesh::read_bounds(&mesh).expect("the mesh bounds a region"),
+        &stl::BinaryOptions::default(),
+        &mut file,
+    )
+    .unwrap();
 }

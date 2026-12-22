@@ -148,8 +148,8 @@ fn cone_ellipse(span: (f64, f64), band: Band) -> Outcome {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        16.0,
-        1.0,
+        geom_core::Size::fixture(16.0),
+        geom_core::Size::fixture(1.0),
     ));
     let edge = LoopEdge::hand_built(ellipse, span.0, span.1, true, 0, 1);
     outcome(require_cone_conic_spans(&[edge], band))

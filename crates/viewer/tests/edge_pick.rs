@@ -65,10 +65,10 @@ fn eval_of(session: &DocSession) -> &Evaluation<f64> {
 /// How far along `ray` the nearest drawn surface sits, or `None` for
 /// a miss.
 ///
-/// The door answers one face, nothing, or a certified TIE between
-/// several — and a tie is still a surface: the tied answers pairwise
-/// overlap, so the smallest of their parameters is what "is anything
-/// in front" reads.
+/// The door answers one face, nothing, or a TIE between
+/// several — and a tie is still a surface: the tied answers lie within
+/// the band of one another, so the smallest of their parameters is
+/// what "is anything in front" reads.
 fn nearest_surface(
     index: &PickIndex,
     eval: &Evaluation<f64>,
@@ -437,7 +437,7 @@ fn an_edge_behind_the_solid_does_not_win_at_its_own_pixel() {
             Point3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5),
         );
         let ray = camera.ray_through(cursor, pane()).expect("un-projects");
-        // **A certified tie is still a surface in front.** The ray
+        // **A tie is still a surface in front.** The ray
         // through an edge's own pixel lands ON that edge, so it very
         // often meets both faces sharing it and the door names both
         // rather than choosing. The question this row asks is how near
@@ -450,8 +450,8 @@ fn an_edge_behind_the_solid_does_not_win_at_its_own_pixel() {
         let midpoint = Point3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
         let depth = ray.dir.dot(midpoint - ray.origin);
         // The 1e-6 band is this row's OWN reading of "the same depth",
-        // an oracle independent of the implementation, which orders
-        // certified spans and has no band: it says the two populations
+        // an oracle independent of the implementation, whose band is
+        // the run's K·ε: it says the two populations
         // this row sorts are far enough apart that any sane threshold
         // separates them.
         if front >= depth * (1.0 - 1.0e-6) {
@@ -810,8 +810,8 @@ fn deleting_the_feature_leaves_the_edge_selection_unresolved() {
 /// **with every input to the door finite** — no cursor, placement or
 /// mesh position has to be a `NaN`, and the two routes that would
 /// need one are closed upstream anyway (`Camera::ray_through` refuses
-/// a cursor that is not a number, and `Camera::project` answers
-/// `None` for a position that is not).
+/// a cursor that is not a number, and `Camera::project` refuses a
+/// position that is not).
 ///
 /// Before the admission at `best_segment`, such a segment took
 /// neither side of `distance > EDGE_PICK_RADIUS_PX`, was installed as
@@ -1003,7 +1003,7 @@ fn a_hidden_copy_offers_no_edge_and_a_probed_one_picks_where_it_is_drawn() {
 
 /// **A faces-only tool gets its face inside the edge radius.**
 ///
-/// Without the filter the mate tool could not take a face wherever the
+/// Without the filter the placement editor could not take a face wherever the
 /// cursor came within `EDGE_PICK_RADIUS_PX` of that face's own
 /// boundary — which on a narrow face is everywhere. The row drives the
 /// same op door the application drives, at one cursor, under both
@@ -1049,7 +1049,7 @@ fn a_faces_only_pick_answers_the_face_where_an_unfiltered_one_answers_the_edge()
         panic!("a faces-only pick answers a face or nothing, got {faces_only:?}");
     };
     assert_eq!(face.node, copy, "and it is the face the ray hit");
-    // The mate tool's feed matches exactly this shape, which is what
+    // The placement editor's feed matches exactly this shape, which is what
     // the filter exists to keep reachable.
     assert_eq!(
         index
@@ -1244,7 +1244,7 @@ fn a_cursor_the_face_pick_ties_on_still_picks_the_edge() {
     );
 }
 
-// --- the certified occlusion -----------------------------------------
+// --- the band occlusion ----------------------------------------------
 
 /// A session over `doc`, evaluated and landed.
 fn session_over(doc: pncad::document::Doc<pncad::document::ProfileProgram>) -> DocSession {
@@ -1379,7 +1379,7 @@ fn a_visible_concave_edge_at_grazing_incidence_is_picked() {
 /// The plate, framed from a hundred kilometres with a lens narrow
 /// enough to fill the pane: every hidden edge then sits behind its
 /// occluder by a gap of millimetres, which is below `1e-6` of its
-/// depth, and the depth is still certified to far better than that.
+/// depth, and still far above the band the pick orders crossings by.
 /// The subjects are classified by this row's own oracle — a gap above a
 /// micrometre that is under `1e-6` of the depth — and every one is
 /// refused.
@@ -1443,8 +1443,8 @@ fn an_edge_hidden_within_a_millionth_of_its_depth_is_not_picked() {
 /// top face and the hole's wall both lie on one side of the rim in the
 /// picture, so a ray through a rim pixel that its rounding puts on the
 /// other side passes into the hole, crosses neither, and meets the far
-/// wall behind. The rim's own crossing is then the span of its own
-/// point alone, and nothing in front precedes it. The subjects are the
+/// wall behind. The rim's own point is then on no crossed triangle,
+/// and nothing in front of it is ordered before it. The subjects are the
 /// chords where the row sees exactly that — no incident triangle
 /// crossed, a surface behind — and every one is picked.
 #[test]

@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use pncad::authoring::{p2, p3, polygon, validated};
 use pncad::profile::{SketchPlane, circle_split};
 use pncad::sweep::{Extrusion, extrude};
-use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanResult, Curve3};
+use pncad::topo::{AtRestBody, BooleanBody, BooleanResult, Curve3};
 
 use crate::booleans::finished;
 
@@ -95,7 +95,7 @@ pub fn build<S: Scalar>(tol: Tol) -> BooleanBody<S> {
 /// segment of every seam arc (the z = 1, r = 0.5 circles) is an edge
 /// of exactly TWO triangles — the curved wall's and the ringed top
 /// face's — through the SAME mesh vertex ids.
-fn assert_seam_chords_shared(body: &Body<f64>, delta: f64, tol: Tol) -> usize {
+fn assert_seam_chords_shared(body: &AtRestBody<f64>, delta: f64, tol: Tol) -> usize {
     let mesh = pncad::mesh::tessellate(body, delta, tol).expect("boss∪plate tessellates");
     pncad::mesh::validate::check_mesh(&mesh).expect("watertight");
     let mut uses: HashMap<(u32, u32), u32> = HashMap::new();
@@ -115,13 +115,10 @@ fn assert_seam_chords_shared(body: &Body<f64>, delta: f64, tol: Tol) -> usize {
         let Some(curve) = body.get_curve_geom(edge.curve).and_then(|g| g.certified()) else {
             continue;
         };
-        let Curve3::Circle(pncad::geom::Circle {
-            frame: pncad::geom::Frame { origin: center, .. },
-            radius,
-        }) = *curve.carrier()
-        else {
+        let Curve3::Circle(circle) = *curve.carrier() else {
             continue;
         };
+        let (center, radius) = (circle.frame().origin(), circle.radius());
         if (center.z - 1.0).abs() > 1e-9 || (radius - 0.5).abs() > 1e-9 {
             continue;
         }
@@ -186,15 +183,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         },
         // Routed by `crate::declares_no_contacts`; this transverse
         // union declares none and passes plain tier 3 in full.
-        bodies: vec![if crate::declares_no_contacts(&bb.contacts) {
+        bodies: vec![if crate::declares_no_contacts(bb.contacts()) {
             SceneBody::plain("bossplate", [0.85, 0.55, 0.25], bb.body.into_body())
         } else {
-            SceneBody::seamed(
-                "bossplate",
-                [0.85, 0.55, 0.25],
-                bb.body.into_body(),
-                bb.contacts,
-            )
+            SceneBody::finished("bossplate", [0.85, 0.55, 0.25], bb.body)
         }],
     }]
 }

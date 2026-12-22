@@ -153,7 +153,7 @@ pub struct Retired {
     /// output. `surgery::retire_fragment` is that rule's one home.
     pub edges: Vec<EdgeKey>,
     /// Source vertices that no longer exist: the sharp corners fused
-    /// under their octants, the joints a band was fused across, the rim
+    /// under their octants, the rim
     /// vertices, and those of a consumed feature.
     pub vertices: Vec<VertexKey>,
 }
@@ -163,12 +163,17 @@ pub struct Retired {
 /// `(minted key, the source entity it was minted for, …)`, in the
 /// deterministic order the constructor visited them (D9).
 ///
-/// A request whose chains are all open fills `blends` (or
-/// `joined_blends`), `corners`, `trims`, `feet`, `arcs`, `mitres`,
+/// A request whose chains are all open fills `blends`, `corners`, `trims`, `feet`, `arcs`, `mitres`,
 /// `turn_feet` and `dead`,
 /// leaving every rim field empty;
 /// a closed (rim) chain fills the rim phase as well.
-#[derive(Clone, Debug, Default)]
+///
+/// The fields are public, so a caller can assemble a record by hand;
+/// what a blend run returns is one its surgery wrote. What keeps a
+/// hand-built or partial record from naming a document is the reader:
+/// the editor's blend naming (`name_blend`) refuses a result the record
+/// leaves uncovered (`NamingError::Unnamed`).
+#[derive(Clone, Debug)]
 pub struct BlendNaming {
     // ---- The open bands: the blank phase (plane–plane chains between
     // corners) and the ruled band (between plane caps). ----
@@ -176,12 +181,6 @@ pub struct BlendNaming {
     /// band — about a corner-terminated or a cap-terminated spine — or
     /// the chamfer's ruled strip).
     pub blends: Vec<(FaceKey, EdgeKey)>,
-    /// Blend face ← the source edges of the open chain it spans, in
-    /// chain order, where that chain is SEVERAL links joined at joints
-    /// (consecutive links on the same two supports, carved as one band
-    /// face). A one-link band is a [`BlendNaming::blends`] row instead,
-    /// so every open band face has exactly one row between the two.
-    pub joined_blends: Vec<(FaceKey, Vec<EdgeKey>)>,
     /// Corner face ← the source (trivalent, sharp) vertex it
     /// replaces: the fillet's sphere octant, or the chamfer's flat
     /// triangular patch.
@@ -189,7 +188,7 @@ pub struct BlendNaming {
     /// Trimline edge ← (the source edge it parallels, the support
     /// face it lies in).
     pub trims: Vec<(EdgeKey, EdgeKey, FaceKey)>,
-    /// Foot vertex ← (the source corner, joint or cap vertex it retracts from,
+    /// Foot vertex ← (the source corner or cap vertex it retracts from,
     /// the support face it lies in). At a cut-off the foot sits
     /// on the cap's rim edge, where the support's trimline meets the
     /// cap plane.
@@ -216,10 +215,26 @@ pub struct BlendNaming {
     /// corner, one face, so the pair edge tells them apart.
     pub host_feet: Vec<(VertexKey, VertexKey, EdgeKey)>,
 
-    // ---- The rim phase (closed chains). ----
-    /// Torus band face ← the band's identity: its closed chain's
-    /// source edges, a SET in chain order (`surgery::band_identity`).
-    /// The seam-split and slit rows below carry the same value.
+    // ---- The rim phase (closed chains), and runs across a cut. ----
+    /// Band face over several source edges ← the source edges it covers,
+    /// a SET in chain order:
+    ///
+    /// - a closed rim on one support pair (a ladder's or an annulus's
+    ///   torus or cone band): its whole chain, the band's identity
+    ///   (`surgery::band_identity`), which its seam-split and slit rows
+    ///   below carry too;
+    /// - a mixed chain's (closed or open) run of links carried across a
+    ///   cut as one face (`junction::carry_through`): the run's edges
+    ///   alone, a lone link's face being a `blends` row
+    ///   (`junction::name_run`).
+    ///
+    /// A mixed chain's split rows (`meridian_splits`, at a section and
+    /// at a cut alike) carry the whole chain's edges, not the run's: the
+    /// band there only has to tell apart the two rims at the two ends
+    /// of one edge running off them (the two rims of an extruded wall),
+    /// which the whole chain does at every junction, while a run's face
+    /// names what it covers. So on a mixed chain a split's band need
+    /// not be any face's set.
     pub bands: Vec<(FaceKey, Vec<EdgeKey>)>,
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).
@@ -262,6 +277,29 @@ pub struct BlendNaming {
     /// piece of the edge the carve split there.
     pub sections: Vec<(EdgeKey, EdgeKey, VertexKey)>,
 
+    /// Band face ← the line contact whose void crescent it fills.
+    pub contact_bands: Vec<(FaceKey, topo::Contact)>,
+    /// Trimline edge ← (the line contact, the support face it lies in).
+    pub contact_trims: Vec<(EdgeKey, topo::Contact, FaceKey)>,
+    /// End arc edge ← the line contact whose band it ends, in the cap
+    /// the contact's two pieces now share; and, where one piece runs on
+    /// past an end, the trim across its wall that bounds that cap.
+    pub contact_arcs: Vec<(EdgeKey, topo::Contact)>,
+    /// Foot vertex ← (the line contact, the support face whose rim it
+    /// splits).
+    pub contact_feet: Vec<(VertexKey, topo::Contact, FaceKey)>,
+    /// What a contact's carve made of each source cell it changed
+    /// (`open::contact`): its supports and caps divided, their strips
+    /// and slivers removed, its rims divided at their feet. The removed
+    /// members are keys of the body before the strips and slivers died
+    /// ([`Self::carry_contacts`]'s `removed`).
+    pub contact_fates: Vec<(topo::Cell, topo::Fate)>,
+    /// Each edge a contact's carve merged two faces across (step 6 of
+    /// `open::contact`) that another record holds a touch on, with the
+    /// face holding its interior now: the record is carried onto that
+    /// face, as the coplanar merge carries one
+    /// ([`topo::MergedGroup::substitutions`]).
+    pub contact_substitutions: Vec<(topo::Cell, topo::Cell)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -281,35 +319,60 @@ pub struct BlendNaming {
 }
 
 impl BlendNaming {
+    /// The record before the surgery writes its first row.
+    pub(crate) fn unwritten() -> Self {
+        Self {
+            blends: Vec::new(),
+            corners: Vec::new(),
+            trims: Vec::new(),
+            feet: Vec::new(),
+            arcs: Vec::new(),
+            mitres: Vec::new(),
+            turn_feet: Vec::new(),
+            host_feet: Vec::new(),
+            bands: Vec::new(),
+            rim_trims: Vec::new(),
+            rim_feet: Vec::new(),
+            meridian_splits: Vec::new(),
+            meridian_remnants: Vec::new(),
+            slits: Vec::new(),
+            sections: Vec::new(),
+            contact_bands: Vec::new(),
+            contact_trims: Vec::new(),
+            contact_arcs: Vec::new(),
+            contact_feet: Vec::new(),
+            contact_fates: Vec::new(),
+            contact_substitutions: Vec::new(),
+            dead: Retired::default(),
+            edge_joins: Vec::new(),
+            source: topo::SourceGeometry::default(),
+        }
+    }
+
     /// **What the blend made of each source cell** (D1), read through the
     /// closing join. The blend keeps every key it does not carve away,
     /// in place. It removes each edge it replaces with a band
-    /// ([`Self::blends`],
-    /// [`Self::joined_blends`]), each corner it
+    /// ([`Self::blends`]), each corner it
     /// rounds, each vertex it retracts to a foot, each rim edge a trim
     /// arc replaces, and whatever else it retired: a blend face holds
     /// none of the points of the cell it replaces, so it takes no record
     /// from it. A source edge the band's carve split is divided into its
     /// surviving pieces ([`Self::meridian_remnants`],
     /// [`Self::slits`], [`Self::sections`]) and the vertices that split
-    /// it, the carved span removed; a support face is divided into itself
-    /// and the trimlines and feet the blend minted in it, the strip it
-    /// carved away removed. Every other cell whose geometry the blend
+    /// it; a support face is divided into itself and the trimlines and
+    /// feet the blend minted in it. The carved span and strip are named
+    /// as no removed member, so a record on a carved edge or a support
+    /// face lands on its pieces or refuses stale. Every other cell whose geometry the blend
     /// changed under its key is read, not kept: the lineage carries the
     /// source's geometry ([`topo::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> topo::Lineage {
-        use topo::{Cell, Division, Fate, Remainder};
+        use topo::{Cell, Division, Fate};
         let mut lineage = topo::Lineage::new().through_joins(&self.edge_joins);
         let removed = self
             .blends
             .iter()
             .map(|&(_, e)| Cell::Edge(e))
-            .chain(
-                self.joined_blends
-                    .iter()
-                    .flat_map(|(_, es)| es.iter().map(|&e| Cell::Edge(e))),
-            )
             .chain(self.corners.iter().map(|&(_, v)| Cell::Vertex(v)))
             .chain(self.feet.iter().map(|&(_, v, _)| Cell::Vertex(v)))
             .chain(self.turn_feet.iter().map(|&(_, v)| Cell::Vertex(v)))
@@ -317,12 +380,12 @@ impl BlendNaming {
             .chain(self.rim_feet.iter().map(|&(_, v)| Cell::Vertex(v)))
             .chain(self.dead.edges.iter().map(|&e| Cell::Edge(e)))
             .chain(self.dead.vertices.iter().map(|&v| Cell::Vertex(v)));
-        // Every statement is a removal, and two removals of one cell
-        // merge: a band edge whose carve also left remnants keeps them.
+        // Every statement divides or removes, and two of one cell merge:
+        // a band edge whose carve also left remnants keeps them.
         let remove = |lineage: topo::Lineage, cell: Cell, fate: Fate| {
             lineage
-                .with_removal(cell, fate)
-                .unwrap_or_else(|e| unreachable!("the blend states only removals: {e:?}"))
+                .with_division(cell, fate)
+                .unwrap_or_else(|e| unreachable!("the blend keeps no cell it states: {e:?}"))
         };
         for cell in removed {
             lineage = remove(lineage, cell, Fate::Removed);
@@ -337,7 +400,7 @@ impl BlendNaming {
                         Division {
                             pieces: Vec::new(),
                             minted: Vec::new(),
-                            remainder: Remainder::Removed,
+                            removed: Vec::new(),
                         },
                     ));
                     carved.len() - 1
@@ -383,9 +446,21 @@ impl BlendNaming {
                 Fate::Divided(Division {
                     pieces: vec![Cell::Face(f)],
                     minted,
-                    remainder: Remainder::Removed,
+                    removed: Vec::new(),
                 }),
             );
+        }
+        for (cell, fate) in &self.contact_fates {
+            lineage = remove(lineage, *cell, fate.clone());
+        }
+        for &(dead, by) in &self.contact_substitutions {
+            lineage = lineage
+                .with(dead, Fate::Held(topo::Holders::one(by)))
+                .unwrap_or_else(|e| {
+                    unreachable!(
+                        "a merged edge is stated once, into one face (`blend_surgery` checks): {e:?}"
+                    )
+                });
         }
         lineage.from_source(self.source.clone())
     }
@@ -398,13 +473,19 @@ impl BlendNaming {
     /// # Errors
     ///
     /// As [`topo::ContactRecords::carried_through`].
-    pub fn carry_contacts<T: geom_core::Decide>(
+    pub(super) fn carry_contacts<T: topo::AtRestPolicy>(
         &self,
         records: &topo::ContactRecords,
         body: &topo::Body<T>,
+        removed: Option<&topo::Body<T>>,
         band: geom_core::Band,
-        region: Option<topo::RegionLane<T>>,
+        region: Option<T::RegionLane>,
     ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        records.carried_through(0, &self.lineage(), body, band, region)
+        match removed {
+            Some(removed) => {
+                records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
+            }
+            None => records.carried_through(0, &self.lineage(), body, band, region),
+        }
     }
 }

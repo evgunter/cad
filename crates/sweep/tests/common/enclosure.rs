@@ -32,13 +32,19 @@ impl<T: geom_core::Real> LoftedBody<T> for topo::Body<T> {
     }
 }
 
-impl<T: geom_core::Real> LoftedBody<T> for topo::Replay<T> {
+impl<T: topo::AtRestPolicy> LoftedBody<T> for topo::Replay<T> {
     fn body_of(&self) -> &topo::Body<T> {
         self
     }
 }
 
-impl<T: geom_core::Decide> LoftedBody<T> for topo::AtRestBody<T> {
+impl<T: topo::AtRestPolicy, B> LoftedBody<T> for topo::OverBase<T, B> {
+    fn body_of(&self) -> &topo::Body<T> {
+        self
+    }
+}
+
+impl<T: topo::AtRestPolicy> LoftedBody<T> for topo::AtRestBody<T> {
     fn body_of(&self) -> &topo::Body<T> {
         self
     }
@@ -49,7 +55,14 @@ fn wall_values<T: topo::AtRestPolicy + SpanLocate, R, B: LoftedBody<T>>(
     f: impl Fn(T) -> R,
 ) -> Vec<R> {
     let mut out = Vec::new();
-    for face in lofted.side_faces.iter().flatten().flatten() {
+    for face in lofted
+        .side_faces
+        .iter()
+        .flatten()
+        .flatten()
+        .flatten()
+        .flatten()
+    {
         match lofted
             .body
             .body_of()

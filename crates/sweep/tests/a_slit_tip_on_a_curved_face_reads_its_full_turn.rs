@@ -31,8 +31,8 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{extruded, finished, sketch_from_axes};
 use topo::{
-    AtRestBody, BooleanResult, ContactRecords, SplitPart, intersect, split, subtract, union,
-    validate_geometric, validate_pseudomanifold,
+    AtRestBody, BooleanResult, SplitPart, intersect, split, subtract, union, validate_geometric,
+    validate_pseudomanifold,
 };
 
 fn tol() -> Tol {
@@ -162,7 +162,7 @@ fn holds(what: &str, b: &AtRestBody<f64>, want: f64) {
     );
     assert_eq!(validate_geometric(b, tol()), Ok(()), "{what}: tier 3");
     assert_eq!(
-        validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+        validate_pseudomanifold(b, b.records(), tol()),
         Ok(()),
         "{what}: tier 3′"
     );
@@ -213,6 +213,54 @@ fn the_block_carries_the_keel_as_a_slit_of_the_bore() {
         "two keel edges at the tip, each on the bore: {bores:?}"
     );
     assert_eq!(bores[0], bores[1], "both keel edges bound one bore face");
+}
+
+/// **The keel's two coincident edges at the tip are no tie, and the
+/// embedding question reads on past them.** Tier 3 passes two straight
+/// sides along one ray as coincident, the census's to read, and keeps no
+/// tie at the tip; so no solid refuses `SecondOrder` naming it. Red if
+/// two coincident lines are kept as a tie, or the question reads a tie
+/// from anything but a kept one.
+///
+/// What the 12-face keel solid reads is not pinned here. Its two slit
+/// faces share the tip alone and touch across the slit. Distance read
+/// that touch as `Crosses(Coincidence)`; since a pair of faces that share
+/// a vertex is the certificate's (PR 9557), it is split to the pair budget
+/// and refused `Budget { Pairs }`, which costs this row about 37 s
+/// (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
+#[test]
+fn the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there() {
+    let body = slit_block();
+    let tip: Vec<_> = body
+        .vertices()
+        .filter(|(_, v)| body.get_point(v.point).unwrap().distance(TIP) < 1e-12)
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(tip.len(), 1, "one vertex at the tip");
+    let of = body.geometric();
+    assert!(of.facts().ties(tip[0]).is_empty(), "no tie kept at the tip");
+    for (solid, _) in body.solids() {
+        let got = topo::clearance::embedded(
+            &of,
+            body.faces_of_solid(solid).unwrap(),
+            geom_core::Band::linear(tol()).unwrap(),
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        )
+        .verdict;
+        assert!(
+            !matches!(
+                got,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                    arm: topo::clearance::CertificateArm::SecondOrder,
+                    ..
+                })
+            ),
+            "{solid:?}: {got:?}"
+        );
+    }
 }
 
 /// **Split through the tip**, under either normal: each side holds its
@@ -431,5 +479,190 @@ fn a_slab_tilted_about_x_through_the_tip_cuts_both_blocks() {
                 );
             }
         }
+    }
+}
+
+/// **The slit block meshes**: the bore's face passes the slit's top at
+/// two vertices on one point, which routes it to the chart lane, and the
+/// mesh closes and holds the body's volume.
+#[test]
+fn the_slit_block_meshes() {
+    let body = slit_block();
+    let delta = 5e-3;
+    let m = mesh::tessellate(&body, delta, tol()).expect("the slit block meshes");
+    mesh::validate::check_mesh(&m).expect("the mesh closes");
+    let props = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the slit block's props");
+    mesh::validate::check_volume(&m, whole(), props.enclosure.surface_area, delta)
+        .expect("the mesh holds the body's volume");
+}
+
+/// **A slit run the full height of a full bore meshes.** The block
+/// `[−2, 4] × [−2, 2] × [0, 4]` with a full bore of radius 1 about z, as
+/// the union of its two sides of a slit along the bore's ruling through
+/// `(1, 0)`: the bore is one full-turn wall whose seam is the slit's two
+/// edges, its loop passing each end of the slit at two vertices on one
+/// point record. It has no tip, and its domain is an iso rectangle; the
+/// pinch alone routes it to the chart lane.
+#[test]
+fn a_full_height_slit_in_a_full_bore_meshes() {
+    let block = finished(
+        "the bored block",
+        extruded(
+            SketchPlane::xy(),
+            vec![
+                polygon(&[(-2.0, -2.0), (4.0, -2.0), (4.0, 2.0), (-2.0, 2.0)]),
+                bulge_loop(vec![
+                    (Point2::new(-1.0, 0.0), 1.0),
+                    (Point2::new(1.0, 0.0), 1.0),
+                ]),
+            ],
+            4.0,
+            tol(),
+        ),
+        tol(),
+    );
+    let upper = prism(
+        &[
+            (1.0, 0.0),
+            (3.0, 1.0),
+            (3.0, -5.0),
+            (5.0, -5.0),
+            (5.0, 5.0),
+            (-5.0, 5.0),
+            (-5.0, 0.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let lower = prism(
+        &[
+            (1.0, 0.0),
+            (-5.0, 0.0),
+            (-5.0, -5.0),
+            (3.0, -5.0),
+            (3.0, -1.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let body = body_of(
+        union(
+            &body_of(intersect(&block, &upper, tol()), "the upper side"),
+            &body_of(intersect(&block, &lower, tol()), "the lower side"),
+            tol(),
+        ),
+        "the two sides",
+    );
+    let delta = 5e-3;
+    let m = mesh::tessellate(&body, delta, tol()).expect("the full-height slit meshes");
+    mesh::validate::check_mesh(&m).expect("the mesh closes");
+    let props = topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("the bored block's props");
+    mesh::validate::check_volume(
+        &m,
+        96.0 - 4.0 * PI - 8.0,
+        props.enclosure.surface_area,
+        delta,
+    )
+    .expect("the mesh holds the body's volume");
+}
+
+/// The slit block with its trench closed above `z = 3` as well: the
+/// lower tool holds the V over `z ∈ [3, 6]` too, so the keel runs
+/// `(1, 0, 2)`–`(1, 0, 3)` on the bore's ruling, two coincident line
+/// edges between one vertex pair with the bore's two faces either side.
+fn keel_closed_at_both_ends() -> AtRestBody<f64> {
+    let v = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];
+    let block = finished(
+        "the grooved block",
+        extruded(
+            SketchPlane::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, -2.0), 0.0),
+                (Point2::new(4.0, -2.0), 0.0),
+                (Point2::new(4.0, 2.0), 0.0),
+                (Point2::new(0.0, 2.0), 0.0),
+                (Point2::new(0.0, 1.0), -1.0),
+                (Point2::new(0.0, -1.0), 0.0),
+            ])],
+            4.0,
+            tol(),
+        ),
+        tol(),
+    );
+    let upper = prism(
+        &[
+            (1.0, 0.0),
+            (3.0, 1.0),
+            (3.0, -5.0),
+            (5.0, -5.0),
+            (5.0, 5.0),
+            (-5.0, 5.0),
+            (-5.0, 0.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let lower = body_of(
+        union(
+            &body_of(
+                union(
+                    &prism(
+                        &[
+                            (1.0, 0.0),
+                            (-5.0, 0.0),
+                            (-5.0, -5.0),
+                            (3.0, -5.0),
+                            (3.0, -1.0),
+                        ],
+                        -1.0,
+                        6.0,
+                    ),
+                    &prism(&v, -1.0, 3.0),
+                    tol(),
+                ),
+                "the lower tool below",
+            ),
+            &prism(&v, 3.0, 3.0),
+            tol(),
+        ),
+        "the lower tool",
+    );
+    body_of(
+        union(
+            &body_of(intersect(&block, &upper, tol()), "the upper side"),
+            &body_of(intersect(&block, &lower, tol()), "the lower side"),
+            tol(),
+        ),
+        "the two sides",
+    )
+}
+
+/// **A keel closed at both ends meshes as two edges.** The keel's two
+/// coincident line edges between one vertex pair each chord to their own
+/// ids, so the mesh holds no edge of four triangles: `check_mesh` passes
+/// and the mesh's volume is the body's to the chordal tolerance.
+#[test]
+fn a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges() {
+    let body = keel_closed_at_both_ends();
+    let want = 4.0 * section().0 - TRENCH.0;
+    holds("the closed keel", &body, want);
+    for delta in [0.1, 5e-3] {
+        let mesh = mesh::tessellate(&body, delta, tol())
+            .unwrap_or_else(|e| panic!("δ {delta}: tessellate: {e:?}"));
+        assert_eq!(
+            mesh::validate::check_mesh(&mesh),
+            Ok(()),
+            "δ {delta}: the mesh of the solid"
+        );
+        let v = mesh::validate::signed_volume(&mesh);
+        // The bore's wall is the only curved face, its chords inside the
+        // bore, within δ of it over its area (at most π·1·4): the mesh
+        // gains at most that.
+        assert!(
+            v >= want - 1e-9 && v - want <= delta * PI * 4.0,
+            "δ {delta}: mesh volume {v} against {want}"
+        );
     }
 }

@@ -3,15 +3,16 @@
 //!
 //! A value names no mate. Where a mate fixes a direction, its chart
 //! ([`Chart`]) is read once from that mate's two poses and its
-//! orientation `O`: the mated direction `d` (the target's, its `Flip`
-//! the contact's sense), the copy's mated direction `d_c` in its own
+//! orientation `O`: the mated direction `d` (the target's, reversed
+//! where the mate's sense is opposed), the copy's mated direction `d_c` in its own
 //! coordinates, and the **least turn** `S` carrying `n = O·d_c` onto
 //! `d`. The copy's turn is `rot(a, θ)·S·O`, where `θ`, the one spin, is
 //! the angle about the target's own direction `a` (its outward normal
-//! for a plane: `d` with every flip on the target's side undone,
-//! [`flipped`]), whatever the contact's sense, left after the least
-//! turn. So no reference axis is chosen on either side, and a flip
-//! written on either side of a rest turns its spin the same way. A
+//! for a plane: the target's direction with every flip along its
+//! definition undone, carried or not, [`flipped`]), whatever the
+//! contact's sense, left after the least turn. So no reference axis is
+//! chosen on either side, and a rest turns its spin the same way
+//! whatever its sense. A
 //! slide runs along a direction it names ([`Chart::slide_direction`]):
 //! the mated direction, a target axis as `S` carries it, or a direction
 //! read off a body in the target space. Each is a function of the
@@ -34,10 +35,14 @@
 //! there where `n` is a target axis or the mate leaves every
 //! translation; otherwise it runs along its part there, and the written
 //! slides are admitted only where those parts span what the mate
-//! leaves, decided once from the source's geometry
-//! ([`super::NoChartWhy::SlidesDoNotSpan`]). A read direction is
-//! admitted where it lies in what the mate leaves and the slides stay
-//! independent, decided at evaluation
+//! leaves, decided once from the source's geometry by the one verdict
+//! [`read_back`] reads them by too ([`Chart::span`],
+//! [`super::NoChartWhy::SlidesDoNotSpan`]). A slide along a read
+//! direction runs along its part in what the mate leaves, and is
+//! admitted where its stand-off, the length its value would leave the
+//! copy off what the mate leaves (a length, so levered over no arm), is
+//! within the band and the slides stay independent over the session
+//! box, decided at evaluation at the placement
 //! ([`super::NoChartWhy::ReadSlidesDoNotSpan`]). On axes that lie in
 //! what the mate leaves the sum is the copy's origin measured along
 //! them. The values are taken in one order whatever order they are
@@ -60,12 +65,12 @@ use crate::pose::PoseValue;
 /// space.**
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Chart<T: geom_core::Real> {
-    /// The mated direction: the target's, its `Flip` the contact's
-    /// sense.
+    /// The mated direction: the target's, reversed where the mate's
+    /// sense is opposed.
     d: UnitVec3<T>,
     /// **The direction the one spin turns about**: the target's own,
-    /// `d` with every flip along the target's pose undone, so the spin's
-    /// sense is the target's whichever side of the mate spells the
+    /// `d` with the mate's sense and every flip along the target's pose
+    /// undone, so the spin's sense is the target's whatever the
     /// contact's.
     about: UnitVec3<T>,
     /// The least turn `S`, minted as the turn it is: its axes are the
@@ -85,8 +90,6 @@ pub(crate) struct Chart<T: geom_core::Real> {
     /// Where the mate seats the copy, read off its two values' own
     /// invariants ([`Seat`]).
     seat: Seat<T>,
-    /// The bundle's arm, which the span's verdict is levered over.
-    arm: Arm,
     /// The band.
     band: Band,
 }
@@ -114,24 +117,58 @@ enum Seat<T: geom_core::Real> {
 }
 
 /// **Whether `pose` reads the opposite sense of its own direction**: an
-/// odd count of flips along the poses it keeps, read plainly or through
-/// a role that keeps a sense (a plane's normal, an axis's direction).
-/// The one spin turns about the target's own direction, so a flip on
-/// either side of a mate moves no spin.
+/// odd count of flips along the poses it keeps that reverse what it
+/// reads ([`crate::pose::RoleRead::flip_reverses`]: a plane's or axis's
+/// own flip, or a frame's under its y or z axis or its xy or zx plane),
+/// carried poses walked through. The one spin turns about the target's
+/// own direction, every flip along its definition undone, carried or
+/// not.
 #[must_use]
-pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::VarId) -> bool {
-    use crate::pose::{PoseDef, PoseRole, RoleRead};
+pub fn flipped<P>(doc: &crate::doc::Doc<P>, pose: crate::pose::RoleRead<crate::VarId>) -> bool {
+    odd_flips(doc, pose, true)
+}
+
+/// **Whether the direction a mate equates the copy's with runs against
+/// the target's own**, about which its one spin turns: its sense opposed,
+/// or an odd count of flips along the target's definition, carried or
+/// not ([`flipped`]), and not both.
+#[must_use]
+pub(crate) fn against<P>(doc: &crate::doc::Doc<P>, mate: &super::Mate) -> bool {
+    flipped(doc, mate.to) != (mate.sense() == Some(super::MateSense::Opposed))
+}
+
+/// **Whether a sensed mate's side reads its own sense reversed** (D10
+/// `[placement.mates]`): an odd count of flips along its definition in
+/// this document, walked as [`flipped`] walks it up to a copy's carried
+/// pose and no further; a flip inside a carried pose is that pose's own.
+pub(crate) fn reversed_here<P>(
+    doc: &crate::doc::Doc<P>,
+    pose: crate::pose::RoleRead<crate::VarId>,
+) -> bool {
+    odd_flips(doc, pose, false)
+}
+
+/// The flips along `pose`'s kept poses that reverse what it reads, odd:
+/// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
+/// read is carried down each kept pose ([`crate::pose::RoleRead::through_kept`]),
+/// so a plane read off a frame's xy plane counts the frame's flips.
+fn odd_flips<P>(
+    doc: &crate::doc::Doc<P>,
+    pose: crate::pose::RoleRead<crate::VarId>,
+    through_carried: bool,
+) -> bool {
+    use crate::pose::PoseDef;
     let mut odd = false;
-    let mut at = pose;
-    while let Some(def) = doc.var(at).and_then(|v| v.def().pose()) {
-        odd ^= matches!(def, PoseDef::Flip { .. });
-        match def.kept() {
-            Some(RoleRead {
-                read,
-                role: None | Some(PoseRole::Normal | PoseRole::Direction),
-            }) => at = *read,
-            _ => break,
+    let mut read = pose;
+    while let Some(reverses) = read.flip_reverses()
+        && let Some(def) = doc.var(read.read).and_then(|v| v.def().pose())
+    {
+        if !through_carried && matches!(def, PoseDef::Carried { .. }) {
+            break;
         }
+        odd ^= reverses && matches!(def, PoseDef::Flip { .. });
+        let Some(kept) = def.kept() else { break };
+        read = read.through_kept(kept);
     }
     odd
 }
@@ -184,11 +221,7 @@ pub fn spin_as_chain_turn<R>(charted: Charted<'_>, chain: &[Coord<R>]) -> Option
         return None;
     }
     let (d, copy_d, _) = Chart::<f64>::sides(charted.on, charted.to)?;
-    let about = if charted.to_flipped {
-        -d.get()
-    } else {
-        d.get()
-    };
+    let about = if charted.against { -d.get() } else { d.get() };
     if super::turn::aligned(about) != Some(TargetAxis::Z.index()) {
         return None;
     }
@@ -251,27 +284,15 @@ pub fn spin_as_chain_turn<R>(charted: Charted<'_>, chain: &[Coord<R>]) -> Option
     })
 }
 
-/// **Whether a mate's side, as authored, reads the opposite sense of its
-/// own direction**: [`flipped`] over an operand — a pose variable read
-/// as [`flipped`] reads it, a pose definition walked the same way.
-#[must_use]
-pub fn side_flipped<P>(doc: &crate::doc::Doc<P>, side: &crate::Operand) -> bool {
-    use crate::pose::{PoseDef, PoseRole, RoleRead};
-    match side {
-        crate::Operand::Var(var) => flipped(doc, *var),
-        crate::Operand::Pose(def) => {
-            let here = matches!(**def, PoseDef::Flip { .. });
-            let kept = match def.kept() {
-                Some(RoleRead {
-                    read,
-                    role: None | Some(PoseRole::Normal | PoseRole::Direction),
-                }) => side_flipped(doc, read),
-                _ => false,
-            };
-            here != kept
-        }
-        _ => false,
-    }
+/// **How a chart's least turn is minted** ([`Chart::charted`]): decided
+/// whole against the run's rounding reach, or as a selection under its
+/// site, its pole verdict alone ([`RigidMotion::least_turn_selected`]).
+#[derive(Debug, Clone, Copy)]
+enum Mint {
+    /// Its pole verdict and its conditioning, against this run.
+    Decided(geom_core::Tol),
+    /// Its pole verdict alone, under this site.
+    Selection(&'static str),
 }
 
 /// **Why a chart refused** ([`Chart::charted`]): the least turn at or
@@ -282,8 +303,105 @@ pub fn side_flipped<P>(doc: &crate::doc::Doc<P>, side: &crate::Operand) -> bool 
 enum ChartRefusal {
     /// The least turn's pole verdict or conditioning refused.
     Pole,
+    /// The least turn's conditioning refused under every orientation:
+    /// its lever passes the run's rounding reach even at the one nearest
+    /// the target ([`super::LeverRefusal::PastRoundingReach`]).
+    Lever(Box<super::LeverRefusal>),
     /// The chart's own refusal.
     Kind(Box<NodeErrorKind>),
+}
+
+/// **The orientation nearest `orient` that puts the copy's mated
+/// direction `copy_d` nearest the target's `d`** ([`Orientation::toward`],
+/// read off their quoted midpoints: a choice, not a claim).
+fn nearest<T: SolveScalar>(
+    orient: Orientation,
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+) -> Orientation {
+    let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
+    orient.toward(q(copy_d.get()), q(d.get()))
+}
+
+/// **Whether no orientation decides the least turn's conditioning**: the
+/// least turn minted at the orientation nearest the target ([`nearest`]),
+/// whose chord from the pole is the longest any orientation gives, over
+/// the same `lever`, refuses its conditioning
+/// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
+/// reach, on its enclosure). Where it does, past the reach or straddling
+/// it, the refusal is the lever's, not the pole band's (`[placement.values]`:
+/// that band is about one pole, and its recourse is an orientation to
+/// write, which here would refuse too).
+fn past_rounding_reach<T: SolveScalar>(
+    copy_d: UnitVec3<T>,
+    d: UnitVec3<T>,
+    orient: Orientation,
+    lever: geom_core::Lever<T>,
+    band: Band,
+    tol: geom_core::Tol,
+) -> Option<super::LeverRefusal> {
+    let from = copy_d
+        .signed_permutation(nearest(orient, copy_d, d).signed_permutation())
+        .unwrap_or_else(|| unreachable!("an orientation is a permutation of the axes"));
+    let about = geom_core::linalg::Point3::origin();
+    match RigidMotion::least_turn(from, d, about, lever, "mate_chart_nearest", band, tol) {
+        Err(geom_core::TurnError::IllConditioned { lever, reach }) => {
+            Some(super::LeverRefusal::PastRoundingReach { lever, reach })
+        }
+        // Straddling the reach: the lever's midpoint, read for the report.
+        Err(geom_core::TurnError::ConditioningUndecided(_)) => {
+            let chord = (from.get() + d.get()).norm().quoted();
+            Some(super::LeverRefusal::PastRoundingReach {
+                lever: 2.0 * lever.length().quoted() / chord,
+                reach: tol.rounding_reach(),
+            })
+        }
+        Ok(_)
+        | Err(
+            geom_core::TurnError::Opposed
+            | geom_core::TurnError::Undecided(_)
+            | geom_core::TurnError::NonFinite(_),
+        ) => None,
+    }
+}
+
+/// **Why [`Chart::read`] refused**, before its caller names whose chart
+/// it is: a placement's mate ([`MateFault::Backwards`]) or a face's chart
+/// ([`crate::pose::PoseConstruction::FaceChartBackwards`]).
+#[derive(Debug)]
+pub(crate) enum ChartFault {
+    /// The orientation is written backwards: the mated direction lies
+    /// within the band about the least turn's pole.
+    Backwards {
+        /// The orientation nearest the one written that puts the copy's
+        /// mated direction nearest the mated one.
+        write: Orientation,
+    },
+    /// The turn cannot be levered: its arm is too short to decide an
+    /// angle over ([`Arm::decides_over`]), or its lever passes the run's
+    /// rounding reach under every orientation
+    /// ([`super::LeverRefusal::PastRoundingReach`]).
+    Unleverable(Box<super::LeverRefusal>),
+    /// The chart's own refusal.
+    Kind(Box<NodeErrorKind>),
+}
+
+impl ChartFault {
+    /// The fault as a placement's mate `mate`, written under `orient`,
+    /// names it.
+    fn of_mate(self, mate: MateRef, orient: Orientation) -> NodeErrorKind {
+        match self {
+            Self::Backwards { write } => NodeErrorKind::Mate(Box::new(MateFault::Backwards {
+                mate,
+                orient,
+                write,
+            })),
+            Self::Unleverable(refusal) => {
+                NodeErrorKind::Mate(Box::new(MateFault::Unleverable { mate, refusal }))
+            }
+            Self::Kind(kind) => *kind,
+        }
+    }
 }
 
 impl<T: SolveScalar> Chart<T> {
@@ -293,40 +411,126 @@ impl<T: SolveScalar> Chart<T> {
     ///
     /// # Errors
     ///
-    /// [`MateFault::Backwards`] in the band about the least turn's pole,
-    /// or a direction the band cannot mint.
+    /// [`MateFault::Backwards`] in the band about the least turn's pole;
+    /// [`MateFault::Unleverable`] over an arm too short to decide an
+    /// angle, or a lever past the rounding reach under every orientation;
+    /// a direction the band cannot mint.
     #[allow(clippy::too_many_arguments)] // the mate's two poses and its seat, the arm, and the run
     pub(crate) fn of(
         mate: MateRef,
         on: &PoseValue<T>,
         to: &PoseValue<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
         arm: Arm,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Self>, NodeErrorKind> {
+        Self::read(on, to, against, orient, arm, band, tol)
+            .map_err(|fault| fault.of_mate(mate, orient))
+    }
+
+    /// **[`Self::of`] as a selection** under `site` ([`Self::selected`]):
+    /// a datum's mint, its pole decided over the session box and its
+    /// conditioning left to its readers ([`DatumChart`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`], less the conditioning's.
+    #[allow(clippy::too_many_arguments)] // as `of`, and the site
+    pub(crate) fn selected_of(
+        mate: MateRef,
+        on: &PoseValue<T>,
+        to: &PoseValue<T>,
+        against: bool,
+        orient: Orientation,
+        arm: Arm,
+        band: Band,
+        site: &'static str,
+    ) -> Result<Option<Self>, NodeErrorKind> {
+        Self::read_as(on, to, against, orient, arm, band, Mint::Selection(site))
+            .map_err(|fault| fault.of_mate(mate, orient))
+    }
+
+    /// **The chart of a mate equating `on` with `to`**, as [`Self::of`]
+    /// reads it, its refusal naming no mate: what a placement and a
+    /// face's chart ([`FaceChart`]) both read.
+    ///
+    /// # Errors
+    ///
+    /// [`ChartFault::Backwards`] in the band about the least turn's pole,
+    /// naming the orientation to write; [`ChartFault::Unleverable`] over
+    /// an arm too short to decide an angle, or a lever past the rounding
+    /// reach under every orientation; [`ChartFault::Kind`] a direction
+    /// the band cannot mint.
+    pub(crate) fn read(
+        on: &PoseValue<T>,
+        to: &PoseValue<T>,
+        against: bool,
+        orient: Orientation,
+        arm: Arm,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<Option<Self>, ChartFault> {
+        Self::read_as(on, to, against, orient, arm, band, Mint::Decided(tol))
+    }
+
+    /// **[`Self::read`] as a selection**: its least turn's pole verdict
+    /// alone, under `site`, with no conditioning
+    /// ([`RigidMotion::least_turn_selected`]): a read made before the
+    /// extent it is consumed over exists, whose conditioning the carriage
+    /// that consumes it decides (the geom-core README, "Float rounding").
+    /// The same turn, every bit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read`].
+    pub(crate) fn selected(
+        on: &PoseValue<T>,
+        to: &PoseValue<T>,
+        orient: Orientation,
+        arm: Arm,
+        band: Band,
+        site: &'static str,
+    ) -> Result<Option<Self>, ChartFault> {
+        Self::read_as(on, to, false, orient, arm, band, Mint::Selection(site))
+    }
+
+    /// [`Self::read`], its conditioning decided against `tol`'s rounding
+    /// reach, or, as a selection under a site, none ([`Self::selected`]).
+    /// An arm too short to decide an angle over refuses before the pole
+    /// verdict ([`Arm::decides_over`]), which would read every pair
+    /// opposed over it.
+    fn read_as(
+        on: &PoseValue<T>,
+        to: &PoseValue<T>,
+        against: bool,
+        orient: Orientation,
+        arm: Arm,
+        band: Band,
+        tol: Mint,
+    ) -> Result<Option<Self>, ChartFault> {
         let Some((d, copy_d, seat)) = Self::sides(on, to) else {
             return Ok(None);
         };
-        let dv = d.get();
-        let backwards = || {
-            let q = |v: Vec3<T>| Vec3::new(v.x.quoted(), v.y.quoted(), v.z.quoted());
-            NodeErrorKind::Mate(Box::new(MateFault::Backwards {
-                mate,
-                orient,
-                write: orient.toward(q(copy_d.get()), q(dv)),
-            }))
-        };
+        let arm = arm
+            .decides_over(band)
+            .map_err(|refusal| ChartFault::Unleverable(Box::new(refusal)))?;
         // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
         // slides plus the poses' distances from their origins, an `f64` sum no extent
-        // read spells.
+        // read spells. The least turn levers its pole and its conditioning at an arm
+        // in `T`.
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_as: an f64
+        //   arm entering Lever<T>
         let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
-        Self::charted(d, copy_d, seat, to_flipped, orient, arm, lever, band, tol)
+        Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)
             .map_err(|refusal| match refusal {
-                ChartRefusal::Pole => backwards(),
-                ChartRefusal::Kind(kind) => *kind,
+                ChartRefusal::Pole => ChartFault::Backwards {
+                    write: nearest(orient, copy_d, d),
+                },
+                ChartRefusal::Lever(refusal) => ChartFault::Unleverable(refusal),
+                ChartRefusal::Kind(kind) => ChartFault::Kind(kind),
             })
     }
 
@@ -347,20 +551,26 @@ impl<T: SolveScalar> Chart<T> {
 
     /// **The chart of the two directions**: the least turn carrying where
     /// `orient` puts the copy's mated direction onto `d`, decided over
-    /// `lever` (its pole verdict and its conditioning,
-    /// [`RigidMotion::least_turn`]), refusing [`ChartRefusal::Pole`]
-    /// where either refuses.
+    /// `lever` (its pole verdict and, against `tol`, its conditioning,
+    /// [`RigidMotion::least_turn`]; as a selection under a site its pole verdict alone,
+    /// [`RigidMotion::least_turn_selected`]), refusing
+    /// [`ChartRefusal::Pole`] where either refuses, or
+    /// [`ChartRefusal::Lever`] where no orientation clears the
+    /// conditioning over `lever` ([`past_rounding_reach`]). `lever` is
+    /// every decision the turn makes; the chart's slides are decided at
+    /// the placement, over the session box ([`slide_lever`]). A
+    /// placement levers the turn over its own arm; a gesture's read-back,
+    /// with no bundle's arm in hand, over the session box.
     #[allow(clippy::too_many_arguments)]
     fn charted(
         d: UnitVec3<T>,
         copy_d: UnitVec3<T>,
         seat: Seat<T>,
-        to_flipped: bool,
+        against: bool,
         orient: Orientation,
-        arm: Arm,
         lever: geom_core::Lever<T>,
         band: Band,
-        tol: geom_core::Tol,
+        tol: Mint,
     ) -> Result<Self, ChartRefusal> {
         let degenerate = || {
             ChartRefusal::Kind(Box::new(NodeErrorKind::PoseDegenerate {
@@ -374,29 +584,34 @@ impl<T: SolveScalar> Chart<T> {
             .signed_permutation(orient.signed_permutation())
             .unwrap_or_else(|| unreachable!("an orientation is a permutation of the axes"));
         let n = from.get();
-        // The least turn, whose mint takes a pair that is one direction
-        // exactly to the identity, exactly, at every scalar.
-        // The mint's own identity predicate: its identity's axes are the
-        // target's own exactly, so no unit-norm check is spent on them.
-        let identity = from.is_exactly(d);
         let turn = {
             // The pole verdict and the conditioning, over the lever: the
-            // one decided least-turn mint (`[placement.values]`).
-            let least = RigidMotion::least_turn(
-                from,
-                d,
-                geom_core::linalg::Point3::origin(),
-                lever,
-                "mate_chart_pole",
-                band,
-                tol,
-            )
-            .map_err(|e| match e {
-                geom_core::TurnError::NonFinite(_) => degenerate(),
-                _ => ChartRefusal::Pole,
+            // one decided least-turn mint (`[placement.values]`); or, as a
+            // selection, the pole verdict alone.
+            let about = geom_core::linalg::Point3::origin();
+            let least = match tol {
+                Mint::Decided(tol) => {
+                    RigidMotion::least_turn(from, d, about, lever, "mate_chart_pole", band, tol)
+                }
+                Mint::Selection(site) => {
+                    RigidMotion::least_turn_selected(from, d, about, lever, site, band)
+                }
+            }
+            .map_err(|e| match (e, tol) {
+                (geom_core::TurnError::NonFinite(_), _) => degenerate(),
+                // Any other refusal, at the pole or about it, is the band's
+                // unless no orientation clears the conditioning.
+                (_, Mint::Decided(tol)) => past_rounding_reach(copy_d, d, orient, lever, band, tol)
+                    .map_or(ChartRefusal::Pole, |r| ChartRefusal::Lever(Box::new(r))),
+                (_, Mint::Selection(_)) => ChartRefusal::Pole,
             })?;
-            // The identity's axes are the target's own, exactly: nothing
-            // to normalize, so no check is spent on them.
+            // A pair one direction at every point the scalar stands for
+            // turns by the identity's own axes, exactly: nothing to
+            // normalize, so no check is spent on them.
+            let (f, t) = (from.get(), d.get());
+            let identity = [f.x - t.x, f.y - t.y, f.z - t.z]
+                .into_iter()
+                .all(SolveScalar::zero_everywhere);
             if identity || T::spins_by_frames() {
                 least
             } else {
@@ -417,14 +632,13 @@ impl<T: SolveScalar> Chart<T> {
         };
         Ok(Self {
             d,
-            about: if to_flipped { -d } else { d },
+            about: if against { -d } else { d },
             turn,
             n,
             aligned,
             orient,
             across,
             seat,
-            arm,
             band,
         })
     }
@@ -519,30 +733,6 @@ impl<T: SolveScalar> Chart<T> {
     fn slide(m: &RigidMotion<T>, axis: Vec3<T>) -> T {
         (m.origin() - Point3::origin()).dot(axis)
     }
-
-    /// **Whether the written slides span what the mate leaves**: the
-    /// component of `n` along `along` is decided nonzero, levered over
-    /// the arm — exactly, with no verdict, where `n` is a target axis.
-    fn spans(&self, along: usize) -> bool {
-        if let Some(j) = self.aligned {
-            return j == along;
-        }
-        let comp = [self.n.x, self.n.y, self.n.z][along];
-        matches!(
-            geom_core::k_stats::decide(
-                "mate_chart_slides_span",
-                // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its written
-                // slides plus the poses' distances from their origins, an `f64` sum no
-                // extent read spells.
-                Margin::levered(
-                    comp,
-                    geom_core::Lever::unsourced(T::from_computed(self.arm.get()))
-                ),
-                self.band,
-            ),
-            Ok(Sign::Positive | Sign::Negative)
-        )
-    }
 }
 
 impl<T: SolveScalar> Chart<T> {
@@ -565,19 +755,26 @@ impl<T: SolveScalar> Chart<T> {
     /// - a target axis as the least turn carries it, which lies in what
     ///   the mate leaves where the source's mated direction is one of its
     ///   axes (or the mate leaves every translation), and otherwise runs
-    ///   along its part there, a direction decided once from the source's
-    ///   geometry ([`Self::spans`]);
-    /// - a direction read off a body, admitted where it lies in what the
-    ///   mate leaves, decided at evaluation, since it moves with its body.
+    ///   along its part there, a direction of the source's geometry alone,
+    ///   so the set's span ([`span`]) is decided once;
+    /// - a direction read off a body, `read` its line and the slide's
+    ///   written value, running along its part in what the mate leaves,
+    ///   admitted where the stand-off that value would leave off the mate
+    ///   is within the band: the value times the direction's tilt out of
+    ///   what the mate leaves, `v·(u·d)` beside a plane mate and
+    ///   `|v|·|d × u|` beside an axis mate, a length, so no arm. It is
+    ///   decided at evaluation, since the direction moves with its body.
     ///
     /// # Errors
     ///
-    /// [`NoChartWhy::ReadSlidesDoNotSpan`] for a read direction across
-    /// what the mate leaves, or one the band cannot mint.
+    /// [`NoChartWhy::ReadSlidesDoNotSpan`] for a read direction whose
+    /// stand-off is not within the band, or whose part in what the mate
+    /// leaves the band cannot mint (one along `d` beside a plane mate, at
+    /// any value).
     pub(crate) fn slide_direction<R>(
         &self,
         coord: &Coord<R>,
-        line: Option<crate::pose::AxisLine<T>>,
+        read: Option<(crate::pose::AxisLine<T>, T)>,
     ) -> Result<Heading<T>, NoChartWhy> {
         let unit = |v: Vec3<T>, why: NoChartWhy| {
             UnitVec3::new(v, topo::query::POSE_UNIT_NORM, self.band)
@@ -594,7 +791,7 @@ impl<T: SolveScalar> Chart<T> {
             }),
             Coord::Slide(Some(axis)) => {
                 let carried = self.carried(axis.index());
-                if self.aligned.is_some() || matches!(self.seat, Seat::Free) {
+                if self.frame_lane() {
                     Ok(Heading {
                         dir: carried,
                         frame: true,
@@ -610,29 +807,22 @@ impl<T: SolveScalar> Chart<T> {
                 }
             }
             Coord::SlideAlong(_) => {
-                let Some(line) = line else {
+                let Some((line, by)) = read else {
                     unreachable!("a slide along a read direction is evaluated with its line")
                 };
                 let u = line.dir().get();
                 let d = self.d.get();
-                let across = match self.seat {
-                    Seat::Depth(_) => Some(d.dot(u)),
-                    Seat::Line { .. } => {
-                        let c = d.cross(u);
-                        Some(c.norm())
-                    }
+                // The stand-off: a length, the reading itself.
+                let stand_off = match self.seat {
+                    Seat::Depth(_) => Some(by * d.dot(u)),
+                    // `|v|·|d × u|`, signed as `v` is: only its size is held.
+                    Seat::Line { .. } => Some(by * d.cross(u).norm()),
                     Seat::Free => None,
                 };
-                if let Some(across) = across {
+                if let Some(stand_off) = stand_off {
                     let within = geom_core::k_stats::decide(
                         super::MATE_READ_SLIDE_WITHIN,
-                        // Unsourced lever: the mate bundle's `Arm`, the copy's reach and its
-                        // written slides plus the poses' distances from their origins, an
-                        // `f64` sum no extent read spells.
-                        Margin::levered(
-                            across,
-                            geom_core::Lever::unsourced(T::from_computed(self.arm.get())),
-                        ),
+                        Margin::of(stand_off),
                         self.band,
                     );
                     if within != Ok(Sign::Zero) {
@@ -654,18 +844,61 @@ impl<T: SolveScalar> Chart<T> {
         }
     }
 
-    /// **Whether `heads` are independent within what the mate leaves**:
-    /// their determinant there decided nonzero, levered over the arm.
-    fn independent(&self, heads: &[Heading<T>]) -> bool {
-        independent(heads, self.d.get(), self.arm, self.band)
+    /// **Whether the carried axes are one frame in what the mate
+    /// leaves**: `n` a target axis, so the mated direction is the axis `S`
+    /// puts on it, or the mate leaving every translation.
+    fn frame_lane(&self) -> bool {
+        self.aligned.is_some() || matches!(self.seat, Seat::Free)
+    }
+
+    /// **The carried axis each of `coords` slides along**: a target
+    /// axis's own, and the mated direction's where `n` is a target axis
+    /// ([`Self::aligned`]). `None` where any slides along no carried axis.
+    fn carried_axes<'c, R: 'c>(
+        &self,
+        coords: impl IntoIterator<Item = &'c Coord<R>>,
+    ) -> Option<Vec<usize>> {
+        coords
+            .into_iter()
+            .map(|c| match c {
+                Coord::Slide(Some(axis)) => Some(axis.index()),
+                Coord::Slide(None) => self.aligned,
+                Coord::SlideAlong(_) | Coord::Spin(_) | Coord::SpinAbout(_) => None,
+            })
+            .collect()
+    }
+
+    /// **How the slides along `coords`, running along `heads`, span what
+    /// the mate leaves**: the one verdict the settle admits them by and
+    /// the read-back reads them by. Where each runs along a carried axis
+    /// of one frame there ([`Self::frame_lane`], [`Self::carried_axes`]),
+    /// their determinant there is `±1` or `0` exactly, so it is read with
+    /// no verdict: they are admitted where they are distinct target axes
+    /// among those the mate leaves ([`super::turn::slides_left_along`]).
+    /// Every other set is decided by [`span`]. `None` where they are not
+    /// admitted.
+    fn span<'c, R: 'c>(
+        &self,
+        coords: impl IntoIterator<Item = &'c Coord<R>>,
+        heads: &[Heading<T>],
+    ) -> Option<Span<T>> {
+        match self.carried_axes(coords) {
+            Some(axes) if self.frame_lane() => {
+                let leaves = super::turn::slides_left_along(self.left(), self.n);
+                let written = super::SlideAxes::of(axes.iter().map(|&a| TargetAxis::of_index(a)));
+                (written.len() == axes.len() && written.axes().all(|a| leaves.contains(a)))
+                    .then_some(Span::Frame)
+            }
+            _ => span(heads, self.d.get(), self.band),
+        }
     }
 }
 
 /// **A slide's direction, as the settle runs it**: a unit direction in
 /// what the mates leave, and whether it is one of one orthonormal frame's
 /// axes there (the chart's carried axes, or the target space's own with
-/// no mate), where the slides' coordinates are their directions' dot
-/// products and no system is solved. A read direction is never one.
+/// no mate), where the copy's part along the slides is their dot
+/// products ([`by_dots`]). A read direction is never one.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Heading<T: geom_core::Real> {
     /// The direction.
@@ -674,84 +907,136 @@ pub(crate) struct Heading<T: geom_core::Real> {
     frame: bool,
 }
 
-/// **Whether `heads` are independent**: as many as the space they span
-/// (a line, a plane across `d`, or every direction), their determinant
-/// there decided nonzero, levered over `arm`.
-fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, arm: Arm, band: Band) -> bool {
-    let det = match heads {
-        [] | [_] => return true,
-        [a, b] => a.dir.cross(b.dir).dot(d),
-        [a, b, c] => a.dir.dot(b.dir.cross(c.dir)),
-        _ => return false,
+/// **The lever a placement's slide verdicts other than the stand-off
+/// are decided over**: the session box (`[placement.values]`), at the
+/// placement, a datum's and a copy's alike, since the freedom ranges
+/// wherever the copy may stand and no geometry of it is in hand. The
+/// verdicts claim a definite sign, so the box is read from below, as its
+/// half-width.
+fn slide_lever() -> geom_core::Lever<f64> {
+    geom_core::Lever::session_box()
+}
+
+/// **Whether `heads` are independent** ([`span`]).
+fn independent<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> bool {
+    span(heads, d, band).is_some()
+}
+
+/// **How `heads` span what they run in, decided**: as many as the space
+/// they span (a line, a plane across `d`, or every direction), their
+/// determinant there decided nonzero, levered over the session box
+/// ([`slide_lever`]); `None` where it is not, or for more than three. One
+/// direction is decided before it is here: its heading is minted as a
+/// unit direction ([`Chart::slide_direction`]), and beside an axis mate,
+/// for a carried axis off a frame or a read direction, that mint of its
+/// part along `d` (`POSE_UNIT_NORM` over the band, unlevered) is its
+/// span verdict.
+fn span<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> Option<Span<T>> {
+    let (det, across) = match *heads {
+        [] | [_] => return Some(Span::Lone),
+        // `b·(d × a)`: the pivot [`coordinates`] divides by.
+        [a, b] => {
+            let det = b.dir.dot(d.cross(a.dir));
+            (
+                det,
+                Span::Across2 {
+                    a: a.dir,
+                    b: b.dir,
+                    det,
+                },
+            )
+        }
+        [a, b, c] => (
+            a.dir.dot(b.dir.cross(c.dir)),
+            Span::Across3([a.dir, b.dir, c.dir]),
+        ),
+        _ => return None,
     };
     matches!(
         geom_core::k_stats::decide(
             super::MATE_SLIDES_INDEPENDENT,
-            // Unsourced lever: the bundle's `Arm`, the copy's reach and its written
-            // slides plus the read lines' or the poses' distances from their origins,
-            // an `f64` sum no extent read spells.
-            Margin::levered(
-                det,
-                geom_core::Lever::unsourced(T::from_computed(arm.get()))
-            ),
+            Margin::levered_at(det, slide_lever()),
             band,
         ),
         Ok(Sign::Positive | Sign::Negative)
     )
+    .then_some(across)
+}
+
+/// **How a set of slides spans what the mate leaves** ([`Chart::span`]):
+/// held only where it does, so a solve along them is posed.
+#[derive(Debug, Clone, Copy)]
+enum Span<T: geom_core::Real> {
+    /// No direction, or one: its heading's mint is its verdict
+    /// ([`span`]).
+    Lone,
+    /// Carried axes of one frame, the target axes the mate leaves: read
+    /// exactly.
+    Frame,
+    /// Two directions, `b·(d × a)` decided nonzero.
+    Across2 { a: Vec3<T>, b: Vec3<T>, det: T },
+    /// Three directions, their determinant decided nonzero.
+    Across3([Vec3<T>; 3]),
+}
+
+/// **Whether `t`'s coordinates along `heads` are their dot products**:
+/// one direction, or the axes of one orthonormal frame. The settle runs
+/// these through the dot path and every other set through the sum
+/// ([`settle`]); a read-back reads them without a solve
+/// ([`coordinates`]).
+fn by_dots<T: geom_core::Real>(heads: &[Heading<T>]) -> bool {
+    heads.len() < 2 || heads.iter().all(|h| h.frame)
 }
 
 /// **The coordinates of `t` along `heads`**, its part in the space they
-/// span: their dot products where each is an axis of one orthonormal
-/// frame, else the solution of their Gram system. `None` where that
-/// system is singular.
-fn coordinates<T: SolveScalar>(heads: &[Heading<T>], t: Vec3<T>) -> Option<Vec<T>> {
-    let dots: Vec<T> = heads.iter().map(|h| h.dir.dot(t)).collect();
-    if heads.iter().all(|h| h.frame) || heads.len() < 2 {
-        return Some(dots);
-    }
-    let g = |i: usize, j: usize| heads[i].dir.dot(heads[j].dir);
-    let zero = |x: T| x.exactly_zero();
-    match heads.len() {
-        2 => {
-            let (a, b, c) = (g(0, 0), g(0, 1), g(1, 1));
-            let det = a * c - b.powi(2);
-            if zero(det) {
-                return None;
-            }
-            Some(vec![
-                (c * dots[0] - b * dots[1]) / det,
-                (a * dots[1] - b * dots[0]) / det,
-            ])
+/// span, given how they span it (`span`, `d` the direction it reads two
+/// of them across): their dot products along one direction or none
+/// ([`Span::Lone`]) or the axes of one frame ([`Span::Frame`],
+/// orthonormal exactly), else a solve whose replay `Σ xₖ·uₖ` lands
+/// within a few ulp of `|x|` of `t`'s part however near the directions
+/// stand. Two across `d` are solved triangularly on `u₁` and `d × u₁`,
+/// `t`'s part along `d` read nowhere, dividing by [`span`]'s own
+/// determinant; three by Gaussian elimination with partial pivoting.
+fn coordinates(heads: &[Heading<f64>], span: Span<f64>, d: Vec3<f64>, t: Vec3<f64>) -> Vec<f64> {
+    match span {
+        Span::Lone | Span::Frame => heads.iter().map(|h| h.dir.dot(t)).collect(),
+        Span::Across2 { a, b, det } => {
+            let y = t.dot(d.cross(a)) / det;
+            vec![t.dot(a) - y * b.dot(a), y]
         }
-        3 => {
-            let m = [
-                [g(0, 0), g(0, 1), g(0, 2)],
-                [g(1, 0), g(1, 1), g(1, 2)],
-                [g(2, 0), g(2, 1), g(2, 2)],
-            ];
-            let det3 = |m: [[T; 3]; 3]| {
-                m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                    - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                    + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-            };
-            let det = det3(m);
-            if zero(det) {
-                return None;
-            }
-            Some(
-                (0..3)
-                    .map(|k| {
-                        let mut mk = m;
-                        for (row, dot) in mk.iter_mut().zip(&dots) {
-                            row[k] = *dot;
-                        }
-                        det3(mk) / det
-                    })
-                    .collect(),
-            )
-        }
-        _ => None,
+        Span::Across3(cols) => pivoted_solve(cols, t).to_vec(),
     }
+}
+
+/// **`x` with `Σ xₖ·colsₖ = t`**, by Gaussian elimination with partial
+/// pivoting, backward stable: the replay misses `t` by a few ulp of `|x|`.
+/// The caller has decided the columns independent ([`span`]).
+fn pivoted_solve(cols: [Vec3<f64>; 3], t: Vec3<f64>) -> [f64; 3] {
+    let row = |i: usize| {
+        let at = |v: Vec3<f64>| [v.x, v.y, v.z][i];
+        [at(cols[0]), at(cols[1]), at(cols[2]), at(t)]
+    };
+    let mut m = [row(0), row(1), row(2)];
+    for k in 0..2 {
+        let mut p = k;
+        for i in k + 1..3 {
+            if m[i][k].abs() > m[p][k].abs() {
+                p = i;
+            }
+        }
+        m.swap(k, p);
+        let pivot = m[k];
+        for r in m.iter_mut().skip(k + 1) {
+            let f = r[k] / pivot[k];
+            for (x, q) in r.iter_mut().zip(pivot).skip(k) {
+                *x -= f * q;
+            }
+        }
+    }
+    let x2 = m[2][3] / m[2][2];
+    let x1 = (m[1][3] - m[1][2] * x2) / m[1][1];
+    let x0 = (m[0][3] - m[0][1] * x1 - m[0][2] * x2) / m[0][0];
+    [x0, x1, x2]
 }
 
 /// **The line a value reads**, read in the target space: an axis's
@@ -806,7 +1091,7 @@ pub enum MatedHold<T: geom_core::Real> {
 /// **What a mate equating `on` with `to` fixes**, where it fixes one
 /// direction (two planes, two axes, two directions): the one reading
 /// of a mate's poses the value chart ([`read_back`]) and a gesture's
-/// snap both take. `None` for a point or a frame mate.
+/// seat ([`super::seat`]) both take. `None` for a point or a frame mate.
 #[must_use]
 pub fn mated_direction<T: geom_core::Real>(
     on: &PoseValue<T>,
@@ -851,16 +1136,18 @@ pub fn mated_direction<T: geom_core::Real>(
 }
 
 /// **A mate fixing a direction, as the chart reads it** ([`read_back`]):
-/// the mate, its two poses read in the target space, whether its `to`
-/// reads the opposite sense ([`flipped`]) and its orientation.
+/// its two poses, `to` as the mate equates it (its sense applied,
+/// [`super::MateSense::mated`]), whether that runs against the target's own
+/// direction ([`against`]), and its orientation.
 #[derive(Debug, Clone, Copy)]
 pub struct Charted<'a> {
     /// The copy's pose, in its own coordinates.
     pub on: &'a PoseValue<f64>,
-    /// The target's pose, in the target space.
+    /// The target's pose as the mate equates it, in the target space.
     pub to: &'a PoseValue<f64>,
-    /// Whether `to` reads the opposite sense of its own direction.
-    pub to_flipped: bool,
+    /// Whether `to` runs against the target's own direction
+    /// ([`against`]).
+    pub against: bool,
     /// The mate's orientation.
     pub orient: Orientation,
 }
@@ -876,11 +1163,13 @@ pub struct Charted<'a> {
 /// the mates seat it, along their directions ([`settle`]). A freedom the
 /// chart does not read at `at` reads `None`: a link of a chain in
 /// another order, a spin about the target's direction with no mate
-/// fixing one, any freedom of a chart refused at its pole, and every
-/// slide beside one that reads a direction off a body or spins about a
-/// read axis, whose line the caller does not hold. So a gesture that stands a copy somewhere
-/// writes the values that place it there through the chart that will
-/// place it, never a second spelling of it.
+/// fixing one, any freedom of a chart refused at its pole, every slide
+/// beside one that reads a direction off a body or spins about a read
+/// axis, whose line the caller does not hold, and every slide of a set
+/// whose span the settle refuses, by its own verdict ([`Chart::span`]).
+/// So a gesture that stands a copy somewhere writes the values that
+/// place it there through the chart that will place it, never a second
+/// spelling of it.
 #[must_use]
 pub fn read_back<R>(
     chart: Option<Charted<'_>>,
@@ -915,37 +1204,36 @@ pub fn read_back<R>(
     // box, which refuses widest (about 4e-4 rad from the pole at the
     // default ε), so a freedom read here is one the placement's
     // evaluation, over its own arm, reads too. That is conservative and
-    // costs no gesture: the snap writes the nearest orientation, so no
+    // costs no gesture: the seat writes the nearest orientation, so no
     // gesture lands that near the pole. Threading the copy's reach in
     // from the caller is
     // `work/onehome/the-gesture-read-back-decides-its-least-turn-over-the-session-box.md`.
     let read = Chart::<f64>::sides(charted.on, charted.to).and_then(|(d, copy_d, seat)| {
-        let arm = Arm::of(0.0, 0.0).ok()?;
         Chart::charted(
             d,
             copy_d,
             seat,
-            charted.to_flipped,
+            charted.against,
             charted.orient,
-            arm,
             geom_core::Lever::session_box(),
             band,
-            tol,
+            Mint::Decided(tol),
         )
         .ok()
     });
     // The slides, read together along the directions the chart runs
-    // them.
+    // them, where the settle's span verdict passes.
     let slid: Option<Vec<f64>> = read.and_then(|chart| {
         if reads_a_direction {
             return None;
         }
-        let dirs = coords
-            .iter()
-            .filter(|c| c.is_slide())
+        let slides = coords.iter().filter(|c| c.is_slide());
+        let dirs = slides
+            .clone()
             .map(|c| chart.slide_direction(c, None).ok())
             .collect::<Option<Vec<_>>>()?;
-        coordinates(&dirs, at.translation)
+        let span = chart.span(slides, &dirs)?;
+        Some(coordinates(&dirs, span, chart.d.get(), at.translation))
     });
     let mut slides = slid.into_iter().flatten();
     coords
@@ -989,22 +1277,64 @@ fn chain_read<R>(r: &Mat3<f64>, coords: &[Coord<R>]) -> Option<[f64; 3]> {
 #[must_use]
 pub fn chain_turns(r: &Mat3<f64>) -> [f64; 3] {
     // Column k is `r·e_k`, so the entry at row i, column k is `r.ck[i]`.
-    let cos_beta = r.c0.x.hypot(r.c0.y);
-    let beta = (-r.c0.z).atan2(cos_beta);
+    let cos_beta = libm::hypot(r.c0.x, r.c0.y);
+    // atan2: user — an angle the user states or reads
+    let beta = geom_core::Real::atan2(-r.c0.z, cos_beta);
+    // bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
     let (alpha, gamma) = if cos_beta > f64::EPSILON.sqrt() {
-        (r.c1.z.atan2(r.c2.z), r.c0.y.atan2(r.c0.x))
+        // atan2: user — an angle the user states or reads
+        (
+            geom_core::Real::atan2(r.c1.z, r.c2.z),
+            geom_core::Real::atan2(r.c0.y, r.c0.x),
+        )
     } else {
-        ((-r.c2.y).atan2(r.c1.y), 0.0)
+        // atan2: user — an angle the user states or reads
+        (geom_core::Real::atan2(-r.c2.y, r.c1.y), 0.0)
     };
     [alpha, beta, gamma]
+}
+
+/// **Whom a value's refusal names** ([`settle`]): a placement's
+/// constraint ([`MateRef`]), or one of a face's chart's values
+/// ([`FaceValue`]). Ordered, so the values of one freedom settle in one
+/// order whatever order they are listed in.
+pub(crate) trait ValueAt: Copy + Ord {
+    /// The refusal of this value's slide, which does not span what the
+    /// mate leaves.
+    fn no_chart(self, why: NoChartWhy) -> NodeErrorKind;
+}
+
+impl ValueAt for MateRef {
+    fn no_chart(self, why: NoChartWhy) -> NodeErrorKind {
+        NodeErrorKind::Mate(Box::new(MateFault::NoChart { value: self, why }))
+    }
+}
+
+/// **One of a face's chart's values** ([`FaceChart`]): its spin, or
+/// one of its two slides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum FaceValue {
+    /// The spin about the face's outward normal.
+    Spin,
+    /// A slide, along the target axis it runs along.
+    Slide(TargetAxis),
+}
+
+impl ValueAt for FaceValue {
+    fn no_chart(self, why: NoChartWhy) -> NodeErrorKind {
+        unreachable!(
+            "a face's chart slides along the two target axes its orientation leaves, which span \
+             the face's plane: {self:?} refused {why:?}"
+        )
+    }
 }
 
 /// **One value, read**: its address, its freedom and its number at
 /// the evaluation's scalar.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ReadValue<T: geom_core::Real> {
+pub(crate) struct ReadValue<T: geom_core::Real, A = MateRef> {
     /// The value's address.
-    pub(crate) value: MateRef,
+    pub(crate) value: A,
     /// Its freedom.
     pub(crate) coord: Coord,
     /// Its number.
@@ -1017,7 +1347,7 @@ pub(crate) struct ReadValue<T: geom_core::Real> {
     pub(crate) line: Option<crate::pose::AxisLine<T>>,
 }
 
-impl<T: geom_core::Real> ReadValue<T> {
+impl<T: geom_core::Real, A> ReadValue<T, A> {
     /// A spin's number as an angle, with the form it was written in.
     fn angle(&self) -> Angle<T> {
         crate::expr::angle_of(self.by, self.turns)
@@ -1081,7 +1411,8 @@ fn chain<T: SolveScalar>(
 /// axes the copy's origin is its slides. Composed as motions. The bundle
 /// rule has admitted the values as the six freedoms, each once; where a
 /// slide reads a direction, the three are admitted where they are
-/// independent, decided here over `lever`.
+/// independent, decided here over the session box ([`independent`]) in
+/// `band`.
 ///
 /// # Errors
 ///
@@ -1091,7 +1422,7 @@ fn chain<T: SolveScalar>(
 /// bounded number.
 pub(crate) fn unmated_motion<T: SolveScalar>(
     values: &[ReadValue<T>],
-    lever: Option<(Arm, Band)>,
+    band: Option<Band>,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     let mut shift = Vec3::zero();
     let mut heads = Vec::new();
@@ -1124,10 +1455,10 @@ pub(crate) fn unmated_motion<T: SolveScalar>(
         .filter(|v| matches!(v.coord, Coord::SlideAlong(_)))
         .collect();
     if let Some(first) = reads.first() {
-        let Some((arm, band)) = lever else {
-            unreachable!("a bundle reading a direction is folded with its lever")
+        let Some(band) = band else {
+            unreachable!("a bundle reading a direction is folded with its band")
         };
-        if !independent(&heads, Vec3::unit_z(), arm, band) {
+        if !independent(&heads, Vec3::unit_z(), band) {
             return Err(NodeErrorKind::Mate(Box::new(MateFault::NoChart {
                 value: first.value,
                 why: NoChartWhy::ReadSlidesDoNotSpan,
@@ -1184,18 +1515,18 @@ pub(crate) fn point_motion<T: SolveScalar>(
 /// **The slides.** The copy stands where the mate and the spin seat it,
 /// its translation's part in what the mate leaves taken off, plus each
 /// slide's value along its direction there ([`Chart::slide_direction`]):
-/// `t' = t + Σ u_i (v_i − w_i)`, `w` the coordinates of `t` along the
-/// `u_i` (their dot products where they are the chart's own orthonormal
-/// axes, the Gram system's solution otherwise, [`coordinates`]).
+/// `t' = t − p + Σ u_i v_i`, `p` the part of `t` in what the mate leaves:
+/// `Σ u_i (u_i · t)` along one direction or the chart's own orthonormal
+/// axes, the mate's projection ([`Chart::part_left`]) along any other
+/// set. Nothing is solved.
 ///
 /// # Errors
 ///
 /// [`MateFault::NoChart`] where the written slides do not span what the
-/// mate leaves ([`Chart::spans`]), or a read direction does not lie in
-/// it.
-pub(crate) fn settle<T: SolveScalar>(
+/// mate leaves ([`Chart::span`]), or a read direction does not lie in it.
+pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     coset: Coset<T>,
-    values: &[ReadValue<T>],
+    values: &[ReadValue<T, A>],
     chart: Option<Chart<T>>,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     let motion = NodeErrorKind::Motion;
@@ -1209,8 +1540,8 @@ pub(crate) fn settle<T: SolveScalar>(
     };
     // One order whatever order the values are listed in: the spin, then
     // slides along x, y and z, along the mated direction, along read
-    // directions, then by id.
-    let mut ordered: Vec<&ReadValue<T>> = values.iter().collect();
+    // directions, then by address.
+    let mut ordered: Vec<&ReadValue<T, A>> = values.iter().collect();
     ordered.sort_by_key(|v| {
         let rank = match v.coord {
             Coord::Spin(_) | Coord::SpinAbout(_) => 0,
@@ -1218,59 +1549,73 @@ pub(crate) fn settle<T: SolveScalar>(
             Coord::Slide(None) => 4,
             Coord::SlideAlong(_) => 5,
         };
-        (rank, v.value.id)
+        (rank, v.value)
     });
     let (spins, slides): (Vec<_>, Vec<_>) = ordered.into_iter().partition(|v| !v.coord.is_slide());
     // The rule admits the axisless spin alone here, held loud: the chart
     // turns about the target's own direction.
     assert!(
-        spins.iter().all(|v: &&ReadValue<T>| v.coord == Coord::SPIN),
+        spins
+            .iter()
+            .all(|v: &&ReadValue<T, A>| v.coord == Coord::SPIN),
         "a mate's chart is spun about the target's own direction alone"
     );
-    // Slides along carried target axes alone are admitted where they span
-    // what the mate leaves, decided once from the source's geometry.
-    // Slides along carried target axes, each its axis and its value: the
-    // slide along the mated direction is the carried axis `S` puts on it
-    // where `n` is a target axis, `about = ±S·e_j` exactly, its value
-    // signed so, which keeps a frame lane on the chart's closed form.
-    let carried: Option<Vec<(usize, T)>> = slides
+    // Slides along carried target axes ([`Chart::carried_axes`]), each
+    // its axis and its value: the slide along the mated direction is the
+    // carried axis `S` puts on it where `n` is a target axis,
+    // `about = ±S·e_j` exactly, its value signed so, which keeps a frame
+    // lane on the chart's closed form. On a frame lane the span verdict
+    // below admits them only where their axes are distinct.
+    let carried: Option<Vec<(usize, T)>> =
+        chart
+            .carried_axes(slides.iter().map(|v| &v.coord))
+            .map(|axes| {
+                axes.into_iter()
+                    .zip(&slides)
+                    .map(|(a, v)| match v.coord {
+                        Coord::Slide(None) => {
+                            // `n_a` is ±1 exactly, and `about` is `d` or
+                            // `−d` exactly: their signs read the same at
+                            // every scalar.
+                            let along_d = [chart.n.x, chart.n.y, chart.n.z][a].quoted() > 0.0;
+                            let same =
+                                along_d == (chart.about.get().dot(chart.d.get()).quoted() > 0.0);
+                            (a, if same { v.by } else { T::zero() - v.by })
+                        }
+                        _ => (a, v.by),
+                    })
+                    .collect()
+            });
+    // The slides' directions in what the mate leaves
+    // ([`Chart::slide_direction`]) are each a function of the source's
+    // geometry and the line it reads alone, so their span is decided
+    // here, once, before the spin moves the copy, by the verdict the
+    // read-back reads them by ([`Chart::span`]).
+    let refuse = |value: A, why: NoChartWhy| value.no_chart(why);
+    let heads = slides
         .iter()
-        .map(|v| match v.coord {
-            Coord::Slide(Some(a)) => Some((a.index(), v.by)),
-            Coord::Slide(None) => {
-                let j = chart.aligned?;
-                // `n_j` is ±1 exactly, and `about` is `d` or `−d`
-                // exactly: their signs read the same at every scalar.
-                let along_d = [chart.n.x, chart.n.y, chart.n.z][j].quoted() > 0.0;
-                let same = along_d == (chart.about.get().dot(chart.d.get()).quoted() > 0.0);
-                Some((j, if same { v.by } else { T::zero() - v.by }))
-            }
-            _ => None,
+        .map(|v| {
+            chart
+                .slide_direction(&v.coord, v.line.map(|line| (line, v.by)))
+                .map_err(|why| refuse(v.value, why))
         })
-        .collect::<Option<Vec<_>>>()
-        .filter(|pairs| {
-            pairs
-                .iter()
-                .enumerate()
-                .all(|(k, (a, _))| pairs[..k].iter().all(|(b, _)| b != a))
-        });
-    if let Some(pairs) = &carried {
-        let written: Vec<usize> = pairs.iter().map(|&(a, _)| a).collect();
-        let spanned = match written.as_slice() {
-            [] | [_, _, _] => true,
-            [a] => chart.spans(*a),
-            [a, b] => chart.spans(3 - a - b),
-            _ => unreachable!("the bundle rule admits as many slides as the mates leave"),
+        .collect::<Result<Vec<_>, _>>()?;
+    if chart
+        .span(slides.iter().map(|v| &v.coord), &heads)
+        .is_none()
+    {
+        let why = if slides
+            .iter()
+            .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
+        {
+            NoChartWhy::ReadSlidesDoNotSpan
+        } else {
+            NoChartWhy::SlidesDoNotSpan {
+                along: chart.aligned.map(TargetAxis::of_index),
+                write: super::turn::slides_left_along(slides.len(), chart.n),
+            }
         };
-        if !spanned {
-            return Err(NodeErrorKind::Mate(Box::new(MateFault::NoChart {
-                value: slides[0].value,
-                why: NoChartWhy::SlidesDoNotSpan {
-                    along: chart.aligned.map(TargetAxis::of_index),
-                    write: super::turn::slides_left_along(written.len(), chart.n),
-                },
-            })));
-        }
+        return Err(refuse(slides[0].value, why));
     }
     let spun = spins.clone();
     // The spin first: the slides after it re-measure the copy's origin.
@@ -1340,52 +1685,554 @@ pub(crate) fn settle<T: SolveScalar>(
     if slides.is_empty() {
         return Ok(m);
     }
-    // The slides' directions in what the mate leaves, and where the
-    // copy's origin stands along them: the copy stands where the mate
-    // seats it plus the sum of its slides, each its value along its
-    // direction ([`Chart::slide_direction`]).
-    let refuse = |value: MateRef, why: NoChartWhy| {
-        NodeErrorKind::Mate(Box::new(MateFault::NoChart { value, why }))
-    };
-    let heads = slides
-        .iter()
-        .map(|v| {
-            chart
-                .slide_direction(&v.coord, v.line)
-                .map_err(|why| refuse(v.value, why))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    // Carried axes alone were admitted by their span above, decided once
-    // from the source's geometry (their parts in what the mate leaves
-    // are independent exactly where they span it); any other set is
-    // decided here, at evaluation, since a read moves with its body.
-    if carried.is_none() && !chart.independent(&heads) {
-        let why = if slides
+    // The copy stands where the mate seats it plus the sum of its slides:
+    // its translation's part in what the mate leaves taken off, and each
+    // value along its direction added. Along one direction, or along one
+    // orthonormal frame's axes, that part is the dot products along them;
+    // along any other set it is the mate's own projection, so nothing
+    // divides by the directions' Gram determinant.
+    // The bundle rule admits as many slides as the mate leaves
+    // translations, so their directions span what it leaves and the sum
+    // stands where the mate's seat and their coordinates put the copy.
+    assert_eq!(
+        heads.len(),
+        chart.left(),
+        "a settle's slides are as many as the translations its mate leaves"
+    );
+    let t = m.origin() - Point3::origin();
+    let shift = if by_dots(&heads) {
+        heads
             .iter()
-            .any(|v| matches!(v.coord, Coord::SlideAlong(_)))
-        {
-            NoChartWhy::ReadSlidesDoNotSpan
-        } else {
-            NoChartWhy::SlidesDoNotSpan {
-                along: chart.aligned.map(TargetAxis::of_index),
-                write: super::turn::slides_left_along(slides.len(), chart.n),
-            }
-        };
-        return Err(refuse(slides[0].value, why));
-    }
-    let Some(measured) = coordinates(&heads, m.origin() - Point3::origin()) else {
-        return Err(refuse(slides[0].value, NoChartWhy::ReadSlidesDoNotSpan));
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * (v.by - h.dir.dot(t)))
+    } else {
+        heads
+            .iter()
+            .zip(&slides)
+            .fold(Vec3::zero(), |s, (h, v)| s + h.dir * v.by)
+            - chart.part_left(t)
     };
-    let shift = heads
-        .iter()
-        .zip(&slides)
-        .zip(measured)
-        .fold(Vec3::zero(), |t, ((h, v), at)| t + h.dir * (v.by - at));
     // The translation composed onto the copy as a motion: the product the
     // slides have always been placed by, identity part and all.
     RigidMotion::translation(shift)
         .and_then(|slid| slid.compose(m))
         .map_err(motion)
+}
+
+/// **The two target axes a face's chart slides along under `orient`**
+/// ([`crate::pose::PoseDef::FaceChart`]): those the plane mate leaves
+/// across where the orientation puts the copy's `z`, in `x`, `y`, `z`
+/// order, as a sketch's plane placement writes them.
+#[must_use]
+pub fn face_chart_slides(orient: Orientation) -> [TargetAxis; 2] {
+    let along = super::turn::slides_left_along(
+        crate::SubgroupFamily::Planar.slides(),
+        orient.apply(Vec3::<f64>::unit_z()),
+    );
+    let mut axes = along.axes();
+    match (axes.next(), axes.next(), axes.next()) {
+        (Some(a), Some(b), None) => [a, b],
+        _ => unreachable!("a plane mate leaves two slides across a target axis"),
+    }
+}
+
+/// The site a face's chart's least turn is decided under where it is
+/// selected before the extent it is consumed over exists
+/// ([`Chart::selected`]): its pole verdict over the session box.
+pub(crate) const FACE_CHART_SELECTION_POLE: &str = "face_chart_selection_pole";
+
+/// **A face's chart, undecided** ([`crate::pose::PoseDef::FaceChart`];
+/// D10 `[placement]`): what the motion a plane placement onto `to`, the
+/// face's plane in its space, places its copy at is computed from, under
+/// `orient`, its spin (its number and the fraction of a turn it is
+/// written as) and its slides (along [`face_chart_slides`]). The copy's
+/// mated pose is its own `xy` facing its own `z`, a start cap flipped to
+/// look up its `z` as DM1's placement mates one, so the frame's `z` is
+/// the face's outward normal.
+///
+/// It decides nothing alone: what stands in it is carried over its own
+/// reach, as a placement's copy is. The first carriage mints its motion
+/// ([`Self::mint`]); every later one decides its verdict alone
+/// ([`MintedChart::carries`]).
+#[derive(Debug, Clone)]
+pub(crate) struct FaceChart<T: geom_core::Real> {
+    to: PoseValue<T>,
+    orient: Orientation,
+    spin: (T, Option<crate::expr::Ratio>),
+    slides: [T; 2],
+}
+
+/// **A face's chart, minted at its first carriage**: its inputs and the
+/// one motion they place a copy at. No later carriage mints another.
+#[derive(Debug, Clone)]
+pub(crate) struct MintedChart<T: geom_core::Real> {
+    chart: FaceChart<T>,
+    motion: std::sync::Arc<RigidMotion<T>>,
+}
+
+impl<T: SolveScalar> FaceChart<T> {
+    /// The chart onto `to` under `orient`, `spin` and `slides`.
+    pub(crate) fn new(
+        to: PoseValue<T>,
+        orient: Orientation,
+        spin: (T, Option<crate::expr::Ratio>),
+        slides: [T; 2],
+    ) -> Self {
+        Self {
+            to: super::solve::tightened(to),
+            orient,
+            spin,
+            slides,
+        }
+    }
+
+    /// The copy's mated plane, its own `xy`.
+    fn on() -> PoseValue<T> {
+        PoseValue::Plane {
+            normal: UnitVec3::exact_z(),
+            offset: T::zero(),
+        }
+    }
+
+    /// The chart's values, as a placement's fold reads its own.
+    fn values(&self) -> [ReadValue<T, FaceValue>; 3] {
+        let [a, b] = face_chart_slides(self.orient);
+        let value = |value, coord, by, turns| ReadValue {
+            value,
+            coord,
+            by,
+            turns,
+            line: None,
+        };
+        [
+            value(FaceValue::Spin, Coord::SPIN, self.spin.0, self.spin.1),
+            value(FaceValue::Slide(a), Coord::slide(a), self.slides[0], None),
+            value(FaceValue::Slide(b), Coord::slide(b), self.slides[1], None),
+        ]
+    }
+
+    /// **The chart, decided over what reaches `reach`** from its origin:
+    /// the placement's arm ([`super::solve::arm_of`], over `reach`, the
+    /// slides and the face's distance from the origin) and its chart
+    /// ([`Chart::read`]), whose least turn's pole verdict and conditioning
+    /// are every decision the chart's arm enters.
+    ///
+    /// `None` where the arm decides nothing over `band`: what the chart
+    /// carries reaches nowhere past its origin (an empty profile on a face
+    /// through the space's origin), so no turn of it moves anything and
+    /// there is no verdict to lever, as [`DatumChart::decided`] has none.
+    fn decided(
+        &self,
+        reach: Result<f64, super::LeverRefusal>,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<Option<Chart<T>>, NodeErrorKind> {
+        use crate::pose::PoseConstruction;
+        let refuse = |construction| NodeErrorKind::PoseDegenerate { construction };
+        let unleverable = |refusal| {
+            refuse(PoseConstruction::FaceChartUnleverable {
+                refusal: Box::new(refusal),
+            })
+        };
+        let on = Self::on();
+        let arm = super::solve::arm_of(
+            reach.map_err(unleverable)?,
+            [(&on, &self.to)],
+            &self.values(),
+        )
+        .map_err(unleverable)?;
+        if arm.decides_over(band).is_err() {
+            return Ok(None);
+        }
+        match Chart::read(&on, &self.to, false, self.orient, arm, band, tol) {
+            Ok(Some(chart)) => Ok(Some(chart)),
+            Ok(None) => unreachable!("a plane mate fixes a direction"),
+            Err(ChartFault::Backwards { write }) => {
+                Err(refuse(PoseConstruction::FaceChartBackwards {
+                    orient: self.orient,
+                    write,
+                }))
+            }
+            Err(ChartFault::Unleverable(refusal)) => Err(unleverable(*refusal)),
+            Err(ChartFault::Kind(kind)) => Err(*kind),
+        }
+    }
+
+    /// **The chart's motion, selected before what it carries exists**: a
+    /// trace reads its faces through the turn before the profile's loops
+    /// resolve, so the turn is a selection (the geom-core README, "Float
+    /// rounding"): its pole verdict alone ([`Chart::selected`]), over the
+    /// session box's reach about the frame's origin through the
+    /// placement's arm ([`super::solve::arm_of`]), and its conditioning
+    /// left to the carriages that consume it ([`MintedChart::carries`]).
+    /// The origin stands `|o| = √(offset² + |s|²)` from the space's (the
+    /// face's plane's foot, and the slides across it), which needs no
+    /// turn. The same motion [`Self::mint`] makes, every bit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::mint`], less the conditioning's.
+    pub(crate) fn select(self, band: Band) -> Result<MintedChart<T>, NodeErrorKind> {
+        use crate::pose::PoseConstruction;
+        let refuse = |construction| NodeErrorKind::PoseDegenerate { construction };
+        let unleverable = |refusal| {
+            refuse(PoseConstruction::FaceChartUnleverable {
+                refusal: Box::new(refusal),
+            })
+        };
+        let on = Self::on();
+        let reach = selection_reach(&self.to, self.slides);
+        let arm =
+            super::solve::arm_of(reach, [(&on, &self.to)], &self.values()).map_err(unleverable)?;
+        let chart = match Chart::selected(
+            &on,
+            &self.to,
+            self.orient,
+            arm,
+            band,
+            FACE_CHART_SELECTION_POLE,
+        ) {
+            Ok(Some(chart)) => chart,
+            Ok(None) => unreachable!("a plane mate fixes a direction"),
+            Err(ChartFault::Backwards { write }) => {
+                return Err(refuse(PoseConstruction::FaceChartBackwards {
+                    orient: self.orient,
+                    write,
+                }));
+            }
+            Err(ChartFault::Unleverable(refusal)) => return Err(unleverable(*refusal)),
+            Err(ChartFault::Kind(kind)) => return Err(*kind),
+        };
+        self.settled(chart)
+    }
+
+    /// The coset and the values settled on `chart`, the motion.
+    fn settled(self, chart: Chart<T>) -> Result<MintedChart<T>, NodeErrorKind> {
+        let on = Self::on();
+        let Some(coset) =
+            super::solve::fold_cosets([(&on, &self.to)]).map_err(NodeErrorKind::Motion)?
+        else {
+            unreachable!("one mate meets the unconstrained coset")
+        };
+        let motion = settle(coset, &self.values(), Some(chart))?;
+        Ok(MintedChart {
+            chart: self,
+            motion: std::sync::Arc::new(motion),
+        })
+    }
+
+    /// **The chart's motion, minted at its first carriage**, of what
+    /// reaches `reach`: decided as [`MintedChart::carries`] decides, then the
+    /// mate's coset ([`super::solve::fold_cosets`]) and the values settled
+    /// on it ([`settle`]), the calls a placement's fold makes.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::pose::PoseConstruction::FaceChartBackwards`] within the
+    /// band about the least turn's pole, naming the orientation to write;
+    /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for what
+    /// it carries reaching no finite bound, an arm past the format's
+    /// reach, or a lever past the run's rounding reach under every
+    /// orientation; a direction the band cannot mint; a motion's
+    /// overflow.
+    pub(crate) fn mint(
+        self,
+        reach: Result<f64, super::LeverRefusal>,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<MintedChart<T>, NodeErrorKind> {
+        match self.decided(reach, band, tol)? {
+            Some(chart) => self.settled(chart),
+            // Nothing carried to decide over: the turn is the selection's.
+            None => self.select(band),
+        }
+    }
+}
+
+impl<T: geom_core::Real> MintedChart<T> {
+    /// The motion its first carriage minted.
+    pub(crate) fn motion(&self) -> &std::sync::Arc<RigidMotion<T>> {
+        &self.motion
+    }
+}
+
+impl<T: SolveScalar> MintedChart<T> {
+    /// **Whether the chart carries what reaches `reach`** from its origin:
+    /// its verdict over that reach alone. The settle reads nothing a
+    /// carriage holds (a slide's verdicts are the placement's, over the
+    /// session box), so the chart's own decisions are all a carriage
+    /// owes.
+    ///
+    /// # Errors
+    ///
+    /// As [`FaceChart::mint`], less a motion's.
+    pub(crate) fn carries(
+        &self,
+        reach: Result<f64, super::LeverRefusal>,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<(), NodeErrorKind> {
+        self.chart.decided(reach, band, tol).map(drop)
+    }
+}
+
+/// The site a datum's least turn is decided under where it mints it
+/// ([`DatumChart`]): its pole verdict over the session box.
+pub(crate) const DATUM_SELECTION_POLE: &str = "datum_selection_pole";
+
+/// **The reach a turn selected before what it carries exists is decided
+/// over** (the geom-core README, "Float rounding"): the session box's
+/// about its space's origin, carried past the frame's origin, which
+/// stands `|o| = √(f² + |s|²)` from the space's, `f` the mated pose's
+/// foot and `s` the slides across it. A face's chart and a datum mint
+/// their turns over it alike.
+pub(crate) fn selection_reach<T: SolveScalar>(
+    to: &PoseValue<T>,
+    slides: impl IntoIterator<Item = T>,
+) -> f64 {
+    let foot = super::solve::pose_origin(to) - Point3::origin();
+    let origin = slides
+        .into_iter()
+        .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
+        .sqrt()
+        .upper();
+    geom_core::tolerance::session_box_reach_from(origin)
+}
+
+/// **A datum's chart, undecided** (D10 `[placement.datums]`): the mate
+/// of its bundle fixing a direction, read as its fold read it, and the
+/// values its arm is formed over. The datum mints its turn deciding its
+/// pole over the session box alone ([`Chart::selected_of`]); each reader
+/// decides it over the points it uses the turn at ([`Self::decided`]).
+#[derive(Debug, Clone)]
+pub(crate) struct DatumChart<T: geom_core::Real> {
+    mate: MateRef,
+    on: PoseValue<T>,
+    to: PoseValue<T>,
+    against: bool,
+    orient: Orientation,
+    values: Vec<ReadValue<T>>,
+}
+
+impl<T: SolveScalar> DatumChart<T> {
+    /// The chart of `mate`, equating `on` with `to` under `orient`, its
+    /// arm formed over `values`.
+    pub(crate) fn new(
+        mate: MateRef,
+        (on, to): (PoseValue<T>, PoseValue<T>),
+        against: bool,
+        orient: Orientation,
+        values: Vec<ReadValue<T>>,
+    ) -> Self {
+        Self {
+            mate,
+            on,
+            to,
+            against,
+            orient,
+            values,
+        }
+    }
+
+    /// **The chart decided over what reaches `reach`** from the datum's
+    /// origin, its arm taken `times` over: the placement's arm
+    /// ([`super::solve::arm_of`]) and its chart ([`Chart::of`]), as a
+    /// placement's fold decides its own. A reader whose image moves by
+    /// twice its offset (a reflection, a spin about a line the turn
+    /// carries) levers the turn twice. Over an arm no longer than the
+    /// band's zero the turn moves no point a reader uses past it,
+    /// whatever it rounds to, so there is nothing to decide
+    /// ([`Arm::decides_over`]).
+    ///
+    /// # Errors
+    ///
+    /// [`MateFault::Backwards`] naming the datum's mate within the band
+    /// about the least turn's pole; [`MateFault::Unleverable`] for a
+    /// reader with no reach, an arm past the format's reach, or a lever
+    /// past the run's rounding reach under every orientation; a direction
+    /// the band cannot mint.
+    fn decided(
+        &self,
+        reach: Result<f64, super::LeverRefusal>,
+        times: f64,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<(), NodeErrorKind> {
+        let unleverable = |refusal| {
+            NodeErrorKind::Mate(Box::new(MateFault::Unleverable {
+                mate: self.mate,
+                refusal: Box::new(refusal),
+            }))
+        };
+        let once = super::solve::arm_of(
+            reach.map_err(unleverable)?,
+            [(&self.on, &self.to)],
+            &self.values,
+        )
+        .map_err(unleverable)?;
+        let arm = Arm::of(times * once.get(), 0.0).map_err(unleverable)?;
+        if arm.decides_over(band).is_err() {
+            return Ok(());
+        }
+        Chart::of(
+            self.mate,
+            &self.on,
+            &self.to,
+            self.against,
+            self.orient,
+            arm,
+            band,
+            tol,
+        )
+        .map(drop)
+    }
+}
+
+/// **A datum's chart as a reader holds it**: the chart, and where the
+/// reader uses its turn. `at` is a reach about the datum's origin a read
+/// fixed (a read of the datum's own `z` axis, `xy` plane or origin
+/// uses its own turn there); `None` leaves it to the reader's own
+/// points, measured about `origin`, the datum's origin in the reader's
+/// coordinates. `times` is how many times over the reader levers the
+/// turn ([`DatumChart::decided`]).
+#[derive(Debug, Clone)]
+pub(crate) struct Pending<T: geom_core::Real> {
+    chart: std::sync::Arc<DatumChart<T>>,
+    at: Option<f64>,
+    origin: Point3<T>,
+    times: f64,
+}
+
+impl<T: SolveScalar> Pending<T> {
+    /// **Whether the reader carries what reaches `reach(o)` from `o`**,
+    /// the datum's origin in the reader's coordinates: the chart decided
+    /// where the reader uses its turn ([`DatumChart::decided`]), which
+    /// forms its arm about that origin as a placement's fold forms its
+    /// own about its copy's. A read that fixed where the turn is used
+    /// measures nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`DatumChart::decided`].
+    pub(crate) fn carries(
+        &self,
+        reach: impl FnOnce(Point3<T>) -> Result<f64, super::LeverRefusal>,
+        band: Band,
+        tol: geom_core::Tol,
+    ) -> Result<(), NodeErrorKind> {
+        let reach = match self.at {
+            Some(at) => Ok(at),
+            None => reach(self.origin),
+        };
+        self.chart.decided(reach, self.times, band, tol)
+    }
+
+    /// The chart levered twice over: read where a reflection or a spin
+    /// about a line it carries moves its image by twice its offset.
+    pub(crate) fn doubled(self) -> Self {
+        Self {
+            times: 2.0 * self.times,
+            ..self
+        }
+    }
+
+    /// The chart read through a copy at `motion`: the datum's origin
+    /// where the copy carries it.
+    pub(crate) fn moved(self, motion: &RigidMotion<T>) -> Self {
+        Self {
+            origin: motion.transform_point(self.origin),
+            ..self
+        }
+    }
+}
+
+/// **A reach about `at` carried to `o`**, both points of one space: what
+/// reaches `reach` from `at` reaches no farther than that past their
+/// distance. How a reader that measures about its own point hands a
+/// datum's chart its reach about the datum's origin
+/// ([`Pending::carries`]).
+pub(crate) fn reach_past<T: SolveScalar>(reach: f64, at: Point3<T>, o: Point3<T>) -> f64 {
+    reach + (at - o).norm().upper()
+}
+
+/// **The charts in `charts`, each once**: of the holdings of one chart
+/// read at one origin and lever, the one left to the reader's points
+/// and the widest fixed reach, so a chain of datums reading one another
+/// more than once holds no more than that.
+pub(crate) fn distinct<T: SolveScalar>(charts: Vec<Pending<T>>) -> Vec<Pending<T>> {
+    let key = |p: &Pending<T>| {
+        let o = p.origin;
+        (
+            std::sync::Arc::as_ptr(&p.chart) as usize,
+            p.times.to_bits(),
+            [o.x.upper(), o.y.upper(), o.z.upper()].map(f64::to_bits),
+            p.at.is_none(),
+        )
+    };
+    let mut out: Vec<Pending<T>> = Vec::with_capacity(charts.len());
+    for p in charts {
+        match out.iter_mut().find(|held| key(held) == key(&p)) {
+            Some(held) => {
+                if let (Some(a), Some(b)) = (held.at, p.at) {
+                    held.at = Some(a.max(b));
+                }
+            }
+            None => out.push(p),
+        }
+    }
+    out
+}
+
+/// **A datum's value** (D10 `[placement.datums]`): its frame, in its
+/// target's coordinates, and its charts left undecided beside it, its
+/// own and those of the datums it reads, for its readers to decide
+/// ([`Self::read`]). A datum decides nothing alone.
+#[derive(Debug, Clone)]
+pub struct DatumFrame<T: geom_core::Real> {
+    frame: RigidMotion<T>,
+    own: Option<std::sync::Arc<DatumChart<T>>>,
+    passed: std::sync::Arc<[Pending<T>]>,
+}
+
+impl<T: geom_core::Real> DatumFrame<T> {
+    /// The frame: its target's axes moved by the motion its bundle
+    /// solved to.
+    pub fn frame(&self) -> &RigidMotion<T> {
+        &self.frame
+    }
+}
+
+impl<T: SolveScalar> DatumFrame<T> {
+    /// The datum's `frame`, its `own` chart, and the charts its reads
+    /// pass on to it.
+    pub(crate) fn new(
+        frame: RigidMotion<T>,
+        own: Option<DatumChart<T>>,
+        passed: Vec<Pending<T>>,
+    ) -> Self {
+        Self {
+            frame,
+            own: own.map(std::sync::Arc::new),
+            passed: distinct(passed).into(),
+        }
+    }
+
+    /// **The charts a read of the datum holds**. Its own turn lands its
+    /// `z` on the mated direction to within rounding and leaves its roll
+    /// loose, so a read of its `z` axis, `xy` plane or origin
+    /// (`at_origin`) uses its own turn at its origin alone, and any
+    /// other read at the reader's own points. A chart it passes on is
+    /// held as it came: its `z` may be another datum's rolled axis, so
+    /// no read of this one fixes where that turn is used.
+    pub(crate) fn read(&self, at_origin: bool) -> Vec<Pending<T>> {
+        let own = self.own.iter().map(|chart| Pending {
+            chart: std::sync::Arc::clone(chart),
+            at: at_origin.then_some(0.0),
+            origin: self.frame.origin(),
+            times: 1.0,
+        });
+        own.chain(self.passed.iter().cloned()).collect()
+    }
 }
 
 /// **The turn about the line through `at` along `d` that takes a copy
@@ -1394,10 +2241,10 @@ pub(crate) fn settle<T: SolveScalar>(
 /// and then the written turn made, each from its own sine and cosine,
 /// so the written one is exact where its form is. A measured spin that
 /// is exactly zero has nothing to undo.
-fn turn_to<T: SolveScalar>(
+fn turn_to<T: SolveScalar, A>(
     at: Point3<T>,
     d: UnitVec3<T>,
-    v: &ReadValue<T>,
+    v: &ReadValue<T, A>,
     measured: T,
 ) -> Result<RigidMotion<T>, NodeErrorKind> {
     match v.turns {
@@ -1435,12 +2282,87 @@ fn residual_turn_point<T: geom_core::Real>(g: Subgroup<T>) -> Option<Point3<T>> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Chart, Coord, ReadValue, RigidMotion, Seat, settle};
-    use crate::mate::coset::{Arm, Coset, Subgroup};
+    use super::{Chart, Charted, Coord, Mint, ReadValue, RigidMotion, Seat, read_back, settle};
+    use crate::mate::coset::{Coset, Subgroup};
     use crate::mate::{MateRef, Orientation, TargetAxis};
     use crate::node::{ConstraintId, RecipeNodeId};
+    use crate::pose::PoseValue;
     use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
     use geom_core::predicate::Band;
+
+    /// **A turn refused at its pole asks whether any orientation clears
+    /// its conditioning**: `−z` written onto `+z` under the identity, an
+    /// exact pole, over a lever of twice the run's rounding reach, refuses
+    /// as the lever ([`super::ChartRefusal::Lever`]), since even the
+    /// orientation nearest (a chord of 2) levers the turn past the reach;
+    /// over a quarter of the reach it is the pole band's. At every `ε`.
+    #[test]
+    fn an_exact_pole_past_the_rounding_reach_refuses_as_its_lever() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let reach = tol.rounding_reach();
+        let chart = |lever: f64| {
+            Chart::charted(
+                UnitVec3::exact_z(),
+                -UnitVec3::exact_z(),
+                Seat::Depth(0.0),
+                false,
+                Orientation::IDENTITY,
+                geom_core::test_support::fixture_lever(lever),
+                band,
+                Mint::Decided(tol),
+            )
+        };
+        let past = chart(2.0 * reach);
+        assert!(
+            matches!(&past, Err(super::ChartRefusal::Lever(r))
+                if matches!(**r, crate::mate::LeverRefusal::PastRoundingReach { .. })),
+            "a lever of 2R at the pole refuses as the lever: {past:?}"
+        );
+        let short = chart(reach / 4.0);
+        assert!(
+            matches!(short, Err(super::ChartRefusal::Pole)),
+            "a lever of R/4 at the pole is the band's: {short:?}"
+        );
+    }
+
+    /// **A selected face chart's pole band is levered at the session
+    /// box's reach about the frame's origin**: a face 5 m off the origin,
+    /// its outward normal tilted `δ` off the frame's `−z`, refuses
+    /// backwards where `δ` times the arm is within the band's escalation,
+    /// and selects past it. The arm is the box's far corner from the
+    /// frame's origin plus the face's own distance, `√3·E + 5 + 5`. At
+    /// seven zero-thresholds over that arm the chart refuses, and at
+    /// fourteen it selects. Red against the box's reach read at half (the
+    /// band then ends near five), and at twice (it reaches past fourteen).
+    #[test]
+    fn a_selected_charts_pole_band_is_levered_at_the_session_boxs_reach() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let offset = 5.0;
+        let arm = geom_core::tolerance::session_box_reach_from(offset) + offset;
+        let select = |k: f64| {
+            let delta = k * band.zero() / arm;
+            let normal = UnitVec3::checked(Vec3::new(delta.sin(), 0.0, -delta.cos()));
+            super::FaceChart::new(
+                crate::pose::PoseValue::Plane { normal, offset },
+                Orientation::IDENTITY,
+                (0.0, None),
+                [0.0, 0.0],
+            )
+            .select(band)
+            .map(|_| ())
+        };
+        assert!(
+            matches!(
+                select(7.0),
+                Err(crate::NodeErrorKind::PoseDegenerate {
+                    construction: crate::pose::PoseConstruction::FaceChartBackwards { .. }
+                })
+            ),
+            "within the band about the pole the selection refuses"
+        );
+        assert!(select(14.0).is_ok(), "past the band it selects");
+    }
 
     /// **On axes that lie in what the mate leaves, the sum of the slides
     /// is the copy's origin measured along them, bit for bit**: a rest on
@@ -1461,10 +2383,9 @@ mod tests {
             Seat::Depth(0.25),
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            geom_core::Tol::witness(),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         let value = |k: u32, coord, by| ReadValue {
@@ -1535,6 +2456,546 @@ mod tests {
         );
     }
 
+    /// **Where the slides' directions are well posed, the sum agrees with
+    /// their solve to within the band**: a rest on a plane tilted off every
+    /// target axis, seated off its own origin, spun and slid along two
+    /// read directions in the plane `α` apart. The settle places it at
+    /// the mate's seat plus the sum of the slides; the copy's origin
+    /// measured along the two directions by the read-back's solve
+    /// ([`super::coordinates`]), then moved to each value, stands within
+    /// `ε` of it, at angles whose span the verdict passes at every `ε`. *Breaks if* the sum drops
+    /// the seat's part in the plane, or adds a slide's value along a
+    /// direction other than its own.
+    #[test]
+    fn the_sum_of_read_slides_agrees_with_the_dual_solve_where_it_is_posed() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = unit(Vec3::new(0.3, -0.2, 0.9));
+        let chart = Chart::charted(
+            d,
+            UnitVec3::exact_z(),
+            Seat::Depth(0.25),
+            false,
+            Orientation::IDENTITY,
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let seat = d.get() * 0.25 + chart.carried(0) * 0.4 + chart.carried(1) * -0.3;
+        let coset = Coset {
+            subgroup: Subgroup::Planar { normal: d },
+            representative: chart
+                .least()
+                .standing_at(Point3::new(seat.x, seat.y, seat.z))
+                .unwrap(),
+        };
+        for alpha in [1.0_f64, 3e-1, 1e-1, 3e-2] {
+            let u1 = chart.carried(0);
+            let u2 = u1 * alpha.cos() + d.get().cross(u1) * alpha.sin();
+            let line = |u| Some(crate::pose::AxisLine::through(Point3::origin(), unit(u)));
+            let value = |k: u32, coord, by, line| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line,
+            };
+            let along = || Coord::SlideAlong(crate::pose::RoleRead::plain(crate::VarId::WORLD));
+            let values = [
+                value(1, Coord::SPIN, 0.7, None),
+                value(2, along(), 0.031, line(u1)),
+                value(3, along(), -0.0175, line(u2)),
+            ];
+            let at = settle(coset, &values, Some(chart))
+                .expect("the bundle settles")
+                .origin();
+            let spun = settle(coset, &values[..1], Some(chart)).expect("the spin settles");
+            let t = spun.origin() - Point3::origin();
+            let heads: Vec<super::Heading<f64>> = values[1..]
+                .iter()
+                .map(|v| {
+                    chart
+                        .slide_direction(&v.coord, v.line.map(|l| (l, v.by)))
+                        .unwrap()
+                })
+                .collect();
+            let span = chart
+                .span(values[1..].iter().map(|v| &v.coord), &heads)
+                .expect("two directions span the plane");
+            let w = super::coordinates(&heads, span, d.get(), t);
+            let solved = Point3::origin()
+                + heads
+                    .iter()
+                    .zip(&values[1..])
+                    .zip(w)
+                    .fold(t, |s, ((h, v), w)| s + h.dir * (v.by - w));
+            assert!(
+                (at - solved).norm() <= tol.eps(),
+                "{alpha:e} apart: the sum {at:?}, the solve {solved:?}"
+            );
+            assert!(
+                (at - spun.origin()).norm() > 1e-3,
+                "{alpha:e} apart: the slides moved the copy"
+            );
+        }
+    }
+
+    /// **Carried axes beside a copy direction nearly in the target's plane
+    /// place the copy at the seat plus the sum of their slides, or refuse
+    /// typed**: a rest on the target's `xy` of a copy whose mated
+    /// direction is `(1, 1, s)`, seated off the plane's foot, slid
+    /// `0.031` along carried `x` and `−0.0175` along carried `y`. Their
+    /// parts in the plane close as `s` falls. Wherever the span verdict
+    /// passes, the copy stands at its depth, finite, its in-plane seat
+    /// taken off and each value added along its own direction; below the
+    /// verdict it refuses `SlidesDoNotSpan`. *Breaks if* the settle
+    /// solves the slides' Gram system (its error grows as `1/s²` and
+    /// overflows past `f64`), keeps the seat's part in the plane, or
+    /// runs a value along another slide's direction.
+    #[test]
+    fn oblique_carried_axes_near_parallel_place_by_the_sum_or_refuse_typed() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let (a, b) = (0.031, -0.0175);
+        let mut landed_at_small_s = false;
+        for s in [1e-1_f64, 1e-3, 1e-5, 1e-7, 1e-8] {
+            let chart = Chart::charted(
+                d,
+                unit(Vec3::new(1.0, 1.0, s)),
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let seat = Vec3::new(0.4, -0.3, 0.25);
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: chart
+                    .least()
+                    .standing_at(Point3::new(seat.x, seat.y, seat.z))
+                    .unwrap(),
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), a),
+                value(2, Coord::slide(TargetAxis::Y), b),
+            ];
+            match settle(coset, &values, Some(chart)) {
+                Ok(at) => {
+                    let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+                    let want = Vec3::new(0.0, 0.0, 0.25)
+                        + u(&values[0].coord) * a
+                        + u(&values[1].coord) * b;
+                    let got = at.origin() - Point3::origin();
+                    assert!(
+                        (got - want).norm() <= tol.eps(),
+                        "s {s:e}: the copy stands at {got:?}, the sum at {want:?}"
+                    );
+                    landed_at_small_s |= s <= 1e-7;
+                }
+                Err(refused) => {
+                    assert!(
+                        matches!(
+                            &refused,
+                            crate::NodeErrorKind::Mate(m) if matches!(
+                                **m,
+                                super::MateFault::NoChart {
+                                    why: super::NoChartWhy::SlidesDoNotSpan { .. },
+                                    ..
+                                }
+                            )
+                        ),
+                        "s {s:e}: refuses typed: {refused:?}"
+                    );
+                    assert!(
+                        s * 0.5 < 2.0 * tol.k() * tol.eps(),
+                        "s {s:e}: refuses past the span verdict's edge"
+                    );
+                }
+            }
+        }
+        if 2.0 * 2.0 * tol.k() * tol.eps() <= 1e-7 {
+            assert!(landed_at_small_s, "a copy lands at s 1e-7 or less");
+        }
+    }
+
+    /// **The read-back of carried axes nearly parallel in the plane lands
+    /// where the copy stands**: the rest of
+    /// [`oblique_carried_axes_near_parallel_place_by_the_sum_or_refuse_typed`],
+    /// placed, then read back through [`super::read_back`] from the two
+    /// mated planes. Wherever it answers, replaying the values it reads
+    /// (`Σ xₖ·uₖ`) lands within `1e-12` of the copy's part in the plane,
+    /// and each value is within `1e-12 / s` of the one written (the
+    /// directions' angle is about `s`, the problem's own conditioning).
+    /// *Breaks if* the read-back solves the directions' Gram system (about
+    /// `4e-3` off at `s = 1e-7`, `-inf` where its determinant rounds to
+    /// zero) or by Cramer's rule, whose two numerators round apart and
+    /// replay about `u·|t|/s` off.
+    #[test]
+    fn the_read_back_of_near_parallel_carried_axes_lands_where_the_copy_stands() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let (a, b) = (0.031, -0.0175);
+        let mut read = 0;
+        let mut read_at_small_s = false;
+        for s in [1e-1_f64, 1e-3, 1e-5, 1e-7, 1e-8] {
+            let copy_d = unit(Vec3::new(1.0, 1.0, s));
+            let chart = Chart::charted(
+                d,
+                copy_d,
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: chart
+                    .least()
+                    .standing_at(Point3::new(0.4, -0.3, 0.25))
+                    .unwrap(),
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), a),
+                value(2, Coord::slide(TargetAxis::Y), b),
+            ];
+            let Ok(at) = settle(coset, &values, Some(chart)) else {
+                continue;
+            };
+            let on = PoseValue::Plane {
+                normal: copy_d,
+                offset: 0.0,
+            };
+            let to = PoseValue::Plane {
+                normal: d,
+                offset: 0.25,
+            };
+            let charted = Charted {
+                on: &on,
+                to: &to,
+                against: false,
+                orient: Orientation::IDENTITY,
+            };
+            let coords = [values[0].coord, values[1].coord];
+            let read_values = read_back(Some(charted), &at.to_affine(), &coords[..], band, tol);
+            let [Some(x), Some(y)] = read_values[..] else {
+                continue;
+            };
+            let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+            let t = at.origin() - Point3::origin();
+            let replay = u(&coords[0]) * x + u(&coords[1]) * y;
+            let part = chart.part_left(t);
+            assert!(
+                (replay - part).norm() <= 1e-12,
+                "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
+            );
+            for (k, (got, want)) in [x, y].into_iter().zip([a, b]).enumerate() {
+                assert!(
+                    (got - want).abs() * s <= 1e-12,
+                    "s {s:e}: slide {k} reads back {got}, written {want}"
+                );
+            }
+            read += 1;
+            read_at_small_s |= s <= 1e-5;
+        }
+        assert!(
+            read >= 2,
+            "the read-back answers at s 1e-1 and 1e-3: {read}"
+        );
+        if 2.0 * 2.0 * tol.k() * tol.eps() <= 1e-5 {
+            assert!(read_at_small_s, "the read-back answers at s 1e-5 or less");
+        }
+    }
+
+    /// **Slides whose span [`Chart::span`] refuses read back
+    /// nothing**: carried `x` and `y` beside a copy direction `(1, 1, 0)`
+    /// lying in the target's plane `z`, whose parts in the plane are
+    /// antiparallel. The chart stands and each slide has its direction,
+    /// so the one refusal left is the span's. *Breaks if* the read-back
+    /// solves a set the verdict refuses, which divides by a determinant
+    /// of rounding alone.
+    #[test]
+    fn slides_whose_span_is_refused_read_back_nothing() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let copy_d =
+            UnitVec3::new(Vec3::new(1.0, 1.0, 0.0), topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let chart = Chart::charted(
+            d,
+            copy_d,
+            Seat::Depth(0.25),
+            false,
+            Orientation::IDENTITY,
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let coords: [Coord; 2] = [Coord::slide(TargetAxis::X), Coord::slide(TargetAxis::Y)];
+        let heads: Vec<_> = coords
+            .iter()
+            .map(|c| {
+                chart
+                    .slide_direction(c, None)
+                    .expect("each slide has its direction")
+            })
+            .collect();
+        assert!(
+            chart.span(&coords, &heads).is_none(),
+            "antiparallel parts in the plane do not span it"
+        );
+        let on = PoseValue::Plane {
+            normal: copy_d,
+            offset: 0.0,
+        };
+        let to = PoseValue::Plane {
+            normal: d,
+            offset: 0.25,
+        };
+        let charted = Charted {
+            on: &on,
+            to: &to,
+            against: false,
+            orient: Orientation::IDENTITY,
+        };
+        let at = chart
+            .least()
+            .standing_at(Point3::new(0.4, -0.3, 0.25))
+            .unwrap()
+            .to_affine();
+        assert_eq!(
+            read_back(Some(charted), &at, &coords[..], band, tol),
+            [None, None],
+            "a refused span reads back no slide"
+        );
+    }
+
+    /// The refusal a settle of slides that do not span answers.
+    fn refuses_slides_do_not_span(refused: &crate::NodeErrorKind) -> bool {
+        matches!(
+            refused,
+            crate::NodeErrorKind::Mate(m) if matches!(
+                **m,
+                super::MateFault::NoChart {
+                    why: super::NoChartWhy::SlidesDoNotSpan { .. },
+                    ..
+                }
+            )
+        )
+    }
+
+    /// **The settle places carried slides exactly where the read-back
+    /// reads them, across their span's band edge**: carried `x` and `y`
+    /// beside a copy direction `(1, 1, s)` on the target's plane `z`, `s`
+    /// stepped across the edge where their span is decided (`K·ε` over
+    /// the session box). There the component of `n` along the unwritten
+    /// axis, about `s/√2`, and the determinant of the slides' parts in the
+    /// plane, about `√2·s`, stand a factor of two apart. At every step the
+    /// settle places the copy where the read-back answers, and refuses
+    /// `SlidesDoNotSpan` where it reads nothing; the values it reads
+    /// replay to the copy's part in the plane. *Breaks if* the settle and
+    /// the read-back decide the span by two quantities: the read-back
+    /// then answers values for slides whose placement refuses them.
+    #[test]
+    fn the_settle_places_carried_slides_exactly_where_the_read_back_reads_them() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let unit = |v: Vec3<f64>| UnitVec3::new(v, topo::query::POSE_UNIT_NORM, band).unwrap();
+        let d = UnitVec3::exact_z();
+        let edge = tol.k() * tol.eps() / geom_core::tolerance::SESSION_BOX_EXTENT;
+        let (mut placed, mut refused) = (0, 0);
+        for f in [0.5_f64, 0.9, 1.0, 1.2, 2.0] {
+            let s = f * edge;
+            let copy_d = unit(Vec3::new(1.0, 1.0, s));
+            let chart = Chart::charted(
+                d,
+                copy_d,
+                Seat::Depth(0.25),
+                false,
+                Orientation::IDENTITY,
+                geom_core::Lever::session_box(),
+                band,
+                Mint::Decided(tol),
+            )
+            .expect("a chart off the pole");
+            let rest = chart
+                .least()
+                .standing_at(Point3::new(0.4, -0.3, 0.25))
+                .unwrap();
+            let coset = Coset {
+                subgroup: Subgroup::Planar { normal: d },
+                representative: rest,
+            };
+            let value = |k: u32, coord, by| ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(k, 1))),
+                coord,
+                by,
+                turns: None,
+                line: None,
+            };
+            let values = [
+                value(1, Coord::slide(TargetAxis::X), 0.031),
+                value(2, Coord::slide(TargetAxis::Y), -0.0175),
+            ];
+            let coords = [values[0].coord, values[1].coord];
+            let settled = settle(coset, &values, Some(chart));
+            let on = PoseValue::Plane {
+                normal: copy_d,
+                offset: 0.0,
+            };
+            let to = PoseValue::Plane {
+                normal: d,
+                offset: 0.25,
+            };
+            let charted = Charted {
+                on: &on,
+                to: &to,
+                against: false,
+                orient: Orientation::IDENTITY,
+            };
+            let at = settled.as_ref().map_or(rest, Clone::clone);
+            let read = read_back(Some(charted), &at.to_affine(), &coords[..], band, tol);
+            assert!(
+                matches!(
+                    (&settled, &read[..]),
+                    (Ok(_), [Some(_), Some(_)]) | (Err(_), [None, None])
+                ),
+                "s {s:e}: the settle answers {settled:?}, the read-back {read:?}"
+            );
+            if let (Ok(_), &[Some(x), Some(y)]) = (&settled, &read[..]) {
+                let u = |c: &Coord| chart.slide_direction(c, None).unwrap().dir;
+                let replay = u(&coords[0]) * x + u(&coords[1]) * y;
+                let part = chart.part_left(at.origin() - Point3::origin());
+                assert!(
+                    (replay - part).norm() <= 1e-12,
+                    "s {s:e}: the values {x}, {y} replay to {replay:?}, the copy's part {part:?}"
+                );
+                placed += 1;
+            } else if let Err(why) = &settled {
+                assert!(
+                    refuses_slides_do_not_span(why),
+                    "s {s:e}: refuses typed: {why:?}"
+                );
+                refused += 1;
+            }
+        }
+        assert!(
+            placed >= 1 && refused >= 1,
+            "the steps straddle the edge: {placed} placed, {refused} refused"
+        );
+    }
+
+    /// **A carried slide across an axis mate's line reads back nothing,
+    /// as the settle refuses it**: an axis mate along the target's `z`,
+    /// the copy's axis its own `z`, so `n` is the target axis `z` and the
+    /// line leaves the slide along carried `z` alone. A slide written
+    /// along carried `x` runs across the line: the settle refuses
+    /// `SlidesDoNotSpan` and the read-back reads no value, while the slide
+    /// along `z` places and reads back the value written. *Breaks if* the
+    /// read-back reads a lone slide by its dot product with no verdict,
+    /// answering a value for a slide the line fixes.
+    #[test]
+    fn a_carried_slide_across_an_axis_mates_line_reads_back_nothing() {
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let d = UnitVec3::exact_z();
+        let chart = Chart::charted(
+            d,
+            d,
+            Seat::Line {
+                foot: Point3::origin(),
+                copy_foot: Point3::origin(),
+            },
+            false,
+            Orientation::IDENTITY,
+            geom_core::Lever::session_box(),
+            band,
+            Mint::Decided(tol),
+        )
+        .expect("a chart off the pole");
+        let line = PoseValue::Axis(crate::pose::AxisLine::through(Point3::origin(), d));
+        let charted = Charted {
+            on: &line,
+            to: &line,
+            against: false,
+            orient: Orientation::IDENTITY,
+        };
+        for (axis, spans) in [(TargetAxis::X, false), (TargetAxis::Z, true)] {
+            let rest = chart.least();
+            let coset = Coset {
+                subgroup: Subgroup::Cylindrical {
+                    point: Point3::origin(),
+                    direction: d,
+                },
+                representative: rest,
+            };
+            let values = [ReadValue {
+                value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
+                coord: Coord::slide(axis),
+                by: 0.031,
+                turns: None,
+                line: None,
+            }];
+            let settled = settle(coset, &values, Some(chart));
+            let at = settled.as_ref().map_or(rest, Clone::clone);
+            let read = read_back(
+                Some(charted),
+                &at.to_affine(),
+                &[values[0].coord],
+                band,
+                tol,
+            );
+            if spans {
+                let at = settled.expect("a slide along the line places");
+                assert!(
+                    (at.origin() - Point3::new(0.0, 0.0, 0.031)).norm() <= tol.eps(),
+                    "{axis:?}: the copy stands at {:?}",
+                    at.origin()
+                );
+                assert!(
+                    matches!(read[..], [Some(z)] if (z - 0.031).abs() <= tol.eps()),
+                    "{axis:?}: a slide along the line reads back the value written: {read:?}"
+                );
+            } else {
+                assert!(
+                    settled.as_ref().is_err_and(refuses_slides_do_not_span),
+                    "{axis:?}: a slide across the line refuses typed: {settled:?}"
+                );
+                assert_eq!(
+                    read,
+                    [None],
+                    "{axis:?}: a slide across the line reads back nothing"
+                );
+            }
+        }
+    }
+
     /// **Beside a mate whose direction is oblique in the source's own
     /// coordinates, a carried slide moves the copy exactly its value, in
     /// what the mate leaves**: a rest of a face whose normal is no axis
@@ -1555,10 +3016,9 @@ mod tests {
             Seat::Depth(0.25),
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            geom_core::Tol::witness(),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         assert!(
@@ -1653,10 +3113,9 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            Arm::of(0.5, 0.0).unwrap(),
             geom_core::Lever::session_box(),
             band,
-            geom_core::Tol::witness(),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .expect("a chart off the pole");
         let deriv = |v: Vec3<Dual<f64>>| [v.x.deriv, v.y.deriv, v.z.deriv];
@@ -1698,10 +3157,9 @@ mod tests {
             Seat::Free,
             false,
             Orientation::IDENTITY,
-            Arm::of(arm, 0.0).unwrap(),
             geom_core::test_support::fixture_lever(T::from_computed(arm)),
             band,
-            geom_core::Tol::witness(),
+            Mint::Decided(geom_core::Tol::witness()),
         )
         .ok();
         (chart, [n, d, w])

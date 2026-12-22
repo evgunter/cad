@@ -50,7 +50,12 @@ fn every_anchor_fit_report_names_a_leg_whose_setback_outruns_its_extent() {
             );
         }
     });
-    assert_eq!(entries, 3_185 - inside, "grid A's anchor-fit entries");
+    let (half_in, half_out, _) = crate::common::grid_a_half_turn();
+    assert_eq!(
+        entries,
+        3_185 - inside - half_in - half_out,
+        "grid A's anchor-fit entries"
+    );
 }
 
 /// **The reported deficit is not the reduction that makes the corner
@@ -122,6 +127,7 @@ fn the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs() {
     let (inside_in, inside_out, _) = crate::common::grid_a_overruns_inside_the_band();
     let inside = inside_in + inside_out;
     let (mut not_a_request, mut still_refusing, mut builds, mut other) = (0, 0, 0, 0);
+    let mut half_turn = 0;
     let mut past: Vec<&'static str> = Vec::new();
     grid_a(|_, case, r, out| {
         let Err(err) = out else { return };
@@ -136,6 +142,8 @@ fn the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs() {
                 Err(e) => {
                     if let Some(name) = past_the_corner(&e) {
                         past.push(name);
+                    } else if crate::common::half_turn_radius(&e).is_some() {
+                        half_turn += 1;
                     } else if anchor_fit_entries(&e)
                         .iter()
                         .any(|(q, ..)| same_point(*q, at))
@@ -152,9 +160,27 @@ fn the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs() {
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
-    assert_eq!(
-        (not_a_request, still_refusing, builds + past.len(), other),
-        (469, 2_111 - inside, 605, 0),
-        "the recourse census over grid A"
+    // At 1e-12 the half-turn class takes some entries before the census
+    // reads them (`grid_a_half_turn`), and some followed radii turn within
+    // it; the census there is pinned whole.
+    let census = (
+        not_a_request,
+        still_refusing,
+        builds + past.len(),
+        other,
+        half_turn,
     );
+    if crate::common::grid_a_half_turn() == (0, 0, 0) {
+        assert_eq!(
+            census,
+            (469, 2_111 - inside, 605, 0, 0),
+            "the recourse census over grid A"
+        );
+    } else {
+        assert_eq!(
+            census,
+            (434, 2_108, 575, 0, 10),
+            "the recourse census over grid A at the half-turn row"
+        );
+    }
 }

@@ -627,10 +627,7 @@ fn options_doors() -> Vec<Roster> {
     } = &step;
 
     let import = ImportOptions::default();
-    let ImportOptions {
-        eps_in: _,
-        examine_chart_coherence: _,
-    } = &import;
+    let ImportOptions { eps_in: _ } = &import;
 
     let ascii = AsciiOptions::default();
     let AsciiOptions { solid_name: _ } = &ascii;
@@ -645,10 +642,11 @@ fn options_doors() -> Vec<Roster> {
         boolean_sweep: _,
         resolver: _,
         param_box: _,
-        seed: _,
+        seeding: _,
         symbols: _,
         pin: _,
-        computing_twist: _,
+        #[cfg(feature = "test-support")]
+            computing_twist: _,
         member_budget: _,
     } = &eval;
 
@@ -672,29 +670,7 @@ fn options_doors() -> Vec<Roster> {
         options_roster(
             "ImportOptions",
             "import_step",
-            vec![
-                ("eps_in", Bound(&["eps_in"])),
-                // The flag is a `bool` a Python keyword could carry
-                // trivially; what it cannot carry is the ANSWER. The
-                // field it turns on reports a `topo::CoherenceReport`
-                // on `StepImport::Solid`, and that type has no Python
-                // spelling, so a bound keyword would set a switch
-                // whose result `ImportReport` does not expose — a
-                // caller could ask and never read. **So the pair is
-                // unbound together**: binding the flag without the
-                // report is the shape this census exists to prevent,
-                // and the decay check is what stops that reason
-                // outliving the fact.
-                (
-                    "examine_chart_coherence",
-                    Spelling::NotBound {
-                        would_be: &["examine_chart_coherence"],
-                        reason: "the report it produces (`topo::CoherenceReport`) has no Python \
-                                 spelling and no field on `ImportReport`, so the keyword would \
-                                 set a switch whose answer a caller cannot read",
-                    },
-                ),
-            ],
+            vec![("eps_in", Bound(&["eps_in"]))],
         ),
         options_roster(
             "AsciiOptions",
@@ -750,9 +726,9 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 (
-                    "seed",
+                    "seeding",
                     Spelling::NotBound {
-                        would_be: &["seed"],
+                        would_be: &["seeding"],
                         reason: "the E4 tangent seed needs a scalar that carries a tangent, \
                                  and an f64 evaluation carries none — the box's twin, but \
                                  with no degenerate form that reaches f64 at all",
@@ -779,6 +755,9 @@ fn options_doors() -> Vec<Roster> {
                                  here, the switch would buy a canonicalization per run",
                     },
                 ),
+                // A test's setting: the option exists in a test build
+                // alone, and so does its entry.
+                #[cfg(feature = "test-support")]
                 (
                     "computing_twist",
                     Spelling::NotBound {

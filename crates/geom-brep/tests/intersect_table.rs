@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::shared::surf::at_apex;
+use crate::shared::surf::{self, at_apex};
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
 use geom::{Surface, SurfaceKind};
@@ -15,9 +15,7 @@ use geom_brep::intersect::{
     EqualCylinderSection, OpenConic, PlaneConeSection, PlaneCylinderSection, Rung, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section, route,
 };
-use geom_brep::recourse::Refused;
 use geom_brep::{ClassCarrier, PairSection, SectionRead};
-use geom_brep::{TorusConvention, TorusStanding};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Real, Vec3};
 
@@ -26,12 +24,12 @@ use geom_core::{Point3, Real, Vec3};
 /// extent they read it at before the classifiers took a [`Reach`].
 fn metre_on<T: Real>(s: &Surface<T>) -> Reach<T> {
     let at = match *s {
-        Surface::Cylinder { origin, .. } => origin,
+        Surface::Cylinder { frame, .. } => frame.origin(),
         _ => Point3::new(T::zero(), T::zero(), T::zero()),
     };
     {
         let lever = T::one();
-        Reach::of_frame(at, (lever, lever))
+        Reach::fixture(at, lever)
     }
 }
 
@@ -75,10 +73,10 @@ fn route_inventory() {
         // M5 S13 retired this arm: the closed-form Circle
         // (plane_sphere_section — the die-pips join lane's row).
         (Plane, Sphere, Rung::Closed, true),
-        // VERBS-C5ARMS retired this arm's exact-degenerate half: the
-        // meridian and concentric closed-form Circles
-        // (plane_torus_section); tilted configurations still route to
-        // the general rung, named at the arm's refusal.
+        // The axis-aligned poses are the meridian and concentric
+        // closed-form Circles and the spiric's ovals
+        // (plane_torus_section); every other pose is the section
+        // value's march (PlaneTorusPose).
         (Plane, Torus, Rung::Conic, true),
         // M5 PR 7b retired this arm: the ℝ⁴ parametric-pair march of
         // PR 7 plus the tensor-composite sup bound for limb 2.
@@ -98,9 +96,13 @@ fn route_inventory() {
         // (`ssi::cylinder_torus_ssi`).
         (Cylinder, Torus, Rung::General, true),
         (Cylinder, Nurbs, Rung::General, false),
-        (Cone, Cone, Rung::General, false),
-        (Cone, Sphere, Rung::General, false),
-        (Cone, Torus, Rung::General, false),
+        // The ℝ³ implicit-pair march from the ruling sweep's witnesses
+        // (`ssi::cone_ruled_ssi`); a node's arcs are classified only.
+        (Cone, Cone, Rung::General, true),
+        (Cone, Sphere, Rung::General, true),
+        // The ℝ³ implicit-pair march past the pose's apex and gap
+        // (`ssi::cone_torus_ssi`); the coaxial pose stays closed form.
+        (Cone, Torus, Rung::General, true),
         (Cone, Nurbs, Rung::General, false),
         // VERBS-SPHSPH retired this arm: the closed-form radical-plane
         // Circle (sphere_sphere_section — the same algebra profile's
@@ -155,10 +157,8 @@ fn route_inventory() {
 
 fn cyl_z(r: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        axis: Vec3::unit_z(),
-        radius: r,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -166,9 +166,11 @@ fn cyl_z(r: f64) -> Surface<f64> {
 /// through `q`.
 fn tilted_plane(phi: f64, q: Point3<f64>) -> Surface<f64> {
     Surface::Plane {
-        origin: q,
-        normal: Vec3::new(phi.sin(), 0.0, phi.cos()),
-        u_ref: Vec3::new(phi.cos(), 0.0, -phi.sin()),
+        frame: geom::Frame::new(
+            q,
+            Vec3::new(phi.sin(), 0.0, phi.cos()),
+            Vec3::new(phi.cos(), 0.0, -phi.sin()),
+        ),
     }
 }
 
@@ -182,18 +184,12 @@ fn plane_cylinder_tilted_is_the_exact_ellipse() {
         panic!("expected the tilted ellipse, got {s:?}");
     };
     // Axes: a = r/cos φ, b = r.
-    let Curve3::Ellipse(geom::Ellipse {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        semi_u,
-        semi_v,
-    }) = e
-    else {
+    let Curve3::Ellipse(conic_k) = e else {
         panic!("carrier is an ellipse");
     };
+    let carrier_frame = conic_k.frame();
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     assert!((semi_u - 2.0 / phi.cos()).abs() < 1e-12);
     assert_eq!(semi_v, 2.0);
     // The carrier's plane is the cutting plane; the center is on the
@@ -221,25 +217,18 @@ fn plane_cylinder_tilted_is_the_exact_ellipse() {
 fn plane_cylinder_rim_stays_rung_1_circle() {
     let cyl = cyl_z(2.0);
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 7.0),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 7.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let s = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap();
     let PlaneCylinderSection::Rim(c) = s else {
         panic!("expected the rim circle, got {s:?}");
     };
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let carrier_frame = conic_k.frame();
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let radius = conic_k.radius();
     assert_eq!(radius, 2.0);
     assert_eq!(axis.z, 1.0);
     assert_eq!((center.x, center.y, center.z), (1.0, 2.0, 7.0));
@@ -250,9 +239,11 @@ fn plane_cylinder_parallel_trio() {
     let cyl = cyl_z(2.0);
     // Axis in-plane (normal ⊥ z), gap = 1 < r: two rulings.
     let mk_plane = |gap: f64| Surface::Plane {
-        origin: Point3::new(1.0 + gap, 0.0, 0.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(1.0 + gap, 0.0, 0.0),
+            Vec3::unit_x(),
+            Vec3::unit_y(),
+        ),
     };
     let s = plane_cylinder_section(&mk_plane(1.0), &cyl, &metre_on(&cyl), band()).unwrap();
     let PlaneCylinderSection::ParallelLines { l1, l2 } = s else {
@@ -262,7 +253,7 @@ fn plane_cylinder_parallel_trio() {
         let Curve3::Line(geom::Line { origin, dir }) = l else {
             panic!("ruling is a line");
         };
-        assert_eq!(dir.z, 1.0);
+        assert_eq!(dir.get().z, 1.0);
         assert!(implicit_residual(&mk_plane(1.0), *origin).abs() < 1e-12);
         assert!(implicit_residual(&cyl, *origin).abs() < 1e-12);
     }
@@ -279,7 +270,7 @@ fn plane_cylinder_parallel_trio() {
     let SectionError::Escalated(_) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(msg.matches(geom_core::COINCIDENCE_RECOURSE).count(), 1);
     assert!(msg.contains("ill-conditioned at this tolerance"), "{msg}");
 }
@@ -290,23 +281,37 @@ fn plane_cylinder_axis_angle_trios() {
     // pc_axis_plane_parallel in-band: axis·normal = 3ε (at extent 1).
     let t = 3.0 * eps();
     let plane = Surface::Plane {
-        origin: Point3::new(10.0, 0.0, 0.0),
-        normal: Vec3::new((1.0 - t * t).sqrt(), 0.0, t),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(10.0, 0.0, 0.0),
+            Vec3::new((1.0 - t * t).sqrt(), 0.0, t),
+            Vec3::unit_y(),
+        ),
     };
     let err = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap_err();
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
 
-    // pc_rim_alignment in-band: ‖axis×normal‖·r = 3ε ⇒ tilt sine
-    // 1.5ε at r = 2.
+    // pc_rim_alignment in band (‖axis×normal‖·r = 3ε, tilt sine 1.5ε
+    // at r = 2) is a lane choice: the exact tilted ellipse, on both
+    // carriers.
     let s = 1.5 * eps();
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 7.0),
-        normal: Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 7.0),
+            Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
+            Vec3::unit_y(),
+        ),
     };
-    let err = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap_err();
-    assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
+    let got = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band());
+    let Ok(PlaneCylinderSection::TiltedEllipse(e)) = &got else {
+        panic!("in band takes the tilted ellipse, got {got:?}");
+    };
+    for k in 0..8 {
+        let p = e.eval(f64::from(k) * core::f64::consts::FRAC_PI_4);
+        for (what, surface) in [("plane", &plane), ("cylinder", &cyl)] {
+            let res = implicit_residual(surface, p);
+            assert!(res.abs() < 1e-13, "in band, on the {what}: {res:e}");
+        }
+    }
 
     // A small-but-definite tilt whose semi-axes differ by
     // a − b = r(1/cos φ − 1) ≈ 6e-9, at or under the band at every ε
@@ -314,17 +319,17 @@ fn plane_cylinder_axis_angle_trios() {
     // exact ellipse. sin φ = 5.5e-5 ⇒ margin ‖a×n‖·r = 1.1e-4.
     let s = 5.5e-5;
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 7.0),
-        normal: Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 7.0),
+            Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
+            Vec3::unit_y(),
+        ),
     };
     let got = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap();
-    let PlaneCylinderSection::TiltedEllipse(Curve3::Ellipse(geom::Ellipse {
-        semi_u, semi_v, ..
-    })) = got
-    else {
+    let PlaneCylinderSection::TiltedEllipse(Curve3::Ellipse(conic_k)) = got else {
         panic!("the tilted ellipse, got {got:?}");
     };
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let want = 2.0 / (1.0 - s * s).sqrt() - 2.0;
     assert!(
         (semi_u - semi_v - want).abs() < 1e-15,
@@ -339,10 +344,8 @@ fn wrong_lane_is_typed() {
     let err = plane_cylinder_section(&cyl, &cyl, &metre_on(&cyl), band()).unwrap_err();
     assert!(matches!(err, SectionError::WrongLane { .. }));
     let sphere = Surface::Sphere {
-        center: Point3::origin(),
-        radius: 1.0,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let plane = tilted_plane(0.3, Point3::origin());
     let err = plane_cylinder_section(&plane, &sphere, &metre_on(&sphere), band()).unwrap_err();
@@ -359,10 +362,8 @@ fn crossing_pair(r: f64, gamma: f64) -> (Surface<f64>, Surface<f64>) {
     let a1 = Vec3::new(gamma.sin(), 0.0, gamma.cos());
     let a2 = Vec3::new(-gamma.sin(), 0.0, gamma.cos());
     let mk = |axis: Vec3<f64>| Surface::Cylinder {
-        origin: Point3::origin(),
-        axis,
-        radius: r,
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_y()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     (mk(a1), mk(a2))
 }
@@ -395,16 +396,14 @@ fn equal_cylinders_split_into_two_ellipses() {
     }
     // Both are genuine ellipses centered at the axes' intersection.
     for e in [&e1, &e2] {
-        let Curve3::Ellipse(geom::Ellipse {
-            frame: geom::Frame { origin: center, .. },
-            semi_v,
-            ..
-        }) = e
-        else {
+        let Curve3::Ellipse(conic_k) = e else {
             panic!("carrier is an ellipse");
         };
+        let carrier_frame = conic_k.frame();
+        let center = carrier_frame.origin();
+        let (_, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
         assert!(center.x.abs() < 1e-12 && center.y.abs() < 1e-12 && center.z.abs() < 1e-12);
-        assert_eq!(*semi_v, 1.5);
+        assert_eq!(semi_v, 1.5);
     }
 }
 
@@ -430,10 +429,12 @@ fn radius_equality_is_decided_by_its_margin() {
     // section, the general rung's.
     let (c1, _) = crossing_pair(1.5, 0.6);
     let c2 = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
-        radius: 1.75,
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
+            Vec3::unit_y(),
+        ),
+        radius: geom::Radius::fixture(1.75, geom_core::Tol::witness()),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(
@@ -443,10 +444,12 @@ fn radius_equality_is_decided_by_its_margin() {
     // In-band radius difference: escalated (the pair is
     // ill-conditioned at this ε, F6).
     let c2 = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
-        radius: 1.5 + 3.0 * eps(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(-0.6f64.sin(), 0.0, 0.6f64.cos()),
+            Vec3::unit_y(),
+        ),
+        radius: geom::Radius::fixture(1.5 + 3.0 * eps(), geom_core::Tol::witness()),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
@@ -455,8 +458,8 @@ fn radius_equality_is_decided_by_its_margin() {
 #[test]
 fn skew_axes_route_to_rung_3() {
     let (c1, mut c2) = crossing_pair(1.5, 0.6);
-    if let Surface::Cylinder { origin, .. } = &mut c2 {
-        *origin = Point3::new(0.0, 0.5, 0.0); // definitely off-plane
+    if let Surface::Cylinder { frame, .. } = &mut c2 {
+        *frame = frame.with_origin(Point3::new(0.0, 0.5, 0.0)); // definitely off-plane
     }
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     let SectionError::RoutesToGeneralRung { why, .. } = err else {
@@ -466,8 +469,8 @@ fn skew_axes_route_to_rung_3() {
     assert!(why.contains("have no conic section"), "{why}");
 
     // In-band axis offset: escalated.
-    if let Surface::Cylinder { origin, .. } = &mut c2 {
-        *origin = Point3::new(0.0, 3.0 * eps(), 0.0);
+    if let Surface::Cylinder { frame, .. } = &mut c2 {
+        *frame = frame.with_origin(Point3::new(0.0, 3.0 * eps(), 0.0));
     }
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
@@ -476,10 +479,12 @@ fn skew_axes_route_to_rung_3() {
 #[test]
 fn parallel_equal_cylinders_trio() {
     let mk = |offset: f64| Surface::Cylinder {
-        origin: Point3::new(offset, 0.0, 0.0),
-        axis: Vec3::unit_z(),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(offset, 0.0, 0.0),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c1 = mk(0.0);
     // Overlapping (gap 1 < 2r = 2): two rulings, on both surfaces.
@@ -508,7 +513,7 @@ fn parallel_equal_cylinders_trio() {
     // the shared recourse exactly once.
     let err = cylinder_cylinder_section(&c1, &mk(0.0), &metre_on(&c1).ball(), band()).unwrap_err();
     assert!(matches!(err, SectionError::CoincidentSurfaces), "{err:?}");
-    let msg = err.render(geom_brep::recourse::Reading::Build);
+    let msg = geom_brep::recourse::Ended::ended(&err, geom_brep::recourse::Reading::Build.into());
     assert_eq!(
         msg.matches(geom_core::COINCIDENCE_RECOURSE).count(),
         1,
@@ -523,10 +528,8 @@ fn parallel_equal_cylinders_trio() {
 
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
-        apex: Point3::new(0.0, 0.0, 1.0),
-        axis: Vec3::unit_z(),
-        half_angle,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -537,9 +540,7 @@ fn plane_cone_apex_trio() {
     // (angle from axis < α): two generator lines. Normal ⊥ z would be
     // a plane CONTAINING the axis — definitely two lines.
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
     };
     let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
     let PlaneConeSection::ApexLinePair { l1, l2 } = s else {
@@ -552,9 +553,9 @@ fn plane_cone_apex_trio() {
         assert_eq!((origin.x, origin.y, origin.z), (0.0, 0.0, 1.0));
         // On the plane and on the cone: dir ⊥ normal, dir at angle α
         // to the axis.
-        assert!(dir.x.abs() < 1e-12, "in-plane");
+        assert!(dir.get().x.abs() < 1e-12, "in-plane");
         assert!(
-            (dir.dot(Vec3::unit_z()) - core::f64::consts::FRAC_PI_6.cos()).abs() < 1e-12,
+            (dir.get().dot(Vec3::unit_z()) - core::f64::consts::FRAC_PI_6.cos()).abs() < 1e-12,
             "generator angle"
         );
     }
@@ -563,13 +564,15 @@ fn plane_cone_apex_trio() {
     // (π/2 − α) from the axis touches the cone along one generator.
     let a = core::f64::consts::FRAC_PI_6;
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0),
-        normal: Vec3::new(
-            (core::f64::consts::FRAC_PI_2 - a).sin(),
-            0.0,
-            -(core::f64::consts::FRAC_PI_2 - a).cos(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(
+                (core::f64::consts::FRAC_PI_2 - a).sin(),
+                0.0,
+                -(core::f64::consts::FRAC_PI_2 - a).cos(),
+            ),
+            Vec3::unit_y(),
         ),
-        u_ref: Vec3::unit_y(),
     };
     let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
     let PlaneConeSection::ApexTangentLine(l) = s else {
@@ -580,21 +583,24 @@ fn plane_cone_apex_trio() {
     };
     // The tangent generator lies in the plane.
     assert!(
-        dir.dot(Vec3::new(
-            (core::f64::consts::FRAC_PI_2 - a).sin(),
-            0.0,
-            -(core::f64::consts::FRAC_PI_2 - a).cos()
-        ))
-        .abs()
+        dir.get()
+            .dot(Vec3::new(
+                (core::f64::consts::FRAC_PI_2 - a).sin(),
+                0.0,
+                -(core::f64::consts::FRAC_PI_2 - a).cos()
+            ))
+            .abs()
             < 1e-9,
         "tangent generator in-plane"
     );
     // A shallow plane through the apex (angle from axis > α): the apex
     // point alone.
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0),
-        normal: Vec3::new(0.3f64.sin(), 0.0, 0.3f64.cos()),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.3f64.sin(), 0.0, 0.3f64.cos()),
+            Vec3::unit_y(),
+        ),
     };
     let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
     let PlaneConeSection::ApexPoint(p) = s else {
@@ -603,9 +609,11 @@ fn plane_cone_apex_trio() {
     assert_eq!((p.x, p.y, p.z), (0.0, 0.0, 1.0));
     // In-band apex offset: escalated (F6).
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0 + 3.0 * eps()),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.0 + 3.0 * eps()),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
     };
     let err = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap_err();
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
@@ -615,25 +623,18 @@ fn plane_cone_apex_trio() {
 fn plane_cone_axis_normal_circle() {
     let cone = cone_z(core::f64::consts::FRAC_PI_6);
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 3.0),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let s = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap();
     let PlaneConeSection::AxisNormalCircle(c) = s else {
         panic!("expected the circle, got {s:?}");
     };
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let carrier_frame = conic_k.frame();
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let radius = conic_k.radius();
     // h = 2 above the apex ⇒ r = 2·tan 30°.
     assert!((radius - 2.0 * core::f64::consts::FRAC_PI_6.tan()).abs() < 1e-12);
     assert_eq!((center.x, center.y, center.z), (0.0, 0.0, 3.0));
@@ -667,19 +668,15 @@ fn plane_cone_tilted_is_the_exact_ellipse() {
         let PlaneConeSection::TiltedEllipse(e) = s else {
             panic!("phi {phi}: expected the ellipse, got {s:?}");
         };
-        let Curve3::Ellipse(geom::Ellipse {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            semi_u,
-            semi_v,
-        }) = e
-        else {
+        let Curve3::Ellipse(conic_k) = e else {
             panic!("phi {phi}: the carrier is an ellipse");
         };
+        let (center, axis, u_ref) = (
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
+        );
+        let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
         let n = Vec3::new(phi.sin(), 0.0, phi.cos());
         let v_ref = axis.cross(u_ref);
         // Every generator's crossing lies on the carrier.
@@ -717,12 +714,10 @@ fn plane_cone_tilted_is_the_exact_ellipse() {
     for phi in [0.04f64, 0.02, 0.01, 1e-4, 1e-5] {
         let s =
             plane_cone_section(&tilted_plane(phi, q), &cone, &at_apex(&cone, 1.0), band()).unwrap();
-        let PlaneConeSection::TiltedEllipse(Curve3::Ellipse(geom::Ellipse {
-            semi_u, semi_v, ..
-        })) = s
-        else {
+        let PlaneConeSection::TiltedEllipse(Curve3::Ellipse(conic_k)) = s else {
             panic!("phi {phi}: expected the ellipse, got {s:?}");
         };
+        let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
         for axis in [semi_u, semi_v] {
             let rel = (axis / rim - 1.0).abs();
             assert!(rel > 0.0 && rel < 2.0 * phi * phi, "phi {phi}: {rel:e}");
@@ -773,9 +768,7 @@ fn a_plane_along_the_axis_is_a_hyperbola_wherever_its_origin_sits() {
         Point3::new(-0.03, -2.0, 3.5),
     ] {
         let plane = Surface::Plane {
-            origin,
-            normal: -Vec3::unit_x(),
-            u_ref: Vec3::unit_y(),
+            frame: geom::Frame::new(origin, -Vec3::unit_x(), Vec3::unit_y()),
         };
         let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band());
         assert!(
@@ -801,9 +794,7 @@ fn a_needle_cones_plane_along_the_axis_just_off_the_apex_is_a_hyperbola() {
         .into_iter()
         .filter_map(|z| {
             let plane = Surface::Plane {
-                origin: Point3::new(gap, 0.0, z),
-                normal: Vec3::unit_x(),
-                u_ref: Vec3::unit_y(),
+                frame: geom::Frame::new(Point3::new(gap, 0.0, z), Vec3::unit_x(), Vec3::unit_y()),
             };
             match plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()) {
                 Ok(PlaneConeSection::OpenConic(s)) if s.conic() == OpenConic::Hyperbola => None,
@@ -824,16 +815,12 @@ fn a_needle_cones_plane_along_the_axis_just_off_the_apex_is_a_hyperbola() {
 fn coaxial_pair(r: f64, big_r: f64, cz: f64) -> (Surface<f64>, Surface<f64>) {
     (
         Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::unit_z(),
-            radius: r,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         },
         Surface::Sphere {
-            center: Point3::new(0.0, 0.0, cz),
-            radius: big_r,
-            axis: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, cz), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
         },
     )
 }
@@ -857,27 +844,41 @@ fn posed(s: &Surface<f64>) -> Surface<f64> {
     let m = twin_map();
     match *s {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
-        } => Surface::Cylinder {
-            origin: m.transform_point(origin),
-            axis: m.transform_vec(axis),
-            radius,
-            u_ref: m.transform_vec(u_ref),
-        },
+        } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    m.transform_point(origin),
+                    m.transform_vec(axis),
+                    m.transform_vec(u_ref),
+                ),
+                radius,
+            }
+        }
         Surface::Sphere {
-            center,
+            frame: carrier_frame,
             radius,
-            axis,
-            u_ref,
-        } => Surface::Sphere {
-            center: m.transform_point(center),
-            radius,
-            axis: m.transform_vec(axis),
-            u_ref: m.transform_vec(u_ref),
-        },
+        } => {
+            let (center, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Sphere {
+                frame: geom::Frame::new(
+                    m.transform_point(center),
+                    m.transform_vec(axis),
+                    m.transform_vec(u_ref),
+                ),
+                radius,
+            }
+        }
         _ => panic!("the coaxial fixture is a cylinder and a sphere"),
     }
 }
@@ -910,7 +911,7 @@ pub(crate) fn cs_section<T: geom_core::Decide>(
     cyl: &Surface<T>,
     sph: &Surface<T>,
 ) -> Result<PairSection<T>, SectionError> {
-    match geom_brep::pair_section(cyl, sph, None, None, band()) {
+    match geom_brep::pair_section(cyl, sph, None, None::<geom_core::NoLane>, band()) {
         Ok(SectionRead::Built(s)) => Ok(s),
         Ok(SectionRead::Elsewhere(route)) => panic!("cylinder × sphere is built: {route:?}"),
         Err(e) => Err(e),
@@ -924,15 +925,11 @@ pub(crate) fn cs_circles<T: geom_core::Decide>(s: &PairSection<T>) -> Vec<(Point
         .expect("a counted section")
         .iter()
         .map(|c| match c.carrier {
-            ClassCarrier::Closed(Curve3::Circle(geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        ..
-                    },
-                radius,
-            })) => (center, axis, radius),
+            ClassCarrier::Closed(Curve3::Circle(circle)) => {
+                let (center, axis) = (circle.frame().origin(), circle.frame().axis());
+                let radius = circle.radius();
+                (center, axis, radius)
+            }
             ref other => panic!("a coaxial circle, got {other:?}"),
         })
         .collect()
@@ -1015,14 +1012,29 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
         let [c] = s.counted().expect("a counted section") else {
             panic!("{label}: one component");
         };
-        assert!(matches!(c.carrier, ClassCarrier::Unminted(_)), "{label}");
-        // It IS the contact locus: zero residual against both.
+        let ClassCarrier::Tangent(locus) = &c.carrier else {
+            panic!(
+                "{label}: the tangency carries its circle, got {:?}",
+                c.carrier
+            );
+        };
+        assert_eq!(
+            c.carrier.unminted(),
+            Some(geom_brep::NoCarrier::Tangent),
+            "{label}"
+        );
+        // It IS the contact locus: zero residual against both, along the
+        // circle the component carries and the pose's own.
         let pose = s
             .pose()
             .cylinder_sphere()
             .expect("a cylinder × sphere pose");
         let (centre, axis, (r, _)) = (pose.center(), pose.axis(), pose.radii());
-        for p in circle_samples(centre, axis, r, 0.0) {
+        let carried = (0..8).map(|k| locus.eval(f64::from(k) * std::f64::consts::TAU / 8.0));
+        for p in circle_samples(centre, axis, r, 0.0)
+            .into_iter()
+            .chain(carried)
+        {
             assert!(implicit_residual(&cyl, p).abs() < 1e-13, "{label}");
             assert!(implicit_residual(&sph, p).abs() < 1e-13, "{label}");
         }
@@ -1112,10 +1124,8 @@ fn coaxiality_is_decided_by_the_measured_distance() {
 #[test]
 fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
     let off = |dx: f64| Surface::Sphere {
-        center: Point3::new(dx, 0.0, 0.0),
-        radius: 1.5,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(dx, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
     };
     let cyl = coaxial_pair(1.0, 1.5, 0.0).0;
     for (label, c, s) in [
@@ -1149,38 +1159,17 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
     }
 }
 
-/// **The degeneracy guard covers the FULL convention, and each clause
-/// is load-bearing on its own.** A guard that decided only `R − r`
-/// would let all three of these poses through, and each would mint a
-/// WRONG answer rather than a conservative one:
-///
-/// - `r = 0`: `R − r` is Positive ⇒ two circles of radius ZERO — a
-///   pair of points wearing a locus's name.
-/// - `r = R = 0`: `R − r` is Zero ⇒ a radius-zero "tangent circle".
-/// - `R = −r`: `R − r` is Negative ⇒ `Empty`, a FALSE NEGATIVE. A
-///   `Surface::Sphere` whose stored radius is negative denotes the same
-///   point set as its absolute value (`implicit_residual` squares it),
-///   so the true section of that pose is the tangent circle.
+/// **A cylinder's and a sphere's radius is the full convention where the
+/// surface is minted**, so the pose decides `R − r` on two radii each
+/// decided positive: the witness's mint refuses `0` and `−1`, the radii
+/// with which a pose that decided only `R − r` would mint two circles of
+/// radius zero (`r = 0`), a radius-zero tangent circle (`r = R = 0`), or
+/// a false `Empty` (`R = −r`).
 #[test]
-fn the_degeneracy_guard_covers_the_full_convention() {
-    for (row, r, big_r, clause) in [
-        ("r = 0, R > 0", 0.0, 1.5, "cylinder"),
-        ("r = R = 0", 0.0, 0.0, "cylinder"),
-        ("R = 0, r > 0", 1.0, 0.0, "sphere"),
-        ("R = -r", 1.0, -1.0, "sphere"),
-    ] {
-        let (cyl, sph) = coaxial_pair(r, big_r, 0.0);
-        for (label, c, s) in [
-            ("direct", cyl.clone(), sph.clone()),
-            ("re-posed twin", posed(&cyl), posed(&sph)),
-        ] {
-            let err = cs_section(&c, &s).unwrap_err();
-            let SectionError::DegenerateOperand { what } = err else {
-                panic!("{row} / {label}: expected the degeneracy refusal, got {err:?}");
-            };
-            assert!(what.contains(clause), "{row} / {label}: {what}");
-        }
-    }
+fn the_radius_witness_covers_the_full_convention() {
+    use geom_core::Sign;
+    assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "r = 0");
+    assert_eq!(surf::unminted(-1.0), Ok(Sign::Negative), "R = -r");
 }
 
 /// The reach trilean's in-band row: an ill-conditioned coaxial pair
@@ -1225,7 +1214,7 @@ fn the_cylinder_sphere_value_reads_either_order() {
         [false, true]
     );
     assert!(matches!(
-        geom_brep::pair_section(&cyl, &cyl, None, None, band()),
+        geom_brep::pair_section(&cyl, &cyl, None, None::<geom_core::NoLane>, band()),
         Err(geom_brep::SectionError::NoRegion { .. })
     ));
 }
@@ -1246,25 +1235,6 @@ fn the_cylinder_sphere_route_note_names_the_coaxial_arm() {
     }
 }
 
-/// **The pose question gates on the radius too**: `route_pose` reads
-/// the pair's pose, so a radius not definitely positive is not served.
-#[test]
-fn route_pose_reads_the_cylinder_sphere_pose() {
-    let reach = Reach::of_frame(Point3::origin(), (1.0, 1.0));
-    let (cyl, bad) = coaxial_pair(-1.0, 1.5, 0.0);
-    let got = geom_brep::route_pose(&cyl, &bad, &reach, band()).unwrap();
-    assert!(
-        !got.implemented,
-        "a negative cylinder radius is not served: {got:?}"
-    );
-    let (cyl, sph) = coaxial_pair(1.0, 1.5, 0.0);
-    assert!(
-        geom_brep::route_pose(&sph, &cyl, &reach, band())
-            .unwrap()
-            .implemented
-    );
-}
-
 // ---------------------------------------------------------------------
 // The interval lane: classification replays and residuals enclose zero
 // ---------------------------------------------------------------------
@@ -1281,15 +1251,19 @@ mod interval {
     fn tilted_ellipse_residuals_enclose_zero_at_interval() {
         let phi = 0.5f64;
         let plane: Surface<Interval> = Surface::Plane {
-            origin: ip(Point3::new(0.0, 0.0, 7.0)),
-            normal: iv(Vec3::new(phi.sin(), 0.0, phi.cos())),
-            u_ref: iv(Vec3::new(phi.cos(), 0.0, -phi.sin())),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 7.0)),
+                iv(Vec3::new(phi.sin(), 0.0, phi.cos())),
+                iv(Vec3::new(phi.cos(), 0.0, -phi.sin())),
+            ),
         };
         let cyl: Surface<Interval> = Surface::Cylinder {
-            origin: ip(Point3::new(1.0, 2.0, 3.0)),
-            axis: iv(Vec3::unit_z()),
-            radius: Interval::from_f64(2.0),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(1.0, 2.0, 3.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(2.0, geom_core::Tol::witness()),
         };
         let s = plane_cylinder_section(&plane, &cyl, &metre_on(&cyl), band()).unwrap();
         let PlaneCylinderSection::TiltedEllipse(e) = s else {
@@ -1319,10 +1293,12 @@ mod interval {
         let gamma = 0.6f64;
         let mk = |sign: f64| -> Surface<Interval> {
             Surface::Cylinder {
-                origin: ip(Point3::origin()),
-                axis: iv(Vec3::new(sign * gamma.sin(), 0.0, gamma.cos())),
-                radius: Interval::from_f64(1.5),
-                u_ref: iv(Vec3::unit_y()),
+                frame: geom::Frame::new(
+                    ip(Point3::origin()),
+                    iv(Vec3::new(sign * gamma.sin(), 0.0, gamma.cos())),
+                    iv(Vec3::unit_y()),
+                ),
+                radius: geom::Radius::fixture_at(1.5, geom_core::Tol::witness()),
             }
         };
         let (c1, c2) = (mk(1.0), mk(-1.0));
@@ -1350,10 +1326,8 @@ mod interval {
     fn sphere_sphere_residuals_enclose_zero_at_interval() {
         let mk = |c: Point3<f64>, r: f64| -> Surface<Interval> {
             Surface::Sphere {
-                center: ip(c),
-                radius: Interval::from_f64(r),
-                axis: iv(Vec3::unit_y()),
-                u_ref: iv(Vec3::unit_x()),
+                frame: geom::Frame::new(ip(c), iv(Vec3::unit_y()), iv(Vec3::unit_x())),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             }
         };
         let a = mk(Point3::new(1.0, 2.0, 3.0), 2.0);
@@ -1396,16 +1370,20 @@ mod interval {
     #[test]
     fn cylinder_sphere_coaxial_residuals_enclose_zero_at_interval() {
         let cyl: Surface<Interval> = Surface::Cylinder {
-            origin: ip(Point3::new(0.0, 0.0, 0.0)),
-            axis: iv(Vec3::unit_z()),
-            radius: Interval::from_f64(1.0),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let sph: Surface<Interval> = Surface::Sphere {
-            center: ip(Point3::new(0.0, 0.0, 0.25)),
-            radius: Interval::from_f64(1.5),
-            axis: iv(Vec3::unit_z()),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.25)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(1.5, geom_core::Tol::witness()),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         let circles = super::cs_circles(&s);
@@ -1486,16 +1464,20 @@ mod interval {
         let delta = 100.0 * band().escalate();
         let big_r = 1.0 + delta;
         let cyl: Surface<Interval> = Surface::Cylinder {
-            origin: ip(Point3::new(0.0, 0.0, 0.0)),
-            axis: iv(Vec3::unit_z()),
-            radius: Interval::from_f64(1.0),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let sph: Surface<Interval> = Surface::Sphere {
-            center: ip(Point3::new(0.0, 0.0, 0.0)),
-            radius: Interval::from_f64(big_r),
-            axis: iv(Vec3::unit_z()),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(big_r, geom_core::Tol::witness()),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         let circles = super::cs_circles(&s);
@@ -1554,23 +1536,32 @@ mod interval {
     fn plane_torus_residuals_enclose_zero_at_interval() {
         use geom_brep::intersect::{PlaneTorusSection, plane_torus_section};
         let tor: Surface<Interval> = Surface::Torus {
-            center: ip(Point3::new(1.0, 2.0, 3.0)),
-            axis: iv(Vec3::unit_y()),
-            major_radius: Interval::from_f64(0.75),
-            minor_radius: Interval::from_f64(0.3),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(1.0, 2.0, 3.0)),
+                iv(Vec3::unit_y()),
+                iv(Vec3::unit_x()),
+            ),
+            ring: geom::RingTorus::fixture(
+                Interval::from_f64(0.75),
+                Interval::from_f64(0.3),
+                geom_core::Tol::witness(),
+            ),
         };
         // The axis-containing plane (generic in-xz normal) and the
         // axis-normal plane inside the tube — the f64 rows' twins.
         let meridian: Surface<Interval> = Surface::Plane {
-            origin: ip(Point3::new(1.0, 2.0, 3.0)),
-            normal: iv(Vec3::new(0.6, 0.0, 0.8)),
-            u_ref: iv(Vec3::new(-0.8, 0.0, 0.6)),
+            frame: geom::Frame::new(
+                ip(Point3::new(1.0, 2.0, 3.0)),
+                iv(Vec3::new(0.6, 0.0, 0.8)),
+                iv(Vec3::new(-0.8, 0.0, 0.6)),
+            ),
         };
         let cap: Surface<Interval> = Surface::Plane {
-            origin: ip(Point3::new(1.0, 2.18, 3.0)),
-            normal: iv(Vec3::unit_y()),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(1.0, 2.18, 3.0)),
+                iv(Vec3::unit_y()),
+                iv(Vec3::unit_x()),
+            ),
         };
         let m =
             plane_torus_section(&meridian, &tor, fixture_lever(Interval::one()), band()).unwrap();
@@ -1615,16 +1606,16 @@ mod interval {
             (u - axis3 * u.dot(axis3)).normalize()
         };
         let cone: Surface<Interval> = Surface::Cone {
-            apex: ip(Point3::new(1.0, 2.0, 3.0)),
-            axis: iv(axis3),
-            half_angle: Interval::from_f64((4.0_f64 / 3.0).atan()),
-            u_ref: iv(u3),
+            frame: geom::Frame::new(ip(Point3::new(1.0, 2.0, 3.0)), iv(axis3), iv(u3)),
+            half_angle: geom::HalfAngle::fixture(Interval::from_f64((4.0_f64 / 3.0).atan())),
         };
         let cyl: Surface<Interval> = Surface::Cylinder {
-            origin: ip(Point3::new(1.0, 2.0, 3.0) + axis3 * 1.7),
-            axis: iv(axis3),
-            radius: Interval::from_f64(0.5),
-            u_ref: iv(axis3.cross(u3)),
+            frame: geom::Frame::new(
+                ip(Point3::new(1.0, 2.0, 3.0) + axis3 * 1.7),
+                iv(axis3),
+                iv(axis3.cross(u3)),
+            ),
+            radius: geom::Radius::fixture_at(0.5, geom_core::Tol::witness()),
         };
         let ConeCylinderSection::CoaxialCircles { c1, c2 } =
             cone_cylinder_section(&cone, &cyl, fixture_lever(Interval::one()), band())
@@ -1651,16 +1642,20 @@ mod interval {
     #[test]
     fn coaxiality_is_decided_at_interval() {
         let cyl: Surface<Interval> = Surface::Cylinder {
-            origin: ip(Point3::new(0.0, 0.0, 0.0)),
-            axis: iv(Vec3::unit_z()),
-            radius: Interval::from_f64(1.0),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let sph: Surface<Interval> = Surface::Sphere {
-            center: ip(Point3::new(0.0, 0.0, 0.0)),
-            radius: Interval::from_f64(1.5),
-            axis: iv(Vec3::unit_z()),
-            u_ref: iv(Vec3::unit_x()),
+            frame: geom::Frame::new(
+                ip(Point3::new(0.0, 0.0, 0.0)),
+                iv(Vec3::unit_z()),
+                iv(Vec3::unit_x()),
+            ),
+            radius: geom::Radius::fixture_at(1.5, geom_core::Tol::witness()),
         };
         let s = super::cs_section(&cyl, &sph).unwrap();
         assert!(s.coincidence().is_some(), "decided coaxial at interval");
@@ -1678,16 +1673,16 @@ mod interval {
 fn cc_axes_parallel_in_band_escalates() {
     let s = 3.0 * eps();
     let c1 = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let c2 = Surface::Cylinder {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        axis: Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
+            Vec3::unit_x(),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let err = cylinder_cylinder_section(&c1, &c2, &metre_on(&c1).ball(), band()).unwrap_err();
     let SectionError::Escalated(diag) = err else {
@@ -1701,10 +1696,12 @@ fn cc_axes_parallel_in_band_escalates() {
 #[test]
 fn cc_coaxial_in_band_escalates() {
     let mk = |offset: f64| Surface::Cylinder {
-        origin: Point3::new(offset, 0.0, 0.0),
-        axis: Vec3::unit_z(),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(offset, 0.0, 0.0),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let err = cylinder_cylinder_section(
         &mk(0.0),
@@ -1728,9 +1725,11 @@ fn pn_apex_section_in_band_escalates() {
     let cone = cone_z(a);
     let psi = core::f64::consts::FRAC_PI_2 - a + 3.0 * eps();
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0), // through the apex
-        normal: Vec3::new(psi.sin(), 0.0, psi.cos()),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(psi.sin(), 0.0, psi.cos()),
+            Vec3::unit_y(),
+        ),
     };
     let err = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap_err();
     let SectionError::Escalated(diag) = err else {
@@ -1739,25 +1738,33 @@ fn pn_apex_section_in_band_escalates() {
     assert_eq!(diag.predicate, Some("pn_apex_section"));
 }
 
-/// `pn_axis_normal` in-band: an off-apex plane tilted so the
-/// alignment sine at the cut-radius arm lands in the band escalates
-/// typed (neither the circle nor the R1 routing may be guessed).
+/// `pn_axis_normal` in band: an off-apex plane tilted so the alignment
+/// sine at the cut-radius arm lands in the band is a lane choice, and
+/// takes the conic lane: the exact tilted ellipse, on both carriers.
 #[test]
-fn pn_axis_normal_in_band_escalates() {
+fn pn_axis_normal_in_band_takes_the_conic_lane() {
     let a = core::f64::consts::FRAC_PI_6;
     let cone = cone_z(a);
     let rim_r = 2.0 * a.tan(); // h = 2 above the apex
     let s = 3.0 * eps() / rim_r;
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 3.0),
-        normal: Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 3.0),
+            Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
+            Vec3::unit_y(),
+        ),
     };
-    let err = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).unwrap_err();
-    let SectionError::Escalated(diag) = err else {
-        panic!("expected escalation, got {err:?}");
+    let got = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band());
+    let Ok(PlaneConeSection::TiltedEllipse(e)) = &got else {
+        panic!("in band takes the tilted ellipse, got {got:?}");
     };
-    assert_eq!(diag.predicate, Some("pn_axis_normal"));
+    for k in 0..8 {
+        let p = e.eval(f64::from(k) * core::f64::consts::FRAC_PI_4);
+        for (what, surface) in [("plane", &plane), ("cone", &cone)] {
+            let res = implicit_residual(surface, p);
+            assert!(res.abs() < 1e-13, "in band, on the {what}: {res:e}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1766,10 +1773,8 @@ fn pn_axis_normal_in_band_escalates() {
 
 fn sphere_at(c: Point3<f64>, r: f64) -> Surface<f64> {
     Surface::Sphere {
-        center: c,
-        radius: r,
-        axis: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(c, Vec3::unit_y(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -1784,25 +1789,22 @@ fn plane_sphere_cut_is_the_exact_circle_zero_residual() {
     // Deliberately tilted: normal nowhere near a chart axis.
     let n = Vec3::new(1.0, -2.0, 2.0) / 3.0;
     let plane = Surface::Plane {
-        origin: Point3::new(0.5, 1.0, 2.0),
-        normal: n,
-        u_ref: Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        frame: geom::Frame::new(
+            Point3::new(0.5, 1.0, 2.0),
+            n,
+            Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        ),
     };
     let s = plane_sphere_section(&plane, &sph, band()).unwrap();
     let PlaneSphereSection::Circle(c) = s else {
         panic!("expected the circle, got {s:?}");
     };
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let carrier_frame = conic_k.frame();
+    let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let radius = conic_k.radius();
     let gap = (Point3::new(1.0, 2.0, 3.0) - plane_origin(&plane)).dot(n);
     assert!((radius - (4.0 - gap * gap).sqrt()).abs() < 1e-12);
     assert!(axis.dot(n) > 0.999_999);
@@ -1821,10 +1823,15 @@ fn plane_sphere_cut_is_the_exact_circle_zero_residual() {
 }
 
 fn plane_origin(p: &Surface<f64>) -> Point3<f64> {
-    let Surface::Plane { origin, .. } = p else {
+    let Surface::Plane {
+        frame: carrier_frame,
+        ..
+    } = p
+    else {
         panic!("plane")
     };
-    *origin
+
+    carrier_frame.origin()
 }
 
 /// The `ps_center_gap` trilean trio: definite cut / exact tangency
@@ -1836,9 +1843,7 @@ fn plane_sphere_gap_trilean_trio() {
     use geom_brep::intersect::{PlaneSphereSection, plane_sphere_section};
     let sph = sphere_at(Point3::new(0.0, 0.0, 0.0), 1.0);
     let plane_z = |z: f64| Surface::Plane {
-        origin: Point3::new(10.0, -3.0, z),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(10.0, -3.0, z), Vec3::unit_z(), Vec3::unit_x()),
     };
     // Definite cut.
     assert!(matches!(
@@ -1882,18 +1887,15 @@ fn sphere_sphere_cut_is_the_exact_circle_zero_residual() {
     let SphereSphereSection::Circle(c) = sphere_sphere_section(&a, &b, band()).unwrap() else {
         panic!("expected the circle");
     };
-    let Curve3::Circle(geom::Circle {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let radius = conic_k.radius();
     let delta = c2 - c1;
     let d = delta.norm();
     let n = delta / d;
@@ -2041,9 +2043,7 @@ fn sphere_sphere_carrier_trilean_trio() {
 
     // Wrong-lane kinds refuse typed, both sides.
     let plane = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     for (a, b) in [(&plane, &unit), (&unit, &plane)] {
         let err = sphere_sphere_section(a, b, band()).expect_err("wrong lane");
@@ -2058,11 +2058,8 @@ fn sphere_sphere_carrier_trilean_trio() {
 /// A y-axis ring torus, deliberately off the origin.
 fn torus_y(big_r: f64, r: f64) -> Surface<f64> {
     Surface::Torus {
-        center: Point3::new(1.0, 2.0, 3.0),
-        axis: Vec3::unit_y(),
-        major_radius: big_r,
-        minor_radius: r,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
     }
 }
 
@@ -2082,9 +2079,11 @@ fn plane_torus_meridian_cut_is_two_exact_circles_zero_residual() {
     let n = Vec3::new(0.6, 0.0, 0.8);
     let m = n.cross(Vec3::unit_y()).normalize();
     let plane = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0) + m * 0.4 + Vec3::unit_y() * 0.2,
-        normal: n,
-        u_ref: m,
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0) + m * 0.4 + Vec3::unit_y() * 0.2,
+            n,
+            m,
+        ),
     };
     let s = plane_torus_section(&plane, &tor, fixture_lever(1.0), band()).unwrap();
     let PlaneTorusSection::MeridianCircles { c1, c2 } = s else {
@@ -2092,18 +2091,15 @@ fn plane_torus_meridian_cut_is_two_exact_circles_zero_residual() {
     };
     let centre = Point3::new(1.0, 2.0, 3.0);
     for (which, c, sign) in [("c1", &c1, 1.0), ("c2", &c2, -1.0)] {
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) = *c
-        else {
+        let Curve3::Circle(conic_k) = *c else {
             panic!("{which}: carrier is a circle");
         };
+        let (center, axis, u_ref) = (
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
+        );
+        let radius = conic_k.radius();
         assert!((radius - r).abs() < 1e-15, "{which}: minor radius");
         assert!(
             (center - (centre + m * (sign * big_r))).norm() < 1e-15,
@@ -2138,11 +2134,11 @@ fn plane_torus_axis_normal_cut_is_two_concentric_circles_zero_residual() {
     let (big_r, r, h) = (0.75, 0.3, 0.18);
     let tor = torus_y(big_r, r);
     let plane = Surface::Plane {
-        // Origin deliberately off the axis; only the station along the
-        // normal matters.
-        origin: Point3::new(4.0, 2.0 + h, -1.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(4.0, 2.0 + h, -1.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
     };
     let s = plane_torus_section(&plane, &tor, fixture_lever(1.0), band()).unwrap();
     let PlaneTorusSection::ConcentricCircles { c1, c2 } = s else {
@@ -2151,18 +2147,15 @@ fn plane_torus_axis_normal_cut_is_two_concentric_circles_zero_residual() {
     let w = (r * r - h * h).sqrt();
     let centre = Point3::new(1.0, 2.0 + h, 3.0);
     for (which, c, want_r) in [("outer", &c1, big_r + w), ("inner", &c2, big_r - w)] {
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) = *c
-        else {
+        let Curve3::Circle(conic_k) = *c else {
             panic!("{which}: carrier is a circle");
         };
+        let (center, axis, u_ref) = (
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
+        );
+        let radius = conic_k.radius();
         assert!((radius - want_r).abs() < 1e-15, "{which}: radius R ± w");
         assert!(
             (center - centre).norm() < 1e-15,
@@ -2201,9 +2194,11 @@ fn plane_torus_cap_gap_trilean_trio() {
     let (big_r, r) = (0.75, 0.3);
     let tor = torus_y(big_r, r);
     let plane_at = |h: f64| Surface::Plane {
-        origin: Point3::new(1.0, 2.0 + h, 3.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0 + h, 3.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
     };
     // Definite cut.
     assert!(matches!(
@@ -2215,13 +2210,12 @@ fn plane_torus_cap_gap_trilean_trio() {
     let PlaneTorusSection::TangentCircle(c) = s else {
         panic!("expected the tangency circle, got {s:?}");
     };
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame { origin: center, .. },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let frame = conic_k.frame();
+    let center = frame.origin();
+    let radius = conic_k.radius();
     assert!((radius - big_r).abs() < 1e-15);
     assert!((center - Point3::new(1.0, 2.0 + r, 3.0)).norm() < 1e-15);
     // The tangency circle IS on the torus (residual zero) — it is
@@ -2257,18 +2251,22 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
     let tor = torus_y(0.75, 0.3);
     // Off the axis by 0.1 m along `+x`; `a × n = y × x = −z`.
     let off = Surface::Plane {
-        origin: Point3::new(1.1, 2.0, 3.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(Point3::new(1.1, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
     };
     let s = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect("the spiric arm");
     let PlaneTorusSection::SpiricOvals { s1, s2 } = s else {
         panic!("expected the two spiric ovals, got {s:?}");
     };
     for (oval, side) in [(&s1, -1.0), (&s2, 1.0)] {
-        let Curve3::Spiric { offset, u_ref, .. } = *oval else {
+        let Curve3::Spiric {
+            frame: carrier_frame,
+            offset,
+            ..
+        } = *oval
+        else {
             panic!("a spiric oval, got {oval:?}");
         };
+        let u_ref = carrier_frame.u_ref();
         assert!(
             (offset * u_ref.x - 0.1).abs() < 1e-15,
             "the stand-off along x"
@@ -2284,20 +2282,63 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
     }
 }
 
+/// **A spiric holds its torus's ring** (`[sizes]`, Q4): the
+/// two ovals of an off-axis plane carry the very ring the torus holds,
+/// bit for bit, and the section decides nothing of it again: no
+/// `torus_tube_positive` or `ring_torus_convention` verdict is logged
+/// while it is read.
+///
+/// Mutant: the spiric's mint re-deciding the ring from its numbers
+/// (`RingTorus::new`) logs the convention's rows.
+#[test]
+fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
+    use geom_brep::intersect::{PlaneTorusSection, plane_torus_section};
+    let tor = torus_y(0.75, 0.3);
+    let Surface::Torus { ring, .. } = tor else {
+        unreachable!("the row's torus")
+    };
+    let off = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.1, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
+    };
+    let log = geom_core::k_stats::Bracket::open();
+    let s = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect("the spiric arm");
+    let recorded = log.finish();
+    let PlaneTorusSection::SpiricOvals { s1, s2 } = s else {
+        panic!("expected the two spiric ovals, got {s:?}");
+    };
+    for oval in [&s1, &s2] {
+        let held = oval.spiric_torus().expect("a spiric");
+        assert_eq!(
+            (held.major_radius().to_bits(), held.minor_radius().to_bits()),
+            (ring.major_radius().to_bits(), ring.minor_radius().to_bits()),
+        );
+    }
+    let ring_rows: Vec<&str> = recorded
+        .verdicts
+        .iter()
+        .map(|v| v.predicate)
+        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .collect();
+    assert!(
+        ring_rows.is_empty(),
+        "the section re-decided the ring: {ring_rows:?}"
+    );
+}
+
 /// The general-rung refusals are DIFFERENT decisions and each is named:
 /// an axis-parallel plane at or past the inner equator (no two ovals —
 /// `pt_spiric_two_ovals`'s refusing arm) and generic tilt (naming the
-/// Villarceau bitangent case as deliberately unclassified). The in-band
-/// twins of the routing trileans escalate typed (F6).
+/// Villarceau bitangent case as deliberately unclassified). The axis
+/// rows are lane choices, so a tilt in their band takes the definite
+/// arm's lane and refuses as the generic tilt does; the gap row in band
+/// escalates typed (F6).
 #[test]
 fn plane_torus_tilted_and_offset_route_to_rung_3() {
     use geom_brep::intersect::plane_torus_section;
     let tor = torus_y(0.75, 0.3);
     // Axis-parallel, exactly at the inner equator: the node.
     let off = Surface::Plane {
-        origin: Point3::new(1.45, 2.0, 3.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(Point3::new(1.45, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_y()),
     };
     let err = plane_torus_section(&off, &tor, fixture_lever(1.0), band()).expect_err("node plane");
     let SectionError::RoutesToGeneralRung { pair, why } = err else {
@@ -2311,9 +2352,7 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     // Generic tilt — the Villarceau band's own angle family included.
     let n = Vec3::new(0.6, 0.8, 0.0);
     let tilted = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: n,
-        u_ref: Vec3::new(0.8, -0.6, 0.0),
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), n, Vec3::new(0.8, -0.6, 0.0)),
     };
     let err =
         plane_torus_section(&tilted, &tor, fixture_lever(1.0), band()).expect_err("tilted plane");
@@ -2324,26 +2363,33 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
         why.contains("Villarceau"),
         "the tilt refusal names the deliberately unclassified case: {why}"
     );
-    // In-band on `pt_axis_in_plane`: axis 3ε off in-plane (sine at
+    let generic = |what: &str, plane: &Surface<f64>| {
+        let err = plane_torus_section(plane, &tor, fixture_lever(1.0), band())
+            .expect_err("an in-band axis tilt is no closed form");
+        let SectionError::RoutesToGeneralRung { why, .. } = err else {
+            panic!("{what}: the generic tilt's routing refusal, got {err:?}");
+        };
+        assert!(why.contains("Villarceau"), "{what}: {why}");
+    };
+    // In band on `pt_axis_in_plane`: axis 3ε off in-plane (sine at
     // extent 1).
     let s = 3.0 * eps();
     let almost_in_plane = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
+            Vec3::unit_z(),
+        ),
     };
-    let err = plane_torus_section(&almost_in_plane, &tor, fixture_lever(1.0), band())
-        .expect_err("in-band axis angle must escalate");
-    let SectionError::Escalated(diag) = err else {
-        panic!("expected escalation, got {err:?}");
-    };
-    assert_eq!(diag.predicate, Some("pt_axis_in_plane"));
+    generic("pt_axis_in_plane in band", &almost_in_plane);
     // In-band on `pt_axis_plane_gap`: axis-parallel plane 3ε off
     // containing.
     let near_containing = Surface::Plane {
-        origin: Point3::new(1.0 + s, 2.0, 3.0),
-        normal: Vec3::unit_x(),
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::new(1.0 + s, 2.0, 3.0),
+            Vec3::unit_x(),
+            Vec3::unit_y(),
+        ),
     };
     let err = plane_torus_section(&near_containing, &tor, fixture_lever(1.0), band())
         .expect_err("in-band containment gap must escalate");
@@ -2355,194 +2401,13 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
     let t = 3.0 * eps() / 0.75;
     let almost_normal = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::new(t, (1.0 - t * t).sqrt(), 0.0),
-        u_ref: Vec3::unit_z(),
-    };
-    let err = plane_torus_section(&almost_normal, &tor, fixture_lever(1.0), band())
-        .expect_err("in-band axis-normal sine must escalate");
-    let SectionError::Escalated(diag) = err else {
-        panic!("expected escalation, got {err:?}");
-    };
-    assert_eq!(diag.predicate, Some("pt_axis_normal"));
-}
-
-/// The half of the ring convention `err` refused at, and whether it
-/// refused in band (`None`) or decided (`Some(negative)`).
-fn torus_refusal(err: &SectionError) -> (TorusConvention, Option<bool>) {
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring-convention refusal, got {err:?}");
-    };
-    let decided = match refusal.standing() {
-        TorusStanding::Ranked(_) => None,
-        TorusStanding::InvalidInput(Refused::Zero(_)) => Some(false),
-        TorusStanding::InvalidInput(Refused::Negative { .. }) => Some(true),
-    };
-    (refusal.convention, decided)
-}
-
-/// The ring guard: a spindle torus (`r > R`) and a horn (`r = R`)
-/// refuse at the ring half, decided negative and zero, before any
-/// classification; the in-band twin (`R − r` at 3ε) refuses at the same
-/// half undecided, naming the half's predicate. Wrong-lane kinds refuse
-/// typed, both sides.
-#[test]
-fn plane_torus_ring_guard_and_wrong_lane() {
-    use geom_brep::intersect::plane_torus_section;
-    let plane = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
-    };
-    for (what, tor, decided) in [
-        ("spindle", torus_y(0.3, 0.75), Some(true)),
-        ("horn", torus_y(0.3, 0.3), Some(false)),
-        ("near horn", torus_y(0.3 + 3.0 * eps(), 0.3), None),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Ring, decided),
-            "{what}: {err:?}"
-        );
-    }
-    let near_horn = torus_y(0.3 + 3.0 * eps(), 0.3);
-    let err =
-        plane_torus_section(&plane, &near_horn, fixture_lever(1.0), band()).expect_err("near horn");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the ring half undecided, got {err:?}");
-    };
-    let TorusStanding::Ranked(diag) = refusal.standing() else {
-        panic!("expected the ring half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("ring_torus_convention"));
-    // Wrong-lane kinds refuse typed, both sides.
-    let tor = torus_y(0.75, 0.3);
-    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
-        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
-        assert!(matches!(err, SectionError::WrongLane { .. }));
-    }
-}
-
-/// The ring convention `R > r > 0` is TWO inequalities, and the review
-/// walked the three poses `R − r` alone waves through: a negative
-/// minor radius (`r = −0.3` against `R = 0.75` has `R − r = 1.05`,
-/// definitely Positive — the unguarded arm minted
-/// `MeridianCircles { radius: −0.3 }`), a zero minor radius
-/// (zero-radius meridian circles, and a spurious `TangentCircle` at
-/// the cap), and a doubly-negative pair (`R = −0.75, r = −0.9`:
-/// `R − r = 0.15` — the unguarded arm transposed the `±m` centres).
-/// The tube half (`torus_tube_positive`, margin `r`, metres) refuses all
-/// three before any classification, in every configuration; its
-/// in-band twin refuses at the same half undecided, naming it.
-#[test]
-fn plane_torus_tube_guard_refuses_nonpositive_minor_radius() {
-    use geom_brep::intersect::plane_torus_section;
-    let meridian = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::new(0.6, 0.0, 0.8),
-        u_ref: Vec3::new(-0.8, 0.0, 0.6),
-    };
-    let cap = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
-    };
-    for (what, tor, plane, negative) in [
-        ("r < 0, meridian pose", torus_y(0.75, -0.3), &meridian, true),
-        ("r < 0, cap pose", torus_y(0.75, -0.3), &cap, true),
-        ("r = 0, cap pose", torus_y(0.75, 0.0), &cap, false),
-        ("R < 0 and r < 0", torus_y(-0.75, -0.9), &meridian, true),
-    ] {
-        let err = plane_torus_section(plane, &tor, fixture_lever(1.0), band()).expect_err(what);
-        assert_eq!(
-            torus_refusal(&err),
-            (TorusConvention::Tube, Some(negative)),
-            "{what}: {err:?}"
-        );
-    }
-    // In-band twin: `r` at 3ε — neither a tube nor definitely not one.
-    let err = plane_torus_section(
-        &cap,
-        &torus_y(0.75, 3.0 * eps()),
-        fixture_lever(1.0),
-        band(),
-    )
-    .expect_err("in-band tube radius must escalate");
-    let SectionError::DegenerateTorus(refusal) = err else {
-        panic!("expected the tube half undecided, got {err:?}");
-    };
-    let (TorusConvention::Tube, TorusStanding::Ranked(diag)) =
-        (refusal.convention, refusal.standing())
-    else {
-        panic!("expected the tube half undecided, got {refusal:?}");
-    };
-    assert_eq!(diag.predicate, Some("torus_tube_positive"));
-}
-
-/// **The section ends each half of the ring convention in that half's
-/// one lever, in band and decided alike** (D4 ¶1 (iv)), as tier 3 and
-/// the Boolean's pierce do: no arm renders the whole escalation's
-/// coincidence recourse, and none calls the torus corrupt, since the
-/// section reads bodies no one validated (`topo::replace_face_offset`'s).
-/// `route_pose` returns the same refusal rather than reading it as a
-/// pose it does not serve.
-#[test]
-fn the_ring_guard_ends_each_half_in_its_lever() {
-    use geom_brep::intersect::{plane_torus_section, route_pose};
-    const TUBE: &str =
-        "Recourse: reshape the torus so its tube is clearly thicker than the tolerance";
-    const RING: &str = "Recourse: make the tube radius clearly smaller than the ring radius";
-    let b = band();
-    let (z, e) = (b.zero(), b.escalate());
-    let mid = (z + e) / 2.0;
-    let plane = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
-    };
-    let reach = Reach::of_frame(Point3::new(1.0, 2.0, 3.0), (1.0, 1.0));
-    for (what, tor, half, lever) in [
-        (
-            "tube in band",
-            torus_y(0.75, mid),
-            TorusConvention::Tube,
-            TUBE,
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(t, (1.0 - t * t).sqrt(), 0.0),
+            Vec3::unit_z(),
         ),
-        (
-            "tube at zero",
-            torus_y(0.75, 0.5 * z),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "tube negative",
-            torus_y(0.75, -0.3),
-            TorusConvention::Tube,
-            TUBE,
-        ),
-        (
-            "ring in band",
-            torus_y(0.3 + mid, 0.3),
-            TorusConvention::Ring,
-            RING,
-        ),
-        ("horn", torus_y(0.3, 0.3), TorusConvention::Ring, RING),
-        ("spindle", torus_y(0.3, 0.75), TorusConvention::Ring, RING),
-    ] {
-        let err = plane_torus_section(&plane, &tor, fixture_lever(1.0), b).expect_err(what);
-        assert_eq!(torus_refusal(&err).0, half, "{what}: {err:?}");
-        let text = err.render(geom_brep::recourse::Reading::Build);
-        assert!(
-            text.contains(lever)
-                && !text.contains("corrupt")
-                && !text.contains("ill-conditioned")
-                && !text.contains(geom_core::COINCIDENCE_RECOURSE),
-            "{what}: the half's lever and nothing else's: {text}"
-        );
-        let routed = route_pose(&plane, &tor, &reach, b).expect_err(what);
-        assert_eq!(routed, err, "{what}: route_pose returns the arm's refusal");
-    }
+    };
+    generic("pt_axis_normal in band", &almost_normal);
 }
 
 /// Every axis-normal fixture above sits at `h > 0`, which left the
@@ -2557,9 +2422,11 @@ fn plane_torus_negative_station_pins_the_centre_sign() {
     let (big_r, r, h) = (0.75, 0.3, -0.18);
     let tor = torus_y(big_r, r);
     let plane_at = |h: f64| Surface::Plane {
-        origin: Point3::new(1.0, 2.0 + h, 3.0),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0 + h, 3.0),
+            Vec3::unit_y(),
+            Vec3::unit_x(),
+        ),
     };
     let s = plane_torus_section(&plane_at(h), &tor, fixture_lever(1.0), band()).unwrap();
     let PlaneTorusSection::ConcentricCircles { c1, c2 } = s else {
@@ -2568,13 +2435,12 @@ fn plane_torus_negative_station_pins_the_centre_sign() {
     let centre = Point3::new(1.0, 2.0 + h, 3.0);
     let w = (r * r - h * h).sqrt();
     for (which, c, want_r) in [("outer", &c1, big_r + w), ("inner", &c2, big_r - w)] {
-        let Curve3::Circle(geom::Circle {
-            frame: geom::Frame { origin: center, .. },
-            radius,
-        }) = *c
-        else {
+        let Curve3::Circle(conic_k) = *c else {
             panic!("{which}: carrier is a circle");
         };
+        let carrier_frame = conic_k.frame();
+        let center = carrier_frame.origin();
+        let radius = conic_k.radius();
         assert!((radius - want_r).abs() < 1e-15, "{which}: radius R ± w");
         assert!(
             (center - centre).norm() < 1e-15,
@@ -2597,13 +2463,12 @@ fn plane_torus_negative_station_pins_the_centre_sign() {
     let PlaneTorusSection::TangentCircle(c) = s else {
         panic!("expected the tangency circle, got {s:?}");
     };
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame { origin: center, .. },
-        radius,
-    }) = c
-    else {
+    let Curve3::Circle(conic_k) = c else {
         panic!("carrier is a circle");
     };
+    let carrier_frame = conic_k.frame();
+    let center = carrier_frame.origin();
+    let radius = conic_k.radius();
     assert!((radius - big_r).abs() < 1e-15);
     assert!(
         (center - Point3::new(1.0, 2.0 - r, 3.0)).norm() < 1e-15,
@@ -2629,9 +2494,11 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
     // why no plane residual is asserted.)
     let tor = torus_y(0.75, 0.3);
     let almost_in_plane = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new((1.0 - s * s).sqrt(), s, 0.0),
+            Vec3::unit_z(),
+        ),
     };
     let m = plane_torus_section(&almost_in_plane, &tor, fixture_lever(0.01), band()).unwrap();
     assert!(
@@ -2644,9 +2511,11 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
     // Delevered, the raw 3ε sine would escalate.
     let small = torus_y(0.2, 0.05);
     let almost_normal = Surface::Plane {
-        origin: Point3::new(1.0, 2.0, 3.0),
-        normal: Vec3::new(s, (1.0 - s * s).sqrt(), 0.0),
-        u_ref: Vec3::unit_z(),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 2.0, 3.0),
+            Vec3::new(s, (1.0 - s * s).sqrt(), 0.0),
+            Vec3::unit_z(),
+        ),
     };
     let c = plane_torus_section(&almost_normal, &small, fixture_lever(1.0), band()).unwrap();
     assert!(
@@ -2665,10 +2534,8 @@ fn plane_torus_levers_are_live_at_non_unit_arms() {
 /// residual is the arm's own, not the fixture's.
 fn cone_43(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Surface<f64> {
     Surface::Cone {
-        apex,
-        axis,
-        half_angle: (4.0_f64 / 3.0).atan(),
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture((4.0_f64 / 3.0).atan()),
     }
 }
 
@@ -2684,29 +2551,26 @@ fn cc_frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
     (Point3::new(1.0, 2.0, 3.0), axis, u_ref)
 }
 
-/// **A cone's seam off square to its axis serves its circles in their
-/// planes.** The cone of [`cc_frame`] with its `u_ref` leaning along
-/// the axis, and once with its axis 1.5 long (nothing checks a cone's
-/// frame): the coaxial cylinder's two circles and the axis-normal
-/// plane's circle each carry a seam within `6u` of square to their axis
-/// (`geom::Frame::square`'s bound), and lie on both surfaces. A seam
-/// along the axis, or within rounding of it, places no azimuth zero and
-/// refuses typed in both arms.
+/// **A cone stated with its seam off square to its axis serves its
+/// circles in their planes.** The cone of [`cc_frame`] stated with its
+/// `u_ref` leaning along the axis, and once with its axis 1.5 long, each
+/// squared into its frame where it is stated: the coaxial cylinder's two
+/// circles and the axis-normal plane's circle each carry the cone's own
+/// frame, moved along its axis (its axis and seam bit for bit), and lie
+/// on both surfaces. The cone's frame is square only as its squaring
+/// leaves it, `ε / sin` at a near-axis seam
+/// (`work/onehome/a-frame-squared-from-a-near-axis-seam-is-square-only-to-eps-over-sine.md`).
 #[test]
 fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
     use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
     let (apex, axis, u_ref) = cc_frame();
     let unit_cone = cone_43(apex, axis, u_ref);
     let cyl = Surface::Cylinder {
-        origin: apex,
-        axis,
-        radius: 0.5,
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let plane = Surface::Plane {
-        origin: apex + axis * 0.8,
-        normal: axis,
-        u_ref,
+        frame: geom::Frame::new(apex + axis * 0.8, axis, u_ref),
     };
     let leaning = |tilt: f64| u_ref * (1.0 - tilt * tilt).sqrt() + axis * tilt;
     for (which, stored_axis, seam) in [
@@ -2728,17 +2592,21 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
             ("cylinder c2", &c2, &cyl),
             ("plane", &c3, &plane),
         ] {
-            let Curve3::Circle(geom::Circle {
-                frame: geom::Frame { u_ref: c_u, .. },
-                ..
-            }) = *c
-            else {
+            let Curve3::Circle(the_circle @ geom::Circle { .. }) = *c else {
                 panic!("{which}, {arm}: carrier is a circle");
             };
-            assert!(
-                c_u.dot(axis).abs() < 3.0 * f64::EPSILON,
-                "{which}, {arm}: the seam leans {:e} along the axis",
-                c_u.dot(axis)
+            let frame = the_circle.frame();
+            let Surface::Cone {
+                frame: cone_frame, ..
+            } = cone
+            else {
+                panic!("{which}: the fixture is a cone");
+            };
+            let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+            assert_eq!(
+                (bits(frame.axis()), bits(frame.u_ref())),
+                (bits(cone_frame.axis()), bits(cone_frame.u_ref())),
+                "{which}, {arm}: the circle carries the cone's own frame"
             );
             for k in 0..17 {
                 let p = c.eval(0.37 * k as f64);
@@ -2751,17 +2619,6 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
                 );
             }
         }
-    }
-    for (which, seam) in [
-        ("along the axis", axis),
-        ("1e-20 off the axis", axis + u_ref * 1e-20),
-    ] {
-        let cone = cone_43(apex, axis, seam);
-        let refused = |r: Result<(), SectionError>| matches!(r, Err(SectionError::ConeAtTheBand { what }) if what.contains("seam"));
-        let coc = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).map(|_| ());
-        let pn = plane_cone_section(&plane, &cone, &at_apex(&cone, 1.0), band()).map(|_| ());
-        assert!(refused(coc.clone()), "{which}: cone×cylinder {coc:?}");
-        assert!(refused(pn.clone()), "{which}: plane×cone {pn:?}");
     }
 }
 
@@ -2781,10 +2638,8 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
     // The cylinder's own origin is slid ALONG the shared axis and its
     // seam is unrelated to the cone's: neither may reach the answer.
     let cyl = Surface::Cylinder {
-        origin: apex + axis * 1.7,
-        axis,
-        radius: big_r,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(apex + axis * 1.7, axis, axis.cross(u_ref)),
+        radius: geom::Radius::fixture(big_r, geom_core::Tol::witness()),
     };
     let s = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band()).unwrap();
     // `CoaxialCircles` is the arm's only live variant, so this pattern
@@ -2794,18 +2649,15 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
     let ConeCylinderSection::CoaxialCircles { c1, c2 } = s;
     let station = big_r * 0.75;
     for (which, c, sign) in [("c1", &c1, 1.0), ("c2", &c2, -1.0)] {
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis: c_axis,
-                    u_ref: c_u,
-                },
-            radius,
-        }) = *c
-        else {
+        let Curve3::Circle(conic_k) = *c else {
             panic!("{which}: carrier is a circle");
         };
+        let (center, c_axis, c_u) = (
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
+        );
+        let radius = conic_k.radius();
         assert!(
             (radius - big_r).abs() < 1e-15,
             "{which}: the cylinder's own radius"
@@ -2853,10 +2705,8 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let cyl_at = |origin: Point3<f64>, b: Vec3<f64>| Surface::Cylinder {
-        origin,
-        axis: b,
-        radius: 0.5,
-        u_ref: (u_ref - b * u_ref.dot(b)).normalize(),
+        frame: geom::Frame::new(origin, b, (u_ref - b * u_ref.dot(b)).normalize()),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     // Tilted: 0.3 rad off the shared axis.
     let tilted = cyl_at(
@@ -2891,18 +2741,11 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     let ConeCylinderSection::CoaxialCircles { c1, .. } =
         cone_cylinder_section(&cone, &anti, fixture_lever(1.0), band())
             .expect("an antiparallel coaxial cylinder still cuts");
-    let Curve3::Circle(geom::Circle {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis: c_axis,
-                ..
-            },
-        ..
-    }) = c1
-    else {
+    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
         panic!("carrier is a circle");
     };
+    let frame = the_circle.frame();
+    let (center, c_axis) = (frame.origin(), frame.axis());
     assert!(
         (center - (apex + axis * 0.375)).norm() < 1e-15,
         "the cone's own nappe convention decides c1, not the cylinder's axis sign"
@@ -2934,63 +2777,57 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     assert_eq!(diag.predicate, Some("coc_coaxial"));
 }
 
-/// The convention guards, each its OWN question: a cylinder radius that
-/// is not definitely positive, a half-angle closing onto the axis
+/// The convention guards, each its OWN question: a half-angle closing
+/// onto the axis
 /// (`sin α`, which the station divides by), and one opening to a right
 /// angle (`cos α` — a plane through the apex, not a cone). Every
 /// in-band twin escalates naming its predicate, and wrong-lane kinds
-/// refuse typed on both sides.
+/// refuse typed on both sides. The cylinder's radius is no guard of the
+/// arm's: its witness's mint refuses a radius decided zero or negative,
+/// or in the band, so none reaches it.
 #[test]
 fn cone_cylinder_convention_guards_and_wrong_lane() {
     use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = cone_43(apex, axis, u_ref);
     let cyl_r = |radius: f64| Surface::Cylinder {
-        origin: apex,
-        axis,
-        radius,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let cone_at = |half_angle: f64| Surface::Cone {
-        apex,
-        axis,
-        half_angle,
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
-    // A radius decided zero or negative is degenerate; a half-angle
-    // decided `Zero` at its convention's edge stands at the band.
-    for (what, cone, cyl, at_the_band) in [
-        ("zero radius", &cone, cyl_r(0.0), false),
-        ("negative radius", &cone, cyl_r(-0.5), false),
-        ("closed half-angle", &cone_at(0.0), cyl_r(0.5), true),
+    use geom_core::Sign;
+    assert_eq!(surf::unminted(0.0), Ok(Sign::Zero), "zero radius");
+    assert_eq!(surf::unminted(-0.5), Ok(Sign::Negative), "negative radius");
+    assert_eq!(
+        surf::unminted(3.0 * eps())
+            .expect_err("a radius in the band is undecided")
+            .predicate,
+        Some("surface_radius_positive"),
+        "the in-band radius"
+    );
+    // A half-angle one ulp inside either end of its range is decided
+    // `Zero` there and stands at the band.
+    let right = core::f64::consts::FRAC_PI_2;
+    for (what, cone, cyl) in [
+        ("closed half-angle", &cone_at(f64::from_bits(1)), cyl_r(0.5)),
         (
             "right half-angle",
-            &cone_at(core::f64::consts::FRAC_PI_2),
+            &cone_at(f64::from_bits(right.to_bits() - 1)),
             cyl_r(0.5),
-            true,
-        ),
-        // Decided negative: outside the convention, never at its edge.
-        (
-            "half-angle past a right angle",
-            &cone_at(2.0),
-            cyl_r(0.5),
-            false,
         ),
     ] {
         let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band()).expect_err(what);
         assert!(
-            if at_the_band {
-                matches!(err, SectionError::ConeAtTheBand { .. })
-            } else {
-                matches!(err, SectionError::DegenerateOperand { .. })
-            },
+            matches!(err, SectionError::ConeAtTheBand { .. }),
             "{what}: got {err:?}"
         );
     }
     // The in-band twins, one per guard.
     let s = 3.0 * eps();
     for (what, cone, cyl, predicate) in [
-        ("radius", &cone, cyl_r(s), "coc_cylinder_radius"),
         (
             "aperture sin",
             &cone_at(s.asin()),
@@ -3006,16 +2843,10 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
     ] {
         let err = cone_cylinder_section(cone, &cyl, fixture_lever(1.0), band())
             .expect_err("an in-band guard must escalate");
-        // The radius guard names whose radius it read; the aperture
-        // guards escalate untyped
+        // The aperture guards escalate untyped
         // (`work/sect/section-arm-guards-escalate-untyped-and-certify-reads-the-dihedral-arm-as-transversality.md`).
-        let diag = match err {
-            SectionError::RadiusEscalated {
-                radius: geom_brep::SectionRadius::Cylinder,
-                diag,
-            } if what == "radius" => diag,
-            SectionError::Escalated(diag) if what != "radius" => diag,
-            _ => panic!("{what}: expected its escalation, got {err:?}"),
+        let SectionError::Escalated(diag) = err else {
+            panic!("{what}: expected its escalation, got {err:?}");
         };
         assert_eq!(diag.predicate, Some(predicate), "{what}");
     }
@@ -3046,9 +2877,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
 /// A plane, for the wrong-lane row's second-operand seat.
 fn plane_xy() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
     }
 }
 
@@ -3065,10 +2894,12 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
     // margin 3ε), definitely tilted at extent 100 (300ε).
     let t = 3.0 * eps();
     let cyl = Surface::Cylinder {
-        origin: apex,
-        axis: (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
-        radius: 0.5,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(
+            apex,
+            (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
+            axis.cross(u_ref),
+        ),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(100.0), band())
         .expect_err("tilted at extent 100");
@@ -3084,18 +2915,21 @@ fn cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm() {
     // `R·cot α` has to stay inside it; that is `coc_station_reach`
     // doing its job, and the row below is where IT is pinned.
     let small = Surface::Cylinder {
-        origin: apex,
-        axis: (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
-        radius: 0.002,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(
+            apex,
+            (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
+            axis.cross(u_ref),
+        ),
+        radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
     let ConeCylinderSection::CoaxialCircles { c1, c2 } =
         cone_cylinder_section(&cone, &small, fixture_lever(0.01), band())
             .expect("the small arm reads the same sine as Zero");
     for c in [&c1, &c2] {
-        let Curve3::Circle(geom::Circle { radius, .. }) = *c else {
+        let Curve3::Circle(conic_k) = *c else {
             panic!("carrier is a circle");
         };
+        let radius = conic_k.radius();
         assert!((radius - 0.002).abs() < 1e-15, "the cylinder's own radius");
     }
 }
@@ -3113,10 +2947,12 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
     let cone = cone_43(apex, axis, u_ref);
     let t = 30.0 * eps();
     let cyl = Surface::Cylinder {
-        origin: apex,
-        axis: (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
-        radius: 0.002,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(
+            apex,
+            (axis * (1.0 - t * t).sqrt() + u_ref * t).normalize(),
+            axis.cross(u_ref),
+        ),
+        radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(1.0), band())
         .expect_err("definite at extent 1");
@@ -3143,16 +2979,12 @@ fn cone_cylinder_aperture_guard_is_levered() {
     use geom_brep::intersect::cone_cylinder_section;
     let (apex, axis, u_ref) = cc_frame();
     let cone = Surface::Cone {
-        apex,
-        axis,
-        half_angle: (30.0 * eps()).asin(),
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture((30.0 * eps()).asin()),
     };
     let cyl = Surface::Cylinder {
-        origin: apex,
-        axis,
-        radius: 0.002,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
+        radius: geom::Radius::fixture(0.002, geom_core::Tol::witness()),
     };
     let err = cone_cylinder_section(&cone, &cyl, fixture_lever(0.1), band())
         .expect_err("the in-band aperture must escalate");
@@ -3180,16 +3012,12 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     use geom_brep::intersect::{ConeCylinderSection, cone_cylinder_section};
     let (apex, axis, u_ref) = cc_frame();
     let cyl_r = |radius: f64| Surface::Cylinder {
-        origin: apex,
-        axis,
-        radius,
-        u_ref: axis.cross(u_ref),
+        frame: geom::Frame::new(apex, axis, axis.cross(u_ref)),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
     let cone_at = |half_angle: f64| Surface::Cone {
-        apex,
-        axis,
-        half_angle,
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     };
     // Row 1: the well-posed pose. Station 0.375 inside extent 1.
     let ConeCylinderSection::CoaxialCircles { c1, .. } = cone_cylinder_section(
@@ -3199,13 +3027,11 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
         band(),
     )
     .expect("a station well inside the reach mints");
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame { origin: center, .. },
-        ..
-    }) = c1
-    else {
+    let Curve3::Circle(the_circle @ geom::Circle { .. }) = c1 else {
         panic!("carrier is a circle");
     };
+    let frame = the_circle.frame();
+    let center = frame.origin();
     assert!(
         (center - (apex + axis * 0.375)).norm() < 1e-15,
         "row 1's station"
@@ -3246,4 +3072,236 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
         panic!("expected the station escalation, got {err:?}");
     };
     assert_eq!(diag.predicate, Some("coc_station_reach"));
+}
+
+/// **A coaxial torus crosses a cone in circles that lie on both**
+/// (`cone_torus_section`): the five-wall sleeve's cone wall and the torus
+/// whose top parallel it passes through, a transverse cut, and a torus
+/// whose tube clears the cone, which misses. Each crossing circle's points
+/// read zero against both implicit forms.
+#[test]
+fn a_coaxial_cone_torus_section_is_circles_on_both() {
+    use geom_brep::intersect::cone_torus_section;
+    let axis = Vec3::new(0.0, 1.0, 0.0);
+    let u_ref = Vec3::new(1.0, 0.0, 0.0);
+    let cone: Surface<f64> = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
+    };
+    let torus = |major: f64, minor: f64| Surface::Torus {
+        frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+    };
+    let crossed = torus(0.140625, 0.078125);
+    let s = cone_torus_section(&cone, &crossed, fixture_lever(1.0), band())
+        .expect("the coaxial pose classifies");
+    assert!(s.tangent.is_empty(), "a transverse cut: {s:?}");
+    assert_eq!(
+        s.crossing.len(),
+        2,
+        "the tube crosses one nappe twice: {s:?}"
+    );
+    for c in &s.crossing {
+        let Curve3::Circle(circle) = c else {
+            panic!("a coaxial section is circles: {c:?}");
+        };
+        for t in [0.0, 1.3, 2.9, 4.4] {
+            let p = c.eval(t);
+            for (what, surface) in [("cone", &cone), ("torus", &crossed)] {
+                assert!(
+                    implicit_residual(surface, p).abs() < 1e-12,
+                    "{what} at t = {t} on the circle of radius {}",
+                    circle.radius()
+                );
+            }
+        }
+    }
+    let top = s.crossing.iter().filter_map(|c| c.as_circle()).any(|c| {
+        (c.radius() - 0.140625).abs() < 1e-12 && (c.frame().origin().y - 0.1875).abs() < 1e-12
+    });
+    assert!(top, "the torus's top parallel is one of them: {s:?}");
+    let missed = cone_torus_section(&cone, &torus(0.6, 0.05), fixture_lever(1.0), band())
+        .expect("the coaxial pose classifies");
+    assert!(
+        missed.crossing.is_empty() && missed.tangent.is_empty(),
+        "{missed:?}"
+    );
+}
+
+/// **A torus off the cone's axis routes to the general rung**: the
+/// closed form holds only the coaxial pose, and the general rung's door
+/// is `ssi::cone_torus_ssi`.
+#[test]
+fn an_off_axis_cone_torus_routes_to_the_general_rung() {
+    use geom_brep::intersect::cone_torus_section;
+    let axis = Vec3::new(0.0, 1.0, 0.0);
+    let u_ref = Vec3::new(1.0, 0.0, 0.0);
+    let cone: Surface<f64> = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
+        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
+    };
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::new(0.01, 0.109375, 0.0), axis, u_ref),
+        ring: geom::RingTorus::fixture(0.140625, 0.078125, geom_core::Tol::witness()),
+    };
+    let refused = cone_torus_section(&cone, &torus, fixture_lever(1.0), band());
+    assert!(
+        matches!(
+            refused,
+            Err(SectionError::RoutesToGeneralRung {
+                pair: "cone×torus",
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+}
+
+/// **The coaxial tangent circle is built only where the pose reads
+/// tangent** (`geom_brep::coaxial_tangent_circle`): a sphere of the
+/// cylinder's radius on its axis touches it along its equator, which lies
+/// on both; a larger coaxial sphere crosses it, and has no tangent circle
+/// (the mutant that drops the cylinder × sphere pose's `Zero`-wall guard,
+/// `cs_anywall`, answers one). The same for a sphere touching a coaxial
+/// torus's tube from inside, and one crossing it (`st_anytube`).
+#[test]
+fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
+    use geom_brep::coaxial_tangent_circle;
+    let axis = Vec3::new(0.0, 0.0, 1.0);
+    let u_ref = Vec3::new(1.0, 0.0, 0.0);
+    let sphere = |radius: f64| Surface::Sphere {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    };
+    let cylinder: Surface<f64> = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let on_both = |c: &Curve3<f64>, a: &Surface<f64>, b: &Surface<f64>| {
+        for t in [0.0, 1.1, 2.7, 4.9] {
+            let p = c.eval(t);
+            assert!(
+                implicit_residual(a, p).abs() < 1e-12 && implicit_residual(b, p).abs() < 1e-12,
+                "the tangent circle lies on both at t = {t}: {c:?}"
+            );
+        }
+    };
+    let touching = coaxial_tangent_circle(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
+        .expect("the coaxial pose classifies")
+        .expect("a sphere of the cylinder's radius touches it along its equator");
+    on_both(&touching, &cylinder, &sphere(1.0));
+    let crossing = coaxial_tangent_circle(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
+        .expect("the coaxial pose classifies");
+    assert!(
+        crossing.is_none(),
+        "a larger coaxial sphere crosses the cylinder: no tangent circle, {crossing:?}"
+    );
+    let torus: Surface<f64> = Surface::Torus {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+    };
+    let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
+        .expect("the coaxial pose classifies")
+        .expect("a sphere of radius R − r touches the tube from inside along one parallel");
+    on_both(&inside, &sphere(2.0), &torus);
+    let through = coaxial_tangent_circle(&sphere(2.5), &torus, fixture_lever(4.0), band())
+        .expect("the coaxial pose classifies");
+    assert!(
+        through.is_none(),
+        "a sphere crossing the tube has no tangent parallel: {through:?}"
+    );
+    // A plane on the tube's top touches it along its crown circle. A tilt
+    // in the band of `pt_axis_normal` leaves that tangency undecided, so
+    // the tangent reader escalates where the section's lane choice would
+    // route to the general rung.
+    let cap = |s: f64| Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.5),
+            Vec3::new(s, 0.0, (1.0 - s * s).sqrt()),
+            Vec3::unit_y(),
+        ),
+    };
+    let crown = coaxial_tangent_circle(&cap(0.0), &torus, fixture_lever(4.0), band())
+        .expect("the square pose classifies")
+        .expect("a plane on the tube's top touches it along a circle");
+    on_both(&crown, &cap(0.0), &torus);
+    let tilted = cap(0.5 * eps());
+    let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
+    assert!(
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pt_axis_normal")),
+        "an in-band tilt leaves the tangency undecided: {got:?}"
+    );
+    assert!(
+        matches!(
+            geom_brep::intersect::plane_torus_section(&tilted, &torus, fixture_lever(4.0), band()),
+            Err(SectionError::RoutesToGeneralRung { .. })
+        ),
+        "the section itself takes the general lane"
+    );
+}
+
+/// **The coaxial cone × sphere section keeps only what the pose reads**
+/// (`geom_brep::intersect::cone_sphere_section`): a sphere through the
+/// cone's apex lists the one circle away from it, and the apex root (a
+/// point) none (`kos_apexkeep`, the mutant that keeps the apex station,
+/// lists two); a sphere whose centre stands off the axis routes to the
+/// general rung (`kos_coaxany`, the mutant that reads any pose coaxial,
+/// builds circles).
+#[test]
+fn a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose() {
+    use geom_brep::intersect::{ConeSphereSection, cone_sphere_section};
+    let axis = Vec3::new(0.0, 0.0, 1.0);
+    let u_ref = Vec3::new(1.0, 0.0, 0.0);
+    let cone: Surface<f64> = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+    };
+    let sphere = |x: f64| Surface::Sphere {
+        frame: geom::Frame::new(Point3::new(x, 0.0, 1.0), axis, u_ref),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let through_apex = cone_sphere_section(&cone, &sphere(0.0), fixture_lever(2.0), band())
+        .expect("the coaxial pose classifies");
+    let ConeSphereSection::CoaxialCircles(circles) = through_apex else {
+        panic!("a sphere through the apex crosses the cone: {through_apex:?}");
+    };
+    assert_eq!(
+        circles.len(),
+        1,
+        "the apex root is a point and lists no circle: {circles:?}"
+    );
+    for t in [0.0, 2.0, 4.0] {
+        let p = circles[0].eval(t);
+        assert!(
+            implicit_residual(&cone, p).abs() < 1e-12
+                && implicit_residual(&sphere(0.0), p).abs() < 1e-12,
+            "the circle lies on both: {p:?}"
+        );
+    }
+    let off_axis = cone_sphere_section(&cone, &sphere(0.01), fixture_lever(2.0), band());
+    assert!(
+        matches!(
+            off_axis,
+            Err(SectionError::RoutesToGeneralRung {
+                pair: "cone×sphere",
+                ..
+            })
+        ),
+        "a sphere off the cone's axis routes to the general rung: {off_axis:?}"
+    );
+}
+
+/// Wrong-lane kinds refuse typed, both sides: two tori, or two planes,
+/// are no plane × torus pair.
+#[test]
+fn plane_torus_refuses_the_wrong_lane() {
+    use geom_brep::intersect::plane_torus_section;
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_y(), Vec3::unit_x()),
+    };
+    let tor = torus_y(0.75, 0.3);
+    for (a, b) in [(&tor, &tor), (&plane, &plane)] {
+        let err = plane_torus_section(a, b, fixture_lever(1.0), band()).expect_err("wrong lane");
+        assert!(matches!(err, SectionError::WrongLane { .. }), "{err:?}");
+    }
 }

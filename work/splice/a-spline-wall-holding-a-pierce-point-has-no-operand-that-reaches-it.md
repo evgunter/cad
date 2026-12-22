@@ -27,7 +27,7 @@ that chart point, and the wall's bend is `T::spline_chart_arm` (as
 
 No input reaches the arm, so it stays a typed refusal. The wavy loft
 (`editor-core` `emit_topo`'s
-`wavy_loft::a_union_across_a_nurbs_edge_refuses_where_two_arcs_pads_meet`)
+`wavy_loft::a_union_across_a_nurbs_edge_stops_at_its_chords_image_at_rest`)
 reads its spline walls `OffCarrier` at both of its pierce points and
 goes on to the join.
 
@@ -55,10 +55,16 @@ middle one offset 0.3 in x), whose wall y = −1 is a planar NURBS face:
   `NurbsExtentUnsupported { operand: A }`. A union with no crossing
   takes the no-crossing path in `boolean::ops` (the NURBS re-gate),
   which refuses any NURBS face that the other operand's boxes reach.
+  (That re-gate is retired, 2026-12-14, `sectarms/flush-regate`.
+  Re-measured on that branch, 2026-12-15: on both lofts the union in
+  either order refuses `ClassificationInvariant` ("a contact record
+  surviving into the result cites no decision"). ∩ is empty, and ∖
+  builds at the operands. Filed as
+  `work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.)
 - **That vertex, with a box that crosses only the loft's plane top
   cap**, so that the union crosses something: it refuses
   `Containment(KindUnsupported { kind: Nurbs })`. The point-in-solid
-  ray reading (`boolean::solid_contain`) has no NURBS arm.
+  ray reading (`solid_contain`) has no NURBS arm.
 
 ## What it needs
 

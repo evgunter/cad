@@ -12,7 +12,7 @@ cost: M
 Filed by `pcert/spline-chart-incidence`. `geom-brep/src/pcurve_cache/spline_incidence.rs`
 (a carrier's incidence on a spline chart) and `topo/src/spline_trim.rs`
 (a point against a spline face's trim, and the cells the boolean's carrier walk
-in `topo/src/boolean/spline_region.rs` reads) each cut the chart into Bézier cells and walk them
+in `topo/src/spline_region.rs` reads) each cut the chart into Bézier cells and walk them
 by a hull lower bound and a chart-point upper bound. Differences worth one home:
 
 - Both cuts now refine the homogeneous net through the kernel's insertion plans
@@ -24,7 +24,7 @@ by a hull lower bound and a chart-point upper bound. Differences worth one home:
   rounding, and the charge is **written twice**: `splice/spline-region-charge`
   (`work/splice/spline-region-decides-off-the-carrier-on-an-uncharged-f64-box-floor.md`)
   copied `Control`, `blend`, `refined`, `point_rounding` and the floor's
-  `rounding_charge` into `topo/src/boolean/spline_region.rs` (now `topo/src/spline_trim.rs`) instead of moving
+  `rounding_charge` into `topo/src/spline_region.rs` (now `topo/src/spline_trim.rs`) instead of moving
   them to one home, because a live PCERT branch
   (`pcert/spline-certificate-door`) was editing `spline_incidence.rs` at the
   time. topo's copy also charges the trim's pieces (`Piece::bbox`) and holds
@@ -55,3 +55,62 @@ Move the cells, the cut and the floor to one home in geom-brep and read them fro
 both.
 
 2026-11-14 (`tesslane/spline-ring-door`): topo's cells (`bezier_cells`, `Patch`, `refined`, `blend`, `point_rounding`) and the trim's `Piece` now live at the crate root, `topo/src/spline_trim.rs`, beside the trim that meters by them; the boolean's carrier walk reads them from there. Their one home in geom-brep is still this row's.
+
+**Note from `a-place-is-an-f64-argument-answered-on-the-value-channel` (PR 7250).** The two `refined` copies answer an inserted knot the held runs do not hold differently: `spline_trim`'s enters it as a computed value (`T::from_computed(v)`), `spline_incidence`'s as NaN, the poison. Both are right for their callers: `spline_incidence` inserts only the chart's own breakpoints, so an unheld knot there is a defect and poisons the row; `spline_trim`'s is also called by `bezier_pieces`, which inserts a pcurve image's span ends `a`, `b`, places the image is cut at. One home has to keep that difference as a parameter (held breakpoints only, or breakpoints and cut points). Both walks now run only at a scalar that carries no tangent (`Decide<Value = T>`), with their places handed to `eval_at`.
+
+**Note from `oneround/spline-control-rounding`.** The control point's rounding is no longer part of what is copied: both walks carry it as `geom_core::running::Tracked` (one `step` for a blend, one `dehomogenized` read out of homogeneous form, one `ratio` for an insertion's knot ratio), and `point_rounding` is gone from both. What is still written twice is the walk itself: `Control`, `blend` (now a one-line map of `Tracked::step`), `refined`, the cell split and the floor.
+
+## A third reader takes geom-brep's cut, not a third copy (2026-11-25, `inside/ray-spline-face-arm`)
+
+The line × spline patch arm (`geom-brep/src/curve_face/line_patch.rs`,
+point containment's ray test) cuts its chart through
+`spline_incidence`'s cut, now factored out of `Net::of` as `Cut::of`
+(any `T: Decide`, held about a centre the caller names, the `f64`
+rounding bound carried only where asked) and `Cell::split_at` /
+`Cell::restricted` (a cut at a literal fraction or a place, the place
+stepped in `split_at`, listed as a place step). The arm reads the cells'
+nets and carries no floor or charge. `topo/src/spline_trim.rs`'s
+`bezier_cells` / `Patch` are still the second copy: the trim's placement
+meters by them on the chart's value view. The one home this row asks for
+is still owed; the arm is one more reader of geom-brep's copy.
+
+**The Bernstein algebra on a cell is written three times as well**
+(2026-11-25, `inside/ray-spline-face-arm`'s review). Beside the cut,
+the arm carries its own tensor-product product and partial derivative
+at the scalar `T` (`geom-brep/src/curve_face/line_patch.rs`:
+`Form::times`, `Form::derivative`, for its cone test's quotient-rule
+numerators). The same algebra is
+`geom_core::spline::compose::PatchSpans::mul` (`compose/patch.rs:458`,
+cellwise, `Interval` only) and the row forms of
+`geom-brep/src/curve_face/composite.rs:607-640` (`binomial`,
+`derivative`, `product`, `Interval` only, with its own exact integer
+`binomial` beside `geom_core::spline::pieces::binomial`, which the arm
+reads). None is generic over the scalar but the arm's, which is why it
+did not reuse one. One home is a generic tensor form in `geom-core`'s
+`spline` read by all three.
+
+## Both copies lose the drift alike (2026-12-11, `oneround/spline-drift`)
+
+The two copies were changed the same way in one PR: `Tracked` and
+`Carry` are gone, each `Control` is a plain `[T; N]`, each `blend` is a
+one-line map of the kernel's one step (`SpanLocate::homogeneous_step`),
+each split takes a plain `f64` fraction, and each floor is its box gap
+(geom-brep's also its slab gap) at every scalar, with no `f64` charge.
+topo's trim pieces are now held about the chart domain's middle as
+per-channel enclosures (`Trim::origin`, `Piece::bbox` the hull of the
+nodes' enclosures). What is still written twice is the walk itself:
+`Control`, `blend`, `refined`, the cell split and the floor; the caps'
+drift stands as above.
+
+## The copies moved together again (2026-12-18, PR 9012's fix pass)
+
+PR 9012 edited both copies by hand in parallel (`Patch::split`,
+`restricted`, `bezier_cells`, `refined`, `refined_by_plans` against
+`Cell::split_at`, `restricted`, `Cut::of`, `refined`,
+`refined_by_scan`), and its review found the weight guard ("a weight not
+shown positive is the poison") unpinned in both copies at once
+(`Patch::floor` and `bezier_cells`; `Net::floor`). The fix pass pins it
+with one row per copy
+(`spline_region::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells`,
+`spline_incidence::rows::a_cell_with_a_weight_not_shown_positive_has_no_floor`):
+two rows for one guard, which one home would make one.

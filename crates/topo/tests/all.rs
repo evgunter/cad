@@ -60,6 +60,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 use topo::test_support as common;
 
+mod dual_copies;
 mod fixture;
 mod probe_support;
 
@@ -71,26 +72,50 @@ mod a_block_resting_in_the_zero_band_unions;
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
 mod a_circle_no_row_holds_ends_alike_in_every_form;
+#[path = "a_class_across_members_is_read_in_no_order.rs"]
+mod a_class_across_members_is_read_in_no_order;
+#[path = "a_conic_torus_whole_and_as_tiles_spend_alike.rs"]
+mod a_conic_torus_whole_and_as_tiles_spend_alike;
 #[path = "a_corner_reads_only_its_own_sectors.rs"]
 mod a_corner_reads_only_its_own_sectors;
 #[path = "a_corrupted_row_is_never_read_as_its_carrier_off_the_face.rs"]
 mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 #[path = "a_decided_overlap_decides_its_pair.rs"]
 mod a_decided_overlap_decides_its_pair;
+#[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
+mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
+#[path = "a_dual_runs_no_row_certification_at_rest.rs"]
+mod a_dual_runs_no_row_certification_at_rest;
+#[path = "a_duals_boolean_and_split_read_a_needle_at_its_base.rs"]
+mod a_duals_boolean_and_split_read_a_needle_at_its_base;
+#[path = "a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat.rs"]
+mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 #[path = "a_face_inside_an_edges_wedge_refuses_at_tier_3_prime.rs"]
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
 mod a_figure_eight_hole_cut_through_its_pinch;
+#[path = "a_glued_class_is_read_whole.rs"]
+mod a_glued_class_is_read_whole;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
+mod a_rim_moved_down_a_chain_keeps_its_arm;
+#[path = "a_rotation_squares_a_line_direction_how_often.rs"]
+mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
+#[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
+mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
+mod a_split_along_an_edge_copies_it_onto_both_sides;
+#[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
+mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
@@ -117,8 +142,6 @@ mod bool4r2_base_probe;
 mod bool4r2_probes;
 #[path = "boolean_covered.rs"]
 mod boolean_covered;
-#[path = "boolean_discards.rs"]
-mod boolean_discards;
 #[path = "boolean_pinch_copies.rs"]
 mod boolean_pinch_copies;
 #[path = "box_with_hole.rs"]
@@ -135,6 +158,8 @@ mod cell_pair_records;
 mod census_g2_carrier;
 #[path = "census_records_what_it_decides.rs"]
 mod census_records_what_it_decides;
+#[path = "census_words.rs"]
+mod census_words;
 #[path = "clearance_windows_on_a_spline_chart.rs"]
 mod clearance_windows_on_a_spline_chart;
 #[path = "coincident_line_wedges.rs"]
@@ -159,8 +184,6 @@ mod contact9_side_codes;
 mod contained_flush_witness;
 #[path = "corner_table.rs"]
 mod corner_table;
-#[path = "crosslap_rest.rs"]
-mod crosslap_rest;
 #[path = "cube_by_hand.rs"]
 mod cube_by_hand;
 #[path = "cube_doors_agree.rs"]
@@ -225,8 +248,6 @@ mod m4_remint_transform;
 mod m5_pr7_split_meter;
 #[path = "m5_pr8_bvh_diff.rs"]
 mod m5_pr8_bvh_diff;
-#[path = "m5_s1_rest_zip.rs"]
-mod m5_s1_rest_zip;
 #[path = "m6_2_fitted_at_rest.rs"]
 mod m6_2_fitted_at_rest;
 #[path = "m6_3_chart_completion.rs"]
@@ -253,10 +274,6 @@ mod mate9_crossing_rung;
 mod merge_skip;
 #[path = "mesh12_parse_vs_certification.rs"]
 mod mesh12_parse_vs_certification;
-#[path = "mesh12_rim_row_reach.rs"]
-mod mesh12_rim_row_reach;
-#[path = "mesh8_coherence.rs"]
-mod mesh8_coherence;
 #[path = "missed_ray_side.rs"]
 mod missed_ray_side;
 #[path = "narrow_needle_containment.rs"]
@@ -359,10 +376,6 @@ mod review_mate4a_r2_probes;
 mod review_mate9_r1_probes;
 #[path = "review_mate9_r2_probes.rs"]
 mod review_mate9_r2_probes;
-#[path = "review_s1_controls.rs"]
-mod review_s1_controls;
-#[path = "review_s1_probes.rs"]
-mod review_s1_probes;
 #[path = "review_s6_probe.rs"]
 mod review_s6_probe;
 #[path = "review_ssiflat_r1_probes.rs"]
@@ -407,6 +420,10 @@ mod stated_general_image_mint;
 mod surgery_carries_records;
 #[path = "the_given_channel_is_the_nary_doors_own.rs"]
 mod the_given_channel_is_the_nary_doors_own;
+#[path = "two_long_tops_beside_a_wall.rs"]
+mod two_long_tops_beside_a_wall;
+#[path = "two_solids_whose_material_overlaps.rs"]
+mod two_solids_whose_material_overlaps;
 #[path = "union_flush_onto_edge_contact.rs"]
 mod union_flush_onto_edge_contact;
 #[path = "vertex_on_edge_records.rs"]
@@ -450,8 +467,12 @@ mod lane2_r2_probes;
 #[path = "replace_face_band_probes.rs"]
 mod replace_face_band_probes;
 
+#[path = "a_boxed_rod_on_a_plane_touches_at_sym.rs"]
+mod a_boxed_rod_on_a_plane_touches_at_sym;
 #[path = "a_corner_flat_at_its_short_bounds.rs"]
 mod a_corner_flat_at_its_short_bounds;
+#[path = "a_gather_carries_its_finished_members_verdicts.rs"]
+mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
 mod a_leafs_take_relogs_what_its_finish_records;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]
@@ -464,6 +485,8 @@ mod a_ring_crossed_along_its_line_places_its_germs_apart;
 mod a_ring_crossed_at_its_vertices_is_divided_or_refused;
 #[path = "a_seamless_pipe_cut_by_an_oblique_plane_measures.rs"]
 mod a_seamless_pipe_cut_by_an_oblique_plane_measures;
+#[path = "a_seamless_spline_tube_reads_its_sense.rs"]
+mod a_seamless_spline_tube_reads_its_sense;
 #[path = "a_vertex_read_again_classes_every_edge.rs"]
 mod a_vertex_read_again_classes_every_edge;
 #[path = "a_vertex_read_by_two_sector_passes.rs"]
@@ -476,8 +499,12 @@ mod a_whole_spiric_oval_bounds_its_mirror_torus;
 mod a_whole_villarceau_circle_bounds_a_torus_face;
 #[path = "a_widened_rotation_moves_a_body.rs"]
 mod a_widened_rotation_moves_a_body;
+#[path = "an_all_pending_cube_at_public_doors.rs"]
+mod an_all_pending_cube_at_public_doors;
 #[path = "certified_enclosure_impl_census.rs"]
 mod certified_enclosure_impl_census;
+#[path = "check_12_is_what_the_merge_leaves.rs"]
+mod check_12_is_what_the_merge_leaves;
 #[path = "cleave_mint_doors.rs"]
 mod cleave_mint_doors;
 #[path = "divided_cell_carry.rs"]
@@ -508,10 +535,16 @@ mod split_tangent_edge;
 mod split_through_a_union_pinch;
 #[path = "split_through_an_apex.rs"]
 mod split_through_an_apex;
-#[path = "tangent_touch_charges_both_sags.rs"]
-mod tangent_touch_charges_both_sags;
+#[path = "tangent_touch_reads_the_signed_separation.rs"]
+mod tangent_touch_reads_the_signed_separation;
 #[path = "the_fin_crown_winds_as_a_solid.rs"]
 mod the_fin_crown_winds_as_a_solid;
+#[path = "the_gate_confirms_every_record.rs"]
+mod the_gate_confirms_every_record;
+#[path = "the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus.rs"]
+mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
+#[path = "the_placed_boolean_door_is_the_pair_door.rs"]
+mod the_placed_boolean_door_is_the_pair_door;
 #[path = "three_solids_on_one_line.rs"]
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]

@@ -40,11 +40,14 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     );
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let flush =
-        <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band);
+    let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(
+        body,
+        &|s| groups.get(&s).copied(),
+        band,
+        Tol::witness(),
+    );
     (recorded, flush)
 }
 

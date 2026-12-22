@@ -149,9 +149,9 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0) {
-        Ok(pr) => pr.distance.min(best.1),
-        Err(_) => best.1,
+    match carrier.project_from_seed(p, best.0).best {
+        Some(pr) => pr.distance.min(best.1),
+        None => best.1,
     }
 }
 
@@ -176,10 +176,12 @@ fn sphere() -> Surface<f64> {
 /// banked principle names, planted deliberately.
 fn threaded_cylinder() -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(0.03, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 0.08,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.03, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     }
 }
 
@@ -187,7 +189,7 @@ fn threaded_cylinder() -> Surface<f64> {
 /// proves a spatial tube, and a chart tube there is a routing defect.
 fn spatial_radius(cert: &geom_brep::SsiCertificate<f64>) -> f64 {
     match cert.tube {
-        SsiTube::Spatial { radius } => radius,
+        SsiTube::Spatial { radius, .. } => radius,
         SsiTube::Chart { .. } | SsiTube::TwoChart { .. } => {
             panic!("the ℝ³ arm proved a chart tube: {cert:?}")
         }
@@ -539,7 +541,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
     assert!(
-        carrier.project(off).unwrap().distance > radius,
+        carrier.project(off).best.unwrap().distance > radius,
         "DEDUP: the probe must start outside every tube or the row proves nothing"
     );
     // Marched from there, it re-traces the branch that already exists:
@@ -556,7 +558,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     );
     for (i, p) in pts.iter().enumerate() {
         assert!(
-            carrier.project(*p).unwrap().distance <= radius,
+            carrier.project(*p).best.unwrap().distance <= radius,
             "DEDUP: sample {i} of the duplicate trace left the found branch's tube"
         );
     }
@@ -723,10 +725,12 @@ fn an_unseeded_run_refuses_typed_rather_than_receipting_an_unprovable_domain() {
         "the fixture's clearance must be a definite sign at this ε"
     );
     let c = Surface::Cylinder {
-        origin: Point3::new(1.5 + clearance, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 0.5,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(1.5 + clearance, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     // `floor_m` is the accounting floor in METRES, at every ε — the
     // width this fixture's premise is about, through the door that
@@ -803,10 +807,12 @@ fn a_tangent_pair_refuses_toward_the_c7_regime_and_never_desingularizes() {
     // candidate locus, which is C7's construction, not a locus to march.
     let s = sphere();
     let c = Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let err = ssi::cylinder_sphere_ssi(&c, &s, slab(), band()).expect_err("must refuse");
     let msg = format!("{err}");
@@ -836,10 +842,12 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
     // refuse rather than certify a component it cannot separate.
     let s = sphere();
     let c = Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     // A carrier that IS the tangency circle (the equator), a quarter
     // arc of it, interpolated: the row is about limb 3, so limbs 1 and 2
@@ -878,6 +886,12 @@ fn the_uniqueness_tube_margin_dies_on_a_tangent_pair() {
         SsiError::TubeStraddles { .. } => {}
         SsiError::CertificateLimb { limb, .. } => {
             assert_eq!(limb, SsiLimb::Tube, "the tube limb is the one that dies");
+        }
+        ref e @ SsiError::CertificateEscalated { .. } => {
+            assert!(
+                e.tube_enclosure_undecided(),
+                "the tube's enclosure is the one that dies: {e:?}"
+            );
         }
         // A coarse fit of the equator may trip an earlier limb first;
         // that is still a refusal, but it is not the row's point, so
@@ -995,9 +1009,7 @@ fn cutting_plane() -> Surface<f64> {
     let u = Vec3::new(1.0, 0.0, 0.0);
     let u = (u - n * u.dot(n)) / (u - n * u.dot(n)).norm();
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.4),
-        normal: n,
-        u_ref: u,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.4), n, u),
     }
 }
 
@@ -1066,7 +1078,7 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // cell holding a locus point can never be excluded, so with no tube
     // banked it reaches the floor and the sweep refuses before this
     // line — `Ok` with one branch IS the statement that
-    // `chart_tube_windows` banked a rectangle and `UvRect::contained_in`
+    // `chart_tube` banked a rectangle and `UvRect::contained_in`
     // consumed it. The chart lane's tube arm has no
     // degraded-but-still-`Ok` regime, so an assertion here would
     // document rather than test.
@@ -1322,14 +1334,10 @@ fn oq4_the_two_pcurves_share_the_carriers_own_parameter() {
     // Same parameter interval, not merely the same shape.
     assert!((pa.domain().0 - t0).abs() < 1e-15 && (pa.domain().1 - t1).abs() < 1e-15);
     assert!((pb.domain().0 - t0).abs() < 1e-15 && (pb.domain().1 - t1).abs() < 1e-15);
-    let Surface::Plane {
-        origin,
-        normal,
-        u_ref,
-    } = p
-    else {
+    let Surface::Plane { frame } = p else {
         unreachable!()
     };
+    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let v_ref = normal.cross(u_ref);
     for i in 0..CERT_SAMPLES {
         let t = geom_brep::sample_param(t0, t1, i);
@@ -1359,38 +1367,61 @@ fn oq4_the_two_pcurves_share_the_carriers_own_parameter() {
 /// A NURBS wall whose true surface **misses the cutting plane inside its
 /// own control-net hull slack**.
 ///
-/// [`wall_from_cols`] again — the file's one patch, differing only in
-/// its section — cut by the plane `y = 0`, so the signed distance to the
-/// plane is the section's own Bézier polynomial in `u` alone. Its
-/// section values are `[0.158, −0.05, −0.05, 0.158]`: the control net
-/// reaches **0.05 m past** the plane while the curve itself comes no
-/// closer than `(0.158 − 3·0.05)/4 = 0.002 m`. The hull says the wall
-/// may touch the plane; the surface does not.
+/// Cubic in `u` across `x`, quadratic in `v` along `z`, cut by the plane
+/// `y = 0`, so the signed distance to the plane is the net's `y`: the
+/// section `s(u)` plus the trough `g(v)`, each a Bézier polynomial of
+/// its own. The section values `[0.25604, −0.17063, −0.06396, 0.57604]`
+/// are the parabola `4e−5 + 1.6·(u − 0.4)²` to five places, and the
+/// trough values `[0.1, −0.1, 0.1]` are `0.1·(1 − 2v)²`. So the control
+/// net reaches **0.27 m past** the plane while the surface itself comes
+/// no closer than `4e−5 m`, at `(u, v) = (0.4, ½)`. The hull says the
+/// wall may touch the plane; the surface does not. The trough holds the
+/// near miss off the wall's four sides, which clear the plane by at
+/// least 0.1 m, so the sides' own readings never see it.
 ///
-/// That 25:1 gap between hull and truth is the whole fixture, and both
+/// That gap between hull and truth is the whole fixture, and both
 /// halves of it are asserted in the row below rather than trusted here.
-/// The chart lane's exclusion rule reads a first-order box — midpoint
-/// value ⊕ derivative hull × half-width, and the section derivative's
-/// hull is `3·(0.158 + 0.05) = 0.624` — so a cell over the near miss
-/// stays unexcludable until it narrows past `2·0.002/0.624 ≈ 6.4e−3` in
-/// `u`, and is excluded once it does. The seed floor lands at 3.84e−2
-/// and the healthy accounting floor at 8.19e−4, either side of it,
-/// which is what puts the two runs on opposite sides of one enclosure.
-/// That ordering is a fact about lengths, not about ε.
+/// The chart lane's exclusion reads the wall's box over a cell met with
+/// the hull of its net restricted to the cell. In `v` the trough's
+/// least value sits on the cut at ½, so a cell beside it restricts to
+/// a trough net no lower than zero; in `u` the near miss sits off every
+/// dyadic cut, and a cell holding it restricts to a section net lower
+/// than the curve's least value by about the section's curvature times
+/// the square of the cell's reach past it. Such a cell stays
+/// unexcludable while it is wider than about `2⁻⁶` in `u`, and is
+/// excluded once it is narrower. The seed floor lands at 3.84e−2 and the
+/// healthy accounting floor at 8.19e−4, either side of it, which is what
+/// puts the two runs on opposite sides of one enclosure. That ordering
+/// is a fact about lengths, not about ε.
 ///
 /// [`certifiable_wall`] cannot serve: it genuinely meets its plane, and
 /// its hull is tight exactly where the near miss would have to sit.
 fn hull_slack_wall() -> NurbsSurface<f64> {
-    wall_from_cols([(0.0, 0.158), (0.35, -0.05), (0.70, -0.05), (1.05, 0.158)])
+    let section = [
+        (0.0, 0.25604),
+        (0.35, -0.17063),
+        (0.70, -0.06396),
+        (1.05, 0.57604),
+    ];
+    let trough = [(0.0, 0.1), (0.4, -0.1), (0.8, 0.1)];
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = section
+        .iter()
+        .flat_map(|&(x, s)| trough.iter().map(move |&(z, g)| Point3::new(x, s + g, z)))
+        .collect();
+    NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
 /// The plane [`hull_slack_wall`] grazes without touching: `y = 0`,
 /// across the section the other walls' [`cutting_plane`] would cut.
 fn grazing_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -1399,10 +1430,11 @@ fn grazing_plane() -> Surface<f64> {
 /// no branch is found at all, so the accounting pass runs on an *empty*
 /// tube set — the ℝ⁴ arm's own road into the mode, not the ℝ³ one's.
 ///
-/// [`hull_slack_wall`] misses its plane by 0.002 m while its control
-/// net crosses the plane by 0.05 m. The subdivision's enclosures are
-/// first-order boxes over that net, so cells straddling the near miss
-/// survive exclusion all the way down to the seed floor, and every seed
+/// [`hull_slack_wall`] misses its plane by 4e−5 m while its control
+/// net crosses the plane by 0.27 m. The subdivision's enclosures over a
+/// cell are no tighter than the net restricted to it, so cells
+/// straddling the near miss survive exclusion all the way down to the
+/// seed floor, and every seed
 /// the subdivision then hands the marcher refuses to refine onto a
 /// locus that does not exist. All seeds fail, no tube is banked, and
 /// the accounting call is reached with `&[]`.
@@ -1483,8 +1515,8 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
         floor_scale: SsiDomain::floor_scale_for(floor_m, band()),
     };
 
-    // ---- Run 1, the MODE PIN: a floor fine enough that the first-order
-    // enclosures resolve the near miss.
+    // ---- Run 1, the MODE PIN: a floor fine enough that the enclosures
+    // resolve the near miss.
     let out = ssi::plane_nurbs_ssi(&p, &w, domain(1.0e-3), band())
         .expect("MODE: the near-miss wall certifies its chart empty at a healthy floor");
     assert_eq!(
@@ -1601,12 +1633,12 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 /// **What is new here is not the shared floor arm** — that is one
 /// generic `sweep`, exercised by all three rows above. It is
 /// `SweepDuty::accounts` running against a NON-empty chart tube set:
-/// `UvRect::contained_in`, over the rectangles `chart_tube_windows` builds.
+/// `UvRect::contained_in`, over the rectangles `chart_tube` builds.
 /// Every other chart row reaches that predicate only in the direction
 /// where accepting MORE cells keeps the run green — an
 /// over-permissive containment turns cells nobody proved anything
 /// about into "accounted", which is the silent completeness claim
-/// `chart_tube_windows`' own doc warns about, and before this row no
+/// `chart_tube`'s own doc warns about, and before this row no
 /// assertion in the workspace went red when it did.
 ///
 /// **The asymmetry, stated like for like.** Each lane's accounting
@@ -1875,39 +1907,12 @@ fn an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed() {
     });
 }
 
-/// **A zero-radius operand refuses at the pair's pose**, before any
-/// sweep: the pose guards both radii definitely positive
-/// (`cs_sphere_radius`), the section table's posture, so the march never
-/// meets a sphere that is a point. The fixture is a zero-radius sphere,
-/// which the `Surface` enum admits (its radius is "positive by
-/// convention", unchecked there).
+/// **A zero-radius sphere is no operand**: a sphere's radius is its
+/// witness's, whose mint decides a zero radius `Zero` and refuses it, so
+/// the march never meets a sphere that is a point.
 #[test]
-fn a_degenerate_r3_operand_refuses_at_the_pose() {
-    let point_sphere = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 0.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
-    };
-    let c = threaded_cylinder();
-    match ssi::cylinder_sphere_ssi(&c, &point_sphere, slab(), band()) {
-        Err(
-            ref err @ SsiError::RadiusNotPositive {
-                radius: geom_brep::SectionRadius::Sphere,
-            },
-        ) => {
-            let shown = err.render(geom_brep::recourse::Reading::Build);
-            assert!(
-                shown.contains("whether a sphere's radius is positive"),
-                "{shown}"
-            );
-            assert!(
-                shown.contains("make the sphere's radius clearly larger"),
-                "{shown}"
-            );
-        }
-        other => panic!("expected the pose's radius refusal, got {other:?}"),
-    }
+fn a_degenerate_r3_operand_is_refused_where_it_is_minted() {
+    assert_eq!(surf::unminted(0.0), Ok(geom_core::Sign::Zero));
 }
 
 /// **The chart sweep's refusal arm**: the same obligation in the ℝ⁴
@@ -2078,18 +2083,22 @@ fn an_underflowing_weight_reaches_the_chart_refusal_arm_without_magnitude() {
 fn a_non_finite_operand_is_refused_at_the_door_by_name() {
     use geom_brep::ssi::OperandDatum;
     let plane = |origin: Point3<f64>, normal: Vec3<f64>| {
-        let Surface::Plane { u_ref, .. } = cutting_plane() else {
+        let Surface::Plane {
+            frame: carrier_frame,
+            ..
+        } = cutting_plane()
+        else {
             unreachable!("the cutting plane is a plane")
         };
+        let u_ref = carrier_frame.u_ref();
         Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: geom::Frame::new(origin, normal, u_ref),
         }
     };
-    let Surface::Plane { origin, normal, .. } = cutting_plane() else {
+    let Surface::Plane { frame, .. } = cutting_plane() else {
         unreachable!("the cutting plane is a plane")
     };
+    let (origin, normal) = (frame.origin(), frame.axis());
     let expect =
         |got: Result<(), SsiError>, operand: &str, datum: OperandDatum, row: &str| match got {
             Err(SsiError::OperandNotFinite {
@@ -2173,19 +2182,17 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
     );
     // The analytic pair, at both ℝ³ doors.
     let Surface::Sphere {
+        frame: carrier_frame,
         radius,
-        axis,
-        u_ref,
         ..
     } = sphere()
     else {
         unreachable!("the sphere is a sphere")
     };
+    let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
     let bad_sphere = Surface::Sphere {
-        center: Point3::new(f64::NAN, 0.0, 0.0),
+        frame: geom::Frame::new(Point3::new(f64::NAN, 0.0, 0.0), axis, u_ref),
         radius,
-        axis,
-        u_ref,
     };
     let centre = field(geom::SurfaceDatum::Center);
     expect(
@@ -2218,10 +2225,12 @@ fn a_non_finite_operand_is_refused_at_the_door_by_name() {
 #[test]
 fn an_internally_tangent_pair_refuses_without_denying_the_crossing() {
     let viv = Surface::Cylinder {
-        origin: Point3::new(0.5, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 0.5,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
     };
     let e = ssi::cylinder_sphere_ssi(&viv, &surf::sphere(1.0), slab(), band()).unwrap_err();
     assert!(
@@ -2347,19 +2356,29 @@ fn the_c5_table_retires_the_arm_whose_proof_is_complete() {
     let r = route(SurfaceKind::Nurbs, SurfaceKind::Nurbs);
     assert!(r.implemented, "Nurbs×Nurbs is implemented");
     assert!(r.note.contains("TWO-CHART"), "{}", r.note);
+    // Cone × torus retired off the axis with its pose's apex and gap.
+    let r = route(SurfaceKind::Cone, SurfaceKind::Torus);
+    assert!(r.implemented, "Cone×Torus is implemented");
+    assert!(r.note.contains("IMPLICIT PAIR"), "{}", r.note);
+    // A cone against a cone or a sphere, marched from its ruling sweep's
+    // witnesses.
     for (a, b) in [
-        (SurfaceKind::Cone, SurfaceKind::Torus),
-        (SurfaceKind::Nurbs, SurfaceKind::Cylinder),
+        (SurfaceKind::Cone, SurfaceKind::Cone),
         (SurfaceKind::Cone, SurfaceKind::Sphere),
+        (SurfaceKind::Sphere, SurfaceKind::Cone),
     ] {
         let r = route(a, b);
-        assert!(!r.implemented, "{a:?}×{b:?} must stay refused");
-        assert!(
-            r.note.contains("TRACE") || r.note.contains("trace shape"),
-            "{a:?}×{b:?} must cite its trace shape: {}",
-            r.note
-        );
+        assert!(r.implemented, "{a:?}×{b:?} is implemented");
+        assert!(r.note.contains("IMPLICIT PAIR"), "{}", r.note);
     }
+    let (a, b) = (SurfaceKind::Nurbs, SurfaceKind::Cylinder);
+    let r = route(a, b);
+    assert!(!r.implemented, "{a:?}×{b:?} must stay refused");
+    assert!(
+        r.note.contains("TRACE") || r.note.contains("trace shape"),
+        "{a:?}×{b:?} must cite its trace shape: {}",
+        r.note
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -2395,14 +2414,15 @@ fn ssi_transversality_trio() {
 #[test]
 fn ssi_closure_return_trio() {
     // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away; Zero ⇒ in-band,
-    // and the marcher treats it as a return (the conservative reading —
-    // closing a loop that then has to certify is safer than marching
-    // past a seed forever).
+    // over the seed (returned); Negative ⇒ still away. The predicate
+    // decides Zero and escalates in the band, and the march reads both
+    // as a return: where a sample lands is the stepper's, the closure
+    // tangent reads every return, and the certificate the loop it
+    // closes. Only a poisoned margin escalates the march.
     let (d, z, e) = trio("ssi_closure_return");
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
-    assert!(e);
+    assert!(e, "the predicate escalates in the band");
     let neg = geom_core::k_stats::decide(
         "ssi_closure_return",
         Margin::of(-definitely_positive()),
@@ -2692,9 +2712,11 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
         1.0e-12, 1.0e-100, 1.0e-160, 1.0e-200, 1.0e-260, 1.0e-300, 1.0e-315,
     ] {
         let plane = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.25 * s),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.25 * s),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let r = ssi::plane_nurbs_ssi(&plane, &collapsed_net(s), dom, band());
         let at = format!("spread {s:e} at ε {:e}", band().zero());
@@ -2874,23 +2896,28 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
 
     let at = Point3::new(1.0e8, 0.0, 0.0);
     let far = Surface::Sphere {
-        center: at,
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
-        } => Surface::Cylinder {
-            origin: Point3::new(origin.x + at.x, origin.y, origin.z),
-            axis,
-            radius,
-            u_ref,
-        },
+        } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(origin.x + at.x, origin.y, origin.z),
+                    axis,
+                    u_ref,
+                ),
+                radius,
+            }
+        }
         other => panic!("{other:?}"),
     };
     let domain = SsiDomain {
@@ -2928,23 +2955,24 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
 fn far_cylinder_sphere(x: f64) -> (Surface<f64>, Surface<f64>, SsiDomain) {
     let at = Point3::new(x, 0.0, 0.0);
     let far = Surface::Sphere {
-        center: at,
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cylinder = match threaded_cylinder() {
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
-        } => Surface::Cylinder {
-            origin: Point3::new(origin.x + x, origin.y, origin.z),
-            axis,
-            radius,
-            u_ref,
-        },
+        } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(origin.x + x, origin.y, origin.z), axis, u_ref),
+                radius,
+            }
+        }
         other => panic!("{other:?}"),
     };
     let domain = SsiDomain {
@@ -2960,14 +2988,21 @@ fn far_plane_wall(x: f64) -> (Surface<f64>, NurbsSurface<f64>) {
     let wall = wall_from_cols(certifiable_cols().map(|(u, v)| (u + x, v)));
     let plane = match cutting_plane() {
         Surface::Plane {
-            origin,
-            normal,
-            u_ref,
-        } => Surface::Plane {
-            origin: Point3::new(origin.x + x, origin.y, origin.z),
-            normal,
-            u_ref,
-        },
+            frame: carrier_frame,
+        } => {
+            let (origin, normal, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(origin.x + x, origin.y, origin.z),
+                    normal,
+                    u_ref,
+                ),
+            }
+        }
         other => panic!("{other:?}"),
     };
     (plane, wall)
@@ -3087,9 +3122,11 @@ fn a_domain_no_operand_bounds_refuses_naming_the_domain() {
 
     let b = band_at(1.0e-9);
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.5),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let d = SsiDomain {
         half_extent: 3.0e6,
@@ -3216,9 +3253,11 @@ fn a_wall_too_large_for_its_coordinates_refuses_by_its_scale() {
 fn a_short_branch_traces_at_the_callers_extent() {
     let spread = 1.0e-2;
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.25 * spread),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.25 * spread),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -3276,9 +3315,11 @@ fn a_plane_clipping_a_walls_corner_traces_the_clip_however_short() {
     rows.extend([(100.0, 1.0, 200.0), (100.0, 2.5, 200.0)]);
     for (w, d, extent) in rows {
         let clip = Surface::Plane {
-            origin: Point3::new(d, 0.0, 0.0),
-            normal: Vec3::new(s2, 0.0, s2),
-            u_ref: Vec3::new(s2, 0.0, -s2),
+            frame: geom::Frame::new(
+                Point3::new(d, 0.0, 0.0),
+                Vec3::new(s2, 0.0, s2),
+                Vec3::new(s2, 0.0, -s2),
+            ),
         };
         let dom = SsiDomain {
             center: Point3::new(0.0, 0.0, 0.0),
@@ -3307,9 +3348,11 @@ fn a_plane_clipping_a_walls_corner_traces_the_clip_however_short() {
 fn corner_clip(d: f64) -> Surface<f64> {
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     Surface::Plane {
-        origin: Point3::new(d, 0.0, 0.0),
-        normal: Vec3::new(s2, 0.0, s2),
-        u_ref: Vec3::new(s2, 0.0, -s2),
+        frame: geom::Frame::new(
+            Point3::new(d, 0.0, 0.0),
+            Vec3::new(s2, 0.0, s2),
+            Vec3::new(s2, 0.0, -s2),
+        ),
     }
 }
 
@@ -3317,9 +3360,11 @@ fn corner_clip(d: f64) -> Surface<f64> {
 /// `off` inside it.
 fn edge_plane(off: f64) -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(off, 0.0, 0.0),
-        normal: Vec3::new(1.0, 0.0, 0.0),
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(off, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ),
     }
 }
 
@@ -3332,6 +3377,21 @@ fn wall_box(w: f64, extent: f64) -> SsiDomain {
         extent,
         floor_scale: 1.0,
     }
+}
+
+/// The one region an outcome reports and no branch, for a plane within
+/// ε of a corner or side but off the wall: the region's reach is at
+/// most `2ε`. The receipt excludes every cell, since no point of the
+/// wall meets the plane exactly; the region is the boundary pass's.
+fn one_region_off_the_wall(what: &str, r: Result<geom_brep::SsiOutcome, SsiError>) -> f64 {
+    let out = r.unwrap_or_else(|e| panic!("{what}: expected a region, got {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [region] = out.boundary.as_slice() else {
+        panic!("{what}: expected one region, got {:?}", out.boundary);
+    };
+    let reach = region_reach(*region);
+    assert!(reach <= 2.0 * band().zero(), "{what}: reach {reach:e}");
+    reach
 }
 
 /// The one region an outcome reports and no branch, with its rendered
@@ -3396,9 +3456,11 @@ fn a_plane_through_a_walls_corner_vertex_reports_a_corner_region() {
 fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
     let eps = band().zero();
     let bottom = Surface::Plane {
-        origin: Point3::new(0.7, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.7, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let mut rows = vec![(
         "the bottom edge".to_owned(),
@@ -3435,16 +3497,18 @@ fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
     }
 }
 
-/// **No answer inside the band forks on its sign, and a region is
-/// reported only where the locus is within ε of the boundary.** The
-/// corner clip `x + z = d` and the edge plane `x = d` on the 1 m wall,
-/// half an ε, three ε and four fifths of `Kε` inside and outside it.
-/// Inside, half an ε is coincident with the corner or side, and the
-/// answer is its region, with a reach that holds the crossings; three ε
-/// and `0.8Kε` are not, and the answer is the branch: the clip's
-/// `d·√2` between its crossings, the edge plane's 1 m along the side.
-/// Outside, the plane misses the domain, and the exact empty answer
-/// stands. Every ε.
+/// **No answer within ε forks on its sign, and a region is reported
+/// only where the locus is within ε of the boundary.** The corner clip
+/// `x + z = d` and the edge plane `x = d` on the 1 m wall, half an ε,
+/// three ε and four fifths of `Kε` inside and outside it. Half an ε is
+/// decided Zero (D4: within ε the distance is zero, whatever its sign),
+/// so inside and outside alike the answer is the corner's or side's
+/// region, with a reach that holds the crossings inside and the empty
+/// strip outside. Three ε and `0.8Kε` are not Zero: inside, the answer
+/// is the branch, the clip's `d·√2` between its crossings, the edge
+/// plane's 1 m along the side; outside, the plane misses the domain, and
+/// the exact empty answer stands. Every ε. Red under a distance within ε
+/// read by its sign.
 #[test]
 fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
     let eps = band().zero();
@@ -3477,13 +3541,18 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             (format!("the corner clip −{k}ε"), corner_clip(-d)),
             (format!("the edge plane −{k}ε"), edge_plane(-d)),
         ] {
-            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                .unwrap_or_else(|e| panic!("{what} outside: {e}"));
-            assert!(
-                out.branches.is_empty() && out.boundary.is_empty(),
-                "{what} outside: the empty answer, got {out:?}"
-            );
-            assert_eq!(out.exhaustiveness.contact, 0, "{what} outside");
+            let what = format!("{what} outside");
+            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+            if d <= eps {
+                one_region_off_the_wall(&what, out);
+            } else {
+                let out = out.unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(
+                    out.branches.is_empty() && out.boundary.is_empty(),
+                    "{what}: the empty answer, got {out:?}"
+                );
+                assert_eq!(out.exhaustiveness.contact, 0, "{what}");
+            }
         }
     }
 }
@@ -3532,14 +3601,15 @@ fn one_branch(
 }
 
 /// **A wall's weights move no answer.** The flat 1 m wall with uniform
-/// weights ¼, 2, 4 and 8 and two mixed nets is the same square
+/// weights ¼, 2, 4 and 8 and three mixed nets is the same square
 /// reparametrised, so the truth is the unit-weight wall's, exactly: the
 /// edge plane `x = d` meets it along the segment `d` from its `u = 0`
 /// side, the corner clip `x + z = d` in the segment `d` from its
 /// corner. Within ε of the corner or side the answer is its region,
 /// with a reach that holds those crossings; past ε the clip is the
 /// branch `d·√2` long, and on a uniform net the edge plane is the
-/// branch a metre long; outside the wall, nothing. Every ε.
+/// branch a metre long; outside the wall, the region within ε and
+/// nothing past it. Every ε.
 ///
 /// A mixed net's edge plane past `0.3ε` is left out: its side's
 /// certified distance reads loose with those weights, so it traces the
@@ -3550,13 +3620,14 @@ fn one_branch(
 fn a_walls_weights_move_no_answer() {
     let eps = band().zero();
     let k_eps = band().escalate();
-    let nets: [(&str, [f64; 4]); 6] = [
+    let nets: [(&str, [f64; 4]); 7] = [
         ("weights ¼", [0.25; 4]),
         ("weights 2", [2.0; 4]),
         ("weights 4", [4.0; 4]),
         ("weights 8", [8.0; 4]),
         ("weights 1, 3, ½, 2.5", [1.0, 3.0, 0.5, 2.5]),
         ("weights 2, ½, 1, 4", [2.0, 0.5, 1.0, 4.0]),
+        ("weights 8, ¼, 1, 4", [8.0, 0.25, 1.0, 4.0]),
     ];
     for (net, weights) in nets {
         let wall = weighted_wall(1.0, weights);
@@ -3594,8 +3665,12 @@ fn a_walls_weights_move_no_answer() {
                     corner_clip(-d),
                 ),
             ] {
-                let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                let r = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+                if d <= eps {
+                    one_region_off_the_wall(&what, r);
+                    continue;
+                }
+                let out = r.unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert!(
                     out.branches.is_empty() && out.boundary.is_empty(),
                     "{what}: the empty answer, got {out:?}"
@@ -3632,10 +3707,67 @@ fn plane_off(at: Point3<f64>, n: Vec3<f64>, off: f64) -> Surface<f64> {
     };
     let u_ref = seed - n * seed.dot(n);
     Surface::Plane {
-        origin: at + n * off,
-        normal: n,
-        u_ref: u_ref * (1.0 / u_ref.norm()),
+        frame: geom::Frame::new(at + n * off, n, u_ref * (1.0 / u_ref.norm())),
     }
+}
+
+/// **A corner decided Zero whose cover reads past ε answers the exact
+/// branch cutting it, and one clear of the plane its region.** On the
+/// flat 1 m wall in `y = 0`, the plane of normal `(1, 3, 1)` stands
+/// `0.9ε` from the `(0, 0)` corner: decided Zero, its sign never read.
+/// The wall's inward slopes against it are `1/√11` of its own, so the
+/// corner cell's cover reaches `c = 0.9ε·√11 ≈ 3ε` along each side, past
+/// ε, and no region is reported. Into the wall the answer is the one
+/// branch cutting the cell, `x + z = c`: it ends on the corner's two
+/// sides, one end on each, each at the cover's bound `c` from the
+/// corner. Out of the wall the cell is clear and the corner is its
+/// region, of reach ε. Every ε. Red under `Through` answering a branch
+/// that does not cut the corner's cell, or none, and under a clear cell
+/// of a corner decided Zero read empty.
+#[test]
+fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it() {
+    let eps = band().zero();
+    let wall = flat_wall(1.0, 1.0);
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let n = Vec3::new(1.0, 3.0, 1.0);
+    let run = |off: f64| {
+        ssi::plane_nurbs_ssi(
+            &plane_off(origin, n, off),
+            &wall,
+            wall_box(1.0, 1.0),
+            band(),
+        )
+    };
+    let what = "the corner plane 0.9ε into the wall";
+    let (out, _) = one_branch(what, run(0.9 * eps));
+    let b = &out.branches[0];
+    let cover = 0.9 * eps * n.norm();
+    let ends = [b.carrier.eval(b.params.0), b.carrier.eval(b.params.1)];
+    for p in ends {
+        let from = (p - origin).norm();
+        assert!(
+            (from - cover).abs() <= 1.0e-2 * cover,
+            "{what}: the end {p:?} lies {from:e} from the corner, the cover {cover:e}"
+        );
+    }
+    // On the `u = 0` side `x = 0`, on the `v = 0` side `z = 0`.
+    let on = |p: Point3<f64>, x_side: bool| (if x_side { p.x } else { p.z }).abs() <= eps;
+    assert!(
+        (on(ends[0], true) && on(ends[1], false)) || (on(ends[0], false) && on(ends[1], true)),
+        "{what}: one end on each side through the corner: {ends:?}"
+    );
+    let what = "the corner plane 0.9ε off the wall";
+    let out = run(-0.9 * eps).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [SsiBoundaryContact::Corner { corner, reach }] = out.boundary.as_slice() else {
+        panic!("{what}: the corner's region alone: {:?}", out.boundary);
+    };
+    assert_eq!(
+        (corner.u, corner.v),
+        (ChartEnd::Low, ChartEnd::Low),
+        "{what}"
+    );
+    assert_eq!(*reach, eps, "{what}: a clear cell's reach is ε");
 }
 
 /// **A region is reported only where the locus is within ε of the
@@ -3770,7 +3902,8 @@ fn rational_walls() -> [(&'static str, NurbsSurface<f64>); 3] {
 /// the corner or side or `0.3ε` from it is coincident, and the answer
 /// is its region, whose reach holds the offset; the corner plane from
 /// `0.9ε` is not, and the answer is the short branch between the
-/// corner's crossings. Out of the wall, nothing, from zero to `0.8Kε`.
+/// corner's crossings. Out of the wall, within ε the region too
+/// (no answer within ε forks on its sign), and past it nothing, to `0.8Kε`.
 /// Every ε. The side plane past `0.3ε` in is
 /// `a_rational_walls_plane_three_eps_off_its_edge_meets_the_certificate_limit`'s.
 #[test]
@@ -3791,6 +3924,10 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
                         edge_plane(-off),
                     ),
                 ] {
+                    if off <= eps {
+                        one_region_off_the_wall(&what, run(&plane));
+                        continue;
+                    }
                     let out = run(&plane).unwrap_or_else(|e| panic!("{what}: {e}"));
                     assert!(
                         out.branches.is_empty() && out.boundary.is_empty(),
@@ -3837,7 +3974,13 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
 /// region is reported and the metre-long branch along the edge is
 /// traced. Refined where limbs 1 and 2 refuse it, every wall's carrier
 /// certifies there and mid-wall at ε 1e-6, 1e-9 and 1e-12: one branch,
-/// a metre long, never a boundary refusal.
+/// a metre long, never a boundary refusal. On the square of weights
+/// `2, ½, 1, 4` the first fit's image dips about 2ε in `u` past the
+/// `u = 0` side, so limb 2's hold of the image to the knot rectangle
+/// refuses it first.
+///
+/// Red against: a refusal of that hold that does not locate the pieces
+/// that escape, so refinement stops at the first fit.
 #[test]
 fn a_rational_walls_plane_three_eps_off_its_edge_certifies_as_mid_wall() {
     let eps = band().zero();
@@ -3939,9 +4082,11 @@ fn arc_wall() -> NurbsSurface<f64> {
 fn a_curved_branch_the_hermite_cannot_certify_is_marched() {
     let at = format!("the eighth circle at ε {:e}", band().zero());
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.5),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.25, 0.25, 0.5),
@@ -4050,9 +4195,11 @@ fn converging_crossings_certify_no_wrong_pairing() {
     let graph = (
         "the converging graph",
         Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         },
         converging_wall(),
         SsiDomain {
@@ -4066,9 +4213,11 @@ fn converging_crossings_certify_no_wrong_pairing() {
     let zigzag = (
         "the zigzag wall at y = 0.045",
         Surface::Plane {
-            origin: Point3::new(0.0, 0.045, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.045, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         },
         zigzag_wall_of(9),
         SsiDomain {
@@ -4080,9 +4229,10 @@ fn converging_crossings_certify_no_wrong_pairing() {
         zigzag_segment as Segment,
     );
     for (what, plane, wall, dom, segment) in [graph, zigzag] {
-        let Surface::Plane { normal, .. } = plane else {
+        let Surface::Plane { frame, .. } = plane else {
             unreachable!("both cuts are planes")
         };
+        let normal = frame.axis();
         let at = format!("{what} at ε {eps:e}");
         let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band())
             .unwrap_or_else(|e| panic!("{at}: expected its branches, got {e}"));
@@ -4335,9 +4485,11 @@ fn a_semicircle_too_short_to_march_whose_cubic_misses_refuses_by_its_length() {
     use geom_brep::ssi::BranchBound;
     let k_eps = band().escalate();
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.5),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.5),
@@ -4467,9 +4619,11 @@ fn a_plane_tangent_to_a_walls_edge_refuses_as_a_graze_naming_the_side() {
     ];
     let wall = NurbsSurface::new(knots_u, knots_v, control, vec![1.0; 6]).unwrap();
     let floor = Surface::Plane {
-        origin: Point3::new(0.5, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let r = ssi::plane_nurbs_ssi(&floor, &wall, wall_box(1.0, 1.0), band());
     let Err(ref err @ SsiError::BoundaryGraze { side, bracket, .. }) = r else {
@@ -4582,9 +4736,7 @@ fn dome_tilt(d: f64) -> (Surface<f64>, SsiDomain) {
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     let at = Point3::new(0.5, -d / 8.0, 0.5);
     let plane = Surface::Plane {
-        origin: at,
-        normal: Vec3::new(s2, s2, 0.0),
-        u_ref: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(at, Vec3::new(s2, s2, 0.0), Vec3::new(0.0, 0.0, 1.0)),
     };
     let dom = SsiDomain {
         center: at,
@@ -4664,9 +4816,11 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
     for d in [1.0, 3.0] {
         let (tilt, dom) = dome_tilt(d);
         let level = Surface::Plane {
-            origin: dom.center,
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                dom.center,
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let wall = dome_wall(d);
         for (cut, plane) in [("tilt", tilt), ("level", level)] {
@@ -4708,9 +4862,11 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
     for d in [1.0, 3.0] {
         let (_, dom) = dome_tilt(d);
         let level = Surface::Plane {
-            origin: dom.center,
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                dom.center,
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
@@ -4734,7 +4890,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+        let n = marched_samples(&branch.carrier);
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4762,9 +4918,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let (_, dom) = dome_tilt(d);
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
     let oblique = Surface::Plane {
-        origin: dom.center,
-        normal: Vec3::new(s2, 0.0, s2),
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
+        frame: geom::Frame::new(dom.center, Vec3::new(s2, 0.0, s2), Vec3::new(0.0, 1.0, 0.0)),
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
@@ -4789,7 +4943,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+    let n = marched_samples(&branch.carrier);
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -4808,17 +4962,195 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
     for (d, samples) in [(1.0, 230..250), (2.0, 340..347)] {
         let (_, dom) = dome_tilt(d);
         let zcut = Surface::Plane {
-            origin: Point3::new(0.5, -d / 8.0, 0.2),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.5, -d / 8.0, 0.2),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let out = ssi::plane_nurbs_ssi(&zcut, &dome_wall(d), dom, b)
             .unwrap_or_else(|e| panic!("d = {d}: the arc does not certify: {e}"));
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+        let n = marched_samples(&branch.carrier);
         assert!(samples.contains(&n), "d = {d}: {n} samples");
+    }
+}
+
+/// **A traced arc's certificate is rest's, bit for bit** (C2). The dome's
+/// `z = 0.2` arc and its oblique one, each traced and then read again
+/// from the carrier alone: the wall's image the trace certified is the
+/// image the pcurve mint derives for that carrier, and the edge
+/// certificate at rest reads the trace's three limbs to the bit, the
+/// tube's pads and node boxes among them. So a body that holds the
+/// carrier and nothing else of the trace (an imported copy, or a fresh
+/// adoption of the same carriers) is certified as the traced one was.
+///
+/// Red against: the trace keeping a pcurve fitted through its own
+/// marched chart points; the trace reading the wall's chart on its own
+/// cells where rest reads the certificate's grid.
+#[test]
+fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
+    let d = 1.0;
+    let (oblique, dom) = dome_tilt(d);
+    let zcut = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.5, -d / 8.0, 0.2),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let wall = dome_wall(d);
+    for (what, plane) in [("the z cut", zcut), ("the oblique cut", oblique)] {
+        let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band())
+            .unwrap_or_else(|e| panic!("{what}: the arc certifies: {e}"));
+        let [branch] = out.branches.as_slice() else {
+            panic!("{what}: expected one branch, got {}", out.branches.len());
+        };
+        let traced = branch.pcurve_b.as_ref().expect("the wall's image");
+        let minted = geom_brep::FittedLane::<f64>::certified()
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the mint images the carrier: {e:?}"));
+        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
+            panic!("{what}: the mint's row is a general image");
+        };
+        let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
+            c.knot_values()
+                .runs()
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .chain(c.control().iter().flat_map(|p| [p.x, p.y]))
+                .map(f64::to_bits)
+                .collect()
+        };
+        assert!(
+            bits(traced) == bits(minted),
+            "{what}: the image the trace certified is the image the mint derives"
+        );
+        let rest = geom_brep::plane_nurbs_limbs(
+            &branch.carrier,
+            branch.params,
+            &plane,
+            &wall,
+            fixture_lever(dom.extent),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: the arc certifies at rest: {e:?}"));
+        let cert = &branch.certificate;
+        assert_eq!(
+            (
+                cert.on_locus_max.to_bits(),
+                cert.hull_sup.to_bits(),
+                cert.tube_transversality.to_bits(),
+                cert.tube_boxes,
+                format!("{:?}", cert.tube),
+            ),
+            (
+                rest.on_locus_max.to_bits(),
+                rest.hull_sup.to_bits(),
+                rest.tube_transversality.to_bits(),
+                rest.tube_boxes,
+                format!("{:?}", rest.tube),
+            ),
+            "{what}: rest reads the trace's certificate"
+        );
+    }
+}
+
+/// **A traced loop's certificate is rest's, bit for bit** (C2): the
+/// dome's closed level loop at `d = 1` and `d = 3`, a carrier of about a
+/// thousand spans that closes on itself, read as
+/// [`a_traced_arcs_certificate_is_rests_bit_for_bit`] reads an arc. The
+/// image the trace certified is the image the mint derives from the
+/// carrier alone, and rest reads the trace's three limbs to the bit.
+///
+/// Red against: as the arc's row, on a carrier whose image starts and
+/// ends at one point of the wall.
+#[test]
+fn a_traced_loops_certificate_is_rests_bit_for_bit() {
+    for d in [1.0, 3.0] {
+        let (_, dom) = dome_tilt(d);
+        let level = Surface::Plane {
+            frame: geom::Frame::new(
+                dom.center,
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let wall = dome_wall(d);
+        let out = ssi::plane_nurbs_ssi(&level, &wall, dom, band())
+            .unwrap_or_else(|e| panic!("d = {d}: the loop certifies: {e}"));
+        let [branch] = out.branches.as_slice() else {
+            panic!("d = {d}: expected one branch, got {}", out.branches.len());
+        };
+        let traced = branch.pcurve_b.as_ref().expect("the wall's image");
+        let minted = geom_brep::FittedLane::<f64>::certified()
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("d = {d}: the mint images the loop: {e:?}"));
+        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
+            panic!("d = {d}: the mint's row is a general image");
+        };
+        let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
+            c.knot_values()
+                .runs()
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .chain(c.control().iter().flat_map(|p| [p.x, p.y]))
+                .map(f64::to_bits)
+                .collect()
+        };
+        assert!(
+            bits(traced) == bits(minted),
+            "d = {d}: the image the trace certified is the image the mint derives ({} and {} \
+             control points)",
+            traced.control().len(),
+            minted.control().len()
+        );
+        let rest = geom_brep::plane_nurbs_limbs(
+            &branch.carrier,
+            branch.params,
+            &level,
+            &wall,
+            fixture_lever(dom.extent),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("d = {d}: the loop certifies at rest: {e:?}"));
+        let cert = &branch.certificate;
+        assert_eq!(
+            (
+                cert.on_locus_max.to_bits(),
+                cert.hull_sup.to_bits(),
+                cert.tube_transversality.to_bits(),
+                cert.tube_boxes,
+                format!("{:?}", cert.tube),
+            ),
+            (
+                rest.on_locus_max.to_bits(),
+                rest.hull_sup.to_bits(),
+                rest.tube_transversality.to_bits(),
+                rest.tube_boxes,
+                format!("{:?}", rest.tube),
+            ),
+            "d = {d}: rest reads the trace's certificate"
+        );
+    }
+}
+
+/// The samples a marched carrier was fitted through: its net's control
+/// points, one per sample.
+fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
+    match carrier {
+        geom::Curve3::Nurbs(net) => net.control().len(),
+        _ => 0,
     }
 }
 
@@ -4866,40 +5198,42 @@ fn rounds_at_the_wall(
     )
 }
 
-/// **A loop past the step budget refuses typed at the wall.** At ε 8e-15
-/// the dome's level loop takes about 19 350 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band at about 8.4e-15 m.
-/// One refinement round fits the budget, to about 19 860 samples, and its
-/// refused residual does not fall (8.38e-15 to 8.39e-15 m), so the wall
-/// refuses before the next round, naming the two refused rounds and the
-/// arithmetic's floor. At 9e-15 the loop certifies on its marched
-/// samples, so 8e-15 is where this row's subject is. A branch never
-/// grows past the wall, and the refusal is the resource limit, not a
-/// verdict on the carrier. (The plane's ℝ⁴ trace marched about 19 350
-/// samples too, but its first round would have overrun the steps, so it
-/// refused on one round, the residual's trend unread, with the march's
-/// levers.)
+/// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
+/// the dome's level loop takes about 19 230 marched samples, inside the
+/// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
+/// One refinement round fits the budget, to about 19 560 samples, and its
+/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
+/// wall refuses before the next round, naming the two refused rounds and
+/// the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// where this row's subject is. A branch never grows past the wall, and
+/// the refusal is the resource limit, not a verdict on the carrier. (The
+/// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
+/// first-order alone, marched about 19 350 samples, but its first round
+/// would have overrun the steps, so it refused on one round, the
+/// residual's trend unread, with the march's levers.)
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let level = Surface::Plane {
-        origin: dom.center,
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            dom.center,
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
-    if !at_the_compiled_default("the level loop at 8e-15") {
+    if !at_the_compiled_default("the level loop at 8.2e-15") {
         return;
     }
-    let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, band_at(8e-15));
-    let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8e-15", &r);
+    let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, band_at(8.2e-15));
+    let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8.2e-15", &r);
     assert_eq!(
         trend,
         ResidualTrend::Stalled,
         "the refused residual stopped falling"
     );
     assert!(
-        (19_700..20_000).contains(&samples),
+        (19_400..20_000).contains(&samples),
         "one round's samples: {samples}"
     );
     assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
@@ -4908,20 +5242,22 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         "the march's samples: {rounds:?}"
     );
     assert!(
-        shown.contains("stopped falling") && shown.contains("the arithmetic's floor"),
-        "the floor claimed: {shown}"
+        shown.contains("over two rounds the refused residual stayed in band")
+            && !shown.contains("floor"),
+        "the stall named, no cause claimed: {shown}"
     );
 }
 
-/// **Refinement past the arithmetic's floor meets the wall typed, with
-/// the floor in its history.** At ε 8e-15 limb 2 reads the dome's `z =
-/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples: the enclosure's
-/// width, not a between-sample error, so halving every refused gap
-/// doubles the samples and leaves the margin where it was. At 9e-15 the
-/// arc certifies, so the floor sits between the two. The rounds
-/// run from about 4 490 samples until the next would overrun the
-/// branch's step budget, every one in band on limb 2 at the same width,
-/// and the refusal is the wall's, its ending naming the floor.
+/// **Refinement whose margin does not fall meets the wall typed, with
+/// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
+/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// every refused gap doubles the samples and leaves the margin where it
+/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// samples until the next would overrun the branch's step budget, every
+/// one in band: on limb 2 at the same width, or on limb 1 where the wall
+/// image's own resolution, a few `f64` ulps of the wall's point and above
+/// this ε, is what the foot reads. The refusal is the wall's, its ending
+/// naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -4929,13 +5265,15 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// puts the line at `√G`, the geometric midpoint between flat (`1`) and
 /// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
 #[test]
-fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
+fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
     let (_, dom) = dome_tilt(d);
     let zcut = Surface::Plane {
-        origin: Point3::new(0.5, -d / 8.0, 0.2),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, -d / 8.0, 0.2),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     if !at_the_compiled_default("the zcut at 8e-15") {
         return;
@@ -4945,14 +5283,14 @@ fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
     assert_eq!(
         trend,
         ResidualTrend::Stalled,
-        "the floor stalled the residual"
+        "the flat margin stalled the residual"
     );
     assert!(
         shown.contains(
-            "the refused residual stopped falling, so at this ε and scale it is the \
-             arithmetic's floor"
+            "over two rounds the refused residual stayed in band or its bound never fell when \
+             the step budget stopped refinement"
         ),
-        "the ending names the floor: {shown}"
+        "the ending names the stall: {shown}"
     );
     let (first, last) = (rounds[0].samples, rounds[rounds.len() - 1].samples);
     assert!(
@@ -4961,16 +5299,21 @@ fn refinement_past_the_arithmetics_floor_meets_the_wall_typed() {
     );
     let margins: Vec<f64> = rounds
         .iter()
-        .map(|round| match round.margin {
+        .filter_map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(m) => m,
+                    geom_core::ErrorTextReading::Value(m) => Some(m),
                     other => panic!("a point margin: {other:?}"),
                 }
             }
-            _ => panic!("limb 2 in band every round: {rounds:?}"),
+            RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
+            _ => panic!("limb 1 or 2 in band every round: {rounds:?}"),
         })
         .collect();
+    assert!(
+        margins.len() >= 3,
+        "limb 2 reads the floor in three rounds or more: {rounds:?}"
+    );
     #[allow(clippy::cast_precision_loss)]
     let growth = last as f64 / first as f64;
     let (lo, hi) = margins.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), m| {
@@ -5011,9 +5354,7 @@ fn a_loop_whose_seeds_newton_carries_into_its_tube_is_found_once() {
     let d = 1.0;
     let apex = Point3::new(0.5, -d / 4.0 + 0.005, 0.5);
     let level = Surface::Plane {
-        origin: apex,
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
     };
     let dom = SsiDomain {
         center: apex,
@@ -5054,16 +5395,20 @@ fn a_spent_step_budget_ends_by_the_rung_that_held_its_steps() {
     use geom_brep::ssi::StepBound;
     let s = 1000.0;
     let sphere = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: s,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(s, geom_core::Tol::witness()),
     };
     let cylinder = Surface::Cylinder {
-        origin: Point3::new(0.03 * s, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 0.08 * s,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.03 * s, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.08 * s, geom_core::Tol::witness()),
     };
     let domain = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -5131,9 +5476,11 @@ fn close_crossings_wall(gap: f64, height: f64) -> NurbsSurface<f64> {
 /// The plane `y = 0`, which cuts [`close_crossings_wall`].
 fn close_crossings_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.5, 0.0, 0.5),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -5169,7 +5516,7 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = first.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+    let n = marched_samples(&first.carrier);
     assert_eq!(n, 4, "{at}: the marched metre's samples");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
@@ -5322,9 +5669,11 @@ fn warped_flat_wall(alpha: f64, width: f64, kappa: f64) -> NurbsSurface<f64> {
 fn a_flat_wall_whose_chart_bends_answers_as_the_plane_it_is() {
     let eps = band().zero();
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -5407,9 +5756,11 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
     let plane = Surface::Plane {
-        origin: Point3::new(0.5, 0.0, 0.5),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.5, 0.0, 0.5),
@@ -5424,7 +5775,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| b.pcurve_b.as_ref().map_or(0, |c| c.control().len()))
+            .map(|b| marched_samples(&b.carrier))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");
@@ -5811,9 +6162,11 @@ fn chart_truth(wall: &NurbsSurface<f64>) -> ChartTruth {
 fn graph_cut() -> (Surface<f64>, SsiDomain) {
     (
         Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         },
         SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
@@ -5949,9 +6302,11 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
 fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
     let eps = band().zero();
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let dom = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -6176,15 +6531,16 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
     }
 }
 
-/// **A pair bending late refuses as near tangent once, without
-/// refining toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
+/// **A pair bending late refuses on the tube once, without refining
+/// toward the wall.** Two branches `a = v − ½ − ψ` and `a = g`,
 /// `g = 1e-2`, straight to the knot at ¾ and bending by `β(u − ¾)²`
 /// after, `β = −3, 1`, at ε 1e-6: the march on the straight part can keep
 /// a step landing on the other branch, and its carrier, across the two,
 /// fails limbs 1 and 2 at a margin halving does not lower. Refinement
-/// asks limb 3 once where the refused residual stops falling, and the tube
-/// refuses with the clearer angle's lever, as main refused both pairs,
-/// where refining on would add three samples a round to the step wall.
+/// asks limb 3 once where the refused residual stops falling, and the
+/// tube escalates — its enclosure across both branches holds zero, which
+/// proves no sliver and no transversality — where refining on would add
+/// three samples a round to the step wall.
 /// Run at its own band.
 #[test]
 fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
@@ -6194,8 +6550,12 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
         let at = format!("β = {beta}");
         let r = ssi::plane_nurbs_ssi(&plane, &bend_pair(0.5, beta, 0.75, 1e-2), dom, b);
         assert!(
-            matches!(r, Err(SsiError::TubeStraddles { .. })) && near_tangent(&r),
-            "{at}: limb 3's refusal, the clearer angle, got {r:?}"
+            r.as_ref().is_err_and(SsiError::tube_enclosure_undecided) && near_tangent(&r),
+            "{at}: limb 3's escalation on its enclosure, the clearer angle, got {r:?}: {}",
+            r.as_ref()
+                .err()
+                .map(|e| e.ending(geom_brep::recourse::Reading::Build))
+                .unwrap_or_default()
         );
     }
 }
@@ -6203,8 +6563,9 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// **The uncertified door refines as far as limbs 1 and 2 locate a
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
-/// march tolerance and band of 1e-9: the triple holds 173 control
-/// points, limbs 1 and 2 pass it, and limb 3's tube straddles the band.
+/// march tolerance and band of 1e-9: the triple holds 178 control
+/// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
+/// zero, which escalates.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
     let (plane, dom) = graph_cut();
@@ -6214,7 +6575,7 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
             .unwrap_or_else(|e| panic!("the uncertified trace: {e}"));
     assert_eq!(
         carrier.control().len(),
-        173,
+        178,
         "refined until limbs 1 and 2 pass"
     );
     let again = ssi::certify_rung3(
@@ -6226,7 +6587,9 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
         band_at(1e-9),
     );
     assert!(
-        matches!(again, Err(SsiError::TubeStraddles { .. })),
+        again
+            .as_ref()
+            .is_err_and(SsiError::tube_enclosure_undecided),
         "limbs 1 and 2 pass the returned triple and limb 3's tube straddles: {again:?}"
     );
 }

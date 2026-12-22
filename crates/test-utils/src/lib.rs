@@ -6,9 +6,6 @@
 //! - [`census`], the one declared-set-against-witnessed-set
 //!   comparison, so a suite whose subject is a list kept in step by
 //!   hand does not keep a second copy of the comparator that way too.
-//! - [`cone_cut`], a double cone cut by a plane in double-double
-//!   arithmetic: the oracle the plane × cone rows in two crates judge a
-//!   served line pair, and their fixtures' poses, against.
 //! - [`f6`], the ratified `Display` contract's predicate — a refusal
 //!   renders as a sentence and never as its own `Debug` dump — with the
 //!   variant identifier read off the value rather than written down
@@ -19,6 +16,8 @@
 //!   approximation limit at the tolerance rows it cannot certify at.
 //! - [`pinned_red`], a red row pinned to stop where main stops it, at
 //!   the ε rows it is red at, while the row that owns its fix is open.
+//! - [`pinned_text`], a message pinned by its text, each number it
+//!   computes pinned by a range rather than by its printed digits.
 //! - [`fuzz`], the harness every randomized falsification sweep draws
 //!   its RNG, its per-run seed and its EFFORT dial from.
 //! - [`offer`], an offered tolerance executed: the refusal re-raised
@@ -63,16 +62,18 @@
 //! nothing should: a crate that no production manifest names cannot be
 //! reached from a production build path.
 //!
-//! Being a LEAF with ZERO dependencies is the other half of the point.
+//! Being a LEAF of the tree — no dependency on any crate of it; its one
+//! dependency is the external leaf `libm`, for D9 — is the other half
+//! of the point.
 //! `interval-transcendentals/` is its own workspace root and is
 //! path-depended on by `geom-core` (the interval scalar's backend),
 //! so its tests could never have used a harness living in `geom-core`
 //! without inverting the layering. Below everything, there is no cycle
 //! to create.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod arc_row;
 pub mod census;
-pub mod cone_cut;
 pub mod f6;
 pub mod fuzz;
 pub mod kernel_limit;
@@ -80,6 +81,8 @@ pub mod offer;
 pub mod own_thread;
 pub mod panic_capture;
 pub mod pinned_red;
+pub mod pinned_text;
+pub mod rates;
 pub mod refusal;
 pub mod roster;
 pub mod seam_census;
@@ -138,10 +141,9 @@ pub fn symbol_id(name: &str) -> u64 {
 ///   whole-file granularity. A file that also carries production code puts
 ///   the invocation INSIDE that file's `#[cfg(test)]` module, because this
 ///   crate is a dev-dependency and does not exist in a production build —
-///   and because a bare top-level `#[cfg(test)]` line is what this tree's
-///   source censuses read as the production/test cut, so a second one makes
-///   that cut ambiguous (`mesh`'s `the_eps_inventory_is_pinned` asserts
-///   there is at most one). A file whose whole module is already
+///   and because a bare top-level `#[cfg(test)]` line is what some of this
+///   tree's source censuses read as the production/test cut, so a second one
+///   makes that cut ambiguous. A file whose whole module is already
 ///   `#[cfg(test)] mod …` in its parent needs neither.
 ///
 /// # What the paths mean

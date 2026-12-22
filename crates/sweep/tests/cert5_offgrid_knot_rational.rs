@@ -135,7 +135,7 @@ fn body_posture(row: &str, out: &(MassMeasurement<f64>, Option<f64>)) -> EpsPost
 fn offgrid_interior_v_knots(row: &str, lofted: &sweep::Lofted<f64>) -> usize {
     let body = &lofted.body;
     let interior_of = |face: topo::FaceKey| -> Vec<f64> {
-        let Some(geom::Surface::Nurbs(net)) = body.face_surface(face) else {
+        let Ok(geom::Surface::Nurbs(net)) = body.face_surface(face) else {
             panic!("{row}: a loft wall is a spline")
         };
         let knots = net.knot_values_v();
@@ -152,6 +152,8 @@ fn offgrid_interior_v_knots(row: &str, lofted: &sweep::Lofted<f64>) -> usize {
     let walls: Vec<topo::FaceKey> = lofted
         .side_faces
         .iter()
+        .flatten()
+        .flatten()
         .flatten()
         .flatten()
         .copied()
@@ -308,37 +310,30 @@ fn row(
         got.enclosure.volume,
         got.enclosure.volume_pad
     );
-    // PAD CEILING, pinned separately so a loosening enclosure cannot
-    // absorb the accuracy row: the schedule is fixed, so the pad is
-    // what the schedule achieves. Each face is read about a vertex of
-    // the shell's first quadrature face (`topo::props`'
-    // `shell_reference`), so on these walls, centred on the world
-    // origin, a quadrature face's lever is their diameter where the
-    // origin's was their radius (`m8_3_rational_volume`'s ceiling).
-    // blade-10 measured 1.11e-6 at 1e-9, 1.08 times the target: the
-    // ceiling is the measure with headroom, not a bound the rule
-    // guarantees.
-    let ceiling = 4.0 * QUAD_TARGET_LEN_FACTOR * eps;
-    assert!(
-        got.enclosure.volume_pad < ceiling,
-        "PAD CEILING {name}: volume pad {} vs {ceiling}",
-        got.enclosure.volume_pad
+    // NEAR: the row's window, `4·QUAD_TARGET_LEN_FACTOR·ε` of the oracle,
+    // asked as the comparison (`[tolerance.measure]`) rather than read
+    // off the pinned resolution's pad, which promises only `len·A/2`. So
+    // a loosening enclosure cannot absorb the row above, and a straddle
+    // floor would leave the claim undecided.
+    let within = 4.0 * QUAD_TARGET_LEN_FACTOR * eps;
+    let near = topo::Settle::Contains {
+        lo: want - within,
+        hi: want + within,
+        name: "cert5_blade_volume_near",
+    };
+    let asked = topo::mass_properties(
+        &body,
+        Tol::witness(),
+        near.within(topo::test_support::pinned_budget()),
+    )
+    .unwrap_or_else(|e| panic!("NEAR {name}: the volume's nearness is not decided: {e}"));
+    assert_eq!(
+        asked.stop,
+        Stop::Settled(topo::SettleVerdict::Holds(true)),
+        "NEAR {name}: the volume is not certified within {within:e} of the oracle {want}: \
+         {asked:?}"
     );
-    // The measure the ceiling's comment cites, held where it was taken.
-    if name == "blade-10 (deg 3)" && eps == DEFAULT_EPS {
-        assert!(
-            (got.enclosure.volume_pad / BLADE_10_PAD_AT_DEFAULT_EPS - 1.0).abs() < 0.01,
-            "MEASURED {name}: volume pad {} moved from the {BLADE_10_PAD_AT_DEFAULT_EPS} the \
-             ceiling's comment cites",
-            got.enclosure.volume_pad
-        );
-    }
 }
-
-/// blade-10's volume pad at the default ε, the measure the ceiling's
-/// comment cites (blade-8 at v-degree 1 read the same pad, before its
-/// walls became one slab each).
-const BLADE_10_PAD_AT_DEFAULT_EPS: f64 = 1.106_6e-6;
 
 /// **The regression row** (issue 453): SIX stations, a quadratic skin,
 /// and a rational wall whose interior v knots are off the composite's
@@ -361,7 +356,7 @@ fn six_stations_with_offgrid_knots_certify() {
 /// This row was blade-8 at v-degree 1, whose six knots were `k/7` and
 /// whose pre-fix floor was 6.425e-4 m. A degree-1 loft through three or
 /// more sections is now one wall per slab, each a single span in `v`
-/// (`work/tesslane/loft-of-three-or-more-sections-at-degree-one-is-unmeshable.md`),
+/// (TESSLANE's closed row `loft-of-three-or-more-sections-at-degree-one-is-unmeshable`),
 /// so its walls carry no interior knot. Degree 3 is the lowest degree
 /// at which ten even stations put six knots in one wall, all off-grid
 /// (at degree 2, nine stations' knots land on sixteenths). No pre-fix

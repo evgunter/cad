@@ -12,7 +12,7 @@
 //! face's in-face walk refuses over a box (`CorruptLoop`;
 //! `work/inside/a-whole-turn-circle-cap-refuses-corrupt-loop-over-a-box-where-f64-answers.md`),
 //! so a read that needs a cap's crossing reads nothing, and no mutant
-//! of the ray's edge arms (`boolean::solid_contain::edge_gap`, the
+//! of the ray's edge arms (`solid_contain::edge_gap`, the
 //! curved arm, `reaches_root_in_band`) turns any of them red today. The
 //! day that walk reads, the curved edge's reading is first live over a
 //! box, and these are where a wrong answer would show. They were
@@ -60,46 +60,45 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
     let (x, z) = (Vec3::new(one, zero, zero), Vec3::new(zero, zero, one));
     let [(z0, r0), (z1, r1)] = rims(kind, a, b);
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(Point3::new(r0, zero, z0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(r0, zero, z0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let wall = match kind {
         Kind::Cylinder => Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: z,
-            radius: a,
-            u_ref: x,
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
         },
         Kind::Frustum => Surface::Cone {
-            apex: Point3::new(zero, zero, a),
-            axis: z,
-            half_angle: T::from_f64(K.atan()),
-            u_ref: x,
+            frame: geom::Frame::new(Point3::new(zero, zero, a), z, x),
+            half_angle: geom::HalfAngle::fixture(T::from_f64(K.atan())),
         },
         Kind::SphereCap => Surface::Sphere {
-            center: Point3::origin(),
-            radius: a,
-            axis: z,
-            u_ref: x,
+            frame: geom::Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(a, geom_core::Tol::witness()),
         },
     };
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: wall,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
     let rim = |at: T, r: T, axis: Vec3<T>| {
-        let circle = Curve3::circle(Point3::new(zero, zero, at), axis, r, x);
+        let circle = Curve3::circle(
+            Point3::new(zero, zero, at),
+            axis,
+            geom_core::Size::fixture(r),
+            x,
+        );
         EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {
-            origin: Point3::new(zero, zero, at),
-            normal,
-            u_ref: x,
+            frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     if let Kind::SphereCap = kind {
         body.mef(

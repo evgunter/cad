@@ -10,7 +10,7 @@ cost: M
 
 
 
-Filed by `splice/spline-region-charge`, from its sweep for the class "an f64 cut of a control net (knot insertion, de Casteljau, a window restriction, out of homogeneous form) whose box, hull or offsets decide, with no charge for the cut's rounding". That PR charges the spline face placement's two instances (`topo/src/boolean/spline_region.rs`, now `topo/src/spline_trim.rs`: the carrier floor and the trim's pieces), where a point on a sheet `1e5` out read off its carrier and a query on a trim curve was given a side at the 1e-12 row. **This row was read, not reproduced.** Confidence: high that it is uncharged, low that it matters (the slack is relative).
+Filed by `splice/spline-region-charge`, from its sweep for the class "an f64 cut of a control net (knot insertion, de Casteljau, a window restriction, out of homogeneous form) whose box, hull or offsets decide, with no charge for the cut's rounding". That PR charges the spline face placement's two instances (`topo/src/spline_region.rs`, now `topo/src/spline_trim.rs`: the carrier floor and the trim's pieces), where a point on a sheet `1e5` out read off its carrier and a query on a trim curve was given a side at the 1e-12 row. **This row was read, not reproduced.** Confidence: high that it is uncharged, low that it matters (the slack is relative).
 
 ## What
 
@@ -36,3 +36,17 @@ bound.
 Charge the arm for its net's rounding, the bound the cut now carries, or show
 the relative slack below every band the arm meters, and say so where the arm
 is gated.
+
+## The cut is well conditioned (2026-12-11, `oneround/spline-drift`)
+
+Under `[simple.conditioned]` (Ev, PRs 6329 and 8299: nothing at `f64`
+charges, pads or estimates rounding) this row's ask, a charge for the
+restricted net's rounding, is not one the kernel takes. The net an arm is
+read off is a convex blend of exact control data: each Boehm insertion
+blends at a ratio of sorted knots in `[0, 1]`, each restriction splits at
+a fraction inside the cell's own range, and every weight is shown
+positive, so each cut point is a weighted average of the chart's control
+points, held about the control box's middle, and computed at `f64` as
+if exact. `Patch::net` now carries no bound at all (`Tracked` is gone),
+so the door this row found missing has nothing to carry. Closing the row
+is its owner's call.

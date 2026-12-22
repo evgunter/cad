@@ -336,7 +336,7 @@ pub(crate) fn met(run: Result<LaneRun, PropsError>) -> Result<FaceCutBounds, Pro
 }
 
 /// Why the patch door gave no enclosure at the target: it stopped short
-/// (its floor or its work wall, with the narrowest enclosure it
+/// (its floor or its budget, with the narrowest enclosure it
 /// reached), or it refused.
 #[derive(Debug)]
 pub(crate) enum Unmet {

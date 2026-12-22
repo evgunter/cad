@@ -33,7 +33,7 @@ use geom::{NurbsSurface, Surface};
 use geom_brep::recourse::Reading;
 use geom_brep::{CertifyError, EdgeCurveSpec, EdgeDescriptionSpec, Pcurve, PcurveCertifyError};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Bounds, Point2, Point3, Real, Tol, Vec2};
+use geom_core::{Band, Bounds, Point2, Point3, Real, Tol};
 use std::sync::Arc;
 use topo::construction::Construct;
 use topo::{AtRestPolicy, Body, EulerOpError, FaceKey, HalfEdgeKey, PcurveMintError};
@@ -75,8 +75,8 @@ fn chart<T: AtRestPolicy>(lift: f64) -> Surface<T> {
 fn bent<T: AtRestPolicy>(lift: f64, bend: f64) -> Surface<T> {
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(|(x, y)| {
@@ -118,18 +118,24 @@ fn stated<T: AtRestPolicy + Bounds>(
         carrier.eval(T::one()) - carrier.eval(T::zero()),
     );
     let zero = |x: T| x.lo() == 0.0 && x.hi() == 0.0;
-    let image = if zero(d.x) || zero(d.y) {
+    let image = if zero(d.x) {
         Pcurve::IsoLine {
-            p0: Point2::new(o.x, o.y),
-            pl: Vec2::new(d.x, d.y),
-            ends: None,
+            line: geom_brep::ChartLine::column(o.x),
+            at0: o.y,
+            rate: d.y,
+        }
+    } else if zero(d.y) {
+        Pcurve::IsoLine {
+            line: geom_brep::ChartLine::row(o.y),
+            at0: o.x,
+            rate: d.x,
         }
     } else {
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let knots = KnotVector::clamped(vec![t0.lo(), t0.lo(), t1.hi(), t1.hi()], 1).unwrap();
         let curve = Arc::new(
             geom::NurbsCurve2::new(
-                Knots::from(knots).lift(Real::from_f64),
+                Knots::from(knots).fixture_at(Real::from_f64),
                 vec![Point2::new(a.x, a.y), Point2::new(b.x, b.y)],
                 vec![T::one(); 2],
             )
@@ -190,7 +196,7 @@ fn at_build<T: AtRestPolicy + Bounds>(place: Place) -> Result<(), CertifyError> 
     let (edge, spec) = stated(&body, face, row, false);
     match body.set_edge_curve(edge, spec, Tol::witness()) {
         Ok(_) => Ok(()),
-        Err(EulerOpError::Certification { error }) => Err(error),
+        Err(EulerOpError::DescriptionUncertified { error, .. }) => Err(error),
         Err(other) => {
             panic!("{place:?}: the stated route refuses through certification: {other:?}")
         }

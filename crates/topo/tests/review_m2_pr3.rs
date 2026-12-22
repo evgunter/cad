@@ -16,7 +16,9 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::{EdgeDescriptionSpec, MappedCurve, MappedSource, SketchSegment, newell_plane};
+use geom_brep::{
+    EdgeDescriptionSpec, MappedCurve, MappedSource, SketchLine, SketchSegment, newell_plane,
+};
 use geom_core::Tol;
 use geom_core::{Affine3, Arc2, Band, Decide, Point2, Point3, Vec3};
 use topo::construction::Construct;
@@ -65,11 +67,13 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
     let rim = |s0: Point2<T>, s1: Point2<T>, p0: Point3<T>, p1: Point3<T>, place| EdgeCurveSpec {
         description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
             MappedSource::PlacedSegment {
-                segment: SketchSegment::Line { a: s0, b: s1 },
+                segment: SketchSegment::Line(
+                    SketchLine::through(s0, s1).expect("two distinct points"),
+                ),
                 place,
             },
         )),
-        carrier: Curve3::line(p0, (p1 - p0) / p0.distance(p1)),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(p1 - p0).0),
         param_start: T::zero(),
         param_end: p0.distance(p1),
     };
@@ -82,7 +86,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
                 vec: w,
             },
         )),
-        carrier: Curve3::line(p0, w / w.norm()),
+        carrier: Curve3::line(p0, geom_core::UnitVec3::chord(w).0),
         param_start: T::zero(),
         param_end: w.norm(),
     };
@@ -90,7 +94,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
         |corners: &[Point3<T>]| newell_plane(corners, corners[1] - corners[0], band()).unwrap();
 
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let e_ab = body
         .mev(
             MevSite::Lone {
@@ -123,7 +127,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sc, sa, c, a, place_bottom),
             FaceSurface::New {
                 surface: plane(&[c, b, a]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -152,7 +156,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sa, sb, a1, b1, place_top),
             FaceSurface::New {
                 surface: plane(&[a, b, b1, a1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -166,7 +170,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sb, sc, b1, c1, place_top),
             FaceSurface::New {
                 surface: plane(&[b, c, c1, b1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -180,7 +184,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
             rim(sc, sa, c1, a1, place_top),
             FaceSurface::New {
                 surface: plane(&[c, a, a1, c1]),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -190,7 +194,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
         seed.face,
         FaceSurface::New {
             surface: plane(&[a1, b1, c1]),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -210,7 +214,7 @@ fn e2e_mini_extrude_triangle_prism_passes_tiers_and_upgrades() {
     assert_eq!(body.vertices().count(), 6);
     assert_eq!(body.edges().count(), 9);
     assert_eq!(body.faces().count(), 5);
-    assert_eq!(body.surfaces().count(), 5);
+    assert_eq!(body.surface_slots().count(), 5);
     assert_eq!(validate(&body), Ok(()));
     assert_eq!(validate_closed(&body), Ok(()));
     // At rest the un-upgraded body names all nine chords, once each by
@@ -256,7 +260,7 @@ fn e2e_prism_dual_lane_matches_f64() {
     common::describe_as_intersections(&mut f, Tol::witness());
     common::describe_as_intersections(&mut d, Tol::witness());
     // The dual takes the `_structural` twin — the whole battery holding
-    // no certified lane, check 7 through the closed form — which is
+    // no quadrature lane, check 7 measured in closed form — which is
     // where every certificate compared below is produced; the f64 row
     // beside it runs the composed door on the same construction.
     assert_eq!(
@@ -299,7 +303,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mev cert failure mutated body");
 
     // 2. mef with a stale Shared surface key (the semantic-rewrite
@@ -307,10 +314,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     let err = body
         .mef(
             MefSite::Chords { he1: he, he2: he },
-            EdgeCurveSpec::self_loop_circle_at(Point3::origin()),
+            topo::test_support::unit_circle_from(Point3::origin()),
             FaceSurface::Shared {
                 key: stale_surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -327,7 +334,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     // 3. mef whose curve fails certification (wrong carrier): the
     //    self-loop site (trivially same-loop) with a carrier pinned
     //    nowhere near start(he1).
-    let mut bad = EdgeCurveSpec::self_loop_circle_at(Point3::new(50.0, 50.0, 50.0));
+    let mut bad = topo::test_support::unit_circle_from(Point3::new(50.0, 50.0, 50.0));
     bad.param_start = 0.0; // keep the spec well-formed; endpoints are wrong
     let err = body
         .mef(
@@ -337,7 +344,10 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             Tol::witness(),
         )
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "mef cert failure mutated body");
 
     // 4. set_edge_curve: non-adjacent Intersection description.
@@ -354,7 +364,8 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     assert!(
         matches!(
             err,
-            EulerOpError::DescriptionNotAdjacent { .. } | EulerOpError::Certification { .. }
+            EulerOpError::DescriptionNotAdjacent { .. }
+                | EulerOpError::DescriptionUncertified { .. }
         ),
         "{err:?}"
     );
@@ -364,10 +375,13 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     let mut spec = EdgeCurveSpec::line_between(p0, p1);
     spec.carrier = Curve3::line(
         p0 + Vec3::new(0.0, 0.0, 100.0 * eps()),
-        (p1 - p0) / p0.distance(p1),
+        geom::stated_direction((p1 - p0) / p0.distance(p1)),
     );
     let err = body.set_edge_curve(ek, spec, Tol::witness()).unwrap_err();
-    assert!(matches!(err, EulerOpError::Certification { .. }), "{err:?}");
+    assert!(
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
+        "{err:?}"
+    );
     assert_eq!(snapshot(&body), before, "setter cert failure mutated body");
 
     // 6. set_face_surface: stale Shared key.
@@ -376,7 +390,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
             seed.face,
             FaceSurface::Shared {
                 key: stale_surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap_err();
@@ -410,13 +424,15 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Replace the top cap's plane with one shifted definitely off the
     // top vertices (1000·eps ≥ K·eps at every CI row).
     let shifted = Surface::Plane {
-        origin: Point3::new(0.5, 0.5, 1.0 + 1000.0 * eps()),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.5, 1.0 + 1000.0 * eps()),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
     };
     let swap = || FaceSurface::New {
         surface: shifted.clone(),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let rim: Vec<_> = body
         .edges()
@@ -449,7 +465,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
     // Anchoring: the old plane is still referenced by four Intersection
     // descriptions, so it must survive the orphan sweep.
     assert!(
-        body.get_surface(old_surface).is_some(),
+        body.get_surface(old_surface).is_ok(),
         "descriptions must anchor the old surface"
     );
     // Tiers 1–2 still structurally clean; tier 3 reports the swap.
@@ -480,7 +496,9 @@ fn lamina() -> (
     topo::construction::MefCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -502,19 +520,27 @@ fn lamina() -> (
     (body, seed, split)
 }
 
-/// The lamina's one tier-3 finding once every other check passes: its two
+/// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides.
+/// orientation no reading decides; both wear the plane facing one way,
+/// so check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
     let found = validate_geometric(body, Tol::witness());
+    let found = topo::test_support::but_mergeable_at(
+        found,
+        // Both of its edges: the merge's surgery refuses two digons of
+        // zero area (an outline would shrink to a vertex), so its kill set
+        // is not there to read, and check 12 reads each chord a glue.
+        &body.edges().map(|(k, _)| k).collect::<Vec<_>>(),
+    );
     assert!(
         matches!(
-            found.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::OrientationUndecided {
+            found.as_slice(),
+            [ValidationError::OrientationUndecided {
                 reading: topo::OrientationUnread::Volume { .. },
                 ..
-            }])
+            }]
         ),
         "the lamina's one finding is its unread orientation: {found:?}"
     );
@@ -559,21 +585,21 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let theta = 3.0 * eps();
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let tilted = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::new(0.0, theta.sin(), theta.cos()),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::unit_x(),
+        ),
     };
     let flat_key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -581,7 +607,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
         split.face,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -593,9 +619,11 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(!errs.is_empty());
     assert!(
-        errs.iter()
-            .all(|e| matches!(e, ValidationError::SliverDihedral { .. })),
-        "only sliver reports expected: {errs:?}"
+        errs.iter().all(|e| matches!(
+            e,
+            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
@@ -606,12 +634,18 @@ fn survives_sliver_dihedral_isolated_at_rest() {
             seed.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    body.set_face_surface(split.face, FaceSurface::Shared { key, sense: true })
-        .unwrap();
+    body.set_face_surface(
+        split.face,
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     describe_every_edge_in(&mut body, key);
     assert_only_its_orientation_unread(&body);
 }
@@ -625,7 +659,9 @@ fn survives_nurbs_seed_gate_and_clear() {
     // Mid-construction (open) state: tier-3 must surface the TIER-2
     // failures verbatim, not geometric reports.
     let mut body = Body::<f64>::new();
-    let _open_seed = body.mvfs(Point3::origin(), true).unwrap();
+    let _open_seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
         errs.iter()
@@ -633,19 +669,18 @@ fn survives_nurbs_seed_gate_and_clear() {
         "gate breached — geometric report on a structurally open body: {errs:?}"
     );
     // Closed lamina with the seed's Nurbs still in place: refused by
-    // name at tier 3.
+    // name at tier 3, by the session box, which cannot bound a face
+    // whose net bounds no region.
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let key = body
         .set_face_surface(
             split.face,
             FaceSurface::New {
                 surface: flat.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -654,14 +689,21 @@ fn survives_nurbs_seed_gate_and_clear() {
     describe_every_edge_in(&mut body, key);
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
-        errs.iter().any(
-            |e| matches!(e, ValidationError::UncertifiableSurface { face } if *face == seed.face)
+        matches!(
+            &errs[..],
+            [ValidationError::SessionBoxUncovered { face, .. }] if *face == seed.face
         ),
         "{errs:?}"
     );
     // Clearing it through the public setter leaves only check 7's.
-    body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
-        .unwrap();
+    body.set_face_surface(
+        seed.face,
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     assert_only_its_orientation_unread(&body);
     let _ = seed;
 }
@@ -711,7 +753,7 @@ fn fixed_planar_face_arc_boundary_bulge_reported_at_tier3() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -772,7 +814,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
         carrier: Curve3::circle(
             Point3::new(0.5, 0.0, 0.0),
             Vec3::unit_z(),
-            0.5,
+            geom_core::Size::fixture(0.5),
             Vec3::new(-1.0, 0.0, 0.0),
         ),
         param_start: 0.0,
@@ -783,17 +825,18 @@ fn fixed_aliased_interval_refused_at_public_setter() {
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification { .. }
+        EulerOpError::DescriptionUncertified { .. }
     ));
     // The 8-turn-wrong interval — the exact schedule alias — is now
     // refused by the same typed gate, and the body is untouched.
     assert!(matches!(
         body.set_edge_curve(edge, mk(PI + 8.0 * TAU), Tol::witness())
             .unwrap_err(),
-        EulerOpError::Certification {
+        EulerOpError::DescriptionUncertified {
             error: geom_brep::CertifyError::StatedInterval {
                 refused: geom_brep::StatedSpan::Winding(geom_brep::WindingReading::Exceeded),
-            }
+            },
+            ..
         }
     ));
     // The honest half-circle interval attaches through the gate. (Its
@@ -823,7 +866,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 /// FIXED (was `finding_self_loop_dihedral_is_vacuous_at_rest`, B2+S3):
 /// tier 3 used to be blind on self-loop edges (chord = 0 ⇒ margin = 0
 /// ⇒ vacuously Smooth, and no boundary containment at all): a circular
-/// scaffolding face claiming a plane a full meter away from its own
+/// face claiming a plane a full meter away from its own
 /// boundary circle — at a genuine 90° wedge to its neighbor — passed
 /// clean. Now the extent arm is the carrier diameter (the 90° wedge
 /// classifies definitely Transverse — real teeth, no sliver report),
@@ -832,7 +875,9 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 #[test]
 fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -851,32 +896,28 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
             Tol::witness(),
         )
         .unwrap();
-    // Self-loop circular face at B (scaffolding circle in the z = 0
-    // plane, center (2,0,0), radius 1).
-    let circ = body
-        .mef_chord(
-            MefSite::Chords {
-                he1: seg.he_minus,
-                he2: seg.he_minus,
-            },
-            Tol::witness(),
-        )
-        .unwrap();
+    // Self-loop circular face at B (the unit circle in the z = 0
+    // plane, center (2,0,0)).
+    let circ = topo::test_support::mef_unit_circle(
+        &mut body,
+        MefSite::Chords {
+            he1: seg.he_minus,
+            he2: seg.he_minus,
+        },
+        Point3::new(1.0, 0.0, 0.0),
+        Tol::witness(),
+    );
     let z0 = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
     let y0 = Surface::Plane {
-        origin: Point3::origin(),
-        normal: Vec3::unit_y(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
     };
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: z0,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -884,7 +925,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         split.face,
         FaceSurface::New {
             surface: y0.clone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -902,7 +943,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         circ.face,
         FaceSurface::New {
             surface: y0.clone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -1150,49 +1191,59 @@ mod interval_lane {
     }
 
     /// FIXED (was `finding_interval_lane_refuses_self_loop_scaffolding`,
-    /// B1's scaffolding side): the self-loop sugar — `mef_chord` on a
-    /// self-loop site attaches the canonical circle — was refused at
-    /// Interval even on fully dyadic coordinates (the full-period
-    /// endpoint at tau is inexact). It now certifies: interval REPLAY
-    /// of f64 histories that used self-loop scaffolding works, keeping
-    /// Q1's replay-shares-topology story intact.
+    /// B1's self-loop side): a self-loop's whole-turn circle was refused
+    /// at Interval even on fully dyadic coordinates (the full-period
+    /// endpoint at tau is inexact). A stated circle at a self-loop site
+    /// now certifies at Interval: interval REPLAY of f64 histories that
+    /// state a self-loop's circle works, keeping Q1's
+    /// replay-shares-topology story intact.
     #[test]
     fn fixed_interval_lane_certifies_self_loop_scaffolding() {
         let mut body = Body::<Interval>::new();
         let seed = body
-            .mvfs(common::identity_map(0.0, 0.0, 0.0), true)
+            .mvfs(
+                common::identity_map(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
+        let at = common::identity_map(1.0, 0.0, 0.0);
         let seg = body
             .mev_line(
                 MevSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                common::identity_map(1.0, 0.0, 0.0),
+                at,
                 Tol::witness(),
             )
             .unwrap(); // axis-aligned dyadic: certifies
-        let split = body
-            .mef_chord(
-                MefSite::Chords {
-                    he1: seg.he_plus,
-                    he2: seg.he_minus,
-                },
-                Tol::witness(),
-            )
-            .unwrap(); // dyadic digon chord: certifies
-        // The self-loop site: the sugar's scaffolding circle now
-        // certifies at Interval (tight squares ⇒ clean [0, hi]
-        // residual enclosures ⇒ Zero, decoration intact).
+        body.mef_chord(
+            MefSite::Chords {
+                he1: seg.he_plus,
+                he2: seg.he_minus,
+            },
+            Tol::witness(),
+        )
+        .unwrap(); // dyadic digon chord: certifies
+        // The self-loop site, with its whole-turn circle stated: it
+        // certifies at Interval (tight squares give clean [0, hi]
+        // residual enclosures, so Zero, decoration intact).
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Chords {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
+                topo::test_support::unit_circle_from(at),
+                FaceSurface::Inherit,
                 Tol::witness(),
             )
             .unwrap();
+        let edge = body.get_half_edge(circ.he_plus).unwrap().edge;
+        let curve = body.get_edge(edge).unwrap().curve;
+        assert!(
+            body.get_curve_geom(curve).unwrap().certified().is_some(),
+            "the self-loop's circle is certified at Interval"
+        );
         assert_eq!(validate(&body), Ok(()));
-        let _ = (split, circ);
     }
 }

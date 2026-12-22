@@ -313,11 +313,11 @@ fn a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it() {
 /// **A knife's end is the blend's own building decision**: the end the
 /// fold reads picks the side the ball rests on (a cusp's in the material,
 /// as a convex link's; a slit's in the void, as a concave link's), so the
-/// fold records it under the blend's `fillet3_knife_end`, which the flip
-/// lane reads, and not under tier 3's shared `material_cusp_side`. The
-/// link carries that reading as its convexity margin.
+/// blend records its `material_cusp_side` as a choice, which the flip lane
+/// reads, and none of it as a check. The link carries that reading as its
+/// convexity margin.
 #[test]
-fn a_knifes_end_is_recorded_under_the_blends_own_name() {
+fn a_knifes_end_is_recorded_as_the_blends_choice() {
     use sweep::blend::Convexity;
     use sweep::blend::battery::{BlendRequest, run_battery};
     let band = geom_core::Band::linear(tol()).expect("the run's band");
@@ -328,8 +328,9 @@ fn a_knifes_end_is_recorded_under_the_blends_own_name() {
         let edge = knife_at(what, &body, on_the_z_axis);
         let req = BlendRequest {
             body: &body,
-            edges: vec![edge],
-            size: 0.3,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![edge]),
+            size: geom_core::Size::fixture(0.3),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let verdict = run_battery(&req, band).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -337,24 +338,25 @@ fn a_knifes_end_is_recorded_under_the_blends_own_name() {
         let link = verdict.chains[0].first();
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
-            link.convexity_margin.predicate, "fillet3_knife_end",
+            link.convexity_margin.predicate,
+            geom_brep::MATERIAL_CUSP_SIDE,
             "{what}"
         );
-        let named = |name| {
+        let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == name)
+                .filter(|v| v.predicate == geom_brep::MATERIAL_CUSP_SIDE && v.role == role)
                 .count()
         };
         assert!(
-            named("fillet3_knife_end") > 0,
-            "{what}: the end is on the log"
+            named(geom_core::k_stats::Role::Choice) > 0,
+            "{what}: the end is on the log as a choice"
         );
         assert_eq!(
-            named(geom_brep::MATERIAL_CUSP_SIDE),
+            named(geom_core::k_stats::Role::Check),
             0,
-            "{what}: and not as a shape reading"
+            "{what}: and not as a check"
         );
     }
 }
@@ -408,7 +410,7 @@ fn a_lune_refuses_a_ball_wider_than_its_crescent() {
             .err()
             .unwrap_or_else(|| panic!("{what}: built a ball wider than its crescent"));
         let BlendError::KnifeEdge {
-            edge: at,
+            meet: sweep::blend::Meet::Edge(at),
             margin,
             refusal: KnifeRefusal::NoRoom { radius },
         } = refusal.error
@@ -951,7 +953,7 @@ fn the_chamfer_refuses_every_knife_at_its_one_arm() {
             .err()
             .unwrap_or_else(|| panic!("{what}: chamfered a knife"));
         assert!(
-            matches!(refusal.error, BlendError::ChamferArmUnsupported { edge: at, .. } if at == edge),
+            matches!(refusal.error, BlendError::ChamferArmUnsupported { meet: sweep::blend::Meet::Edge(at), .. } if at == edge),
             "{what}: {:?}",
             refusal.error
         );

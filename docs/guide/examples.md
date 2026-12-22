@@ -2,7 +2,7 @@
 
 This project does not keep a folder of toy snippets. The examples
 *are* the test corpus: the demo tour renders real parts, and the
-editor-core corpus documents are replayed and measured by CI. Both are
+editor-core corpus documents are built and measured by CI. Both are
 kept honest by assertions, so nothing here can drift away from the
 kernel it documents.
 
@@ -66,7 +66,7 @@ the PATHS lattice and so classifies every corner at authoring; raw
 
 | scene(s) | module | demonstrates | pins |
 |---|---|---|---|
-| `bracket` | `bracket.rs` | A PATHS outline (polyline + constructive `fillet`) lifted into a recipe document by `LoopProgram::from_recorded` and extruded; `Node::Split` across both legs, its section chords named by their ends | The closed-form volume; the halves partition the body; chamfering the split half's chords by name refuses `UnsupportedRunOut` (a live wall) |
+| `bracket` | `bracket.rs` | A PATHS outline (polyline + constructive `fillet`) lifted into a recipe document by `LoopProgram::from_recorded` and extruded; `Node::Split` across both legs, its section chords named by their ends | The closed-form volume; the halves partition the body; chamfering the split half's chords by name builds, each chord's band cut off where it meets a side wall |
 | `plate`, `vase`, `sheave`, `chute` | `bodies.rs` | The body ops on public API: a genus-2 holed plate, full and partial revolves, plane+cylinder+cone+torus on one part | — |
 | `rocker` | `rocker.rs` | The complete fillet-corner taxonomy: arc×line, line×line, line×arc, arc×arc, through the PATHS fused fillet verbs (`fillet_arc`, `arc_fillet`, `arc_fillet_arc`, plus the plain line×line seam); and a keyhole's convex creases rounded after the extrude by `fillet_edges` | Not a corner typed by hand — every one is DERIVED from its two carriers; each declaration verified, `TangencyContradicted` on a lie. Branch choice read back with `ValidatedLoop::blend_arcs`. The 3-D creases are selected by description (`query` kind predicates on the keyhole's struts), the volume checked against the closed form |
 | `diefillet`, `diepips`, `diecomposed` | `diefillet.rs` | Rolling-ball `fillet_edges`; a 21-ball closed-group cut; M6 in-place composition surgery | Sequential pip cuts would present a trimmed sphere as an operand — refused typed. A tilted ball pole makes plane×sphere non-polar — refused typed |
@@ -81,8 +81,8 @@ the PATHS lattice and so classifies every corner at authoring; raw
 | `crosslap`, `crosslap_exploded` | `crosslap.rs` | Boolean-of-boolean joinery | The mate glues its contacts on their decided zero |
 | `projectbox` | `projectbox.rs` | A 15-op boolean chain: four round bosses unioned, then bored through, with a per-op closed-form volume oracle | — |
 | `projectbox` (sectioned half) | `cutaway.rs` | The first `topo::split`, on a boolean result, through two bored bosses: each boss section one face ringed by its bore; `topo::plane_section` read back against the closed-form areas; then `transform_rigid` | Split output carries no contacts, so it takes plain tier 3 — the 3/3′ rule in action |
-| `heatsink5/7/9` | `heatsink.rs` | The recipe layer via `pncad::document`: one document, structural-param edits, downstream-only recompute, stable `Instance(i)` names | **Named gap F4**: a Boolean node cannot consume a Pattern node's `Instances` payload, so the union step honestly lives outside the document |
-| `bench`, `bench60`, `bench90` | `assembly.rs` | The assembly stop: three part documents in a `Workspace`, instances of them in two assembly documents — a mated stand whose near post is pinned to the world on a turntable — values on the world's axes, a spin by the document parameter `swing` and slides that turn its spot about the turntable's pivot — and whose other placements are SOLVED from the mates and values in their bundles, each value a formula of `swing` on the world's axes, with a crate resting on the shelf's top face, and a flat-pack layout that patterns a part, placed by values — through `SetConstraints`, `AddConstraint`, `SetVarValue`, `assemble`, `split`/`inline` and `update_to_store`. `docs/guide/assembly.md` is the prose | The stand's posts are seated FLUSH with the shelf's ends; the crate rests by a plane mate onto the shelf's top face, flipped, with values sliding and spinning it on that face; the A5 gate certifies all three at every swing. Three `SetVarValue` edits turn the bench to 30°, 60° and 90°, each re-running exactly the four instances on the turntable's chain — the near post and the three copies placed on it, each of whose values reads `swing`; every placed vertex is checked against the turntable's chain composed by hand. The layout is disjoint and passes outright. The stand's post sides name the posts' cap faces, so migrating both posts to a shorter version brings the shelf down with them; the crate names the shelf's top face, so a thicker shelf lifts it and the shorter posts lower it; the gate certifies each. Live library findings are commented at the site that meets each: #945 (mates and patterns do not compose), #946, #947 |
+| `heatsink5/7/9` | `heatsink.rs` | The recipe layer via `pncad::document`: one document, structural-param edits, downstream-only recompute, stable `Instance(i)` names | **Named gap F4**: a Boolean node could not consume a Pattern node's plural value (then an `Instances` payload; a family is now read spliced at a list seat, `…xs`), so the union step honestly lives outside the document |
+| `bench`, `bench60`, `bench90` | `assembly.rs` | The assembly stop: three part documents in a `Workspace`, instances of them in two assembly documents — a mated stand whose near post is pinned to the world on a turntable — values on the world's axes, a spin by the document parameter `swing` and slides that turn its spot about the turntable's pivot — and whose other placements are SOLVED from the mates and values in their bundles, each value a formula of `swing` on the world's axes, with a crate resting on the shelf's top face, and a flat-pack layout that patterns a part, placed by values — through `SetConstraints`, `AddConstraint`, `SetVarValue`, `assemble`, `split`/`inline` and `update_to_store`. `docs/guide/assembly.md` is the prose | The stand's posts are seated FLUSH with the shelf's ends; the crate rests by a plane mate onto the shelf's top face, opposed, with values sliding and spinning it on that face; the A5 gate certifies all three at every swing. Three `SetVarValue` edits turn the bench to 30°, 60° and 90°, each re-running exactly the four instances on the turntable's chain — the near post and the three copies placed on it, each of whose values reads `swing`; every placed vertex is checked against the turntable's chain composed by hand. The layout is disjoint and passes outright. The stand's post sides name the posts' cap faces, so migrating both posts to a shorter version brings the shelf down with them; the crate names the shelf's top face, so a thicker shelf lifts it and the shorter posts lower it; the gate certifies each. Live library findings are commented at the site that meets each: #945 (mates and patterns do not compose), #946, #947 |
 | — | `probe.rs` | The K-telemetry sweep (`cargo run -- k-probe out.csv`) | One process per ε row |
 
 One deliberate exception worth knowing: the `bracket` scene is retired
@@ -98,9 +98,12 @@ lattice — the junction checks are local and all four corners are sharp
 
 18 documents in 16 modules — `islands` registers three, every other
 module registers one. Where the tour shows *kernel* usage, these
-show **recipe** usage: each one is a `Vec<DocEdit>` edit log replayed
-onto an empty document, never a hand-built graph — so each is also a
-worked example of the surface Python speaks.
+show **recipe** usage: each one is authored through the edit doors, a
+`DocEdit` at a time from an empty document, never a hand-built graph —
+so each is also a worked example of the surface Python speaks. The one
+exception is `die_composed_tour`, which the corpus loads from the save
+file the demo tour writes: a save holds the document's state, not the
+edits that authored it.
 
 Two properties make them a trustworthy example set. Several carry an
 exact **dyadic mass pin**, so the arithmetic is checked to the bit,
@@ -108,15 +111,17 @@ not to a tolerance. And `vocabulary()` derives node-kind and edit-kind
 tallies *from the documents themselves*, so adding a `Node` or
 `DocEdit` variant fails `vocabulary_coverage_is_total` until some
 document covers it — the corpus cannot silently fall behind the
-vocabulary. (Only `Sweep` sits knowingly at zero, waiting on the
-joined-path composition lane.)
+vocabulary. (Only `Sweep` sits knowingly at zero: it reads its profile
+and its path and stops at its frontier until the swept solid is built.
+No document holds a `Path` either, and the hand-written roster does not
+list it yet.)
 
 | document | demonstrates | pins |
 |---|---|---|
 | `plate_param` | **The parametric flagship.** A plate whose two hole radii are one shared `FreeVar`; the first document where editing a parameter changes a profile's *shape* | Four rows: the volume moves by the right derivative; one parameter drives both holes; `r = 0` refuses at replay naming loop and step; overlapping holes refuse at *validate* — a different door |
 | `die` | The M3 exact-oracle die (77 nodes) as a recipe, reused verbatim from the shared fixture so corpus and other suites cannot drift | Exact dyadic volume `7.8359375`, area `26.625`; a minimal-cone bump probe |
 | `table` | Four legs whose flush contacts glue on their decided zero | The legs meet the top on one carrier each, recorded as coincidences |
-| `heatsink` | Carries **both** shapes of "many fins": a `Pattern` whose payload is `Instances`, and the explicit placement+Union chain | Why both exist: a Boolean cannot consume an `Instances` payload. Fin bases sit 1/16 inside the base; flush, they would glue on their decided zero (D10) |
+| `heatsink` | Carries **both** shapes of "many fins": a `Pattern` whose value is a family of copies, and the explicit placement+Union chain | Why both exist: a Boolean could not consume the pattern's plural value (then an `Instances` payload). Fin bases sit 1/16 inside the base; flush, they would glue on their decided zero (D10) |
 | `slots` | Crossing slots: boolean-of-boolean, with coplanar floors glued on their decided zero | Exact pins `6.5` / `32.0` |
 | `islands` (×3) | The #93 doubly-nested island chain in general position, at two depths | `105` pins the exact `22.4375` that pre-#93 main silently returned as `22.5` — a fail-loud violation caught by an exact pin |
 | `tangency` | Fillet-constructed tangency beside hand-constructed (`.tangent()`) tangency | Its constructed joints are verified and record nothing; the same bracket with no constructor builds too, its joints decided tangent from the carriers and recorded for the `unproven-coincidence` lint |

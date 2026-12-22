@@ -15,7 +15,9 @@ use geom_brep::{
 use geom_core::{Point3, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
-use topo::{Body, ContactRecords, EulerOpError, validate, validate_closed, validate_geometric};
+use topo::{
+    Body, ContactRecords, EdgeSubject, EulerOpError, validate, validate_closed, validate_geometric,
+};
 
 use crate::common;
 use common::{
@@ -32,10 +34,10 @@ fn geometric_cube_passes_all_three_tiers() {
     assert_eq!(t.body.vertices().count(), 8);
     assert_eq!(t.body.edges().count(), 12);
     assert_eq!(t.body.faces().count(), 6);
-    assert_eq!(t.body.surfaces().count(), 6);
+    assert_eq!(t.body.surface_slots().count(), 6);
     assert!(
         t.body
-            .surfaces()
+            .described_surfaces()
             .all(|(_, s)| matches!(s, Surface::Plane { .. }))
     );
     // At rest the un-upgraded chords are named — all twelve, once each
@@ -125,25 +127,25 @@ fn tier_three_refuses_a_hand_flipped_face_sense() {
 fn without_the_top_cap_tier3_rejects_the_nurbs_seed() {
     // The seed face carrying the honest "no description yet" Nurbs
     // state at rest: tier 1/2 fine, tier 3 rejects it by name (put the
-    // state back through the public setter).
+    // state back through the public setter), by the session box, which
+    // cannot bound a face whose net bounds no region, before check 1.
     let t = geometric_cube::<f64>(Tol::witness());
     let mut body = t.body;
     let seed_face = t.seed.face;
     body.set_face_surface(
         seed_face,
-        FaceSurface::New {
-            surface: Surface::nurbs_placeholder(),
-            sense: true,
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
     assert_eq!(validate_closed(&body), Ok(()));
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
-        errs.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::UncertifiableSurface { face } if *face == seed_face
-        )),
+        matches!(
+            &errs[..],
+            [topo::ValidationError::SessionBoxUncovered { face, .. }] if *face == seed_face
+        ),
         "{errs:?}"
     );
 }
@@ -155,11 +157,16 @@ fn wrong_cache_is_rejected_at_attachment() {
     // untouched.
     let eps = Tol::witness().get().eps;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let edges_before = body.edges().count();
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = Curve3::line(Point3::new(0.0, 100.0 * eps, 0.0), Vec3::unit_x());
+    spec.carrier = Curve3::line(
+        Point3::new(0.0, 100.0 * eps, 0.0),
+        geom_core::UnitVec3::exact_x(),
+    );
     let err = body
         .mev(
             MevSite::Lone {
@@ -173,11 +180,12 @@ fn wrong_cache_is_rejected_at_attachment() {
     assert!(
         matches!(
             err,
-            EulerOpError::Certification {
+            EulerOpError::DescriptionUncertified {
+                edge: EdgeSubject::Minted,
                 error: CertifyError::ResidualExceeded {
                     check: CertCheck::EndpointStart,
                     ..
-                }
+                },
             }
         ),
         "{err:?}"
@@ -259,8 +267,9 @@ fn dual_lane_decisions_match_f64_bit_for_bit() {
     // The dual goes through the `_structural` door, which is where every
     // certificate compared below is produced — all eleven checks run, checks
     // 7 and 10 through the closed form (the cube is planar, so it computes
-    // at a dual with a zero pad; the cube's one shell skips check 10), and
-    // none of them reads a certified lane. The
+    // at a dual with a zero pad; the cube's one shell skips check 10); check
+    // 7's sign is read at the dual's base, on the body copied out, every
+    // edge of which is certified there at f64. The
     // f64 lane's own composed-door rows are elsewhere in this file.
     use geom_core::Dual64;
     let mut f = geometric_cube::<f64>(Tol::witness());
@@ -294,7 +303,9 @@ fn near_tangent_intersection_attachment_escalates() {
     let eps = Tol::witness().get().eps;
     let theta = 3.0 * eps;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -313,11 +324,13 @@ fn near_tangent_intersection_attachment_escalates() {
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    normal: Vec3::unit_z(),
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -328,11 +341,13 @@ fn near_tangent_intersection_attachment_escalates() {
             seed.face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    normal: Vec3::new(0.0, theta.sin(), theta.cos()),
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, theta.sin(), theta.cos()),
+                        Vec3::unit_x(),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -349,11 +364,69 @@ fn near_tangent_intersection_attachment_escalates() {
     assert!(
         matches!(
             err,
-            EulerOpError::Certification {
+            EulerOpError::DescriptionUncertified {
+                edge: EdgeSubject::Keyed(edge),
                 error: CertifyError::Escalated {
                     check: CertCheck::Transversality,
                     ..
-                }
+                },
+            } if edge == split.edge
+        ),
+        "{err:?}"
+    );
+}
+
+/// **A minted chord's refusal names the minted edge**, not a key: `mef`
+/// handed a chord whose carrier stands 100·ε off its two vertices
+/// refuses before the mutation phase, about the edge it would mint.
+#[test]
+fn a_minted_chords_refusal_names_the_minted_edge() {
+    let eps = Tol::witness().get().eps;
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let seg = body
+        .mev_line(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            Point3::new(1.0, 0.0, 0.0),
+            Tol::witness(),
+        )
+        .unwrap();
+    let mut chord =
+        EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    chord.carrier = Curve3::line(
+        Point3::new(0.0, 100.0 * eps, 0.0),
+        geom_core::UnitVec3::exact_x(),
+    );
+    let err = body
+        .mef(
+            MefSite::Chords {
+                he1: seg.he_plus,
+                he2: seg.he_minus,
+            },
+            chord,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            Tol::witness(),
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            EulerOpError::DescriptionUncertified {
+                edge: EdgeSubject::Minted,
+                error: CertifyError::ResidualExceeded { .. },
             }
         ),
         "{err:?}"
@@ -365,7 +438,9 @@ fn totality_no_panics_on_poison_inputs() {
     // NaN coordinates, poison specs, Nurbs carriers: every failure is a
     // typed error — never a panic (D9).
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let nan = f64::NAN;
     assert!(matches!(
         body.mev_line(
@@ -375,11 +450,16 @@ fn totality_no_panics_on_poison_inputs() {
             Point3::new(nan, 0.0, 0.0),
             Tol::witness(),
         ),
-        Err(EulerOpError::Certification { .. })
+        Err(EulerOpError::DescriptionUncertified {
+            edge: EdgeSubject::Minted,
+            ..
+        })
     ));
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = Curve3::nurbs_placeholder();
+    spec.carrier = geom::test_support::poisoned_nurbs_segment();
+    // The poisoned net bounds no region: the edge has no cover, and the
+    // session box refuses it first, by that cause.
     assert!(matches!(
         body.mev(
             MevSite::Lone {
@@ -389,8 +469,9 @@ fn totality_no_panics_on_poison_inputs() {
             spec,
             Tol::witness(),
         ),
-        Err(EulerOpError::Certification {
-            error: CertifyError::Unimplemented
+        Err(EulerOpError::DescriptionUncertified {
+            error: CertifyError::SessionBoxUncovered { .. },
+            ..
         })
     ));
     assert_eq!(validate(&body), Ok(()));
@@ -400,7 +481,7 @@ fn totality_no_panics_on_poison_inputs() {
 ///
 /// Check 7 has two derivations: the certified quadrature, which no dual
 /// can reach, and the CLOSED FORM, which computes at every scalar with
-/// `pad = 0`. A `_structural` door holds no certified lane and makes
+/// `pad = 0`. A `_structural` door holds no quadrature lane and measures
 /// check 7 through the closed form, so on a planar body it hands a
 /// `Dual64` caller a genuine `+V` SIGN — the composed door's verdict,
 /// reached without its bound. This row is every at-rest door's verdict

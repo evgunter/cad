@@ -18,7 +18,7 @@ use crate::shared::surf::at_apex;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
-use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
+use geom_core::{Bounds, Decide, Interval, Point3, Vec3};
 
 /// A cone frame: apex, axis, the radial direction the tangency lies
 /// along, and the seam's turn from it about the axis.
@@ -69,13 +69,13 @@ fn served<T: Decide + Bounds>(
     cone: &Surface<f64>,
     plane: &Surface<f64>,
 ) -> Option<[(f64, f64); 3]> {
-    let lift = |s: &Surface<f64>| s.map_scalar(<T as Real>::from_f64);
+    let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
     let cone = lift(cone);
     let got = plane_cone_section(&lift(plane), &cone, &at_apex(&cone, T::one()), band());
     let Ok(PlaneConeSection::ApexTangentLine(Curve3::Line(geom::Line { dir, .. }))) = got else {
         return None;
     };
-    Some([dir.x, dir.y, dir.z].map(|x| (x.lo(), x.hi())))
+    Some([dir.get().x, dir.get().y, dir.get().z].map(|x| (x.lo(), x.hi())))
 }
 
 #[test]
@@ -87,19 +87,15 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
         let ortho = a.cross(r);
         let (st, ct) = f.seam_turn.sin_cos();
         let cone = Surface::Cone {
-            apex: f.apex,
-            axis: a,
-            half_angle: alpha,
-            u_ref: r * ct + ortho * st,
+            frame: geom::Frame::new(f.apex, a, r * ct + ortho * st),
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let grazed = a * alpha.cos() + r * alpha.sin();
         for tau in TAUS.map(|t| t * e) {
             for flip in [1.0, -1.0] {
                 let n = (r * (alpha + tau).cos() - a * (alpha + tau).sin()) * flip;
                 let plane = Surface::Plane {
-                    origin: f.apex,
-                    normal: n,
-                    u_ref: ortho,
+                    frame: geom::Frame::new(f.apex, n, ortho),
                 };
                 let row = format!("{} τ = {tau:e} c = {:+.3} ε = {e:e}", f.name, a.dot(n));
                 for (scalar, got) in [
@@ -121,4 +117,52 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
             }
         }
     }
+}
+
+/// **A plane stated far from the apex it passes through is served as
+/// stated at the apex.** A needle cone (`α = 1e-4`) at the origin and
+/// the plane that grazes it, its origin `900 m` off along both in-plane
+/// axes its normal splits evenly: the stored numbers put the apex on the
+/// plane exactly (the oracle's gap is zero), so the generator is served,
+/// the same line as for the plane stated at the apex.
+#[test]
+fn a_far_stated_grazing_plane_is_served_its_generator() {
+    let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+    let alpha = 1e-4_f64;
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let (n, t) = (Vec3::new(half, -half, 0.0), Vec3::new(half, half, 0.0));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            t * alpha.cos() - n * alpha.sin(),
+            Vec3::unit_z(),
+        ),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
+    let stated_at = |origin: Point3<f64>| Surface::Plane {
+        frame: geom::Frame::new(origin, n, Vec3::unit_z()),
+    };
+    let section =
+        |plane: &Surface<f64>| plane_cone_section(plane, &cone, &at_apex(&cone, 1.0), band);
+    assert!(
+        matches!(
+            section(&stated_at(Point3::origin())),
+            Ok(PlaneConeSection::ApexTangentLine(_))
+        ),
+        "stated at the apex: {:?}",
+        section(&stated_at(Point3::origin()))
+    );
+    let far_origin = Point3::new(-900.0, -900.0, 0.0);
+    let gap = crate::shared::stand_off::exact(
+        [0.0; 3],
+        [far_origin.x, far_origin.y, far_origin.z],
+        [n.x, n.y, n.z],
+    );
+    assert_eq!(gap, 0.0, "the fixture states the plane through the apex");
+    let far = section(&stated_at(far_origin));
+    assert_eq!(
+        format!("{far:?}"),
+        format!("{:?}", section(&stated_at(Point3::origin()))),
+        "stated 900 m off"
+    );
 }

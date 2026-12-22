@@ -31,7 +31,7 @@ decision.
 
 ## A face pick is spelled two ways
 
-- `face of feature N` — `matetool::face_of` (`matetool.rs`), the mate
+- `face of feature N` — `placement::face_of` (`placement.rs`), the mate
   panel item and its drop notice;
 - `<node> body B` — `Say for BlendTarget` (`blend.rs`), which the
   blend panel's target line and the face-frame datum form draw from the

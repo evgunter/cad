@@ -264,6 +264,7 @@ impl<T: SpanLocate> BandedLu<T> {
                 let f = self.first[i];
                 while dropped < f {
                     let y = x[dropped][c];
+                    // copysign-mint: asked — the dropped L zero takes its pivot's sign (f64 only)
                     let l = 0.0f64.copysign(at(dropped, dropped).value_channel());
                     if !y.value_channel().is_finite() {
                         poison = poison.or(Some((l, y)));
@@ -274,6 +275,9 @@ impl<T: SpanLocate> BandedLu<T> {
                 }
                 let mut s = x[i][c];
                 if let Some((l, y)) = poison {
+                    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the
+                    //   four (a value-channel read): a dropped term's structural zero, signed as
+                    //   its pivot
                     s = s - T::from_f64(l) * y;
                 } else if flips {
                     s = s - T::from_f64(-0.0);

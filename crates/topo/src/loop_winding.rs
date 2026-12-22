@@ -5,12 +5,16 @@
 //! roles by it; tier 3's check 6 planar arm (`validate`), which
 //! FALSIFIES a stored role and sense by it; the splitter's
 //! `splitting::section_loops::loop_sense`, which reads a section loop's
-//! role; and the chord joiner's `RimSide::holds_outer`, which reads
+//! role; and the chord joiner's `loop_holds_outer`, which reads
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
 //! (`boolean::join::ring_run_ccw`), to pick an island's new outer
-//! boundary. One home is what keeps them from answering about different
-//! carrier sets, by different claims, or by different arithmetic.
+//! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
+//! check 6 spline reading (`crate::spline_trim::chart_side`), which
+//! reads the chart's chains itself and decides their metered area
+//! through this module's ladder ([`winding_refined`]). One home is what
+//! keeps them from answering about different carrier sets, by different
+//! claims, or by different arithmetic.
 //!
 //! # Dimension (audit F4, `docs/predicate-dimension-audit.md`)
 //!
@@ -119,9 +123,13 @@ use geom_core::{Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
 use crate::live::linked;
+use crate::props::QuadLaneOf;
 
 /// The winding decision's predicate name: the K-stats key its margin is
-/// recorded under, and the name an escalation of it carries.
+/// recorded under, and the name an escalation of it carries. Every margin
+/// under it is a length in metres: a plane's mean width `2A/P`, and a
+/// spline chart's `2A·lever/P`, its chart mean width taken to metres by
+/// the least stretch over the region (`crate::spline_trim::chart_side`).
 pub(crate) const WINDING_PREDICATE: &str = "bool_ring_run_winding";
 
 /// [`Body::planar_run_winding_decided`]'s refusal: the run's walk from
@@ -167,7 +175,7 @@ const ENCLOSURE_PIECES: [usize; 4] = [16, 128, 1024, 8192];
 
 /// A curve as one traversal reads it: its carrier and the interval it
 /// spans, and whether the traversal runs with the carrier's parameter.
-type Traversed<'a, T> = ((&'a Curve3<T>, (T, T)), bool);
+pub(crate) type Traversed<'a, T> = ((&'a Curve3<T>, (T, T)), bool);
 
 /// The curve that closes an open run from the run's end back to its
 /// start: the straight chord, or a curve the caller has (the boolean
@@ -207,7 +215,7 @@ enum Closing<'a, T: Real> {
 /// What the sum reads of one traversed half: its start point, and its
 /// certified curve as traversed (`None` for a null-edge scaffold, which
 /// is its chord).
-type Step<'a, T> = (Point3<T>, Option<Traversed<'a, T>>);
+pub(crate) type Step<'a, T> = (Point3<T>, Option<Traversed<'a, T>>);
 
 impl<T: crate::props::AtRestPolicy> Body<T> {
     /// The signed winding of cycle loop `l` around `normal` (module
@@ -249,6 +257,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> LoopWinding<Result<Decided, Indeterminate>> {
+        // loop-discard: audited — the discarded variant is answered by name, not passed over: the
+        // arm returns LoopWinding::Empty, which the merge's role pass reads as not positive and
+        // planar_loop_winding reads as no winding
         let crate::entity::LoopBoundary::Cycle { first } =
             crate::live::proven(&self.loops, l, EntityId::Loop).boundary
         else {
@@ -361,14 +372,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         };
         for &he in halves {
             let hd = crate::live::proven(&self.half_edges, he, EntityId::HalfEdge);
-            let edge = linked(
-                &self.edges,
-                hd.edge,
-                EntityId::Edge,
-                EntityId::HalfEdge(he),
-                "edge",
-            );
-            let claim = edge.claim(he).unwrap_or_else(|| {
+            let edge = self.linked_edge(hd.edge, EntityId::HalfEdge(he), "edge");
+            let claim = edge.record().claim(he).unwrap_or_else(|| {
                 unreachable!(
                     "{}'s edge {} does not claim it in either slot: on a tier-1-valid body \
                      an edge claims the two half-edges that name it",
@@ -376,7 +381,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     EntityId::Edge(hd.edge)
                 )
             });
-            let curve = self.edge_curve_linked(hd.edge, edge).certified();
+            let curve = edge.certified();
             walked.push((
                 self.winding_point(hd.start, EntityId::HalfEdge(he), "start"),
                 curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
@@ -462,62 +467,97 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         band: geom_core::Band,
     ) -> Winding {
         let lane = T::quad_lane().ok_or(Unwound::Uncertified)?;
-        let point = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-        let edge = |((c, (t0, t1)), fwd): Traversed<'_, T>| {
-            SegmentQ::of(
-                (
-                    &c.map_scalar(|x| lane.lift(x)),
-                    (lane.lift(t0), lane.lift(t1)),
-                ),
-                fwd,
-            )
-            .ok_or(Unwound::Uncertified)
-        };
-        let lifted = walked
-            .iter()
-            .map(|&(p, c)| Ok((point(p), c.map(edge).transpose()?)))
-            .collect::<Result<Vec<_>, Unwound>>()?;
-        let closing = closing.map(edge).transpose()?;
-        let normal = Vec3::new(
-            lane.lift(normal.x),
-            lane.lift(normal.y),
-            lane.lift(normal.z),
-        );
-        let Some((&finest, coarser)) = ENCLOSURE_PIECES.split_last() else {
-            unreachable!("the piece counts are a non-empty constant")
-        };
-        // An edge with no term at `pieces` would be summed as its chord:
-        // that count reads nothing, and the finest refuses.
-        let margin = |pieces| {
-            let term = |edge: &Option<SegmentQ>| match edge {
-                None => Ok(None),
-                Some(edge) => edge.term(pieces).map_err(|NoTermAt| Unwound::Uncertified),
-            };
-            let points = lifted
-                .iter()
-                .map(|(p, c)| Ok((*p, term(c)?)))
-                .collect::<Result<Vec<_>, Unwound>>()?;
-            let (area, perimeter) = winding_sum(&points, point(end), term(&closing)?, open, normal);
-            Ok::<_, Unwound>(Margin::over_lever(area, perimeter))
-        };
-        for &pieces in coarser {
-            let Ok(read) = margin(pieces) else {
-                continue;
-            };
-            if crate::validate::decide("planar_winding_enclosure_refine", read, band).is_ok() {
-                return Ok(crate::validate::decide_reported(
-                    WINDING_PREDICATE,
-                    read,
-                    band,
-                ));
-            }
-        }
-        Ok(crate::validate::decide_reported(
-            WINDING_PREDICATE,
-            margin(finest)?,
-            band,
-        ))
+        lane.enclosed_winding(walked, end, closing, open, normal, band)
     }
+}
+
+/// [`Body::enclosed_winding`] with the lane in hand: the lift of every
+/// point and carrier through it, and the refinement of the interval sum.
+pub(crate) fn enclosed_winding_with<T: geom_core::Certifies>(
+    lane: crate::props::QuadLane<T>,
+    walked: &[Step<'_, T>],
+    end: Point3<T>,
+    closing: Option<Traversed<'_, T>>,
+    open: bool,
+    normal: Vec3<T>,
+    band: geom_core::Band,
+) -> Winding {
+    let point = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
+    let edge = |((c, (t0, t1)), fwd): Traversed<'_, T>| {
+        let (carrier, span) = lane.lift_traversed(c, (t0, t1));
+        SegmentQ::of((&carrier, span), fwd).ok_or(Unwound::Uncertified)
+    };
+    let lifted = walked
+        .iter()
+        .map(|&(p, c)| Ok((point(p), c.map(edge).transpose()?)))
+        .collect::<Result<Vec<_>, Unwound>>()?;
+    let closing = closing.map(edge).transpose()?;
+    let normal = Vec3::new(
+        lane.lift(normal.x),
+        lane.lift(normal.y),
+        lane.lift(normal.z),
+    );
+    // An edge with no term at `pieces` would be summed as its chord:
+    // that count reads nothing, and the finest refuses.
+    let margin = |pieces| {
+        let term = |edge: &Option<SegmentQ>| match edge {
+            None => Ok(None),
+            Some(edge) => edge.term(pieces).map_err(|NoTermAt| Unwound::Uncertified),
+        };
+        let points = lifted
+            .iter()
+            .map(|(p, c)| Ok((*p, term(c)?)))
+            .collect::<Result<Vec<_>, Unwound>>()?;
+        let (area, perimeter) = winding_sum(&points, point(end), term(&closing)?, open, normal);
+        Ok::<_, Unwound>(Margin::over_lever(area, perimeter))
+    };
+    winding_refined(&ENCLOSURE_PIECES, margin, band, true)
+}
+
+/// **A winding read off enclosures refined to a decision**: the margin
+/// `margin` reads at each of the caller's `rungs` in turn, coarse to fine
+/// (a planar cycle's [`ENCLOSURE_PIECES`], a chart's halvings), decided as [`WINDING_PREDICATE`] at the first count where it
+/// decides (**`planar_winding_enclosure_refine`**: the same margin, read
+/// where a finer enclosure may yet decide it), else at the finest, where
+/// a margin in band is `Zero` and an undecided one escalates. A count at
+/// which `margin` reads nothing is passed over; at the finest its error
+/// is the answer. The one ladder for a loop's signed area metered by its
+/// perimeter: a planar cycle's enclosed bulges here, and a spline face's
+/// loops in its chart (`crate::spline_trim::chart_side`), whose rungs
+/// are its curved pieces' halvings and its window's tile depths.
+///
+/// `zero_settles`: whether a coarse rung's `Zero` decides. A planar
+/// cycle's margin only tightens round its value, so a coarse `Zero`
+/// stands; a chart's is a lower bound on a width that a finer tiling
+/// raises, so there a coarse rung decides only a side.
+pub(crate) fn winding_refined<R: Copy, E>(
+    rungs: &[R],
+    mut margin: impl FnMut(R) -> Result<Margin<geom_core::Interval>, E>,
+    band: geom_core::Band,
+    zero_settles: bool,
+) -> Result<Result<Decided, Indeterminate>, E> {
+    let Some((&finest, coarser)) = rungs.split_last() else {
+        unreachable!("every caller's rungs are a non-empty constant")
+    };
+    for &pieces in coarser {
+        let Ok(read) = margin(pieces) else {
+            continue;
+        };
+        if crate::validate::decide("planar_winding_enclosure_refine", read, band)
+            .is_ok_and(|sign| zero_settles || sign != geom_core::Sign::Zero)
+        {
+            return Ok(crate::validate::decide_reported(
+                WINDING_PREDICATE,
+                read,
+                band,
+            ));
+        }
+    }
+    Ok(crate::validate::decide_reported(
+        WINDING_PREDICATE,
+        margin(finest)?,
+        band,
+    ))
 }
 
 /// **The winding sum's area and perimeter** (module docs), at any

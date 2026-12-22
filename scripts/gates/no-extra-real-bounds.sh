@@ -131,7 +131,7 @@ gate() {
   # no assumption about which lines are adjacent.
   near=$(gate_rust_code --statements "${GATE_SOURCE_FILES[@]}" | gate_grep -F Real)
   plus=$(printf '%s\n' "$near" \
-    | gate_grep -E '(\+[[:space:]]*([A-Za-z0-9_]+::)*Real([^A-Za-z0-9_]|$))|((^|[^A-Za-z0-9_])Real[[:space:]]*\+)' \
+    | gate_grep -E '(\+[[:space:]]*([A-Za-z0-9_]+::)*Real([^A-Za-z0-9_:]|$))|((^|[^A-Za-z0-9_])Real[[:space:]]*\+)' \
     | gate_exact_skip_filter)
   # `compound_without_plus` is awk, which has no "no match" status: it
   # exits 0 having printed nothing. A non-zero from it is a reader that
@@ -260,6 +260,7 @@ plant_prose_and_sole_bounds() {
     printf 'pub const R: &str = r#"T: PartialOrd + Real"#;\n'
     printf 'pub fn b<T: Real>(_x: T, _y: T) -> T { _x }\n'
     printf 'pub fn c<T: Real, U: Real>(_x: T, _y: U) {}\n'
+    printf 'pub fn d(a: f64, k: f64) -> f64 { a + geom_core::Real::cos(k) + Real::sin(k) }\n'
     printf 'pub struct P<T: Real> { pub x: T, pub y: T }\n'
     printf 'pub fn d<T: Real>(_t: T) where T::Assoc: Sized {}\n'
   } > "$1/crates/planted/src/lib.rs"

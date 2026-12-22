@@ -67,3 +67,11 @@ which this file removes.
 ## 2026-10-21 — re-banded
 
 P1 → P4. A small status-line design choice about one notice's lifetime.
+
+## 2026-12-04 — the notices are values now
+
+`frame::startup_notices` takes `frame::StartupNotice` (vnews,
+`startup-notices-door-takes-text`), so holding them means holding that
+enum rather than strings. Its `LaunchDirUnreadable(std::io::Error)` arm
+is neither `Clone` nor `PartialEq`, which a held badge that compares or
+retires notices may have to address.

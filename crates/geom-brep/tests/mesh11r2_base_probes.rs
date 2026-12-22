@@ -30,10 +30,12 @@ fn great(t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 #[test]
 fn r2_base_the_saturated_span_refuses_at_the_parse() {
     let sphere = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: RS,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     };
     let bd = band();
     let mut answered = Vec::new();
@@ -47,7 +49,7 @@ fn r2_base_the_saturated_span_refuses_at_the_parse() {
         let t0 = PI / 2.0 - delta;
         let t1 = t0 + 2.0 * PI + 2.0 * delta;
         let pair = vec![great(t0, t1, 0, 1), great(t1, t0 + 4.0 * PI, 1, 0)];
-        let r = curved_face(&sphere, &pair, true, bd).map(|f| f.area);
+        let r = curved_face(&sphere, &pair, geom_brep::FaceSense::ALONG, bd).map(|f| f.area);
         if !matches!(
             r,
             Err(PropsError::SphereLoop {

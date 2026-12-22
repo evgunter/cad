@@ -8,7 +8,7 @@
 use core::f64::consts::PI;
 
 use crate::shared::interval::iv;
-use geom_brep::{MappedCurve, MappedSource, SketchSegment};
+use geom_brep::{MappedCurve, MappedSource, SketchLine, SketchSegment};
 use geom_core::{Affine3, Arc2, Bounds, Interval, Point2, Point3, Real, Sym, Vec3};
 
 fn width(e: Interval) -> f64 {
@@ -29,10 +29,9 @@ const FAR: [f64; 2] = [1000.0, -700.0];
 fn segment(kind: &str, c: [f64; 2]) -> MappedCurve<Interval> {
     let p = |x: f64, y: f64| Point2::new(iv(c[0] + x), iv(c[1] + y));
     let segment = match kind {
-        "line" => SketchSegment::Line {
-            a: p(1.0, 0.0),
-            b: p(-1.0, 0.0),
-        },
+        "line" => SketchSegment::Line(
+            SketchLine::through(p(1.0, 0.0), p(-1.0, 0.0)).expect("two distinct points"),
+        ),
         "arc" => SketchSegment::Arc {
             a: p(1.0, 0.0),
             b: p(-1.0, 0.0),
@@ -175,7 +174,7 @@ const PER_SPLIT_NEAR: f64 = 1.5e-15;
 /// rotation by `s·angle` of its placed point, an extruded one its
 /// placed point plus `vec·s`. Answers the samples whose two spellings
 /// `same` tells apart.
-fn whole_range_mismatches<T: Real>(
+fn whole_range_mismatches<T: geom_core::spline::SpanLocate>(
     lift: impl Fn(f64) -> T,
     same: impl Fn(T, T) -> bool,
 ) -> Vec<String> {
@@ -189,10 +188,9 @@ fn whole_range_mismatches<T: Real>(
             lift(0.7),
         ) * Affine3::translation(v3(at[0], at[1], at[2]));
         let placed = |p: Point2<T>| place.transform_point(Point3::new(p.x, p.y, lift(0.0)));
-        let line = SketchSegment::Line {
-            a: p2(1.0, 0.0),
-            b: p2(-1.0, 0.5),
-        };
+        let line = SketchSegment::Line(
+            SketchLine::through(p2(1.0, 0.0), p2(-1.0, 0.5)).expect("two distinct points"),
+        );
         let arc = SketchSegment::Arc {
             a: p2(1.0, 0.0),
             b: p2(-1.0, 0.0),
@@ -204,7 +202,12 @@ fn whole_range_mismatches<T: Real>(
         };
         let (q, n, pt, angle, v) = (
             Point3::new(lift(at[0] + 1.0), lift(at[1] + 2.0), lift(at[2])),
-            v3(0.3, -0.2, 1.0),
+            // `(0.3, −0.2, 1)` over its length: a revolve axis is a unit
+            // direction.
+            {
+                let len = 1.13_f64.sqrt();
+                v3(0.3 / len, -0.2 / len, 1.0 / len)
+            },
             p2(2.0, 2.0),
             lift(-1.9),
             v3(0.5, -1.5, 3.0),
@@ -237,7 +240,10 @@ fn whole_range_mismatches<T: Real>(
                     MappedSource::RevolvedPoint {
                         point: pt,
                         place,
-                        axis: geom::Line { origin: q, dir: n },
+                        axis: geom::Line {
+                            origin: q,
+                            dir: geom_core::UnitVec3::checked(n),
+                        },
                         angle,
                     },
                     Affine3::rotate_point_about_axis(q, n, s * angle, placed(pt)),
@@ -285,7 +291,7 @@ fn a_whole_range_evaluates_as_the_unrestricted_source_bit_for_bit() {
     let (at_sym, _) = geom_core::sym::with_session(budget, || {
         whole_range_mismatches(
             Sym::<Interval>::from_f64,
-            |a: Sym<Interval>, b: Sym<Interval>| bits(a.value, b.value) && a.node() == b.node(),
+            |a: Sym<Interval>, b: Sym<Interval>| bits(a.value(), b.value()) && a.node() == b.node(),
         )
     });
     assert!(at_sym.is_empty(), "Sym<Interval>: {at_sym:?}");
@@ -299,10 +305,10 @@ fn a_whole_range_evaluates_as_the_unrestricted_source_bit_for_bit() {
 fn extensions_compose_in_the_range() {
     let place = Affine3::translation(Vec3::new(0.0, 0.0, 0.0));
     let sources = [
-        SketchSegment::Line {
-            a: Point2::new(1.0, 0.0),
-            b: Point2::new(-1.0, 0.5),
-        },
+        SketchSegment::Line(
+            SketchLine::through(Point2::new(1.0, 0.0), Point2::new(-1.0, 0.5))
+                .expect("two distinct points"),
+        ),
         SketchSegment::Arc {
             a: Point2::new(1.0, 0.0),
             b: Point2::new(-1.0, 0.0),

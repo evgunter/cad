@@ -1,6 +1,6 @@
 //! **A closed chain's junctions are judged against the links that
 //! touch them.** A chain's junction carries the two links the walk
-//! found incident to it (`battery::Junction`), and the G1 check reads
+//! found incident to it (`blend::Junction`), and the G1 check reads
 //! those — so a closed rim of N ≥ 3 arcs, whose junction list in walk
 //! order is rotated against its ring order, is judged at every
 //! junction between the two arcs that meet there and carves, where a
@@ -55,11 +55,12 @@
 
 use crate::common::approx::band;
 use geom_core::Tol;
-use sweep::blend::battery::{BlendRequest, Chain, ChainClosure, run_battery};
+use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{Chain, ChainClosure};
+use sweep::test_support::keyed::dome;
 use sweep::test_support::{
-    bored_block_of_arcs, boss_of_arcs, circle_arcs_at_z, cube, disc_of_arcs, dome, one_edge_rim_at,
-    pocket_of_arcs, resolved_links, walked_chains, walked_links, wedge_fill,
+    cube, dome_rims, n_arc_rims, resolved_links, walked_chains, walked_links, wedge_fill,
 };
 use topo::{Body, EdgeKey, VertexKey, validate_geometric};
 
@@ -163,8 +164,8 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
          less the n - 1 joins of the host trimlines"
     );
     assert_eq!(
-        out.naming.as_ref().map(|r| r.edge_joins.len()),
-        Some(n - 1),
+        out.naming.edge_joins.len(),
+        n - 1,
         "{what}: every host rim foot but the slit's is joined"
     );
     let moved = volume(&out.body, what) - v0;
@@ -193,32 +194,31 @@ fn carve_and_check(body: &Body<f64>, arcs: &[EdgeKey], signed: f64, what: &str) 
 /// the check reads it.
 #[test]
 fn every_junction_of_every_walked_chain_touches_both_its_links() {
-    let mut closed: Vec<(String, Body<f64>, f64)> = Vec::new();
+    // (name, (body, its rim of arcs, counted against its circle))
+    let mut closed = Vec::new();
     for n in 2..=5 {
-        closed.push((format!("{n}-arc disc"), disc_of_arcs(n, R, 1.0, tol()), 1.0));
+        closed.push((
+            format!("{n}-arc disc"),
+            n_arc_rims::disc_top(n, R, 1.0, tol()),
+        ));
     }
     for n in 2..=4 {
         closed.push((
             format!("{n}-arc bore"),
-            bored_block_of_arcs(n, L, 1.0, R, tol()),
-            1.0,
+            n_arc_rims::bore_top(n, L, 1.0, R, tol()),
         ));
         closed.push((
             format!("{n}-arc boss"),
-            boss_of_arcs(n, L, R, 1.0, 2.0, tol()),
-            L,
+            n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol()),
         ));
         closed.push((
             format!("{n}-arc pocket"),
-            pocket_of_arcs(n, L, R, 1.5, tol()),
-            1.5,
+            n_arc_rims::pocket_floor(n, L, R, 1.5, tol()),
         ));
     }
     let mut walks = 0;
-    for (name, body, z) in &closed {
-        let arcs = circle_arcs_at_z(body, *z);
+    for (name, (body, arcs)) in &closed {
         let n = arcs.len();
-        assert!(n >= 2, "{name}: a rim of arcs");
         let mut orders: Vec<Vec<EdgeKey>> = (0..n)
             .map(|k| {
                 let mut o = arcs.clone();
@@ -253,19 +253,19 @@ fn every_junction_of_every_walked_chain_touches_both_its_links() {
 }
 
 /// The incidence assertion itself, on one chain.
-fn assert_incident(chain: &Chain<f64>, name: &str) {
+fn assert_incident<B>(chain: &Chain<f64, B>, name: &str) {
     let links: Vec<_> = chain.links().collect();
     let n = links.len();
     for j in &chain.junctions {
         for (role, ix) in [("arriving", j.arriving()), ("leaving", j.leaving())] {
             let l = links[ix];
             assert!(
-                l.start == j.vertex || l.end == j.vertex,
+                l.start() == j.vertex || l.end() == j.vertex,
                 "{name}: the {role} link {:?} of junction {:?} does not touch it ({:?}→{:?})",
-                l.edge,
+                l.edge(),
                 j.vertex,
-                l.start,
-                l.end
+                l.start(),
+                l.end()
             );
         }
         assert_eq!(
@@ -282,9 +282,7 @@ fn assert_incident(chain: &Chain<f64>, name: &str) {
 #[test]
 fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
     for n in 2..=5 {
-        let body = disc_of_arcs(n, R, 1.0, tol());
-        let arcs = circle_arcs_at_z(&body, 1.0);
-        assert_eq!(arcs.len(), n, "the raised rim is the N arcs authored");
+        let (body, arcs) = n_arc_rims::disc_top(n, R, 1.0, tol());
         carve_and_check(&body, &arcs, -corner_fill(true), &format!("{n}-arc disc"));
     }
 }
@@ -295,9 +293,7 @@ fn n_arc_discs_carve_the_annulus_at_the_convex_closed_form() {
 #[test]
 fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
     for n in 2..=4 {
-        let body = pocket_of_arcs(n, L, R, 1.5, tol());
-        let arcs = circle_arcs_at_z(&body, 1.5);
-        assert_eq!(arcs.len(), n, "the floor rim is the N arcs authored");
+        let (body, arcs) = n_arc_rims::pocket_floor(n, L, R, 1.5, tol());
         carve_and_check(&body, &arcs, corner_fill(true), &format!("{n}-arc pocket"));
     }
 }
@@ -310,18 +306,10 @@ fn n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form() {
 #[test]
 fn n_arc_bores_and_boss_feet_carve_the_ladder_at_their_closed_forms() {
     for n in 2..=4 {
-        let bore = bored_block_of_arcs(n, L, 1.0, R, tol());
-        let arcs = circle_arcs_at_z(&bore, 1.0);
-        assert_eq!(arcs.len(), n, "the bore's cap rim is the N arcs authored");
+        let (bore, arcs) = n_arc_rims::bore_top(n, L, 1.0, R, tol());
         carve_and_check(&bore, &arcs, -corner_fill(false), &format!("{n}-arc bore"));
 
-        let boss = boss_of_arcs(n, L, R, 1.0, 2.0, tol());
-        let arcs = circle_arcs_at_z(&boss, L);
-        assert_eq!(
-            arcs.len(),
-            n,
-            "the boss's foot rim is the N arcs the top cuts"
-        );
+        let (boss, arcs) = n_arc_rims::boss_foot(n, L, R, 1.0, 2.0, tol());
         carve_and_check(&boss, &arcs, corner_fill(false), &format!("{n}-arc boss"));
     }
 }
@@ -351,9 +339,9 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
     );
     for (i, j) in chain.junctions.iter().enumerate() {
         assert_eq!((j.arriving(), j.leaving()), (i, i + 1));
-        let shared = [links[i].start, links[i].end]
+        let shared = [links[i].start(), links[i].end()]
             .into_iter()
-            .find(|v| *v == links[i + 1].start || *v == links[i + 1].end);
+            .find(|v| *v == links[i + 1].start() || *v == links[i + 1].end());
         assert_eq!(
             shared,
             Some(j.vertex),
@@ -363,8 +351,9 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
     match run_battery(
         &BlendRequest {
             body: &body,
-            edges,
-            size: RHO,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges),
+            size: geom_core::Size::fixture(RHO),
         },
         band(),
     ) {
@@ -399,13 +388,13 @@ fn an_open_three_link_chain_turns_at_both_junctions() {
 fn a_self_closed_link_counts_its_vertex_twice() {
     let body = dome(1.0, tol());
     let rims = [
-        one_edge_rim_at(&body, 1.0, 0.0),
-        one_edge_rim_at(&body, 0.5, 0.0),
+        body.one_edge_rim(0, dome_rims::EQUATOR),
+        body.one_edge_rim(0, dome_rims::BORE_FOOT),
     ];
     let [s, other] = <[_; 2]>::try_from(resolved_links(&body, &rims, RHO, band())).unwrap();
-    let v = s.start;
-    assert_eq!(s.end, v, "the equator rim is self-closed");
-    assert_ne!(other.start, v, "the second rim has a vertex of its own");
+    let v = s.start();
+    assert_eq!(s.end(), v, "the equator rim is self-closed");
+    assert_ne!(other.start(), v, "the second rim has a vertex of its own");
 
     let alone = walked_links(vec![s.clone()]);
     assert_eq!(alone.len(), 1, "a lone self-closed link: one chain");
@@ -420,9 +409,8 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     );
 
     let mut o = other.clone();
-    o.start = v;
-    o.end = other.start;
-    let far = o.end;
+    o.set_edge_ends(v, other.start());
+    let far = o.end();
     let chains = walked_links(vec![s.clone(), o.clone()]);
     assert_eq!(
         chains.len(),
@@ -439,16 +427,16 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     let closure_of = |e: EdgeKey| {
         chains
             .iter()
-            .find(|c| c.links().any(|l| l.edge == e))
+            .find(|c| c.links().any(|l| l.edge() == e))
             .map(|c| c.closure)
             .unwrap()
     };
     assert_eq!(
-        closure_of(s.edge),
+        closure_of(s.edge()),
         ChainClosure::Closed,
         "the self-closed link closes alone"
     );
-    match closure_of(o.edge) {
+    match closure_of(o.edge()) {
         ChainClosure::Open { head, tail } => {
             let mut ends = [head, tail];
             ends.sort();
@@ -463,8 +451,7 @@ fn a_self_closed_link_counts_its_vertex_twice() {
     }
 
     let mut t = other;
-    t.end = v;
-    t.start = v;
+    t.set_edge_ends(v, v);
     let pair = walked_links(vec![s, t]);
     assert_eq!(
         pair.len(),
@@ -507,7 +494,7 @@ fn a_self_closed_link_walks_alone_in_every_request_order() {
             .into_iter()
             .zip(spec)
             .map(|(mut l, &(a, b))| {
-                (l.start, l.end) = (vs[a], vs[b]);
+                l.set_edge_ends(vs[a], vs[b]);
                 l
             })
             .collect();
@@ -521,7 +508,7 @@ fn a_self_closed_link_walks_alone_in_every_request_order() {
                     c.junctions.iter().all(|j| j.vertex != vs[0]),
                     "{spec:?}: a junction at v"
                 );
-                if c.first().start == c.first().end {
+                if c.first().start() == c.first().end() {
                     assert_eq!(
                         c.link_count(),
                         1,

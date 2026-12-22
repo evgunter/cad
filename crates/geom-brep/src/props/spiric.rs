@@ -496,7 +496,7 @@ pub(super) fn round_cost(spirics: usize, rational: usize, round: usize) -> usize
 /// **The certified flux and area of a spiric- or rational-rim-bounded
 /// plane cap** over a [`RoundWindow`] — [`super::quad`]'s schedule and
 /// stop (pieces doubling from `EDGE_INIT_PIECES`, the caller's
-/// [`Accept`], the lane's floor and work wall, the face-extent gate on
+/// [`Accept`], the lane's floor and budget, the face-extent gate on
 /// the accepted round). A torus wall a spiric bounds is the rotational
 /// lane's ([`super::quad::rotational_cut_face_rounds`]).
 ///
@@ -513,7 +513,7 @@ pub fn rim_face_rounds<T: Decide>(
     rounds::<T>(face, CapArea::Plane, band, window, accept)
 }
 
-/// **A cone cap bounded by a rational spline rim**: [`rim_face_rounds`]
+/// **A cone cap bounded by a spiric or a spline rim**: [`rim_face_rounds`]
 /// on `face` read about the apex (`lever` the apex less the centre, every
 /// term about the apex), whose area is `|â·A⃗|/sin α`. On a cone `x − A`
 /// lies along the generator, in the tangent plane, so the position flux
@@ -803,7 +803,7 @@ mod tests {
         let _ = rim_face_rounds::<f64>(
             &face,
             Band::linear(geom_core::Tol::witness()).unwrap(),
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut |_, stop| {
                 first.get_or_insert(stop);
                 Ok(true)
@@ -1051,9 +1051,8 @@ mod tests {
     /// with `ρ − |d| = δ + 2r·cos²(t/2)`, `δ = R − r − |d|` from the
     /// exact two-sum of `R − r`.
     pub(super) fn walked((big, r, d): (f64, f64, f64), (t0, t1): (f64, f64), n: u32) -> f64 {
-        let s = big - r;
-        let b = s - big;
-        let delta = (s - d.abs()) + ((big - (s - b)) + (-r - b));
+        let (s, e) = geom_core::exact::two_sum(big, -r);
+        let delta = (s - d.abs()) + e;
         let rho = |t: f64| big + r * t.cos();
         let f = |t: f64| {
             let c = (t / 2.0).cos();

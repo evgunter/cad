@@ -30,8 +30,10 @@ use geom_core::Tol;
 use profile::{ArcSweep, Center, Open};
 
 /// F3: the recorded predicate-name sequence must be data-independent
-/// within a corner class (fixed classification order, all four
-/// per-candidate gates always fired).
+/// within a corner class (fixed classification order). A class here
+/// includes which candidates stand past the corner: reach fires on both
+/// legs of every candidate, fit only on a corner-side one's. Both rows'
+/// candidates are all corner-side, so each block is all four gates.
 ///
 /// Both rows leave the tip ON the arrival carrier rather than closing:
 /// the gate sequence is the fused verb's own, and a closing segment
@@ -94,15 +96,8 @@ fn gate_sequence_is_data_independent_within_a_class() {
     let c = seq_arc_arc(0.5);
     let d = seq_arc_arc(0.3);
     assert_eq!(c, d, "arc-by-arc gate sequence varies with data");
-    // The fused verb's authored arrival arc is claimed as its run out
-    // at its emission, so no carrier reading follows the resolution:
-    // the sequence ends with the last derived corner's per-candidate
+    // The sequence ends with the last derived corner's per-candidate
     // block.
-    assert_ne!(
-        c.last().copied(),
-        Some("path_run_out_carrier"),
-        "full sequence: {c:?}"
-    );
     let tail: Vec<_> = c.iter().rev().take(8).rev().copied().collect();
     assert_eq!(
         tail,

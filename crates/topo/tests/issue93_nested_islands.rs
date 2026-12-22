@@ -172,7 +172,9 @@ fn census<
 }
 
 fn tiers<
-    T: Decide + geom_core::CertifiedBounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    T: topo::CertifiedPolicy
+        + geom_core::CertifiedBounds
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 >(
     bb: &BooleanBody<T>,
     label: &str,
@@ -180,7 +182,7 @@ fn tiers<
     assert_eq!(validate(&bb.body), Ok(()), "{label}: tier 1");
     assert_eq!(validate_closed(&bb.body), Ok(()), "{label}: tier 2");
     assert_eq!(
-        validate_pseudomanifold(&bb.body, &bb.contacts, Tol::witness()),
+        validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
         Ok(()),
         "{label}: tier 3′"
     );

@@ -72,7 +72,10 @@ fn the_corpus_replays_at_dual_with_bit_identical_values() {
                 "row {i} vertex {k}: y value channel"
             );
             let mut tangents = vec![("x", b.x.deriv), ("y", b.y.deriv)];
-            match (base.segments()[k], dual.segments()[k]) {
+            match (
+                base.clone().into_loop().segments()[k],
+                dual.clone().into_loop().segments()[k],
+            ) {
                 (profile::Segment::Line, profile::Segment::Line) => {}
                 (profile::Segment::Arc(f), profile::Segment::Arc(d)) => {
                     for (what, f, d) in [
@@ -137,7 +140,7 @@ fn the_corpus_replays_at_interval_and_encloses_the_f64_lane() {
         for (k, (a, b)) in base.vertices().iter().zip(iv.vertices()).enumerate() {
             let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
             if let (profile::Segment::Arc(f), profile::Segment::Arc(e)) =
-                (base.segments()[k], iv.segments()[k])
+                (base.segments()[k].segment(), iv.segments()[k].segment())
             {
                 channels.push(("sweep", f.sweep, e.sweep));
             }
@@ -318,7 +321,7 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
 
     /// The eye's one fused step, with every length scaled by `s` — the
     /// same geometry, read at a different size. A scale, not a scalar
-    /// lift: `Step::map_scalar` would move the angles and bulges too, so
+    /// lift: `Step`'s walk would move the angles and bulges too, so
     /// this walks the lengths itself and refuses any step or mode whose
     /// fields it has not sorted into the two.
     fn scaled(step: &Step<f64>, s: f64) -> Step<f64> {
@@ -364,14 +367,11 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
     // **The premise is per ε band.** What this row is about is the WIDTH
     // of the enclosures a successful replay produces — input-width, not
     // period-width. Whether the replay succeeds at all is a different
-    // question and one the run's tolerance owns: the fillet places its
-    // tangent point by dividing by an offset lever, and at a tight
-    // ambient ε that lever is too short for the larger scales (measured
-    // at ε = 1e-12: scale 1 replays, scale 100 refuses with the lever's
-    // own typed message). That refusal is the geometry layer being
-    // honest about a corner it cannot place, not the signed fold
-    // regressing, so this row steps past it and keeps its claim on
-    // every scale that does replay.
+    // question and one the run's tolerance owns: at a tight ambient ε a
+    // larger scale can refuse in its own typed words. That refusal is
+    // the geometry layer being honest about a corner it cannot place,
+    // not the signed fold regressing, so this row steps past it and
+    // keeps its claim on every scale that does replay.
     let mut replayed = 0usize;
     for scale in [1.0f64, 100.0, 1000.0] {
         let program: Vec<Step<f64>> = eye.program.iter().map(|st| scaled(st, scale)).collect();
@@ -389,7 +389,7 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
             let mut channels = vec![("x", v.x, true), ("y", v.y, true)];
             // The sweep is an ANGLE — dimensionless, so it does not
             // scale and is measured against 1, not against `scale`.
-            if let profile::Segment::Arc(arc) = iv.segments()[k] {
+            if let profile::Segment::Arc(arc) = iv.clone().into_loop().segments()[k] {
                 channels.push(("sweep", arc.sweep, false));
             }
             for (what, enc, is_length) in channels {

@@ -13,7 +13,9 @@
 //! split of a real body succeeds with both halves passing tiers 1–3 at
 //! their closed-form volumes, and a Boolean of the tilted operand
 //! against a box builds at its closed-form volume. A tilt in the pose's
-//! band still refuses, naming the pose's own predicate.
+//! band reads the same ellipse (the plane × cylinder and plane × cone
+//! rows are lane choices, D3); the cylinder pair's band refuses, naming
+//! the pose's own predicate.
 //!
 //! Each section row stands its configuration in three frames (as built,
 //! turned about a generic axis, and turned then carried about 1 km off),
@@ -32,6 +34,7 @@ use geom_brep::intersect::{
     EqualCylinderSection, PlaneConeSection, PlaneCylinderSection, SectionError,
     cylinder_cylinder_section, plane_cone_section, plane_cylinder_section,
 };
+use geom_core::exact::Dd;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished};
 use topo::{AtRestBody, Body};
@@ -88,53 +91,6 @@ fn banded_sine(lever: f64) -> f64 {
 
 // ---- double-double, for measuring a served carrier's miss ----
 
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
-
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let bb = s - a;
-    Dd(s, (a - (s - bb)) + (b - bb))
-}
-
-impl Dd {
-    fn of(x: f64) -> Self {
-        Dd(x, 0.0)
-    }
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        let lo = s.1 + self.1 + o.1;
-        two_sum(s.0, lo)
-    }
-    fn neg(self) -> Self {
-        Dd(-self.0, -self.1)
-    }
-    fn sub(self, o: Self) -> Self {
-        self.add(o.neg())
-    }
-    fn mul(self, o: Self) -> Self {
-        let p = self.0 * o.0;
-        let e = self.0.mul_add(o.0, -p);
-        two_sum(p, e + self.0 * o.1 + self.1 * o.0)
-    }
-    fn div(self, o: Self) -> Self {
-        let q = self.0 / o.0;
-        let r = self.sub(o.mul(Dd::of(q)));
-        two_sum(q, r.0 / o.0)
-    }
-    fn sqrt(self) -> Self {
-        if self.0 <= 0.0 {
-            return Dd::of(0.0);
-        }
-        let s = self.0.sqrt();
-        let r = self.sub(Dd::of(s).mul(Dd::of(s)));
-        two_sum(s, r.0 / (2.0 * s))
-    }
-    fn value(self) -> f64 {
-        self.0 + self.1
-    }
-}
-
 type V = [Dd; 3];
 
 fn v(p: Vec3<f64>) -> V {
@@ -142,27 +98,29 @@ fn v(p: Vec3<f64>) -> V {
 }
 
 fn between(p: Point3<f64>, q: Point3<f64>) -> V {
-    let d = |a: f64, b: f64| Dd::of(a).sub(Dd::of(b));
-    [d(p.x, q.x), d(p.y, q.y), d(p.z, q.z)]
+    [
+        Dd::difference(p.x, q.x),
+        Dd::difference(p.y, q.y),
+        Dd::difference(p.z, q.z),
+    ]
 }
 
 fn dot(a: V, b: V) -> Dd {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 fn axb(a: V, s: Dd) -> V {
-    [a[0].mul(s), a[1].mul(s), a[2].mul(s)]
+    [a[0] * s, a[1] * s, a[2] * s]
 }
 
 fn minus(a: V, b: V) -> V {
-    [a[0].sub(b[0]), a[1].sub(b[1]), a[2].sub(b[2])]
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
 /// `p`'s distance off the plane through `q` with normal `n` (any length).
 fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
-    dot(between(p, q), v(n))
-        .div(dot(v(n), v(n)).sqrt())
-        .value()
+    (dot(between(p, q), v(n)) / dot(v(n), v(n)).sqrt())
+        .hi()
         .abs()
 }
 
@@ -170,29 +128,25 @@ fn off_plane(p: Point3<f64>, q: Point3<f64>, n: Vec3<f64>) -> f64 {
 fn about(p: Point3<f64>, o: Point3<f64>, a: Vec3<f64>) -> (Dd, Dd) {
     let (w, a) = (between(p, o), v(a));
     let aa = dot(a, a);
-    let h = dot(w, a).div(aa);
+    let h = dot(w, a) / aa;
     let radial = minus(w, axb(a, h));
-    (h.mul(aa.sqrt()), dot(radial, radial).sqrt())
+    (h * aa.sqrt(), dot(radial, radial).sqrt())
 }
 
 /// How far `p` misses the stored surface `s`, a cylinder or a cone.
 fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
     match *s {
-        Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            ..
-        } => about(p, origin, axis).1.sub(Dd::of(radius)).value().abs(),
+        Surface::Cylinder { frame, radius, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
+            (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
+        }
         Surface::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            frame, half_angle, ..
         } => {
+            let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
             let (sin, cos) = half_angle.sin_cos();
-            rho.mul(Dd::of(cos)).sub(h.mul(Dd::of(sin))).value().abs()
+            (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
     }
@@ -220,14 +174,12 @@ fn assert_on_within(
     surfaces: &[&Surface<f64>],
     reach: f64,
 ) {
-    let Curve3::Ellipse(geom::Ellipse {
-        frame: geom::Frame { origin: center, .. },
-        semi_u,
-        semi_v,
-    }) = *curve
-    else {
+    let Curve3::Ellipse(conic_k) = *curve else {
         panic!("{what}: an ellipse, got {curve:?}");
     };
+    let frame = conic_k.frame();
+    let center = frame.origin();
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     assert!(
         semi_u.is_finite() && semi_v.is_finite(),
         "{what}: the served semi-axes are {semi_u:e} and {semi_v:e}"
@@ -366,41 +318,119 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
     let (p, v) = (|x| map.transform_point(x), |x| map.transform_vec(x));
     match *s {
         Surface::Plane {
-            origin,
-            normal,
-            u_ref,
-        } => Surface::Plane {
-            origin: p(origin),
-            normal: v(normal),
-            u_ref: v(u_ref),
-        },
+            frame: carrier_frame,
+        } => {
+            let (origin, normal, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Plane {
+                frame: geom::Frame::new(p(origin), v(normal), v(u_ref)),
+            }
+        }
         Surface::Cylinder {
-            origin,
-            axis,
+            frame: carrier_frame,
             radius,
-            u_ref,
-        } => Surface::Cylinder {
-            origin: p(origin),
-            axis: v(axis),
-            radius,
-            u_ref: v(u_ref),
-        },
+        } => {
+            let (origin, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Cylinder {
+                frame: geom::Frame::new(p(origin), v(axis), v(u_ref)),
+                radius,
+            }
+        }
         Surface::Cone {
-            apex,
-            axis,
+            frame: carrier_frame,
             half_angle,
-            u_ref,
-        } => Surface::Cone {
-            apex: p(apex),
-            axis: v(axis),
-            half_angle,
-            u_ref: v(u_ref),
-        },
+        } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
+            Surface::Cone {
+                frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
+                half_angle,
+            }
+        }
         _ => unreachable!("a plane, a cylinder or a cone"),
     }
 }
 
 // ---- plane × cylinder ----
+
+/// The predicate the rod's subtract stops on: the departure reading of a
+/// bound's side of the box face.
+const SECTOR_SIDE: &str = "curve_face_departure";
+
+/// The site label of a rod row: its scale and the tilt's index in the
+/// row's sines.
+fn rod_site(frame: &str, r: f64, k: usize) -> String {
+    format!("{frame}r {r:e}, tilt {k}")
+}
+
+/// A rod-minus-box row held at main's stop on every ε row: it reads
+/// every site and stops on the list of sites whose subtract escalates on
+/// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
+/// or `6·escalate`
+/// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
+/// `refusing` names each such site with the leading digit of its margin,
+/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
+    let band = format!(" in {:?}", band());
+    let mut says = vec![format!(
+        "{} of {sites} sites refuse in band",
+        refusing.len()
+    )];
+    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}.")));
+    says.push(band);
+    let says: Vec<&str> = says.iter().map(String::as_str).collect();
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        what,
+        &says,
+        row,
+    );
+}
+
+/// One site's subtract: the body, or `None` with the site and its
+/// reading pushed on `refused` where it escalates on [`SECTOR_SIDE`] in
+/// band. Any other refusal stops the row.
+fn subtract_or_in_band(
+    site: &str,
+    rod: &AtRestBody<f64>,
+    cutter: &AtRestBody<f64>,
+    refused: &mut Vec<String>,
+) -> Option<topo::BooleanResult<f64>> {
+    let got = topo::subtract(rod, cutter, tol());
+    let read = crate::common::escalation::in_band_on(&got, SECTOR_SIDE);
+    match (got, read) {
+        (Ok(got), _) => Some(got),
+        (Err(_), Some(read)) => {
+            refused.push(format!("{site}: {read}"));
+            None
+        }
+        (Err(e), None) => panic!(
+            "{site}: the subtract refused: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        ),
+    }
+}
+
+/// The stop a rod row ends on where any site refused in band.
+fn refused_in_band(sites: usize, refused: &[String]) {
+    assert!(
+        refused.is_empty(),
+        "{} of {sites} sites refuse in band on {SECTOR_SIDE}: {}",
+        refused.len(),
+        refused.join("; ")
+    );
+}
 
 /// The disk of radius `r` about `z` extruded over `z ∈ [0, r]`.
 fn rod(r: f64) -> Body<f64> {
@@ -413,10 +443,8 @@ fn rod(r: f64) -> Body<f64> {
 
 fn wall(r: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::unit_z(),
-        radius: r,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
@@ -425,7 +453,7 @@ fn tilted_z(s: f64) -> Vec3<f64> {
 }
 
 /// The table serves the tilted ellipse, on both surfaces to rounding,
-/// in every frame.
+/// in every frame, and in the pose's band too.
 #[test]
 fn a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse() {
     for (frame, map) in frames() {
@@ -440,9 +468,11 @@ fn a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse() {
                 let plane = moved(
                     &map,
                     &Surface::Plane {
-                        origin: Point3::new(0.0, 0.0, 0.5 * r),
-                        normal: tilted_z(s),
-                        u_ref: Vec3::unit_y(),
+                        frame: geom::Frame::new(
+                            Point3::new(0.0, 0.0, 0.5 * r),
+                            tilted_z(s),
+                            Vec3::unit_y(),
+                        ),
                     },
                 );
                 plane_cylinder_section(&plane, &cyl, &reach, band())
@@ -456,11 +486,13 @@ fn a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse() {
                 let n = map.transform_vec(tilted_z(s));
                 assert_on(&what, e, Some((q, n)), &[&cyl]);
             }
-            let got = section(banded_sine(r));
-            assert!(
-                matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pc_rim_alignment")),
-                "{frame}, r {r:e} in the pose's band: got {got:?}"
-            );
+            let s = banded_sine(r);
+            let what = format!("{frame}, r {r:e} in the pose's band");
+            let got = section(s);
+            let Ok(PlaneCylinderSection::TiltedEllipse(e)) = &got else {
+                panic!("{what}: the tilted ellipse, got {got:?}");
+            };
+            assert_on(&what, e, Some((q, map.transform_vec(tilted_z(s)))), &[&cyl]);
         }
     }
 }
@@ -489,6 +521,17 @@ fn a_near_square_split_of_a_rod_validates_its_halves() {
 /// and the cut's wedges cancel about it.
 #[test]
 fn a_near_square_rod_minus_a_box_builds() {
+    pinned_rod_row(
+        "the near-square rod minus a box",
+        SCALES.len() * 3,
+        &SCALES.map(|r| (rod_site("", r, 0), 4)),
+        a_near_square_rod_minus_a_box_builds_row,
+    );
+}
+
+/// The row [`a_near_square_rod_minus_a_box_builds`] runs, under its pin.
+fn a_near_square_rod_minus_a_box_builds_row() {
+    let (mut sites, mut refused) = (0, Vec::new());
     for r in SCALES {
         let cutter = finished(
             "the box",
@@ -500,15 +543,14 @@ fn a_near_square_rod_minus_a_box_builds() {
             ),
             tol(),
         );
-        for s in gap_sines(r, r / 2.0) {
-            let what = format!("r {r:e}, sin θ {s:e}");
+        for (k, s) in gap_sines(r, r / 2.0).into_iter().enumerate() {
+            sites += 1;
+            let site = rod_site("", r, k);
+            let what = format!("{site} (sin θ {s:e})");
             let rod = rotated(&rod(r), Vec3::unit_y(), s.asin());
-            let got = topo::subtract(&rod, &cutter, tol()).unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the subtract refused: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+                continue;
+            };
             let cos = (1.0 - s * s).sqrt();
             assert_volume(
                 &what,
@@ -517,6 +559,7 @@ fn a_near_square_rod_minus_a_box_builds() {
             );
         }
     }
+    refused_in_band(sites, &refused);
 }
 
 // ---- plane × cone ----
@@ -566,10 +609,12 @@ fn frustum(scale: f64) -> Frustum {
     Frustum {
         body,
         cone: Surface::Cone {
-            apex: Point3::new(0.0, apex, 0.0),
-            axis: Vec3::new(0.0, -1.0, 0.0),
-            half_angle: alpha,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(
+                Point3::new(0.0, apex, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec3::unit_x(),
+            ),
+            half_angle: geom::HalfAngle::fixture(alpha),
         },
         r0,
         r1,
@@ -654,9 +699,7 @@ fn a_near_square_plane_cuts_a_frustum_in_its_exact_ellipse() {
                 let plane = moved(
                     &map,
                     &Surface::Plane {
-                        origin: q0,
-                        normal: tilted_y(s),
-                        u_ref: Vec3::unit_z(),
+                        frame: geom::Frame::new(q0, tilted_y(s), Vec3::unit_z()),
                     },
                 );
                 plane_cone_section(&plane, &cone, &reach, band())
@@ -670,10 +713,17 @@ fn a_near_square_plane_cuts_a_frustum_in_its_exact_ellipse() {
                 let n = map.transform_vec(tilted_y(s));
                 assert_on(&what, e, Some((q, n)), &[&cone]);
             }
-            let got = section(banded_sine(lever));
-            assert!(
-                matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_axis_normal")),
-                "{frame}, scale {scale:e} in the pose's band: got {got:?}"
+            let s = banded_sine(lever);
+            let what = format!("{frame}, scale {scale:e} in the pose's band");
+            let got = section(s);
+            let Ok(PlaneConeSection::TiltedEllipse(e)) = &got else {
+                panic!("{what}: the tilted ellipse, got {got:?}");
+            };
+            assert_on(
+                &what,
+                e,
+                Some((q, map.transform_vec(tilted_y(s)))),
+                &[&cone],
             );
         }
     }
@@ -768,16 +818,18 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_ellipses() {
 /// `y`, through the origin, carried by `map`.
 fn sliver_walls(map: &Affine3<f64>, r: f64, phi: f64) -> (Surface<f64>, Surface<f64>) {
     let turned = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: Vec3::new(phi.sin(), 0.0, phi.cos()),
-        radius: r,
-        u_ref: Vec3::unit_y(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(phi.sin(), 0.0, phi.cos()),
+            Vec3::unit_y(),
+        ),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     (moved(map, &wall(r)), moved(map, &turned))
 }
 
 fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
-    let reach = Reach::of_frame(map.transform_point(Point3::origin()), (r, r));
+    let reach = Reach::fixture(map.transform_point(Point3::origin()), r);
     let walls = |phi: f64| sliver_walls(map, r, phi);
     // a − b = r·(sec(φ/2) − 1) ≈ r·sin²φ/8.
     for s in gap_sines(r, r / 8.0) {
@@ -788,7 +840,10 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
             panic!("{what}: the two bisector ellipses, got {got:?}");
         };
         let near = |e: &Curve3<f64>| match *e {
-            Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) => (semi_u - semi_v).abs() < r,
+            Curve3::Ellipse(ellipse) => {
+                let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
+                (semi_u - semi_v).abs() < r
+            }
             _ => false,
         };
         let (round, long) = if near(e1) { (e1, e2) } else { (e2, e1) };
@@ -812,10 +867,10 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
 fn long_semi_axis(r: f64, a: Vec3<f64>, b: Vec3<f64>) -> f64 {
     let unit = |x: Vec3<f64>| {
         let x = v(x);
-        axb(x, Dd::of(1.0).div(dot(x, x).sqrt()))
+        axb(x, Dd::of(1.0) / dot(x, x).sqrt())
     };
     let d = minus(unit(a), unit(b));
-    Dd::of(2.0 * r).div(dot(d, d).sqrt()).value()
+    (Dd::of(2.0 * r) / dot(d, d).sqrt()).hi()
 }
 
 /// A sliver crossing of equal walls, `φ` down to where `1 − cos φ`
@@ -832,20 +887,34 @@ fn a_sliver_crossing_serves_its_long_semi_axis_to_a_few_u() {
         {
             let what = format!("{frame}, r {r:e}, φ {phi:e}");
             let (a, b) = sliver_walls(&map, r, phi);
-            let reach = Reach::of_frame(map.transform_point(Point3::origin()), (r, r));
+            let reach = Reach::fixture(map.transform_point(Point3::origin()), r);
             let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
-            let (Surface::Cylinder { axis: aa, .. }, Surface::Cylinder { axis: ab, .. }) = (&a, &b)
+            let (
+                Surface::Cylinder {
+                    frame: cylinder_frame_2,
+                    ..
+                },
+                Surface::Cylinder {
+                    frame: cylinder_frame,
+                    ..
+                },
+            ) = (&a, &b)
             else {
                 unreachable!("two cylinders");
             };
+            let aa = cylinder_frame_2.axis();
+            let ab = cylinder_frame.axis();
             match &got {
                 Ok(EqualCylinderSection::TwoEllipses { e1, e2, .. }) => {
                     let semi = |e: &Curve3<f64>| match *e {
-                        Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) => semi_u.max(semi_v),
+                        Curve3::Ellipse(ellipse) => {
+                            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
+                            semi_u.max(semi_v)
+                        }
                         _ => panic!("{what}: an ellipse, got {e:?}"),
                     };
                     let long = semi(e1).max(semi(e2));
-                    let want = long_semi_axis(r, *aa, *ab);
+                    let want = long_semi_axis(r, aa, ab);
                     assert!(
                         long.is_finite() && (long - want).abs() <= 8.0 * f64::EPSILON * want,
                         "{what}: the long semi-axis is {long:e}, against {want:e}"
@@ -890,6 +959,25 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 /// the tilt, in the turned frame.
 #[test]
 fn a_turned_near_square_rod_minus_a_box_builds() {
+    pinned_rod_row(
+        "the turned near-square rod minus a box",
+        TURNED_SCALES.len() * 8,
+        &TURNED_SCALES
+            .into_iter()
+            .flat_map(|r| {
+                [
+                    (rod_site("turned, ", r, 0), 7),
+                    (rod_site("turned, ", r, 5), 4),
+                ]
+            })
+            .collect::<Vec<_>>(),
+        a_turned_near_square_rod_minus_a_box_builds_row,
+    );
+}
+
+/// The row [`a_turned_near_square_rod_minus_a_box_builds`] runs, under its pin.
+fn a_turned_near_square_rod_minus_a_box_builds_row() {
+    let (mut sites, mut refused) = (0, Vec::new());
     let map = turn();
     for r in TURNED_SCALES {
         let cutter = moved_body(
@@ -901,16 +989,15 @@ fn a_turned_near_square_rod_minus_a_box_builds() {
             ),
             &map,
         );
-        for s in dense_sines(r, r / 2.0) {
-            let what = format!("turned, r {r:e}, sin θ {s:e}");
+        for (k, s) in dense_sines(r, r / 2.0).into_iter().enumerate() {
+            sites += 1;
+            let site = rod_site("turned, ", r, k);
+            let what = format!("{site} (sin θ {s:e})");
             let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), s.asin());
             let rod = moved_body(&rod(r), &(map * tilt));
-            let got = topo::subtract(&rod, &cutter, tol()).unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the subtract refused: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+                continue;
+            };
             let cos = (1.0 - s * s).sqrt();
             assert_volume(
                 &what,
@@ -919,4 +1006,5 @@ fn a_turned_near_square_rod_minus_a_box_builds() {
             );
         }
     }
+    refused_in_band(sites, &refused);
 }

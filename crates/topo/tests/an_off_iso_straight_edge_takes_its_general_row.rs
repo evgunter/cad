@@ -34,11 +34,13 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         |(x, y, z): (f64, f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
     let pt = |(x, y): (f64, f64)| on((x, y, lift));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(pt((0.0, 0.0)), true).unwrap();
+    let seed = body
+        .mvfs(pt((0.0, 0.0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(Real::from_f64),
-        Knots::from(unit()).lift(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
+        Knots::from(unit()).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(|(x, y)| on((x, y, 0.0)))
@@ -50,7 +52,7 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -112,8 +114,10 @@ fn kind<T: AtRestPolicy + geom_core::Bounds>(image: &Pcurve<T>) -> Kind {
     // endpoint is the value.
     let lo = |x: T| x.lo();
     match image {
-        Pcurve::IsoLine { p0, pl, .. } if lo(pl.y) == 0.0 => Kind::Row(lo(p0.y)),
-        Pcurve::IsoLine { p0, pl, .. } if lo(pl.x) == 0.0 => Kind::Column(lo(p0.x)),
+        Pcurve::IsoLine { line, .. } => match line.axis {
+            geom_brep::ChartAxis::V => Kind::Row(lo(line.value)),
+            geom_brep::ChartAxis::U => Kind::Column(lo(line.value)),
+        },
         Pcurve::General(_) => Kind::General,
         other => panic!("not an image the schedule derives here: {other:?}"),
     }
@@ -259,8 +263,8 @@ fn an_in_band_candidate_takes_the_general_image<T: AtRestPolicy + geom_core::Bou
     );
     let got = topo::pcurve_of(&body, row, band());
     assert!(
-        matches!(&got, Ok(image) if kind(image) == Kind::General),
-        "a row in the band derives its General image, at {}: {got:?}",
+        topo::test_support::refused_in_band(&got),
+        "a row in the band takes the general lane, which refuses it in band, at {}: {got:?}",
         T::NAME
     );
 }
@@ -297,7 +301,7 @@ fn an_intersection_seam_on_an_interior_column_takes_its_exact_column() {
             !f.rings.is_empty()
                 && matches!(
                     body.face_surface(*fk),
-                    Some(Surface::Plane { normal, .. }) if normal.z > 0.5
+                    Ok(Surface::Plane { frame, .. }) if frame.axis().z > 0.5
                 )
         })
         .map(|(k, _)| k)
@@ -321,7 +325,7 @@ fn an_intersection_seam_on_an_interior_column_takes_its_exact_column() {
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -405,8 +409,9 @@ fn an_in_band_seam_takes_the_general_image<T: AtRestPolicy + geom_core::Bounds>(
         );
         let got = derived(&body, h);
         assert!(
-            matches!(&got, Ok(image) if kind(image) == Kind::General),
-            "{h:?}: a rim in the band derives its General image, at {}: {got:?}",
+            topo::test_support::refused_in_band(&got),
+            "{h:?}: a rim in the band takes the general lane, which refuses it in band, at {}: \
+             {got:?}",
             T::NAME
         );
     }
@@ -433,7 +438,7 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
             !f.rings.is_empty()
                 && matches!(
                     body.face_surface(*fk),
-                    Some(Surface::Plane { normal, .. }) if normal.z.lo() > 0.5
+                    Ok(Surface::Plane { frame, .. }) if frame.axis().z.lo() > 0.5
                 )
         })
         .map(|(k, _)| k)
@@ -456,8 +461,8 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
     body.set_face_surface_unvouched_for_tests(
         top,
         FaceSurface::New {
-            surface: Surface::Nurbs(Arc::new(patch.map_scalar(T::from_f64))),
-            sense: true,
+            surface: Surface::Nurbs(Arc::new(patch.fixture_at(T::from_f64))),
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

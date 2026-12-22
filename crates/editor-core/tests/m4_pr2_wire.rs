@@ -131,10 +131,8 @@ fn a_row_evaluates_its_members_as_data() {
     let (doc, cube) = unit_cube(doc, 0.0, 0.0);
     let (doc, _, row) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 2.0, 3);
     let ev = run(&doc);
-    let ValuePayload::Instances(members) = &ev.value(row).unwrap().payload else {
-        panic!("expected a family of bodies");
-    };
-    let members = fixture::every_body(members);
+    let members = fixture::gathered(&ev, row);
+    let members = fixture::every_body(&members);
     assert_eq!(members.len(), 3);
     for (i, member) in members.iter().enumerate() {
         assert_eq!(validate(member.body()), Ok(()));
@@ -146,13 +144,16 @@ fn a_row_evaluates_its_members_as_data() {
             .fold(f64::INFINITY, f64::min);
         assert_eq!(min_x, 2.0 * i as f64);
     }
-    // A family spelled at one member seat is its every member.
+    // A family spliced into a list is its every member, `[…row, other]`.
     let (doc, far) = unit_cube(doc, 10.0, 10.0);
     let (doc, other) = fixture::stood_in(doc, far, cube);
     let (doc, joined) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![row.into(), other.into()]),
+            members: editor_core::Bodies::Spelled(vec![
+                editor_core::Spell::All(row.into()),
+                editor_core::Spell::One(other.into()),
+            ]),
         },
     );
     let ev = run(&doc);
@@ -178,14 +179,8 @@ fn a_ring_rotates_about_an_axis_read_off_the_body() {
     let axis = fixture::axis_on(&doc, cube, [0.0; 3], [0.0, 0.0, 1.0]);
     let (doc, _, ring) = fixture::circular(doc, cube, axis, FRAC_PI_2, 4);
     let ev = run(&doc);
-    let ValuePayload::Instances(members) = &ev
-        .value(ring)
-        .unwrap_or_else(|| panic!("{:?}", ev.node_error(ring)))
-        .payload
-    else {
-        panic!("expected a family of bodies");
-    };
-    let members = fixture::every_body(members);
+    let members = fixture::gathered(&ev, ring);
+    let members = fixture::every_body(&members);
     assert_eq!(members.len(), 4);
     for member in members {
         assert_eq!(validate(member.body()), Ok(()));
@@ -211,7 +206,7 @@ fn typed_refusal_doors() {
     let refusal = crate::fixture::insert_refused(
         &doc,
         Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![split_node.into(), second.into()]),
+            members: editor_core::Bodies::spelled(vec![split_node.into(), second.into()]),
         },
     );
     assert!(

@@ -1,18 +1,16 @@
-//! Tessellation: watertight triangle meshes from B-rep bodies (M2 PR 6),
-//! except where two coincident edges join one vertex pair
-//! (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+//! Tessellation: watertight triangle meshes from B-rep bodies (M2 PR 6).
 //!
 //! [`fn@tessellate`] triangulates every face of a closed body into a
 //! [`Mesh`] whose triangles are certified to lie within a caller-chosen
 //! **chordal tolerance δ** of the exact analytic surfaces. Planar faces
 //! (rings included) go through constrained Delaunay triangulation (CDT,
-//! the `spade` crate) in the face plane; iso-rectangle curved analytic
-//! faces through UV-grid sampling plus CDT in parameter space; curved
-//! faces with conic TRIM boundaries (M5 PR 11) or with rings through the
-//! pcurve-driven trimmed lane (`trimmed` module: the face's domain,
-//! every loop's lift placed in one sheet by `topo::Body::face_lift`,
-//! provides the UV trim polygon, and the planar lane's even-odd flood
-//! fill classifies the interior).
+//! the `spade` crate) in the face plane; every other face through the
+//! chart lane (`trimmed` module): the face's domain, every loop's lift
+//! placed in one sheet by `topo::Body::face_lift`, provides the chart
+//! trim polygon, a cylinder or cone face whose lift is two rows is walked
+//! (`ruled_walk`), and every other face's polygon is triangulated with a
+//! lattice laid in its chart, the planar lane's even-odd flood fill
+//! classifying the interior.
 //!
 //! # Chordal tolerance δ is NOT the kernel tolerance ε
 //!
@@ -61,8 +59,8 @@
 //! about the tree, not a theorem, and weaker than *"ε cannot move an
 //! emitted coordinate"*, which is false. ε arrives once, in
 //! [`fn@tessellate`]; `sizing::SizingTols`'s doc states what its reads may do
-//! and where that claim stops, and `tests/all.rs`'s
-//! `the_eps_inventory_is_pinned` computes where they are (D9).
+//! and where that claim stops, and each read's `// eps-read:` marker,
+//! held by `scripts/gates/mesh-eps-reads.sh`, says where they are (D9).
 //!
 //! # Watertightness and the memo-key contract
 //!
@@ -71,11 +69,12 @@
 //! polyline endpoints are the topology vertices' points bitwise. Every
 //! boundary polyline segment is inserted as a CDT constraint in both
 //! adjacent faces, so the two triangulations conform to the same
-//! segments and the mesh is watertight by construction — except
-//! where two coincident edges join one vertex pair: both chord to one
-//! segment and its four faces use it four times, which `check_mesh`
-//! refuses as a non-manifold edge
-//! (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+//! segments and the mesh is watertight by construction. Mesh ids follow
+//! the body's cells and positions follow its geometry: where the body
+//! touches itself (two coincident edges between one vertex pair), its
+//! edges chord to distinct ids at one position, never to one shared
+//! segment (`chords`, the coincident-end floor), so every mesh edge lies
+//! in one edge or face of the body.
 //! [`validate::check_mesh`] re-derives that over an emitted mesh and
 //! is what the acceptance suites run — but **[`fn@tessellate`] does
 //! not call it**, so a mesh whose construction argument failed is
@@ -83,21 +82,23 @@
 //! now carries at every site that names `check_mesh` as a backstop.
 //!
 //! **Invariant (ratified via PR #32, and the memo-key contract): per-face
-//! tessellation is a pure function of (face surface, loops — each
-//! edge's carrier, interval, direction and lineage identity
-//! — per-edge chord points and parameters, the stored pcurves, δ, and
-//! the ambient ε and k).** A face whose inputs are unchanged
+//! tessellation is a pure function of the inputs its lane reads.** The
+//! one list of those inputs, per lane, is [`memo`]'s docs (*The key, per
+//! lane*), and [`memo::PatchMemo`]'s key folds exactly that list; this
+//! page does not restate it. A face whose inputs are unchanged
 //! re-tessellates identically and its patch can be reused across
-//! rebuilds. [`fn@tessellate_with`] is that consumer: [`memo::PatchMemo`]
-//! keys each face by the bits its lane reads (stated per lane in
-//! [`memo`]'s docs) and places a stored patch through the same fold the
-//! lane's fresh one takes, so its mesh is byte-identical to
-//! [`fn@tessellate`]'s. The chord points themselves are a pure function of
-//! (edge carrier + interval, endpoint vertex points, each adjacent
-//! face's lattice and the half-edge's image on it, δ) — adjacent faces
-//! enter only through their target and the one chord rule in
-//! [`chords`], which that module states.
-//!
+//! rebuilds. [`fn@tessellate_with`] is that consumer: it keys each face by
+//! those bits and places a stored patch through the same fold the lane's
+//! fresh one takes, so its mesh is byte-identical to [`fn@tessellate`]'s.
+//! A neighbour enters a face's inputs only as that list says: through
+//! the shared chord points, which the one chord rule in [`chords`] sizes
+//! from both faces, never as the neighbour's identity or its geometry. A
+//! patch is a function of its face and δ, and the join adds the split
+//! points: a side two patches both have inside, and a side of a triangle
+//! two faces both lay on only the points they share, is split in each
+//! patch that has it inside where they join (`join`), at the foot on that
+//! face's own surface of the side's straight midpoint.
+
 //! # Structure kept, structure dropped
 //!
 //! - **Per-face patch separability** (ratified): [`Mesh`] keeps one
@@ -126,79 +127,41 @@
 //! polygon with the bit reads it there.
 //!
 //! **What reads the polygon, and what reads the bit.** The emit passes
-//! (`planar`, `curved`, `trimmed`) wind their triangles by the
-//! polygon's own signed area, which follows the loop's *stored
-//! traversal*: `revert` reverses the loops and flips `sense` together,
-//! so a reversed face arrives with a clockwise polygon and flips
-//! itself, and folding the sense in as well would double-count the
-//! reversal. The bit is read where the traversal cannot answer:
+//! (`planar`, `trimmed`) wind their triangles by the polygon's own signed
+//! area, which follows the loop's *stored traversal*: `revert` reverses
+//! the loops and flips `sense` together, so a reversed face arrives with
+//! a clockwise polygon and flips itself, and folding the sense in as well
+//! would double-count the reversal. The bit is read where the traversal
+//! cannot answer: `trimmed` checks an analytic arm's polygon against
+//! `PolygonOrientation::of_face` and refuses one wound against its face,
+//! and reads each triangle against the face's outward normal at its
+//! corners (`validate::folded`).
 //!
-//! - `trimmed` checks an analytic arm's polygon against
-//!   `PolygonOrientation::of_face` and refuses one wound against its face,
-//!   and reads each triangle against the face's outward normal
-//!   (`geom_brep::implicit_outward_normal`);
-//! - `walk::wrap_strip` places a wrap strip's far side by
-//!   `PolygonOrientation::of_face`, its loop walking one edge both ways and
-//!   so having no order to read;
-//! - the pole-to-pole band's azimuth below reads the loop's area
-//!   vector, which is on the outward side, against the chart's frame
-//!   turned to that side (`geom_brep::OutwardNormal::from_chart`).
-//!
-//! The walk assigns each iso side's constant coordinate once per ISO
-//! SIDE — not per point, and (since #653) not per edge either, so a
-//! side carried by several edges is bitwise straight too. It was per
-//! EDGE for a milestone, which left a multiply-carried side only
-//! ANALYTICALLY straight and, under a general rigid placement, ulps
-//! apart; `walk::iso_side_starts` groups the edges into runs and gives
-//! each run one coordinate. `curved`'s domain guard still bands its
-//! comparison in metres, now as a backstop rather than as the thing
-//! that keeps valid parts from being refused. A rim-anchored loop's
-//! closure is exact for a second, independent reason: it takes its
-//! column from the closing vertex itself (S22).
-//!
-//! Periodic charts are
-//! unwrapped by continuity along the walk (chord steps are capped at
-//! π/4, so branch choice is unambiguous); a patch closed across a wrap
-//! edge traverses it twice, a period apart in the direction it wraps
-//! (`u` for a meridian, `v` for a torus parallel), with both traversals
-//! consuming the same 3-D chord points, which welds the wrap. Sphere
-//! poles and the cone apex are chart singularities handled from the
-//! loop structure — they enter the CDT as duplicated UV corner points
-//! whose triangles collapse-and-drop into a fan around the single pole
-//! mesh vertex. The collapse yields ONE fan, rather than two
-//! overlapping ones, only while the interior grid separates the two
-//! corner points; `curved::pole_columns` is what guarantees that
-//! (issue #678 — at `nu == 2` a single equidistant column gives both
-//! corners a fan over it and the identified edge is used four times).
-//! The `debug_assert` that re-derives the conclusion runs over each
-//! patch whose walk IDENTIFIES a vertex — a pole corner or a wrap
-//! edge's double traversal, one set rather than two cases
-//! (`curved::identified_ids`, issue 897) — and a second re-derivation
-//! at the end of `tessellate` counts each chord segment's uses across
-//! the whole mesh, which is the CROSS-FACE half no per-patch census
-//! can see. **That makes the WRAP half of the pole-fan argument
-//! mechanical**, on the same footing as the pole half: the two entries
-//! of a wrap edge never share one interior column.
-//! Both censuses are `#[cfg(debug_assertions)]`, which cargo's release
-//! default would drop — so whether a release build carries more than
-//! the floor is a manifest setting, and the root `Cargo.toml`
-//! currently sets `debug-assertions = true` for `[profile.release]` (a
-//! pre-publish posture, on `DESIGN.md`'s *Before publishing* list), so
-//! today both DO run in release, at a measured +13% to +15% of
-//! `tessellate` on the corpus's largest mesh.
-//! `curved`'s module header states what runs where, and why the
-//! `debug_assert` — not a typed refusal — is the settled mechanism for
-//! that state (a D2 addendum row-5 state, ruled in #884).
-//!
-//! `Surface::normal` is never sampled anywhere (winding
-//! needs no normals), so the ∂u → 0 poison is unreachable. Pole-to-pole
-//! bands (no rim in the loop) disambiguate their azimuth half via the
-//! loop's 3-D area vector, taken into the chart frame by the face's
-//! `sense` (negated on a reversed face) — see [`walk`]. (That
-//! threading replaced the former "assumes outward-oriented shells"
-//! assumption; the band is
-//! the same face kind whose flux sign `geom_brep::props::curved`
-//! cannot read off any rim, and it takes the same fix.)
+//! Seams and poles are read from the stored lift: each half-edge's image
+//! is the chart curve the lift places it on, so a seam's two traversals
+//! stand a period apart and a pole or apex is a chart point its rows
+//! meet. The boundary points are the shared chord points, so a seam is
+//! welded by id, and a pole's polygon entries are copies of one mesh
+//! vertex. The chart lane's pole guard (`trimmed::repeat_columns`) keeps
+//! exactly one lattice column from standing between two chart places of
+//! one vertex, the shape of #678's non-manifold fan. A `debug_assert`
+//! re-derives that over each patch that holds a vertex at two chart
+//! places (`boundary::overused_identified_edge_in`), and `tessellate`
+//! counts the uses of every side between two shared ids across the whole
+//! mesh where it joins the patches (`tessellate::joined`), the
+//! cross-face half no per-patch census can see. A side two patches have
+//! inside is split there (`crate::join`). After it, each such side is
+//! two triangles traversing it in opposite directions, `check_mesh`'s
+//! rule: one used past twice, or twice the same way, is a lane's or the
+//! join's own bug and panics, in every profile; so is one used fewer
+//! times, since the body is finished and so closed. Either, at a tie one
+//! face holds whose two chains are not one chain bitwise, refuses typed
+//! (`TessellateError::TieChainsApart`). The per-patch census is
+//! `#[cfg(debug_assertions)]`, which cargo's
+//! release default would drop — so whether a release build carries it
+//! is a manifest setting, and the root `Cargo.toml` currently sets
+//! `debug-assertions = true` for `[profile.release]` (a pre-publish
+//! posture, on `DESIGN.md`'s *Before publishing* list).
 //!
 //! # Determinism (D9)
 //!
@@ -310,6 +273,7 @@
 //! `spade` wants f64 coordinates; D8 replay at other scalars reaches
 //! display through the f64 lane.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 // The tessellation budget meter's kernel half (issue #320). Public in
 // both configurations, because its measurement types are the CONTRACT
 // with the consumer half (`tools/tess-meter`), which reads them
@@ -317,12 +281,17 @@
 // is the instrument itself: `arm` and `take` exist only in the live
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
+mod boundary;
+mod bounds;
 pub mod budget;
 mod cdt;
 pub mod cert;
 mod chart_table;
 mod chords;
-mod curved;
+mod correction;
+mod division;
+mod join;
+mod lens;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
 // digests a caller keeps alive; the key itself is crate-private.
@@ -333,6 +302,9 @@ mod nurbs_cert;
 #[cfg(test)]
 mod nurbs_cert_fuzz;
 mod planar;
+mod region;
+mod ruled_walk;
+mod schedule;
 // The sizing vocabulary is this crate's own: nothing in the module is
 // `pub`, and its shared names are `pub(crate)`. The module itself is
 // `mod` rather than `pub mod` so that `dead_code` reports one the crate
@@ -346,23 +318,8 @@ mod tessellate;
 mod trimmed;
 pub mod types;
 pub mod validate;
-pub mod walk;
 
-/// The Euler-door witnesses the iso-rectangle shape door is measured
-/// on — one definition, shared with the integration suite through
-/// `tests/common/witness_bodies.rs` (its header says why it uses
-/// nothing from this crate). Test-only: in-crate rows reach the walk
-/// itself on these bodies, the suite reaches the public door. The
-/// trade: a `tests/` file mounted into `src` is unusual and a reader
-/// finds it only through this line; the alternatives were a second
-/// copy of the builders (the duplication a style lane raises) or a
-/// dev-only feature exposing the walk to `tests/` (public surface for
-/// a test's convenience). The mount costs one path attribute.
-#[cfg(test)]
-#[path = "../tests/common/witness_bodies.rs"]
-#[allow(dead_code, unreachable_pub)]
-mod witness_bodies;
-
+pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

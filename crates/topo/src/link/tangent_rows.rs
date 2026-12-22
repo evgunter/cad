@@ -21,12 +21,12 @@ fn band() -> Band {
 /// keeps as a horn is no sector, and refuses here.
 fn sector<T: Decide>(
     surface: geom::Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     outward: Vec3<T>,
     apex: Point3<T>,
     fan_of: TangentFan<T>,
     band: Band,
-) -> Result<FaceSector<T>, TouchUnread> {
+) -> Result<FaceSector<T, Dir<T>>, TouchUnread> {
     match FaceSector::tangent(surface, sense, outward, apex, fan_of, band)? {
         TangentPiece::Sector(sector) => Ok(sector),
         TangentPiece::Horn(_) | TangentPiece::Apex(_) => {
@@ -37,12 +37,17 @@ fn sector<T: Decide>(
 
 impl<T: Real> CornerTurn<T> {
     /// The fan's wedges; `None` for a horn.
-    fn fan(self) -> Option<Vec<Segment<T>>> {
+    fn fan(self) -> Option<Vec<(Dir<T>, Dir<T>)>> {
         match self {
             Self::Fan(wedges) => Some(wedges),
             Self::Horn => None,
         }
     }
+}
+
+/// A tangent plane's reach stated exactly, for a row.
+fn ex(l: f64) -> geom_brep::LeverBounds<f64> {
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(l))
 }
 
 fn v(x: f64, y: f64, z: f64) -> Vec3<f64> {
@@ -57,14 +62,16 @@ fn edges(n: usize) -> Vec<EdgeKey> {
 
 fn plane(n: Vec3<f64>) -> geom::Surface<f64> {
     geom::Surface::Plane {
-        origin: Point3::origin(),
-        normal: n,
-        u_ref: (if n.z.abs() < 0.9 {
-            n.cross(v(0.0, 0.0, 1.0))
-        } else {
-            n.cross(v(1.0, 0.0, 0.0))
-        })
-        .normalize(),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            n,
+            (if n.z.abs() < 0.9 {
+                n.cross(v(0.0, 0.0, 1.0))
+            } else {
+                n.cross(v(1.0, 0.0, 0.0))
+            })
+            .normalize(),
+        ),
     }
 }
 
@@ -72,10 +79,8 @@ fn plane(n: Vec3<f64>) -> geom::Surface<f64> {
 /// tangent plane there `z = 0`.
 fn sphere(c: f64) -> geom::Surface<f64> {
     geom::Surface::Sphere {
-        center: Point3::new(0.0, 0.0, c),
-        radius: c.abs(),
-        axis: v(0.0, 0.0, 1.0),
-        u_ref: v(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, c), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(c.abs(), geom_core::Tol::witness()),
     }
 }
 
@@ -84,10 +89,12 @@ fn sphere(c: f64) -> geom::Surface<f64> {
 /// `z = 0`.
 fn cylinder() -> geom::Surface<f64> {
     geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, -1.0),
-        axis: v(1.0, 0.0, 0.0),
-        radius: 1.0,
-        u_ref: v(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, -1.0),
+            v(1.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -103,13 +110,21 @@ fn tag(edge: EdgeKey, line: bool) -> Bound<f64> {
 
 /// A whole tangent plane `z = 0` of `surface` at the origin, outward
 /// `±z`.
-fn whole(surface: geom::Surface<f64>, up: bool) -> FaceSector<f64> {
+fn whole(surface: geom::Surface<f64>, up: bool) -> FaceSector<f64, Dir<f64>> {
     let n = v(0.0, 0.0, if up { 1.0 } else { -1.0 });
     let fan = TangentFan::Inside {
-        reach: 2.0,
+        reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    sector(surface, true, n, Point3::origin(), fan, band()).expect("a whole plane")
+    sector(
+        surface,
+        geom_brep::FaceSense::ALONG,
+        n,
+        Point3::origin(),
+        fan,
+        band(),
+    )
+    .expect("a whole plane")
 }
 
 /// A corner at the origin over `ring` (its rays, around its axis), its
@@ -121,7 +136,7 @@ fn corner(
     inside: bool,
     keys: &[EdgeKey],
     curves: &[usize],
-) -> Vec<FaceSector<f64>> {
+) -> Vec<FaceSector<f64, Dir<f64>>> {
     corner_at(Point3::origin(), ring, inside, keys, curves)
 }
 
@@ -132,7 +147,7 @@ fn corner_at(
     inside: bool,
     keys: &[EdgeKey],
     curves: &[usize],
-) -> Vec<FaceSector<f64>> {
+) -> Vec<FaceSector<f64, Dir<f64>>> {
     let axis = ring.iter().fold(Vec3::zero(), |s, &r| s + r);
     let n = ring.len();
     (0..n)
@@ -146,18 +161,19 @@ fn corner_at(
                 (-m, ring[b], ring[a], [tag(b), tag(a)])
             };
             let fan = TangentFan::Corner {
-                d0,
-                d1,
+                d0: Dir::row_line(p, d0),
+                d1: Dir::row_line(p, d1),
                 bounds,
                 spur: false,
             };
-            sector(plane(m), true, m, p, fan, band()).expect("a corner's face")
+            sector(plane(m), geom_brep::FaceSense::ALONG, m, p, fan, band())
+                .expect("a corner's face")
         })
         .collect()
 }
 
-fn read(sectors: Vec<FaceSector<f64>>) -> TouchVerdict {
-    rest::one_material(
+fn read(sectors: Vec<FaceSector<f64, Dir<f64>>>) -> TouchVerdict {
+    rest::one_material_tangent(
         &Link::of(Point3::origin(), sectors).expect("a link"),
         band(),
     )
@@ -180,7 +196,7 @@ fn a_corners_fan_turns_as_its_departures_do() {
         let fan = corner_fan(
             Point3::origin(),
             z,
-            (at(0.0), at(deg)),
+            (Dir::row(at(0.0)), Dir::row(at(deg))),
             [Vec3::zero(); 2],
             false,
             band(),
@@ -190,7 +206,7 @@ fn a_corners_fan_turns_as_its_departures_do() {
         .expect("a fan");
         assert_eq!(fan.len(), wedges, "{deg}°: {fan:?}");
         for &(a, b) in &fan {
-            let (a, b) = (a - Point3::origin(), b - Point3::origin());
+            let (a, b) = (a.unit().get(), b.unit().get());
             assert!(
                 a.cross(b).dot(z) > 0.0,
                 "{deg}°: ({a:?}, {b:?}) under half a turn"
@@ -198,11 +214,11 @@ fn a_corners_fan_turns_as_its_departures_do() {
         }
         let (first, last) = (fan[0].0, fan[wedges - 1].1);
         assert!(
-            ((first - Point3::origin()) - at(0.0)).norm() < 1e-12,
+            (first.unit().get() - at(0.0).normalize()).norm() < 1e-12,
             "{deg}°: starts at d0"
         );
         assert!(
-            ((last - Point3::origin()) - at(deg)).norm() < 1e-12,
+            (last.unit().get() - at(deg).normalize()).norm() < 1e-12,
             "{deg}°: ends at d1"
         );
     }
@@ -211,7 +227,7 @@ fn a_corners_fan_turns_as_its_departures_do() {
             corner_fan(
                 Point3::origin(),
                 z,
-                (at(0.0), at(0.0) * 0.5),
+                (Dir::row(at(0.0)), Dir::row(at(0.0) * 0.5)),
                 [Vec3::zero(); 2],
                 false,
                 band()
@@ -321,42 +337,35 @@ fn a_tangent_link_reads_only_the_coincidences_its_faces_keep() {
             "two balls, {c}"
         );
     }
-    // No reading but the one-material one takes a tangent link.
-    let tangent = Link::of(Point3::origin(), corner(&up, true, &k, &[])).unwrap();
-    let ball = Round::of(&sphere(-1.0), true).unwrap();
-    assert_eq!(
-        rest::judge(&tangent, &tangent, band()),
-        Unread(TouchUnread::Curved(CurvedUnread::Unreadable)),
-        "judged"
-    );
-    assert_eq!(
-        rest::by_round(&tangent, &ball, 1.0, band()),
-        Unread(TouchUnread::Curved(CurvedUnread::Unreadable)),
-        "against a ball"
-    );
 }
 
 /// A ball of radius `r` about `c`, its axis `a`.
 fn ball(c: Point3<f64>, r: f64, a: Vec3<f64>) -> geom::Surface<f64> {
     geom::Surface::Sphere {
-        center: c,
-        radius: r,
-        axis: a,
-        u_ref: a.cross(v(0.3, -0.7, 0.2)).normalize(),
+        frame: geom::Frame::new(c, a, a.cross(v(0.3, -0.7, 0.2)).normalize()),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     }
 }
 
 /// A sphere face's whole tangent plane at `p`, outward `n`, its fan
 /// turned off the carrier's own frame as the census turns it
 /// ([`crate::census::carrier_frame`]), out to `reach`.
-fn whole_at(s: geom::Surface<f64>, n: Vec3<f64>, p: Point3<f64>, reach: f64) -> FaceSector<f64> {
+fn whole_at(
+    s: geom::Surface<f64>,
+    n: Vec3<f64>,
+    p: Point3<f64>,
+    reach: f64,
+) -> FaceSector<f64, Dir<f64>> {
     let frame = crate::census::carrier_frame(&s).expect("an analytic carrier");
-    let fan = TangentFan::Inside { reach, frame };
-    sector(s, true, n, p, fan, band()).expect("a whole plane")
+    let fan = TangentFan::Inside {
+        reach: ex(reach),
+        frame,
+    };
+    sector(s, geom_brep::FaceSense::ALONG, n, p, fan, band()).expect("a whole plane")
 }
 
-fn read_at(p: Point3<f64>, sectors: Vec<FaceSector<f64>>) -> TouchVerdict {
-    rest::one_material(&Link::of(p, sectors).expect("a link"), band())
+fn read_at(p: Point3<f64>, sectors: Vec<FaceSector<f64, Dir<f64>>>) -> TouchVerdict {
+    rest::one_material_tangent(&Link::of(p, sectors).expect("a link"), band())
 }
 
 /// **A sphere's whole tangent plane at its pole, its axis tilted, reads
@@ -458,16 +467,23 @@ fn two_whole_planes_are_read_one_plane_either_way_round() {
 fn a_spurs_tip_is_the_whole_turn_and_a_cusp_refuses() {
     let z = v(0.0, 0.0, 1.0);
     let d = v(2.0, 0.0, 0.0);
-    let tip = corner_fan(Point3::origin(), z, (d, d), [Vec3::zero(); 2], true, band())
-        .expect("a spur's tip")
-        .fan()
-        .expect("a spur's tip");
+    let tip = corner_fan(
+        Point3::origin(),
+        z,
+        (Dir::row(d), Dir::row(d)),
+        [Vec3::zero(); 2],
+        true,
+        band(),
+    )
+    .expect("a spur's tip")
+    .fan()
+    .expect("a spur's tip");
     assert_eq!(tip.len(), 4, "{tip:?}");
     assert!(matches!(
         corner_fan(
             Point3::origin(),
             z,
-            (d, d),
+            (Dir::row(d), Dir::row(d)),
             [Vec3::zero(); 2],
             false,
             band()
@@ -505,12 +521,20 @@ fn a_bound_is_kept_only_on_a_bound_it_lies_ahead_on() {
     let x = v(1.0, 0.0, 0.0);
     let half = |n: Vec3<f64>, bounds| {
         let fan = TangentFan::Corner {
-            d0: x,
-            d1: -x,
+            d0: Dir::row(x),
+            d1: Dir::row(-x),
             bounds,
             spur: false,
         };
-        sector(cylinder(), true, n, Point3::origin(), fan, band()).unwrap()
+        sector(
+            cylinder(),
+            geom_brep::FaceSense::ALONG,
+            n,
+            Point3::origin(),
+            fan,
+            band(),
+        )
+        .unwrap()
     };
     let s = vec![
         half(v(0.0, 0.0, 1.0), [tag(a, true), tag(d, false)]),
@@ -537,7 +561,7 @@ fn a_near_full_turn_off_one_edge_is_a_cusp() {
                 corner_fan(
                     Point3::origin(),
                     z,
-                    (d0, d1),
+                    (Dir::row(d0), Dir::row(d1)),
                     [Vec3::zero(); 2],
                     false,
                     band()
@@ -552,11 +576,14 @@ fn a_near_full_turn_off_one_edge_is_a_cusp() {
 /// A corner standing on the plane `z = 0` at the origin, one line edge
 /// along `+x` in it, and `other`'s whole tangent plane there, outward
 /// `+z`, its material below.
-fn corner_on(other: geom::Surface<f64>, sense: bool) -> TouchVerdict {
+fn corner_on(other: geom::Surface<f64>, sense: geom_brep::FaceSense) -> TouchVerdict {
     let k = edges(3);
     let n = v(0.0, 0.0, 1.0);
     let frame = crate::census::carrier_frame(&other).unwrap();
-    let fan = TangentFan::Inside { reach: 2.0, frame };
+    let fan = TangentFan::Inside {
+        reach: ex(2.0),
+        frame,
+    };
     let whole = sector(other, sense, n, Point3::origin(), fan, band()).unwrap();
     let ring = [v(1.0, 0.0, 0.0), v(-0.2, 0.3, 1.0), v(-0.1, -0.4, 1.0)];
     let mut s = corner(&ring, true, &k, &[]);
@@ -577,22 +604,25 @@ fn corner_on(other: geom::Surface<f64>, sense: bool) -> TouchVerdict {
 fn a_line_in_a_huge_carriers_plane_is_kept_only_along_a_ruling() {
     let big = 1e9;
     let sphere = geom::Surface::Sphere {
-        center: Point3::new(0.0, 0.0, -big),
-        radius: big,
-        axis: v(0.0, 0.0, 1.0),
-        u_ref: v(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, -big),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
     };
     let tube = |axis: Vec3<f64>| geom::Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, -big),
-        axis,
-        radius: big,
-        u_ref: v(0.0, 0.0, 1.0),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, -big), axis, v(0.0, 0.0, 1.0)),
+        radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
     };
     let refused = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
     let fall = 0.5 / big;
     for (what, got) in [
-        ("a sphere", corner_on(sphere, true)),
-        ("across a ruling", corner_on(tube(v(0.0, 1.0, 0.0)), true)),
+        ("a sphere", corner_on(sphere, geom_brep::FaceSense::ALONG)),
+        (
+            "across a ruling",
+            corner_on(tube(v(0.0, 1.0, 0.0)), geom_brep::FaceSense::ALONG),
+        ),
     ] {
         if fall < band().zero() {
             assert_eq!(got, refused, "{what}");
@@ -607,7 +637,7 @@ fn a_line_in_a_huge_carriers_plane_is_kept_only_along_a_ruling() {
     }
     assert!(
         matches!(
-            corner_on(tube(v(1.0, 0.0, 0.0)), true),
+            corner_on(tube(v(1.0, 0.0, 0.0)), geom_brep::FaceSense::ALONG),
             TouchVerdict::Rest(_)
         ),
         "along a ruling"

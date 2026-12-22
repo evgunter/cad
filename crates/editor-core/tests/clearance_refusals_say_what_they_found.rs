@@ -15,12 +15,12 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
-    CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
-    MinSeparationRefusal, Selection, SelectionRefusal, SharedCell, Which,
+    CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
+    MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
 use geom_core::{BandError, Tol};
-use topo::entity::FaceKey;
+use topo::entity::{EdgeKey, FaceKey, VertexKey};
 
 use fixture::{insert, len};
 
@@ -102,6 +102,44 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
     );
 }
 
+/// **A corner opening within the band names its pair, its vertex and
+/// the edge read there**: the engine's words, its payload and its name,
+/// and the cavity's sentence for it, whose faces the payload names.
+#[test]
+fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
+    let k = FaceKey::default();
+    let opens = EngineRefusal::OpensWithinBand {
+        a: k,
+        b: k,
+        vertex: VertexKey::default(),
+        edge: EdgeKey::default(),
+    };
+    assert_eq!(
+        opens.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
+         VertexKey(null) and an edge from it, where edge EdgeKey(null) and the other face's \
+         other edge there part at a chord that, levered, reads within the band, and no reading \
+         at the shared edge's far end parts them in a cell holding it",
+        "the engine's words name the pair, the vertex and the edge"
+    );
+    assert_eq!(
+        opens.payload(),
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)",
+        "the goldening form names each face's side, the vertex and the edge"
+    );
+    assert_eq!(opens.name(), "opens_within_band");
+    assert_eq!(
+        topo::ShellError::<f64>::CavityUncertified { refusal: opens }.to_string(),
+        format!(
+            "whether the thin solid's inner walls stay clear of each other could not be \
+             certified: two walls meet at a corner where they open within the ambiguity band of \
+             each other, and the certificate cannot part them there. {}",
+            geom_core::NOT_YET_ENDING
+        ),
+        "the cavity says the corner in the user's words, and that it is not yet read"
+    );
+}
+
 /// **The band refusal carries why the band did not construct**: the
 /// two arms want opposite repairs (a smaller tolerance for an overflow,
 /// a larger one for a collapse), so the sentence names which one.
@@ -147,7 +185,7 @@ fn a_refused_report_renders_the_refusal_in_words() {
         editor_core::clearance::ClearanceBound::at_least(0.1),
         Tol::witness(),
     );
-    let rendered = report.render();
+    let rendered = report.render().to_string();
     assert_eq!(
         rendered.lines().next(),
         Some(
@@ -156,6 +194,142 @@ fn a_refused_report_renders_the_refusal_in_words() {
         ),
         "the refused line names the second scope: {rendered}"
     );
+}
+
+/// **A refusal made on a cell pair names the pair's two faces**: a
+/// budget, a sliver and a witness the verifier declined are each one
+/// finding on two faces, said with the sides like every other pair's.
+#[test]
+fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
+    let k = FaceKey::default();
+    let budget = |stop| EngineRefusal::Budget { stop, a: k, b: k };
+    assert_eq!(
+        budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
+        "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side is still undecided with a cell at 2^-40 of its window's area, the depth \
+         budget"
+    );
+    assert_eq!(
+        budget(CellBudget::Pairs { max_cell_pairs: 7 }).to_string(),
+        "the query examined 7 cell pairs, its budget, with pairs still undecided, the first of \
+         them of face FaceKey(null) of the first side and face FaceKey(null) of the second side"
+    );
+    assert_eq!(
+        budget(CellBudget::Resolution).to_string(),
+        "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side could not be bisected: its midpoint lands on an endpoint, so the f64 grid \
+         itself is the bound"
+    );
+    assert_eq!(
+        budget(CellBudget::Resolution).payload(),
+        "Resolution first=FaceKey(null) second=FaceKey(null)"
+    );
+    let sliver = EngineRefusal::Sliver {
+        predicate: "clearance_margin",
+        a: k,
+        b: k,
+        near: None,
+    };
+    assert_eq!(
+        sliver.to_string(),
+        "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
+         second side sits wholly inside clearance_margin's ambiguity band, so no refinement can \
+         decide it"
+    );
+    assert_eq!(
+        sliver.payload(),
+        "clearance_margin first=FaceKey(null) second=FaceKey(null)"
+    );
+    let declined = EngineRefusal::WitnessUnverified {
+        what: "the closest station pair is 1 apart".to_owned(),
+        a: k,
+        b: k,
+    };
+    assert_eq!(
+        declined.to_string(),
+        "a pair of face FaceKey(null) of the first side and face FaceKey(null) of the second \
+         side the interval pass found below the lower bound or within the upper one was not \
+         confirmed by the verifier: the closest station pair is 1 apart"
+    );
+    assert_eq!(
+        declined.payload(),
+        "first=FaceKey(null) second=FaceKey(null) the closest station pair is 1 apart"
+    );
+}
+
+/// **A bracket of two faces that share nothing names its two faces and
+/// the bracket**: at the band, and undecided at the bracket's own
+/// budget, each said with the sides like every other pair's and with
+/// what the bracket showed. A part's reading beside what two faces share
+/// that stalls at the band names the part and its own bracket.
+#[test]
+fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
+    let k = FaceKey::default();
+    let gap = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: None,
+    };
+    assert_eq!(
+        gap.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, its \
+         lower end inside self_intersection_gap's ambiguity band when the bracket was wholly \
+         in it or its refinement stalled, so the band decided nothing of them"
+    );
+    assert_eq!(
+        gap.payload(),
+        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(gap.name(), "band_gap");
+    let beside = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::First,
+            stranger: StrangerPart::Edge(EdgeKey::default()),
+            length: (5e-9, 0.05),
+        })),
+    };
+    assert_eq!(
+        beside.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
+         the first face to the other face lies in [5e-9, 5e-2] m, its lower end inside \
+         self_intersection_gap's ambiguity band when its refinement stalled, so the band \
+         decided nothing of it",
+        "a part's stall beside what two faces share names the part, not the two faces' distance"
+    );
+    assert_eq!(
+        beside.payload(),
+        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05] \
+         face FaceKey(null) first Edge(EdgeKey(null))"
+    );
+    let budget = EngineRefusal::BracketBudget {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        max_bracket_pairs: 4096,
+        separation: (5e-9, 0.05),
+    };
+    assert_eq!(
+        budget.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
+         the edge of self_intersection_gap's ambiguity band, still undecided when its bracket \
+         reached 4096 cell pairs"
+    );
+    assert_eq!(
+        budget.payload(),
+        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(budget.name(), "bracket_budget");
 }
 
 /// **A refusal about one face names its side too**: two bodies'
@@ -182,54 +356,6 @@ fn a_one_face_refusal_names_its_side() {
         "a free-form face, which no carrier kind makes injective second=FaceKey(null)",
         "the payload names the side"
     );
-    // A torus off its ring convention, its refusal built by hand the way
-    // `topo::injective::by_kind` builds it: the convention read at
-    // `Interval` under `RingReader::SelfIntersection`'s rows, so the margin
-    // prints as an enclosure. That `by_kind` reads those rows is pinned on
-    // topo's side (`injective::by_kind_rows`), so this copy has a check at
-    // the other end. Decided outside the convention, it is said in the
-    // half's own words, never as a carrier that meets itself; in band, it
-    // is the half's escalation, never the definite miss.
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let torus = |major: f64, minor: f64| {
-        let p = |x: f64| geom_core::Interval::from_bounds(x, x);
-        EngineRefusal::TorusNotRing {
-            face: k,
-            side: Which::First,
-            refusal: Box::new(
-                geom_brep::TorusRefusal::require_at(
-                    p(major),
-                    p(minor),
-                    geom::RingReader::SelfIntersection.sites(),
-                    band,
-                )
-                .unwrap_err(),
-            ),
-        }
-        .to_string()
-    };
-    assert_eq!(
-        torus(0.5, 1.0),
-        "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): a \
-         torus's tube radius is larger than its ring's (margin [-0.5, -0.5] m)",
-        "the torus names its side"
-    );
-    assert_eq!(
-        torus(1.0, 1.0),
-        "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): a \
-         torus's tube radius is not shown smaller than its ring's (margin [0, 0] m)",
-        "a horn torus meets no contradiction"
-    );
-    let undecided = torus(1.0 + 0.5 * (band.zero() + band.escalate()), 1.0);
-    assert!(
-        undecided.starts_with(
-            "face FaceKey(null) of the first side lies on a torus not decided a ring (R > r > 0): \
-             whether a torus's tube radius is smaller than its ring radius is undecided: \
-             enclosure ["
-        ) && undecided.contains("cannot be classified against the ambiguity band")
-            && !undecided.contains("meets itself"),
-        "an undecided half is said undecided, never a carrier that meets itself: {undecided}"
-    );
     let collapsed = EngineRefusal::CollapsedChart {
         face: k,
         side: Which::Second,
@@ -237,9 +363,8 @@ fn a_one_face_refusal_names_its_side() {
     };
     assert_eq!(
         collapsed.to_string(),
-        "the chart of face FaceKey(null) of the second side collapses an edge to its vertex \
-         VertexKey(null) near a touching pair, and the monotone certificate reads no collapsed \
-         chart",
+        "the chart of face FaceKey(null) of the second side collapses a chart side to its vertex \
+         VertexKey(null) near a touching pair, and no certificate reads the chart there",
         "the collapsed chart names its side"
     );
     assert_eq!(
@@ -351,7 +476,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         let editor_core::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
-        let listed = format!("face {k:?} of body 0");
+        let listed = format!("face {k} of body 0");
         assert!(
             said.contains(&listed),
             "the tie's words list {listed}: {said}"

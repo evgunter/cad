@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use core::f64::consts::FRAC_1_SQRT_2;
+use geom_core::scalar_map::Included as _;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
@@ -61,7 +62,10 @@ fn dome() -> NurbsSurface<f64> {
 }
 
 fn line(origin: Point3<f64>, dir: Vec3<f64>) -> Curve3<f64> {
-    Curve3::Line(geom::Line { origin, dir })
+    Curve3::Line(geom::Line {
+        origin,
+        dir: geom::stated_direction(dir),
+    })
 }
 
 fn read(
@@ -112,7 +116,7 @@ fn a_circle_crosses_a_bicubic_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.0),
         Vec3::unit_y(),
-        0.3,
+        geom_core::Size::fixture(0.3),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &chart).unwrap();
@@ -248,7 +252,7 @@ fn touching(delta: f64, r: f64, past: f64) -> (Curve3<f64>, (f64, f64)) {
     let ring = Curve3::circle(
         Point3::new(delta, 0.5, r),
         Vec3::unit_x(),
-        r,
+        geom_core::Size::fixture(r),
         -Vec3::unit_y(),
     );
     (ring, (0.0, core::f64::consts::FRAC_PI_2 + past / r))
@@ -281,7 +285,7 @@ fn review_r1_a_small_circle_crosses_a_flat_patch_twice() {
     let ring = Curve3::circle(
         Point3::new(0.5, 0.5, 0.5 * r),
         Vec3::unit_y(),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::unit_x(),
     );
     let found = read(&ring, (0.0, 2.0 * core::f64::consts::PI - 0.1), &flat()).unwrap();
@@ -924,7 +928,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
     use geom_core::Interval;
     use geom_core::interval::certification::Certification;
     let lane = crate::NurbsLane::<Interval>::certified();
-    let up = |c: &Curve3<f64>| c.map_scalar(Interval::point);
+    let up = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(Interval::point));
     let cases: Vec<(Curve3<f64>, NurbsSurface<f64>, usize)> = vec![
         (
             bezier(&[
@@ -951,7 +955,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
         let got = lane.chart_meetings(
             &up(&c),
             (Interval::point(0.0), Interval::point(1.0)),
-            &chart.map_scalar(Interval::point),
+            &chart.included::<geom_core::Interval>(),
             band(),
         );
         assert_eq!(got.as_ref().map(Vec::len).ok(), Some(n), "{got:?}");
@@ -1076,4 +1080,330 @@ fn a_nurbs_carrier_over_a_refused_parameter_refuses() {
         !certified(path.tangent(refused)),
         "the tangent over a refused t"
     );
+}
+
+/// The flat bilinear patch `z = 0` over `[0, 1]²` at `Interval`, each
+/// control height widened by `w` on either side: a family of charts
+/// whose meetings with a vertical line spread over `w` in height.
+fn flat_family(w: f64) -> NurbsSurface<geom_core::Interval> {
+    use geom_core::{Interval, Real as _};
+    let knots = || {
+        geom_core::spline::Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+            .fixture_at(Interval::from_f64)
+    };
+    let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+        .map(|(x, y)| {
+            Point3::new(
+                Interval::from_f64(x),
+                Interval::from_f64(y),
+                Interval::from_bounds(-w, w),
+            )
+        })
+        .to_vec();
+    NurbsSurface::new(knots(), knots(), control, vec![Interval::one(); 4]).unwrap()
+}
+
+/// `settle`'s stored meeting through the door, at a scalar the arm runs
+/// at: the line `(½, ½, t − 1)` over `t ∈ [0, 2]`, with the meeting box
+/// the walk would hand it at `t = candidate`, `(u, v) = (½, ½)`.
+fn settled_at(
+    chart: &NurbsSurface<geom_core::Interval>,
+    candidate: f64,
+) -> Result<Vec<ChartMeeting<geom_core::Interval>>, SplineFaceRefusal> {
+    use geom_core::{Interval, Real as _};
+    let half = Interval::from_f64(0.5);
+    let up = Curve3::Line(geom::Line {
+        origin: Point3::new(half, half, -Interval::one()),
+        dir: geom_core::UnitVec3::exact_z(),
+    });
+    let isolated = super::Isolated {
+        span: (0.0, 2.0),
+        speed: 1.0,
+        roots: vec![[(candidate, candidate), (0.5, 0.5), (0.5, 0.5)]],
+    };
+    super::settle(&up, chart, &isolated, band())
+}
+
+/// The door admits a meeting whose point reads on the chart for the
+/// whole family, as the one point the walk proposed; refuses one whose
+/// point reads definitely off by its row; and refuses at the door,
+/// typed and named, a family whose meeting spreads past the band.
+#[test]
+fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
+    use geom_core::Bounds as _;
+    let point = settled_at(&flat_family(0.0), 1.0);
+    assert!(
+        matches!(point.as_deref(), Ok([m]) if m.t.lo() == 1.0 && m.t.hi() == 1.0),
+        "a point family's meeting is the candidate, one point: {point:?}"
+    );
+    let off = settled_at(&flat_family(0.0), 0.9);
+    assert!(
+        matches!(
+            off,
+            Err(SplineFaceRefusal::Unsettled(Unsettled::Meter {
+                row: "spline_face_root_on"
+            }))
+        ),
+        "a candidate whose point reads definitely off the chart refuses by the door's row: {off:?}"
+    );
+    // Between the band's zero and its escalation: a door deciding
+    // against a looser band would admit this family.
+    let spread = settled_at(&flat_family(3.0 * band().zero()), 1.0);
+    assert!(
+        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        "a family spread 3·zero about the meeting refuses at the door, named: {spread:?}"
+    );
+    let wide = settled_at(&flat_family(100.0 * band().escalate()), 1.0);
+    assert!(
+        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some("spline_face_root_on")),
+        "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
+    );
+}
+
+/// **A meeting's check admits no parameter outside the box its reach is
+/// the length of** ([`super::MeetingBox::admit`]). A unit-speed line rising at
+/// a sine of `10⁻²` through the chart point `foot` at `tm`, in a run
+/// whose escalation is one and a half zeros; the span ends `1.6` zeros
+/// past `tm`.
+///
+/// The carrier's point `0.7` of a zero along from `tm` is within the
+/// zero of `foot` too. Were it admitted with the box's reach, the end
+/// would read past the band at `tm` (the meeting reported) and within
+/// its zero there (the meeting dropped as the end's): two answers from
+/// one meeting. It is not admitted, being outside the box, so the reach
+/// the door states holds of every parameter it admits, and the end is
+/// read one way.
+#[test]
+fn a_meetings_check_admits_no_parameter_outside_its_box() {
+    use geom_core::solved::decide_reaching;
+    use geom_core::{Margin, Sign};
+    const ZERO: f64 = 1e-9;
+    let band = Band::new(ZERO, 1.5 * ZERO).unwrap();
+    let sin: f64 = 1e-2;
+    let d = Vec3::new((1.0 - sin * sin).sqrt(), 0.0, sin);
+    let tm = 0.25;
+    let carrier = line(Point3::new(0.25, 0.5, 0.0) - d * tm, d);
+    let (foot, end) = (carrier.eval(tm), carrier.eval(tm + 1.6 * ZERO));
+    let held = super::MeetingBox::stated((tm - 1e-15, tm + 1e-15), 1.0);
+    let at_end = |t: f64| {
+        let admitted = held.admit::<f64>(&carrier, foot, t, band);
+        if matches!(admitted, Err(geom_core::solved::Unadmitted::Outside { .. })) {
+            return None;
+        }
+        Some({
+            let (t, point) = admitted.unwrap();
+            let reach = t.into_parts().1.along();
+            assert!(reach <= 4e-15, "the box's length: {reach}");
+            decide_reaching(
+                "spline_face_root_at_end",
+                Margin::of((point - end).norm()),
+                reach,
+                band,
+            )
+        })
+    };
+    assert!(
+        matches!(at_end(tm), Some(Ok(Sign::Positive))),
+        "the box's middle is admitted, apart from the end: {:?}",
+        at_end(tm)
+    );
+    let moved = tm + 0.7 * ZERO;
+    assert!(
+        (carrier.eval(moved) - foot).norm() <= ZERO && (carrier.eval(moved) - end).norm() <= ZERO,
+        "the moved parameter's point is within the zero of the foot and of the end"
+    );
+    assert!(
+        at_end(moved).is_none(),
+        "a parameter outside the box is no candidate of the meeting: {:?}",
+        at_end(moved)
+    );
+}
+
+/// **A conic's path holds the curve its stored numbers state**: a
+/// circle, an ellipse held at its centre and one held on its arc at its
+/// vertex, of semi-axes `1` to `1e8` stored up to `1e3` off the origin.
+/// At parameters about the vertex (about `1`, held at the centre) the
+/// path's point and tangent in certification arithmetic
+/// ([`super::Path::at`], [`super::Path::tangent`]) enclose the exact
+/// point `S + U·κ(t) + V·σ(t)` of the stored numbers and its derivative
+/// `−U·sin t + V·cos t`, read in exact dyadics
+/// ([`crate::exact_dyadic`]); held on its arc, the point's width is
+/// within `64u` of `|S| + a·t²/2 + b·|t|`, the scale it is read at about
+/// the stored point (measured: `3.6e-10` at `a = 1e8`). Red where an
+/// arc-held conic's path is read about its derived centre, an enclosure
+/// of the semi-axes' rounding (`2.4e-7` there).
+#[test]
+fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
+    use geom_core::{Bounds, Interval, Real};
+    let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
+    let size = geom_core::Size::fixture;
+    let (at, normal, toward) = (
+        Point3::new(612.5, -371.25, 903.0),
+        Vec3::new(0.2, -0.4, 1.0).normalize(),
+        Vec3::new(0.7, 0.3, -0.1).normalize(),
+    );
+    let mut misses = Vec::new();
+    for held in ["circle", "centre", "arc"] {
+        for a in [1.0, 1e3, 1e6, 1e8] {
+            let b = if held == "circle" { a } else { 0.37 * a };
+            let (curve, frame) = match held {
+                "circle" => {
+                    let c = geom::Circle::new(geom::Frame::new(at, normal, toward), size(a));
+                    (Curve3::Circle(c), c.frame())
+                }
+                "centre" => {
+                    let e =
+                        geom::Ellipse::new(geom::Frame::new(at, normal, toward), size(a), size(b));
+                    (Curve3::Ellipse(e), e.frame())
+                }
+                _ => {
+                    let e = geom::Ellipse::anchored(at, normal, toward, size(a), size(b));
+                    (Curve3::Ellipse(e), e.frame())
+                }
+            };
+            // `v_ref` is `axis × u_ref`, which the path, lifted to its
+            // certified enclosure, reads exactly: the stored numbers' `V`.
+            let u = d3(frame.u_ref());
+            let (v, stored) = (cross(&d3(frame.axis()), &u), d3(at - Point3::origin()));
+            let phase = if held == "arc" { 1.0 } else { 0.0 };
+            let carrier = super::SpanCarrier::of(&curve);
+            let Some(path) = super::Path::of(&carrier) else {
+                panic!("{held} a {a:e}: no path")
+            };
+            let mid = if held == "arc" { 0.0 } else { 1.0 };
+            for j in -8_i32..=8 {
+                let t = mid + f64::from(j) * 1e-3;
+                let (sn, cs) = sin_cos(t);
+                let k = cs.minus(&of(phase));
+                let (da, db) = (of(a), of(b));
+                let point: [Dy; 3] = core::array::from_fn(|i| {
+                    stored[i]
+                        .plus(&u[i].times(&da).times(&k))
+                        .plus(&v[i].times(&db).times(&sn))
+                });
+                let tangent: [Dy; 3] = core::array::from_fn(|i| {
+                    v[i].times(&db)
+                        .times(&cs)
+                        .minus(&u[i].times(&da).times(&sn))
+                });
+                let ti = Interval::from_f64(t);
+                for (what, got, want) in [
+                    ("point", path.at(ti), point),
+                    ("tangent", path.tangent(ti), tangent),
+                ] {
+                    for d in 0..3 {
+                        let x = got[d];
+                        let holds =
+                            x.is_certified() && of(x.lo()).le(&want[d]) && want[d].le(&of(x.hi()));
+                        // Held on its arc, the point is read about the
+                        // stored point: its width is of the scale of
+                        // `|S| + a·t²/2 + b·|t|`, not of the semi-axes'.
+                        let scale = (at - Point3::origin()).norm() + a * t * t / 2.0 + b * t.abs();
+                        let tight = held != "arc"
+                            || what != "point"
+                            || x.hi() - x.lo() <= 64.0 * geom_core::UNIT_ROUNDOFF * scale;
+                        if !(holds && tight) {
+                            misses.push(format!(
+                                "{held} a {a:e} t {t} {what} {d}: [{:e}, {:e}]",
+                                x.lo(),
+                                x.hi()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} readings miss the stored curve, first {:?}",
+        misses.len(),
+        misses.iter().take(6).collect::<Vec<_>>()
+    );
+}
+
+/// **A conic's path over a window reads, along each axis, about the
+/// range the arc and its tangent sweep there**: each is a first harmonic
+/// along an axis, read over the window whole ([`super::window_harmonics`]),
+/// not as two independent enclosures of `cos θ` and `sin θ` summed. A
+/// circle, an ellipse held at its centre and one held on its arc (whose
+/// height is stated about its anchor), tilted, near the origin and far
+/// from it, over windows inside a quarter turn, past `π` and past `2π`.
+/// Red on the evaluation alone: a unit circle tilted to `(1, 1, 1)` reads
+/// 8.6× its range along `x` over `[0.2, 0.9]`.
+#[test]
+fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
+    use geom_core::{Bounds, Interval};
+    let size = geom_core::Size::fixture;
+    let (normal, toward) = (
+        Vec3::new(1.0, 1.0, 1.0).normalize(),
+        Vec3::new(1.0, -1.0, 0.0).normalize(),
+    );
+    for at in [
+        Point3::new(0.3, -0.2, 0.1),
+        Point3::new(612.5, -371.25, 903.0),
+    ] {
+        let frame = geom::Frame::new(at, normal, toward);
+        for (held, curve) in [
+            (
+                "circle",
+                Curve3::Circle(geom::Circle::new(frame, size(1.0))),
+            ),
+            (
+                "centre",
+                Curve3::Ellipse(geom::Ellipse::new(frame, size(2.0), size(0.5))),
+            ),
+            (
+                "arc",
+                Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    normal,
+                    toward,
+                    size(2.0),
+                    size(0.5),
+                )),
+            ),
+        ] {
+            let carrier = super::SpanCarrier::of(&curve);
+            let path = super::Path::of(&carrier).unwrap();
+            // Far from the origin the point's own rounding sets a floor
+            // under its width; the tangent has none.
+            let floor = 1e-12 * (at - Point3::origin()).norm();
+            for (t0, t1) in [
+                (0.2, 0.9),
+                (1.0, 1.6),
+                (2.5, 2.8),
+                (4.0, 5.2),
+                (0.5, 4.0),
+                (-1.0, 6.0),
+            ] {
+                let t = Interval::from_bounds(t0, t1);
+                let samples = |f: &dyn Fn(f64) -> Vec3<f64>| -> Vec<Vec3<f64>> {
+                    (0..=2048)
+                        .map(|i| f(t0 + (t1 - t0) * f64::from(i) / 2048.0))
+                        .collect()
+                };
+                let point = samples(&|x| curve.eval(x) - Point3::origin());
+                let tangent = samples(&|x| curve.deriv(x));
+                for (what, got, sampled, floor) in [
+                    ("point", path.at(t), point, floor),
+                    ("tangent", path.tangent(t), tangent, 0.0),
+                ] {
+                    for (k, read) in got.iter().enumerate() {
+                        let along = |p: &Vec3<f64>| [p.x, p.y, p.z][k];
+                        let lo = sampled.iter().map(along).fold(f64::INFINITY, f64::min);
+                        let hi = sampled.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
+                        let ratio = (read.hi() - read.lo() - floor) / (hi - lo);
+                        assert!(
+                            read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
+                            "{held} at {at:?}, {what} axis {k} over [{t0}, {t1}]: \
+                             read {read:?}, range [{lo}, {hi}], ratio {ratio}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

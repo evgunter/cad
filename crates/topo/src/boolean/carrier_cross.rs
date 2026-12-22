@@ -54,14 +54,13 @@
 
 use geom_brep::curve_face::{self, Boundary, BoundaryRefusal, OnBoundary};
 use geom_brep::curve_pair::{Hit, MeetKind, Span};
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Band, Point3};
 
-use super::contain::FaceContainment;
 use super::{BooleanDecision, BooleanError, CrossingDecision, Operand};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
-use crate::live::BoundaryMember;
-use crate::null::CurveGeom;
+use crate::contain::FaceContainment;
+use crate::entity::{EdgeKey, FaceKey};
+use crate::face_boundary::face_boundary;
 
 /// What [`boundary_crossing`] found along an edge.
 #[derive(Debug, Clone, Copy)]
@@ -115,7 +114,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// close (D2 row 4): its loops, a lone vertex's point, their members, a
 /// member's start point, edge and curve. `y` is the reduction's working copy, whose links
 /// hold mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(super) fn boundary_crossing<T: Decide>(
+pub(super) fn boundary_crossing<T: geom::StoresFoot>(
     y: &Body<T>,
     (y_is, edge, on_carrier): (Operand, EdgeKey, bool),
     face: FaceKey,
@@ -146,7 +145,7 @@ pub(super) fn boundary_crossing<T: Decide>(
     };
     let p = carrier.eval(t);
     Ok(
-        match super::contain::curved_boundary_containment(y, face, p, band)
+        match crate::contain::curved_boundary_containment(y, face, p, band)
             .map_err(|e| super::reduce::esc(e, y_is, face))?
         {
             Some((at, margin)) => BoundaryCrossing::At {
@@ -168,7 +167,7 @@ pub(super) fn boundary_crossing<T: Decide>(
 /// read, answers `None` before any of the pass's decisions, so it never
 /// escalates. A meeting on a face holding a lone vertex (a pierce ring)
 /// answers `None` as well: the pre-pass that places a meeting cannot
-/// read such a face ([`super::contain::curved_boundary_containment`]).
+/// read such a face ([`crate::contain::curved_boundary_containment`]).
 /// Its clear, its run along an edge and its refusals stand as they are.
 ///
 /// # Errors
@@ -179,7 +178,7 @@ pub(super) fn boundary_crossing<T: Decide>(
 /// # Panics
 ///
 /// As [`boundary_crossing`]'s.
-pub(super) fn read_boundary<T: Decide>(
+pub(super) fn read_boundary<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     swept: &Span<'_, T>,
@@ -249,99 +248,6 @@ pub(super) fn held_on<T: Copy>(at: FaceContainment, held: Option<Held<T>>) -> Op
     }
 }
 
-/// A boundary edge as the pass reads it.
-pub(super) struct BoundaryEdge<'a, T: geom_core::Real> {
-    /// The edge.
-    pub(super) key: EdgeKey,
-    /// Its half-edge's start vertex, and that vertex's point.
-    pub(super) start: (VertexKey, Point3<T>),
-    /// Its certified curve.
-    pub(super) curve: &'a geom_brep::EdgeCurve<T>,
-    /// The edge's two vertices, its span's start first.
-    pub(super) ends: [VertexKey; 2],
-}
-
-/// `face`'s boundary as the pass reads it: its edges in walk order and
-/// its lone vertices.
-pub(super) struct FaceBoundary<'a, T: geom_core::Real> {
-    pub(super) edges: Vec<BoundaryEdge<'a, T>>,
-    pub(super) lone: Vec<(VertexKey, Point3<T>)>,
-}
-
-impl<T: Decide> FaceBoundary<'_, T> {
-    /// The edges as the pass takes them.
-    fn spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
-        self.edges
-            .iter()
-            .map(|e| (e.start.1, Span::new(e.curve.carrier(), e.curve.params())))
-            .collect()
-    }
-
-    /// The lone vertices' points, as the pass takes them.
-    fn lone_points(&self) -> Vec<Point3<T>> {
-        self.lone.iter().map(|&(_, p)| p).collect()
-    }
-
-    /// **Every meeting of `swept` with the boundary** ([`curve_face::read`]).
-    pub(super) fn read(
-        &self,
-        swept: &Span<'_, T>,
-        band: Band,
-    ) -> Result<curve_face::BoundaryReading<T>, BoundaryRefusal> {
-        curve_face::read(swept, &self.spans(), &self.lone_points(), band)
-    }
-
-    /// **Every meeting of `swept` with the boundary, read past each
-    /// member's refusal** ([`curve_face::located`]).
-    pub(super) fn located(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T> {
-        curve_face::located(swept, &self.spans(), &self.lone_points(), band)
-    }
-}
-
-/// `face`'s boundary in its walk order; `None` where an edge has no
-/// certified curve.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] where `face` does not
-/// resolve.
-///
-/// # Panics
-///
-/// As [`boundary_crossing`]'s.
-pub(super) fn face_boundary<T: Decide>(
-    y: &Body<T>,
-    face: FaceKey,
-) -> Result<Option<FaceBoundary<'_, T>>, BooleanError> {
-    let face_data = y.face(face).ok_or(BooleanError::ClassificationInvariant {
-        what: "boundary pass: face lost",
-    })?;
-    let mut boundary = FaceBoundary {
-        edges: Vec::new(),
-        lone: Vec::new(),
-    };
-    for member in face_data.boundary() {
-        match member {
-            BoundaryMember::Isolated { vertex, point } => boundary.lone.push((vertex, point)),
-            BoundaryMember::Edge { he, half, ek, edge } => {
-                let start = y.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
-                let CurveGeom::Certified(curve) = y.edge_curve_linked(ek, edge) else {
-                    return Ok(None);
-                };
-                // A span runs forward from its `he_plus`'s start.
-                let (from, to) = crate::query::edge_ends(y, ek);
-                boundary.edges.push(BoundaryEdge {
-                    key: ek,
-                    start: (half.start, start),
-                    curve,
-                    ends: [from, to],
-                });
-            }
-        }
-    }
-    Ok(Some(boundary))
-}
-
 /// A boundary pass's refusal: an escalation is this module's, a meeting
 /// in band the meeting's ([`meeting`], as the edge is `on_carrier` or
 /// not), located at the edge the triple names (its operand, the curved
@@ -392,6 +298,14 @@ fn escalated(diag: geom_core::Indeterminate) -> BooleanError {
     }
 }
 
+/// A boundary walk that lost its face is a kernel fault of the
+/// boolean's classification, named as the walk names it.
+impl From<crate::face_boundary::FaceBoundaryError> for BooleanError {
+    fn from(e: crate::face_boundary::FaceBoundaryError) -> Self {
+        Self::ClassificationInvariant { what: e.what() }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_rows {
@@ -401,8 +315,8 @@ mod crossing_rows {
     //! iso-curves are found by either kind of candidate; this is the row
     //! that needs the meeting reading.)
     use super::{BoundaryCrossing, boundary_crossing};
-    use crate::boolean::contain::FaceContainment;
     use crate::boolean::{BooleanDecision, BooleanError, Operand};
+    use crate::contain::FaceContainment;
     use crate::entity::EdgeKey;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
     use geom::Curve3;
@@ -440,7 +354,7 @@ mod crossing_rows {
             )
             .unwrap();
         body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        let ruling = |u: f64| Curve3::line(at(u, 0.0), Vec3::unit_z());
+        let ruling = |u: f64| Curve3::line(at(u, 0.0), geom_core::UnitVec3::exact_z());
         let read = |u: f64| {
             boundary_crossing(
                 &body,
@@ -521,7 +435,7 @@ mod crossing_rows {
         let normal = (Vec3::new(-a.sin(), a.cos(), 0.0) + Vec3::unit_z() * 0.4).normalize();
         let p = Point3::origin() + radial;
         let out = radial * 0.6 + normal.cross(radial) * 0.8;
-        let tilted = Curve3::circle(p + out * 0.3, normal, 0.3, -out);
+        let tilted = Curve3::circle(p + out * 0.3, normal, geom_core::Size::fixture(0.3), -out);
         match boundary_crossing(
             &body,
             (Operand::B, EdgeKey::default(), true),
@@ -569,8 +483,8 @@ mod crossing_rows {
                 Vec3::new(-0.8, 0.0, 1.0) * (1.0 / k),
                 Vec3::new(1.0, 0.0, 0.8) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let crossing = |span| match boundary_crossing(
             &body,
@@ -650,8 +564,8 @@ mod crossing_rows {
                 Vec3::new(-m, 0.0, 1.0) * (1.0 / k),
                 Vec3::new(1.0, 0.0, m) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let attempt = |gap: f64| {
             boundary_crossing(
@@ -727,8 +641,8 @@ mod crossing_rows {
                 Vec3::new(-m * a.cos(), -m * a.sin(), 1.0) * (1.0 / k),
                 Vec3::new(a.cos(), a.sin(), m) * (1.0 / k),
             ),
-            k,
-            1.0,
+            geom_core::Size::fixture(k),
+            geom_core::Size::fixture(1.0),
         ));
         let tc = ((1.0 - c) / m).acos();
         assert!(
@@ -785,7 +699,7 @@ mod crossing_rows {
                 let c = body.get_curve_geom(e.curve)?.certified()?;
                 match *c.carrier() {
                     Curve3::Line(geom::Line { origin, dir })
-                        if dir.z.abs() > 0.9
+                        if dir.get().z.abs() > 0.9
                             && Point3::new(origin.x, origin.y, 0.0).distance(foot) < 1e-12 =>
                     {
                         Some((k, origin))
@@ -805,10 +719,10 @@ mod crossing_rows {
             _ => panic!("a ruling is a line"),
         };
         let mid = body
-            .split_edge(ruling, (0.5 - origin.z) / dir.z, tol)
+            .split_edge(ruling, (0.5 - origin.z) / dir.get().z, tol)
             .unwrap()
             .vertex;
-        let along = Curve3::line(foot, Vec3::unit_z());
+        let along = Curve3::line(foot, geom_core::UnitVec3::exact_z());
         match boundary_crossing(
             &body,
             (Operand::B, EdgeKey::default(), true),
@@ -851,7 +765,12 @@ mod crossing_rows {
         let radial = Vec3::new(a.cos(), a.sin(), 0.0);
         let normal = (Vec3::new(-a.sin(), a.cos(), 0.0) + Vec3::unit_z() * 0.4).normalize();
         let out = radial * 0.6 + normal.cross(radial) * 0.8;
-        let tilted = Curve3::circle(Point3::origin() + radial + out * 0.3, normal, 0.3, -out);
+        let tilted = Curve3::circle(
+            Point3::origin() + radial + out * 0.3,
+            normal,
+            geom_core::Size::fixture(0.3),
+            -out,
+        );
         assert!(
             matches!(
                 boundary_crossing(

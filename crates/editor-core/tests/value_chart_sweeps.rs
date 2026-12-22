@@ -11,8 +11,8 @@ use crate::fixture;
 use editor_core::Dimension;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, Node, Operand, Orientation, Placed,
-    ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
+    CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, LeverRefusal, MateFault, Node, Operand,
+    Orientation, Placed, ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
 };
 use fixture::{head, head_at, insert, len, on_frame, solve};
 use geom_core::Tol;
@@ -50,14 +50,11 @@ type Out = Result<Frame, String>;
 
 /// Write the bundle through the door and solve; any refusal as text.
 fn place(doc: ProfileDoc, placement: RecipeNodeId, placed: Placed) -> (Out, ProfileDoc) {
-    let mut doc = doc;
-    for edit in fixture::bundle_edits(&doc, placement, placed.bundle()) {
-        match editor_core::apply(&doc, &edit, Tol::witness()) {
-            Ok(a) => doc = a.doc,
-            Err(e) => return (Err(format!("door: {e}")), doc),
-        }
-    }
-    let poses = solve(&doc, &EvalOptions::default(), Tol::witness());
+    let (poses, doc) = solved(doc, placement, placed);
+    let poses = match poses {
+        Ok(poses) => poses,
+        Err(e) => return (Err(e), doc),
+    };
     let out = match poses.fault(placement) {
         Some(f) => Err(format!("fault: {f} [{f:?}]")),
         None => poses
@@ -65,6 +62,25 @@ fn place(doc: ProfileDoc, placement: RecipeNodeId, placed: Placed) -> (Out, Prof
             .map_err(|e| format!("unplaced: {e:?}")),
     };
     (out, doc)
+}
+
+/// Write the bundle through the door and solve; a door's refusal as text.
+fn solved(
+    doc: ProfileDoc,
+    placement: RecipeNodeId,
+    placed: Placed,
+) -> (Result<editor_core::SolvedPoses, String>, ProfileDoc) {
+    let mut doc = doc;
+    for edit in fixture::bundle_edits(&doc, placement, placed.bundle()) {
+        match editor_core::apply(&doc, &edit, Tol::witness()) {
+            Ok(a) => doc = a.doc,
+            Err(e) => return (Err(format!("door: {e}")), doc),
+        }
+    }
+    (
+        Ok(solve(&doc, &EvalOptions::default(), Tol::witness())),
+        doc,
+    )
 }
 
 fn ori(x: SignedAxis, z: SignedAxis) -> Orientation {
@@ -107,22 +123,20 @@ fn on_floor(
     );
     let bottom = fixture::fname(body, RoleSeg::Cap(CapEnd::Start));
     let mut mate = if direction {
-        let n = |p: Operand| {
-            Operand::Pose(Box::new(PoseDef::Flip {
-                pose: RoleRead::through(p, PoseRole::Normal),
-            }))
-        };
-        // A direction mate: the bottom's normal flipped (`+z`) on the
-        // flipped floor's normal flipped back (the floor's `+z`), so the
-        // copy stands upright as the plane rest stands it.
-        let to = Operand::Pose(Box::new(PoseDef::Flip {
-            pose: RoleRead::through(fixture::flip(floor), PoseRole::Normal),
-        }));
-        fixture::mate(n(fixture::plane(head(bottom))), to)
+        // A direction mate: the bottom's normal (`−z`) opposed to the
+        // floor's (`+z`), so the copy stands upright as the plane rest
+        // stands it.
+        fixture::opposed(
+            RoleRead::through(fixture::plane(head(bottom)), PoseRole::Normal),
+            RoleRead::through(floor, PoseRole::Normal),
+        )
     } else {
-        fixture::mate(fixture::plane(head(bottom)), fixture::flip(floor))
+        fixture::opposed(fixture::plane(head(bottom)), floor)
     };
-    mate.orient = orient;
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient,
+    });
     place(
         doc,
         placement,
@@ -177,6 +191,16 @@ fn hung(
     orient: Orientation,
     values: Vec<(Coord<editor_core::Operand>, Formula)>,
 ) -> Out {
+    let (doc, placement, placed) = hung_bundle(chain, orient, values);
+    place(doc, placement, placed).0
+}
+
+/// [`hung`]'s document, its placement and the bundle to write on it.
+fn hung_bundle(
+    chain: Vec<(Coord<editor_core::Operand>, Formula)>,
+    orient: Orientation,
+    values: Vec<(Coord<editor_core::Operand>, Formula)>,
+) -> (ProfileDoc, RecipeNodeId, Placed) {
     let doc = ProfileDoc::empty(DocumentId::derive("value-chart-sweep-hung"), Tol::witness());
     let (doc, plate) = block(doc, 20.0, 10.0, 2.0);
     let (doc, boss) = block(doc, 1.0, 1.0, 1.0);
@@ -188,8 +212,11 @@ fn hung(
     );
     let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
-    mate.orient = orient;
-    place(
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient,
+    });
+    (
         doc,
         placement,
         Placed {
@@ -197,7 +224,6 @@ fn hung(
             values,
         },
     )
-    .0
 }
 
 fn std_values_for(o: Orientation) -> Vec<(Coord<editor_core::Operand>, Formula)> {
@@ -260,7 +286,9 @@ fn a_plate_swept_at_a_few_stations_moves_its_hung_copy_continuously() {
 /// conditioning refuses within `2·arm/R`: `τ` sits between the edge the
 /// short slide's arm sets (its pole verdict's or its conditioning's,
 /// whichever is wider) and the long slide's conditioning edge, at the
-/// run's ε. The short slide places; the long one refuses `Backwards`.
+/// run's ε. The short slide places; the long one refuses `Backwards`,
+/// or, where its arm passes the run's rounding reach (ε 1e-12), as its
+/// lever, since no orientation clears it there.
 /// *Breaks if* the arm leaves the written slides out, which levers the
 /// long slide's verdict over the copy's reach alone, so it places.
 #[test]
@@ -291,11 +319,84 @@ fn a_slid_copys_pole_verdict_moves_with_its_slide() {
         placed.is_ok(),
         "the short slide places at τ = {tau:e}: {placed:?}"
     );
-    let refused = hung(chain, Orientation::IDENTITY, values(1e4));
-    assert!(
-        matches!(&refused, Err(e) if e.contains("puts the copy's mated direction opposite")),
-        "the long slide refuses backwards at τ = {tau:e}: {refused:?}"
-    );
+    let (doc, placement, placed) = hung_bundle(chain, Orientation::IDENTITY, values(1e4));
+    let poses = solved(doc, placement, placed)
+        .0
+        .unwrap_or_else(|e| panic!("{e}"));
+    let refused = poses.fault(placement);
+    // Where the long slide's arm passes the run's rounding reach (at ε
+    // 1e-12), no orientation clears its conditioning: the lever's
+    // refusal, naming none. Elsewhere it is the pole band's.
+    if arm(1e4) > Tol::witness().rounding_reach() {
+        assert!(
+            matches!(refused, Some(MateFault::Unleverable { refusal, .. })
+                if matches!(**refusal, LeverRefusal::PastRoundingReach { .. })),
+            "the long slide refuses past the rounding reach at τ = {tau:e}: {refused:?}"
+        );
+    } else {
+        assert!(
+            matches!(refused, Some(MateFault::Backwards { .. })),
+            "the long slide refuses backwards at τ = {tau:e}: {refused:?}"
+        );
+    }
+}
+
+/// **An exactly backwards copy past the rounding reach refuses as its
+/// lever, naming no orientation**: the boss hung under the unturned
+/// plate, written `x: +x, z: −z`, so its mated direction lies exactly on
+/// the least turn's pole, slid `10⁴` along `x`. Its arm, about `10⁴`, is
+/// about twice the run's rounding reach at `ε` 1e-12, so even the
+/// orientation nearest the target levers the turn past it (a chord of 2):
+/// the placement refuses `PastRoundingReach`, and so does writing the
+/// orientation nearest. Where the arm is short of the reach (`ε` 1e-9,
+/// 1e-6) it is the pole band's, `Backwards`, naming an orientation that
+/// places.
+/// *Breaks if* a turn refused at its pole is reported as the pole band's
+/// without asking whether any orientation clears its conditioning.
+#[test]
+fn an_exactly_backwards_copy_past_the_rounding_reach_refuses_as_its_lever() {
+    let backwards = ori(SignedAxis::PlusX, SignedAxis::MinusZ);
+    let values = || {
+        vec![
+            (Coord::slide(TargetAxis::X), len(1e4)),
+            (Coord::slide(TargetAxis::Y), len(0.0)),
+            (Coord::SPIN, Formula::zero(Dimension::Angle)),
+        ]
+    };
+    let fault = |orient| {
+        let (doc, placement, placed) = hung_bundle(Vec::new(), orient, values());
+        let poses = solved(doc, placement, placed)
+            .0
+            .unwrap_or_else(|e| panic!("{e}"));
+        poses.fault(placement).cloned()
+    };
+    let past = |f: &Option<MateFault>| {
+        matches!(f, Some(MateFault::Unleverable { refusal, .. })
+            if matches!(**refusal, LeverRefusal::PastRoundingReach { .. }))
+    };
+    // The boss's own reach, about 23, and the slide.
+    let arm = 23.0 + 1e4;
+    let refused = fault(backwards);
+    if arm > Tol::witness().rounding_reach() {
+        assert!(
+            past(&refused),
+            "an exactly backwards copy past the reach refuses as its lever: {refused:?}"
+        );
+        let nearest = fault(Orientation::IDENTITY);
+        assert!(
+            past(&nearest),
+            "the orientation nearest refuses past the reach too: {nearest:?}"
+        );
+    } else {
+        let Some(MateFault::Backwards { write, .. }) = refused else {
+            panic!("short of the reach, the pole band's: {refused:?}")
+        };
+        let placed = fault(write);
+        assert!(
+            placed.is_none(),
+            "the orientation it names, {write}, places: {placed:?}"
+        );
+    }
 }
 
 /// The plate sweep under `orients`, about each of `axes`, in `steps`
@@ -392,7 +493,7 @@ fn every_orientation_written_backwards_refuses_and_its_write_places() {
     let mut bad = Vec::new();
     for o in Orientation::all() {
         // The pole for this orientation is where O·z = −d, d the plate's
-        // flipped bottom's normal = R·z. Level plate: pole iff O·z = −z.
+        // bottom's normal reversed = R·z. Level plate: pole iff O·z = −z.
         let level = hung(vec![], o, std_values_for(o));
         let backwards = o.z() == SignedAxis::MinusZ;
         match (&level, backwards) {
@@ -472,8 +573,11 @@ fn wedge_on_the_floor(
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(wedge))),
     );
-    let mut mate = fixture::mate(fixture::plane(head(slope)), fixture::flip(floor));
-    mate.orient = o;
+    let mut mate = fixture::opposed(fixture::plane(head(slope)), floor);
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Opposed,
+        orient: o,
+    });
     place(
         doc,
         placement,

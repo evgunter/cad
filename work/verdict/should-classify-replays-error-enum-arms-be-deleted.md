@@ -59,3 +59,20 @@ can, by making the unreachability structural rather than incidental (a
 the deletion, then the population digits for any leaf whose verdict
 moves. `work/props/indeterminate-error-arms-sweep.md` is the sweep this
 was split out of; it retires no variant and says why.
+
+## Re-checked (VERDICT triage, 2026-12-09)
+
+Still open, with a wider scope: the arms are now four `NodeErrorKind`s
+(`Escalated`, `MeasureEscalated`, `PlacementAxisEscalated`,
+`PoseDirectionEscalated`) plus `ProfileLaneReplay { Indeterminate }`;
+every production mint is still in `eval/wire.rs`, and `log_read` is
+still `escalations.first()`. The `work/props/` pointer above is dead
+(PROPS closed). The open question is which escalation speaks for a
+leaf whose node escalated, recovered, then failed on a second one.
+Parked on PR 8455, which edits `classify_replay`.
+
+## Un-parked (2026-12-22)
+
+PR 8455 merged on 2026-12-13. `classify_replay`'s own comment on main still
+says that no path reaching the arms is "a search, not a proof", so the
+question stands as re-checked above.

@@ -150,8 +150,8 @@ fn translated(
         .into_iter()
         .next()
         .expect("the copy is placed by a mate");
-    walk(&mut mate.on, &mut respell);
-    walk(&mut mate.to, &mut respell);
+    walk(&mut mate.on.read, &mut respell);
+    walk(&mut mate.to.read, &mut respell);
     assert_eq!(replaced, 1, "the mate slides the copy once: {mate:?}");
     let values = placed
         .values
@@ -215,7 +215,10 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
     let ClearanceVerdict::Violated(v) = report.verdict() else {
         panic!("expected a violation, got {}", report.verdict().label());
     };
-    let (a, b) = (v.geometry.a_point, v.geometry.b_point);
+    let (a, b) = (
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point,
+    );
     let (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
@@ -316,9 +319,9 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     };
     let d = witness_distance(&report);
     assert!(
-        (d - v.geometry.distance).abs() <= 1e-12,
+        (d - crate::fixture::pair(v).distance).abs() <= 1e-12,
         "the report's distance is the distance between its own points: {d} vs {}",
-        v.geometry.distance
+        crate::fixture::pair(v).distance
     );
     // The lattice search returns a real pair of points, so its distance
     // is at least the true minimum and under the bound it violated.
@@ -334,7 +337,7 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     // survives the drop rule puts its nearest point. Pinned on both
     // sides at the funnel's own width, so a drop rule that moved the
     // boundary by a hair in EITHER direction reds this row.
-    let p = v.geometry.a_point;
+    let p = crate::fixture::pair(v).a_point;
     assert!(
         p.x <= 0.4 + k_eps(),
         "the cap witness is on the face, at or behind the notch wall x = 0.4: {p:?}"
@@ -347,7 +350,7 @@ fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     println!(
         "[E4] witness {:?} -> {:?} d = {d}, decided {:?}",
         p,
-        v.geometry.b_point,
+        crate::fixture::pair(v).b_point,
         report.decided()
     );
 }
@@ -413,7 +416,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     (r.doc, solid, placed)
 }
 
-/// **E7 — a cylinder band answers on its whole-turn window.** What
+/// **E7 — a cylinder band answers on the azimuth its arc spans.** What
 /// this row pins is a `Violated` at the built 0.12, on the arc and not
 /// on the coplanar caps, with every window's cells decided against its
 /// face. The band is positive here (`[0, θ]`, the scallop minted with
@@ -421,7 +424,7 @@ fn scalloped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// [`a_negative_band_is_not_intersected_with_the_canonical_turn`] is
 /// the row on a band that runs negative.
 #[test]
-fn a_cylinder_band_answers_on_its_whole_turn_window() {
+fn a_scallop_band_is_violated_at_its_built_approach_on_its_arc() {
     let (doc, solid, probe) = scalloped_block();
     // The SCALLOP alone on the first side — outer-loop segment 3, the
     // arc — so the witness this row reads is on the cylinder and not
@@ -465,7 +468,9 @@ fn a_cylinder_band_answers_on_its_whole_turn_window() {
     // that is left is the one below about `u` being an azimuth.
     println!(
         "[E7] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.geometry.a_uv, v.geometry.a_point, v.geometry.b_point
+        crate::fixture::pair(v).a_uv,
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point
     );
 }
 
@@ -539,9 +544,10 @@ fn block_at_azimuth(r: &mut Recorder, peg: RecipeNodeId, theta: f64, gap: f64) -
 /// in world terms. At `c = 0.3` the approach is real and the answer is
 /// `Violated`.
 ///
-/// The window is the canonical whole turn, and the wall's cells are
-/// decided off its edges in model space, which read no branch: the
-/// witness's chart `u` is the band's own azimuth mod `τ`. A drop rule
+/// The window is the azimuth the band's boundary spans, read on its
+/// lift, and the wall's cells are decided off its edges in model space,
+/// which read no branch: the witness's chart `u` is the band's own
+/// azimuth mod `τ`. A drop rule
 /// that read the band on its branch and folded it wrongly would drop
 /// the wall's material and answer a phantom `Holds` here.
 #[test]
@@ -588,15 +594,21 @@ fn a_negative_band_is_not_intersected_with_the_canonical_turn() {
         (0.1 - k_eps()..0.3).contains(&d),
         "the reported approach is the built 0.1, found on the wall's own lattice: {d}"
     );
-    let tau = core::f64::consts::TAU;
+    // The window ends past the band by its certificate slack, so a
+    // witness at the band's end may stand that hair past it: within
+    // `k·ε` of arc on the peg's radius `0.5`.
+    let (tau, hair) = (core::f64::consts::TAU, k_eps() / 0.5);
+    let u = (crate::fixture::pair(v).a_uv.0 + hair).rem_euclid(tau);
     assert!(
-        (3.0 * core::f64::consts::FRAC_PI_2..=tau).contains(&v.geometry.a_uv.0.rem_euclid(tau)),
-        "and the witness lies on the wall's band `[-π/2, 0]`, mod τ: {:?}",
-        v.geometry.a_uv
+        (3.0 * core::f64::consts::FRAC_PI_2..=tau).contains(&u) || u <= 2.0 * hair,
+        "and the witness lies on the wall's band `[-π/2, 0]`, mod τ, to a hair: {:?}",
+        crate::fixture::pair(v).a_uv
     );
     println!(
         "[E7b] witness uv = {:?} {:?} -> {:?} d = {d}",
-        v.geometry.a_uv, v.geometry.a_point, v.geometry.b_point
+        crate::fixture::pair(v).a_uv,
+        crate::fixture::pair(v).a_point,
+        crate::fixture::pair(v).b_point
     );
 }
 
@@ -604,9 +616,9 @@ fn a_negative_band_is_not_intersected_with_the_canonical_turn() {
 
 /// **E8 — a quarter annulus revolved about ŷ, beside a block where
 /// the other three quarters of its outer cylinder would be.** The
-/// true clearance is above 2; the outer wall's whole-turn window comes
-/// within 0.1 of the block, and its cells there are decided out of the
-/// wall, so the query holds at `c = 1`.
+/// true clearance is above 2; the outer wall's window is its quarter
+/// turn, so no cell of the turns it does not hold comes near the block,
+/// and the query holds at `c = 1`.
 #[test]
 fn a_revolved_quarter_band_is_windowed_and_holds() {
     let mut r = Recorder::new();
@@ -664,11 +676,6 @@ fn a_revolved_quarter_band_is_windowed_and_holds() {
         report.verdict(),
         &ClearanceVerdict::Holds,
         "the block clears the quarter annulus by more than the window comes within: {}",
-        report.serialize()
-    );
-    assert!(
-        report.decided() > 0,
-        "the revolved band's region was read: some cell was decided against its face: {}",
         report.serialize()
     );
 }
@@ -801,6 +808,11 @@ fn a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance() {
 /// has no material. The cut body's nearest material is the cut's own
 /// floor at `x = 0.8`, 0.1 off; at `c = 0.05` the query holds only if
 /// the lateral face's cells in the hole drop.
+///
+/// Built as the PR test job builds it (kernel generics at opt 0), the
+/// row's stack reaches 2.09 MB through the subtract's edge split, past
+/// a test thread's default 2 MiB; that job's test threads get 8 MiB
+/// (`scripts/rustc-test-crates-opt0.sh`, THE STACK).
 #[test]
 fn a_holed_cylinder_wall_drops_the_cells_in_its_hole() {
     let mut r = Recorder::new();

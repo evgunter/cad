@@ -12,12 +12,11 @@
 //! # Why it is not in `tags.rs`
 //!
 //! That module holds the tag FUNCTIONS — `(..) -> &'static str` and
-//! nothing else — and is read as a TABLE by the guard that pins every
-//! word this crate can put on the wire. A function answering a
-//! `SlotId` is not one of those, and a reader enumerating tag values
-//! would stop at it rather than enumerate it. Sited here, the guard
-//! reads the forward map whole and this file is checked against the
-//! inventory that guard pins.
+//! nothing else — and is read as a TABLE by the tests' tag-table
+//! reader. A function answering a `SlotId` is not one of those, and a
+//! reader enumerating tag values would stop at it rather than
+//! enumerate it. Sited here, the reader reads the forward map whole
+//! and this file is checked against the words it reads there.
 //!
 //! # The words with no reading
 //!
@@ -28,7 +27,7 @@
 //! move's place in the station; and `value_slide` and `value_spin` a
 //! value's number, completed by the constraint; `side` names one side of a constraint,
 //! completed by the constraint and the side; a loft's `section`, a
-//! union's or a `⊔`'s `member`, a measure's `measured` and a clearance
+//! union's or a `⊔`'s `member`, a subtract's `cut`, a measure's `measured` and a clearance
 //! assertion's `cleared` name one entry of a list, completed by its
 //! position; `index` names
 //! one index of an indexed read, completed by the seat it reads at and
@@ -67,7 +66,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "tube_window_end" => SlotId::TubeWindowEnd,
         "tube_wall" => SlotId::TubeWall,
         "v_degree" => SlotId::VDegree,
-        "stations" => SlotId::Stations,
+        "heading" => SlotId::Heading,
         "clearance_low" => SlotId::ClearanceBound(BoundEnd::Low),
         "clearance_high" => SlotId::ClearanceBound(BoundEnd::High),
         // The operands, by their field's word (D10: an operand is a
@@ -80,7 +79,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "source" => SlotId::Operand(OperandSlot::Source),
         "tool" => SlotId::Operand(OperandSlot::Tool),
         "from" => SlotId::Operand(OperandSlot::From),
-        "cut" => SlotId::Operand(OperandSlot::Cut),
+        "cuts" => SlotId::Operand(OperandSlot::Cuts),
         "members" => SlotId::Operand(OperandSlot::Members),
         "input" => SlotId::Operand(OperandSlot::Input),
         "of" => SlotId::Operand(OperandSlot::Of),

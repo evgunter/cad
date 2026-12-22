@@ -4,7 +4,7 @@
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
 
-use geom_core::{Band, Decide, Lever};
+use geom_core::{Band, Lever};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -23,15 +23,17 @@ use crate::live::Proven;
 /// answer, not a loud one. A face with no cover has no arm, and is
 /// refused ([`UncoveredFace`]): a ruled face whose outer loop is a lone
 /// vertex, whose locus is unbounded, or one whose boundary holds an edge
-/// with no cover (null scaffolding among them).
+/// with a curve and no cover. Null scaffolding on the boundary is no
+/// bound and is passed over ([`crate::cover::face_reach_from`]).
 ///
 /// [`Margin::levered`]: geom_core::Margin::levered
-pub(crate) fn face_extent<T: Decide>(
+pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     vertex: VertexKey,
     face: FaceKey,
     band: Band,
 ) -> Result<Lever<T>, UncoveredFace> {
+    // cover-reader: two-sided — a face's reach from a vertex levers the split's coplanarity and sense residuals: Zero grants parallel to the split plane and nonzero a side, so an under-claim decides Zero wrongly (the docs' named risk) and an over-claim decides a side for a face the true extent holds in band
     crate::cover::face_reach_from(body, face, body.resolve_vertex_point(vertex, Proven), band)
         .map_err(|why| UncoveredFace { face, why })
 }
@@ -120,44 +122,45 @@ mod tests {
     #[test]
     fn a_faces_reach_reads_an_arc_over_its_span_only_on_a_ruled_face() {
         use geom_core::Vec3;
-        let carrier = geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x());
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
         let t1 = 0.01 * core::f64::consts::TAU;
         let chord = (carrier.eval(t1) - carrier.eval(0.0)).norm();
         for (surface, want) in [
             (
                 geom::Surface::Cylinder {
-                    origin: Point3::origin(),
-                    axis: Vec3::unit_z(),
-                    radius: 1.0,
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 chord,
             ),
             (
                 geom::Surface::Sphere {
-                    center: Point3::origin(),
-                    radius: 1.0,
-                    u_ref: Vec3::unit_x(),
-                    axis: Vec3::unit_z(),
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
                 2.0,
             ),
         ] {
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+            let seed = body
+                .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
             let wall = body.get_face(seed.face).unwrap().surface;
             let rim_plane = body.add_surface(geom::Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             });
             body.mev(
                 crate::construction::MevSite::Lone {
@@ -203,7 +206,10 @@ mod tests {
     fn an_unbounded_face_has_no_lever_arm() {
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         assert!(matches!(
             body.get_loop(seed.r#loop).unwrap().boundary,

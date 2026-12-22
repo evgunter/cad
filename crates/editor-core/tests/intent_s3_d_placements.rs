@@ -85,18 +85,16 @@ fn placed(
     )
 }
 
-/// The box's start cap, read as a plane, flipped so it looks up its
-/// own `+z` as the world's `xy` does.
+/// The box's start cap, read as a plane: it looks down its own `−z`,
+/// so a mate rests it on the world's `xy` opposed.
 fn start_cap(box_: RecipeNodeId) -> Operand {
-    Operand::Pose(Box::new(PoseDef::Flip {
-        pose: editor_core::pose::RoleRead::plain(fixture::plane(Operand::select(
+    fixture::plane(Operand::select(
+        box_,
+        vec![fixture::fname(
             box_,
-            vec![fixture::fname(
-                box_,
-                editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
-            )],
-        ))),
-    }))
+            editor_core::RoleSeg::Cap(editor_core::CapEnd::Start),
+        )],
+    ))
 }
 
 /// Every point of `want` has one of `got` within rounding, and the two
@@ -420,9 +418,9 @@ fn the_door_admits_a_bundle_with_no_mate_only_whole() {
     // first spin about z stay, now on the plane's chart.
     let top = fixture::fname(b, editor_core::RoleSeg::Cap(editor_core::CapEnd::End));
     let mate = Mate {
-        on: start_cap(b),
-        to: fixture::plane(Operand::select(Operand::output(base, 0), vec![top])),
-        orient: editor_core::Orientation::IDENTITY,
+        on: start_cap(b).into(),
+        to: fixture::plane(Operand::select(Operand::output(base, 0), vec![top])).into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let mated = stood
         .doc
@@ -552,7 +550,7 @@ fn a_boolean_copy_stands_over_its_bodys_reach() {
     let (doc, whole) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(members),
+            members: editor_core::Bodies::spelled(members),
         },
     );
     let own = vertices(&doc, whole);
@@ -578,33 +576,35 @@ fn a_construction_is_in_its_own_space() {
     assert_eq!(doc.node_space(copy), Some(editor_core::VarId::WORLD));
 }
 
-/// **"Sketch on this face" is one action** (spec §5, DM1): a boss drawn
-/// on its own plane, extruded, placed on the box's top face by a mate
-/// that names the face, and fused with the box. The boss stands on the
-/// face, and raising the box raises it.
+/// **A sketch on a face stands on the face it names** (DM1): a square
+/// drawn on the box's top face's chart ([`editor_core::draw_on_face`])
+/// and extruded. The boss stands on the face, and raising the box
+/// raises it.
 #[test]
 fn a_sketch_on_a_face_stands_on_the_face_it_names() {
     let doc = ProfileDoc::empty_derived("d", Tol::witness());
     let (doc, b) = unit_box(doc);
     let top = fixture::fname(b, editor_core::RoleSeg::Cap(editor_core::CapEnd::End));
-    let boss = fixture::desc(vec![fixture::square(0.5, 0.5, 0.25)]);
-    let sketched = editor_core::sketch_on_face(
+    let drawn = editor_core::draw_on_face(
         &doc,
         Operand::from(b).into(),
         top,
-        boss,
-        len(0.5),
-        Formula::zero(editor_core::Dimension::Angle),
-        None,
+        fixture::desc(vec![fixture::square(0.5, 0.5, 0.25)]).loops,
+        editor_core::OnFace::nearest(),
         &EvalOptions::default(),
         &editor_core::CancelToken::new(),
         Tol::witness(),
     )
-    .expect("the gesture lands");
-    let doc = sketched.doc;
-    let union = sketched.sketched.union;
+    .expect("the profile is drawn");
+    let (doc, boss) = insert(
+        drawn.doc,
+        Node::Extrude {
+            profile: drawn.profile.into(),
+            distance: len(0.5),
+        },
+    );
     let top_z = |doc: &ProfileDoc| {
-        vertices(doc, union)
+        vertices(doc, boss)
             .into_iter()
             .map(|p| p[2])
             .fold(f64::NEG_INFINITY, f64::max)
@@ -784,15 +784,11 @@ fn vertex_bounds<T: editor_core::test_support::AnyEvaluate>(
 ///
 /// An axis mate off the origin turns about its line: the box's edge on
 /// the edge of a copy slid to `(1, 2)`, spun `turn/4`. There the copy's
-/// measured spin is undone before the written one is made, and at
-/// `Interval` an exact zero measured spin is the exact zero, not the
-/// backend `atan2`'s dust, whose cosine is an ulp wide and would widen
-/// the copy's translation by the line's lever.
+/// measured spin is undone before the written one is made.
 ///
 /// *Breaks if* a rotation by a written fraction of a turn reads the
 /// sine and cosine of its value: a coordinate then carries `6.1e-17`
-/// at `f64` and an enclosure of that width at `Interval`; or if an
-/// exactly zero measured spin is undone through a widened zero.
+/// at `f64` and an enclosure of that width at `Interval`.
 #[test]
 fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes() {
     use editor_core::TargetAxis::{X, Y, Z};
@@ -803,7 +799,7 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
     let corners = |f: fn([f64; 3]) -> [f64; 3]| {
         let mut want: Vec<[(f64, f64); 3]> = vertices(&doc, b)
             .into_iter()
-            .map(|p| f(p).map(|c| (c + 0.0, c + 0.0)))
+            .map(|p| f(p).map(geom_core::fold_signed_zero).map(|c| (c, c)))
             .collect();
         want.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
         want
@@ -830,9 +826,9 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
         .doc;
 
     let mate = |to: Operand| Mate {
-        on: start_cap(b),
-        to,
-        orient: editor_core::Orientation::IDENTITY,
+        on: start_cap(b).into(),
+        to: to.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let (by_spin, p_spin) = placed(
@@ -883,9 +879,9 @@ fn a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes(
         lined,
         b,
         Mate {
-            on: edge,
-            to: line,
-            orient: editor_core::Orientation::IDENTITY,
+            on: edge.into(),
+            to: line.into(),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         },
         vec![
             (Coord::slide(Z), zero(editor_core::Dimension::Length)),
@@ -1052,9 +1048,9 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
         ]
     };
     let mate = |on: Operand, to: Operand| Mate {
-        on,
-        to,
-        orient: editor_core::Orientation::IDENTITY,
+        on: on.into(),
+        to: to.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (level, flat, _) = fixture::floor(doc.clone(), Vec::new());
     let mut cases: Vec<(&str, ProfileDoc, ProfileDoc, RecipeNodeId)> = Vec::new();

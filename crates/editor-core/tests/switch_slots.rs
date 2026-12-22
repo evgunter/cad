@@ -1,12 +1,12 @@
-//! **LIB-SWITCH §4c/§4d: program slot addressing and the VQ9 doors.**
+//! **LIB-SWITCH §4c/§4d: program slot addressing, and the doors that
+//! read no value.**
 //!
 //! Profile nodes gained expression slots (behavior delta 3): the
 //! `SlotId::Profile { loop_, step, arg }` address routes `SetParam`/
-//! `SetExpression`/`Doc::expr_at` into the program; the authoring-time
-//! check (VQ9) refuses program-breaking edits typed AT THE DOOR under
-//! the current environment, while `DefineVar` NEVER refuses for
-//! downstream profile breakage — that surfaces as the node's typed
-//! evaluation error (V1 class 2). Both directions pinned here.
+//! `SetExpression`/`Doc::expr_at` into the program. Neither a slot edit
+//! nor `DefineVar` refuses for a value that breaks the program; it
+//! surfaces as the node's typed evaluation error (V1 class 2, VQ9:
+//! values bind once, at evaluation). Both doors pinned here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
@@ -77,7 +77,10 @@ fn profile_nodes_enumerate_program_slots() {
         ]
     );
     for s in slots {
-        assert!(!s.is_structural(), "no StepArg is structural (§4c)");
+        assert!(
+            !s.is_structural(),
+            "a circle's arguments are none structural (§4c); a block's index alone is"
+        );
         assert!(node.expr(s).is_some(), "slots() is expr()'s domain");
     }
     assert_eq!(radius_slot().dimension(), Some(Dimension::Length));
@@ -207,42 +210,55 @@ fn program_slots_refuse_wrong_dimensions() {
     }
 }
 
-/// VQ9 direction one: an edit that breaks the program under the
-/// CURRENT env refuses typed AT THE DOOR — and WHICH geometry refusal
-/// fired is read off the typed class, not the rendered sentence, so
+/// **A slot edit that breaks the program at the current values is
+/// admitted, and evaluation refuses it typed** — WHICH geometry refusal
+/// fired read off the typed class, not the rendered sentence, so
 /// rewording a `Display` arm cannot move this assertion.
 #[test]
-fn program_breaking_slot_edit_refuses_at_the_door() {
+fn program_breaking_slot_edit_refuses_at_evaluation() {
     let doc = circle_doc(0.5);
-    match doc.apply(
-        &DocEdit::SetParam {
-            node: doc.ids()[0],
-            slot: radius_slot(),
-            value: len(0.0).into(),
-            fresh: Vec::new(),
-        },
+    let node = doc.ids()[0];
+    let broken = doc
+        .apply(
+            &DocEdit::SetParam {
+                node,
+                slot: radius_slot(),
+                value: len(0.0).into(),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the slot door reads no value")
+        .doc;
+    let ev = evaluate::<f64>(
+        &broken,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
         Tol::witness(),
-    ) {
-        Err(EditError::ProfileProgramRefused { node, refusal }) => {
-            assert_eq!(node.id(), doc.ids()[0]);
-            match *refusal {
-                ProgramRefusal::Geometry {
-                    loop_: 0,
-                    step: 0,
-                    kind,
-                    ..
-                } => assert_eq!(kind, profile::PathErrorKind::NonpositiveCircleRadius),
-                other => panic!("r = 0 refuses at the circle's own step, got {other:?}"),
+    );
+    match ev.nodes.get(&node) {
+        Some(NodeResult::Failed(e)) => match &e.kind {
+            NodeErrorKind::ProfileReplay {
+                loop_: 0,
+                member: _,
+                error:
+                    error @ profile::ReplayError {
+                        kind: profile::ReplayErrorKind::Path(path),
+                        ..
+                    },
+            } if error.step() == 0 => {
+                assert_eq!(path.kind(), profile::PathErrorKind::NonpositiveCircleRadius)
             }
-        }
-        other => panic!("r = 0 must refuse at the edit door, got {other:?}"),
+            other => panic!("r = 0 refuses at the circle's own step, got {other:?}"),
+        },
+        other => panic!("r = 0 refuses at evaluation, got {other:?}"),
     }
 }
 
-/// VQ9 direction two: `DefineVar` NEVER refuses for downstream
-/// profile breakage — the broken binding surfaces as the NODE's typed
-/// evaluation error naming (loop, step): V1 class 2, refusing programs
-/// exist at rest.
+/// **`DefineVar` never refuses for downstream profile breakage** — the
+/// broken binding surfaces as the NODE's typed evaluation error naming
+/// (loop, step): V1 class 2, refusing programs exist at rest.
 #[test]
 fn define_var_never_refuses_for_downstream_profiles() {
     let doc = ProfileDoc::empty_derived("switch_slots", Tol::witness())
@@ -282,7 +298,7 @@ fn define_var_never_refuses_for_downstream_profiles() {
             },
             Tol::witness(),
         )
-        .expect("DefineVar never refuses for downstream profile breakage (VQ9)")
+        .expect("DefineVar never refuses for downstream profile breakage")
         .doc;
     // …and the refusal surfaces at evaluation, typed, naming the loop.
     let ev = evaluate::<f64>(
@@ -294,8 +310,10 @@ fn define_var_never_refuses_for_downstream_profiles() {
     );
     match ev.nodes.get(&doc.ids()[0]) {
         Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::ProfileReplay { loop_: 0, error } => {
-                assert_eq!(error.step, 0, "the circle step names itself");
+            NodeErrorKind::ProfileReplay {
+                loop_: 0, error, ..
+            } => {
+                assert_eq!(error.step(), 0, "the circle step names itself");
             }
             other => panic!("expected ProfileReplay, got {other:?}"),
         },
@@ -350,7 +368,7 @@ fn insert_node_checks_program_dimensions() {
 /// **Where the reach ends**, and it is the lattice's answer rather than
 /// addressing's: `profile`'s `family::ArrivalSpec` is implemented for
 /// `Center`, `Via` and `Radius` alone, so replay refuses one of these
-/// three modes in second position and the VQ9 door turns the program
+/// three modes in second position and the lattice door turns the program
 /// away at `InsertNode` (the persistence snapshot walk refuses the same
 /// program at load). No document holds the shape, so `SetParam`,
 /// `SetExpression` and `Doc::expr_at` have no node to route into — the
@@ -496,7 +514,9 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
                 other => panic!("the refusal names the arriving transition, got {other:?}"),
             },
             other => {
-                panic!("a {arrival:?}-carrying program must refuse at the VQ9 door, got {other:?}")
+                panic!(
+                    "a {arrival:?}-carrying program must refuse at the lattice door, got {other:?}"
+                )
             }
         }
     }
@@ -509,6 +529,7 @@ test_utils::f6_variants! {
     /// value in `one_of_every_node_shape`.
     const NODE_KIND: ProfileNode = [
         Profile,
+        Path,
         Extrude,
         Revolve,
         Tube,
@@ -525,6 +546,7 @@ test_utils::f6_variants! {
         Assemble,
         Intersect,
         Place,
+        Datum,
         World,
         Space,
         InstantiatePart,
@@ -600,6 +622,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
     };
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
+        editor_core::test_support::straight_path(1.0),
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
@@ -645,8 +668,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Sweep {
             profile: nid(1).into(),
             path: nid(2).into(),
-            stations: Formula::count(4),
-            v_degree: Formula::count(1),
+            heading: ang(0.25),
         },
         Node::Fillet {
             radius: len(0.1),
@@ -673,13 +695,13 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             tool: nid(2).into(),
         },
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![nid(1).into(), nid(2).into()]),
+            members: editor_core::Bodies::spelled(vec![nid(1).into(), nid(2).into()]),
         },
         Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![nid(1).into(), nid(2).into()]),
+            members: editor_core::Bodies::spelled(vec![nid(1).into(), nid(2).into()]),
         },
         Node::Assemble {
-            members: editor_core::Bodies::Spelled(vec![nid(1).into(), nid(2).into()]),
+            members: editor_core::Bodies::spelled(vec![nid(1).into(), nid(2).into()]),
         },
         // The identity bundle: no constraint, so no slot.
         Node::Place {
@@ -693,6 +715,11 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             source: nid(1).into(),
             target: editor_core::Operand::Var(editor_core::VarId::WORLD),
             constraints: vec![slide_z(1, 2.0), spin_z(2, 0.25)],
+        },
+        // A datum on the world's axes: a slide slot under its id.
+        Node::Datum {
+            target: editor_core::Operand::Var(editor_core::VarId::WORLD),
+            constraints: vec![slide_z(1, 2.0)],
         },
         // The world: no slot at all.
         Node::World,
@@ -727,7 +754,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             constraints: vec![
                 constraint(
                     2,
-                    fixture::mate(
+                    fixture::same(
                         fixture::axis(fixture::head(fixture::fname(
                             nid(2),
                             RoleSeg::Cap(CapEnd::End),
@@ -868,7 +895,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
 /// shape draws from an empty document's mint. `mint.rs`'s pin freezes
 /// one profile's bytes; a node shape whose serde form moves — a field
 /// renamed, reordered or re-typed, a variant renamed, display units
-/// reaching the bytes — re-mints every id a saved log replays to, and
+/// reaching the bytes — re-mints every id a replayed edit mints, and
 /// goes red here on the shape that moved. The shapes are
 /// `one_of_every_node_shape`'s, which
 /// `every_node_kinds_slots_are_all_readable` welds to the roster.
@@ -890,7 +917,7 @@ fn every_node_shapes_mint_is_pinned() {
     assert_eq!(
         text,
         include_str!("golden/mint_node_ids.txt"),
-        "a node shape's mint preimage moved, and with it every id a saved log replays to. \
+        "a node shape's mint preimage moved, and with it every id a replayed edit mints. \
          Read the diff and say in the PR body which shape moved and why (regenerate: \
          PNCAD_BLESS=1 cargo test -p editor-core --test all every_node_shapes_mint_is_pinned)"
     );

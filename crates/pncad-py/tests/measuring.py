@@ -8,13 +8,17 @@ question itself.
 
 from pncad import Settle, m
 
-#: The resolution the suite's numbers are read at: 1024·ε of mean
-#: boundary displacement at the binding's ε of 1e-9 m. The pins and
-#: tolerances a test compares a volume or an area with were set where
-#: every face met it, and a face that converges within the work wall
-#: keeps its bits under it. A test whose assertion needs another width
-#: states that one.
-PINNED = Settle.resolution(1.024e-6 * m)
+#: The budget the suite's questions are asked within, in readings of the
+#: measured surface: 2^16 buys a one-span rational face the round the
+#: kernel's constant was calibrated on. A test whose subject is the budget
+#: states its own.
+BUDGET = 65536.0
+
+#: The question the suite's numbers are read at: 1024·ε of mean boundary
+#: displacement over the measured surface at the binding's ε of 1e-9 m,
+#: within `BUDGET`. A test whose assertion needs another width states
+#: that one.
+PINNED = Settle.resolution(1.024e-6 * m).within(BUDGET)
 
 
 def met(measurement):

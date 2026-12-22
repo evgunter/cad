@@ -31,6 +31,37 @@ new_key_type! {
     pub struct SurfaceKey;
 }
 
+/// **A key as a sentence names it**: its slot and generation, `3v1`, the
+/// text its `Debug` shows inside the type's name. A renderer formats a
+/// key with this `Display`, never with `Debug`
+/// (`scripts/gates/prose-no-debug.sh`).
+///
+/// # Errors
+///
+/// The formatter's own.
+pub fn write_key(key: impl slotmap::Key, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    // `KeyData::as_ffi` packs the generation above the slot.
+    let packed = key.data().as_ffi();
+    write!(f, "{}v{}", packed & 0xffff_ffff, packed >> 32)
+}
+
+/// A prose `Display` per key type, each [`write_key`]: the slot and
+/// generation, with no type name (the sentence names the entity).
+#[macro_export]
+macro_rules! key_display {
+    ($($key:ty),* $(,)?) => {
+        $(
+            impl core::fmt::Display for $key {
+                fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                    $crate::keys::write_key(*self, f)
+                }
+            }
+        )*
+    };
+}
+
+key_display!(PointKey, CurveKey, SurfaceKey);
+
 /// The two surfaces an intrinsic edge description names (D2): the
 /// locus is a component of S₁∩S₂, and intersection is symmetric, so
 /// the pair is a SET. The one constructor stores the keys in key
@@ -101,12 +132,48 @@ impl SurfacePair {
     }
 }
 
+/// **Why a surface key handed geometry no surface.** The answer of
+/// every door that resolves a key to the [`geom::Surface`] it names:
+/// a body's own lookups and the resolver closures certification is
+/// handed. A body's surface slot is either described or pending (a
+/// face waiting for its description mid-construction), and a door
+/// that hands a surface to geometry refuses the pending slot here,
+/// once, so nothing past it is ever handed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SurfaceMiss {
+    /// The key does not resolve.
+    Stale,
+    /// The slot is pending: the face it backs has no description yet.
+    Pending,
+}
+
+impl core::fmt::Display for SurfaceMiss {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Stale => "the surface key does not resolve",
+            Self::Pending => PENDING_SURFACE,
+        })
+    }
+}
+
+/// What a refusal of a pending surface slot says, wherever it is
+/// refused.
+pub const PENDING_SURFACE: &str =
+    "the face has no surface yet: it is still pending the description a construction gives it";
+
 impl core::fmt::Debug for SurfacePair {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self { lo, hi } = self;
         f.debug_set().entry(lo).entry(hi).finish()
     }
 }
+
+/// A key names a record; it holds no scalar
+/// ([`geom_core::scalar_map::HoldsNoScalar`]).
+impl geom_core::scalar_map::HoldsNoScalar for SurfaceKey {}
+
+/// Two keys, sorted.
+impl geom_core::scalar_map::HoldsNoScalar for SurfacePair {}
 
 #[cfg(test)]
 mod tests {

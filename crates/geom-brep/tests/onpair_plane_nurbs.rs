@@ -23,7 +23,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
-    ArcRimRefusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
+    CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
     PlaneNurbsRefusal, SurfacePair,
 };
 use geom_core::test_support::upper;
@@ -34,9 +34,11 @@ use slotmap::SlotMap;
 /// `u = 0` ruling.
 fn tangent_plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(1.0, 0.0, 0.0),
-        normal: Vec3::new(1.0, 0.0, 0.0),
-        u_ref: Vec3::new(0.0, 1.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
     }
 }
 
@@ -69,8 +71,8 @@ fn on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -121,9 +123,13 @@ fn a_ruling_on_the_tangent_plane_certifies_incidence_alone() {
 fn a_carrier_off_the_wall_refuses_with_the_measured_miss() {
     let off = 1e3 * Tol::witness().get().eps;
     match on_pair(transverse_plane(), wall(), ruling(off)) {
-        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb { margin, .. })) => {
-            let value = upper(margin);
-            assert!(value >= 0.5 * off, "the measured miss: {value:e}");
+        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(
+            geom_brep::WallImageStop::OffWall { distance, .. },
+        ))) => {
+            assert!(
+                distance >= 0.5 * off && distance <= 1.01 * off,
+                "the measured miss: {distance:e}"
+            );
         }
         other => panic!("a carrier {off:e} m off the wall must refuse typed: {other:?}"),
     }
@@ -137,9 +143,11 @@ fn a_carrier_off_the_wall_refuses_with_the_measured_miss() {
 fn a_side_a_flat_patch_shares_with_its_plane_certifies_on_the_pair() {
     let edge = on_pair(
         Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(1.0, 0.0, 0.0),
-            u_ref: Vec3::new(0.0, 1.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
         },
         Surface::Nurbs(Arc::new(flat_patch())),
         segment(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 1.0)),
@@ -173,6 +181,7 @@ fn a_side_of_an_approx_wall_certifies_on_the_pair() {
     let approx =
         geom_brep::offset_fit::approx_offset_surface_at(Arc::new(flat_patch()), 0.05, 1e-6, band())
             .expect("the flat patch's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     let side = segment(approx.eval(0.0, 0.0), approx.eval(0.0, 1.0));
     assert_eq!(
         (side.eval(0.0).y, side.eval(1.0).y),
@@ -222,6 +231,7 @@ fn an_approx_wall_is_metered_against_its_fit() {
     let d = 0.05;
     let approx = geom_brep::offset_fit::approx_offset_surface_at(Arc::new(base), d, 1e-3, band())
         .expect("the parabolic cylinder's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     // The true offset at `v`: `(x, v − 6v·d/n, 3v² + d/n)`, `n = √(1 + 36v²)`.
     let v = 0.75_f64;
     let n = (1.0 + 36.0 * v * v).sqrt();
@@ -241,17 +251,23 @@ fn an_approx_wall_is_metered_against_its_fit() {
         })
         .fold(0.0_f64, f64::max);
     let plane = Surface::Plane {
-        origin: Point3::new(0.0, y, 0.0),
-        normal: Vec3::new(0.0, 1.0, 0.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, y, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let got = on_pair(plane, approx, line);
     println!("the fit lies {miss:e} off the description's line");
     if miss > 2.0 * band().zero() {
         match got {
-            Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb { margin, .. })) => {
-                // The limb's margin is a foot distance at the sample it
-                // refused at, at most the slice's miss.
+            Err(CertifyError::PlaneNurbs(
+                PlaneNurbsRefusal::Limb { margin, .. }
+                | PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }),
+            )) => {
+                // The margin is a foot distance where the line was read
+                // off the fit (a limb's sample, or where the fit's image
+                // of the line stopped), at most the slice's miss.
                 let value = upper(margin);
                 assert!(
                     value > band().zero() && value <= miss,
@@ -272,7 +288,7 @@ fn rim(r: f64, angle: f64) -> (Curve3<f64>, f64) {
         Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         ),
         angle,
@@ -282,9 +298,11 @@ fn rim(r: f64, angle: f64) -> (Curve3<f64>, f64) {
 /// The `z = 0` plane, the wall's bottom cap.
 fn cap() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal: Vec3::new(0.0, 0.0, -1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -335,8 +353,8 @@ fn arc_on_pair(
         spec,
         ends.0,
         ends.1,
-        move |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(1.0),
+        move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
         stated.as_ref(),
@@ -363,36 +381,41 @@ fn an_arc_rim_certifies_on_its_pair_through_its_exact_image() {
 
 /// **Off the wall, both causes.** The rim at radius `1 + off` lies on
 /// the cap and `off` off the wall. No boundary-row image holds it at the
-/// pick's probe (`iso: None`); the on-wall rim's image stated for it
-/// refuses at its certificate's incidence read, and the refusal reads as
-/// that check (the map residual's limb, which the read bounds from below),
-/// not as the fitted path's bound, which an arc's bent foot path
-/// inflates whether the rim is on the wall or off it.
+/// pick's probe, and the wall has none to derive: the refusal is the
+/// wall image's, with the wall's distance; the on-wall rim's image stated for it refuses at its
+/// certificate's incidence read, as the stated image's own refusal
+/// (`StatedImage`: no image is derived in a refused one's place), which
+/// reads as that check (the map residual's limb, which the read bounds
+/// from below).
 #[test]
 fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
     let off = 1e3 * Tol::witness().get().eps;
     let carrier = rim(1.0 + off, core::f64::consts::FRAC_PI_2);
+    let unstated = arc_on_pair(carrier.clone(), None);
     assert!(
         matches!(
-            arc_on_pair(carrier.clone(), None),
-            Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(
-                ArcRimRefusal { iso: None, .. }
-            )))
+            unstated,
+            Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(
+                geom_brep::WallImageStop::OffWall { distance, .. }
+            ))) if distance >= 0.5 * off && distance <= 1.01 * off
         ),
-        "no image of the wall's rows holds a rim {off:e} off it"
+        "the wall holds no image of a rim {off:e} off it: {unstated:?}"
     );
     let refused = arc_on_pair(carrier, Some(quarter_image()));
     let Err(
-        e @ CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(ArcRimRefusal {
+        e @ CertifyError::PlaneNurbs(PlaneNurbsRefusal::StatedImage {
             iso: Some(geom_brep::PcurveCheck::ChartIncidence),
             ..
-        })),
+        }),
     ) = &refused
     else {
         panic!("the stated image's certificate reads the rim off the wall: {refused:?}");
     };
-    // The read's margin is a lower bound on the rim's distance from the
-    // wall, `off`, kept with the exact image's check.
+    // The read's margin is the rim's distance from the wall, `off`, kept
+    // with the exact image's check: its hull floor, below the distance in
+    // ℝ and read at `f64` as if exact, so above it by at most the rounding
+    // of the wall's unit-sized coordinates (measured `1.00000008e-9` for a
+    // rim `1e-9` off, `8.3e-17` over), which the ceiling allows ten times.
     let read = match e.decision() {
         Some((
             geom_brep::CertCheck::PlaneNurbsHullValue,
@@ -405,9 +428,10 @@ fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
             panic!("the refusal reads as the exact image's check, by the read's margin: {other:?}")
         }
     };
+    let ceiling = off + 1e-15;
     assert!(
-        read > 0.5 * off && read <= off,
-        "the read's margin {read:e} is the rim's distance {off:e} from below"
+        read > 0.5 * off && read <= ceiling,
+        "the read's margin {read:e} is the rim's distance {off:e}, at most {ceiling:e}"
     );
     assert!(
         e.to_string()
@@ -473,16 +497,12 @@ fn assert_same_arc(got: &geom_brep::Pcurve<f64>, want: &geom_brep::Pcurve<f64>, 
 
 fn arc_row(image: &geom_brep::Pcurve<f64>) -> test_utils::arc_row::ArcRow {
     let geom_brep::Pcurve::IsoArc {
-        p0,
-        pd,
-        t0,
-        angle,
-        breaks,
-        ..
+        t0, angle, breaks, ..
     } = image
     else {
         panic!("an IsoArc image: {image:?}")
     };
+    let (p0, pd) = image.iso_arc_segment().expect("an IsoArc image");
     test_utils::arc_row::ArcRow {
         p0: [p0.x, p0.y],
         pd: [pd.x, pd.y],
@@ -570,11 +590,11 @@ fn an_iso_arc_refuses_a_span_past_its_arc() {
 }
 
 /// **A stated image is certified as it stands, not swapped for the
-/// pick's.** The wall's other row stated as the rim's image refuses,
-/// though the pick's own image holds. The lane does fall back, soundly,
-/// to the fitted path, which refuses an arc here; `iso: Some` tells the
-/// two paths apart: it is the stated image's refusal, where a pick would
-/// have certified.
+/// pick's.** The wall's other row stated as the rim's image is refused
+/// by its own certificate, though the pick's image holds and the image
+/// the lane derives would certify the edge: `Ok` would then cover an
+/// image that was refused, so the edge refuses as the stated image's
+/// refusal, carrying its check.
 #[test]
 fn a_wrong_stated_image_is_not_swapped_for_the_pick() {
     let quarter = rim(1.0, core::f64::consts::FRAC_PI_2);
@@ -585,11 +605,9 @@ fn a_wrong_stated_image_is_not_swapped_for_the_pick() {
                 .is_err()
         })
         .expect("a candidate that is not the rim's row");
+    arc_on_pair(quarter.clone(), None).expect("the rim certifies on its pair with no image stated");
     match arc_on_pair(quarter, Some(wrong)) {
-        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(ArcRimRefusal {
-            iso: Some(_),
-            ..
-        }))) => {}
+        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::StatedImage { iso: Some(_), .. })) => {}
         other => panic!("a wrong stated image refuses as itself: {other:?}"),
     }
 }
@@ -609,14 +627,14 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         surface: wall_key,
         pcurve: quarter_image(),
     };
-    let surfaces = |k| arena.get(k).cloned();
+    let surfaces = |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale);
     let lane = geom_brep::NurbsLane::<f64>::certified;
     let child = EdgeCurve::certify_stated(
         spec.clone(),
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
         Some(&stated),
@@ -627,7 +645,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
     )
@@ -643,7 +661,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
             ends.0,
             ends.1,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             lane(),
             Some(&stated),

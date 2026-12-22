@@ -60,6 +60,7 @@ fn edge(doc: &ProfileDoc, node: RecipeNodeId, segment: u32) -> StableName {
             editor_core::ProfileEdgeRef::Piece {
                 step,
                 role: editor_core::PieceRole::Piece(segment),
+                member: Vec::new(),
             }
             .into(),
         )],
@@ -97,7 +98,7 @@ fn saved_fillet(segments: &[u32]) -> String {
     )
     .expect("a canonical fillet inserts")
     .doc;
-    save(&doc, &[], Tol::witness()).expect("the fixture saves")
+    save(&doc, Tol::witness()).expect("the fixture saves")
 }
 
 /// Rewrites the FIRST [`edge`] `from` at or after the `"Select"` key

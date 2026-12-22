@@ -15,7 +15,9 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
 fn line(a: Point3<f64>, b: Point3<f64>, s: u32, e: u32) -> LoopEdge<f64> {
-    LoopEdge::hand_built(Curve3::line(a, b - a), 0.0, 1.0, true, s, e)
+    // The chord, its span in metres.
+    let (chord, len) = geom::Line::chord(a, b);
+    LoopEdge::hand_built(Curve3::Line(chord), 0.0, len, true, s, e)
 }
 
 /// Region under y = t(1−t) over x = t ∈ [0,1] (a degree-2 Bézier),
@@ -220,7 +222,7 @@ fn rational_carrier_refuses_typed() {
         vec![1.0, 2.0, 1.0],
     )
     .unwrap();
-    let dual = curve.map_scalar(geom_core::Dual64::constant);
+    let dual = curve.fixture_at(geom_core::Dual64::constant);
     let edges = vec![LoopEdge::hand_built(
         Curve3::Nurbs(std::sync::Arc::new(curve)),
         0.0,

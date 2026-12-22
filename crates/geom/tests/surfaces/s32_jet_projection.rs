@@ -109,65 +109,42 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
         (
             "plane",
             Surface::Plane {
-                origin: origin(),
-                normal: axis(),
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), u_ref()),
             },
         ),
         (
             "cylinder",
             Surface::Cylinder {
-                origin: origin(),
-                axis: axis(),
-                radius: 2.5,
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), u_ref()),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "cone",
             Surface::Cone {
-                apex: origin(),
-                axis: axis(),
-                half_angle: 0.4,
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), u_ref()),
+                half_angle: geom::HalfAngle::fixture(0.4),
             },
         ),
         (
             "sphere",
             Surface::Sphere {
-                center: origin(),
-                radius: 2.5,
-                axis: axis(),
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), u_ref()),
+                radius: geom::Radius::fixture(2.5, geom_core::Tol::witness()),
             },
         ),
         (
             "torus",
             Surface::Torus {
-                center: origin(),
-                axis: axis(),
-                major_radius: 3.0,
-                minor_radius: 0.75,
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), u_ref()),
+                ring: geom::RingTorus::fixture(3.0, 0.75, geom_core::Tol::witness()),
             },
         ),
         ("nurbs", Surface::Nurbs(Arc::new(rational_patch()))),
-        ("nurbs_placeholder", Surface::nurbs_placeholder()),
         (
             "plane_degenerate",
             Surface::Plane {
-                origin: origin(),
-                normal: axis(),
-                u_ref: Vec3::zero(),
-            },
-        ),
-        (
-            "sphere_r0",
-            Surface::Sphere {
-                center: origin(),
-                radius: 0.0,
-                axis: axis(),
-                u_ref: u_ref(),
+                frame: geom::Frame::new(origin(), axis(), Vec3::zero()),
             },
         ),
     ]

@@ -4,9 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
-use geom_core::interval::certification::Certification;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Point3, Tol, Vec3};
+use geom_core::{Band, Bounds, Point3, Tol};
 
 use super::{ChartMeeting, SplineFaceRefusal};
 use crate::roots::Unsettled;
@@ -114,9 +114,10 @@ fn review_r2_an_end_on_a_crease_of_the_span_on_the_chart_is_the_ends() {
     );
     // The same legs, each its own carrier: the end at the domain's end.
     let leg = bezier(&[[0.3, 0.5, -0.5], [0.5, 0.5, 0.0]]);
-    let line = Curve3::line(Point3::new(0.3, 0.5, -0.5), Vec3::new(0.2, 0.0, 0.5));
+    let (line, len) = geom::Line::chord(Point3::new(0.3, 0.5, -0.5), Point3::new(0.5, 0.5, 0.0));
+    let line = Curve3::Line(line);
     let by_leg = read(&leg, (0.0, 1.0), &flat());
-    let by_line = read(&line, (0.0, 1.0), &flat());
+    let by_line = read(&line, (0.0, len), &flat());
     let first = read(&bent, (0.0, 0.5), &flat());
     let second = read(&bent, (0.5, 1.0), &flat());
     assert!(
@@ -305,9 +306,7 @@ fn review_r2_the_sheets_boxes_enclose_the_carrier_and_its_derivative() {
     let carrier = Curve3::Nurbs(std::sync::Arc::new(curve.clone()));
     let sheet = super::sheet(&carrier).unwrap();
     let boxes = NurbsBoxes::new(&sheet);
-    let icarrier = Curve3::Nurbs(std::sync::Arc::new(
-        curve.map_scalar(geom_core::Interval::point),
-    ));
+    let icarrier = Curve3::Nurbs(std::sync::Arc::new(curve.included::<geom_core::Interval>()));
     let isheet = super::sheet(&icarrier).unwrap();
     let iboxes = NurbsBoxes::new(&isheet);
     let windows = [
@@ -388,7 +387,7 @@ fn review_r2_a_sharp_second_crossing_beside_an_end_is_not_absorbed() {
 /// here, through the end's box. No row of the PR pins the analytic case.
 #[test]
 fn review_r2_a_line_ending_on_the_charts_edge_is_the_ends() {
-    let edge = Curve3::line(Point3::new(0.3, 0.5, -0.3), Vec3::new(-0.3, 0.0, 0.3));
-    let got = read(&edge, (0.0, 1.0), &flat());
+    let (edge, len) = geom::Line::chord(Point3::new(0.3, 0.5, -0.3), Point3::new(0.0, 0.5, 0.0));
+    let got = read(&Curve3::Line(edge), (0.0, len), &flat());
     assert!(matches!(got.as_deref(), Ok([])), "the end's: {got:?}");
 }

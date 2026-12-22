@@ -1,7 +1,7 @@
 //! The [`Mesh`] value and the typed tessellation error.
 
 use geom_core::Point3;
-use topo::{EdgeKey, FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, SolidKey, VertexKey};
 
 /// A tessellated body: one shared position buffer, per-face triangle
 /// patches, and per-edge boundary polylines.
@@ -13,7 +13,9 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 ///
 /// Contract for a closed input body: the value is **the mesh of a
 /// solid** — it carries triangles, every [`FacePatch`] carries some,
-/// and the triangle set is a closed, consistently wound 2-manifold.
+/// and every edge of the triangle set is a side of exactly two triangles
+/// traversing it in opposite directions: closed and consistently wound
+/// at every edge, with no claim about the fan at a vertex.
 /// Closure comes by construction: patches of adjacent faces share the
 /// same position indices along their common boundary polylines.
 /// Emptiness is part of the contract rather than a consequence of it —
@@ -40,6 +42,10 @@ pub struct Mesh {
     pub patches: Vec<FacePatch>,
     /// One polyline per edge, in edge-arena iteration order.
     pub boundaries: Vec<BoundaryPolyline>,
+    /// δ, the chordal tolerance the mesh was tessellated at: what a
+    /// refusal of [`crate::read_bounds`] names (`crates/mesh/README.md`
+    /// `[mesh.boundary]`).
+    pub chordal: f64,
 }
 
 /// One face's triangles (indices into [`Mesh::positions`]).
@@ -47,6 +53,9 @@ pub struct Mesh {
 pub struct FacePatch {
     /// The source face (picking back-reference).
     pub face: FaceKey,
+    /// The solid the face bounds: [`crate::read_bounds`] reads each
+    /// solid's patches apart (`crates/mesh/README.md` `[mesh.boundary]`).
+    pub solid: SolidKey,
     /// Triangles with **outward** winding (counterclockwise viewed
     /// from outside the material, per the D1 loop conventions), each
     /// **resolved above the rounding of its own positions**
@@ -68,7 +77,7 @@ pub struct FacePatch {
     /// tessellator reaches that without consulting the bit on this
     /// path — the winding comes from the loop's stored traversal,
     /// which interior-left already ties to the outward normal (see
-    /// `planar`/`curved`) — so the guarantee holds for either sense
+    /// `planar`/`trimmed`) — so the guarantee holds for either sense
     /// with no per-consumer correction. Downstream consumers (STL
     /// facet normals, signed volumes) may therefore keep deriving
     /// orientation from this winding alone, and must NOT re-apply the
@@ -105,19 +114,6 @@ pub enum TessellateError {
         /// The offending value.
         value: f64,
     },
-    /// A face's surface is the [`geom::Surface::Nurbs`]
-    /// **placeholder** (`NurbsSurface::is_placeholder`) — the mvfs "no
-    /// description yet" state has no evaluable description to
-    /// tessellate against.
-    ///
-    /// A DESCRIBED `Nurbs` face never lands here: it routes through
-    /// `trimmed` with the control-net Hessian certificate, and one
-    /// outside the certified inventory refuses
-    /// [`Self::UnsupportedNurbsFace`] instead, naming its class.
-    UnsupportedSurface {
-        /// The offending face.
-        face: FaceKey,
-    },
     /// A DESCRIBED NURBS face outside the trimmed-NURBS lane's
     /// certified inventory: an ILLEGAL rational description (a
     /// non-positive/non-finite weight voids the convex-combination
@@ -151,21 +147,14 @@ pub enum TessellateError {
         /// runtime-visible through `Debug`.
         note: &'static str,
     },
-    /// An edge is null-edge scaffolding (`topo::null` — no carrier
-    /// by type): the body is mid-surgery; tier 2 refuses null entities
-    /// at rest, and tessellation is defined on at-rest bodies.
-    NullScaffoldEdge {
-        /// The scaffolding edge.
-        edge: EdgeKey,
-    },
     /// A curved face's loops have no reading in one sheet of its chart
-    /// (`topo::Body::face_lift`), so the trimmed lane has no domain to
+    /// (`topo::Body::face_lift`), so the chart lane has no domain to
     /// triangulate: the outer loop or a ring does not close in the chart
     /// (a seamless band, a loop about a pole or apex inside the face), a
-    /// ring has no one decided place against the outer loop, a loop
-    /// stores no lift, or a ringed spline face's trim is not read in its
-    /// chart. This is the lane's one refusal of a loop that does not
-    /// close: the door's cause, carried whole.
+    /// ring has no one decided place against the outer loop, or a ringed
+    /// spline face's trim is not read in its chart. This is the lane's one
+    /// refusal of a loop that does not close: the door's cause, carried
+    /// whole.
     DomainUnread {
         /// The offending face.
         face: FaceKey,
@@ -173,12 +162,6 @@ pub enum TessellateError {
         /// times the size of every other arm's payload, and every caller
         /// that holds a `TessellateError` by value pays its largest arm.
         cause: Box<topo::pcurves::RingPlacementError>,
-    },
-    /// A face has an empty loop (a tier-1 scaffolding state; closed
-    /// tier-2 bodies never carry one at rest).
-    EmptyLoop {
-        /// The offending face.
-        face: FaceKey,
     },
     /// A key referenced by the body's own topology failed to resolve —
     /// corrupt input (unreachable for tier-valid bodies), surfaced
@@ -197,7 +180,7 @@ pub enum TessellateError {
     /// A chord or grid step reached the count with its sign bit set, or
     /// as NaN: not a length, so no count of it means anything. Every
     /// step the kernel hands the count is derived (`sqrt` of a
-    /// non-negative ratio, or capped by `cap_angular`), so this is a
+    /// non-negative ratio, or an `asin`), so this is a
     /// kernel defect, refused before allocating rather than read as one
     /// chord.
     StepNotPositive {
@@ -207,15 +190,24 @@ pub enum TessellateError {
         step: f64,
     },
     /// An emitted triangle's closed-form deviation certificate exceeds
-    /// δ by more than its own rounding (`cert::verdict`) — the
+    /// δ (`cert::verdict`) — the
     /// certified-conservative promise could not be established, and an
-    /// uncertified mesh is never shipped. Each lane sizes its worst
-    /// triangle at δ by its theorem (`crates/mesh/README.md`
-    /// `[mesh.sizing]`), so this is a kernel defect, a triangle outside
-    /// what its lane's theorem covers (the trimmed cylinder's or
-    /// sphere's beside a trim chord, which size at
-    /// `trimmed::UNPROVED_HEADROOM` for that reason), or degenerate
-    /// geometry.
+    /// uncertified mesh is never shipped. A face read over δ is read
+    /// again once with one chord more on each of its curved edges, its
+    /// run's division one step finer on a rim of a run
+    /// (`crate::tessellate`); this is a face still over δ on that second
+    /// reading, or one whose bound is a NaN. What else it means is the
+    /// lane's:
+    ///
+    /// - **The chart lane's lattice arms** treat their step as a first
+    ///   guess, and a triangle read over δ
+    ///   adds a point (`crates/mesh/README.md` `[mesh.sizing]`,
+    ///   `crate::correction`). There this is a face whose correction's
+    ///   round budget ended (`correction::MAX_CORRECTION_ROUNDS`) with a
+    ///   triangle still over δ.
+    /// - **The chart lane's walk** (a cylinder or cone face meshed as the
+    ///   triangles between its two rows) lays no point and runs no
+    ///   correction of its own.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,
@@ -224,31 +216,20 @@ pub enum TessellateError {
         /// The requested chordal tolerance δ.
         requested: f64,
     },
-    /// An emitted triangle's certificate lands past δ by no more than
-    /// its own f64 rounding, but that rounding is not small against δ
-    /// and the kernel ε (`cert::ALLOWANCE_SHARE`): the coordinates are
-    /// too far from the origin, or δ or ε too fine, for f64 to certify
-    /// the triangle, and the rounding is refused rather than absorbed.
-    /// Recourse: model nearer the origin, or ask for a coarser δ.
-    RoundingUnresolved {
-        /// The face whose patch failed.
-        face: FaceKey,
-        /// The closed-form deviation bound of the worst triangle.
-        bound: f64,
-        /// The requested chordal tolerance δ.
-        requested: f64,
-        /// The rounding allowance the verdict would have had to absorb.
-        allowance: f64,
-    },
     /// A face's constrained triangulation could not be built. Either
-    /// the CDT rejected a point or a boundary constraint (a non-finite or
-    /// out-of-range chart coordinate, a side crossing another: corrupt
-    /// geometry surfaced as a typed error), or, on the trimmed lane, a
+    /// the CDT rejected a point (a non-finite or out-of-range chart
+    /// coordinate) or a boundary constraint (a side crossing another:
+    /// corrupt geometry, or a valid body's chorded loops where δ is
+    /// coarse beside a curve), or, on the chart lane, a
     /// point the mesher placed entered at an existing vertex or sat on a
     /// boundary side or a crease link. The lane merges and moves no
     /// point (`crates/mesh/README.md` `[mesh.sizing]`): its lattice
     /// keeps clear of the boundary, and a point that reaches the
-    /// triangulation on it all the same refuses the face.
+    /// triangulation on it all the same refuses the face. So does a face
+    /// whose triangles use a side between two shared points more than
+    /// twice, which the join cannot make an edge of two triangles
+    /// (`join::census`: one id pair laid as two chart edges through a
+    /// seam's copies).
     Triangulation {
         /// The face being triangulated.
         face: FaceKey,
@@ -268,282 +249,54 @@ pub enum TessellateError {
     /// A face's boundary passes several vertices at one point (a
     /// pinch, one vertex per cone of the solid), and a triangle there
     /// lies in a sector of the point that no single pass of the boundary
-    /// bounds: in the planar and trimmed lanes, the sector's two sides
+    /// bounds: in the planar and chart lanes, the sector's two sides
     /// belong to two different passes, as where the boundary crosses
     /// itself at the point or a ring touches its face's outer loop
-    /// there. The curved lane meshes only a walk that is its own UV box,
-    /// and refuses any point two mesh ids reach (two vertices, or the
-    /// chord points of two coincident edges).
+    /// there.
     PinchWedge {
         /// The face whose boundary meets the point.
         face: FaceKey,
     },
-    /// A curved face's boundary walk does not trace its own UV
-    /// bounding rectangle: some walk entry lies strictly inside the
-    /// box, by more than the band, on a face whose domain the SHAPE
-    /// door ([`Self::UnsupportedCurvedShape`]) has already certified
-    /// as an iso-rectangle.
-    ///
-    /// **This is the WALK-CONSISTENCY question, and only that.** The
-    /// shape question is asked first, on rim structure, through
-    /// `geom_brep::props::require_iso_rectangle`; what is left for this
-    /// arm is a polygon that should be a rectangle and is not. The grid
-    /// runs the open ranges `1..nu` × `1..nv` over the walk's own
-    /// bounding box, which is strictly interior **iff the polygon IS
-    /// that box**; on one that is not, the grid instead splits boundary
-    /// constraints and `inner_faces()` emits triangles outside the face
-    /// — a silently wrong mesh (a 3-D T-junction plus ghost geometry),
-    /// which is what this refusal replaces. It is the `curved`-chart
-    /// twin of [`Self::SelfTouchingTrimLoop`].
-    ///
-    /// **Two things can still trip it, and the payload separates
-    /// them.** A walk that failed to keep an iso side straight lands a
-    /// hair inside its box — sub-ε is absorbed by the band, and above
-    /// it [`Self::UnsupportedCurvedDomain::max_distance`] near ε is a
-    /// kernel bug report. An iso-bounded loop the rim predicate cannot
-    /// see lands a FEATURE width inside it: a zero-width slit (two
-    /// meridians up and down one column to an interior level) has
-    /// every rim at an extreme, its rims agree on the material side,
-    /// so it passes the shape door, and its tip
-    /// is a walk entry strictly inside the box. That is valid input in
-    /// a lane not built for it (D2 addendum row 2), and re-authoring
-    /// the face is the recourse.
-    ///
-    /// **The band, and why it stays.** Bodies whose walk landed
-    /// microscopically off their own UV box passed every upstream gate
-    /// and reached this lane every day — a swept body plus
-    /// `topo::Body::split_edge`, or a STEP file stating one face
-    /// boundary as two collinear `EDGE_CURVE`s, either one placed
-    /// obliquely. An iso side carried by several edges was only
-    /// *analytically* straight, so on those an EXACT comparison refused
-    /// valid parts — measured false refusals at 1e-17 m (issue #653).
-    /// The comparison is therefore BANDED, in metres, against the run's
-    /// ε. Issue 653's option 2 then fixed the wobble at its source
-    /// (`walk::iso_side_starts`: one coordinate per iso side, not per
-    /// edge), so every walk this build produces sits on its box
-    /// bitwise and the band no longer separates anything in tree. It
-    /// is kept as a backstop — the argument for keeping it, and the
-    /// synthetic row that witnesses it, are at
-    /// `curved::entries_off_bbox`.
-    UnsupportedCurvedDomain {
-        /// The offending face.
+    /// A planar or trimmed face's loops bound no region of its chart:
+    /// realised as its triangulation's boundary sides, they traverse no
+    /// side an odd number of times, so the even-odd reading marks
+    /// nothing inside. The refusal is decided on those parities
+    /// (`region::require_a_region`, which says where the sides two
+    /// traversals share come from). `tessellate` does not re-validate
+    /// tier 3, so a body tier 3 refuses can reach it.
+    BoundaryBoundsNoRegion {
+        /// The face whose loops bound nothing.
         face: FaceKey,
-        /// How many walk entries lie strictly inside the UV bounding
-        /// box, by more than the band (≥ 1 when this fires).
-        off_bbox: usize,
-        /// The chart `(u, v)` of the first such entry — where to look.
-        first_uv: (f64, f64),
-        /// The largest distance FROM THE BOX, in metres, over those
-        /// entries: the chart's own lever arms applied to the UV gap.
-        ///
-        /// This is the number that makes the refusal actionable. A
-        /// feature-sized value (a keyway notch, a milled flat) means
-        /// re-author the part or wait for the lane; a value near ε
-        /// means the kernel handed this lane a domain it should have
-        /// kept rectangular, and is a bug report.
-        max_distance: f64,
     },
-    /// A curved face's domain is not an iso-parameter rectangle, by
-    /// props' named shape predicates — `geom_brep::props::
-    /// require_iso_rectangle`, the S58 single home of `props_rim_level`
-    /// and of the per-kind rim/meridian classification under it, and
-    /// the sense-free residue it carries beside that one: every rim
-    /// must encode the SAME material side (`props_rim_side`), which a
-    /// door handed no face can still ask because it compares the rims
-    /// with each other rather than with a sense bit. The `source` is
-    /// props' own refusal, carrying the deciding predicate's `what`.
-    ///
-    /// **This is the SHAPE question**, asked on the face's rim structure
-    /// BEFORE the boundary walk runs. The swept-rectangle lane cites the
-    /// predicate itself (issue 727): the line that changes when the
-    /// certified-quadrature lane learns notched domains is
-    /// `curved::require_iso_rectangle_face`'s call in this crate, not a
-    /// floor in the boolean or in tier 3 that could vanish without a
-    /// line of `mesh` moving. [`Self::UnsupportedCurvedDomain`] is the
-    /// other question — did the walk trace the rectangle the door
-    /// certified — and is asked after.
-    ///
-    /// Valid input, unbuilt lane (D2 addendum row 2): a keyway or a
-    /// milled flat on a cylinder is iso-bounded and not a rectangle,
-    /// and the lane that would mesh it is the one that would measure
-    /// it, the certified-quadrature lane. An `Escalated` source is the
-    /// same refusal one band-width away (D4: escalate, never guess).
-    ///
-    /// Naming: this arm is the SHAPE question and
-    /// [`Self::UnsupportedCurvedDomain`] the WALK question, though
-    /// "domain" would read as the shape. The older arm keeps its name
-    /// because it is public API with a stable python tag
-    /// (`unsupported_curved_domain`) and pinned rows in three crates;
-    /// renaming it would move all of that for a word. The two docs
-    /// carry the distinction instead.
-    UnsupportedCurvedShape {
-        /// The offending face.
+    /// A planar or trimmed face's loops, chorded at this δ, do not
+    /// bound the face: the even-odd fill of their polygons puts the
+    /// face on one hand of some sides and on the other hand of the
+    /// rest (`region::require_fill_bounds_face`). A ring smaller than
+    /// the sag of a chord beside it can land outside its outer loop's
+    /// polygon, or inside another ring's, where the fill meshes its
+    /// inside as face. A finer δ chords the loops closer to the curves
+    /// and is the lever. A ring wound with its outer loop refuses
+    /// [`Self::TrimLoopOrientation`] before the fill, on either lane.
+    ChordedLoopsDoNotBoundFace {
+        /// The face whose chorded loops do not bound it.
         face: FaceKey,
-        /// props' refusal: which structural expectation failed.
-        source: geom_brep::props::PropsError,
     },
-    /// A curved face's single boundary loop has no meridian traversal:
-    /// every edge of it classifies as a rim (`v = const`) of the face's
-    /// chart. This doc is the one home of what the state is and why it
-    /// refuses; the guard (`walk::require_a_meridian`) and the other
-    /// sites point here.
-    ///
-    /// **What is asked, exactly.** Whether a meridian traversal EXISTS
-    /// in the loop's classified traversal list — not whether the loop
-    /// spans any v: the guard reads kinds and no level, so rims at two
-    /// levels are refused as rims at one are
-    /// (`walk::tests::a_loop_is_refused_exactly_when_no_traversal_is_a_meridian`).
-    /// The swept-rectangle lane takes a face's
-    /// v-extent from its meridians and learns of a pole only as a
-    /// meridian's endpoint (`walk`'s module docs); walked, a loop of
-    /// rims only becomes a zero-height domain every entry lies on, which
-    /// triangulates to nothing, and the face would come back as a hole.
-    /// The refusal is raised before anything is emitted for the face,
-    /// in every profile.
-    ///
-    /// **Decided on the traversal kinds.** No coordinate, area, triangle
-    /// count or ε is read. The kinds themselves are
-    /// `topo::chart_iso::classify_kind`'s, which splits circle carriers
-    /// on `|axis · chart.axis| > 0.5`; that split is structural only
-    /// because the shape door (`curved::require_iso_rectangle_face`) has
-    /// certified every carrier as a rim or a meridian carrier before the
-    /// walk runs.
-    ///
-    /// **Reachable by input, and invalid (D2 addendum row 1).** A chart
-    /// singularity inside a face is a vertex of it: a loop of rims only
-    /// around a sphere's pole or a cone's apex is not a face of this
-    /// kernel, and on a cylinder such a loop bounds no finite face at
-    /// all. The name is accordingly not `Unsupported*`, which row 2
-    /// reserves for valid input. Tier 3 refuses the sphere and cone
-    /// members for the pole or apex inside them
-    /// (`topo::ValidationError::ChartSingularityNotAVertex`), but the
-    /// Euler doors state them, the sphere member measures its exact
-    /// volume, and `tessellate` does not re-validate, which is why this
-    /// lane refuses the face itself rather than lean on a door in front
-    /// of it. STEP import does not ship it: a file's statement of it is
-    /// re-minted in the seamed form
-    /// (`step_import::NormalizationKind::ChartSingularityVertex`).
-    ///
-    /// Row 0 (can the state be made unrepresentable?) is answered no:
-    /// whether an edge is a rim or a meridian is a geometric
-    /// classification of its carrier against the face's chart, not a
-    /// fact the `Loop` or `Edge` types carry, and a loop type indexed by
-    /// its edges' chart kinds would propagate into every signature that
-    /// names a loop.
-    ///
-    /// **The recourse depends on the kind.** A sphere or cone face
-    /// restates in the seamed form this lane meshes — two half-faces,
-    /// each bounded by half the rim and two meridians that meet at a
-    /// vertex on the pole or apex; `mesh/tests/meridian_free_face.rs`
-    /// pins that the revolved dome and a plane-cut ball are stated that
-    /// way and mesh watertight. A cylinder face with one rim is
-    /// unbounded and has no restatement: it needs its other rim. A torus
-    /// loop of rims only is refused earlier, by the shape door
-    /// ([`Self::UnsupportedCurvedShape`]), so this arm names a torus
-    /// only if that door moves.
-    ///
-    /// Not [`Self::UnsupportedCurvedShape`]: that arm's `source` is
-    /// props' refusal, and props admits the sphere member. Not
-    /// [`Self::UnsupportedCurvedDomain`]: that arm reports a walk that
-    /// left its own box, and this loop's walk would not.
-    MeridianFreeCurvedFace {
-        /// The offending face.
+    /// A planar face's outer loop encloses no area the run's band
+    /// decides, so it has no Newell normal to chart the face by
+    /// (`planar::chart_frame`): its width — twice its area over its
+    /// farthest reach from its first point — is not decided positive
+    /// ([`geom_core::OrthoAxis::U`]: a sliver narrower than the
+    /// tolerance, a lamina whose walk returns along itself, a loop
+    /// chorded onto one line, or every point at one place). Under
+    /// [`geom_core::OrthoAxis::V`] the farthest point has no decided
+    /// reach off that normal. `error` is the direction door's fact,
+    /// carried whole. `tessellate` does not re-validate tier 3, so a
+    /// body tier 3 refuses can reach it.
+    OuterLoopEnclosesNoArea {
+        /// The face whose outer loop encloses no area.
         face: FaceKey,
-        /// The kind of surface the face lies on.
-        surface: geom::SurfaceKind,
-    },
-    /// A curved face's single boundary loop has **no rim traversal and
-    /// opens every one of its iso sides on ONE edge**, so it stands on a
-    /// single chart column and bounds no domain. This doc is the one
-    /// home of what the state is and why it refuses; the guard
-    /// (`walk::require_two_columns`) and the other sites point here.
-    ///
-    /// **What is asked, exactly.** Not how wide the walked domain is:
-    /// no width, area or triangle count is read, and the two columns are
-    /// never compared. What is read is the loop's own incidence, as the
-    /// walk's rim-free arm already reads it — which traversals OPEN an
-    /// iso side (`walk::iso_side_starts`) and which EDGE each opening
-    /// belongs to — and the question is whether two distinct edges open
-    /// one. That is the arm's extent premise stated as a predicate:
-    ///
-    /// * a meridian holds one column along its whole length, and an
-    ///   edge states one column (`topo::chart_iso::mid_azimuth` of its
-    ///   carrier, bitwise the same value in either direction), so two
-    ///   traversals of one edge are two traversals of one column;
-    /// * two consecutive meridians meeting OFF the chart axis continue a
-    ///   single iso side, which carries one column bitwise (#653), so a
-    ///   junction away from the axis cannot move the column either.
-    ///
-    /// A rim-free loop's u-extent is therefore the spread of the columns
-    /// of the distinct edges that open its iso sides, and a loop opening
-    /// them all on one edge has an extent of exactly zero. Walked, it
-    /// gives a domain of zero width every entry lies on — which
-    /// `curved::require_swept_rectangle` admits — and the CDT has no
-    /// inner face, so the face would come back as a hole. The refusal is
-    /// raised before anything is emitted for the face, in every profile.
-    ///
-    /// **Where the ε is, and where it is not.** The openings come from
-    /// the iso-side rule, whose second half is a band: a junction within
-    /// ε of the chart axis breaks the run. So this guard is exact to the
-    /// same resolution as the extent computation it guards, and no
-    /// further — which is the most a premise check can be. On a cylinder
-    /// or a torus chart the axis lies off the surface entirely, so every
-    /// junction's `radial` is at least the chart's radius: `Eps::separates`
-    /// is still called there and cannot answer `false` for any ε below
-    /// that radius, the whole rim-free loop is one iso side, and the
-    /// verdict is the band's only in form.
-    ///
-    /// **Reachable by input, and invalid (D2 addendum row 1).** A loop
-    /// of meridians on one column is a slit, not a boundary: it encloses
-    /// no domain of the chart. The name is accordingly not
-    /// `Unsupported*`, which row 2 reserves for valid input. Bodies
-    /// carrying such a face are refused by tier 3 today — for a reason
-    /// of tier 3's own, never for this one — and `tessellate` does not
-    /// re-validate, so the Euler doors and any caller that meshes
-    /// without validating reach it, which is why this lane refuses it
-    /// itself.
-    ///
-    /// Row 0 (can the state be made unrepresentable?) is answered no,
-    /// for [`Self::MeridianFreeCurvedFace`]'s reason: which column an
-    /// edge stands on is a geometric classification of its carrier
-    /// against the face's chart, not a fact the `Loop` or `Edge` types
-    /// carry.
-    ///
-    /// **The recourse depends on the kind.** A sphere or cone face
-    /// restates as a band bounded by two meridians on DIFFERENT columns
-    /// meeting at the pole or apex — the form this lane meshes, which
-    /// `mesh/tests/loops_with_no_rim.rs` pins on the rimless lune and
-    /// the ball's two bands. A cylinder or torus chart has no
-    /// singularity for a meridian to end on, so no meridian pair bounds
-    /// anything there and the face needs a RIM.
-    ///
-    /// **The one-face ball is not in the class.** Its loop walks one
-    /// wrap edge from pole to pole and back, so it opens both its sides
-    /// on one edge, but its chart image is empty and its tips are the
-    /// chart's two singular points: it is the whole sphere, the edge the
-    /// chart's cut, and the walk places the edge's two sides a period
-    /// apart (`walk::wrap_strip`) rather than ask this premise.
-    ///
-    /// **What it does NOT claim.** That an admitted rim-free loop has
-    /// width. Two DISTINCT edges sharing one carrier state one column
-    /// too, and such a body is reachable through the Euler doors; that
-    /// residue, and the rung above edge identity it wants, are
-    /// `work/tesswalk/two-coincident-edges-open-two-columns-that-are-one.md`.
-    ///
-    /// Not [`Self::MeridianFreeCurvedFace`]: that arm is the same lane's
-    /// mirror question — whether a meridian exists at all — and its
-    /// recourse is a meridian, where this one's is a second column or a
-    /// rim. A loop with no traversal of either kind is impossible (it
-    /// would be an empty cycle, [`Self::EmptyLoop`]), so the two arms
-    /// never contend for one face. Not
-    /// [`Self::UnsupportedCurvedDomain`]: that arm reports a walk that
-    /// left its own box, and this walk does not — its box is
-    /// degenerate and it stays on it.
-    SingleColumnCurvedFace {
-        /// The offending face.
-        face: FaceKey,
-        /// The kind of surface the face lies on.
-        surface: geom::SurfaceKind,
+        /// Which axis refused, and the direction door's reason.
+        error: geom_core::OrthonormalizeError,
     },
     /// The run's tolerance cannot form props' linear decision band —
     /// K·ε overflows. A configuration failure of the run rather than a
@@ -555,9 +308,10 @@ pub enum TessellateError {
     /// `f64::MAX` (`CAD_TOLERANCE_EPS`), and then on EVERY body, the
     /// empty one included, because the band is minted once at
     /// operation entry (its documented calling convention) rather
-    /// than on the first curved face. Minting lazily would let an
-    /// all-planar body mesh under an ε no predicate could decide with,
-    /// and make the refusal depend on face order; a run configured
+    /// than at the first face that decides against it. Minting lazily
+    /// would let a body with no face (the empty one) mesh under an ε no
+    /// predicate could decide with, and make the refusal depend on face
+    /// order; a run configured
     /// past `f64` is refused before it meshes anything, uniformly.
     /// Kept as a typed arm because `Band::linear` is fallible by
     /// contract and `Tol` promises only a finite positive ε.
@@ -570,29 +324,66 @@ pub enum TessellateError {
     /// (`geom_brep::PolygonOrientation::of_face`), so it bounds the face's
     /// complement; or, on any chart, a ring is wound with its outer
     /// loop, against the rule that a ring bounds its face from inside and
-    /// winds the other way, so the face's loops contradict each other.
-    /// Meshing it
-    /// would ship the complement, or the face wound inward, as a closed
-    /// manifold mesh, so it refuses. A valid body does not reach it; a
-    /// face whose `sense` disagrees with its loops does.
+    /// winds the other way, so the face's loops contradict each other (on
+    /// a planar face too: both lanes read it before they fill,
+    /// `region::require_ring_against_outer`, on loops that have an
+    /// orientation); or, on a trimmed face's chart, a loop whose signed
+    /// area reads neither way while
+    /// the loops bound a region, so it has no orientation to wind the
+    /// face by: decided on the polygon's area reading no sign
+    /// (`PolygonOrientation::of_polygon`), after the
+    /// boundary's parities have found a side of odd count (`trimmed`'s
+    /// `attempt`). Meshing it would ship the complement, or the face
+    /// wound inward, as a closed manifold mesh, so it refuses. A valid
+    /// body does not reach it; a trimmed face on an analytic chart whose
+    /// `sense` disagrees with its loops does (a planar face winds by its
+    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
+    },
+    /// A face holds both edges of a tie (`[mesh.ties]`: a ring or a slit
+    /// of the face) whose chord chains lie on each other within ε without
+    /// being one chain bitwise, and the join's census finds a side there
+    /// that is not two triangles wound oppositely. The face reads which
+    /// edge a triangle side lies on from where the chains fall, so a
+    /// triangle can take the other edge's ids. Chording a tie's two edges
+    /// alike is not yet built; until it is, this is refused rather than
+    /// returned as a mesh `check_mesh` refuses.
+    TieChainsApart {
+        /// The face holding both edges.
+        face: FaceKey,
+        /// The tie's two edges.
+        edges: [EdgeKey; 2],
     },
     /// A trimmed face's triangle is wound against the face in 3-D: its
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. The mesh would
+    /// makes a triangle that folds over that chord (and the chord pass
+    /// cuts a chord a boundary point stands in the lens of on the faces
+    /// `lens::reads` names). The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// refuses it, where the chart lane's fold cure spends its rounds or
+    /// at once on a walked face.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
     },
+    /// The chord pass's lens read (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the rim-chord rule, on the faces `lens::reads`
+    /// names) still finds a boundary point in the lens of a chord of its
+    /// face, between the chord and its arc, once its cut rounds are spent
+    /// (`lens::MAX_LENS_ROUNDS`).
+    ChordLensUncut {
+        /// The first face, in arena order, holding such a point.
+        face: FaceKey,
+        /// The edge whose chord the point stands beside.
+        edge: EdgeKey,
+    },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
-    /// side does not exceed the certificate's rounding allowance at its
+    /// side does not exceed the winding's rounding allowance at its
     /// coordinate scale (`crates/mesh/README.md` `[mesh.winding]`;
     /// `validate::check_winding` states the measure). A normal computed
     /// from its stored corners is rounding noise, so the face is refused,
@@ -600,17 +391,17 @@ pub enum TessellateError {
     ///
     /// Raised in two places, by the one definition
     /// (`validate::resolved_normal`): where a face's patch joins the
-    /// mesh, for every lane (the planar lane's, the rectangle lane's, a
-    /// patch the memo answers), and by the trimmed lane itself as soon as
+    /// mesh, for every lane (the planar lane's, the chart lane's, a patch
+    /// the memo answers), and by the chart lane itself as soon as
     /// an attempt holds such a triangle, since none of its retries is
     /// built to resolve one.
     ///
     /// It says what the triangle is, not why. Bodies that reach it: the
     /// plane cap of a frustum whose small rim inherits its cone's columns,
     /// on three boundary chord points, at a δ near `10⁻⁸` of the body;
-    /// and, on the rectangle lane, a cone face through its apex with a
-    /// split straight side, on the apex and two lattice nodes of one
-    /// column
+    /// and, as measured before the chart lane walked a cone face through
+    /// its apex with a split straight side, such a face's lattice, on the
+    /// apex and two lattice nodes of one column
     /// (`work/tesslane/a-cone-face-met-on-its-axis-meshes-a-triangle-wound-against-it.md`).
     UnresolvedWinding {
         /// The face whose patch holds the triangle.
@@ -620,21 +411,10 @@ pub enum TessellateError {
         /// and the refusal rides in every caller's `Result`.
         unresolved: Box<crate::validate::Unresolved>,
     },
-    /// A trimmed face on an analytic chart keeps, after the retry budget,
-    /// a triangle a neighbouring face may make a side of too: an ear of
-    /// its boundary polygon (a triangle on three consecutive chord
-    /// points), or on a cone a side joining two boundary points that are
-    /// not neighbours and that one neighbour holds both of. The neighbour
-    /// may join the same two points, which would make that side an edge
-    /// of four triangles, so it refuses.
-    BoundaryEar {
-        /// The face whose patch keeps the ear.
-        face: FaceKey,
-    },
     /// A trimmed face on a chart with singular rows — a sphere's poles,
     /// a cone's apex, a spindle sheet's apexes — whose shape about one
-    /// the trimmed lane does not mesh ([`SphereTrimCause`] names which;
-    /// `ChordBudget` is the sphere's alone), at `edge`, the boundary edge
+    /// the chart lane does not mesh ([`SphereTrimCause`] names which),
+    /// at `edge`, the boundary edge
     /// that shows it. Named for the chart it was first raised on.
     SphereTrimShape {
         /// The refused face.
@@ -646,7 +426,7 @@ pub enum TessellateError {
     },
 }
 
-/// Why the trimmed lane refuses a face's shape about a singular row of
+/// Why the chart lane refuses a face's shape about a singular row of
 /// its chart, a pole of a sphere or an apex of a cone or a spindle sheet
 /// ([`TessellateError::SphereTrimShape`]).
 ///
@@ -661,7 +441,7 @@ pub enum TessellateError {
 ///
 /// **The falsifier is a caller that acts on the cause by itself**: a
 /// driver that turns the sphere's chart when it reads `ThroughPole` but
-/// asks a coarser δ when it reads `ChordBudget`. Then carry it and delete
+/// splits the face when it reads `BothNappes`. Then carry it and delete
 /// this paragraph and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SphereTrimCause {
@@ -669,27 +449,29 @@ pub enum SphereTrimCause {
     /// domain (a sphere's `|v| > π/2`) mid-edge: the lane meets a row's
     /// point only at a loop vertex.
     PastPole,
-    /// The loop visits one mesh vertex at two chart locations off a
-    /// singular row (a seam traversed twice).
-    SeamTwice,
-    /// A projected image comes so near a singular row that its
-    /// closed-form azimuth speed bound `|p′|/ρ` is unbounded on it: no
-    /// chord schedule is sized, because none is bounded.
+    /// A projected image whose azimuth speed bound `|p′|/ρ` reads no
+    /// positive distance from a singular row's axis over the edge
+    /// (`geom_brep::NoSpeedBound::ThroughSingularSet`): no chord schedule
+    /// is sized, because none is bounded. A conic's or a line's image
+    /// reads its closed form, so it passes through the pole or within
+    /// rounding of it. A spline's reads each part of the edge between its
+    /// knots and the image's own pieces, halved while the part is wide
+    /// against its distance from the axis, so the row run on it is a net
+    /// through the axis; no net clear of the axis was found to read it.
     ThroughPole,
-    /// The sphere's tightening asks one edge for more chords than the
-    /// arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`): a
-    /// tilted circle passing near a chart pole, whose uniform schedule is
-    /// as fine everywhere as at its closest approach.
-    ChordBudget,
     /// The loop has points on both sides of a singular point inside the
     /// chart: a cone face on both nappes, through its apex. The lane
     /// triangulates a cone face in its development, which is one nappe's.
     BothNappes,
-    /// Two vertices of a cone face's loop at two chart locations develop
-    /// to one point: a vertex so near the apex, or two so near each other,
-    /// that the development the lane triangulates the face in (`trimmed`,
-    /// "The development") rounds them together, and the lane does not hold
-    /// two mesh vertices as one CDT vertex.
+    /// Points of a cone face's loop at two chart locations develop to one
+    /// point, and the lane cannot tell them apart again: the development
+    /// it triangulates the face in (`trimmed`, "The development") rounds
+    /// them together, and it re-splits only a run (`trimmed::Run`):
+    /// consecutive points along one ruling, beside a neighbour further
+    /// along it and a triangle with a corner off the ruling. So: a point
+    /// so near the apex, points of two sides, a ruling side so short that
+    /// all of it is one point, or two runs and their neighbour as the
+    /// three corners of one triangle.
     DevelopedMerge,
     /// A vertex of the loop lies within the run's band of a singular
     /// point, undecided: the lane cannot say whether the loop turns the
@@ -702,9 +484,7 @@ impl SphereTrimCause {
     pub const fn name(self) -> &'static str {
         match self {
             Self::PastPole => "past_pole",
-            Self::SeamTwice => "seam_twice",
             Self::ThroughPole => "through_pole",
-            Self::ChordBudget => "chord_budget",
             Self::BothNappes => "both_nappes",
             Self::DevelopedMerge => "developed_merge",
             Self::SingularUndecided => "singular_undecided",
@@ -725,7 +505,7 @@ impl TessellateError {
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
-        at: Option<geom_brep::recourse::ReadAt>,
+        _at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
         match self {
             Self::InvalidChordalTolerance { value } => write!(
@@ -733,11 +513,6 @@ impl TessellateError {
                 "tessellate: chordal tolerance δ = {value:e} is not a finite, \
                  strictly positive length — δ is refused rather than clamped; \
                  ask for a real sag budget",
-            ),
-            Self::UnsupportedSurface { .. } => f.write_str(
-                "tessellate: a face's NURBS surface is still the mvfs \
-                 placeholder — there is no description to tessellate against; \
-                 give the face its surface before meshing the body",
             ),
             Self::UnsupportedNurbsFace { note, .. } => write!(
                 f,
@@ -749,35 +524,30 @@ impl TessellateError {
                 "tessellate: an edge's carrier is outside the certified \
                  inventory — {note}",
             ),
-            Self::NullScaffoldEdge { .. } => f.write_str(
-                "tessellate: an edge is null-edge scaffolding and has no \
-                 carrier by type — the body is mid-surgery; tessellation is \
-                 defined on at-rest bodies, so finish the surgery first",
-            ),
             Self::DomainUnread { cause, .. } => {
                 use topo::pcurves::RingPlacementError as R;
                 let why = match **cause {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
                          stores no chart image, or no element on the joint into it, or \
-                         an image its lift does not apply to — the boolean, split and \
-                         sweep doors mint them, and `topo::mint_pcurves` mints them on \
-                         a body built through the Euler doors"
+                         an image its lift does not apply to — the finish completes \
+                         them, so a finished body (`topo::finish`) stores every one"
                     }
                     R::OuterOpen { .. } => {
                         "its outer loop does not close in the face's chart: it winds the \
-                         chart's period, as a seamless band's rim does and as a loop \
-                         round a pole or apex inside the face does, and the trimmed lane \
-                         meshes a region the chart holds whole; seam the face so the \
-                         loop closes"
+                         chart's period, and the chart lane meshes a region the chart \
+                         holds whole. A loop winds it where it is the rim of a band no \
+                         seam crosses, where it runs round a pole or apex inside the \
+                         face, and where it is the one rim of a face with no other \
+                         boundary across the chart"
                     }
                     R::RingOpen { .. } => {
                         "a ring of it does not close in the face's chart: it winds the \
                          chart's period"
                     }
                     R::OuterEmpty => {
-                        "its outer loop is one vertex with no edge while the face holds \
-                         rings, so there is no region to place them in"
+                        "its outer loop is one vertex with no edge, so the face has no \
+                         outline and bounds no region to mesh"
                     }
                     R::RingEmpty { .. } => {
                         "a ring of it is one vertex with no edge, which bounds no region \
@@ -811,14 +581,9 @@ impl TessellateError {
                 write!(
                     f,
                     "tessellate: a curved face's loops have no reading in one sheet of \
-                     its chart, so the trimmed lane has no domain to mesh — {why}",
+                     its chart, so the chart lane has no domain to mesh — {why}",
                 )
             }
-            Self::EmptyLoop { .. } => f.write_str(
-                "tessellate: a face has an empty loop — that is a tier-1 \
-                 scaffolding state; tessellation is defined on at-rest bodies, \
-                 so finish the surgery first",
-            ),
             Self::MissingEntity { what } => write!(
                 f,
                 "tessellate: a key the body's own topology references failed to \
@@ -847,18 +612,6 @@ impl TessellateError {
                  uncertified mesh is never shipped; this is a kernel-side defect \
                  or degenerate geometry",
             ),
-            Self::RoundingUnresolved {
-                bound,
-                requested,
-                allowance,
-                ..
-            } => write!(
-                f,
-                "tessellate: a face's worst triangle certifies to {bound:e} m against the \
-                 requested δ = {requested:e} m, past it only by its own f64 rounding, but that \
-                 rounding ({allowance:e} m) is not small against δ and the kernel ε, so it is \
-                 not absorbed; model the body nearer the origin or ask for a coarser δ",
-            ),
             Self::Triangulation { .. } => f.write_str(
                 "tessellate: a face's constrained triangulation could not be built — \
                  the CDT rejected a point or a boundary constraint (a non-finite or \
@@ -873,95 +626,32 @@ impl TessellateError {
                  faces would disagree about that vertex — a 3-D T-junction no \
                  grid retry repairs",
             ),
+            Self::BoundaryBoundsNoRegion { .. } => f.write_str(
+                "tessellate: a face's loops bound no region of its chart — no side of \
+                 its boundary, as triangulated, is traversed an odd number of times, \
+                 so the even-odd reading marks nothing inside to mesh",
+            ),
+            Self::ChordedLoopsDoNotBoundFace { .. } => f.write_str(
+                "tessellate: a face's loops, chorded at this chordal tolerance, do not \
+                 bound it — a ring's polygon lies outside its outer loop's polygon, or \
+                 inside another ring's, though its curve is nested as the face says, so \
+                 the even-odd fill would mesh a hole's inside as face; a finer chordal \
+                 tolerance chords the loops closer to their curves",
+            ),
             Self::PinchWedge { .. } => f.write_str(
                 "tessellate: a face's boundary passes several vertices at one \
                  point, and a triangle there lies in a sector no single pass of \
                  the boundary bounds: the boundary crosses itself at the point, \
-                 or a ring touches the face's outer loop there (the curved lane \
-                 meshes no such point)",
+                 or a ring touches the face's outer loop there",
             ),
-            Self::UnsupportedCurvedDomain {
-                off_bbox,
-                first_uv: (u, v),
-                max_distance,
-                ..
-            } => write!(
+            Self::OuterLoopEnclosesNoArea { error, .. } => write!(
                 f,
-                "tessellate: a curved face's boundary walk does not trace its \
-                 own UV rectangle — {off_bbox} walk entries lie strictly \
-                 inside it, the first at chart (u = {u:e}, v = {v:e}), by up to \
-                 {max_distance:e} m. The interior grid assumes the swept \
-                 rectangle, so a polygon that is not one is refused rather \
-                 than meshed with ghost triangles. The face's rim structure \
-                 passed props' iso-rectangle door, so a feature-sized distance \
-                 means an iso-bounded loop that predicate cannot see (a \
-                 zero-width slit) — re-author it — while a distance near ε is \
-                 a kernel bug report",
+                "tessellate: a planar face's outer loop encloses no area the run's \
+                 tolerance decides, or the whole face lies within the tolerance of its \
+                 first point, so there is no frame to chart it by: it is narrower than \
+                 the tolerance, returns along itself, has its chord points on one line \
+                 or at one place, or is smaller than the tolerance — {error}",
             ),
-            Self::UnsupportedCurvedShape { source, .. } => write!(
-                f,
-                "tessellate: a curved face's domain is not an iso-parameter \
-                 rectangle by props' shape predicate ({}) — the \
-                 swept-rectangle lane meshes chart rectangles only, and a \
-                 notched or L-shaped iso domain waits for the certified-\
-                 quadrature lane; split the face into rectangles or re-author \
-                 it",
-                geom_brep::recourse::read_at(source, at),
-            ),
-            Self::MeridianFreeCurvedFace { surface, .. } => {
-                use geom::SurfaceKind as K;
-                let recourse = match *surface {
-                    K::Sphere | K::Cone => {
-                        "restate it in the seamed form — two half-faces, each bounded \
-                         by half the rim and two meridians that meet at a vertex on the \
-                         pole or apex — which this lane meshes, and into which STEP \
-                         import re-mints a file's statement of the face"
-                    }
-                    K::Cylinder => {
-                        "a cylinder face with a single rim is unbounded, so there is \
-                         nothing to restate — the face needs its other rim"
-                    }
-                    K::Plane | K::Torus | K::Spindle | K::Nurbs | K::Approx => {
-                        "restate the face so that its loop carries a meridian edge"
-                    }
-                };
-                write!(
-                    f,
-                    "tessellate: a {} face's boundary loop is rims only — no edge of \
-                     it is a meridian of the face's chart. A pole or apex inside a \
-                     face is a vertex of it, so a loop of rims only does not bound a \
-                     face of this kernel, and the swept-rectangle lane refuses it \
-                     rather than mesh a hole; {recourse}",
-                    surface.name(),
-                )
-            }
-            Self::SingleColumnCurvedFace { surface, .. } => {
-                use geom::SurfaceKind as K;
-                let recourse = match *surface {
-                    K::Sphere | K::Cone => {
-                        "restate it as a band bounded by two meridians on DIFFERENT \
-                         columns, meeting at a vertex on the pole or apex — which this \
-                         lane meshes"
-                    }
-                    K::Cylinder | K::Torus => {
-                        "this chart has no pole or apex for a meridian to end on, so no \
-                         pair of meridians bounds anything on it — the face needs a rim"
-                    }
-                    K::Plane | K::Spindle | K::Nurbs | K::Approx => {
-                        "restate the face so that its loop carries a rim, or two \
-                         meridians on different columns"
-                    }
-                };
-                write!(
-                    f,
-                    "tessellate: a {} face's boundary loop has no rim, and every iso \
-                     side it opens is carried by one edge — so every meridian of it \
-                     stands on a single column of the face's chart. A loop on one \
-                     column is a slit and encloses no domain, and the swept-rectangle \
-                     lane refuses it rather than mesh a hole; {recourse}",
-                    surface.name(),
-                )
-            }
             Self::Band { error } => write!(
                 f,
                 "tessellate: the run's tolerance cannot form the decision band \
@@ -969,17 +659,29 @@ impl TessellateError {
                  the run, not a statement about the body",
             ),
             Self::TrimLoopOrientation { .. } => f.write_str(
-                "tessellate: a trimmed face's loops in its chart contradict the \
+                "tessellate: a face's loops in its chart contradict the \
                  face — its outer loop winds against the face's orientation, so it \
                  would bound the face's complement, or a ring winds the same way as \
                  its outer loop, where a ring bounds the face from inside and winds \
-                 the other way; a body whose loops agree with their faces does not \
-                 reach this, so it is a defect of the body's loops",
+                 the other way, or a loop's signed area reads neither way, so it has \
+                 no orientation at all; a body whose loops agree with their faces \
+                 does not reach this, so it is a defect of the body's loops",
+            ),
+            Self::TieChainsApart { .. } => f.write_str(
+                "tessellate: a face holds both edges of a tie whose chord chains lie \
+                 on each other without being one chain bitwise, and its triangles \
+                 there do not pair up with its neighbours' — the tie's edges are not \
+                 yet chorded alike, so the mesh is refused rather than returned open",
+            ),
+            Self::ChordLensUncut { .. } => f.write_str(
+                "tessellate: the chord pass's lens read still finds a boundary point \
+                 between a chord of its face and the chord's arc once its cut rounds \
+                 are spent",
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
                  it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 closed and wrong, so it is refused",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {
@@ -999,43 +701,29 @@ impl TessellateError {
                     at(a),
                     at(b),
                     at(c),
-                    ulps = crate::cert::ROUNDING_ULPS,
+                    ulps = crate::validate::ROUNDING_ULPS,
                 )
             }
-            Self::BoundaryEar { .. } => f.write_str(
-                "tessellate: a trimmed face's patch keeps a triangle on three \
-                 consecutive boundary chord points after its retries — the face \
-                 across that chain may cut the same one, leaving an edge of four \
-                 triangles; a different δ may clear it",
-            ),
             Self::SphereTrimShape { cause, .. } => {
                 let what = match cause {
                     SphereTrimCause::PastPole => {
                         "an edge's image runs past a chart pole or apex mid-edge, and \
-                         the trimmed lane meets one only at a loop vertex"
-                    }
-                    SphereTrimCause::SeamTwice => {
-                        "its loop visits one vertex at two chart locations off a pole or \
-                         apex (a seam traversed twice)"
+                         the chart lane meets one only at a loop vertex"
                     }
                     SphereTrimCause::ThroughPole => {
                         "an edge of its boundary passes so near a chart pole or apex that \
                          its image's azimuth speed has no bound to size chords by"
                     }
-                    SphereTrimCause::ChordBudget => {
-                        "a tilted circle of its boundary passes so near a chart pole \
-                         that chording it asks more points of one edge than the arm's \
-                         budget; re-pose the sphere so its chart poles are away from \
-                         its circles"
-                    }
                     SphereTrimCause::BothNappes => {
                         "its loop runs onto both nappes of a cone, through the apex, and \
-                         the trimmed lane meshes a cone face on one nappe"
+                         the chart lane meshes a cone face on one nappe"
                     }
                     SphereTrimCause::DevelopedMerge => {
-                        "two vertices of its loop lie so near each other, or one so near \
-                         the cone's apex, that the cone's development rounds them to one \
-                         point, and the trimmed lane does not merge two vertices"
+                        "points of its loop lie so near each other, or one so near the \
+                         cone's apex, that the cone's development rounds them to one point, \
+                         and the chart lane cannot tell them apart again: it re-splits \
+                         only consecutive points along one ruling, beside a neighbour \
+                         further along it and a triangle with a corner off the ruling"
                     }
                     SphereTrimCause::SingularUndecided => {
                         "a vertex of its loop lies so near a chart pole or apex that this \
@@ -1045,7 +733,7 @@ impl TessellateError {
                 };
                 write!(
                     f,
-                    "tessellate: a trimmed face is outside the shapes the trimmed lane \
+                    "tessellate: a trimmed face is outside the shapes the chart lane \
                      meshes about its chart's poles and apexes — {what}",
                 )
             }

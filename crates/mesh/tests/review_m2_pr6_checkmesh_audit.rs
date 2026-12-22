@@ -20,10 +20,10 @@ use sweep::{Revolution, revolve};
 /// one only to name the face of an empty patch
 /// (`MeshError::EmptyPatch`), and nothing else about a patch's face.
 fn two_face_keys() -> [topo::FaceKey; 2] {
-    let body = ball();
+    let body = cone();
     let mut faces = body.faces().map(|(fk, _)| fk);
     let (a, b) = (faces.next().unwrap(), faces.next().unwrap());
-    assert_ne!(a, b, "the ball's two half-caps are distinct faces");
+    assert_ne!(a, b, "the cone's wall and base are distinct faces");
     [a, b]
 }
 
@@ -37,11 +37,13 @@ fn hand_mesh_patches(positions: Vec<Point3<f64>>, patches: Vec<Vec<[u32; 3]>>) -
             .into_iter()
             .enumerate()
             .map(|(i, triangles)| FacePatch {
+                solid: Default::default(),
                 face: keys[i % keys.len()],
                 triangles,
             })
             .collect(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     }
 }
 
@@ -50,9 +52,9 @@ fn hand_mesh(positions: Vec<Point3<f64>>, triangles: Vec<[u32; 3]>) -> Mesh {
     hand_mesh_patches(positions, vec![triangles])
 }
 
-/// **The empty mesh is refused, not accepted vacuously.** Every
-/// 2-manifold condition `check_mesh` tests is universal over edges, so
-/// a mesh of no triangles passes all of them by having none — which is
+/// **The empty mesh is refused, not accepted vacuously.** What
+/// `check_mesh` tests of an edge (two uses, opposite ways) is universal
+/// over edges, so a mesh of no triangles passes it by having none — which is
 /// what this validator answered until TESS-4, `signed_volume` zero
 /// beside it. Each arm here is a mesh a caller can hold: no patch at
 /// all, positions with no patch, and a patch carrying nothing (the
@@ -64,6 +66,7 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
         positions: Vec::new(),
         patches: Vec::new(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     };
     assert_eq!(check_mesh(&no_patch), Err(MeshError::NoTriangles));
     assert_eq!(mesh::validate::signed_volume(&no_patch), 0.0);
@@ -72,6 +75,7 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
         positions: tetra_positions(),
         patches: Vec::new(),
         boundaries: Vec::new(),
+        chordal: 1.0,
     };
     assert_eq!(check_mesh(&positions_only), Err(MeshError::NoTriangles));
 
@@ -91,7 +95,12 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
 fn survives_the_empty_body_meshes_to_nothing_and_the_validator_says_so() {
     let empty = topo::Body::<f64>::new();
     assert_eq!(empty.faces().count(), 0);
-    let mesh = tessellate(&empty, 0.1, Tol::witness()).expect("the empty body does not refuse");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    )
+    .expect("the empty body does not refuse");
     assert!(mesh.patches.is_empty() && mesh.positions.is_empty());
     assert_eq!(check_mesh(&mesh), Err(MeshError::NoTriangles));
 }
@@ -230,8 +239,9 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
     // the validator is a genuine backstop for the structural argument.
     //
     // The "exactly one per side" premise is CONDITIONAL — it needs the
-    // interior grid to separate the walk's two pole entries, which
-    // `curved::pole_columns` is what supplies (issue #678). This row is
+    // lattice to separate a pole's two chart places, which the chart
+    // lane's pole guard (`trimmed::repeat_columns`) supplies (issue
+    // #678). This row is
     // unaffected: it hand-builds the fallout mesh rather than meshing a
     // body, so its own case stays exactly as true as it was. What #678
     // changes is that the validator is NOT the only backstop any more —
@@ -251,7 +261,7 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
 
 #[test]
 fn survives_washer_at_very_coarse_delta() {
-    // π/4 chord cap ⇒ 8-gon rims; slit annuli at their coarsest.
+    // The angular cap ⇒ 8-gon rims; slit annuli at their coarsest.
     let body = washer();
     let pi = core::f64::consts::PI;
     for delta in [0.9, 0.45] {

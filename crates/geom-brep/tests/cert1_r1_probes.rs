@@ -33,7 +33,7 @@ fn great<T: Real>(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<T> {
 }
 
 fn assert_area(kind: &str, edges: &[LoopEdge<f64>], exact: f64) {
-    match curved_face(&sphere(), edges, true, band()) {
+    match curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band()) {
         Ok(fc) => {
             let rel = (fc.area - exact).abs() / exact;
             assert!(
@@ -141,8 +141,13 @@ fn probe_interval_pole_anchored_hemisphere_certifies() {
         great(0.0, h, 3.0 * h, 0, 1),
         great(0.0, 3.0 * h, 5.0 * h, 1, 0),
     ];
-    let fc = curved_face(&sphere::<Interval>(), &edges, true, band())
-        .expect("pole-anchored hemisphere must certify at interval");
+    let fc = curved_face(
+        &sphere::<Interval>(),
+        &edges,
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .expect("pole-anchored hemisphere must certify at interval");
     let exact = 2.0 * PI * RS * RS;
     let (lo, hi) = (fc.area.lo(), fc.area.hi());
     assert!(
@@ -163,8 +168,13 @@ fn probe_interval_half_cap_certifies() {
         great(0.0, PI - b, 1.0, 1, 2),
         great(0.0, 1.0, b, 2, 0),
     ];
-    let fc = curved_face(&sphere::<Interval>(), &edges, true, band())
-        .expect("split half-cap must certify at interval");
+    let fc = curved_face(
+        &sphere::<Interval>(),
+        &edges,
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .expect("split half-cap must certify at interval");
     let exact = RS * RS * PI * (1.0 - 0.5_f64.sin());
     let (lo, hi) = (fc.area.lo(), fc.area.hi());
     assert!(
@@ -178,7 +188,7 @@ fn probe_interval_half_cap_certifies() {
 // ------------------------------------------------------------------
 
 /// The 893 step at rim separations spanning the band, at the shape
-/// door (`require_iso_rectangle`, `mesh`'s), whose parse still reads
+/// door (`require_iso_rectangle`), whose parse still reads
 /// rim levels: chords of `0.25·zero` and `0.5·zero` accept (one level
 /// by this ε); `10·escalate` and `1000·escalate` refuse by the named
 /// predicate; the seam between `zero` and `escalate` may go either way
@@ -300,8 +310,13 @@ fn probe_full_polar_cap_disposition() {
         (2.0 * PI, 0.0, 2.0 * PI * RS * RS * (1.0 + b.sin())),
     ] {
         let edges = vec![rim(b, u0, u1, 0, 0)];
-        let got = curved_face(&sphere::<f64>(), &edges, true, band())
-            .unwrap_or_else(|e| panic!("the cap disposition changed: {e:?}"));
+        let got = curved_face(
+            &sphere::<f64>(),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("the cap disposition changed: {e:?}"));
         let rel = (got.area - exact).abs() / exact;
         assert!(rel < 1e-12, "cap {u0}->{u1}: area {} vs {exact}", got.area);
     }
@@ -328,7 +343,7 @@ fn probe_near_polar_true_rectangle_disposition() {
         rim(v2, 1.0, 0.0, 2, 3),
         great(0.0, v2, v1, 3, 0),
     ];
-    let got = curved_face(&sphere::<f64>(), &edges, true, b);
+    let got = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, b);
     assert!(
         got.is_err(),
         "recording: the near-polar true rectangle now returns {got:?}"

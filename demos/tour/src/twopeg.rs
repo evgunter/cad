@@ -188,6 +188,8 @@ fn plate<S: Scalar>(z0: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(z0, false, tol),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(PLATE.2),
             side: ExtrudeSide::Along,
         },
@@ -206,6 +208,8 @@ fn peg<S: Scalar>(cx: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(h),
             side: ExtrudeSide::Along,
         },
@@ -261,6 +265,8 @@ fn plate_with_holes<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(PLATE.2, true, tol),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(PLATE.2),
             side: ExtrudeSide::Along,
         },
@@ -298,9 +304,9 @@ pub fn peg_walls<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
             let surface = body.face_surface(k);
             matches!(
                 surface,
-                Some(pncad::geom::Surface::Cylinder { origin, .. })
-                    if PEG_X.iter().any(|&x| (origin.x.f() - x).abs() < 1e-9)
-                        && (origin.y.f() - PEG_Y).abs() < 1e-9
+                Ok(pncad::geom::Surface::Cylinder { frame, .. })
+                    if PEG_X.iter().any(|&x| (frame.origin().x.f() - x).abs() < 1e-9)
+                        && (frame.origin().y.f() - PEG_Y).abs() < 1e-9
             )
         })
         .collect()
@@ -446,12 +452,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::seamed(
-                "twopeg_mated",
-                [0.62, 0.66, 0.72],
-                mated.body.into_body(),
-                mated.contacts,
-            ),
+            SceneBody::finished("twopeg_mated", [0.62, 0.66, 0.72], mated.body),
             SceneBody::plain("twopeg_apart_p", [0.62, 0.66, 0.72], p_aside),
             SceneBody::plain("twopeg_apart_q", [0.78, 0.60, 0.42], q_aside),
         ],

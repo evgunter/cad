@@ -4,6 +4,7 @@ mod analysis;
 mod assembly;
 pub(crate) mod checks;
 pub(crate) mod doc;
+mod each;
 mod expr;
 mod mate;
 mod measure;
@@ -13,6 +14,7 @@ mod pick;
 mod place;
 mod pose;
 mod quantity;
+mod range;
 mod readback;
 mod refactor;
 mod resolve;
@@ -188,8 +190,8 @@ pyo3::create_exception!(
     PersistError,
     PncadError,
     "A save or load the persistence doors refused (bad header, \
-     unknown schema, unparseable body, a snapshot or edit log that \
-     fails the shared validator, ...). Carries `variant`, the stable \
+     unparseable body, a document that fails the shared validator, \
+     ...). Carries `variant`, the stable \
      tag of the refusing arm, plus every arm's payload as \
      attributes — `None` where the arm does not carry one.\n\n\
      Four arms wrap a refusal of their own (a profile-program fault, \
@@ -230,16 +232,21 @@ pyo3::create_exception!(
     "An STL export refused. Carries `variant`, the stable tag of the \
      refusing arm, plus the arm's payload as attributes — `None` \
      where the arm does not carry one.\n\n\
-     Three Rust refusals share this class because they refuse the same \
-     CALL: the writers' own `StlError` (`degenerate_triangle`, \
-     `index_out_of_range`, `too_many_triangles`, `io`), and the two \
+     Four Rust refusals share this class because they refuse the same \
+     CALL: the writers' door, which reads whether each solid's mesh \
+     bounds a region (`unbalanced_edge`, `winding`, `triangle_side`, \
+     `index_out_of_range`, `not_finite`); the writers' own `StlError` \
+     (`degenerate_triangle`, `too_many_triangles`, `io`); and the two \
      validated option newtypes, which are keyword arguments here — \
      `solid_name_unrepresentable`, `binary_header_too_long`, \
      `binary_header_sniffs_ascii`. The tags share one namespace, so \
-     which of the three refused is readable off `variant`.\n\n\
+     which refused is readable off `variant`.\n\n\
      The payload: `triangle`, `index`, `count`, `character`, `len`, \
      and `detail` — the underlying reporter's own words, whether \
-     that reporter is the output sink or the UTF-8 decoder."
+     that reporter is the output sink or the UTF-8 decoder — and, for \
+     a mesh that bounds no region, `chordal` (δ), `edge`, `forward`, \
+     `backward`, `at`, `winding`, `patch`, `behind`, `front` and \
+     `patches`."
 );
 pyo3::create_exception!(
     pncad,
@@ -256,7 +263,9 @@ pyo3::create_exception!(
      promotion sits on a surface whose recognition estimator is \
      ill-conditioned at the file's own tolerance — and \
      `promoted_kind` says which analytic kind's estimator declined, \
-     `plane` or `cylinder`. The two lead different places: a plane \
+     one of `plane`, `cylinder`, `cone`, `sphere` and `torus` (the \
+     cylinder's is the one estimator with a conditioning margin, so it \
+     is the one that declines). The two lead different places: a plane \
      that will not certify is a flatness question at the import \
      tolerance, a cylinder that will not is an ill-conditioned axis \
      and wants more of the patch. The entity ids and the conditioning \
@@ -301,11 +310,13 @@ pyo3::create_exception!(
      `path`, `id`, `first`, `second`, `wanted`, `found` — each \
      present on every arm and `None` where that arm does not carry \
      it.\n\n\
-     The arm the store exists to make loud is `pin_mismatch`: a \
-     reference names a VERSION, so a document that changed under one \
-     refuses with `wanted` and `found` rather than resolving to the \
-     new content. `pncad.PIN_MISMATCH_RECOURSE` is the recourse \
-     sentence its message ends on."
+     The arm the store exists to make loud is `not_held`: a reference \
+     names a VERSION, and a store that never held that version refuses \
+     with `wanted`, and the document's head as `path` and `found`, \
+     rather than resolving to other content. \
+     `pncad.NOT_HELD_RECOURSE` is the recourse sentence its message \
+     ends on. A save whose head another writer moved refuses \
+     `head_moved`, ending on `pncad.HEAD_MOVED_RECOURSE`."
 );
 pyo3::create_exception!(
     pncad,
@@ -331,7 +342,7 @@ pyo3::create_exception!(
      product slot's read, on `stranded_product`; `None` where the arm \
      does not carry them).\n\n\
      Its message names each node as the evaluation's own document \
-     holds it (kind, label and tag): the document the gather was taken \
+     holds it (its label and tag, or its kind and tag with no label): the document the gather was taken \
      of. `node` and `through` carry the full ids.\n\n\
      A product is the body the document's product slot reads, \
      gathered whole or not at all — there are no partial products."
@@ -355,9 +366,10 @@ pyo3::create_exception!(
      `part_epsilon`), `None` where inapplicable.\n\n\
      Inline crosses the SAME document seam evaluation does, so a \
      reference that will not resolve refuses under the seam's own \
-     tags — `part_pin_mismatch`, `part_epsilon_seam`, \
+     tags — `part_not_held`, `part_epsilon_seam`, \
      `part_unresolved` — the ones `EvaluationError.kind` already \
-     speaks. A stale pin is refused here, never silently retargeted."
+     speaks. A pin the store does not hold is refused here, never \
+     silently retargeted."
 );
 pyo3::create_exception!(
     pncad,
@@ -412,21 +424,21 @@ pyo3::create_exception!(
      A MISS is not this. The ray hitting no offered triangle is \
      `None`, typed, and an error is never flattened into it — so \
      catching this class never means \"nothing was there\".\n\n\
-     Three arms are the standing ladder, spelled exactly as \
+     Four arms are the standing ladder, spelled exactly as \
      `ReadbackError` spells it (`node_not_evaluated`, `node_failed`, \
-     `node_poisoned`): a mesh displayed for a node this evaluation did \
+     `node_poisoned`, `node_members`): a mesh displayed for a node this evaluation did \
      not produce cannot belong to it. `unnamed` is a KERNEL BUG \
      report — the node evaluated and the entity has no name in its \
      table — and it carries the entity's `kind` and `body`, never its \
      arena key.\n\n\
-     `ambiguous` is the certified tie BETWEEN FACES, and it is the \
-     one to read twice: the ray met several faces the arithmetic \
-     cannot order — a cube's shared edge, a corner, a face met \
-     edge-on in front of a transversal one — and the door names them \
+     `ambiguous` is the tie BETWEEN FACES, and it is the one to read \
+     twice: the ray met several faces the run's band does not order — \
+     each crossing within K·ε of another's face, as at a cube's shared \
+     edge, a corner, or two coincident faces — and the door names them \
      all rather than choosing on a rule you did not ask for. `hits` \
      is the list of `PickHit`, one per tied face, each of them TRUE \
      and complete. Several triangles of ONE face are not this: they \
-     are one answer, with the hull of their intervals.\n\n\
+     are one answer, at the least `t` among them.\n\n\
      `NodePick.patch_names` answers with instances of this class IN A \
      SLOT rather than raising: one naming-emission bug must not cost a \
      consumer the names of every other patch it is drawing. It and \
@@ -558,6 +570,34 @@ pyo3::create_exception!(
 );
 pyo3::create_exception!(
     pncad,
+    RangeRefusal,
+    PncadError,
+    "A certified range could not be searched. Carries `variant` (the \
+     stable tag), and `lo`, `hi`, `analyzed`, `param`, `node`, `slot`, \
+     `cause` and `varying` — the arms' payloads, present on every arm \
+     and `None` where that arm does not carry one.\n\n\
+     Decided before any geometry runs: the seed does not bracket the \
+     field's current value (`seed_not_a_bracket`, the offsets asked for \
+     as `lo` and `hi`); the document declares no such continuous \
+     parameter (`not_a_continuous_param`, `param`); it has no such node \
+     (`unknown_node`, `node`) or the node carries no such slot \
+     (`unknown_slot`, `node` and `slot`); the slot is a count, which \
+     selects between shapes and has no interval (`structural_slot`); or \
+     the slot reads a variable defined by a formula, which has no \
+     interval of its own (`slot_is_defined`). A `built` evaluation of \
+     another document is `evaluation_of_another_document` at the \
+     kernel's door; this door raises ValueError for it first.\n\n\
+     From the nominal build: a node does not build, so there is no \
+     build to prove an interval the same as (`witness_does_not_build`, \
+     `node` and `cause`), or the build was stopped (`stopped`).\n\n\
+     `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`, \
+     `hi` and `analyzed`) and `more_than_one_axis_varies` (`varying`) \
+     are the kernel's guards on its own derived document, and \
+     `nothing_varies` is the driver's for a box with no axis, which a \
+     seeded search always has; reading one is a kernel defect."
+);
+pyo3::create_exception!(
+    pncad,
     AnalysisPolicyError,
     PncadError,
     "An `AnalysisPolicy` that cannot be honoured: `quantile_mass` is \
@@ -578,7 +618,9 @@ pyo3::create_exception!(
      `handle_off_program`: the stated loop has no step with the \
      handle's index and shape — a handle is valid for the program it \
      was authored for, and across `set_program` a step is held by its \
-     `StepId`. `role_not_drawn`: the step's verb never draws that role."
+     `StepId`. `role_not_drawn`: the step's verb never draws that role. \
+     `repeated_loop`: a block repeats the stated loop, once per value \
+     of its index, so the handle names no one piece of it."
 );
 
 /// Raise the exception class [`ErrorClass`] names, with `fields`
@@ -647,7 +689,7 @@ pub(crate) fn typed_err(
         minted.is_none_or(|d| !fields.iter().any(|(name, _)| d.attributes.contains(name))),
         "{}'s `{}` is minted from the discriminant its class carries; a \
          raise site that passes one too is spelling a Python-visible \
-         word where no inventory reads it",
+         word no tag map holds",
         class.class_name(),
         minted.map_or("", |d| spelled_discriminant(&d, fields).unwrap_or(""))
     );
@@ -721,6 +763,7 @@ fn raise_typed(
         ErrorClass::Measure => MeasureUnavailable::new_err(message),
         ErrorClass::AnalysisPolicy => AnalysisPolicyError::new_err(message),
         ErrorClass::Mc => McRefusal::new_err(message),
+        ErrorClass::Range => RangeRefusal::new_err(message),
         ErrorClass::StepHandle => StepHandleError::new_err(message),
     };
     // Attaching attributes needs the instance, which materialises the
@@ -827,6 +870,7 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::Measure
         | ErrorClass::AnalysisPolicy
         | ErrorClass::Mc
+        | ErrorClass::Range
         | ErrorClass::StepHandle => None,
     }
 }
@@ -892,6 +936,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MeasureUnavailable", py.get_type::<MeasureUnavailable>())?;
     m.add("AnalysisPolicyError", py.get_type::<AnalysisPolicyError>())?;
     m.add("McRefusal", py.get_type::<McRefusal>())?;
+    m.add("RangeRefusal", py.get_type::<RangeRefusal>())?;
     m.add("StepHandleError", py.get_type::<StepHandleError>())?;
 
     quantity::register(m)?;
@@ -909,10 +954,12 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     mate::register(m)?;
     assembly::register(m)?;
     refactor::register(m)?;
+    each::register(m)?;
     checks::register(m)?;
     mesh::register(m)?;
     value::register(m)?;
     analysis::register(m)?;
+    range::register(m)?;
     measure::register(m)?;
     trace::register(m)?;
 

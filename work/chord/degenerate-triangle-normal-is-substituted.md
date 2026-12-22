@@ -2,10 +2,13 @@
 id: degenerate-triangle-normal-is-substituted
 kind: issue
 title: A degenerate triangle's substituted +Z normal is argued locally and unowned upstream
-status: open
+status: closed
+closed: 2026-12-09
+pr: 8857
 opened: 2026-09-12
 priority: P1
-cost: D
+cost: E
+branch: chord/stale-idiom-and-normal-rows
 ---
 
 ## Finding
@@ -41,8 +44,9 @@ Two candidate resolutions, and the second is the better one:
    is still the viewer deciding what a tessellation may contain.
 2. **State the guarantee in `mesh`'s contract and pin it there.** If a
    patch may not contain zero-area triangles, this branch is dead and
-   the doc should say which claim makes it dead, the way
-   `datums::unit`'s fallback names `basis`' `1/√3` bound. If a patch
+   the guarantee belongs in `mesh`'s contract, pinned there, rather
+   than argued dead in prose at the viewer's branch (VIEW retired that
+   shape when it deleted `datums::unit` and its fallback). If a patch
    MAY contain them, the viewer's `+Z` is correct and this row closes
    with a citation instead of a change.
 
@@ -92,3 +96,28 @@ Signed: (CHROME orchestrator)
 ## Re-homed at S-MESH's exit (2026-09-16)
 
 Moved from `work/mesh/` to TESS (opened at this exit as S-MESH's successor for the tessellation kernel) when S-MESH closed (`docs/S-MESH-EXIT-WALK.md`); the item's content, id and history are unchanged.
+
+## Closed
+
+Answered on the kernel side; closed with a citation, as the row allows.
+
+`mesh` now states the guarantee this row asked for and pins it:
+`crates/mesh/README.md` `[mesh.winding]` says every triangle's winding
+is resolved above the rounding of its own positions, i.e. its cross
+product exceeds `cert::rounding_allowance` times its longest side.
+`tessellate` reads that for every triangle of every face and refuses a
+face that fails it (`TessellateError::UnresolvedWinding`,
+`crates/mesh/src/types.rs`), and `mesh::validate::check_winding`
+re-derives it from any mesh. The `FacePatch::triangles` doc
+(`crates/mesh/src/types.rs`) carries the same contract. So a mesh
+`tessellate` returns holds no zero-area triangle.
+
+The viewer's `+Z` is still the right answer at its own seam, because
+`viewer::scene::SceneMesh::build` takes any `mesh::Mesh` and `Mesh`'s fields
+are public (`work/chord/mesh-materialized-form-is-writable.md` is that
+row), so a mesh of other provenance can still hand it a degenerate
+triangle, and the site's argument (NaN poisons blended shading, a
+wrong-facing sliver is invisible) holds for that case. PR 8857 adds
+one sentence to `triangle_normal`'s doc (`crates/viewer/src/scene.rs`)
+citing `[mesh.winding]` and naming that provenance, so the fallback
+says which meshes reach it. No refusal is owed on the viewer side.

@@ -45,7 +45,7 @@ fn arc() -> Curve3<f64> {
     let ring = Curve3::circle(
         Point3::new(1.0, 0.5, 0.0),
         Vec3::unit_x(),
-        R,
+        geom_core::Size::fixture(R),
         -Vec3::unit_z(),
     );
     let crossing = ring.eval(FRAC_PI_2);
@@ -145,7 +145,12 @@ fn the_next_span_meets_the_crossing_on_the_boundary() {
     let corners =
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0));
     let sides: Vec<Curve3<f64>> = (0..4)
-        .map(|i| Curve3::line(corners[i], corners[(i + 1) % 4] - corners[i]))
+        .map(|i| {
+            Curve3::line(
+                corners[i],
+                geom::stated_direction(corners[(i + 1) % 4] - corners[i]),
+            )
+        })
         .collect();
     let edges: Vec<_> = sides
         .iter()

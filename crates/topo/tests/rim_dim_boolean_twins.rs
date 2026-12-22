@@ -75,6 +75,12 @@ const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
     "session_box_reach",
+    // A known defect, listed until its fix: the cosine of two unit
+    // directions (a carrier's normal at a vertex and the face's outward
+    // normal), read against the length band unlevered, 1 at both scales
+    // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
+    // Its fix takes it off this list.
+    "bool_departure_sense",
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
@@ -182,18 +188,7 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         // separations, not coincident-residual fp noise) must scale
         // linearly. A sign-only read has no scale; its verdicts are
         // compared above.
-        //
-        // The CANONICAL SCAFFOLDING CIRCLE
-        // (`EdgeCurveSpec::self_loop_circle_at`: radius exactly 1, span
-        // exactly (0, τ)) is deliberately scale-free geometry — euler-op
-        // self-loop sites certify it at every model scale with the
-        // bit-identical `interval_span_forward` margin τ·1 m. Exempt
-        // exactly those samples (that predicate, that bit pattern); a
-        // real model span colliding with τ to the last bit is not a
-        // realizable concern.
-        let pairs = twins.decisive_pairs(Pairing::Rank, |margin| {
-            !(*pred == "interval_span_forward" && margin == core::f64::consts::TAU)
-        });
+        let pairs = twins.decisive_pairs(Pairing::Rank, |_| true);
         let mut worst: f64 = 0.0;
         for (a, b) in &pairs {
             worst = worst.max((b / a / 1e3 - 1.0).abs());
@@ -216,6 +211,13 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         unexpected.is_empty(),
         "predicates with non-length-scaling margins outside the audited \
          FLAG list: {unexpected:?}"
+    );
+    assert!(
+        nonconforming
+            .iter()
+            .any(|n| n.starts_with("bool_departure_sense")),
+        "bool_departure_sense scales with the model now: take it off \
+         KNOWN_NONLINEAR and close its row"
     );
     // The fixed class-(c) sites this suite exists to pin: they must
     // FIRE here and hence scale (they passed the loop above). If a

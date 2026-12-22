@@ -12,11 +12,12 @@
 //!   and −29.3% on the rimless two-band arm. The extent must come from
 //!   the arc's **stored span** — the torus's own derivation — not from
 //!   its endpoints.
-//! * **The rim lever collapses toward the poles** (issue 893). Sphere
-//!   rims minted `RimLevel::Unit(sin v, 0)`, so the level chord is the
-//!   AXIAL separation `R·|Δ sin v|`, which vanishes as `cos v̄ → 0`:
-//!   two genuinely distinct near-polar rims decide `Zero` and a
-//!   non-rectangular domain PASSES the iso-rectangle predicate.
+//! * **The rim lever must not collapse toward the poles** (issue 893).
+//!   A sphere rim level of the axial sine alone, `(sin v, 0)`, makes the
+//!   level chord the AXIAL separation `R·|Δ sin v|`, which vanishes as
+//!   `cos v̄ → 0`: two genuinely distinct near-polar rims would decide
+//!   `Zero` and a non-rectangular domain would PASS the iso-rectangle
+//!   predicate. A `UnitLevel` carries the full `(sin v, cos v)` pair.
 //!
 //! Every row asserts the closed form (or the typed refusal), never a
 //! regression capture. Offsets in the near-polar rows come from the
@@ -52,7 +53,7 @@ fn great(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 
 fn accepts_exactly(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
     let band = band();
-    match curved_face(&sphere(), edges, true, band) {
+    match curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -150,9 +151,8 @@ fn a_split_vertex_a_hair_off_the_pole_still_certifies() {
 
 /// **A span past the winding bound is refused, not folded** (issue
 /// 1601). A `3π + π` pair: the first arc covers the north pole twice,
-/// and the pole fold's membership test — `⟨P, M⟩ − cos(dt/2)`, whose
-/// zero set is the two span endpoints only while `dt ≤ 2π` — has no
-/// honest answer for it. A span past τ is not a datum the certified
+/// and the pole fold's membership test, whose zero set is the two span
+/// endpoints only while `dt ≤ 2π`, has no honest answer for it. A span past τ is not a datum the certified
 /// world produces (certification bounds `0 < Δt ≤ τ` per edge; the
 /// import door normalises into `(0, τ]`), and answering it exactly
 /// would be a closed form over an uncertified premise. The parse
@@ -173,7 +173,7 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
     ];
     assert!(
         matches!(
-            curved_face(&sphere(), &pair, true, band),
+            curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::SphereLoop {
                 what: "props_sphere_arc_span_winding"
             })
@@ -213,7 +213,7 @@ fn near_polar_staircase(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// between them. This is how the certified world states a step of
 /// sub-band height: two on-sphere rims a band apart with their
 /// junction inside the endpoint band construct through the Euler
-/// doors (`topo/tests/mesh12_rim_row_reach.rs`), and the parse then
+/// doors (`mesh/tests/mesh12_rim_row_reach.rs`), and the parse then
 /// asks `props_rim_level` whether the two rims are one level — the
 /// same decide, at the same lever, the staircase asks above the band.
 fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
@@ -233,7 +233,7 @@ fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// and any K — while their AXIAL separation is
 /// `R·Δsin v ≈ R·dv·(δ0 + dv/2) < 0.007·(10·escalate) < zero`: the
 /// collapsed `(sin v, 0)` lever decided the pair `Zero` and the
-/// staircase passed as a rectangle. The shape door (`mesh`'s) refuses
+/// staircase passed as a rectangle. The shape door refuses
 /// it by the one named predicate; the flux lane reads no level and
 /// measures the staircase's own area.
 #[test]
@@ -252,7 +252,7 @@ fn two_distinct_near_polar_rims_are_not_one_level() {
         ),
         "two near-polar rims 10·escalate apart must not pass as one level"
     );
-    let area = curved_face(&sphere(), &edges, true, band)
+    let area = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)
         .expect("the staircase measures")
         .area;
     let exact = RS * RS * ((v2 - dv).sin() + v2.sin() - 2.0 * 0.2_f64.sin());
@@ -315,7 +315,7 @@ fn a_near_polar_step_within_the_band_is_still_one_level() {
         Ok(()),
         "the shape door reads one level"
     );
-    let got = curved_face(&sphere(), &edges, true, band)
+    let got = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)
         .expect("a rim step half an epsilon of point separation is one level");
     let closed = 2.0 * RS * RS * (v2.sin() - v0.sin());
     let rel = (got.area - closed).abs() / closed;

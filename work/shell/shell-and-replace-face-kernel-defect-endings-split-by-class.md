@@ -2,7 +2,7 @@
 id: shell-and-replace-face-kernel-defect-endings-split-by-class
 kind: issue
 title: topo: ten shell, replace-face and transform refusals end in KERNEL_DEFECT_ENDING; seven are bug-only, a caller's scaffold reaches the transform's, and the two pcurve arms may be a fit's limit
-status: open
+status: parked
 opened: 2026-10-20
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
 priority: P3

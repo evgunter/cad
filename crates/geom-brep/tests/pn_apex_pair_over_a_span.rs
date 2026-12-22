@@ -26,9 +26,9 @@ test_utils::gated_to![
 
 use geom::{Curve3, Surface};
 use geom_brep::Reach;
+use geom_brep::curve_face::conic_oracle::cone_cut::{ConeCut, P3};
 use geom_brep::intersect::{PlaneConeSection, SectionError, plane_cone_section};
 use geom_core::{Band, Point3, Tol, Vec3};
-use test_utils::cone_cut::{ConeCut, P3};
 use test_utils::fuzz;
 
 fn p3(p: Point3<f64>) -> P3 {
@@ -42,16 +42,21 @@ fn w3(v: Vec3<f64>) -> P3 {
 /// The oracle's cut of `cone` by `plane`, read from their stored `f64`s.
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     let Surface::Cone {
-        apex,
-        axis,
+        frame: carrier_frame,
         half_angle,
         ..
     } = *cone
     else {
         unreachable!("a cone")
     };
+    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(p3(apex), w3(axis), half_angle, (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        half_angle.get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// A served pair's stored lines.
@@ -60,7 +65,7 @@ fn lines(l1: &Curve3<f64>, l2: &Curve3<f64>) -> [(P3, P3); 2] {
         let Curve3::Line(geom::Line { origin, dir }) = *l else {
             panic!("a line outcome carries a line, got {l:?}");
         };
-        (p3(origin), w3(dir))
+        (p3(origin), w3(dir.get()))
     })
 }
 
@@ -72,7 +77,7 @@ fn plane(axis: Vec3<f64>, radial: Vec3<f64>, theta: f64, gap: f64) -> Surface<f6
 
 /// [`plane`] off `apex`, its origin slid by `slide`'s part across its
 /// normal: a plane built through the apex whose stored origin stands
-/// elsewhere in it, so its gap is read through that offset's rounding.
+/// elsewhere in it, so its gap is read from an origin far along it.
 fn plane_at(
     apex: Point3<f64>,
     (axis, radial, theta): (Vec3<f64>, Vec3<f64>, f64),
@@ -86,9 +91,11 @@ fn plane_at(
         Vec3::unit_y()
     };
     Surface::Plane {
-        origin: apex - n * gap + (slide - n * slide.dot(n)),
-        normal: n,
-        u_ref: (u - n * u.dot(n)).normalize(),
+        frame: geom::Frame::new(
+            apex - n * gap + (slide - n * slide.dot(n)),
+            n,
+            (u - n * u.dot(n)).normalize(),
+        ),
     }
 }
 
@@ -98,10 +105,8 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
     Surface::Cone {
-        apex,
-        axis,
-        half_angle: alpha,
-        u_ref,
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(alpha),
     }
 }
 
@@ -125,9 +130,10 @@ fn lean_for(alpha: f64, d: f64) -> f64 {
 }
 
 fn plane_of(s: &Surface<f64>) -> (Point3<f64>, Vec3<f64>) {
-    let Surface::Plane { origin, normal, .. } = *s else {
+    let Surface::Plane { frame, .. } = *s else {
         unreachable!("a plane")
     };
+    let (origin, normal) = (frame.origin(), frame.axis());
     (origin, normal)
 }
 
@@ -154,8 +160,8 @@ fn kind(got: &Result<PlaneConeSection<f64>, SectionError>) -> String {
 /// ε rows, each read over a random span: clear of the apex on one nappe,
 /// reaching it from one nappe, or through it. The apex stands off the
 /// origin half the time, and the plane's stored origin slides within it
-/// half the time, so its gap is read through that offset's rounding (a
-/// plane built through the apex reads rounding alone). A contradiction is
+/// half the time, so its gap is read from an origin far along it. A
+/// contradiction is
 /// a served pair that stands, by the oracle ([`ConeCut::miss`]), past the zero band
 /// of the section over the span, beyond `64·f64::EPSILON` per unit of
 /// the span's reach from the apex: the rounding in a served line's
@@ -389,7 +395,7 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     let (lo, hi) = out(1.0);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
@@ -463,7 +469,7 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let p = plane(axis, u_ref, core::f64::consts::FRAC_PI_2, 0.4 * eps);
     let got = plane_cone_section(&p, &cone(axis, u_ref, alpha), &window(0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "got {got:?}"
     );
 }
@@ -560,7 +566,7 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let (lo, hi) = from(0.3);
     let got = plane_cone_section(&p, &c, &window(lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);
@@ -617,9 +623,10 @@ type Pose = (P3, P3, P3, f64, P3, P3);
 /// **What a pose built through the apex is served over `[0, 4]` up the
 /// axis**: refused, or the pair within ε of the section by the oracle;
 /// otherwise how far off the pair stands.
-/// Also checks the fixture: the kernel's gap reads the opposite sign to
-/// the oracle's, so a nappe read off it is the wrong one.
-fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<String> {
+/// Also checks the fixture: the plain dot product `(apex − origin)·n`
+/// reads the opposite sign to the oracle's gap, so a nappe read off it
+/// is the wrong one.
+fn through_the_apex_reads_its_exact_gap(label: &str, pose: Pose) -> Option<String> {
     let e = 1e-9;
     let band = Band::new(e, Tol::witness().k() * e).unwrap();
     let (apex, axis, u_ref, alpha, origin, normal) = pose;
@@ -628,9 +635,11 @@ fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<S
     let (axis, normal) = (v3(axis), v3(normal));
     let c = cone_at(apex, axis, v3(u_ref), alpha);
     let p = Surface::Plane {
-        origin,
-        normal,
-        u_ref: (Vec3::unit_x() - normal * normal.x).normalize(),
+        frame: geom::Frame::new(
+            origin,
+            normal,
+            (Vec3::unit_x() - normal * normal.x).normalize(),
+        ),
     };
     let cut = cut_of(&c, &p);
     let kernel = (apex - origin).dot(normal);
@@ -639,7 +648,7 @@ fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<S
         "{label}: the fixture reads its gap {kernel:e}, against the oracle's {:e}",
         cut.gap()
     );
-    let reach = Reach::of_frame(apex + axis * 2.0, (2.0, 2.0));
+    let reach = Reach::fixture(apex + axis * 2.0, 2.0);
     if let Ok(PlaneConeSection::ApexLinePair { l1, l2 }) = plane_cone_section(&p, &c, &reach, band)
     {
         let worst = cut.miss(&lines(&l1, &l2), (0.0, 4.0 / alpha.cos()));
@@ -653,15 +662,15 @@ fn through_the_apex_reads_its_gaps_rounding(label: &str, pose: Pose) -> Option<S
     None
 }
 
-/// **A plane built through the apex does not read its nappe off a gap
-/// that is rounding alone.** The review's pose, at ε = 1e-9: its plane's
-/// stored origin stands some 55 off the apex, so the gap reads
-/// `−1.78e-15` where it is `+1.84e-15`, and the near start `|δ|/M`,
-/// read on the nappe the window reaches, stood the pair `24·ε` off a
-/// section starting `67.7·ε` out.
+/// **A plane built through the apex reads its nappe off its exact gap.**
+/// The review's pose, at ε = 1e-9: its plane's stored origin stands
+/// some 55 off the apex, so the plain dot product reads the gap
+/// `−1.78e-15` where it is `+1.84e-15`, and the near start `|δ|/M` read
+/// on the nappe that sign names stood the pair `24·ε` off a section
+/// starting `67.7·ε` out.
 #[test]
-fn a_plane_through_the_apex_reads_its_gaps_sign_to_its_rounding() {
-    let missed = through_the_apex_reads_its_gaps_rounding(
+fn a_plane_through_the_apex_reads_its_nappe_off_its_exact_gap() {
+    let missed = through_the_apex_reads_its_exact_gap(
         "the review's pose",
         (
             [2.288555631545491, -1.6126513517833638, -0.31005890382800105],
@@ -685,12 +694,12 @@ fn a_plane_through_the_apex_reads_its_gaps_sign_to_its_rounding() {
 
 /// **The family**: planes built through the apex at random poses, each
 /// leaning to `D` in `1e-9…1e-5` and stored with its origin 10 to 60
-/// off the apex, so its gap reads the opposite sign to the truth. A
-/// search over 20,000 such draws found 892 sign flips, 104 of them
-/// served past the band where the nappe was read off that sign; these
-/// twelve span `1.8·ε` to `105·ε`.
+/// off the apex, so the plain dot product reads the gap's sign opposite
+/// to the truth. A search over 20,000 such draws found 892 sign flips,
+/// 104 of them served past the band where the nappe was read off that
+/// sign; these twelve span `1.8·ε` to `105·ε`.
 #[test]
-fn planes_through_the_apex_read_their_gaps_sign_to_its_rounding() {
+fn planes_through_the_apex_read_their_nappes_off_their_exact_gaps() {
     let poses: [Pose; 12] = [
         // 1.8·ε off at the frozen head
         (
@@ -856,9 +865,47 @@ fn planes_through_the_apex_read_their_gaps_sign_to_its_rounding() {
     let missed: Vec<String> = poses
         .into_iter()
         .enumerate()
-        .filter_map(|(i, pose)| {
-            through_the_apex_reads_its_gaps_rounding(&format!("pose {i}"), pose)
-        })
+        .filter_map(|(i, pose)| through_the_apex_reads_its_exact_gap(&format!("pose {i}"), pose))
         .collect();
     assert!(missed.is_empty(), "{} of 12: {missed:#?}", missed.len());
+}
+
+/// **A plane stated through the apex from afar is read on its exact
+/// gap.** At ε = 1e-9, a plane leaning to `D = −3·10⁻⁶` built through
+/// the apex of a tilted cone, its stored origin slid some 100 within it:
+/// its plain dot product computes to exactly `0`, and the stored numbers
+/// put the apex `4.4·10⁻¹⁶` off it (the oracle's gap), whose reach over
+/// `|D|`, `1.5·10⁻¹⁰`, is inside the zero band. The apex point is served,
+/// as for the plane stated at the apex.
+#[test]
+fn a_plane_stated_through_the_apex_from_afar_reads_its_exact_gap() {
+    let e = 1e-9;
+    let band = Band::new(e, Tol::witness().k() * e).unwrap();
+    let alpha = 0.4_f64;
+    let axis = Vec3::new(0.1, 0.2, 1.0).normalize();
+    let radial = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let radial = (radial - axis * radial.dot(axis)).normalize();
+    let p = plane_at(
+        Point3::origin(),
+        (axis, radial, lean_for(alpha, -3e-6)),
+        0.0,
+        Vec3::new(0.37, -0.41, 0.29) * 102.96,
+    );
+    let (o, n) = plane_of(&p);
+    assert_eq!(
+        (Point3::origin() - o).dot(n),
+        0.0,
+        "the fixture's gap computes to zero"
+    );
+    let got = plane_cone_section(&p, &cone(axis, radial, alpha), &window(0.5, 2.0, 2.0), band);
+    let gap = crate::shared::stand_off::exact([0.0; 3], [o.x, o.y, o.z], [n.x, n.y, n.z]);
+    assert!(
+        gap.abs() / 3e-6 < e,
+        "the fixture's exact reach {:e} lies in the zero band",
+        gap.abs() / 3e-6
+    );
+    assert!(
+        matches!(got, Ok(PlaneConeSection::ApexPoint(_))),
+        "{got:?}: the plane through the apex not served the apex point"
+    );
 }

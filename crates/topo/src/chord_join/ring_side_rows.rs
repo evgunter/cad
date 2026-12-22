@@ -1,5 +1,5 @@
 //! **A ring vertex's containment refusal stands by its own standing**
-//! (`vertex_side`, [`PointInLoopError::refusal`]): an exhausted ray
+//! (`side_rung`, [`PointInLoopError::refusal`]): an exhausted ray
 //! schedule (in band), an edge no ray crosses (a limit) or an escalation
 //! (its margin) at the first vertex is kept, and a later vertex's `In`
 //! answers; a loop that does not walk, or a point off its plane, aborts
@@ -7,19 +7,19 @@
 //! refusal by any table but the error's own, the old "an escalation is
 //! kept, anything else aborts" included, and where that table changes.
 
-use geom_brep::ladder::{Answering, Climb, climb};
+use geom_core::ladder::{Answering, Climb, climb};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
-use super::{RingSide, vertex_side};
+use super::side_rung;
+use crate::Uncrossable;
+use crate::containment::{LoopContainment, PointInLoopError, UncrossableCarrier};
 use crate::entity::{EdgeKey, LoopKey};
-use crate::splitting::Uncrossable;
-use crate::splitting::containment::{LoopContainment, PointInLoopError, UncrossableCarrier};
 
-fn side(first: PointInLoopError) -> Climb<Result<RingSide, PointInLoopError>, PointInLoopError> {
+fn side(first: PointInLoopError) -> Climb<Result<bool, PointInLoopError>, PointInLoopError> {
     climb(
         Answering::Any,
         [Err(first), Ok(LoopContainment::In)],
-        vertex_side,
+        side_rung,
     )
 }
 
@@ -35,8 +35,8 @@ fn a_ring_vertex_refusal_stands_by_its_own_standing() {
         }),
         PointInLoopError::Escalated {
             r#loop,
-            decision: crate::splitting::LoopDecision::ALL[0],
-            escalation: crate::splitting::containment::Escalation::Margin,
+            decision: crate::LoopDecision::ALL[0],
+            escalation: crate::containment::Escalation::Margin,
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!()),
@@ -50,7 +50,7 @@ fn a_ring_vertex_refusal_stands_by_its_own_standing() {
             matches!(
                 side(refused.clone()),
                 Climb::Answered {
-                    answer: Ok(RingSide::In),
+                    answer: Ok(true),
                     ..
                 }
             ),

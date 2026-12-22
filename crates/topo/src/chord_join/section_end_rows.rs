@@ -20,7 +20,12 @@ fn band() -> Band {
 /// The quarter arc of the unit circle about `z` in `z = 0`.
 fn arc() -> EdgeCurveSpec<f64> {
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(Point3::origin(), Vec3::unit_z(), 1.0, Vec3::unit_x()),
+        geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        ),
         0.0,
         core::f64::consts::FRAC_PI_2,
     )
@@ -40,12 +45,30 @@ fn far_centre(x: f64) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(-x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            x,
-            1.0,
+            geom_core::Size::fixture(x),
+            geom_core::Size::fixture(1.0),
         )),
         param_start: -1e-3,
         param_end: 1e-3,
         ..arc()
+    }
+}
+
+/// [`far_centre`]'s ellipse held on its arc, as `plane_cylinder_section`
+/// mints a far-centred section: the anchor at `at`, half a radian of
+/// anomaly from the major vertex, and the parameter zero there.
+fn far_held(x: f64, at: Point3<f64>) -> EdgeCurveSpec<f64> {
+    let (s0, c0) = 0.45_f64.sin_cos();
+    EdgeCurveSpec {
+        carrier: geom::Curve3::ellipse_anchored_at(
+            at,
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0)),
+            (c0, s0),
+        )
+        .unwrap(),
+        ..far_centre(x)
     }
 }
 
@@ -67,7 +90,8 @@ fn cause() -> Indeterminate {
 }
 
 fn escalated(check: CertCheck) -> EulerOpError {
-    EulerOpError::Certification {
+    EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check,
             sample: 8,
@@ -77,7 +101,8 @@ fn escalated(check: CertCheck) -> EulerOpError {
 }
 
 fn past(margin: f64) -> EulerOpError {
-    EulerOpError::Certification {
+    EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::ResidualExceeded {
             check: CertCheck::EndpointEnd,
             sample: 8,
@@ -98,7 +123,14 @@ fn read(
     at: (Point3<f64>, Point3<f64>),
     refusal: EulerOpError,
 ) -> JoinError {
-    section_pin_refusal(reading, FaceKey::default(), (spec, at), refusal, band())
+    section_pin_refusal(
+        reading,
+        FaceKey::default(),
+        (spec, at),
+        (1.0, 1.0),
+        refusal,
+        band(),
+    )
 }
 
 /// On a carrier that resolves the edge, an escalated end pin is the
@@ -140,23 +172,36 @@ fn a_resolved_carriers_pin_is_the_inputs_by_provenance() {
 
 /// **The section's own rounding is never offered as the input's.** A
 /// far centre resolves its arc only to `u` times its distance, so an
-/// in-band pin is a kernel limitation exactly where that resolution, `K`
-/// times over, passes ε, whichever reading of the plane, and its words
+/// in-band pin is a kernel limitation exactly where that resolution
+/// passes `ε/K`, whichever reading of the plane, and its words
 /// name no lever and no defect. Both sides of the line are read:
 /// `x = 1e4` resolves (`ρ ≈ 7e-11`), `x = 3e4` does not (`ρ ≈ 2e-10`).
+/// The ellipse held on its arc ([`far_held`], a far-centred section as
+/// the section table mints it) resolves at every size to `1e6`, its
+/// anchor at the origin and 100 m off it alike: its pin is the gate's
+/// own refusal.
 #[test]
 fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
-    let k = band().escalate() / band().zero();
-    for x in [1e4, 3e4, 1e5, 1e6] {
-        let spec = far_centre(x);
+    let k = band().k();
+    let far_off = Point3::new(0.0, 60.0, 80.0);
+    for (x, held) in [1e4, 3e4, 1e5, 1e6]
+        .into_iter()
+        .flat_map(|x| [(x, None), (x, Some(Point3::origin())), (x, Some(far_off))])
+    {
+        let spec = held.map_or_else(|| far_centre(x), |at| far_held(x, at));
+        let held = held.is_some();
         let rho = geom_brep::carrier_resolution::resolution(
             &spec.carrier,
             spec.param_start,
             spec.param_end,
         )
         .unwrap();
-        let unresolved = k * rho > EPS;
-        assert_eq!(unresolved, x > 2e4, "x {x:e}: ρ {rho:e}");
+        let unresolved = rho > EPS / k;
+        assert_eq!(
+            unresolved,
+            x > 2e4 && !held,
+            "x {x:e}, held {held}: ρ {rho:e}"
+        );
         for reading in [SectionEndReading::OnPlane, SectionEndReading::SquareToAxis] {
             let got = read(
                 reading,
@@ -178,7 +223,7 @@ fn an_unresolved_carriers_pin_is_a_kernel_limitation() {
                     true,
                 ) => {
                     assert_eq!(*diag, cause(), "x {x:e}");
-                    assert_eq!(*resolution, MarginDiag::value(k * rho), "x {x:e}");
+                    assert_eq!(*resolution, MarginDiag::value(rho), "x {x:e}");
                     let text = got.render(geom_brep::recourse::Reading::Build);
                     assert!(
                         text.starts_with(
@@ -290,7 +335,8 @@ fn what_no_reading_explains_stays_the_gates() {
             "{check:?} on an unresolved carrier: {got:?}"
         );
     }
-    let definite_residual = EulerOpError::Certification {
+    let definite_residual = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::ResidualExceeded {
             check: residual(),
             sample: 8,
@@ -304,7 +350,8 @@ fn what_no_reading_explains_stays_the_gates() {
         definite_residual,
     );
     assert!(gates(&got), "a definite residual: {got:?}");
-    let unreadable = EulerOpError::Certification {
+    let unreadable = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check: CertCheck::EndpointEnd,
             sample: 8,
@@ -316,7 +363,8 @@ fn what_no_reading_explains_stays_the_gates() {
     };
     let got = read(SectionEndReading::OnPlane, &far, far_ends(&far), unreadable);
     assert!(gates(&got), "an unreadable margin: {got:?}");
-    let straddle = EulerOpError::Certification {
+    let straddle = EulerOpError::DescriptionUncertified {
+        edge: crate::EdgeSubject::Minted,
         error: CertifyError::Escalated {
             check: CertCheck::EndpointStart,
             sample: 0,
@@ -330,11 +378,8 @@ fn what_no_reading_explains_stays_the_gates() {
     assert!(gates(&got), "a straddling enclosure: {got:?}");
     let spiric = EdgeCurveSpec {
         carrier: geom::Curve3::Spiric {
-            center: Point3::origin(),
-            axis: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
-            major_radius: 2.0,
-            minor_radius: 1.0,
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness()),
             offset: 0.5,
         },
         ..arc()
@@ -355,10 +400,12 @@ fn what_no_reading_explains_stays_the_gates() {
 #[test]
 fn a_chord_carries_the_tables_reading_of_the_plane() {
     let cone = geom::Surface::Cone {
-        apex: Point3::new(0.0, 0.0, 2.0),
-        axis: Vec3::new(0.0, 0.0, -1.0),
-        half_angle: 0.5_f64.atan(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 2.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            Vec3::unit_x(),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [
@@ -367,9 +414,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
     ] {
         let n = Vec3::new(f64::sin(tilt), 0.0, f64::cos(tilt));
         let cut = geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 1.0),
-            normal: n,
-            u_ref: Vec3::unit_y(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), n, Vec3::unit_y()),
         };
         let got = match section_case(
             FaceKey::default(),
@@ -394,11 +439,8 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
 #[test]
 fn a_torus_square_to_its_axis_is_read_square() {
     let torus = geom::Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_y(),
-        major_radius: 2.0,
-        minor_radius: 0.5,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     };
     for (origin, normal, u_ref, want) in [
         (
@@ -415,16 +457,14 @@ fn a_torus_square_to_its_axis_is_read_square() {
         ),
     ] {
         let cut = geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: geom::Frame::new(origin, normal, u_ref),
         };
         match section_case(
             FaceKey::default(),
             band(),
             &cut,
             &torus,
-            SectionReach::Torus(geom_core::test_support::fixture_lever(2.5)),
+            SectionReach::Unmeasured,
         ) {
             Ok(SectionCase::Loops { loops, .. }) => {
                 for curve in &loops {

@@ -13,7 +13,7 @@ Filed by QML T4 (`onecopy/refusal-standing`) on the orchestrator's ruling (c), 2
 
 T4 pins four:
 - `ray_walk::on_boundary`;
-- `boolean::region::Region::on_boundary`, by a stub region over the production method;
+- `region::Region::on_boundary`, by a stub region over the production method;
 - `boolean::sectors::rays_within`;
 - `chart_region::polygon_relation`.
 
@@ -61,15 +61,15 @@ A pin's name is checked by the gate (it must be a `#[test]` or `#[rstest]` fn); 
 The 19 beyond the seven above (18 at filing, and `loop_circle` since), each with the fixture its pin needs (a kept rung read ahead of an answering one, through the production function):
 - `geom-brep` `chart_singularity::holds`: a chart point whose first bounding reading is in band of the singular point, a later one decided outside.
 - `geom-brep` `edge_nurbs::measured_ends`: a spline edge whose first end measures in band, its second decided.
-- `topo` `boolean::contain::loop_circle` (PR 6750, after filing): a loop of three arcs, the second in band of the first's circle and the third decided off it (`None` past the kept arc).
+- `topo` `contain::loop_circle` (PR 6750, after filing): a loop of three arcs, the second in band of the first's circle and the third decided off it (`None` past the kept arc).
 - `topo` `boolean::fate::rehome`: a ring whose first vertex reads in band of the run's loop, a later one decided.
-- `topo` `boolean::rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
+- `topo` `rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
 - `topo` `boolean::sectors::crescent`: a sector pair whose first bound pair is in band, a later one opening a crescent.
 - `topo` `census::arc_interiors_meet`: two interiors whose first piece reads in band and a later one meets (its own `climb_evidence` over ordered steps). `a_lens_across_the_band_is_never_read_apart` reaches it but is not decided there (a site-restricted mutant leaves it green).
 - `topo` `link::place`: a link whose first piece reads in band ahead of a placing one. `a_degenerate_note_outranks_a_piece_in_band` reads `unread_or_rest`, not `place`.
 - `topo` `offset_nappe::face_nappe_reading`: **no input reaches past a kept rung**, since `station_min ≤ station_max`: once the max is decided below the apex, the min is too. The register names it `proof min-le-max`, the reason stated at the site. The order holds by construction (`corner_stations` folds one set into its min and max); no assertion reads it, since `T` has no order of its own. Off this row.
 - `topo` `replace_face::carried_alike`: one side's transport escalating ahead of a side with no image.
-- `topo` `side_reader::cast_aims`: an aimed ray's `Pair` in band ahead of a ray that decides (the door row's cheapest-named case; no fixture builds the pair today).
+- `topo` `side_reader::cast_aims`: off this row; the side reader reads its rays through the reader door (`geom_core::k_stats::read_in_turn`), no ladder, since `an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`.
 
 **The agreeing ladders** (fixtures sketched from each rung's reader, not yet built; `climb_agreeing`, registered since `climb_differing` joined the gate: an entry point that takes no `Answering` supersedes its kept rungs on every answer). A mutant run with only `climb_agreeing` and `climb_differing` mutated found a pin for `chord_join::IslandReading::read_paths` (`cone_ring_rows`' winding row) and none for these seven. Each needs one rung kept in band beside decided rungs that agree, with the agreement as the answer:
 - `geom-brep` `props::curved::unanimous_rim_side`: a band whose rims all decide one side but one, read in band.
@@ -96,4 +96,6 @@ Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red 
 
 ## Done when
 
-- No entry of `scripts/gates/any-climb-pins.counts` names this row: each has a pin as described, red under a first-refusal loop, or the register names a stated reason it cannot be reached.
+- No `// any-climb: row` marker names this row (the register became site markers, 2026-12-16): each has a pin as described, red under a first-refusal loop, or the register names a stated reason it cannot be reached.
+
+- 2026-12-16 (CIW, branch `census/any-climb-markers`): `any-climb-pins.counts` is deleted. Each `Any` ladder now carries `// any-climb: pin|row|proof — REF` at its site. The 26 entries that named this row are now `// any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer` markers, so `grep -rn 'any-climb: row — t4-ports' crates` lists what this row still owes.

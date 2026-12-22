@@ -44,8 +44,10 @@ enum SpokenFrom {
 impl SpokenFrom {
     fn say<T: d::Say>(&self, value: &T) -> String {
         match self {
-            Self::Doc(doc) => d::spoken_by(value, doc),
-            Self::Held(held) => d::Said(value, d::Speaker::held(held)).to_string(),
+            Self::Doc(doc) => d::spoken_by(value, doc).to_string(),
+            Self::Held(held) => d::Said(value, d::Speaker::held(held))
+                .sentence()
+                .to_string(),
         }
     }
 }
@@ -93,7 +95,9 @@ fn product_fields(py: Python<'_>, err: &d::ProductError) -> (Py<PyAny>, Py<PyAny
             standing.through().map_or_else(none, |through| id(&through)),
             none(),
         ),
-        E::Frame { node, .. } | E::Graft { node, .. } => (id(node), none(), none()),
+        E::Frame { node, .. } | E::Graft { node, .. } | E::ReadRefused { node, .. } => {
+            (id(node), none(), none())
+        }
         // The read the product slot holds, as the handle
         // `Doc.set_product` takes.
         E::StrandedProduct { read } | E::ProductOutsideWorld { read } => (
@@ -222,7 +226,7 @@ pub(crate) fn product_named(
 pub(super) fn route_fields(py: Python<'_>, route: &d::Route) -> (Py<PyAny>, Py<PyAny>) {
     let of = PyString::new(py, &route.of.to_string()).unbind().into_any();
     let via = core::iter::once(route.through)
-        .chain(route.via.iter().map(d::SpokenNode::id))
+        .chain(route.via.iter().map(|hop| hop.node.id()))
         .map(NodeId)
         .collect::<Vec<_>>()
         .into_pyobject(py)
@@ -359,7 +363,7 @@ impl CarriedInterference {
         format!(
             "CarriedInterference(of={}, loud={})",
             self.route.of,
-            self.finding.quiet_by.is_none()
+            self.finding.loud()
         )
     }
 }
@@ -468,9 +472,11 @@ pub(crate) struct InterferenceFinding {
     b: (Var, u32),
     faces: Option<Vec<FaceSite>>,
     unlocalized: Option<&'static str>,
-    quiet_by: Option<NodeId>,
+    /// The kernel's finding, which `quiet_by` and `loud` read.
+    finding: d::InterferenceFinding,
     quiet_at: Vec<(Var, u32)>,
-    quietable: bool,
+    quieting: Option<(FaceSite, FaceSite)>,
+    quieting_references: Option<(super::checks::QuietingRef, super::checks::QuietingRef)>,
 }
 
 impl InterferenceFinding {
@@ -495,20 +501,16 @@ impl InterferenceFinding {
         finding: &d::InterferenceFinding,
     ) -> PyResult<Self> {
         let copy = |c: &d::CopyRef| (var(c.var), c.member);
+        let face = |site: &d::FaceSite| {
+            Ok::<_, PyErr>(FaceSite {
+                copy: var(site.copy.var),
+                member: site.copy.member,
+                face: name_text(py, &site.face)?,
+            })
+        };
         let (faces, unlocalized) = match &finding.overlap {
             d::Overlap::Bounded { faces } => (
-                Some(
-                    faces
-                        .iter()
-                        .map(|site| {
-                            Ok(FaceSite {
-                                copy: var(site.copy.var),
-                                member: site.copy.member,
-                                face: name_text(py, &site.face)?,
-                            })
-                        })
-                        .collect::<PyResult<Vec<_>>>()?,
-                ),
+                Some(faces.iter().map(face).collect::<PyResult<Vec<_>>>()?),
                 None,
             ),
             d::Overlap::Unlocalized(why) => (None, Some(unlocalized_tag(why))),
@@ -518,13 +520,28 @@ impl InterferenceFinding {
             b: copy(&finding.b),
             faces,
             unlocalized,
-            quiet_by: finding.quiet.map(NodeId),
+            finding: finding.clone(),
             quiet_at: finding
                 .quiet_at
                 .iter()
                 .map(|&(k, at)| (var(k), at))
                 .collect(),
-            quietable: finding.quietable,
+            quieting: finding
+                .quieting
+                .as_ref()
+                .map(|pair| Ok::<_, PyErr>((face(&pair.outer)?, face(&pair.inner)?)))
+                .transpose()?,
+            quieting_references: finding
+                .quieting
+                .as_ref()
+                .map(|pair| {
+                    let [outer, inner] = &pair.references;
+                    Ok::<_, PyErr>((
+                        super::checks::QuietingRef::of(py, var, outer)?,
+                        super::checks::QuietingRef::of(py, var, inner)?,
+                    ))
+                })
+                .transpose()?,
         })
     }
 }
@@ -574,7 +591,7 @@ impl InterferenceFinding {
     /// The assertion that quiets it, or `None` when it is loud.
     #[getter]
     fn quiet_by(&self) -> Option<NodeId> {
-        self.quiet_by
+        self.finding.quiet.map(NodeId)
     }
 
     /// The member of `quiet_by`'s family that quiets it, each index and
@@ -588,16 +605,29 @@ impl InterferenceFinding {
     /// Whether no assertion quiets it.
     #[getter]
     fn loud(&self) -> bool {
-        self.quiet_by.is_none()
+        self.finding.is_loud()
     }
 
-    /// Whether an assertion the quieting rule accepts could quiet it, as
-    /// the rule itself answers: some holding `gap` assertion over two of
-    /// its bounding faces would quiet it. One no assertion could quiet
-    /// refuses at no severity.
+    /// The two faces a `gap` that would quiet it is written over, outer
+    /// then inner, as the quieting rule itself answers: a holding
+    /// `gap(outer, inner)` related to a negative bound by `<=` or `=`
+    /// quiets it, and the bound is the author's. `None` where no
+    /// assertion could quiet it, which refuses at no severity.
     #[getter]
-    fn quietable(&self) -> bool {
-        self.quietable
+    fn quieting(&self) -> Option<(FaceSite, FaceSite)> {
+        self.quieting.clone()
+    }
+
+    /// The two references an author writes that `gap` over, outer then
+    /// inner, each a selection of one name in its copy's read: a family
+    /// member's face by the name its member wraps, so the assertion
+    /// reaches the family's index and each member reads its own face.
+    /// `None` exactly where `quieting` is.
+    #[getter]
+    fn quieting_references(
+        &self,
+    ) -> Option<(super::checks::QuietingRef, super::checks::QuietingRef)> {
+        self.quieting_references.clone()
     }
 
     fn __repr__(&self) -> String {

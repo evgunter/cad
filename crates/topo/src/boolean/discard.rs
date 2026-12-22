@@ -23,7 +23,6 @@
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
-use crate::provenance::Provenance;
 
 use super::{BooleanError, Operand};
 
@@ -143,7 +142,7 @@ pub(super) type InResult<'a> = &'a dyn Fn(VertexKey) -> Option<VertexKey>;
 /// the result keeps (`kept`, read on each of its null-edge copies), or
 /// where it keeps none, the one vertex of the other operand it meets
 /// there (a vertex–vertex contact, read through `theirs`).
-pub(super) fn own_in_result<T: geom_core::Real>(
+pub(super) fn own_in_result<T: crate::props::AtRestPolicy>(
     red: &super::BooleanReduction<T>,
     operand: Operand,
     (kept, theirs): (InResult<'_>, InResult<'_>),
@@ -165,8 +164,7 @@ pub(super) fn own_in_result<T: geom_core::Real>(
     let other = super::NullCopies::of_operand(&red.null_edges, operand.other());
     one(red
         .contacts
-        .vv
-        .iter()
+        .vv()
         .filter_map(|c| {
             let (mine, o) = match operand {
                 Operand::A => (c.a, c.b),
@@ -227,17 +225,12 @@ pub(super) fn discard_row<T: geom_core::Real>(
         } else if kept_across(mate_face) {
             row.bordered.push(kept_ends(mate, start, end)?);
         } else {
-            let mut chain = vec![ek];
-            let mut at = ek;
-            while let Some(Provenance::SplitEdge { edge: up }) = body.edge_provenance_of(at) {
-                if chain.contains(up) {
-                    return Err(BooleanError::SplitLineage(crate::SplitLineageCycle {
-                        edge: ek,
-                    }));
-                }
-                at = *up;
-                chain.push(at);
-            }
+            let mut chain = Vec::new();
+            body.split_root(ek, |k| {
+                chain.push(k);
+                false
+            })
+            .map_err(BooleanError::SplitLineage)?;
             row.boundary_chains.push(chain);
         }
     }

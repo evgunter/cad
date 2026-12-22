@@ -87,9 +87,12 @@ pub(super) fn collapse_runs<T: Decide>(
         });
     }
     let pair = loop_pairs(segs, cls, loop_index, band)?;
-    let col = crate::swept::collapse_runs(segs, &crate::swept::joins(segs, &pair), |seg, next| {
-        seg.continued(next)
-    });
+    let col = crate::swept::collapse_runs(
+        segs,
+        &crate::swept::joins(segs, &pair),
+        |seg, next| seg.continued(next),
+        |seg| seg.canonical_segment,
+    );
     for run in &col.members {
         let walled = cls.walls[run[0]].kind().is_some();
         if let Some(&s) = run[1..].iter().find(|&&s| walled && cls.verts[s].pinned) {
@@ -104,7 +107,7 @@ pub(super) fn collapse_runs<T: Decide>(
             verts: col.members.iter().map(|run| cls.verts[run[0]]).collect(),
             walls: col.members.iter().map(|run| cls.walls[run[0]]).collect(),
         },
-        members: col.canonical_members(|s| segs[s].canonical_segment),
+        members: col.canonical,
         joins: col.joins,
         segs: col.segs,
         n_canon: segs.len(),

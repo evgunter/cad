@@ -155,6 +155,51 @@ fn a_contact_is_one_finding() {
     );
 }
 
+/// **A contact's cells are named as each copy's own table names them**:
+/// each entity cell of the rest is found, unique, in the table of the
+/// read it came in through (`NamedCell::Entity`). Red if a cell carries
+/// the product's spelling, `From { read, of }` keyed by its own read,
+/// which the copy's table does not hold: a pick off the finding then
+/// reads as stale, and the finding says each face "through read … at"
+/// the product.
+#[test]
+fn a_contacts_cells_are_named_in_each_copys_own_table() {
+    let (doc, ..) = stacked("s5c-cells-own", 0.0);
+    let run = corpus::eval::<f64>(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &run,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let [rest] = rows(&report, topo::Relation::SameOpposite)
+        .try_into()
+        .unwrap_or_else(|found: Vec<_>| panic!("one rest: {found:?}\n{report}"));
+    let CheckEvidence::UnprovenCoincidence { row, .. } = &rest.evidence else {
+        unreachable!("rows() keeps the lint's findings")
+    };
+    let mut entities = 0;
+    for cell in &row.cells {
+        let editor_core::NamedCell::Entity { input, name } = cell else {
+            continue;
+        };
+        entities += 1;
+        let table = run.table(*input).expect("the copy's read has a table");
+        assert!(
+            matches!(table.lookup(name), Some(editor_core::Entry::Unique(_))),
+            "{name:?} is named in its copy's own table"
+        );
+    }
+    assert_eq!(entities, 2, "the rest's two faces: {row:?}");
+    let said = report.to_string();
+    assert!(
+        !said.contains("through read"),
+        "each face is said as its copy names it, not through the product's read: {said}"
+    );
+}
+
 // ---- Row 12: the contact half of the quieting rule ----
 
 /// **(Row 12) A contact is quiet under a holding `Gap = 0` over its two
@@ -396,6 +441,70 @@ fn a_vertex_and_an_edge_on_a_face_are_quiet_under_their_gap() {
     }
 }
 
+/// **A `Gap` reads bodies of one space** (D10 `[assertions.quiet]`,
+/// `[placement.spaces]`), so an assertion quiets only findings between
+/// bodies of its own space. Written whole over a cap in the world and a
+/// cap of a copy in a space of its own, the `Gap` is refused at the
+/// insert door; written while both copies stood in the world, it refuses
+/// at evaluation once a re-target moves one copy out, and its assertion
+/// holds over nothing.
+///
+/// *Breaks if* the measure door takes a `Gap` whose two sites lie in two
+/// spaces, so an assertion over one space could quiet a finding of
+/// another.
+#[test]
+fn a_gap_across_two_spaces_is_refused() {
+    let (doc, big, small, p, q) = stacked("s5c-gap-spaces", 0.0);
+    let (top, bottom) = (cap(p, big, CapEnd::End), cap(q, small, CapEnd::Start));
+    let across = MeasurePrimitive::Gap {
+        outer: top.clone(),
+        inner: bottom.clone(),
+    };
+
+    let (apart, _) = crate::fixture::into_new_space(doc.clone(), q);
+    let refused = editor_core::measure(&apart, &[across], Tol::witness()).err();
+    assert!(
+        matches!(refused, Some(editor_core::EditError::SpaceMismatch { .. })),
+        "a Gap written whole across two spaces is refused at the door: {refused:?}"
+    );
+
+    let (doc, measure) = crate::fixture::measure_node(
+        &doc,
+        MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        vec![top, bottom],
+    );
+    let value = crate::fixture::value_of(&doc, measure);
+    let (doc, assertion) = insert(
+        doc,
+        Node::Assertion(editor_core::Claim::Value {
+            value,
+            bound: len(0.0),
+            relation: AssertionRelation::Equal,
+        }),
+    );
+    let holds = |doc: &ProfileDoc| {
+        let run = corpus::eval::<f64>(doc);
+        let kind = run.node_error(measure).map(|e| e.kind.clone());
+        let held = matches!(
+            run.value(assertion).map(|v| &v.payload),
+            Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
+        );
+        (kind, held)
+    };
+    let (kind, held) = holds(&doc);
+    assert!(
+        kind.is_none() && held,
+        "the premise: in one space the Gap evaluates and its = 0 holds: {kind:?}"
+    );
+    let (moved, _) = crate::fixture::into_new_space(doc, q);
+    let (kind, held) = holds(&moved);
+    assert!(
+        matches!(kind, Some(editor_core::NodeErrorKind::SpaceMismatch { .. })),
+        "a Gap left across two spaces refuses at evaluation: {kind:?}"
+    );
+    assert!(!held, "and its assertion holds over nothing");
+}
+
 // ---- Row 13: a could-not-look finding never refuses ----
 
 /// **(Row 13) A could-not-look finding never refuses, a loud
@@ -556,7 +665,7 @@ fn every_assemble_is_checked_against_nothing_outside_it() {
     let (doc, both) = insert(
         doc,
         Node::Assemble {
-            members: editor_core::Bodies::Spelled(members),
+            members: editor_core::Bodies::spelled(members),
         },
     );
     let (doc, far) = block(doc, 0.2, 0.2);
@@ -616,7 +725,7 @@ fn one_body_assembled_twice_refuses_nothing() {
     let (doc, twice) = insert(
         doc,
         Node::Assemble {
-            members: editor_core::Bodies::Spelled(vec![read.clone(), read]),
+            members: editor_core::Bodies::spelled(vec![read.clone(), read]),
         },
     );
     let doc = crate::fixture::step(
@@ -663,7 +772,7 @@ fn one_body_assembled_twice_refuses_nothing() {
     // second, and no carrier pair of the two arrivals is one a signed
     // `Gap` can be written over. Outside what the document can say, it
     // refuses at no severity (DS6).
-    assert!(!overlap.quietable, "{overlap:?}");
+    assert!(overlap.quieting.is_none(), "{overlap:?}");
     assert!(
         enforce_checks(&report, &error).is_ok(),
         "and Error refuses nothing"
@@ -914,7 +1023,8 @@ fn sunk_corner(label: &str, pose: &Frame) -> ProfileDoc {
 fn an_overlap_no_assertion_could_quiet_refuses_at_no_severity() {
     let (finding, refused) = at_error(&in_band_l("s5c-unlocalized"));
     assert!(
-        matches!(finding.overlap, editor_core::Overlap::Unlocalized(_)) && !finding.quietable,
+        matches!(finding.overlap, editor_core::Overlap::Unlocalized(_))
+            && finding.quieting.is_none(),
         "{finding:?}"
     );
     assert!(!refused, "an unlocalized overlap refused at Error");
@@ -924,7 +1034,8 @@ fn an_overlap_no_assertion_could_quiet_refuses_at_no_severity() {
     ));
     let (finding, refused) = at_error(&sunk_corner("s5c-skew-corner", &skew));
     assert!(
-        matches!(finding.overlap, editor_core::Overlap::Bounded { .. }) && !finding.quietable,
+        matches!(finding.overlap, editor_core::Overlap::Bounded { .. })
+            && finding.quieting.is_none(),
         "a skew corner is bounded and no Gap covers it: {finding:?}"
     );
     assert!(!refused, "an overlap no Gap covers refused at Error");
@@ -932,7 +1043,10 @@ fn an_overlap_no_assertion_could_quiet_refuses_at_no_severity() {
         "s5c-square-corner",
         &Frame::translation([0.5, 0.5, 0.85]),
     ));
-    assert!(finding.quietable && finding.is_loud(), "{finding:?}");
+    assert!(
+        finding.quieting.is_some() && finding.is_loud(),
+        "{finding:?}"
+    );
     assert!(refused, "a loud overlap a Gap covers refuses at Error");
 }
 
@@ -997,7 +1111,7 @@ fn shafts_side_by_side_quiet_under_a_holding_gap_at_every_bearing() {
         );
         found += bare.len();
         assert!(
-            bare.iter().all(|f| f.is_loud() && f.quietable),
+            bare.iter().all(|f| f.is_loud() && f.quieting.is_some()),
             "bearing {k}/8, no assertion: loud and quietable: {bare:?}"
         );
         assert_eq!(
@@ -1100,7 +1214,7 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
         let (doc, seat) = insert(
             doc,
             Node::Assemble {
-                members: Bodies::Spelled(vec![bolt.into(), plate.into()]),
+                members: Bodies::spelled(vec![bolt.into(), plate.into()]),
             },
         );
         let (doc, copy) = place(doc, seat);

@@ -492,7 +492,7 @@ fn overrun_arc(source: &Body<f64>, edges: [EdgeKey; 2], out: &Blended<f64>, what
     overrun_cells(out, p_k, q, what);
     let body = &out.body;
     let vertex = turn_vertex(source, edges);
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     let at = |x: V| {
         body.vertices()
             .map(|(v, _)| v)
@@ -520,10 +520,13 @@ fn overrun_arc(source: &Body<f64>, edges: [EdgeKey; 2], out: &Blended<f64>, what
         .carrier()
         .clone();
     match carrier {
-        Curve3::Circle(geom::Circle { radius, .. }) => assert!(
-            (radius - D).abs() < 1e-15 && (major - minor).abs() < 1e-6 * D,
-            "{what}: a circle where the probe reads ({minor}, {major}), radius {radius}"
-        ),
+        Curve3::Circle(conic_k) => {
+            let radius = conic_k.radius();
+            assert!(
+                (radius - D).abs() < 1e-15 && (major - minor).abs() < 1e-6 * D,
+                "{what}: a circle where the probe reads ({minor}, {major}), radius {radius}"
+            )
+        }
         ref ellipse @ Curve3::Ellipse(..) => {
             let Some(geom::MajorFrame {
                 major: got_major,
@@ -677,7 +680,9 @@ type IntervalCase = (String, Body<f64>, Body<Interval>, [EdgeKey; 2]);
 /// **At the certified scalar**: the leaning prism at `±0.5` and `±1`
 /// (the bracket's corners) and the skewed box at `Interval` build,
 /// tier-3 valid and naming total, the volume enclosure bracketing the
-/// oracle.
+/// oracle, at every ε row: the fillet's frames are minted keeping the
+/// edge's decided direction, so nothing is squared over the bracketed
+/// corner.
 #[test]
 fn the_overrun_carves_at_the_certified_scalar() {
     use crate::common::interval::iv;
@@ -708,8 +713,8 @@ fn the_overrun_carves_at_the_certified_scalar() {
         });
         let want = taken_on(&halves_of(&body), &body, &fedges, D);
         let ibody = sweep::test_support::finished("operand", ibody, tol());
-        let out = fillet_edges(&ibody, &iedges, iv(D), tol())
-            .unwrap_or_else(|e| panic!("{what}: builds at Interval, got {:?}", e.error));
+        let out = fillet_edges(&ibody, &iedges, iv(D), tol());
+        let out = out.unwrap_or_else(|e| panic!("{what}: builds at Interval, got {:?}", e.error));
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, {e:?}"));
         assert_naming_totality(&ibody, &out, &iedges, &what);
         let v0 = mass_properties(&ibody, tol(), topo::test_support::pinned_resolution(tol()))
@@ -1169,7 +1174,7 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
         let what = format!("lean {s}");
         let (body, edges) = leaning_turn(s);
         let out = fillet(&body, &edges, &what);
-        let foot = out.naming.as_ref().expect("births").turn_feet[0].0;
+        let foot = out.naming.turn_feet[0].0;
         let b = &out.body;
         let l = b
             .edges_of_vertex(foot)
@@ -1179,8 +1184,10 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
             .expect("L's piece runs from the turn foot to the origin");
         match fillet_edges(&at_rest(b, tol()), &[l], 0.1 * D, tol()) {
             Err(e) => assert!(
-                matches!(&e.error, BlendError::UnsupportedRunOut { detail, .. }
-                    if *detail == sweep::blend::battery::PARTIAL_TANGENT_RUN),
+                matches!(
+                    &e.error,
+                    BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::RunOut { odd: None, .. })
+                ),
                 "{what}: L later refuses where it runs on into the overrun arc, got {}",
                 e.error.render(geom_brep::recourse::Reading::Build)
             ),
@@ -1190,7 +1197,7 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
 }
 
 /// **A short near edge refuses `FOOT_INSIDE_A_FACE` for the fillet as
-/// for the chamfer** (`work/bandmeter/an-overruns-sliver-refuses-a-short-near-edge.md`):
+/// for the chamfer** (`work/band/an-overruns-sliver-refuses-a-short-near-edge.md`):
 /// the step-2 hexahedron `(s 0.4, c 1)`, `θ_S ≈ 136.1°`, its top–wall
 /// edge cut short. At `0.40` down to `0.16` the turn builds at the
 /// oracle; at `0.14` and `0.12` it refuses at the far band's foot on the
@@ -1237,7 +1244,7 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
         match filleted(&p.body, &p.edges(&TURN), D, &what) {
             Err(e) => assert!(
                 foot_inside_a_face(&e),
-                "{what}: refuses FOOT_INSIDE_A_FACE, got {e_at}",
+                "{what}: refuses FootInsideAFace, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             ),
             Ok(_) => panic!(
@@ -1252,6 +1259,69 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
             )
         });
     }
+}
+
+/// **The needle's fillet is embedded wherever it builds**: at `10°`,
+/// `3°` and `1°` the built body, asked whole at the gate's budgets
+/// (`clearance::embedded`, depth [`topo::clearance::DEFAULT_MAX_CELL_DEPTH`],
+/// 65,536 pairs), is `Embedded`. All three build at the default band and
+/// at a finer one; at a coarser band one that does not build is stood
+/// down, and at least one must build. At `1°` the fillet's cylinder meets
+/// the near band's plane across an ellipse arc `6e-6` long, a corner at
+/// each end in one cell. The cylinder's side reads that cell from both
+/// ends of the arc (`topo`'s `injective::far_through`), and its corner at
+/// the arc's far end is not typed `Structural` (`injective::far_read`);
+/// the plane's side is read by the corner readings it had before. Red at
+/// `1°` (`Uncertified { Departure }` at the arc) if the cylinder reads the
+/// arc from one end alone, or types that corner `Structural`.
+#[test]
+fn the_needles_fillet_is_embedded_wherever_it_builds() {
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let mut asked = 0;
+    for eps in [10.0, 3.0, 1.0] {
+        let e = f64::to_radians(eps);
+        let (body, edges) = corner(&Cone::of(
+            [0.0, 0.5, 1.0],
+            [1.0, 0.0, 0.0],
+            [-e.cos(), e.sin(), 0.0],
+        ));
+        let what = format!("the needle at {eps}°");
+        let out = match filleted(&body, &edges, D, &what) {
+            Ok(out) => out,
+            // A coarser band may escalate the build, as the needle's own
+            // row pins at the default band alone.
+            Err(e) if band.zero() > 1e-9 => {
+                test_utils::vacuity::stood_down(
+                    &what,
+                    &format!(
+                        "it does not build at this band, so its embedding is not asked: {}",
+                        e.render(geom_brep::recourse::Reading::Build)
+                    ),
+                );
+                continue;
+            }
+            Err(e) => panic!(
+                "{what}: builds, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            ),
+        };
+        let of = topo::geometric(&out.body, tol())
+            .unwrap_or_else(|findings| panic!("{what}: tier 3 refuses the body: {findings:?}"));
+        let faces = out.body.faces().map(|(k, _)| k).collect();
+        let report = topo::clearance::embedded(&of, faces, band, budgets);
+        assert_eq!(
+            report.verdict,
+            topo::clearance::Embedding::Embedded,
+            "{what}: {:?}",
+            report.receipt
+        );
+        asked += 1;
+    }
+    assert!(asked >= 1, "some angle of the needle builds and is asked");
 }
 
 /// **The needle through the surgery**: two requested edges turning
@@ -1295,9 +1365,11 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
                 assert_delta(&body, &out.body, want, 1e-11, &what);
                 "builds"
             }
-            Err(e @ BlendError::UnsupportedRunOut { at, .. }) => {
+            Err(
+                e @ BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::FootInsideAFace { vertex }),
+            ) => {
                 assert!(
-                    foot_inside_a_face(&e) && at == topo::EntityId::Vertex(v) && eps < 1.0,
+                    foot_inside_a_face(&e) && vertex == v && eps < 1.0,
                     "{what}: refuses at the turn's far foot, got {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 );

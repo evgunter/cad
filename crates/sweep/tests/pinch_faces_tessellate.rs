@@ -14,7 +14,7 @@
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use topo::test_support as fixtures;
-use topo::{AtRestBody, Body, BooleanResult, LoopBoundary};
+use topo::{AtRestBody, Body, BooleanResult};
 
 type V3 = [f64; 3];
 
@@ -107,7 +107,7 @@ const LBOT: Prism = Prism {
 };
 
 fn finished(what: &str, body: Body<f64>) -> AtRestBody<f64> {
-    topo::finish(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
+    topo::finish(topo::Built::of(body), tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
 }
 
 /// The side-4 cube with `v` inside its near face (`face`), on its edge
@@ -167,30 +167,24 @@ fn cylinder(v: V3, m: V3, psi: f64) -> AtRestBody<f64> {
 /// wall it leaves by at most about 8 µm within its reach (the sagitta
 /// charge reads a lower bound of 4.2 µm), inside the band's escalation
 /// threshold of 10 µm. The side it lies on is not certain at that ε, so
-/// the escalation is the geometry's.
-const REFUSES_AT_1E6: &[(&str, &str)] = &[(
+/// the escalation is the geometry's. Each pose is pinned at its margin,
+/// valid and in band, to three figures, and its band
+/// ([`crate::common::escalation::in_band_on`]).
+const REFUSES_AT_1E6: &[(&str, &str, &str)] = &[(
     "Lbot cyl fib4 psi=0.9 seam cp S",
     "bool_pierce_sector_side_curved",
+    "4.203e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 )];
 
-/// The faces of `body` whose loops pass two distinct vertices at one
-/// point.
+/// The faces of `body` with a loop that pinches: passes one point key at
+/// two distinct vertices (`topo::loop_points`).
 fn faces_through_two_vertices_on_one_point(body: &Body<f64>) -> usize {
-    let at: Vec<_> = body.vertex_points().collect();
     body.faces()
         .filter(|(fk, _)| {
-            let mut met = Vec::new();
-            for (l, _, _) in body.face(*fk).expect("a live face").loops() {
-                if let LoopBoundary::Cycle { first } = body.get_loop(l).unwrap().boundary {
-                    for he in body.loop_cycle(first).unwrap() {
-                        let v = body.get_half_edge(he).unwrap().start;
-                        met.push(at.iter().find(|x| x.0 == v).unwrap().1);
-                    }
-                }
-            }
-            met.iter()
-                .enumerate()
-                .any(|(i, p)| met[i + 1..].iter().any(|q| p.equals_exactly(*q)))
+            body.face(*fk)
+                .expect("a live face")
+                .cycle_loops()
+                .any(|(l, _)| topo::loop_points::loop_pinches(l))
         })
         .count()
 }
@@ -320,9 +314,8 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
             "S",
             0.05,
         ),
-        // On a cylinder's wall: the trimmed lane. It meshes at δ = 1,
-        // 0.5 and 0.2, and refuses `CertificateExceeded` at 0.3, 0.1 and
-        // 0.05, as the same walls without a pinch do.
+        // On a cylinder's wall: the chart lane, which meshes it at every
+        // δ from 1 to 0.05.
         (
             "Lbot cyl fib4 psi=0.9 seam cp S",
             LBOT,
@@ -348,16 +341,13 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
         };
         // At ε 1e-6 these poses read a margin in band ([`REFUSES_AT_1E6`]).
         if tol().eps() == 1e-6
-            && let Some(&(_, predicate)) = REFUSES_AT_1E6.iter().find(|(t, _)| *t == tag)
+            && let Some(&(_, predicate, reading)) = REFUSES_AT_1E6.iter().find(|(t, ..)| *t == tag)
         {
-            let escalated = match &run {
-                Err(topo::BooleanError::Escalated { diag, .. }) => diag.predicate,
-                _ => None,
-            };
             assert_eq!(
-                escalated,
-                Some(predicate),
-                "{tag}: at ε 1e-6, expected an escalation on {predicate}, got {run:?}"
+                crate::common::escalation::in_band_on(&run, predicate).as_deref(),
+                Some(reading),
+                "{tag}: at ε 1e-6, expected an escalation on {predicate} at a valid margin in \
+                 band, got {run:?}"
             );
             continue;
         }
@@ -376,7 +366,7 @@ fn a_face_through_two_vertices_on_one_point_tessellates() {
         if bb
             .body
             .faces()
-            .all(|(fk, _)| matches!(bb.body.face_surface(fk), Some(geom::Surface::Plane { .. })))
+            .all(|(fk, _)| matches!(bb.body.face_surface(fk), Ok(geom::Surface::Plane { .. })))
         {
             let (got, want) = (
                 mesh::validate::signed_volume(&mesh),

@@ -122,7 +122,7 @@ fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
 /// The washer: rectangle [1,2]x[0,1] revolved fully — genus 1, slit
 /// annuli and full-2π cylinder walls. The tessellation suite's own
 /// standard body, so the row is comparable with what that suite reports.
-fn washer() -> Body<f64> {
+fn washer() -> pncad::topo::AtRestBody<f64> {
     let profile = validated(
         SketchPlane::<f64>::xy(),
         vec![rect((1.0, 2.0), (0.0, 1.0)).into()],
@@ -140,7 +140,6 @@ fn washer() -> Body<f64> {
     )
     .expect("the washer revolves")
     .body
-    .into_body()
 }
 
 /// An axis-aligned box [x0,x1]x[y0,y1]x[z0,z1], built by extrusion.
@@ -165,7 +164,7 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
 /// r = 0.07 m) as one revolved circle — the doubly-curved chart, sized
 /// by `mesh::sizing::torus_grid_steps`, whose cost is the torus rows'
 /// subject. 1e-4 is the viewer's δ = 0.1 mm.
-fn torus() -> Body<f64> {
+fn torus() -> pncad::topo::AtRestBody<f64> {
     let circle = pncad::profile::circle(p2(0.30, 0.0), 0.07, Tol::witness())
         .expect("a positive section radius")
         .into();
@@ -182,7 +181,6 @@ fn torus() -> Body<f64> {
     )
     .expect("the torus revolves")
     .body
-    .into_body()
 }
 
 /// The tessellation rows. Own group, own sample count: at ~0.7 s an
@@ -244,8 +242,10 @@ fn kernel_ops(c: &mut Criterion) {
     // is the plain seamed path rather than a declared-contact union.
     let post = slab((0.5, 1.5), (0.5, 1.5), (0.5, 2.0));
     // The boolean's operands, finished once outside the timed loop.
-    let finished =
-        |body| pncad::topo::finish(body, Tol::witness()).expect("a brick is a finished body");
+    let finished = |body| {
+        pncad::topo::finish(pncad::topo::Built::of(body), Tol::witness())
+            .expect("a brick is a finished body")
+    };
     let (base, post) = (finished(base), finished(post));
 
     let mut group = c.benchmark_group("kernel");
@@ -293,14 +293,15 @@ fn kernel_ops(c: &mut Criterion) {
                 })
             });
         });
-        // The door measures a finished body; it is validated once, outside
-        // the timed loop.
-        let at_rest =
-            pncad::topo::finish(body.clone(), Tol::witness()).expect("the washer certifies");
+        // The door measures a finished body: the washer as the revolve
+        // finished it.
+        let at_rest = body.clone();
         // The series is timed at the resolution it was taken at: 1.024 µm
-        // of mean boundary displacement, 1024·ε at the witness ε.
+        // of mean boundary displacement, 1024·ε at the witness ε, within
+        // 2^16 readings of the washer's surface.
         let resolution =
-            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6));
+            pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+                .within(pncad::topo::Budget::readings(65536.0));
         group.bench_function(id("mass_props/washer"), |b| {
             b.iter(|| {
                 pool.install(|| {

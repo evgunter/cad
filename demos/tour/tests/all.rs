@@ -16,8 +16,14 @@ mod common;
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
 mod bracket;
+#[path = "budfillet_embedding.rs"]
+mod budfillet_embedding;
+#[path = "chain.rs"]
+mod chain;
 #[path = "chaintol.rs"]
 mod chaintol;
+#[path = "clevis.rs"]
+mod clevis;
 #[path = "eps_regression.rs"]
 mod eps_regression;
 #[path = "gallery.rs"]
@@ -30,8 +36,12 @@ mod impeller;
 mod k_probe_brackets;
 #[path = "klein.rs"]
 mod klein;
+#[path = "lanes_at_the_nominal.rs"]
+mod lanes_at_the_nominal;
 #[path = "lily.rs"]
 mod lily;
+#[path = "loft_junctions.rs"]
+mod loft_junctions;
 #[path = "mate7a_r2_probes.rs"]
 mod mate7a_r2_probes;
 #[path = "mcplate.rs"]
@@ -66,8 +76,9 @@ mod verbs_teapot_r1_probes;
 mod verbs_teapot_r2_probes;
 #[path = "verbs_torus_vessel.rs"]
 mod verbs_torus_vessel;
-
 #[path = "wall_jets.rs"]
 mod wall_jets;
+#[path = "walls.rs"]
+mod walls;
 
 test_utils::every_suite_file_is_aggregated!();

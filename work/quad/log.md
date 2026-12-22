@@ -478,3 +478,133 @@ PR 5568's fix pass.
 - Status `active` → `ready`.
 - 2026-10-31 — **`[ev]` PR 6102 merged.** The kernel's own questions pay a fixed constant per question (Ev: "fixed constant for now because it's easy and we can change it later"). Fork row 220 is completed, and the ruling `the-measurement-work-bound-attaches-to-the-question` is closed. Filed: `the-measurement-spends-a-question-budget-widest-first` (P1, H, the build) and `kernel-resolution-call-sites-may-decide-on-a-sized-bracket` (P3). The track stays `ready` for a successor.
 - 2026-11-03 — (SPIRICARM orchestrator) Heads-up on a coupled seam. `spiricarm/rotational-lane-cylinder` (`work/spiricarm/a-rotational-chart-green-lane-reads-projected-chords.md`) moves `quad/cylinder.rs`'s harmonic cylinder arithmetic onto one rotational-chart Green lane in `topo::props::quad_lane`. It opens that lane to projected chords and leans on `props/taylor.rs`. Stages 2 and 3 bring in the sphere chart and then `props/spiric.rs`'s spiric wall. Any QUAD unit touching `quad/cylinder.rs`, `quad_lane::cut_face_lane`/`rim_face` or `spiric_wall` should read that branch first.
+- 2026-11-17 — **From GREEN: PR 6092 moved the tour's lofted leaf from bracket to number.** `demos/tour` `k_probe_brackets` expected `lily_leaf_a` bracketed at ε 1e-9 and 1e-6. Since PR 6092 (`quad/per-span-round-zero`, merge `f8e239379`; last good `f249ffe38`, first-parent bisect over 12 trees at 1e-9) its per-span cells narrow the leaf's enclosure from width 6.55e-6 to 2.26e-6 (new `[3.64839359514522e-2, 3.648619844055331e-2]` inside the old `[3.648170677056928e-2, 3.648826072545068e-2]`), which meets `1024·ε`, so it reads `number`. The rows were hidden behind earlier stops (the lily's wall 8) until PR 6985. Re-blessed as tighter and nested in GREEN's 11-17 PR: no body is bracketed at 1e-9 or 1e-6. The PR's first head had named this re-check ("the tour's `lily_leaf_a` ... which this lane did not run"); the fix pass dropped it. Reproduce: `cd demos/tour && cargo build --features probe --bin demo-tour && CAD_TOLERANCE_EPS=1e-9 target/debug/demo-tour k-probe /tmp/kp.csv 2>&1 >/dev/null | grep -P '\tlily_leaf_a\t'`. (GREEN)
+- 2026-11-20 — (tracker sweep) **QUADTAIL merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 13 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From QUADTAIL` sections of `program.md` and `plan.md` (`docs/doc-ledger/quadtail-and-spanfold-merge-into-quad.md`). (tracker sweep)
+- 2026-11-20 — (tracker sweep) **SPANFOLD merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 8 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From SPANFOLD` sections of `program.md` and `plan.md` (`docs/doc-ledger/quadtail-and-spanfold-merge-into-quad.md`). (tracker sweep)
+- 2026-11-21 — **Note from SECT:** `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean` re-banded P2 → P1: SECT's P1 ball × cylinder latency row is parked on it (a blocker inherits the band). Re-measured numbers on the row. (SECT orchestrator)
+- 2026-11-29 — **Sitting opened** (QUAD orchestrator); status `ready` → `active`. Fable is out for this sitting's first hours, so every lane, reviewer and designer runs on Opus 5.5 (Ev, in chat), and no experiment rows are recorded for units run so.
+  - **Closed** the P0 `main-red-rustdoc-redundant-link-in-quad-patch-rs`: fixed on main already, rustdoc green on nightly 46228948040.
+  - **Slate:** P0 `a-rational-spline-face-with-a-general-row-has-no-volume-lane` (H); P1 `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean` (M); P1 `the-measurement-spends-a-question-budget-widest-first` (H). All three dispatched at once; they are coupled through `run.rs`'s round schedule, so each brief names the other two.
+  - **Review tiers:** the rational trimmed arm — DUAL (two Opus): a new certified remainder for a quotient integrand is especially tricky logic. Ball × cylinder — single FULL: a cost change to a certified schedule, where a coarser first round must not loosen what the gate certifies. Widest-first — DUAL (two Opus), as its row says: architectural, broad impact.
+- 2026-11-29 — **Dispatched** (all Opus 5.5): `quad/rational-trimmed-arm` (P0) as a subagent in the orchestrator's container; `quad/ball-cylinder-round-zero` (P1) as cloud session `session_01VyvYnHvAD2e1Mv4Uh5hEC1`, and `quad/widest-first` (P1) as cloud session `session_01VyvYnLPmSBAwNYUBKBRVKW`, so the three heavy builds do not queue on this container's one cargo slot. Each lane reports back by `send_message`, and opens its PR without merging it.
+- 2026-11-29 — **Ball × cylinder lane: PR 7873** (head `7c0bd49f`). The row's premise has moved. On main `20dc54cd` ball ∪ rod costs 19.8–22.3 s in a fresh non-incremental opt-2 build; an incremental build reads it about twice as slow, so only like builds compare. About 18 s of that is INSIDE's PR 7801 regression, in the side reader's and the structural pass's ray walks: evidence added to INSIDE's P0 and to SECT's row in tracker PR 7874, merged. The volume's round 0 went 0.66 → 0.34 s, with enclosures claimed bit-identical. Jets are read at the order each reader needs, and round 0's chart terms ride the turn's pass. Filed P3 `a-rotational-faces-projected-edges-are-entered-one-after-another`. The single FULL review (Opus) runs as cloud session `session_01VyvYnJn5oFizkGaGEHn6ww`. 7873's `gate ok` cannot conclude until INSIDE's mesh-budget hang is fixed, since that job holds every PR's gate.
+- 2026-11-29 — **7873 FULL review** (head `7c0bd49f`; probes `quad/review-7873` @`474289b3`): MERGEABLE, no MAJOR. Bit-identity was executed over 3640 probe lines (sections, sphere discs, the public ops; ∩ also at 1e-12), and the guard's mutants all go red.
+  - **M2, fixed in the fix pass:** the round-0 cache key (radius, anchor) is unchecked in `projected_at`.
+  - **M1, ruled:** the `#[cfg(test)]` read counter in `piece_jets` is a hook added for a check's sake (implementer-discipline §8, DESIGN `[simple.checks]`), so it is dropped. The schedule's piece-count asserts stay; the remaining regressions get a written unguardable reason at the claim site.
+  - **Class finding:** a fused or cached read whose key nothing checks is guarded only by containment rows. The equivalence row that both sides feed one key cannot see it. Brief future cache units to assert the key.
+  - The fix pass is the lane's. The delta gets the orchestrator's read, not a second review.
+- 2026-11-29 — **PR 7873 merges** (head `c540c249`; merge `0104dd6c`). It closes the P1 `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean`.
+  - **Fix pass (orchestrator's read):** the round-0 cache is keyed and asserted; the test-only counter is gone; the material-sign read is lazy for a face holding exactly one pole; P4 `a-torus-chords-turn-and-round-zero-read-the-same-pieces-twice` was filed.
+  - **Merged over two reds that are not 7873's,** annotated on the PR: the `tools` job's tess-lint census (inherited; INSTR's main-red row) and the mesh-budget hang (INSIDE's P0).
+
+- 2026-11-30 07:50 — P0 rational trimmed arm reported on PR 7881 (head 9e2512fa): teapot wall 3 builds at 1e-6 and 1e-9; five gate reds the lane traces to main (tools baseline_census, kernel 1e-12 prism-corner row, sym11 r2_link 669>656, app export census, python binding census). Dual review dispatched (two Opus, as logged at dispatch): claims are the quotient remainder incl. trim-limit terms, containment, exactness of the constant-along-v check, `Quotient::over` box reads, `w_trimmed_rational` pricing, and the reds' provenance. Lane asks for `local-scripts/render-hosted.sh` (caption moved the montage frame).
+
+- 2026-11-30 09:40 — 7881 dual review adjudicated: both Opus reviewers say MERGE. All six claims held under built counterexamples: the remainder was re-derived by hand, with mutants that drop 12N·w_u² or f_v escaping their sweeps; containment held over 13 + 56 cases; the along-v check is exact; box reads hold at domain ends and knots; the pricing is wired correctly; the five gate reds were confirmed as main's on sibling PR runs. Folded back to the lane: the reviewers' over-read test and a combined slow containment sweep, a narrowing guard for the rational remainder (the closed-form row stays green with a correction term dropped), one home for the positivity and constant-along-v predicates (they were copied from rational.rs and have already drifted), the pricing prose (2.2–2.5× is against the probe's own polynomial reading, while the table ratio is 1.57–4.0×), and rows for the misattributed monotone refusal, the eager QuotientBlocks build, wasted rounds 0–4 at high weight ratios, and the run.rs wall-rounds row. **Class finding:** a lane that teaches a second lane an existing chart kind copies the first lane's admission predicates, and the copies drift within a single PR. Hoist the predicate before the second use.
+
+- 2026-11-30 10:55 — 7884 (widest-first) dual review dispatched on head fd91cfcc (two Opus, as logged), without waiting for the lane's report. The head has been stable since 07:51, and the lane was polling the mesh-budget job, which hangs on every PR because of INSIDE's mesh-budget regression. Claims to falsify: conformance to the PR 6102 ruling, cut invariance of the batch, no overrun of the question budget (continuation, C7 rings), cell-door equivalence, containment of the moved baselines, the 64e6 calibration over the slow set and tour (the cert5_r2 rows went from 11 s to 43 s), and the test-support levers under `[simple.checks]`.
+
+- 2026-11-30 11:50 — 7884 dual review adjudicated: both Opus reviewers say MERGE AFTER FIXES. C3, C4 and C5 held under executed probes (the cell door is bit-identical to a whole-face round; spend is invariant under reversal and 24 rotations of the torus). C2 is falsified on an edge path: N ringed windows in one batch each receive the whole slack, an overrun of up to (N−1)·slack, reproduced on the witness rings. `charge` bills a refused window its whole slack. C7 overclaims at round 0 (the same as main). The continuation doors buy a further reading at k=1 where the fresh door buys none (docs wrong, semantics per the ruling). Python reads the surface before refusing k<1. The acceptance row re-implements the walk, so it never tests the kernel's own walk. `with_gate_budget` is a `[simple.checks]` hook. Fix list of 9 musts and 8 shoulds sent to the lane; one Opus re-review of the fix diff for items 1–5. **Class finding:** an acceptance test that re-implements the scheduler it certifies proves only its own copy; both reviewers found the C2 defects in exactly the code the copy omits. Drive the production walk.
+
+- 2026-11-30 12:00 — 7881 merged (e26e3c37) over the inherited reds annotated on the PR. Two follow-ups: f4001c7 (the reviewers' rows, a third-order narrowing guard, the refusal naming a lost tangent, the pricing prose, four P2 rows) and 7e5994d (`net.rs` is now the one home for the positivity and constant-along-v predicates and the A/w nets; the outer rules carry their charts; the rational arm's rows in run.rs). Orchestrator's read of the fix diff; no re-review, since it is tests plus a refactor behind the same reviewed formulas. A new main-side red came in with the main merge: app `every_blend_detail_renders_within_the_budget`. The narrowing guard doesn't catch an h³/12 remainder (same order); accepted as looseness only.
+
+- 2026-11-30 13:57 — The widest-first lane (session_01VyvYnLPmSBAwNYUBKBRVKW) is parked. After the orchestrator interrupted it to stop a three-hour mesh-budget poll, it read the interrupt as a hold and would not take a peer session's "go" as authority to push, so two hours were lost. The 7884 fix list is re-dispatched to a fresh Opus lane, session_01VyvYnJbU5i5Fa7kNVGMfs4, which owns `quad/widest-first` from now on. Don't resume the parked session without stopping the new one. **Finding (friction):** a cloud lane that is interrupted cannot be restarted by the orchestrator, because a cross-session message carries no user authority. Steer a lane with a message between steps, not an interrupt, and put "never poll mesh budget" in every brief while INSIDE's mesh-budget regression stands.
+
+- 2026-11-30 16:50 — 7884 re-review (Opus) of items 1–5 on 30544ee7: it says FIX FIRST. Items 1 (an equal share of the slack per window) and 3 (the torus row drives topo's walk, and the figures match the body) are sound: about 130 budgets × 4 face orders, with live mutants. Still open: the new lane pin `a_ring_undecided_at_the_first_converged_round_refines_on` is red at 1e-6 (an ε-fragile `rounds == 2`); a slow-set width regression, `tang_circle_cylinder::a_tilted_rod…` at 1e-9 (pad 1.49e-6 against its guard of 7.6e-7), caused by the branch's walk and not listed in the body; an under-charging mutant of item 2 survives; item 4 has no row that would catch a revert of the order; Python doors lack the continuation note; the continuation figures are off by 2×. All sent to the fix lane.
+- 2026-11-30 — **Widest-first lane: PR 7884 open** (`quad/widest-first`, implementer lane).
+  - **Built:** `[tolerance.measure]` as ruled on 6102.
+    - One budget per question; the reading counts.
+    - `Budget::readings` at the doors, Rust and Python.
+    - Widest-first over knot-span cells.
+    - Resolution over the whole surface.
+    - `KERNEL_QUESTION_WORK = 64e6`.
+  - **Acceptance:** the torus whole against its 162 tiles, same work; the 12+12 rows at 1e-12 in 43 s and 51 s.
+  - **Filed:** one-cell lanes cut-dependent (P2); the extent gate asked by no walk (P3); a BOXFINISH main red (census).
+
+
+- 2026-12-01 00:40 — 7884 merged (93f57411). Its fix lane (session_01VyvYnJbU5i5Fa7kNVGMfs4) did all 17 review items and the re-review's six follow-ups. The orchestrator merged main into the branch: the only conflict was pncad-py's tag table, where both rows were kept (budget, carry); the workspace and the tour `cargo check --tests` clean. It merged without a hosted run on the merge commit, because the runner queue was over 1 h. Inherited reds were annotated on the PR. Moved baselines, each reasoned in the PR body: the tilted-rod pad guard went from 7.6e-7 to 6e-6 (only ∖ moved, from whole-surface resolution, still inside the 1.28e-5 sound ceiling), and the m8_3 rational pad ceiling is now resolution_pad(len·A/2). P2 rows filed: cell-door equivalence rows; calibrating 64e6 over the slow set and the tour.
+- 2026-12-01 00:45 — Main red `main-red-the-bounds-census-panics-on-rational-rims-const-generic-default` (P1, from 7873) closed on this PR: `RationalJets`' default is now spelled like `Jet`'s. The census still fails, now only on GREEN's two roster sites.
+- 2026-12-01 00:50 — **Hand-back. QUAD set to `ready`.** The P0 and P1 rows are done: 7873 (ball × cylinder round 0), 7881 (the rational trimmed arm; teapot wall 3 builds at 1e-6 and 1e-9) and 7884 (`[tolerance.measure]` widest-first, as ruled on 6102). The sitting ran all-Opus (Fable was out at the start), so it has no experiment rows. Open threads for the next sitting:
+  - the P2 rows these PRs filed (rational trimmed-arm looseness: tangent hull, eager blocks, high-ratio reruns, pricing tables; widest-first: one-cell lanes cut-dependent, calibrating 64e6, equivalence rows);
+  - the round-0 ring escalation, which is still open (`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk`).
+  **Friction findings:**
+  - The mesh-budget job hangs on every PR (INSIDE), and the hosted runner queue exceeded an hour.
+  - Interrupting a cloud lane strands it, because a peer message cannot authorize it to resume. Steer between steps, or re-dispatch.
+  Parked session session_01VyvYnLPmSBAwNYUBKBRVKW can be archived once Ev acknowledges.
+- 2026-12-02 — **From GREEN (`green/slab-pins`, PR 8079), a row on your ground: `a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first` (P1).** Since PR 7884 (`93f574113e`), `union_fold_face_face_touch`'s two slab rows measure the "plate, rod, slab" order's volume 1.32e-7 under its closed form (17.319065545842; 7.5e-9 under before), and the other orders are unchanged. Both rows are held by `pinned_red::row` at ε 1e-9 on your row. Unwrap them when the volume comes back inside 1e-7. (GREEN lane)
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Filed here: `two-volume-pads-pass-their-ceilings-at-the-default-eps` (P1; cert5's blade-6 and blade-10 and the grazing-plane split are pinned red at 1e-9; not bisected, so move it if the cause is not yours) and `the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane` (P1). `props/quad/rational.rs`'s census line is deleted: it reads none.
+- 2026-12-03 — **From GREEN (`green/pysuite-speed`, PR 8101), a row on your ground: `the-python-teapot-rows-spend-1600-s-evaluating-the-spout-union` (P3).** Two `TestTeapot` rows in `crates/pncad-py/tests/test_north_star.py` take 1,106 s and 493 s of the Python suite's 1,640 s, evaluating and measuring the spout ∪ vessel join on every PR. The suite step grew with the spout union's frontier (11-26 to 11-30, the lathe and quad commits named on the row).
+- 2026-12-10 — (TESSLIE, lane `tesslie/prism-corner-eps`) `geom-brep` `props::trig::trig_at` now reduces by quarter turns (π/2 from `tau_bracket`) and sums an alternating series on the remainder, replacing the double-angle rebuild: `trig_at_limit` and the rotational lane's per-piece midpoint trig are under 5e-15 wide over a period (1.7e-13 at π before). That greens `a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta` at 1e-12 (its junction read a steep ellipse's end 1.1e-11 wide), unpinned. On this ground: a comment in `props/quad/rotational.rs`, `certified_endpoint_census.rs`'s `trig.rs` row (8 → 2), and the sweep tests' docs and pins. Quadrature values move far below ε.
+- 2026-12-10 — (EMBEDSMOOTH, PR 8898) Your dispatch decision landed on SPIRICARM's `quad_lane.rs`: a NURBS face is dispatched by its loop's shape, an all-iso polygon of more than four sides to the trimmed lane. Details on `work/spiricarm/log.md`.
+- 2026-12-13 — (TESSLIE, PR 8835) `two-volume-pads-pass-their-ceilings-at-the-default-eps`: `a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`'s pinned pads move in their 8th digit with the narrower `trig_at` (default ε 6.2296817e-7 → 6.2296809e-7; 1e-12 6.0887178e-10 + 4.8795113e-9 → 6.0881627e-10 + 4.8794877e-9). They are still over the ceiling, and the pins take the new digits.
+- 2026-12-14 — (CONIC orchestrator, PR 9159 `conic/anchor`, the arc-held section) A section on `two-volume-pads-pass-their-ceilings-at-the-default-eps`: with the cylinder's tilted section held on its arc the grazing split's pads shrink, each half's volume read against its closed form at 50 digits. Not re-statused; the row is QUAD's to judge.
+
+- 2026-12-14 — **Orchestrator claim (OCH session_01VyvYnLzZxDcUUNCu8MXcCE).** QUAD set `active`. Picked up after BAND's hand-back (PR 9315). The slate: P0 `a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane` (lily wall 8; parks SPLICE's curved-demo-joins umbrella), then the P1s: the plate-rod slab volume off by 1.3e-7 since widest-first, two volume pads past their ceilings at the default ε, and the endpoint census's eight undispositioned reads. First dispatch: the P0. Its first step is to read lily wall 8's refusing face and why its weights vary along v, which decides between the row's two routes (a transposed arm, or a composite inner rule).
+- 2026-12-14 — Dispatched two Opus implementer lanes:
+  - the P0 rational-along-v trimmed lane, on `quad/rational-along-v`. It reads wall 8's face first, then builds the route that face needs.
+  - the P1 slab volume, on `quad/slab-volume`. Its first question is whether the measured volume's certified bound is honest, since a bound that claims less than a 1.32e-7 miss would be a lying certificate.
+
+  The two lanes are told about each other's files.
+- 2026-12-14 — Slab P1 finding: the certificate is honest, with the pad 64× the miss. "plate, rod, slab" leaves the rod wall's large piece with 6 edges, not 7, so its round 0 is coarser. Since widest-first that round 0 already meets the whole-surface resolution, so it never refines. The 7.5e-9 the other orders read was luck, not a promise; this is the P2 cut-dependence row showing through. The rows ask for a 1e-7 window that `pinned_resolution` does not promise. Ruled B with no `[ev]`, since DESIGN.md's ratified `[tolerance.measure]` already says a consumer comparing a result passes the comparison as its predicate, so this is a test out of contract. The lane rewrites both rows as predicate questions, unwraps the pinned reds, and closes the P1 as a test out of contract, with the evidence moved onto the P2.
+- 2026-12-14 — PR 9323 merged. It is test-only: both slab rows now ask `Settle::Contains` of the closed form within 2Kε·A, and the pinned reds are unwrapped. The P1 is closed as a test out of contract, the evidence is on the P2 cut-dependence row, and a new P3 counts the suite-wide shape (629 `pinned_volume` sites, untriaged). Review tier: my read. The change touches only a test, follows ratified `[tolerance.measure]`, and CI is green. The window is wider than the old 1e-7 because a ±1e-7 claim sits inside the band and cannot settle (by arithmetic, not run). The second row no longer asserts that the orders agree; that is now the P2's.
+- 2026-12-15 — Dispatched the pad-ceilings P1 (`quad/pad-ceilings`). It checks first whether each pad is honest, then whether the ceiling is a promise the kernel makes or a test out of contract like the slab rows. The endpoint-census P1 waits for the P0 lane: three of its reads are in trimmed.rs, which that lane is changing.
+
+## 2026-12-15 — pads P1 merged (PR 9333)
+
+Merged PR 9333 at 7ca626bd0f on my own read (test-only, CI green). Every
+pad held its closed form; both ceilings were measured numbers no design
+text promises, so the rows were out of contract under
+`[tolerance.measure]`, the same ruling as the slab rows. They went red at
+PR 7884 (resolution read over the whole surface). cert5 now asks a
+`Settle::Contains` within its own `4·QUAD_TARGET_LEN_FACTOR·ε` window:
+accepted over 9323's `2·K·ε·A` because it is the row's existing accuracy
+claim and halves the debug cost. The grazing split reads each half Met
+through `pinned_volume`. Accepted the lane's out-of-brief `pinned_red` on
+the grazing boolean row: it is GREEN's open three-sweep item 1, which no
+pin held. New P3 filed on the cut-cylinder pad converging an order slower
+than its error; the pad-ceiling hit list went to the fixed-window P3.
+
+## 2026-12-15 — P0 PR 9339 reviewed
+
+The FULL Fable review of PR 9339 (head 3d4d670ea3) came back
+MERGEABLE-WITH-NITS. It checked every remainder and normal formula by
+hand, probed 30 charts both ways, and found no soundness defect.
+Planted mutations showed the rows cannot tell an enclosed `f_uu`/`f_vv`
+from a sampled one, and the reference's error estimate never
+subdivides v. Both guard the certificate, so I sent them back to the
+implementer as a fix pass, together with the tautological chord
+transposition row, the stale mod.rs doc, the tracker wording and the
+pricing-row update. I filed the style items as P3
+`the-trimmed-lanes-inner-rule-carries-its-mode-in-an-empty-slice`. The
+fix adds tests only, so I'll re-read it myself rather than send it back
+to the reviewer.
+
+## 2026-12-15 — P0 merged (PR 9339); census P1 dispatched
+
+The fix pass (head 8bd4c4d31b) added a helper-level row that reds under
+either sampled-remainder mutation, cut the reference's v windows so its
+drift sees both directions, wrote the transposed chords out by hand,
+fixed the doc and the tracker, and shared the along-u check. I re-read
+it myself: the change is tests and wording only, and CI is green.
+Merged at a6e4606b58. The P0 is closed, and lily wall 8 builds at 1e-9.
+I dispatched the endpoint-census P1 (`quad/endpoint-census`) to
+re-measure after 9339 and disposition every read. It is the last open
+QUAD P0/P1.
+
+## 2026-12-15 — census P1 merged (PR 9364); hand-back
+
+The lane found the eight reads unchanged after PR 9339. All of them are
+safe by how they are used: weight-channel point brackets in net.rs, an
+assert-only identity check in rotational.rs, and the trim box's
+coverage-only clamp in trimmed.rs. No kernel change was needed. The
+pins citing the row are gone. I merged at 6bc6415b4a with `gate ok` red
+on the census row: its two red lines are other programs' and both are
+red on main (`spline_face.rs` belongs to SECTARMS' P0 from PR 9361;
+`injective.rs` moved with EMBEDCHART's PR 9317). QUAD's three lines
+pass. I didn't pin the other two, because that would hide live main
+reds. I added the injective move to GREEN's open census row.
+
+QUAD has no open P0 or P1 left, so I'm handing it back as `ready`. Open
+below P1: the P2 rows (one-cell lanes spend by how the surface is cut;
+the long rational chart's minute-long area), and the P3s (fixed-window
+volume comparisons, the cut-cylinder pad that converges an order slower
+than its error, 9339's style items).

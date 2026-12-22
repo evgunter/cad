@@ -518,7 +518,7 @@ fn every_saved_document_in_the_tree_loads_or_refuses_typed() {
         }
         match r {
             Ok(_) => {}
-            // D4's seam, before any replay: a document authored at
+            // D4's seam, the load door's last check: a document authored at
             // another ε refuses at this process's ε, typed — the load
             // door's answer on the other ε rows, not this row's subject.
             Err(editor_core::PersistError::ToleranceConflict { document, process }) => {
@@ -629,7 +629,7 @@ fn a_document_of_copies_in_another_space_has_an_empty_world() {
         .err()
         .map(|e| e.spoken(&doc))
         .unwrap_or_default();
-    assert!(said.contains("Recourse:"), "{said}");
+    assert!(said.to_string().contains("Recourse:"), "{said}");
     let checked =
         crate::fixture::at_rest(&doc, &ev).expect("an empty world is checked all the same");
     assert!(
@@ -846,7 +846,18 @@ fn a_pick_across_spaces_refuses_and_each_space_picks_by_itself() {
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     let (doc, space) = fixture::into_new_space(doc, top);
     let ev = run(&doc, &o);
-    let mesh = |id| mesh::tessellate(&body_of(&ev, id), 0.1, Tol::witness()).expect("tessellates");
+    let mesh = |id| {
+        mesh::tessellate(
+            &topo::test_support::finished(
+                "the body",
+                (*body_of(&ev, id)).clone(),
+                geom_core::Tol::witness(),
+            ),
+            0.1,
+            Tol::witness(),
+        )
+        .expect("tessellates")
+    };
     let (mb, mt) = (mesh(base), mesh(top));
     let (pb, pt) = (
         editor_core::MeshPick::build(&mb).expect("well-formed"),
@@ -1010,7 +1021,7 @@ fn assembled_in_space(doc: ProfileDoc, copies: &[RecipeNodeId]) -> (ProfileDoc, 
     insert(
         doc,
         Node::Assemble {
-            members: editor_core::Bodies::Spelled(members),
+            members: editor_core::Bodies::spelled(members),
         },
     )
 }
@@ -1059,7 +1070,7 @@ fn the_gate_checks_each_new_space_whatever_the_world_holds() {
         doc,
         DocEdit::SetMembers {
             node: group,
-            members: editor_core::Bodies::Spelled(members),
+            members: editor_core::Bodies::spelled(members),
         },
     );
     let (doc, _) = pinned(doc, p.base, Frame::translation([100.0, 0.0, 0.0]), &o);

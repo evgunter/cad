@@ -76,3 +76,30 @@ spelled on the old string, so it was red in the nightly from that merge
 (the test is in the slow set and PR 6648 did not edit its file); GREEN's
 default-eps lane re-spelled it on the typed cause. Nothing about the
 residue moved.
+
+- 2026-11-23 (LATHE one-band lane, PR 7414): with a full revolve's cone
+  one band, its one seam ruling at azimuth 0 where two ran at 0 and π,
+  the residue narrows. At `spin = 0`, `tilt = 1.5` tier 3′ still refuses
+  `CensusUnsupported` (`Meeting`, `Unsettled::Meter`) on both parts at
+  1° and on the part above the plane at 3°; the 3° part below the plane
+  now passes tier 3′. `a_needle_cone_cut_off_its_apex_lands_its_closed_forms`
+  pins exactly that. The witness is not gone.
+- 2026-11-26 (LATHE one-band lane, PR 7414, after main `5e04ac6561`
+  merged in): the 3° part below the plane refuses tier 3′ again, with
+  the same `CensusUnsupported` (`Meeting`, `Unsettled::Meter`,
+  `curve_pair_pose_basin`) on two edges. So the residue covers both
+  parts at both angles at `spin = 0`, `tilt = 1.5`, as on main, and
+  `a_needle_cone_cut_off_its_apex_lands_its_closed_forms` pins that.
+
+## 2026-12-09 — not the anchored roots' side (ATREST, PR 8804)
+
+Measured under the split's finish running the whole census
+(`heldrecords/split-3prime-gate-measure` 21401b2af on main 2850691e6,
+hosted `probe.yml`, every ε row): `α = 1°, tilt 1.5, spin 0` refuses
+`CensusUnsupported { Meeting(MeetUnread(Unsettled(Meter { row:
+"curve_pair_pose_basin" }))) }` on `Edge(6v3)` and `Edge(1v1)`, with and
+without F49 (`conic_anchored_root_side`, which settles the frustum's
+curved counts on
+`the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides`).
+The refusal is the polish's basin (`s − 2K·span > 0`), not a root's
+enclosure.

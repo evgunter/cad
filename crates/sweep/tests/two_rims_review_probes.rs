@@ -36,7 +36,7 @@ fn read_voided(
     match r {
         Ok(BooleanResult::Body(bb)) => {
             let t3 = topo::validate_geometric(&bb.body, tol());
-            let t3p = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol());
+            let t3p = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol());
             let (shells, solids) = (bb.body.shells().count(), bb.body.solids().count());
             eprintln!("  tier 3 {t3:?}, tier 3' {t3p:?}, shells {shells}, solids {solids}");
             if t3.is_err() || t3p.is_err() || shells != solids + voids {
@@ -176,10 +176,14 @@ fn union_and_lens() -> (Body<f64>, Body<f64>) {
 /// `Out` of the lens, the lens `In` the union), so neither reads `On`.
 /// The sides stand where the op keeps one operand: `B ∖ A` builds,
 /// nothing. `∪`
-/// and `∩` pass the deferral and escalate at the coplanar merge: its
-/// torus witness reads only the faces' vertices, which all lie on the
-/// circles both tori share, so it cannot tell the two rings apart
-/// (`work/contacthold/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+/// and `∩` pass the deferral and build at their closed forms: the
+/// coplanar merge's torus witness reads the faces' edge midpoints beside
+/// their vertices, and the seam meridians' midpoints stand 0.8 off the
+/// other ring, which tells the two rings apart (it read the vertices
+/// alone, all on the circles both tori share, and escalated:
+/// `work/splitdoor/the-torus-witness-reads-only-vertices-two-tori-share.md`).
+/// The lens itself, revolved, is a finished body: tier 3's check 12 reads
+/// its two walls with that witness.
 /// `A ∖ B` keeps both shells, touching along the circles, and keeps the
 /// deferred pair's refusal. Red if the `On`
 /// verdict ever weakens on a curved face far enough to read the lens
@@ -221,9 +225,8 @@ fn a_lens_inside_the_union_of_its_tori_is_never_read_on_it() {
                 "union vs lens, {op}: the deferred wall pair's refusal: {r:?}"
             ),
             _ => assert!(
-                matches!(&r, Err(BooleanError::Merge(_)))
-                    && format!("{r:?}").contains("carrier_torus_witness"),
-                "union vs lens, {op}: the merge's torus witness escalates: {r:?}"
+                r.is_ok(),
+                "union vs lens, {op}: builds (its closed form is `check`'s): {r:?}"
             ),
         }
     }
@@ -539,16 +542,15 @@ fn cones_sharing_a_carrier_at_different_extents_build() {
     );
 }
 
-/// **A ball segment inside the ball refuses at the sphere scan where the
-/// segment's shell decides.** The segment's cap stands inside the ball
-/// with its rim on the ball's sphere, so the sphere's section circle on
-/// the cap's plane is the cap's own boundary, and the extent scan refuses
-/// it as a circle near the plane face's boundary before the section pass
-/// runs (`work/splitdoor/a-ball-segment-inside-its-ball-refuses-at-the-sphere-scan.md`).
-/// The ops the ball decides build at their closed forms, in both
-/// orders. Red on a wrong body, or where a refusal moves.
+/// **A ball segment inside its ball builds every op, in both orders.**
+/// The segment's cap stands inside the ball with its rim on the ball's
+/// sphere, so the sphere's section circle on the cap's plane is the cap's
+/// own boundary. The extent scan asks the section certificate of the
+/// ball's face against the cap, which reads the circle on an edge the
+/// reduction met, not an escape, and the section pass decides the pair.
+/// Red on a wrong body or a refusal.
 #[test]
-fn a_ball_segment_inside_its_ball_refuses_at_the_sphere_scan_where_the_segment_decides() {
+fn a_ball_segment_inside_its_ball_builds_every_op() {
     use core::f64::consts::PI;
     let seg = |h: f64| PI * (1.0 + h).powi(2) * (2.0 - h) / 3.0;
     let s = (1.0f64 - 0.25).sqrt();
@@ -576,52 +578,28 @@ fn a_ball_segment_inside_its_ball_refuses_at_the_sphere_scan_where_the_segment_d
         tol(),
     );
     let (a, b) = (seg(0.5), 4.0 * PI / 3.0);
-    for (label, x, y, want) in [
-        (
-            "segment vs ball",
-            &below,
-            &ball,
-            [
-                ("A ∪ B", Some(b)),
-                ("A ∩ B", Some(a)),
-                ("A ∖ B", None),
-                ("B ∖ A", Some(b - a)),
-            ],
-        ),
-        (
-            "ball vs segment",
-            &ball,
-            &below,
-            [
-                ("A ∪ B", Some(b)),
-                ("A ∩ B", Some(a)),
-                ("A ∖ B", Some(b - a)),
-                ("B ∖ A", None),
-            ],
-        ),
-    ] {
-        let segment_decides: &[&str] = if label == "segment vs ball" {
-            &["A ∩ B", "A ∖ B"]
-        } else {
-            &["A ∪ B", "B ∖ A"]
-        };
-        for (op, r) in ops(x, y) {
-            let w = want.iter().find(|(o, _)| *o == op).unwrap().1;
-            if segment_decides.contains(&op) {
-                assert!(
-                    matches!(
-                        r,
-                        Err(BooleanError::FallbackExtentUnsupported { what, .. })
-                            if what.contains("near the plane face's boundary")
-                    ),
-                    "{label}, {op}: the sphere scan's refusal: {r:?}"
-                );
-            } else {
-                let g = read(&r);
-                assert!(closed_form(&g, w), "{label}, {op}: want {w:?}, got {g:?}");
-            }
-        }
-    }
+    builds(
+        "segment vs ball",
+        &below,
+        &ball,
+        [
+            ("A ∪ B", Some(b)),
+            ("A ∩ B", Some(a)),
+            ("A ∖ B", None),
+            ("B ∖ A", Some(b - a)),
+        ],
+    );
+    builds(
+        "ball vs segment",
+        &ball,
+        &below,
+        [
+            ("A ∪ B", Some(b)),
+            ("A ∩ B", Some(a)),
+            ("A ∖ B", Some(b - a)),
+            ("B ∖ A", None),
+        ],
+    );
 }
 
 /// **A third operand against a sided result**: the short rod's

@@ -68,12 +68,20 @@ mod curves {
 mod exact_q;
 
 // ---- curves ----
+#[path = "curves/accel_upper_bound.rs"]
+mod curves_accel_upper_bound;
+#[path = "curves/anchored_resolution.rs"]
+mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
 mod curves_arc_window_adversarial;
 #[path = "curves/boxes.rs"]
 mod curves_boxes;
 #[path = "curves/compose.rs"]
 mod curves_compose;
+#[path = "curves/cover_box_against_the_whole_span_eval.rs"]
+mod curves_cover_box_against_the_whole_span_eval;
+#[path = "curves/curve3_r1_probes.rs"]
+mod curves_curve3_r1_probes;
 #[path = "curves/curvo_oracle.rs"]
 mod curves_curvo_oracle;
 #[path = "curves/decoration_certified_coords.rs"]
@@ -82,6 +90,10 @@ mod curves_decoration_certified_coords;
 mod curves_derivative_at_is_ders1s;
 #[path = "curves/ders1_from.rs"]
 mod curves_ders1_from;
+#[path = "curves/ders1_meter.rs"]
+mod curves_ders1_meter;
+#[path = "curves/ders1_r2_probes.rs"]
+mod curves_ders1_r2_probes;
 #[path = "curves/directional_extent.rs"]
 mod curves_directional_extent;
 #[path = "curves/domain_door.rs"]
@@ -106,24 +118,6 @@ mod curves_m5_pr7_speed_meter;
 mod curves_m8_14_long_turn_meter;
 #[path = "curves/n1r1_c24_dump.rs"]
 mod curves_n1r1_c24_dump;
-#[path = "r2_turn_probes.rs"]
-mod r2_turn_probes;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
-#[path = "review_turn_follow_ups_probes.rs"]
-mod review_turn_follow_ups_probes;
-// Lane registration (aggregation guard): the R1 meter probe was pushed
-// without a `#[path]` line.
-#[path = "cert_n2r2_probes.rs"]
-mod cert_n2r2_probes;
-#[path = "curves/accel_upper_bound.rs"]
-mod curves_accel_upper_bound;
-#[path = "curves/curve3_r1_probes.rs"]
-mod curves_curve3_r1_probes;
-#[path = "curves/ders1_meter.rs"]
-mod curves_ders1_meter;
-#[path = "curves/ders1_r2_probes.rs"]
-mod curves_ders1_r2_probes;
 #[path = "curves/n1r1_c24_meter.rs"]
 mod curves_n1r1_c24_meter;
 #[path = "curves/n1r1_lift_probes.rs"]
@@ -140,6 +134,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]
@@ -152,6 +148,8 @@ mod curves_projection;
 mod curves_quotient_bound;
 #[path = "curves/r2_lt_probes.rs"]
 mod curves_r2_lt_probes;
+#[path = "curves/review_knots_weights_seal.rs"]
+mod curves_review_knots_weights_seal;
 #[path = "curves/review_m5_pr2_e2e.rs"]
 mod curves_review_m5_pr2_e2e;
 #[path = "curves/review_m5_pr3_attack.rs"]
@@ -172,14 +170,20 @@ mod curves_speed_upper_bound;
 mod curves_split_at;
 #[path = "curves/swaying_corner_meter.rs"]
 mod curves_swaying_corner_meter;
+#[path = "depth_gap_rounding.rs"]
+mod depth_gap_rounding;
 #[path = "dual_foot_tangent.rs"]
 mod dual_foot_tangent;
-#[path = "n2r1_probes.rs"]
-mod n2r1_probes;
-#[path = "net_placeholder_width.rs"]
-mod net_placeholder_width;
-#[path = "net_placeholder_width_interval.rs"]
-mod net_placeholder_width_interval;
+#[path = "net_finiteness.rs"]
+mod net_finiteness;
+#[path = "net_finiteness_interval.rs"]
+mod net_finiteness_interval;
+#[path = "r2_turn_probes.rs"]
+mod r2_turn_probes;
+#[path = "recourse_roster.rs"]
+mod recourse_roster;
+#[path = "review_turn_follow_ups_probes.rs"]
+mod review_turn_follow_ups_probes;
 #[path = "span_bit_identity.rs"]
 mod span_bit_identity;
 #[path = "span_bit_identity_ext.rs"]
@@ -190,6 +194,8 @@ mod span_bit_identity_ext;
 mod surfaces_boxes;
 #[path = "surfaces/decoration_certified_coords.rs"]
 mod surfaces_decoration_certified_coords;
+#[path = "surfaces/inversion.rs"]
+mod surfaces_inversion;
 #[path = "surfaces/m5_pr7_ders3.rs"]
 mod surfaces_m5_pr7_ders3;
 #[path = "surfaces/m5_pr7_surface_projection.rs"]
@@ -220,8 +226,12 @@ mod surfaces_span_window_pairing;
 mod surfaces_stretch_floor;
 #[path = "surfaces/stretch_sup.rs"]
 mod surfaces_stretch_sup;
+#[path = "surfaces/value_views.rs"]
+mod surfaces_value_views;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "a_scaled_knot_vector_keeps_its_curve.rs"]
+mod a_scaled_knot_vector_keeps_its_curve;
 #[path = "curves/n3r2_c24_meter.rs"]
 mod curves_n3r2_c24_meter;
 #[path = "curves/n3r2_probes.rs"]

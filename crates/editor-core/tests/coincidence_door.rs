@@ -24,7 +24,6 @@ fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFin
     let cfg = ChecksConfig {
         connectedness: Severity::Off,
         at_rest: Severity::Off,
-        chart_coherence: Advisory::Off,
         unproven_coincidence: Advisory::Warn,
         unused: Advisory::Off,
         ..ChecksConfig::default()
@@ -131,7 +130,7 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![base.into(), plate.into()]),
+            members: editor_core::Bodies::spelled(vec![base.into(), plate.into()]),
         },
     );
     let ev = run(&doc);
@@ -478,13 +477,13 @@ fn edge_named(ev: &Evaluation<f64>, node: RecipeNodeId, a: [f64; 3], b: [f64; 3]
 /// **The mitre leaves the battery** (§11 row 5). A box with both rims
 /// filleted turns at its eight corners: the fillet holds eight
 /// `CommonFoot` rows, each naming the two rim edges that turn there
-/// by the box's own names, and each is unproven: the two edges are two
-/// constructions, and replayed with every variable a symbol neither of
-/// the turn's readings — the gap between its two bands' feet and the
-/// overrun chord — is reduced to the zero polynomial
+/// by the box's own names. The two edges are two constructions, and
+/// replayed with every variable a symbol the turn's reading — the gap
+/// between its two bands' feet and the overrun chord — is the zero form
+/// in lowest terms, so the door proves each and nothing is reported
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`).
 #[test]
-fn a_filleted_box_records_one_unproven_turn_per_corner() {
+fn a_filleted_box_proves_its_turn_at_every_corner() {
     let doc = ProfileDoc::empty_derived("coincide-mitre", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 2.0), (0.0, 1.5), 1.0);
     let ev = run(&doc);
@@ -522,17 +521,12 @@ fn a_filleted_box_records_one_unproven_turn_per_corner() {
     let proved = proofs(&doc, fillet, &got);
     assert_eq!(
         replays(&proved),
-        [Some(coincide::Unreplayed::Numeric); 8],
-        "the door takes each turn, and its margin is not shown the zero polynomial \
+        [None; 8],
+        "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(
-        recourses(&proved),
-        [Some(coincide::Recourse::Budget); 8],
-        "the feet distance freezes on the door's budget, which is no value computed apart \
-         from the variables: the recourse names the budget"
-    );
-    assert_eq!(unproven(&doc, &ev).len(), 8);
+    assert_eq!(recourses(&proved), [None; 8]);
+    assert!(unproven(&doc, &ev).is_empty());
 }
 
 /// **A supplementary chamfer's turn reaches the door unproven.** The
@@ -589,7 +583,7 @@ fn a_supplementary_chamfer_turn_is_recorded_unproven() {
     let (doc, sheared) = insert(
         doc,
         Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![y.into(), x.into()]),
+            members: editor_core::Bodies::spelled(vec![y.into(), x.into()]),
         },
     );
     let ev = run(&doc);
@@ -670,7 +664,9 @@ fn a_split_through_a_vertex_that_only_cuts_records_nothing() {
 /// **A split through a pinch records it** (§11 row 6's first half): the
 /// notched prism's tip `(4, 1)` has both neighbours above `y = 1`, so the
 /// split leaves two pieces touching there, one row per tip vertex, each
-/// the operand vertex the split's side verdict read ON the tool.
+/// the operand vertex the split's side verdict read ON the tool, and one
+/// of the tip line between them, the operand edge the two pieces' copies
+/// lie along.
 #[test]
 fn a_split_through_a_pinch_records_one_row_per_pinched_vertex() {
     let notched = [
@@ -686,22 +682,41 @@ fn a_split_through_a_pinch_records_one_row_per_pinched_vertex() {
     ];
     let (_, ev, split) = split_prism("coincide-pinch", &notched, 1.0);
     let rows = rows(&ev, split);
-    assert_eq!(rows.len(), 2, "one row per tip vertex: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        3,
+        "one row per tip vertex and the line: {rows:?}"
+    );
+    let kind = |row: &NamedCoincidence| match &row.cells[0] {
+        NamedCell::Entity { name, .. } => Some(name.kind),
+        _ => None,
+    };
     for row in &rows {
         assert_eq!(
             (row.relation, row.site),
             (Relation::OnCarrier, DecisionSite::SplitOn)
         );
         assert!(
-            matches!(
-                (&row.cells[0], &row.cells[1]),
-                (NamedCell::Entity { name, .. }, NamedCell::Tool { .. })
-                    if name.kind == EntityKind::Vertex
-            ),
-            "an operand vertex on the tool: {row:?}"
+            matches!(&row.cells[1], NamedCell::Tool { .. }),
+            "an operand cell on the tool: {row:?}"
         );
     }
-    assert_ne!(rows[0].cells[0], rows[1].cells[0], "the two tip vertices");
+    let vertices: Vec<_> = rows
+        .iter()
+        .filter(|r| kind(r) == Some(EntityKind::Vertex))
+        .collect();
+    assert_eq!(vertices.len(), 2, "two tip vertices: {rows:?}");
+    assert_ne!(
+        vertices[0].cells[0], vertices[1].cells[0],
+        "the two tip vertices"
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|r| kind(r) == Some(EntityKind::Edge))
+            .count(),
+        1,
+        "the tip line: {rows:?}"
+    );
 }
 
 /// **A pinch row's tool cell is the split's tool read, whatever pose
@@ -771,7 +786,11 @@ fn a_pinch_rows_tool_cell_is_the_tool_read_for_every_pose_tool() {
             "{shape}: the premise: the tool is a pose definition, no operation's output"
         );
         let rows = rows(&run(&doc), split);
-        assert_eq!(rows.len(), 2, "{shape}: one row per tip vertex: {rows:?}");
+        assert_eq!(
+            rows.len(),
+            3,
+            "{shape}: one row per tip vertex and one of the tip line: {rows:?}"
+        );
         for row in &rows {
             assert_eq!(
                 row.cells[1],
@@ -865,7 +884,7 @@ fn a_reunited_splits_section_caps_are_one_construction() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![above_read.into(), below_read.into()]),
+            members: editor_core::Bodies::spelled(vec![above_read.into(), below_read.into()]),
         },
     );
     let ev = run(&doc);
@@ -971,7 +990,7 @@ fn a_split_on_a_faces_plane_lays_its_crossings_on_that_face() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![upper.into(), slab.into()]),
+            members: editor_core::Bodies::spelled(vec![upper.into(), slab.into()]),
         },
     );
     let ev = run(&doc);
@@ -1041,7 +1060,7 @@ fn a_corner_the_tool_passes_through_is_not_on_it_by_construction() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![upper.into(), slab.into()]),
+            members: editor_core::Bodies::spelled(vec![upper.into(), slab.into()]),
         },
     );
     let ev = run(&doc);
@@ -1111,7 +1130,7 @@ fn a_placed_halfs_crossings_are_not_on_the_unplaced_face_by_construction() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![moved.into(), slab.into()]),
+            members: editor_core::Bodies::spelled(vec![moved.into(), slab.into()]),
         },
     );
     let ev = run(&doc);
@@ -1179,7 +1198,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![above.into(), below.into()]),
+            members: editor_core::Bodies::spelled(vec![above.into(), below.into()]),
         },
     );
     let ev = run(&doc);
@@ -1231,7 +1250,7 @@ fn a_section_edge_lies_on_the_wall_it_runs_across() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![above.into(), below.into()]),
+            members: editor_core::Bodies::spelled(vec![above.into(), below.into()]),
         },
     );
     let ev = run(&doc);
@@ -1299,7 +1318,7 @@ fn apart(subtract: bool, id: &str) -> (ProfileDoc, Evaluation<f64>, RecipeNodeId
         }
     } else {
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         }
     };
     let (doc, node) = insert(doc, boolean);
@@ -1393,20 +1412,22 @@ fn a_profile_junction_the_lattice_reads_as_a_corner_is_no_row() {
     assert!(findings.is_empty(), "{findings:?}");
 }
 
-/// **A same-carrier junction no constructor made refuses at the
-/// door.** A leg of `ε/10` rise over 1 mm turns off the 10 m line by
-/// `1e-7` rad. Levered by the shorter leg's arm, the lattice reads that
-/// turn as `0.1ε`, Zero, and refuses the undeclared tangent junction at
-/// step 2, as validation reads the same leg's far end within ε of the
-/// line, one carrier continuing. Before the shorter-arm reading the
-/// lattice levered the 10 m arriving leg and built a corner validation
-/// recorded as one `SameOriented` row at `ProfileJunction`; with both
-/// reading the short leg, a document reaches neither of that arm's
-/// relations (`work/coincide/a-profile-junction-row-has-no-reaching-document.md`).
+/// **A same-carrier junction no constructor made refuses at
+/// evaluation**, the door admitting it (`[recipe.doors]`: a junction's
+/// turn is a value). A leg of `ε/10` rise over 1 mm turns off the 10 m
+/// line by `1e-7` rad. Levered by the shorter leg's arm, the lattice
+/// reads that turn as `0.1ε`, Zero, and refuses the undeclared tangent
+/// junction at step 2, as validation reads the same leg's far end
+/// within ε of the line, one carrier continuing. Before the shorter-arm
+/// reading the lattice levered the 10 m arriving leg and built a corner
+/// validation recorded as one `SameOriented` row at `ProfileJunction`;
+/// with both reading the short leg, a document reaches neither of that
+/// arm's relations
+/// (`work/coincide/a-profile-junction-row-has-no-reaching-document.md`).
 ///
 /// Red if the junction builds, or refuses for anything but its turn.
 #[test]
-fn a_profile_junction_on_one_carrier_refuses_at_the_door() {
+fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     let rise = 0.1 * Tol::witness().eps();
     let doc = ProfileDoc::empty_derived("g_profile_same_carrier", Tol::witness());
     let node = Node::Profile(ProfileProgram {
@@ -1420,24 +1441,36 @@ fn a_profile_junction_on_one_carrier_refuses_at_the_door() {
         ids: Vec::new(),
         on: None,
     });
-    match doc.apply(
-        &editor_core::DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
+    let applied = doc
+        .apply(
+            &editor_core::DocEdit::InsertNode {
+                node: Box::new(node),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the door reads no value");
+    let id = applied.record.minted.expect("the insert mints the profile");
+    let ev = editor_core::evaluate::<f64>(
+        &applied.doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &editor_core::EvalOptions::default(),
         Tol::witness(),
-    ) {
-        Err(editor_core::EditError::ProfileProgramRefused { refusal, .. }) => match *refusal {
-            editor_core::ProgramRefusal::Geometry {
-                loop_: 0,
-                step: 2,
-                kind: profile::PathErrorKind::JunctionTangent,
-                ..
-            } => {}
-            other => panic!("the junction refuses as tangent at step 2, got {other:?}"),
-        },
-        Ok(_) => panic!("the junction must refuse at the door"),
-        Err(other) => panic!("the junction must refuse at the door, got {other:?}"),
+    );
+    match ev.node_error(id).map(|e| &e.kind) {
+        Some(editor_core::NodeErrorKind::ProfileReplay {
+            loop_: 0,
+            member,
+            error:
+                error @ profile::ReplayError {
+                    kind: profile::ReplayErrorKind::Path(e),
+                    ..
+                },
+        }) if member.is_empty()
+            && error.step() == 2
+            && e.kind() == profile::PathErrorKind::JunctionTurnWithinTolerance => {}
+        other => panic!("the junction refuses as tangent at step 2, got {other:?}"),
     }
 }
 
@@ -1591,7 +1624,7 @@ fn a_union_records_a_vertex_touch_once() {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { .. }) = &value.payload else {
             panic!("{what}: a boolean body")
         };
-        let contacts = &value.carry.contacts;
+        let contacts = &value.contacts();
         assert_eq!(contacts.len(), 1, "{what}: one record: {contacts:?}");
         all.push(got.len());
     }
@@ -1608,6 +1641,7 @@ fn a_union_records_a_vertex_touch_once() {
 
 /// **The door's cost on `node`'s rows, measured**: the deferred replay,
 /// then each row's margin discharged, with its time and its DAG's size,
+/// and for a row left unproven its forms and the nodes they froze,
 /// in the door's own session (`coincide::with_replay_session`); a dial
 /// opens another, at `TERMS` terms (the door's 256 unset) and without
 /// the drive's retry ladder under `NORETRY`. Release builds;
@@ -1651,6 +1685,9 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
             if !d {
                 for f in deferred::render(r.margin) {
                     eprintln!("  FORM {f}");
+                }
+                for f in deferred::explain_frozen(r.margin, 3) {
+                    eprintln!("  FROZE {f}");
                 }
             }
         }
@@ -1788,6 +1825,143 @@ fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbo
     );
 }
 
+/// **Two variables typed equal name the edit that reads one for both**
+/// (the door's recourse, "make the slot reading `v` read `w`").
+/// `blocks_on_one_floor` stands two unit cubes on one floor, each
+/// extruded by a height of its own typed one metre, so the union's
+/// flush tops differ by the two heights' difference alone: the door
+/// reads that residual off the replay, `|h₀ − h₁|`, and names both.
+///
+/// - **Neither named**: the second cube's height reads the first's, the
+///   one declared first, and the finding names the first height before
+///   the second slot reads it (an anonymous variable has one reader).
+/// - **The first named**: the same pair, and the finding names no
+///   naming step.
+/// - **The second named alone**: the first cube's height reads the
+///   named one, so no naming step is needed.
+/// - **The edit applied** (the second extrude reads the first height,
+///   named): the tops prove.
+///
+/// Red if the residual stops naming the two heights, picks the other
+/// one to read, says a naming step for a named variable or none for an
+/// anonymous one, or the edit it names does not prove the row.
+#[test]
+fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
+    let cd = crate::corpus::blocks_on_one_floor::document();
+    let extrudes: Vec<RecipeNodeId> = cd
+        .doc
+        .ids()
+        .into_iter()
+        .filter(|&id| matches!(cd.doc.node(id), Some(Node::Extrude { .. })))
+        .collect();
+    let height = |node| {
+        cd.doc
+            .slot(node, editor_core::SlotId::Distance)
+            .expect("an extrude reads its distance")
+    };
+    // The floor, then the two cubes, in recipe order.
+    let [_, first, second] = extrudes[..] else {
+        panic!("three extrudes: {extrudes:?}")
+    };
+    let (h0, h1) = (height(first), height(second));
+    let rename = |doc: ProfileDoc, var: editor_core::VarId, name: &str| {
+        crate::fixture::step(
+            doc,
+            editor_core::DocEdit::RenameVar {
+                var: var.into(),
+                name: Some(editor_core::VarName::new(name).expect("a name")),
+            },
+        )
+        .0
+    };
+    // The rows the door names a variable edit for, and the finding each
+    // draws, said with the document's names.
+    let edits = |doc: &ProfileDoc| {
+        let ev = run(doc);
+        let rows: Vec<(NamedCoincidence, coincide::Recourse)> = proved_rows(doc, &ev)
+            .into_iter()
+            .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+            .filter_map(|(row, proof)| match proof {
+                Proof::Unproven {
+                    recourse: recourse @ coincide::Recourse::OneVariable { .. },
+                    ..
+                } => Some((row, recourse)),
+                Proof::Unproven { .. } | Proof::Structural(_) => None,
+            })
+            .collect();
+        let findings: Vec<String> = unproven(doc, &ev)
+            .iter()
+            .filter(|f| {
+                matches!(&f.evidence, CheckEvidence::UnprovenCoincidence { row, .. }
+                    if rows.iter().any(|(r, _)| **row == *r))
+            })
+            .map(|f| {
+                editor_core::Said(f, editor_core::Speaker::of(doc))
+                    .sentence()
+                    .to_string()
+            })
+            .collect();
+        (rows, findings)
+    };
+    let one = |from, to, to_named| coincide::Recourse::OneVariable { from, to, to_named };
+    let cases = [
+        (
+            "neither named",
+            cd.doc.clone(),
+            one(h1, h0, false),
+            format!("name #{} and make the slot reading #{} read it", h0.0, h1.0),
+        ),
+        (
+            "the first named",
+            rename(cd.doc.clone(), h0, "cube"),
+            one(h1, h0, true),
+            format!("Recourse: make the slot reading #{} read cube", h1.0),
+        ),
+        (
+            "the second named alone",
+            rename(cd.doc.clone(), h1, "top"),
+            one(h0, h1, true),
+            format!("Recourse: make the slot reading #{} read top", h0.0),
+        ),
+    ];
+    let mut tops = None;
+    for (case, doc, want, edit) in cases {
+        let (rows, findings) = edits(&doc);
+        assert_eq!(
+            rows.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            [want],
+            "{case}: the tops alone name the edit: {rows:?}"
+        );
+        assert!(
+            findings.len() == 1 && findings[0].contains(&edit),
+            "{case}: the tops' finding says {edit:?}: {findings:?}"
+        );
+        tops = Some(rows[0].0.clone());
+    }
+    let tops_row = tops.expect("three cases");
+    let doc = rename(cd.doc.clone(), h0, "cube");
+    let (doc, _) = crate::fixture::step(
+        doc,
+        editor_core::DocEdit::SetParam {
+            node: second,
+            slot: editor_core::SlotId::Distance,
+            value: Formula::var(h0, editor_core::Dimension::Length).into(),
+            fresh: Vec::new(),
+        },
+    );
+    let ev = run(&doc);
+    let proofs: Vec<Proof> = proved_rows(&doc, &ev)
+        .into_iter()
+        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+        .filter(|(r, _)| r.cells == tops_row.cells && r.relation == tops_row.relation)
+        .map(|(_, proof)| proof)
+        .collect();
+    assert!(
+        matches!(proofs[..], [Proof::Structural(_)]),
+        "the edit applied: one height read twice proves the tops: {proofs:?}"
+    );
+}
+
 /// **A formula's constant is exact at `Sym`**: `Ratio::eval` embeds
 /// its numerator and denominator and divides, and the symbolic tier
 /// holds the quotient as the rational it is, so `(1/3)·3 − 1` and
@@ -1833,7 +2007,7 @@ fn census_the_door_per_row_over_the_corpus() {
         for (node, result) in &ev.nodes {
             if let editor_core::NodeResult::Failed(e) = result {
                 let kind = match &e.kind {
-                    editor_core::NodeErrorKind::Boolean(b) => {
+                    editor_core::NodeErrorKind::Boolean { error: b, .. } => {
                         format!(
                             "Boolean/{}",
                             crate::fixture::variant_name(&format!("{b:?}"))
@@ -1872,10 +2046,14 @@ fn census_the_door_per_row_over_the_corpus() {
 }
 
 /// **A proof in the census's words**: the rung that proved it, or
-/// `unproven/<replay>/<recourse>`.
-fn proof_words(proof: &Proof) -> String {
+/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone.
+pub(crate) fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
+        Proof::Unproven {
+            residual,
+            recourse: coincide::Recourse::OneVariable { .. },
+        } => format!("unproven/{:?}/OneVariable", residual.replay),
         Proof::Unproven { residual, recourse } => {
             format!("unproven/{:?}/{recourse:?}", residual.replay)
         }
@@ -1910,8 +2088,7 @@ fn proved_rows(
 }
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
-/// other `⊔`'s that gathered, each under the placement of the first of
-/// its two copies.
+/// other `⊔`'s that gathered, each under its first copy's node.
 fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
@@ -1926,12 +2103,7 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
                 .filter_map(|assemble| assemble.gather.as_ref().ok())
                 .flat_map(|gathered| gathered.coincidences.iter()),
         )
-        .map(|r| {
-            let node = doc
-                .operation_of(r.copies.0.var)
-                .expect("a gathered copy is a placement's output");
-            (node, r.row.clone())
-        })
+        .map(|r| (r.copies.0.node, r.row.clone()))
         .collect()
 }
 
@@ -2024,37 +2196,27 @@ fn an_unproven_row_says_why_the_replay_left_it() {
             "with every variable a symbol, neither the carriers' verdict nor the deciding \
              margin is shown identically zero within the door's budget",
             "the row is not replayed with every variable a symbol",
-            "the row stands on a part, and the replay with every variable a symbol resolves no \
-             part",
+            "the row stands on a part, which the replay with every variable a symbol does not \
+             read through",
         ]
     );
 }
 
-/// **What the door proves on the tour's composed dies**: the blend
-/// joints whose `fillet3_chain_g1` margin is the zero polynomial. Both
-/// of `die_composed`'s two and 28 of `die_composed_tour`'s 42 prove as
-/// theorems, and the rest stay unproven. The angle reductions read
-/// `geom_core::period::Period::at_or_above`, and the extruded pips' caps
-/// and rims are their sketch frames turned, so the margins are forms the
-/// symbolic replay cancels within its budget; a reduction spelled
-/// `lo + (t − lo).reduce_periodic(τ)`, or a cap fitted to its corners,
-/// names the same functions in forms it does not (`Unproven`, recourse
-/// `Budget`).
-/// The tour's pips are copies
-/// placed against the die's faces; a copy placed by a frame turned off
-/// the die's own axes reaches its rim through that turn's sine and
-/// cosine, and its joints stay unproven
-/// (`work/intent/a-turn-by-the-nearest-quarter-turn-rounds.md`). The
-/// dies' booleans decide vertex identities too, each a point minted on
-/// an edge, published as a `Meet` of the cells it lies in and left
-/// unproven, a coincidence of values as far as the door can tell.
+/// **What the door proves on the tour's composed dies**: nothing, as
+/// theorems. Each pip's wall is one band (a full revolve), so its rim is
+/// one closed edge and its fillet one chain with no joint: no blend
+/// joint publishes a `fillet3_chain_g1` margin for the door to cancel
+/// (where a rim of two seam-split arcs had two joints, which proved). The
+/// dies' booleans decide vertex identities, each a point minted on an
+/// edge (a pip's meridian seam edge against a face of the die),
+/// published as a `Meet` of the cells it lies in and left unproven, a
+/// coincidence of values as far as the door can tell: one per pip.
 #[test]
-fn the_door_proves_two_thirds_of_the_composed_dies_joints() {
+fn the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain() {
     // `met`: the vertex identities the dies' booleans decide at a point
     // minted on an edge, each a `Meet` of the cells it lies in (measured:
     // a pip's meridian seam edge against a face of the die).
-    for (name, proved, rows, met) in [("die_composed", 2, 4, 2), ("die_composed_tour", 28, 84, 42)]
-    {
+    for (name, proved, rows, met) in [("die_composed", 0, 1, 1), ("die_composed_tour", 0, 21, 21)] {
         let cd = crate::corpus::documents()
             .into_iter()
             .find(|cd| cd.name == name)
@@ -2372,7 +2534,7 @@ fn ring_pinch(dx: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, blocks) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![p1.into(), p2.into()]),
+            members: editor_core::Bodies::spelled(vec![p1.into(), p2.into()]),
         },
     );
     (doc, plate, blocks)
@@ -2422,7 +2584,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
     let (doc, common) = insert(
         doc,
         Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![plate.into(), blocks.into()]),
+            members: editor_core::Bodies::spelled(vec![plate.into(), blocks.into()]),
         },
     );
     // The slab: the quadrilateral (0.5, 0), (2.5, 2), (4, 2), (4, 0) in
@@ -2451,7 +2613,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
     let (doc, cut) = insert(
         doc,
         Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![common.into(), slab.into()]),
+            members: editor_core::Bodies::spelled(vec![common.into(), slab.into()]),
         },
     );
     let ev = run(&doc);
@@ -2704,7 +2866,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
             if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS =>
         {
             assert!(
-                matches!(&e.kind, editor_core::NodeErrorKind::Boolean(b) if format!("{b:?}").contains("Escalated")),
+                matches!(&e.kind, editor_core::NodeErrorKind::Boolean { error: b, .. } if format!("{b:?}").contains("Escalated")),
                 "{}'s union certifies at Interval, or escalates off the default ε: {:?}",
                 cd.name,
                 e.kind
@@ -2774,14 +2936,9 @@ fn two_cells(row: &NamedCoincidence) -> [(VarId, &StableName); 2] {
     }
 }
 
-/// Whether `name` is a face a revolve sweeps (either half of a curved
-/// wall).
+/// Whether `name` is a face a revolve sweeps.
 fn a_band(name: &StableName) -> bool {
-    name.kind == EntityKind::Face
-        && matches!(
-            name.path.as_slice(),
-            [RoleSeg::Band(_) | RoleSeg::BandPi(_)]
-        )
+    name.kind == EntityKind::Face && matches!(name.path.as_slice(), [RoleSeg::Band(_)])
 }
 
 /// **A pin seated in a bore records no row, and the census says it
@@ -2825,7 +2982,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
         .copies
         .iter()
         .map(|copy| {
-            let body = &*copy.body;
+            let body = &crate::fixture::in_space(&copy.body);
             body.vertices()
                 .map(|(_, v)| body.get_point(v.point).unwrap().y)
                 .fold(f64::INFINITY, f64::min)
@@ -2859,7 +3016,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
             name = of;
         }
         match name.path.as_slice() {
-            [RoleSeg::Band(run) | RoleSeg::BandPi(run)] => run
+            [RoleSeg::Band(run)] => run
                 .pieces()
                 .first()
                 .and_then(|p| p.step())
@@ -2896,9 +3053,11 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
     );
     assert_eq!(
         tally,
+        // A full revolve's walls are one face each, each with one seam,
+        // so no wall touches its neighbour at a second seam.
         [
-            ("CensusUndecidable".to_owned(), 15),
-            ("UnrecordedContact".to_owned(), 11)
+            ("CensusUndecidable".to_owned(), 11),
+            ("UnrecordedContact".to_owned(), 7)
         ]
         .into_iter()
         .collect(),
@@ -2912,15 +3071,15 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
 /// unproven while their radii are two variables** (INTENT stage 6,
 /// `shaft_and_bearing`). The shaft and the collar are each mated to the
 /// housing revolve's `axis` output; the union glues the shaft's wall to
-/// the bore's and to the collar's, two `SameOpposite` rows at
-/// `CarrierLadder` each (one per half of the shaft's wall), and decides
+/// the bore's and to the collar's, one `SameOpposite` row at
+/// `CarrierLadder` each (the shaft's wall one band), and decides
 /// the walls' rims and seams by vertex fusion. Every wall is a band of
 /// its revolve, so about that revolve's `axis` output, and the mates
 /// make the three outputs one: the door reads each wall pair's axes as
 /// one, `housing.axis` read twice. Each wall's radius is its own literal
 /// coordinate, so its own symbol, and the row is unproven at its radius,
 /// which the finding names. [`shaft_and_bearing::one_radius`] reads one
-/// `bore` for the three radii, and its four wall rows are proven by the
+/// `bore` for the three radii, and its two wall rows are proven by the
 /// carrier verdict, the axes as the mates state them; the seams on the
 /// walls then prove too.
 ///
@@ -2936,12 +3095,11 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let (rows, lines) = door_lines(&cd);
     let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
-    let meet = "Meet VertexFusion unproven/Numeric/Budget";
+    let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
     assert_eq!(
         lines,
         [
-            walls, walls, on, on, meet, meet, meet, meet, walls, walls, meet, meet, meet, meet, on,
-            on, meet, meet, meet, meet, meet, meet, meet, meet,
+            walls, on, on, meet, meet, walls, meet, meet, on, on, meet, meet, meet, meet,
         ]
     );
     let wall_rows: Vec<&NamedCoincidence> = rows
@@ -3002,12 +3160,10 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let walls = "SameOpposite CarrierLadder CarrierVerdict";
     let on = "OnCarrier VertexFusion MarginIdentity";
     let meet = "Meet VertexFusion unproven/Numeric/OneConstruction";
-    let budget = "Meet VertexFusion unproven/Numeric/Budget";
     assert_eq!(
         lines,
         [
-            walls, walls, on, on, meet, meet, meet, meet, walls, walls, budget, budget, budget,
-            budget, on, on, meet, meet, meet, meet, budget, budget, budget, budget,
+            walls, on, on, meet, meet, walls, meet, meet, on, on, meet, meet, meet, meet,
         ],
         "with one radius the walls are one axis and one radius"
     );
@@ -3119,7 +3275,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 ///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
 ///   reading that comes before it, at the edge and the face where the
 ///   door reads the touch in the band's gap (at `1e-9`,
-///   `bool_conic_quadric_sub_side`; at `1e-12`, `bool_conic_quadric_disc`).
+///   `conic_quadric_sub_side`; at `1e-12`, `conic_quadric_disc`).
 ///
 /// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
 /// row when the join's carried lane came to chord a coaxial pair's
@@ -3136,14 +3292,15 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         let ev = run(&cd.doc);
         let union = cd.result.expect("a scene's head is its union");
         match failure(&ev, union) {
-            Some(Boolean(e)) => assert!(kind(e), "{}: {e:?}", cd.name),
+            Some(Boolean { error: e, .. }) => assert!(kind(e), "{}: {e:?}", cd.name),
             other => panic!("{}'s union refuses as a boolean: {other:?}", cd.name),
         }
     };
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         matches!(e, B::CurvedPierceUnsupported { .. })
             || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-                if diag.predicate.is_some_and(|p| p.starts_with("bool_conic_quadric")))
+                if diag.predicate.is_some_and(|p| p.starts_with("conic_quadric_")
+                    && !p.starts_with("conic_quadric_cone_")))
     });
 }
 
@@ -3191,7 +3348,7 @@ fn rounded_mouth_volume() -> f64 {
 /// (`the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`
 /// holds each to it), so both meet the bar of the registry they stand
 /// beside, which requires every lane green (whether they join it:
-/// `work/tint/the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry`).
+/// `work/ciw/the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry`).
 ///
 /// Red if a union stops building at `f64`, if its volume moves, if its
 /// coaxial rows change in number or kind, or if its `Interval` outcome
@@ -3213,13 +3370,13 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
         Scene {
             cd: crate::corpus::shaft_and_bearing::with_a_ball(),
             row: "OnCarrier CoaxialSphere unproven/Numeric/OneConstruction",
-            count: 4,
+            count: 1,
             want: 5.836_839_596_566_8,
         },
         Scene {
             cd: crate::corpus::shaft_and_bearing::rounded_mouth(),
             row: "Coaxial CoaxialCylinderTorus SameConstruction",
-            count: 2,
+            count: 1,
             want: rounded_mouth_volume(),
         },
     ] {
@@ -3316,22 +3473,37 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
 /// flush, and its abutting walls opposed, are flush through the cubes'
 /// heights and the slides' values, no mate's statement: the door reads
 /// each residual whole, a function of the variables it does not show
-/// zero, and names one construction as the recourse. The world's `⊔`
+/// zero, and names one construction as the recourse. Each pair's
+/// residual is the two planes' gap over the faces' boundary points,
+/// affine in them, held in lowest terms, and fits the door's budget in
+/// either order of the union's members, so no row names the budget (it
+/// once did, and followed the order:
+/// `work/boxfinish/an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget.md`).
+/// With the members named in the other order the same rows are proven
+/// and the rows read in another order; the two literal lists pin both.
+/// The world's `⊔`
 /// records the union's base, which the union mints from the two, on the
 /// floor's top at rest, and the carrier verdict proves it: the base and
-/// the floor's top are one plane by their stored carriers.
+/// the floor's top are one plane by their stored carriers. That row is
+/// the `⊔`'s own, listed on its value after the union's, and its
+/// at-rest row.
 ///
-/// Red if the scene's rows change in kind, site or proof.
+/// Red if either scene's rows change in kind, site or proof, or a row
+/// is proven in one order of the union's members and not in the other.
 #[test]
 fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
     let cd = crate::corpus::blocks_on_one_floor::document();
     let (_, lines) = door_lines(&cd);
     let flush = "SameOriented PlaneLadder unproven/Numeric/OneConstruction";
+    // The tops, each cube's height its own variable typed one metre.
+    let tops = "SameOriented PlaneLadder unproven/Numeric/OneVariable";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
+    // The world `⊔`'s census row, on its value, read off the copies.
+    let census = "SameOpposite CensusAtRest CarrierVerdict";
     assert_eq!(
         lines,
         [
-            flush,
+            tops,
             "SameOriented PlaneLadder SameConstruction",
             flush,
             "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
@@ -3340,9 +3512,41 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             on,
             on,
             on,
+            census,
         ]
     );
     let ev = run(&cd.doc);
+    // The union's members named in the other order.
+    let (_, exchanged) = door_lines(&crate::corpus::blocks_on_one_floor::members_exchanged());
+    let proven = |lines: &[String]| -> Vec<String> {
+        let mut kinds: Vec<String> = lines
+            .iter()
+            .map(|line| line.split('/').next().expect("a line").to_owned())
+            .collect();
+        kinds.sort();
+        kinds
+    };
+    assert_eq!(
+        proven(&exchanged),
+        proven(&lines),
+        "the same rows are proven with the members exchanged"
+    );
+    assert_eq!(
+        exchanged,
+        [
+            tops,
+            "SameOriented PlaneLadder SameConstruction",
+            flush,
+            flush,
+            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            on,
+            on,
+            on,
+            on,
+            census,
+        ],
+        "the members exchanged: every residual fits the budget"
+    );
     let at_rest: Vec<String> = at_rest_rows(&cd.doc, &ev)
         .iter()
         .map(|(node, row)| {
@@ -3354,11 +3558,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
             )
         })
         .collect();
-    assert_eq!(
-        at_rest,
-        ["SameOpposite CensusAtRest CarrierVerdict"],
-        "the union rests on the floor"
-    );
+    assert_eq!(at_rest, [census], "the union rests on the floor");
 }
 
 /// **Two revolves reading one pair of axis variables glue unproven, one
@@ -3369,7 +3569,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius.
+/// radius. The base and the top are two heights typed alike, so their
+/// plane row names the edit that reads one for both, read off their
+/// gap over the ball the two annuli lie in.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3383,7 +3585,7 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         lines,
         [
             carrier,
-            "SameOpposite PlaneLadder unproven/Numeric/OneConstruction",
+            "SameOpposite PlaneLadder unproven/Numeric/OneVariable",
             carrier,
             on,
             on,
@@ -3512,8 +3714,8 @@ fn measure_the_stage6_axis_identities() {
                         side,
                     };
                     let (Some(on), Some(to)) = (
-                        axis_of(side(editor_core::MateSide::On), mate.on),
-                        axis_of(side(editor_core::MateSide::To), mate.to),
+                        axis_of(side(editor_core::MateSide::On), mate.on.read),
+                        axis_of(side(editor_core::MateSide::To), mate.to.read),
                     ) else {
                         continue;
                     };
@@ -3611,7 +3813,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     ));
     r.constrain(
         instance,
-        crate::fixture::mate(
+        crate::fixture::same(
             crate::fixture::axis(Operand::select(Operand::output(instance, 0), vec![wall])),
             housing.axis(),
         ),
@@ -3624,7 +3826,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
         ],
     );
     let union = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(housing.body()),
             editor_core::BodyRead::plain(Operand::output(instance, 0)),
         ]),
@@ -3716,8 +3918,8 @@ fn a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate() {
     use coincide::Component::{Axis, Radius};
     assert_eq!(
         axes.iter().map(|a| a.left).collect::<Vec<_>>(),
-        [Radius, Radius, Axis, Axis],
-        "the bore and the shaft one axis, the shaft and the collar two"
+        [Radius, Axis],
+        "the bore and the shaft one axis, the shaft and the collar two, a row each"
     );
     // The housing, the shaft and the collar are revolved in that order,
     // and the shaft and the collar placed in that order.
@@ -3758,7 +3960,7 @@ fn a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate() {
         .filter(|f| f.contains("the axes are two"))
         .collect();
     assert!(
-        findings.len() == 2 && findings.iter().all(|f| f.contains(&edit)),
+        findings.len() == 1 && findings.iter().all(|f| f.contains(&edit)),
         "each shaft-and-collar wall finding names the edit {edit:?}: {findings:?}"
     );
 }
@@ -3782,25 +3984,8 @@ fn tag(var: VarId) -> String {
 ///
 /// Red if the edit is chosen by cell order, or names a pose no mate
 /// reaches.
-///
-/// Pinned red at every ε row: the union refuses `RingHomingAmbiguous`
-/// (`work/sect/a-union-of-two-axis-placed-revolves-refuses-ring-homing-ambiguous-since-rehome-by-path.md`).
 #[test]
 fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the housing, shaft and collar union",
-        &[
-            "evaluates",
-            "UnionFoldStep { member: 2",
-            "RingHomingAmbiguous { ring: LoopKey(1v3) }",
-        ],
-        the_axis_edit_rows,
-    );
-}
-
-fn the_axis_edit_rows() {
     use crate::corpus::{Recorder, placed_in, revolved};
     use editor_core::{Coord, Dimension, Operand, TargetAxis};
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
@@ -3833,7 +4018,7 @@ fn the_axis_edit_rows() {
         let quarter = || Formula::turn_over(4).expect("a quarter turn");
         let shaft_placed = if shaft_mated {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(shaft.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(shaft.axis(), housing.axis())],
                 values: vec![
                     (
                         Coord::slide(TargetAxis::Y),
@@ -3851,7 +4036,7 @@ fn the_axis_edit_rows() {
             by_values(-1.0, none())
         } else {
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(collar.axis(), housing.axis())],
+                mates: vec![crate::fixture::same(collar.axis(), housing.axis())],
                 values: vec![
                     (Coord::slide(TargetAxis::Y), len(-1.0)),
                     (Coord::SPIN, none()),
@@ -3860,7 +4045,7 @@ fn the_axis_edit_rows() {
         };
         let collar_copy = placed_in(&mut r, &housing.body(), collar.body(), collar_placed);
         let union = r.insert(Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 editor_core::BodyRead::plain(housing.body()),
                 editor_core::BodyRead::plain(Operand::output(collar_copy, 0)),
                 editor_core::BodyRead::plain(Operand::output(shaft_copy, 0)),
@@ -3938,7 +4123,7 @@ fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
             Vec::<String>::new(),
             "evaluates"
         );
-        // The housing's band is the first cell of the bore's two rows.
+        // The housing's band is the first cell of the bore's row.
         let housing = cd
             .doc
             .ids()
@@ -3956,8 +4141,8 @@ fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
             .collect();
         assert_eq!(
             bore.len(),
-            2,
-            "bore2 at top {bore2_at_top}: the bore's two rows"
+            1,
+            "bore2 at top {bore2_at_top}: the bore's one row"
         );
         for p in &bore {
             match (bore2_at_top, p) {
@@ -4029,7 +4214,7 @@ fn a_refused_bundle_states_nothing() {
         },
     );
     let union = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(housing.body()),
             editor_core::BodyRead::plain(Operand::output(shaft_copy, 0)),
         ]),
@@ -4042,7 +4227,7 @@ fn a_refused_bundle_states_nothing() {
             &housing.body(),
             ghost.body(),
             editor_core::Placed {
-                mates: vec![crate::fixture::mate(
+                mates: vec![crate::fixture::same(
                     crate::fixture::axis(Operand::select(ghost.body(), vec![wall])),
                     to,
                 )],
@@ -4064,7 +4249,7 @@ fn a_refused_bundle_states_nothing() {
             vec![shaft_wall],
         )),
     );
-    let text = editor_core::save(&r.doc, &[], Tol::witness()).expect("saves");
+    let text = editor_core::save(&r.doc, Tol::witness()).expect("saves");
     let doctored = crate::wire::doctored(&text, |w| {
         let nodes = &mut w["snapshot"]["nodes"];
         let moved = nodes[second.0.to_string()]["Place"]["constraints"]
@@ -4077,8 +4262,7 @@ fn a_refused_bundle_states_nothing() {
             .insert(1, moved);
     });
     let doc = editor_core::load(&doctored, Tol::witness())
-        .expect("the load door admits each mate on its own")
-        .doc;
+        .expect("the load door admits each mate on its own");
     let ev = run(&doc);
     assert!(
         crate::corpus::failures(&ev)
@@ -4226,15 +4410,24 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                     let residuals = match key {
                         EntityKey::Face(face) => {
                             match body.face_surface(*face).expect("a face has a surface") {
-                                Surface::Cylinder { origin, axis, .. } => {
-                                    line_on(*origin, Some(*axis))
+                                Surface::Cylinder { frame, .. } => {
+                                    let (origin, axis) = (frame.origin(), frame.axis());
+                                    line_on(origin, Some(axis))
                                 }
-                                Surface::Cone { apex, axis, .. } => line_on(*apex, Some(*axis)),
-                                Surface::Torus { center, axis, .. } => {
-                                    line_on(*center, Some(*axis))
+                                Surface::Cone { frame, .. } => {
+                                    let (apex, axis) = (frame.origin(), frame.axis());
+                                    line_on(apex, Some(axis))
                                 }
-                                Surface::Sphere { center, .. } => line_on(*center, None),
-                                Surface::Plane { normal, .. } => {
+                                Surface::Torus { frame, .. } => {
+                                    let (center, axis) = (frame.origin(), frame.axis());
+                                    line_on(center, Some(axis))
+                                }
+                                Surface::Sphere { frame, .. } => {
+                                    let center = frame.origin();
+                                    line_on(center, None)
+                                }
+                                Surface::Plane { frame, .. } => {
+                                    let normal = frame.axis();
                                     let c = normal.cross(dir);
                                     vec![c.x, c.y, c.z]
                                 }
@@ -4248,17 +4441,13 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                             .map(geom_brep::EdgeCurve::carrier)
                             .expect("an edge has a carrier")
                         {
-                            Curve3::Circle(geom::Circle {
-                                frame:
-                                    geom::Frame {
-                                        origin: center,
-                                        axis,
-                                        ..
-                                    },
-                                ..
-                            }) => line_on(*center, Some(*axis)),
+                            Curve3::Circle(the_circle @ geom::Circle { .. }) => {
+                                let frame = the_circle.frame();
+                                let (center, axis) = (frame.origin(), frame.axis());
+                                line_on(center, Some(axis))
+                            }
                             Curve3::Line(geom::Line { origin, dir }) => {
-                                line_on(*origin, Some(*dir))
+                                line_on(*origin, Some(dir.get()))
                             }
                             other => {
                                 panic!("{}: an edge read about the axis on {other:?}", cd.name)
@@ -4358,7 +4547,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
         &housing.body(),
         shaft.body(),
         editor_core::Placed {
-            mates: vec![crate::fixture::mate(
+            mates: vec![crate::fixture::same(
                 shaft.axis(),
                 crate::fixture::axis(Operand::select(
                     Operand::output(housing_copy, 0),
@@ -4372,7 +4561,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
         },
     );
     let union = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(Operand::output(housing_copy, 0)),
             editor_core::BodyRead::plain(Operand::output(shaft_copy, 0)),
         ]),
@@ -4392,7 +4581,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
         .collect();
     assert_eq!(
         walls,
-        vec![Proof::Structural(Rung::CarrierVerdict); 2],
+        vec![Proof::Structural(Rung::CarrierVerdict); 1],
         "the bore and the shaft: one axis by the mate, one bore, one sense"
     );
 }
@@ -4440,6 +4629,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
                             ProfileEdgeRef::Piece {
                                 step,
                                 role: PieceRole::Piece(k),
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -4516,6 +4706,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
                     ProfileEdgeRef::Piece {
                         step,
                         role: PieceRole::Piece(k),
+                        member: Vec::new(),
                     }
                     .into(),
                 )],

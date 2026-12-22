@@ -10,7 +10,7 @@
 //! (`census::sweep_cross_solid_backstop`), which reads vertices only and
 //! refuses where all of them touch
 //! (`work/inside/the-census-material-probe-reads-only-vertices-so-a-flush-nested-solid-is-undecided.md`).
-//! The reader of the side at infinity (`boolean::solid_contain`
+//! The reader of the side at infinity (`solid_contain`
 //! `side_at_infinity`) reads its third rung alone, [`planar_interior_point`],
 //! as points to aim at rather than witnesses to probe.
 //! The result sort, the uncut-shell verdict and the census ask it under
@@ -57,17 +57,18 @@
 //! a complex every point of which on a planar face, an edge or a vertex
 //! lies on another surface reads nothing.
 
+use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::boolean::PointInSolidError;
-use crate::boolean::SolidContainment;
-use crate::boolean::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::face_normal::face_plane;
 use crate::live::{Proven, proven};
-use crate::props::{QuadLane, ShellRole};
+use crate::props::ShellRole;
+use crate::solid_contain::PointInSolidError;
+use crate::solid_contain::SolidContainment;
+use crate::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
 use geom_core::ladder::{Answering, Climb, Disagree, Ranked, Rung, climb_evidence};
 
 /// What one witness read against the probed surfaces, `K` the refusal a
@@ -181,7 +182,7 @@ impl Cell {
 /// the reader of each cell's witness: `None` for a cell already read or
 /// one that offers none.
 #[allow(clippy::type_complexity)]
-fn cells<'a, T: Decide>(
+fn cells<'a, T: geom_brep::ScalarLanes>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
     band: Band,
@@ -278,7 +279,7 @@ fn witness_rung<T: Decide, S, K, E: From<LadderRefusal>>(
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-pub(crate) fn ladder<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -286,6 +287,7 @@ pub(crate) fn ladder<T: Decide, S, E: From<LadderRefusal>>(
 ) -> Result<Reading<S>, E> {
     let (cells, mut witness) = cells(body, faces, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
+    // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
     let climbed = climb_evidence(Answering::Any, cells, |cell| {
         witness_rung(witness(cell), &mut probe, (&mut on_boundary, &mut in_band))
     });
@@ -329,7 +331,7 @@ pub(crate) enum Agreed<S> {
 ///
 /// As [`ladder`]: a refusal about the complex or the probed surface
 /// stops the reading.
-pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
@@ -353,6 +355,7 @@ pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
         by_rung[cell.rung()].push(cell);
     }
     for rung in by_rung {
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = geom_core::ladder::climb_agreeing(
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
@@ -384,7 +387,7 @@ pub(crate) fn ladder_agreeing<T: Decide, S, E: From<LadderRefusal>>(
 ///
 /// [`LadderRefusal`] where the face does not walk or its in-face walk
 /// refuses other than in band.
-pub(crate) fn planar_interior_point<T: Decide>(
+pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -400,7 +403,7 @@ pub(crate) fn planar_interior_point<T: Decide>(
 /// midpoint of each pair of the face's vertices, over its outer loop
 /// and every ring, then the points across its edges ([`across_edges`]).
 /// `None` when no candidate certifies.
-fn face_interior_point<T: Decide>(
+fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -417,11 +420,20 @@ fn face_interior_point<T: Decide>(
         .enumerate()
         .flat_map(|(i, &a)| vertices[i + 1..].iter().map(move |&b| chord_midpoint(a, b)));
     for q in triples.chain(chords) {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }
     }
+    // question-mark: not-a-search — face_interior_point's reads carry only refusals of the whole
+    // query (certified_in_face reads every inconclusive refusal as `false` itself, and the face
+    // walks' Desync aborts).
     for q in across_edges(body, face, normal, band)? {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }
@@ -433,8 +445,7 @@ fn face_interior_point<T: Decide>(
 /// null scaffolding, which has no carrier to read.
 #[track_caller]
 fn witnessed_curve<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<&geom_brep::EdgeCurve<T>> {
-    body.edge_curve_linked(e, proven(&body.edges, e, EntityId::Edge))
-        .certified()
+    body.proven_edge(e).certified()
 }
 
 /// The direction into a face from a half-edge of it running along `t`,
@@ -476,8 +487,11 @@ fn across_edges<T: Decide>(
         carriers.push(curve.carrier());
         let (t0, t1) = curve.params();
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
-        let w = inward(normal, if plus { t } else { -t }).normalize();
-        if [w.x, w.y, w.z].iter().all(|c| !c.is_poison()) {
+        let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
+        if [w.get().x, w.get().y, w.get().z]
+            .iter()
+            .all(|c| !c.is_poison())
+        {
             inward_lines.push(geom::Line {
                 origin: curve.mid_point(),
                 dir: w,
@@ -492,7 +506,7 @@ fn across_edges<T: Decide>(
                 if geom_core::is_finite_length(s)
                     && crate::validate::definitely_positive("stands_across_meeting", s, band)
                 {
-                    out.push(m + w * (s * half));
+                    out.push(m + w.get() * (s * half));
                 }
             }
         }
@@ -506,6 +520,10 @@ fn across_edges<T: Decide>(
 /// two lines are parallel), both roots of a conic's quadratic (one
 /// double root where the line misses it, read at its nearest
 /// approach). Empty for a spiric or a spline.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 fn line_meetings<T: Decide>(
     c: &geom::Curve3<T>,
     normal: Vec3<T>,
@@ -515,7 +533,7 @@ fn line_meetings<T: Decide>(
         let v = axis.cross(u);
         let r = m - center;
         let (x0, y0) = (r.dot(u) / a, r.dot(v) / b);
-        let (xw, yw) = (w.dot(u) / a, w.dot(v) / b);
+        let (xw, yw) = (w.get().dot(u) / a, w.get().dot(v) / b);
         let qa = xw.powi(2) + yw.powi(2);
         let qb = (x0 * xw + y0 * yw) * T::from_f64(2.0);
         let qc = x0.powi(2) + y0.powi(2) - T::one();
@@ -527,27 +545,22 @@ fn line_meetings<T: Decide>(
     };
     match *c {
         geom::Curve3::Line(geom::Line { origin, dir }) => {
-            vec![(origin - m).cross(dir).dot(normal) / w.cross(dir).dot(normal)]
+            vec![(origin - m).cross(dir.get()).dot(normal) / w.get().cross(dir.get()).dot(normal)]
         }
-        geom::Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) => conic(center, axis, u_ref, radius, radius),
-        geom::Curve3::Ellipse(geom::Ellipse {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            semi_u,
-            semi_v,
-        }) => conic(center, axis, u_ref, semi_u, semi_v),
+        geom::Curve3::Circle(circle) => {
+            let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
+            let radius = circle.radius();
+            conic(center, axis, u_ref, radius, radius)
+        }
+        geom::Curve3::Ellipse(ellipse) => {
+            let (center, axis, u_ref) = (
+                ellipse.frame().origin(),
+                ellipse.axis(),
+                ellipse.plane_basis().0,
+            );
+            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
+            conic(center, axis, u_ref, semi_u, semi_v)
+        }
         geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
             Vec::new()
         }
@@ -606,7 +619,7 @@ fn chord_midpoint<T: Decide>(a: Point3<T>, b: Point3<T>) -> Point3<T> {
 /// carrier the walk cannot cross among them, and that face then offers
 /// no candidate, as a curved face offers none. Any other refusal is an
 /// error.
-fn certified_in_face<T: Decide>(
+fn certified_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
@@ -635,12 +648,12 @@ pub(crate) struct ShellRead {
 impl ShellRead {
     /// `shell` read, or the shell's typed refusal where its role cannot
     /// be ([`crate::props::shell_role`]).
-    pub(crate) fn of<T: Decide>(
+    pub(crate) fn of<T: crate::props::AtRestPolicy>(
         body: &Body<T>,
         shell: ShellKey,
         band: Band,
         tol: Tol,
-        quad: Option<QuadLane<T>>,
+        quad: Option<T::QuadLane>,
     ) -> Result<Self, crate::props::ShellClassifyError> {
         crate::props::shell_role(body, shell, band, tol, quad).map(|role| Self {
             shell,
@@ -752,6 +765,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
         .filter(|&(t, _)| t != i && may_enclose(t));
     // `Witness` read the other way up from the witness ladder's table
     // (`witness_rung`): here `On` answers and a side passes.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
         match Witness::of(point_in_solid_faces(body, &other.sel, q, band, tol)) {
             Ok(Witness::Side(side)) => {
@@ -808,7 +822,7 @@ mod rung_three_rows {
         let circle = geom::Curve3::circle(
             center,
             Vec3::new(0.0, 0.0, 1.0),
-            0.2,
+            geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)

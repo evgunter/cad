@@ -9,20 +9,20 @@
 //! book's `ssortnulledges` ordering/orientation discipline is
 //! enforced as the derived sense data below, not as a sort).
 //!
-//! The section frame a curved germ turns about is read here too, keyed
-//! by the germ's two surface kinds ([`germ_section_loops`],
-//! [`pair_section_frame_at`]): a straight pair has none, each conic pair
-//! names its centre and axis, and the plane×torus pair names two loops
-//! with a frame each ([`SectionLoops`]), of which a germ takes the one
-//! its branch names ([`germ_section_frame`]; the branch is decided where
-//! the germ is minted, [`germ_branch`]). Two cylinders are read on their
-//! section value instead ([`cylinder_read`]): every pose's carried
-//! components, the parallel pose's rulings and the bisector pose's arcs
-//! between its nodes among them.
-//! A straight section of two lines through a point — a plane through a
-//! cone's apex — names its lines the same way ([`SectionPick::Line`]):
-//! two germs face only where their branches agree, on a loop or a line
-//! alike ([`facing`]).
+//! A germ's partners are ordered by their feet's parameter along the
+//! germ's locus ([`along_sign`]): on the component of the pair's
+//! section the operation's table carries ([`along_facing`]; the branch
+//! a germ rides is decided where it is minted, [`germ_branch`]), on
+//! the closed conic of the circle or ellipse edge a germ runs along
+//! ([`edge_facing`], [`EdgeLoop`]), and otherwise on the germ's own
+//! straight line ([`straight_facing`]), which the pair's kinds prove
+//! straight ([`germ_locus`], [`pair_section_straight_at`]). Two cylinders
+//! are read on their section value ([`cylinder_read`]): every pose's
+//! carried components, the parallel pose's rulings and the bisector
+//! pose's arcs between its nodes among them. A plane×cone pair rides its
+//! section value as well: its conic, or the four rays a plane through
+//! the cone's apex cuts from it, each leaving the apex node
+//! ([`rides_carried`]).
 //!
 //! # Matching is germ identity, not slots or senses (the below-copy
 //! # audit)
@@ -143,11 +143,12 @@
 //! scan order picks among pairs only where the round is all mutual, which
 //! leaves the matching the same in every order, and a tie elsewhere
 //! refuses. The criterion
-//! reads only record data — loci, senses, site points, section
-//! frames — and the segments are decided before any chord is minted.
+//! reads only record data — loci, senses, site points, the feet of
+//! sites on their section's components or their edge's conic — and the
+//! segments are decided before any chord is minted.
 //! Surgery moves no site, but a chord dividing a face moves the
-//! boundary vertices a section frame is levered at ([`frame_lever`]),
-//! so every frame and kind arm the join reads is read in that
+//! face covers a straight pair's proof is levered at ([`straight_extent`]),
+//! so every locus and kind arm the join reads is read in that
 //! pre-surgery state ([`SegmentPair`]). A record left whole whose two
 //! germs are one closed loop through its one site, a wrap edge or a
 //! closed edge's vertex, is one more segment
@@ -161,7 +162,7 @@
 //! degenerate results are netted at the component stage instead.
 
 use geom_brep::SectionPick;
-use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -172,17 +173,16 @@ use super::{
 };
 use crate::body::Body;
 use crate::chord_join::{
-    ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, RimSide, SegmentCurve,
-    SegmentEdge,
+    ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve, SegmentEdge,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
-use crate::face_normal::{NormalAtError, face_outward_normal};
+use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
-use crate::ring_path::LoopSplit;
-use crate::validate::{decide, decide_positive};
+use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
+use geom_core::scalar_map::MapScalar as _;
 
 /// The K funnel name of a germ plane's normal-length decision: the
 /// boolean reads a plane carrier's normal into the section lanes, and
@@ -228,8 +228,6 @@ enum GermLane<T: geom_core::Real> {
     PlaneWall((Point3<T>, UnitVec3<T>)),
     /// A a wall, B planar: A's chords lie in B's plane.
     WallPlane((Point3<T>, UnitVec3<T>)),
-    /// A sphere pair: both sides' chords lie in the radical plane.
-    Radical((Point3<T>, UnitVec3<T>)),
     /// Two cones through one apex: both common rulings lie in the plane
     /// they span ([`cone_apex_plane`]), and each side's chord is its own
     /// wall's ruling in it.
@@ -258,9 +256,7 @@ impl<T: geom_core::Real> GermLane<T> {
             Self::Carried(_) => (RingClosure::Chord, RingClosure::Chord),
             Self::PlaneWall(plane) => (RingClosure::Planar, RingClosure::Wall(plane)),
             Self::WallPlane(plane) => (RingClosure::Wall(plane), RingClosure::Planar),
-            Self::Radical(plane) | Self::Rulings(plane) => {
-                (RingClosure::Wall(plane), RingClosure::Wall(plane))
-            }
+            Self::Rulings(plane) => (RingClosure::Wall(plane), RingClosure::Wall(plane)),
             Self::EdgePlane {
                 on: Operand::A,
                 plane,
@@ -285,8 +281,6 @@ enum KindArm {
     PlaneWall,
     /// [`GermLane::WallPlane`].
     WallPlane,
-    /// [`GermLane::Radical`].
-    Spheres,
     /// [`GermLane::Rulings`]: a cone pair through one apex, which meet in
     /// rulings through it ([`segment_arm`], [`cone_apex_plane`]).
     Apex,
@@ -299,12 +293,11 @@ enum KindArm {
 /// The kind arm of a germ face pair by its kinds, A's kind first.
 fn kind_arm(a: geom::SurfaceKind, b: geom::SurfaceKind) -> KindArm {
     use crate::meeting::plane_joins;
-    use geom::SurfaceKind::{Plane, Sphere};
+    use geom::SurfaceKind::Plane;
     match (a, b) {
         (Plane, Plane) => KindArm::Planar,
         (Plane, wall) if plane_joins(wall) => KindArm::PlaneWall,
         (wall, Plane) if plane_joins(wall) => KindArm::WallPlane,
-        (Sphere, Sphere) => KindArm::Spheres,
         _ => KindArm::None,
     }
 }
@@ -324,15 +317,15 @@ fn keyed_surface<T: geom_core::Real>(
     face: FaceKey,
 ) -> (crate::geometry::SurfaceKey, &geom::Surface<T>) {
     let face = body.proven_face(face);
-    (face.record().surface, face.surface())
+    (face.record().surface, face.expect_described())
 }
 
 /// **A segment's germ face pair, as [`bool_connect`] reads it** before
 /// any segment's surgery divides a face: each face's surface with its
 /// key, A's first, the pair's kind arm ([`segment_arm`]), which a
 /// segment along an edge of both solids takes none of, and, for a
-/// segment whose two ends are one record, the germ's own loop of the
-/// pair's section ([`germ_section_frame`]). A segment inside a face of
+/// segment whose two ends are one record, the closed conic of the edge
+/// its germ runs along ([`EdgeLoop`]). A segment inside a face of
 /// each operand on a pair the operation's section table carries on a
 /// fitted component takes no kind arm: `carried` names that component,
 /// the one its germ's branch names, which its chords are arcs of.
@@ -341,10 +334,10 @@ struct SegmentPair<T: geom_core::Real> {
     b: (crate::geometry::SurfaceKey, geom::Surface<T>),
     arm: Option<KindArm>,
     carried: Option<usize>,
-    site_loop: Option<SectionLoop<T>>,
+    site_loop: Option<EdgeLoop<T>>,
 }
 
-impl<T: Decide> SegmentPair<T> {
+impl<T: crate::props::AtRestPolicy> SegmentPair<T> {
     /// The pair `seg`'s germ was recorded against, read in `red`.
     fn read(
         red: &BooleanReduction<T>,
@@ -375,11 +368,14 @@ impl<T: Decide> SegmentPair<T> {
         };
         let [(entry, _), (cand, _)] = seg.ends;
         let site_loop = if entry == cand && carried.is_none() {
-            Some(
-                germ_section_frame(red, germ, band)?.ok_or(BooleanError::JoinDesync {
-                    what: "a one-site section loop has no conic frame",
-                })?,
-            )
+            match germ_locus(&red.sections, (&red.a, &red.b), germ, band)? {
+                GermLocus::Edge(edge) => Some(edge),
+                GermLocus::Straight => {
+                    return Err(BooleanError::JoinDesync {
+                        what: "a one-site section loop runs along no conic edge",
+                    });
+                }
+            }
         } else {
             None
         };
@@ -416,8 +412,8 @@ fn segment_arm<T: Decide>(
 ) -> Result<KindArm, BooleanError> {
     // Two cones through one apex meet in rulings through it, the plane
     // they span their straight lane's.
-    if let (geom::Surface::Cone { apex: p1, .. }, geom::Surface::Cone { apex: p2, .. }) = (sa, sb)
-        && super::fan::cones_share_apex(*p1, *p2, band).map_err(|diag| {
+    if let (geom::Surface::Cone { frame: f1, .. }, geom::Surface::Cone { frame: f2, .. }) = (sa, sb)
+        && super::fan::cones_share_apex(f1.origin(), f2.origin(), band).map_err(|diag| {
             BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag)
         })?
     {
@@ -466,7 +462,7 @@ enum IslandClosing<'a, T: geom_core::Real> {
     /// an arc of a plane section or a cone's ruling
     /// ([`crate::chord_join::path_island_winding`]).
     Quadric(&'a SegmentCurve<T>),
-    /// A cylinder, sphere, torus or spline face closed by a carried chord,
+    /// A cylinder, sphere, cone, torus or spline face closed by a carried chord,
     /// whose run may hold earlier carried chords: closed by the chord's arc with its
     /// evidence of lying on the face
     /// ([`crate::chord_join::path_island_winding_closed_by`]).
@@ -492,20 +488,19 @@ struct SolidJoin {
 /// what makes two chords' reads of one entry the same datum.
 ///
 /// The shapes are kept apart because they depend on different things:
-/// a partner copy depends on the partner face's surface alone, a
-/// radical plane on BOTH spheres, an edge's plane on that edge's curve.
-/// Keying the radical plane by the partner face alone hands a second
-/// sphere of THIS body the first one's plane — a chord described
+/// a partner copy depends on the partner face's surface alone, the
+/// apex plane of two cones on BOTH cones, an edge's plane on that
+/// edge's curve. Keying the apex plane by the partner face alone hands a
+/// second cone of THIS body the first one's plane — a chord described
 /// against a plane it does not lie in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum AuxDatum {
     /// A copy of the OTHER body's germ face's surface (a partner plane
     /// for a wall-side chord, a partner wall for a planar-side one).
     Partner(FaceKey),
-    /// The radical plane of a sphere pair, or the plane two cones
-    /// through one apex cross in: this body's surface and the other
-    /// body's.
-    Radical {
+    /// The plane two cones through one apex cross in: this body's
+    /// surface and the other body's.
+    ApexPlane {
         own: crate::geometry::SurfaceKey,
         partner: crate::geometry::SurfaceKey,
     },
@@ -533,7 +528,7 @@ impl SolidJoin {
     /// half ([`ChordJoiner::segment_curve`]). A match whose two chords
     /// are both skipped — a loop holding both halves of the segment's
     /// edge — is refused.
-    fn curve<T: Decide>(
+    fn curve<T: geom_brep::ScalarLanes>(
         &self,
         body: &mut Body<T>,
         plan: &JoinPlan,
@@ -549,24 +544,21 @@ impl SolidJoin {
     }
 
     /// The wall-side curve against the germ plane through `origin` with
-    /// chart normal `normal`, on the loop `branch` names, through
+    /// chart normal `normal`, through
     /// [`JoinLane::Split`], its aux plane read from and minted into
     /// [`Self::aux`] under `datum`.
-    #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-    fn split_curve<T: Decide>(
+    fn split_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (origin, normal): (Point3<T>, UnitVec3<T>),
         datum: AuxDatum,
-        branch: SectionPick,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
         let mut ctx = crate::chord_join::SectionCtx {
             origin,
             normal,
             plane_key: self.aux.get(&datum).copied(),
-            branch: Some(branch),
         };
         let curve = self.curve(body, plan, JoinLane::Split(&mut ctx), leave)?;
         if let Some(k) = ctx.plane_key {
@@ -575,18 +567,16 @@ impl SolidJoin {
         Ok(curve)
     }
 
-    /// The planar-side curve against the partner `wall`, on the loop
-    /// `branch` names, through [`JoinLane::BoolPlanar`], the wall copy
+    /// The planar-side curve against the partner `wall`, through
+    /// [`JoinLane::BoolPlanar`], the wall copy
     /// keyed by `partner_face`; `window` is that face's along a cone's
     /// axis.
-    #[allow(clippy::too_many_arguments)] // one internal lane, each argument a named duty
-    fn bool_planar_curve<T: Decide>(
+    fn bool_planar_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
         (wall, window): (geom::Surface<T>, Option<geom::cover::Cover<T>>),
         partner_face: FaceKey,
-        branch: SectionPick,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
         let datum = AuxDatum::Partner(partner_face);
@@ -595,7 +585,6 @@ impl SolidJoin {
             wall,
             window,
             partner_key: &mut partner,
-            branch,
         };
         let curve = self.curve(body, plan, lane, leave)?;
         if let Some(k) = partner {
@@ -608,11 +597,11 @@ impl SolidJoin {
     /// component of the germ pair's carried section, through
     /// [`JoinLane::Carried`]: the partner face's surface `partner` copied
     /// into this body once per `datum` ([`Self::aux`]).
-    fn carried_curve<T: Decide>(
+    fn carried_curve<T: geom_brep::ScalarLanes>(
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
-        (seated, partner): (&SeatedCarried<T>, geom::Surface<T>),
+        (seated, partner): (&SeatedCarried<T>, crate::SurfaceSlot<T>),
         datum: AuxDatum,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
@@ -649,7 +638,7 @@ impl SolidJoin {
         curve: &SegmentCurve<T>,
         segment: Option<EdgeKey>,
         tol: Tol,
-    ) -> Result<(), BooleanError> {
+    ) -> Result<Vec<EdgeKey>, BooleanError> {
         let reordered;
         let plan = if roles == plan.halves() {
             plan
@@ -659,10 +648,9 @@ impl SolidJoin {
         };
         let minted = self.joiner.join(body, plan, curve, tol).map_err(of_join)?;
         if let Some(edge) = segment {
-            self.along
-                .extend(minted.into_iter().map(|chord| (edge, chord)));
+            self.along.extend(minted.iter().map(|&chord| (edge, chord)));
         }
-        Ok(())
+        Ok(minted)
     }
 }
 
@@ -685,7 +673,11 @@ fn of_join(refusal: JoinError) -> BooleanError {
 }
 
 impl SolidJoin {
-    fn new<T: Decide>(red: &BooleanReduction<T>, operand: Operand, band: Band) -> Self {
+    fn new<T: crate::props::AtRestPolicy>(
+        red: &BooleanReduction<T>,
+        operand: Operand,
+        band: Band,
+    ) -> Self {
         Self {
             joiner: ChordJoiner::new(band),
             sides: Sides::new(red, operand),
@@ -704,7 +696,7 @@ struct Sides {
 }
 
 impl Sides {
-    fn new<T: Decide>(red: &BooleanReduction<T>, operand: Operand) -> Self {
+    fn new<T: crate::props::AtRestPolicy>(red: &BooleanReduction<T>, operand: Operand) -> Self {
         let mut in_set = SecondaryMap::new();
         let mut out_set = SecondaryMap::new();
         for r in red.null_edges_of(operand) {
@@ -817,7 +809,9 @@ impl SegmentLane {
 
 /// Every pair record with its germs, none consumed, in `red.null_pairs`
 /// order.
-fn open_records<T: Decide>(red: &BooleanReduction<T>) -> Result<Vec<OpenRecord<T>>, BooleanError> {
+fn open_records<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+) -> Result<Vec<OpenRecord<T>>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     // Per-operand germ maps (edge keys are body-lineage-scoped — one
     // map across both bodies would collide).
@@ -851,7 +845,7 @@ fn open_records<T: Decide>(red: &BooleanReduction<T>) -> Result<Vec<OpenRecord<T
 /// **Every segment the join builds**: the matched ones
 /// ([`matched_records`]), then each one-site loop
 /// ([`one_site_segments`]).
-pub(super) fn join_segments<T: Decide>(
+pub(super) fn join_segments<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     band: Band,
 ) -> Result<Vec<SectionSegment<T>>, BooleanError> {
@@ -868,7 +862,7 @@ pub(super) fn join_segments<T: Decide>(
 /// Reads the records and the annotated clones' site points; the surgery
 /// changes neither.
 #[allow(clippy::type_complexity)] // (segments, records)
-fn matched_records<T: Decide>(
+fn matched_records<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     band: Band,
 ) -> Result<(Vec<SectionSegment<T>>, Vec<OpenRecord<T>>), BooleanError> {
@@ -891,17 +885,17 @@ fn matched_records<T: Decide>(
 }
 
 /// **Whether `rec` is a one-site record**: neither of its germs is
-/// used, both name one locus on both operands, and that locus pair's
-/// section is curved, so the record's germs, at one site of one loop of
-/// it, can only match each other. Its A germ and the loop its branch
-/// names, `None` for a pair the join reads by its carried components
-/// and not by a frame ([`rides_carried`]).
-#[allow(clippy::type_complexity)] // (germ, its loop)
-fn one_site<T: Decide>(
+/// used, both name one locus on both operands, and that locus is
+/// curved, so the record's germs, at one site of one loop of it, can
+/// only match each other. Its A germ and, for germs along a conic edge,
+/// the edge's closed conic ([`EdgeLoop`]); `None` for a pair the join
+/// reads by its carried components ([`rides_carried`]).
+#[allow(clippy::type_complexity)] // (germ, its edge's loop)
+fn one_site<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     rec: &OpenRecord<T>,
     band: Band,
-) -> Result<Option<(HalfGerm<T>, Option<SectionLoop<T>>)>, BooleanError> {
+) -> Result<Option<(HalfGerm<T>, Option<EdgeLoop<T>>)>, BooleanError> {
     let [(g0, used0), (g1, used1)] = rec.a;
     if used0 || used1 || g0.a_locus != g1.a_locus || g0.b_locus != g1.b_locus {
         return Ok(None);
@@ -909,14 +903,16 @@ fn one_site<T: Decide>(
     if germ_rides_carried(&red.sections, (&red.a, g0.a_face), (&red.b, g0.b_face), &g0)? {
         return Ok(Some((g0, None)));
     }
-    let Some(loops) = germ_loops(red, &g0, band)? else {
-        return Ok(None);
-    };
-    Ok(Some((g0, Some(loops.pick(g0.branch)?))))
+    Ok(
+        match germ_locus(&red.sections, (&red.a, &red.b), &g0, band)? {
+            GermLocus::Straight => None,
+            GermLocus::Edge(edge) => Some((g0, Some(edge))),
+        },
+    )
 }
 
 /// The site of an A germ.
-fn germ_site<T: Decide>(
+fn germ_site<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
 ) -> Result<Point3<T>, BooleanError> {
@@ -931,41 +927,37 @@ fn germ_site<T: Decide>(
 /// one site holds both of its germs, one each way round it, on one pair
 /// record. The loop is one segment, from that site round the whole loop
 /// back to it ([`crate::chord_join`]'s self-loop chord): its two ends are
-/// the record's two slots. Two shapes close at one site
-/// ([`closes_at_its_site`]):
+/// the record's two slots. Which records close at one site, and which
+/// are left for the [`JoinError::SingleSiteSectionLoop`] refusal, is
+/// [`closes_at_its_site`]'s table, stated there alone; this reads the
+/// records [`matched_records`]' quiescence left.
 ///
-/// - **a transverse section of a one-face closed wall** that crosses the
-///   wall's wrap edge (both its halves bound that face) once, piercing
-///   the partner's planar face there, or meeting a vertex of its
-///   boundary, where the loop only touches that boundary (a wall
-///   tangent to a hole's along the wrap edge);
-/// - **a closed edge lying in the partner** (a one-segment circle or
-///   ellipse, both of whose ends are its one vertex): the loop is that
-///   edge, and the
-///   site is its vertex. The partner holds it inside a planar or a
-///   spherical face, whose interior the site pierces; inside a planar
-///   face whose boundary passes through the site, where the loop only
-///   touches that boundary (two rims tangent at their vertices); or
-///   along a closed edge of its own through the same site.
+/// A record is read on the closed conic of the edge its germs run along
+/// ([`EdgeLoop`], [`edge_foot`]), and otherwise on the component of its
+/// carried section both germs stand on ([`carried_foot`]), read only
+/// once [`closes_at_its_site`] admits it.
 ///
-/// Read from the records [`matched_records`]' quiescence left. Every
-/// other [`one_site`] record is left for the
-/// [`JoinError::SingleSiteSectionLoop`] refusal: a pierce of a face
-/// the joiner cannot side a whole conic on, a site on both operands'
-/// wrap edges, a site where a pierce meets an edge of another face, a
-/// transverse section or a closed edge meets one in a curved face, and
-/// a closed edge on a carrier the joiner does not copy whole
-/// (`crate::chord_join::copies_closed_edge`).
+/// A pierced face holds the loop as a disc of its own: a loop that winds
+/// round the face's surface (round its axis, or a torus's meridian round
+/// the tube) meets the face's seam, since an at-rest face is one disc of
+/// its chart, and reaches no pierce cell. That premise is tier 3's, and a
+/// seamless band would break it
+/// (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`).
+/// An edge's loop is a closed conic, which winds round every cylinder,
+/// cone and torus, so an edge record piercing one is a kernel fault; a
+/// carried record's component, or the node-joined set holding it, says
+/// whether it winds ([`component_winds`]).
 ///
-/// Where a record is taken, three things are kernel bugs, refused as
+/// Where a record is taken, these are kernel bugs, refused as
 /// [`BooleanError::JoinDesync`]: another record naming its locus pair
-/// on the same loop of its section ([`SectionLoops`]; each loop is one
-/// closed curve, which the record's two germs then cover alone, while a
-/// section of two loops, the plane×torus pair's, carries the other
-/// loop's records); B germs whose loci are not the A germs'; and two
-/// germs that agree in sense or turn one way round the loop (insertion
-/// mints a null edge's two germs facing apart).
-fn one_site_segments<T: Decide>(
+/// on the same loop of its section (each loop is one closed curve, which
+/// the record's two germs then cover alone); B germs whose loci are not
+/// the A germs'; and two germs that agree in sense or turn one way round
+/// the loop, read along the edge's conic or the carried component
+/// (insertion mints a null edge's two germs facing apart), or stand on
+/// two components; and a loop piercing a face whose surface it winds
+/// round.
+fn one_site_segments<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     open: &[OpenRecord<T>],
     band: Band,
@@ -974,15 +966,61 @@ fn one_site_segments<T: Decide>(
     let (sa, sb) = (Sides::new(red, Operand::A), Sides::new(red, Operand::B));
     let mut out = Vec::new();
     for (r, rec) in open.iter().enumerate() {
-        // A pair the join reads from the section table closes at no one
-        // site this join builds: every closing [`closes_at_its_site`]
-        // admits has a planar partner or a closed edge. Its record is
-        // left to the refusal.
-        let Some((g0, Some(frame))) = one_site(red, rec, band)? else {
+        let Some((g0, edge_loop)) = one_site(red, rec, band)? else {
             continue;
         };
-        if !closes_at_its_site(red, &g0, rec.b[0].0.he, band)? {
+        if !closes_at_its_site(red, &g0, rec.b[0].0.he)? {
             continue;
+        }
+        let g1 = rec.a[1].0;
+        let pierced = pierced_face(red, &g0, rec.b[0].0.he)?;
+        let winds_round = || BooleanError::JoinDesync {
+            what: "a one-site loop pierces a face whose surface it winds round: an at-rest face \
+                   is one disc of its chart, so a winding loop meets the face's seam",
+        };
+        match &edge_loop {
+            // An edge's loop is a closed conic, and every closed conic on
+            // a cylinder, a cone or a torus winds round it.
+            Some(_) => {
+                if let Some((x, f)) = pierced {
+                    let body = if x == Operand::A { &red.a } else { &red.b };
+                    if matches!(
+                        keyed_surface(body, f).1.kind(),
+                        geom::SurfaceKind::Cylinder
+                            | geom::SurfaceKind::Cone
+                            | geom::SurfaceKind::Torus
+                    ) {
+                        return Err(winds_round());
+                    }
+                }
+            }
+            // A record on a carried section is read on its component:
+            // both germs stand on the one component and leave it opposite
+            // ways, and the component, or the node-joined set holding it,
+            // says whether it winds round each surface.
+            None => {
+                let section = germ_section(red, &g0)?.ok_or_else(unheld_section)?;
+                let p = germ_site(red, &g0)?;
+                let foot = |g: &HalfGerm<T>| {
+                    carried_foot((&red.sections, &red.a, &red.b), section, (g, p), band)
+                };
+                let ((f0, up0), (f1, up1)) = (foot(&g0)?, foot(&g1)?);
+                if f0.component != f1.component {
+                    return Err(desync(
+                        "a one-site record's two germs stand on two components of its section",
+                    ));
+                }
+                if up0 == up1 {
+                    return Err(desync(
+                        "a one-site record's two germs turn one way round its loop",
+                    ));
+                }
+                if let Some((x, _)) = pierced
+                    && component_winds(red, &g0, section, f0.component)?[x.index()]
+                {
+                    return Err(winds_round());
+                }
+            }
         }
         for (_, other) in open.iter().enumerate().filter(|&(o, _)| o != r) {
             for (g, _) in &other.a {
@@ -993,7 +1031,6 @@ fn one_site_segments<T: Decide>(
                 }
             }
         }
-        let g1 = rec.a[1].0;
         if rec
             .b
             .iter()
@@ -1006,15 +1043,18 @@ fn one_site_segments<T: Decide>(
         {
             return Err(desync("a one-site record's two germs agree in sense"));
         }
-        let p = germ_site(red, &g0)?;
-        let senses = (
-            rotational_sense(frame.axis, p, g0.dir, band)?,
-            rotational_sense(frame.axis, p, g1.dir, band)?,
-        );
-        if senses.0 == senses.1 {
-            return Err(desync(
-                "a one-site record's two germs turn one way round its loop",
-            ));
+        if let Some(edge) = &edge_loop {
+            let p = germ_site(red, &g0)?;
+            let reading = (&red.sections, &red.a, &red.b);
+            let ((_, up0), (_, up1)) = (
+                edge_foot(reading, edge, (&g0, p), band)?,
+                edge_foot(reading, edge, (&g1, p), band)?,
+            );
+            if up0 == up1 {
+                return Err(desync(
+                    "a one-site record's two germs turn one way round its loop",
+                ));
+            }
         }
         out.push(SectionSegment {
             ends: [(r, 0), (r, 1)],
@@ -1026,107 +1066,120 @@ fn one_site_segments<T: Decide>(
 }
 
 /// **Whether a one-site record's loop closes at its site**
-/// ([`one_site_segments`]), read from what the site is in the germ's cell
-/// on each operand ([`site_cell`]): a wrap edge against a pierce of a
-/// planar face or a vertex of its boundary, or a closed circle or
-/// ellipse against a pierce of a face [`RimSide::of`] sides, against a
-/// vertex on the boundary of a planar face it stands on from the other
-/// side ([`stands_on`]), or against another closed circle or ellipse.
-/// At a boundary vertex the germ's cell is the face, so the loop leaves
-/// the vertex into the face and
-/// returns to it; the joiner mints it in that face as one chord from the
-/// vertex round to itself, dividing the face
-/// (`crate::chord_join::ChordJoiner`'s null strut). A closed edge of
-/// any other carrier has no copy, and its loop is refused. A pierce is
-/// joined in its face as a ring of its own
-/// ([`crate::chord_join::ChordJoiner`]'s lone ring), on the face's
-/// [`RimSide`]; the transverse section's conic is the wall's, not a
-/// plane section, so only a planar face takes it.
-fn closes_at_its_site<T: Decide>(
+/// ([`one_site_segments`]): the one statement of which one-site loops
+/// the join builds. Read from what the site is in the germ's cell on
+/// each operand ([`site_cell`]); [`SiteCell::Wrap`] is a site every real
+/// edge at which has both its halves on the cell's face, a wrap edge (or
+/// its tip). The loop closes as one self-loop chord per operand
+/// (`crate::chord_join`):
+///
+/// - **a wrap edge against a pierce** of a face the chord joiner sides a
+///   closed loop in ([`crate::chord_join::reads_loop_side`]), or against
+///   a vertex of such a face's boundary: a transverse section of a
+///   one-face closed wall crossing its wrap edge once, the wall's side
+///   running from the site round the wall back to it; the pierce is
+///   joined as a ring of its face ([`crate::chord_join::ChordJoiner`]'s
+///   lone ring, sided by [`crate::chord_join::loop_holds_outer`]), and at
+///   a boundary vertex, where the germ's cell is the face, as one chord
+///   from the vertex round to itself dividing the face (its null strut);
+/// - **a wrap edge against a wrap edge**: each operand's side runs from
+///   the site round its own wall, as above (two coaxial revolved walls
+///   carry their wrap edges in one half-plane, so their section circle
+///   meets both at one site);
+/// - **a closed circle or ellipse** (a one-segment edge, both of whose
+///   ends are the site) that the joiner copies whole
+///   (`crate::chord_join::copies_closed_edge`), the loop being that
+///   edge: against a pierce of a face the joiner sides a loop in; against
+///   a vertex on the boundary of a planar face it lies in; against a wrap
+///   edge, whose wall's side
+///   runs round as above; or against another such closed edge.
+///
+/// Every other pair is left for the refusal: a pierce or a boundary
+/// vertex of a face the joiner sides no loop in, a pierce meeting an
+/// edge of another face, a closed edge meeting one in a curved face, and
+/// a closed edge on a carrier the joiner does not copy.
+///
+/// A wall's side running round from its wrap edge rests on the loop
+/// winding round the wall, crossing the wrap edge at the site, whatever
+/// the wall's kind. A loop that only touches the wrap edge there,
+/// winding round nothing, never reaches this table: the crossing layer
+/// escalates the tangent touch first.
+fn closes_at_its_site<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     g0: &HalfGerm<T>,
     b_he: HalfEdgeKey,
-    band: Band,
 ) -> Result<bool, BooleanError> {
-    let rim = |body: &Body<T>, f: FaceKey| RimSide::of(keyed_surface(body, f).1);
+    let reads =
+        |body: &Body<T>, f: FaceKey| crate::chord_join::reads_loop_side(keyed_surface(body, f).1);
+    let planar = |body: &Body<T>, f: FaceKey| {
+        matches!(keyed_surface(body, f).1, geom::Surface::Plane { .. })
+    };
+    let cells = (
+        site_cell(&red.a, g0.a_locus, g0.he)?,
+        site_cell(&red.b, g0.b_locus, b_he)?,
+    );
+    Ok(match cells {
+        (SiteCell::Wrap | SiteCell::Closed(Some(_)), SiteCell::Pierce(f)) => reads(&red.b, f),
+        (SiteCell::Wrap, SiteCell::Other(f)) => reads(&red.b, f),
+        (SiteCell::Pierce(f), SiteCell::Wrap | SiteCell::Closed(Some(_))) => reads(&red.a, f),
+        (SiteCell::Other(f), SiteCell::Wrap) => reads(&red.a, f),
+        (
+            SiteCell::Wrap | SiteCell::Closed(Some(_)),
+            SiteCell::Wrap | SiteCell::Closed(Some(_)),
+        ) => true,
+        (SiteCell::Closed(Some(_)), SiteCell::Other(f)) => planar(&red.b, f),
+        (SiteCell::Other(f), SiteCell::Closed(Some(_))) => planar(&red.a, f),
+        _ => false,
+    })
+}
+
+/// **The face a one-site record's site pierces**, and its operand:
+/// `None` where neither germ's cell is a pierce ([`site_cell`]).
+fn pierced_face<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    g0: &HalfGerm<T>,
+    b_he: HalfEdgeKey,
+) -> Result<Option<(Operand, FaceKey)>, BooleanError> {
     Ok(
         match (
             site_cell(&red.a, g0.a_locus, g0.he)?,
             site_cell(&red.b, g0.b_locus, b_he)?,
         ) {
-            (SiteCell::Wrap, SiteCell::Pierce(f) | SiteCell::Other(f)) => {
-                rim(&red.b, f) == Some(RimSide::Plane)
-            }
-            (SiteCell::Pierce(f) | SiteCell::Other(f), SiteCell::Wrap) => {
-                rim(&red.a, f) == Some(RimSide::Plane)
-            }
-            (SiteCell::Closed(Some(_)), SiteCell::Pierce(f)) => rim(&red.b, f).is_some(),
-            (SiteCell::Pierce(f), SiteCell::Closed(Some(_))) => rim(&red.a, f).is_some(),
-            (SiteCell::Closed(Some(_)), SiteCell::Closed(Some(_))) => true,
-            (SiteCell::Closed(Some(e)), SiteCell::Other(f)) => {
-                rim(&red.b, f) == Some(RimSide::Plane) && stands_on(red, (Operand::A, e), f, band)?
-            }
-            (SiteCell::Other(f), SiteCell::Closed(Some(e))) => {
-                rim(&red.a, f) == Some(RimSide::Plane) && stands_on(red, (Operand::B, e), f, band)?
-            }
-            _ => false,
+            (_, SiteCell::Pierce(f)) => Some((Operand::B, f)),
+            (SiteCell::Pierce(f), _) => Some((Operand::A, f)),
+            _ => None,
         },
     )
 }
 
-/// **Whether closed edge `e` of operand `x` stands on planar face `f` of
-/// the other from the other side**: a planar face of `x` along `e`,
-/// which lies in `f`'s plane, faces the other way as the op reads them
-/// (`bool_rim_face_opposed`, the normals' cosine levered at that face's
-/// reach from `e`; a subtrahend's normals read reversed). A rim
-/// standing on the face (a boss on a plate, or over a hole whose rim it
-/// touches) is joined at the boundary vertex. A rim lying flush in it,
-/// both faces facing one way, is not: joined there, the piece of the
-/// face the rim walls off is bounded by the copy's half that runs
-/// against the rim's own
-/// (`work/tangrim/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
-fn stands_on<T: Decide>(
+/// **Whether carried component `k` of `g0`'s section winds round each
+/// surface** (A's, then B's): its node-joined set's claim where it is an
+/// arc of one ([`geom_brep::PairSection::node_sets`]), its own otherwise
+/// ([`geom_brep::CarriedComponent::winds`]).
+fn component_winds<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
-    (x_is, e): (Operand, EdgeKey),
-    f: FaceKey,
-    band: Band,
-) -> Result<bool, BooleanError> {
-    let (x, y) = match x_is {
-        Operand::A => (&red.a, &red.b),
-        Operand::B => (&red.b, &red.a),
-    };
-    // A ∖ B reads B's complement, whose faces face the other way.
-    let flips = red.op == super::BooleanOp::Subtract;
-    let desync = |what| BooleanError::JoinDesync { what };
-    let plane = |body: &Body<T>, face: FaceKey| {
-        crate::face_normal::face_plane(body, face).map(|p| p.normal)
-    };
-    let Some(n_f) = plane(y, f) else {
-        return Ok(false);
-    };
-    let edge = x
-        .get_edge(e)
-        .ok_or(desync("a germ's closed edge no longer resolves"))?;
-    let curve = x
-        .edge_curve_linked(e, edge)
-        .certified()
-        .ok_or(desync("a germ's closed edge is scaffolding"))?;
-    for h in [edge.he_plus, edge.he_minus] {
-        let face = x
-            .face_of_half_edge(h)
-            .ok_or(desync("a germ's closed edge has a half with no face"))?;
-        let Some(n) = plane(x, face) else {
-            continue;
-        };
-        let arm = crate::wedge_reach(x, [face, face], curve.carrier(), curve.params());
-        let cosine = if flips { -n.dot(n_f) } else { n.dot(n_f) };
-        return Ok(
-            decide("bool_rim_face_opposed", Margin::levered(cosine, arm), band).map_err(
-                |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag),
-            )? == Sign::Negative,
-        );
-    }
-    Ok(false)
+    g0: &HalfGerm<T>,
+    section: &geom_brep::CarriedSection<T>,
+    k: usize,
+) -> Result<[bool; 2], BooleanError> {
+    let own = section
+        .components()
+        .get(k)
+        .ok_or(BooleanError::JoinDesync {
+            what: "a one-site record's foot names no component of its carried section",
+        })?
+        .winds;
+    let listed = red
+        .sections
+        .listed((&red.a, g0.a_face), (&red.b, g0.b_face));
+    Ok(match listed {
+        Some(Ok(listed)) => listed
+            .node_sets()
+            .iter()
+            .find(|set| set.arcs.contains(&k))
+            .map_or(own, |set| set.winds),
+        _ => own,
+    })
 }
 
 /// What a null half's site is in its germ's cell on one operand
@@ -1164,10 +1217,9 @@ fn site_cell<T: Decide>(
         super::Locus::InFace(face) => face,
         super::Locus::OnEdge(e) => {
             let edge = body
-                .get_edge(e)
+                .edge(e)
                 .ok_or(desync("a germ's closed edge no longer resolves"))?;
-            let copied = body
-                .edge_curve_linked(e, edge)
+            let copied = edge
                 .certified()
                 .is_some_and(|c| crate::chord_join::copies_closed_edge(c.carrier()));
             return Ok(SiteCell::Closed(copied.then_some(e)));
@@ -1186,12 +1238,12 @@ fn site_cell<T: Decide>(
     for v in site {
         for k in body.edges_of_vertex_linked(v) {
             let e = body
-                .get_edge(k)
+                .edge(k)
                 .ok_or(desync("a site edge no longer resolves"))?;
-            if body.edge_curve_linked(k, e).null_scaffold().is_some() {
+            if e.curve().has_no_carrier() {
                 continue;
             }
-            for h in [e.he_plus, e.he_minus] {
+            for h in [e.record().he_plus, e.record().he_minus] {
                 if body.face_of_half_edge(h) != Some(face) {
                     return Ok(SiteCell::Other(face));
                 }
@@ -1291,6 +1343,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // Still-loose halves (choose_roles' separation constraint —
         // a role order must not wall a pending half off from its match
         // partner). The chosen halves themselves are being consumed.
+        // question-mark: not-a-search — bool_connect's partners, every segment's.
         let (mut a_loose, mut b_loose) =
             loose_partners(&open, &segments, red, &sa.sides, &sb.sides, band)?;
         a_loose.remove(ea);
@@ -1298,18 +1351,16 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         b_loose.remove(eb);
         b_loose.remove(rb);
         // Curved germ pairs: a pair whose section the operation's
-        // section table carries (cylinder × sphere, the parallel
-        // cylinder pair's rulings) cuts both sides' chords from one
-        // carried component, whatever the kinds. Every
-        // other pair's chord lane comes
-        // from the germ FACE PAIR — plane×plane takes the straight-chord
-        // lane with the partner's plane as its section; plane×cylinder,
-        // plane×sphere (M5 S13) and plane×cone mint the C5 section conic
-        // on both sides (the wall side with the germ plane as context,
-        // the planar side against the partner wall), each taking the arc the
-        // matched germs' directions name, so both solids take the SAME
-        // geometric arc; a sphere pair rides the wall-side lane on both
-        // sides against its radical plane. Any other pair
+        // section table carries cuts both sides' chords from one carried
+        // component, whatever the kinds. Every other pair's chord lane
+        // comes from the germ FACE PAIR — plane×plane takes the
+        // straight-chord lane with the partner's plane as its section; a
+        // plane and a wall the table does not carry (a torus, a cone, or
+        // a germ along a conic edge of one solid) mint the C5 section
+        // conic on both sides (the wall side with the germ plane as
+        // context, the planar side against the partner wall), each taking
+        // the arc the matched germs' directions name, so both solids take
+        // the SAME geometric arc. Any other pair
         // takes the edge-plane lane where its germ runs along a conic
         // edge of one solid in a curved face of the other, and the rest
         // refuse typed citing their C5 routing (per-arm, C12.1).
@@ -1344,17 +1395,15 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // that mint a germ normal, before they mutate the body.
         // A one-site loop's two sites are one, and its chord runs round
         // the whole loop: the ball holds, in the other's place, the
-        // site's antipode through a conic's centre, a point of the conic
-        // too, or a loop's own ball where its centre is no centre of
-        // symmetry.
-        let antipode = if let Some(lp) = site_loop {
-            let p = red
-                .a
-                .half_edge_start_point(ea)
-                .ok_or(desync("germ site has no point"))?;
-            Some(lp.ball.unwrap_or_else(|| {
-                geom_brep::ExtentBall::point(lp.axis.origin + (lp.axis.origin - p))
-            }))
+        // conic's point half a period on from the site's foot, its
+        // antipode through the conic's centre (a circle's or an ellipse's
+        // parameter is an angle, and half a turn of it is that point).
+        let antipode = if let Some(edge) = &site_loop {
+            let p = germ_site(red, &germ)?;
+            let reading = (&red.sections, &red.a, &red.b);
+            // question-mark: not-a-search — the segment's own germ's foot, read once per operation.
+            let (t, _) = edge_foot(reading, edge, (&germ, p), band)?;
+            Some(geom_brep::ExtentBall::point(edge.antipode(t)))
         } else {
             None
         };
@@ -1422,41 +1471,27 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => &gb,
                 Operand::B => &ga,
             };
-            let (geom::Curve3::Circle(geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        ..
-                    },
-                ..
-            })
-            | geom::Curve3::Ellipse(geom::Ellipse {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        ..
-                    },
-                ..
-            })) = along.carrier
-            else {
+            let Some(conic) = along.carrier.conic() else {
                 return Err(no_arm());
             };
             if matches!(holder, Sf::Plane { .. }) {
                 return Err(no_arm());
             }
+            // The edge's plane at the point its conic stores, which lies
+            // in it exactly.
+            let (origin, normal) = crate::ring_path::conic_plane(conic);
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
-                plane: (center, germ_normal(germ_reach(&red.a)?, center, axis)?),
+                plane: (origin, germ_normal(germ_reach(&red.a)?, origin, normal)?),
             })
         };
         let lane = if let Some(k) = carried {
             Some(GermLane::Carried(k))
         } else if let Some(arm) = arm {
             let plane_of = |s: &geom::Surface<T>| match *s {
-                Sf::Plane { origin, normal, .. } => {
+                Sf::Plane { frame, .. } => {
+                    let (origin, normal) = (frame.origin(), frame.axis());
                     Ok((origin, germ_normal(germ_reach(&red.a)?, origin, normal)?))
                 }
                 _ => Err(desync("a planar kind arm's face is not a plane")),
@@ -1465,44 +1500,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 KindArm::Planar => GermLane::Planar,
                 KindArm::PlaneWall => GermLane::PlaneWall(plane_of(&ga)?),
                 KindArm::WallPlane => GermLane::WallPlane(plane_of(&gb)?),
-                // **The sphere pair rides its RADICAL PLANE.** Two spheres
-                // meet in a circle lying in the one plane both residuals
-                // agree on, so on each side the section is that sphere cut
-                // by that plane: the wall-side chord lane of the plane×sphere
-                // pair above, run on BOTH sides against the same plane. The
-                // plane is computed from the pair's own C5 Circle, once per
-                // germ, so the two sides' chords are sections of one datum;
-                // each body's aux copy of it is keyed by the two spheres it
-                // depends on ([`AuxDatum::Radical`]).
-                KindArm::Spheres => {
-                    let radical = match geom_brep::sphere_sphere_section(&ga, &gb, band) {
-                        Ok(geom_brep::SphereSphereSection::Circle(geom::Curve3::Circle(
-                            geom::Circle {
-                                frame:
-                                    geom::Frame {
-                                        origin: center,
-                                        axis,
-                                        ..
-                                    },
-                                ..
-                            },
-                        ))) => (center, germ_normal(germ_reach(&red.a)?, center, axis)?),
-                        Ok(_) => {
-                            return Err(desync(
-                                "germ pair's sphere×sphere section is not a circle",
-                            ));
-                        }
-                        Err(geom_brep::SectionError::Escalated(diag)) => {
-                            return Err(BooleanError::coincidence(
-                                Coincide::Section,
-                                DeclarationRead::Moot,
-                                diag,
-                            ));
-                        }
-                        Err(_) => return Err(desync("germ pair's section refused at join time")),
-                    };
-                    GermLane::Radical(radical)
-                }
                 KindArm::Apex => GermLane::Rulings(cone_apex_plane(
                     (germ.a_face, &ga),
                     (germ.b_face, &gb),
@@ -1531,8 +1528,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             ),
             GermLane::ring_closures,
         );
-        sa.joiner.place_pending(&mut red.a, (ea, ra))?;
-        sb.joiner.place_pending(&mut red.b, (eb, rb))?;
+        sa.joiner.place_pending(&mut red.a, (ea, ra), tol)?;
+        sb.joiner.place_pending(&mut red.b, (eb, rb), tol)?;
         let (a_tie, b_tie) = (
             tie_winding(red, Operand::A, (ea, ra)),
             tie_winding(red, Operand::B, (eb, rb)),
@@ -1612,18 +1609,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .ok_or(desync("a carried segment's component has no seat"))?;
                 let seated = carried_component(red, &germ, k, at)?;
                 let component = &seated;
+                let slot = |body: &Body<T>, key| {
+                    body.surface_slot(key)
+                        .cloned()
+                        .ok_or(desync("a germ face's surface does not resolve"))
+                };
+                let (slot_a, slot_b) = (slot(&red.a, ka)?, slot(&red.b, kb)?);
                 (
                     sa.carried_curve(
                         &mut red.a,
                         &plan_a,
-                        (component, gb.clone()),
+                        (component, slot_b),
                         AuxDatum::Partner(germ.b_face),
                         leave_a,
                     )?,
                     sb.carried_curve(
                         &mut red.b,
                         &plan_b,
-                        (component, ga.clone()),
+                        (component, slot_a),
                         AuxDatum::Partner(germ.a_face),
                         leave_b,
                     )?,
@@ -1642,7 +1645,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_a,
                         (gb.clone(), cone_window(&red.b, germ.b_face, &gb, band)),
                         germ.b_face,
-                        germ.branch,
                         leave_a,
                     )?
                 },
@@ -1651,7 +1653,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     &plan_b,
                     plane,
                     AuxDatum::Partner(germ.a_face),
-                    germ.branch,
                     leave_b,
                 )?,
             ),
@@ -1661,7 +1662,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     &plan_a,
                     plane,
                     AuxDatum::Partner(germ.b_face),
-                    germ.branch,
                     leave_a,
                 )?;
                 let curve_b = if along_line(Operand::A) {
@@ -1673,32 +1673,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                         &plan_b,
                         (ga.clone(), window),
                         germ.a_face,
-                        germ.branch,
                         leave_b,
                     )?
                 };
                 (curve_a, curve_b)
-            }
-            Some(GermLane::Radical(radical)) => {
-                let datum = |own, partner| AuxDatum::Radical { own, partner };
-                (
-                    sa.split_curve(
-                        &mut red.a,
-                        &plan_a,
-                        radical,
-                        datum(ka, kb),
-                        germ.branch,
-                        leave_a,
-                    )?,
-                    sb.split_curve(
-                        &mut red.b,
-                        &plan_b,
-                        radical,
-                        datum(kb, ka),
-                        germ.branch,
-                        leave_b,
-                    )?,
-                )
             }
             // Two cones through one apex ([`cone_apex_plane`]): each
             // wall's own section table decides its rulings against the
@@ -1707,24 +1685,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             // an aux plane into either body: a refusal ends the operation
             // and the reduction is dropped, so nothing reads them.
             Some(GermLane::Rulings(radical)) => {
-                let datum = |own, partner| AuxDatum::Radical { own, partner };
+                let datum = |own, partner| AuxDatum::ApexPlane { own, partner };
                 let curves = (
-                    sa.split_curve(
-                        &mut red.a,
-                        &plan_a,
-                        radical,
-                        datum(ka, kb),
-                        germ.branch,
-                        leave_a,
-                    )?,
-                    sb.split_curve(
-                        &mut red.b,
-                        &plan_b,
-                        radical,
-                        datum(kb, ka),
-                        germ.branch,
-                        leave_b,
-                    )?,
+                    sa.split_curve(&mut red.a, &plan_a, radical, datum(ka, kb), leave_a)?,
+                    sb.split_curve(&mut red.b, &plan_b, radical, datum(kb, ka), leave_b)?,
                 );
                 rulings_are_straight([
                     (&curves.0, Operand::A, germ.a_face, ga.kind()),
@@ -1737,10 +1701,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 match on {
                     Operand::A => (
                         sa.curve(&mut red.a, &plan_a, JoinLane::AlongEdge, leave_a)?,
-                        sb.split_curve(&mut red.b, &plan_b, plane, datum, germ.branch, leave_b)?,
+                        sb.split_curve(&mut red.b, &plan_b, plane, datum, leave_b)?,
                     ),
                     Operand::B => (
-                        sa.split_curve(&mut red.a, &plan_a, plane, datum, germ.branch, leave_a)?,
+                        sa.split_curve(&mut red.a, &plan_a, plane, datum, leave_a)?,
                         sb.curve(&mut red.b, &plan_b, JoinLane::AlongEdge, leave_b)?,
                     ),
                 }
@@ -1765,7 +1729,17 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )
             .or_else(|e| glued_slit_roles(e, red, Operand::B, (eb, rb), &b_loose))?;
-        sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
+        let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
+        // B's chords are copies of A's first on the same section: the
+        // edge door reads its certificate's locus where the support is a
+        // chord's of B's (`Body::certify_edge_spec`).
+        let mut curve_b = curve_b;
+        curve_b.keep(minted.first().and_then(|&chord| {
+            red.a
+                .proven_edge(chord)
+                .certified()
+                .map(|curve| curve.certificate().clone())
+        }));
         sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
         for (r, slot) in seg.ends {
             open[r].a[slot].1 = true;
@@ -1872,124 +1846,122 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **How far a partner site is along the germ line**, seen from the
-/// germ: which half-turn of the section conic it lies in, the chord to
-/// it, and on a conic the turn that reaches it. Ordered by
-/// [`along_sign`] among one germ's candidates and by [`nearest_sign`]
-/// between germs.
+/// germ: the chord to it, and how far ahead of the germ it lies along
+/// the germ's locus ([`Ahead`]). Ordered by [`along_sign`] among one
+/// germ's candidates and by [`nearest_sign`] between germs.
 #[derive(Clone, Copy)]
 struct PartnerDistance<T: geom_core::Real> {
-    arm: GermArm,
     chord: T,
-    turn: Option<Turn<T>>,
-    along: Option<Along<T>>,
+    ahead: Ahead<T>,
+}
+
+/// **How far ahead of the germ a partner lies along the germ's locus**,
+/// read on the locus's own parameter: one germ's candidates all read
+/// one way, since they carry the germ's loci and so ride its lane
+/// ([`partners`]).
+#[derive(Clone, Copy)]
+enum Ahead<T: geom_core::Real> {
+    /// **Along a straight germ line** (a plane × plane pair, two cones'
+    /// rulings through their apex, a line pair through a cone's apex at
+    /// the cone face's reach, a straight edge): the partner site's foot
+    /// parameter on the germ's own line, from the germ's site, in metres,
+    /// the germ's unit direction against the chord to the partner, which
+    /// the facing test decided positive (`bool_join_facing`,
+    /// [`straight_facing`]).
+    Line(OnLine<T>),
+    /// **Along a carrier**: a carried component of the pair's section
+    /// ([`along_facing`]), or the whole closed conic a germ along a conic
+    /// edge runs on ([`edge_facing`]).
+    Foot(Along<T>),
+}
+
+/// **How far a partner's foot is along the germ's straight line**
+/// ([`Ahead::Line`]): its foot parameter there, in metres from the
+/// germ's site, and the partner's site.
+#[derive(Clone, Copy)]
+struct OnLine<T: geom_core::Real> {
+    travel: T::Value,
+    site: Point3<T>,
 }
 
 /// **How far a partner's foot is along the germ's component**, in the
 /// direction the germ leaves ([`along_facing`]): the carrier's parameter
-/// travelled, the carrier's speed at the germ's foot, and the partner's
-/// site.
+/// travelled; the partner foot's parameter reached that way from the
+/// germ's, unwrapped past a closed component's seam; the component's
+/// speed; and the partner's site.
 #[derive(Clone, Copy)]
 struct Along<T: geom_core::Real> {
     travel: T,
-    speed: T,
+    at: T,
+    speed: FootSpeed<T>,
     site: Point3<T>,
 }
 
-/// A conic germ line as its germ turns along it.
-mod turn {
-    use super::{BooleanError, Sense, rotational_sense};
-    use geom_core::{Band, Decide, Point3, Vec3};
-
-    /// The section's frame; the germ's site and direction, whose
-    /// rotational sense says which way is ahead; then a site on the
-    /// conic and the line of the conic's tangent there, which
-    /// [`super::turned_past`] measures from. The site and its tangent
-    /// are another germ's (a partner's, or the germ's own in
-    /// [`Turn::read_from_germ`]), and that germ's direction may run
-    /// either way along the tangent: [`super::turned_past`] reads the
-    /// tangent only through magnitudes, so its orientation never
-    /// reaches a verdict.
-    ///
-    /// [`Turn::facing`] is the one way to make a `Turn`, and it decides
-    /// both directions' rotational senses nonzero against the frame it
-    /// stores: the germ's is the sign ahead, and the site's is the
-    /// divisor [`super::turned_past`] and [`super::off_conic_slack`]
-    /// read.
-    #[derive(Clone, Copy)]
-    pub(super) struct Turn<T: geom_core::Real> {
-        axis: geom::Line<T>,
-        sense: Sense,
-        germ: (Point3<T>, Vec3<T>),
-        site: (Point3<T>, Vec3<T>),
-    }
-
-    impl<T: Decide> Turn<T> {
-        /// **Whether two germs on one loop of a conic section face each
-        /// other**, each a site and its direction, about the loop's
-        /// `frame`: they bound one rotational traversal of it exactly
-        /// when their [`rotational_sense`]s differ, and the turn from
-        /// `germ` toward `site` is then `Some`. A radial direction
-        /// refuses there ([`rotational_sense`]).
-        pub(super) fn facing(
-            frame: geom::Line<T>,
-            germ: (Point3<T>, Vec3<T>),
-            site: (Point3<T>, Vec3<T>),
-            band: Band,
-        ) -> Result<Option<Self>, BooleanError> {
-            let sense = rotational_sense(frame, germ.0, germ.1, band)?;
-            if rotational_sense(frame, site.0, site.1, band)? == sense {
-                return Ok(None);
-            }
-            Ok(Some(Turn {
-                axis: frame,
-                sense,
-                germ,
-                site,
-            }))
-        }
-    }
-
-    impl<T: geom_core::Real> Turn<T> {
-        /// The same turn read from the germ's own site.
-        pub(super) fn read_from_germ(self) -> Self {
-            Turn {
-                site: self.germ,
-                ..self
-            }
-        }
-
-        /// The conic's axis line, through its centre.
-        pub(super) fn frame(self) -> geom::Line<T> {
-            self.axis
-        }
-
-        /// The germ's rotational sense.
-        pub(super) fn sense(self) -> Sense {
-            self.sense
-        }
-
-        /// The site measured from.
-        pub(super) fn site(self) -> Point3<T> {
-            self.site.0
-        }
-
-        /// The conic's tangent line at [`Turn::site`].
-        pub(super) fn tangent(self) -> Vec3<T> {
-            self.site.1
-        }
-    }
+/// **A carried component's speed, as a partner's reading keeps it**: the
+/// carrier itself where a window's speed floor reads the window's
+/// parameters (a line, a circle, an ellipse), and the floor over the
+/// component's span, decided positive ([`Self::of`]). A window's floor is
+/// never read below the span's, so every floor it hands a metered
+/// decision is positive.
+#[derive(Clone, Copy)]
+struct FootSpeed<T: geom_core::Real> {
+    carrier: FootCarrier<T>,
+    floor: geom_core::InfSpeed<T>,
 }
-use turn::Turn;
 
-/// Which half-turn of its section conic a partner site lies in, seen
-/// from the germ and in the germ's own rotational sense. A straight germ
-/// line has one, [`GermArm::Ahead`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum GermArm {
-    /// Within the half-turn the germ runs into.
-    Ahead,
-    /// Past it.
-    Behind,
+/// The carriers whose window floor reads the window
+/// ([`geom::carrier_speed::window_speed`]); any other's is its span's.
+#[derive(Clone, Copy)]
+enum FootCarrier<T: geom_core::Real> {
+    Line(geom::Line<T>),
+    Circle(geom::Circle<T>),
+    Ellipse(geom::Ellipse<T>),
+    Span,
+}
+
+impl<T: Decide> FootSpeed<T> {
+    /// **The component's speed over its span `(lo, hi)`**, its floor
+    /// decided positive as the length it subtends over the span
+    /// (`bool_join_foot_speed`): a spline's control-net floor may be zero,
+    /// negative or poison, and a floor that is not positive meters no
+    /// travel.
+    ///
+    /// # Errors
+    ///
+    /// The floor's escalation, or a decided non-positive floor, as a join
+    /// coincidence the band cannot decide.
+    fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
+        let floor = geom::carrier_speed::speed_between(carrier, lo, hi).0;
+        geom_core::k_stats::decide_positive(
+            "bool_join_foot_speed",
+            Margin::metered(hi - lo, floor),
+            band,
+        )
+        .map_err(join_escalate)?;
+        let carrier = match *carrier {
+            geom::Curve3::Line(l) => FootCarrier::Line(l),
+            geom::Curve3::Circle(c) => FootCarrier::Circle(c),
+            geom::Curve3::Ellipse(e) => FootCarrier::Ellipse(e),
+            _ => FootCarrier::Span,
+        };
+        Ok(Self { carrier, floor })
+    }
+
+    /// **A floor on the carrier's speed over every parameter between `a`
+    /// and `b`** ([`geom::carrier_speed::speed_between`]), never below
+    /// the span's.
+    fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
+        let window = |carrier: geom::Curve3<T>| {
+            let w = geom::carrier_speed::speed_between(&carrier, a, b).0;
+            geom_core::InfSpeed::new(w.get().max(self.floor.get()))
+        };
+        match self.carrier {
+            FootCarrier::Line(l) => window(geom::Curve3::Line(l)),
+            FootCarrier::Circle(c) => window(geom::Curve3::Circle(c)),
+            FootCarrier::Ellipse(e) => window(geom::Curve3::Ellipse(e)),
+            FootCarrier::Span => self.floor,
+        }
+    }
 }
 
 /// A join coincidence the band cannot decide.
@@ -1998,43 +1970,60 @@ fn join_escalate(diag: geom_core::Indeterminate) -> BooleanError {
 }
 
 /// **Is `cand` nearer than `best` along ONE germ's line?** Both are
-/// read from the same germ. The half-turn decides where the two differ.
-/// Within one half-turn a conic orders them by the turn between them
-/// ([`travel`] under `bool_join_arc_travel`, from `best`'s site): the
-/// angle travelled about a centred conic's axis is monotone along it,
-/// where the chord is not — on an ellipse of aspect √2 or more it peaks
-/// inside the half-turn. Two sites in one half-turn are less than a
-/// half-turn apart, so the side of `best`'s axis plane `cand` lies on
-/// is the order. Near `best`'s site the margin reads the arc between
-/// them (between there and the half-turn it keeps only the plane's
-/// sign), so a tie is two sites within the band of each other along the
-/// conic. A straight line, and two records at one site, take the chord.
+/// read from the same germ, so on one parameter: the germ's carrier's
+/// or its line's ([`Ahead`]).
+///
+/// **Along a carrier** (both read [`Ahead::Foot`]: a carried component,
+/// [`along_facing`], or a conic edge's own closed carrier,
+/// [`edge_facing`]) the order is the partners' foot parameters' travel
+/// from the germ's foot along the carrier, the way the germ leaves:
+/// `bool_join_foot_travel` reads the difference of the two travels,
+/// metered at a floor on the carrier's speed over the window between
+/// the two feet ([`FootSpeed::between`]), so its margin is a lower bound
+/// on the arc between them. A foot is orthogonal, so a site moved across
+/// the carrier keeps its foot and the order reads no along-carrier
+/// slack.
+///
+/// **Along a straight germ line** (both read [`Ahead::Line`]) the order
+/// is the partners' foot parameters on the germ's line, in metres
+/// (`bool_join_line_travel`).
+///
+/// On either, two sites within the band of each other are one site,
+/// read by the chord; two distinct sites the travel ties are decided
+/// equally near, never parted by the chord: a nearer candidate closes
+/// the tie, and a tie at the nearest is
+/// [`BooleanError::JoinPartnersTied`] ([`nearest_of`]). Two candidates
+/// read on two parameters are a desync: one germ's candidates carry its
+/// loci, so ride its lane.
 fn along_sign<T: Decide>(
     cand: PartnerDistance<T>,
     best: PartnerDistance<T>,
     band: Band,
 ) -> Result<Sign, BooleanError> {
-    if let (Some(c), Some(b)) = (cand.along, best.along) {
-        let one_site = decide("bool_join_chord", Margin::norm3(c.site - b.site), band)
-            .map_err(join_escalate)?
-            == Sign::Zero;
-        if !one_site {
-            let ahead = Margin::metered(c.travel - b.travel, geom_core::InfSpeed::new(c.speed));
-            match decide("bool_join_foot_travel", ahead, band).map_err(join_escalate)? {
-                Sign::Zero => {}
-                sign => return Ok(sign),
+    let one_site = |c: Point3<T>, b: Point3<T>| -> Result<bool, BooleanError> {
+        Ok(
+            decide("bool_join_chord", Margin::norm3(c - b), band).map_err(join_escalate)?
+                == Sign::Zero,
+        )
+    };
+    match (cand.ahead, best.ahead) {
+        (Ahead::Foot(c), Ahead::Foot(b)) => {
+            if !one_site(c.site, b.site)? {
+                let floor = c.speed.between(b.at, c.at);
+                let ahead = Margin::metered(c.travel - b.travel, floor);
+                return decide("bool_join_foot_travel", ahead, band).map_err(join_escalate);
             }
         }
-    }
-    if let (true, Some(c), Some(b)) = (cand.arm == best.arm, cand.turn, best.turn) {
-        let one_site = decide("bool_join_chord", Margin::norm3(c.site() - b.site()), band)
-            .map_err(join_escalate)?
-            == Sign::Zero;
-        if !one_site {
-            match travel("bool_join_arc_travel", b, c.site(), band)? {
-                Sign::Zero => {}
-                sign => return Ok(sign),
+        (Ahead::Line(c), Ahead::Line(b)) => {
+            if !one_site(c.site, b.site)? {
+                let ahead = Margin::of(c.travel - b.travel);
+                return decide("bool_join_line_travel", ahead, band).map_err(join_escalate);
             }
+        }
+        (Ahead::Foot(_), Ahead::Line(_)) | (Ahead::Line(_), Ahead::Foot(_)) => {
+            return Err(BooleanError::JoinDesync {
+                what: "one germ's partners are read on its line and on a carrier",
+            });
         }
     }
     nearest_sign(cand, best, band).map_err(join_escalate)
@@ -2063,206 +2052,30 @@ fn nearest_of<T: Decide, C>(
         |unpicked| {
             *unpicked.refusal(
                 || Box::new(BooleanError::JoinPartnersTied),
-                // The half-turn, then the chord: a lexicographic of two
-                // orders by one quantity each, which ranks in no cycle.
+                // The travel along one parameter, then the chord for one
+                // site: a lexicographic of two orders by one quantity
+                // each, which ranks in no cycle.
                 || unreachable!("the join's nearest-partner order ranks in no cycle"),
             )
         },
     )
 }
 
-/// **The half-turn, then the chord**: the order of two germs' nearest
-/// partners, which [`first_pair`] commits first (`bool_join_nearest`,
-/// metres), and [`along_sign`]'s last reading. Each was already chosen
-/// along its own germ line ([`along_sign`]), so this picks an order among
+/// **The chord**: the order of two germs' nearest partners, which
+/// [`first_pair`] commits first (`bool_join_nearest`, metres), and
+/// [`along_sign`]'s reading of one site. Each was already chosen along
+/// its own germ line ([`along_sign`]), so this picks an order among
 /// pairs rather than a partner.
 fn nearest_sign<T: Decide>(
     cand: PartnerDistance<T>,
     best: PartnerDistance<T>,
     band: Band,
 ) -> Result<Sign, geom_core::Indeterminate> {
-    if cand.arm != best.arm {
-        return Ok(if cand.arm == GermArm::Ahead {
-            Sign::Negative
-        } else {
-            Sign::Positive
-        });
-    }
     decide(
         "bool_join_nearest",
         Margin::of(cand.chord - best.chord),
         band,
     )
-}
-
-/// **`axis·((p − c) × v)`**, the one spelling of a conic's turn: for a
-/// unit `v` along the conic at `p`, its rotational sense; for any `v`,
-/// `v`'s component across the plane through the axis and `p`, times
-/// `p`'s radius. Each factor's length is a scale on the whole, so the
-/// axis need not be unit for a sign or for a ratio of two of these.
-fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: Vec3<T>) -> T {
-    axis.dir.dot((p - axis.origin).cross(v))
-}
-
-/// **How far `p` has turned past `from`'s site, along the conic**: the
-/// side of the plane through the conic's axis and that site `p` lies
-/// on, positive on the side the germ's sense runs into, read as arc
-/// length. With `t̂` the conic's unit tangent at the site, the margin is
-/// `turn(p − site) / |turn(t̂)|` ([`turn_of`] at the site): the plane
-/// distance over the sine of `ψ`, the angle between radius and tangent.
-/// A point `s` along the conic reads `s (1 + ½ s κ cot ψ + O(s²))`, `κ`
-/// the curvature there; the plane distance alone reads `s sin ψ`, which
-/// falls to `2k/(k² + 1)` of `s` between the vertices of an ellipse of
-/// aspect `k`. At the half-turn it is the arc again to first order, by
-/// the conic's central symmetry; between, it is neither, and only its
-/// sign is read there. `|turn(t̂)|` is the site's rotational sense,
-/// decided nonzero when the [`Turn`] was made ([`Turn::facing`]).
-/// Reading from the site cancels nothing near it.
-///
-/// The sites are vertices, and a vertex lies within the band of its
-/// edges' carriers but not on them: each edge's endpoints are pinned to
-/// its carrier within ε (`geom_brep::certify`), and a split may land on
-/// a vertex already held (`Body::split_edge_onto`). A site `δ` off the
-/// conic across it moves the margin by `δ cot ψ`, so between two sites
-/// the reading is uncertain by [`off_conic_slack`]: [`travel`] decides
-/// it against that slack. Metres: a metre vector projected across a
-/// metre radius, over a unit tangent projected the same way.
-fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T> {
-    let frame = from.frame();
-    Margin::levered_inv(
-        turn_of(frame, from.site(), p - from.site()) * from.sense().unit(),
-        turn_of(frame, from.site(), from.tangent()).abs(),
-    )
-}
-
-/// **What two sites' distance off the conic can move [`turned_past`]
-/// by**: `2ε cot ψ` at `from`'s site, each site up to the band's `ε`
-/// across the conic. Zero on a circle (`ψ` is a right angle), and
-/// `ε (k² − 1)/k` at the flank of an ellipse of aspect `k`, where
-/// `cot ψ` is `(k² − 1)/2k`: past the band's escalation threshold once
-/// `k` passes about 10. `cot ψ` is
-/// `|t̂·(site − c)|·|axis|` over `|turn(t̂)|`, the axis's length
-/// cancelling with [`turn_of`]'s.
-fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> Margin<T> {
-    let axis = from.frame();
-    let cot = from.tangent().dot(from.site() - axis.origin).abs() * axis.dir.norm()
-        / turn_of(from.frame(), from.site(), from.tangent()).abs();
-    // Unsourced lever: the band's ε, how far a site may stand off the
-    // conic, which is a tolerance and no extent, curvature or box.
-    Margin::levered(
-        cot + cot,
-        geom_core::Lever::unsourced(T::from_f64(band.zero())),
-    )
-}
-
-/// **[`turned_past`] decided under `name`, clear of the sites' slack**:
-/// a definite sign stands only where the margin's size definitely
-/// exceeds [`off_conic_slack`] (`bool_join_arc_clear`), and a tie only
-/// where the slack itself is within the band (`bool_join_arc_slack`).
-/// Anything else is two sites the conic cannot order, and escalates.
-fn travel<T: Decide>(
-    name: &'static str,
-    from: Turn<T>,
-    p: geom_core::Point3<T>,
-    band: Band,
-) -> Result<Sign, BooleanError> {
-    let margin = turned_past(from, p);
-    let slack = off_conic_slack(from, band);
-    let sign = decide(name, margin, band).map_err(join_escalate)?;
-    let tie_clear = sign == Sign::Zero
-        && decide("bool_join_arc_slack", slack, band).map_err(join_escalate)? == Sign::Zero;
-    if !tie_clear {
-        decide_positive(
-            "bool_join_arc_clear",
-            Margin::of(margin.value().abs() - slack.value()),
-            band,
-        )
-        .map_err(join_escalate)?;
-    }
-    Ok(sign)
-}
-
-/// **Which half-turn of the germ's section conic its partner lies in**:
-/// [`travel`] read from the germ's own site (`bool_join_arc_ahead`).
-///
-/// `Zero` reads [`GermArm::Ahead`]: an in-band distance puts the partner
-/// at the germ's own azimuth (no travel) or at the half-turn, and both
-/// sort ahead of every site genuinely `Behind`; within `Ahead`,
-/// [`along_sign`] orders a half-turn site by its turn like any other.
-/// A tie stands only where [`travel`]'s slack is itself within the band,
-/// so a partner at the half-turn reads `Ahead` on a circle and on a
-/// mild ellipse, and escalates where `cot ψ` at the germ's site makes
-/// the slack leave the band (from about `cot ψ = 0.5` on).
-///
-/// A straight germ line has no turn to read, so every partner is
-/// `Ahead` and the order is the chord alone — the planar pairing.
-fn germ_arm<T: Decide>(turn: Option<Turn<T>>, band: Band) -> Result<GermArm, BooleanError> {
-    let Some(turn) = turn else {
-        return Ok(GermArm::Ahead);
-    };
-    Ok(
-        match travel(
-            "bool_join_arc_ahead",
-            turn.read_from_germ(),
-            turn.site(),
-            band,
-        )? {
-            Sign::Negative => GermArm::Behind,
-            Sign::Positive | Sign::Zero => GermArm::Ahead,
-        },
-    )
-}
-
-/// What a conic germ with no rotational sense is: a radial germ
-/// direction, malformed germ data.
-const RADIAL_GERM: &str =
-    "a conic germ has no rotational sense (radial germ direction — malformed germ data)";
-
-/// Which way a conic germ turns about its section's axis.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sense {
-    /// `axis·((p − c) × dir)` positive.
-    Positive,
-    /// Negative.
-    Negative,
-}
-
-impl Sense {
-    /// `+1` or `−1`.
-    fn unit<T: geom_core::Real>(self) -> T {
-        match self {
-            Sense::Positive => T::one(),
-            Sense::Negative => T::zero() - T::one(),
-        }
-    }
-}
-
-/// **A conic germ's rotational sense** about its section's axis,
-/// [`turn_of`] its unit direction (metres: |p − c| ~ radius), decided
-/// under `bool_join_arc_facing`. A zero sense is a radial germ, a loud
-/// desync ([`RADIAL_GERM`]); its in-band twin escalates as the kernel's
-/// own self-check rather than as a coincidence.
-fn rotational_sense<T: Decide>(
-    frame: geom::Line<T>,
-    p: geom_core::Point3<T>,
-    dir: Vec3<T>,
-    band: Band,
-) -> Result<Sense, BooleanError> {
-    let malformed = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::SelfCheck(SelfCheck::ArcFacing),
-        diag,
-    };
-    match decide(
-        "bool_join_arc_facing",
-        Margin::of(turn_of(frame, p, dir)),
-        band,
-    )
-    .map_err(malformed)?
-    {
-        Sign::Positive => Ok(Sense::Positive),
-        Sign::Negative => Ok(Sense::Negative),
-        Sign::Zero => Err(BooleanError::JoinDesync { what: RADIAL_GERM }),
-    }
 }
 
 /// A germ's nearest partner so far, with the scan position it was met
@@ -2289,7 +2102,7 @@ type Met<T> = (usize, PartnerDistance<T>, (Slot, Slot));
 /// equally near refuse ([`BooleanError::JoinPartnersTied`],
 /// [`own_nearest`]); a tie between two germs' pairs is free only where
 /// the round is all mutual, and refuses elsewhere ([`first_pair`]).
-fn find_match<T: Decide>(
+fn find_match<T: crate::props::AtRestPolicy>(
     open: &[OpenRecord<T>],
     red: &BooleanReduction<T>,
     sa: &Sides,
@@ -2350,8 +2163,8 @@ fn own_nearest<T: Decide>(
 
 /// **The pair [`find_match`] commits this round**, from each germ's
 /// nearest partner (`own`, keyed by germ, each naming `(partner,
-/// germ)`): the nearest of those pairs by the half-turn, then the chord
-/// ([`nearest_sign`]), through the decided argmin
+/// germ)`): the nearest of those pairs by the chord ([`nearest_sign`]),
+/// through the decided argmin
 /// ([`argmin_decided`]).
 ///
 /// **Free of ties and in-band readings where `own` is all mutual**
@@ -2381,6 +2194,10 @@ fn own_nearest<T: Decide>(
 /// between two pairs refuses ([`BooleanError::JoinPairsTied`]) rather
 /// than commit one by scan order, and an in-band reading left in
 /// contention refuses on its margin.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether the nearest pair is the same: a Zero supersedes the run, an escalation past the band refuses on it"
+)]
 fn first_pair<T: Decide>(
     own: BTreeMap<Slot, Met<T>>,
     band: Band,
@@ -2445,8 +2262,8 @@ fn first_pair<T: Decide>(
         .map_err(|unpicked| {
             *unpicked.refusal(
                 || Box::new(BooleanError::JoinPairsTied),
-                // One partner distance against another, as `nearest_of`
-                // reads it: a lexicographic order, which ranks in no cycle.
+                // One pair's chord against another's (`nearest_sign`):
+                // an order by one quantity, which ranks in no cycle.
                 || unreachable!("the join's pair order ranks in no cycle"),
             )
         })
@@ -2463,7 +2280,7 @@ fn first_pair<T: Decide>(
 /// same loci, opposed senses — or the join has desynced. `Some(reach)`
 /// when they are partners — how far the partner is along the germ's
 /// line ([`PartnerDistance`]). Two slots of one record never are.
-fn partners<T: Decide>(
+fn partners<T: crate::props::AtRestPolicy>(
     open: &[OpenRecord<T>],
     red: &BooleanReduction<T>,
     sa: &Sides,
@@ -2503,9 +2320,9 @@ fn partners<T: Decide>(
         _ => return Ok(None), // coincident sites: no polygon edge
     }
     // Locus-aware mutual facing: a germ pair the section table holds
-    // faces along its component by foot parameter; otherwise straight
-    // germ lines take the chord test, and conic germ loci compare
-    // rotational senses about the section frame, on one loop of it.
+    // faces along its component by foot parameter, and a germ along a
+    // conic edge along the edge's own carrier, by foot parameter too;
+    // otherwise the germ line is straight and takes the chord test.
     let faced = match germ_section(red, &rga)? {
         Some(section) => along_facing(
             (&red.sections, &red.a, &red.b),
@@ -2514,29 +2331,48 @@ fn partners<T: Decide>(
             (&ega, p_e),
             band,
         )?,
-        None => {
-            let loops = germ_loops(red, &rga, band)?;
-            match facing(loops.as_ref(), &rga, &ega, p_c, p_e, band)? {
+        None => match germ_locus(&red.sections, (&red.a, &red.b), &rga, band)? {
+            GermLocus::Edge(edge) => edge_facing(
+                (&red.sections, &red.a, &red.b),
+                &edge,
+                (&rga, p_c),
+                (&ega, p_e),
+                band,
+            )?,
+            GermLocus::Straight => match straight_facing(&rga, &ega, p_c, p_e, band)? {
                 // Two cones through one apex meet along two rulings, not
                 // one line: a straight partner must lie on the germ's own
                 // ruling, or the chord test pairs the two rulings' rim
                 // germs across the apex.
-                Faced::Straight if two_rulings(red, &rga, band)? => {
-                    let off = rga.dir.cross(p_e - p_c).norm();
+                Faced::Line(line) if two_rulings(red, &rga, band)? => {
+                    let off = rga.dir.cross((p_e - p_c).map(Real::without_tangent)).norm();
                     match decide("bool_join_on_ruling", Margin::of(off), band)
                         .map_err(join_escalate)?
                     {
-                        Sign::Zero => Faced::Straight,
+                        Sign::Zero => Faced::Line(line),
                         Sign::Positive | Sign::Negative => Faced::Apart,
                     }
                 }
+                // So does a plane × cone pair held off the value where
+                // the cone face's reach read the line pair through the
+                // apex ([`face_line_pair`]): both sites must lie on one
+                // line of that reading. The germ's own tangent is not
+                // that line: on a hyperbola arm near the apex it leans
+                // off it, and the lean carried along the chord stands
+                // past the band.
+                Faced::Line(line) => match face_line_pair(red, &rga, band)? {
+                    Some(lines) if !on_one_line(&lines, p_c, p_e, band)? => Faced::Apart,
+                    _ => Faced::Line(line),
+                },
                 faced => faced,
-            }
-        }
+            },
+        },
     };
-    if let Faced::Apart = faced {
-        return Ok(None);
-    }
+    let ahead = match faced {
+        Faced::Apart => return Ok(None),
+        Faced::Line(line) => Ahead::Line(line),
+        Faced::Along(along) => Ahead::Foot(along),
+    };
     // The B side at the SAME slots — mirror checks, not freedom:
     // shared-germ loci and the anti-correlation theorem make
     // disagreement a kernel bug, refused loudly.
@@ -2551,23 +2387,70 @@ fn partners<T: Decide>(
     if sb.is_up(&red.b, egb.he)? == sb.is_up(&red.b, rgb.he)? {
         return Err(desync("B senses agree at a matched pair"));
     }
-    let (turn, along) = match faced {
-        Faced::Conic(turn) => (Some(turn), None),
-        Faced::Along(along) => (None, Some(along)),
-        Faced::Apart | Faced::Straight => (None, None),
+    Ok(Some(PartnerDistance { chord: dist, ahead }))
+}
+
+/// **The line pair a held-off plane × cone germ's face pair reads at
+/// the cone face's reach** ([`pair_at_the_face`]): `Some` where the table
+/// holds the pair off the value ([`held_off_the_value`]), the germ lies
+/// inside both faces (along no edge, [`along_edge_conic`]), and the
+/// face's reading is the line pair through the apex, the reading
+/// [`face_pair_straight`] gave the germ a straight locus on. `None`
+/// for every other germ.
+fn face_line_pair<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    germ: &HalfGerm<T>,
+    band: Band,
+) -> Result<Option<[geom::Line<T>; 2]>, BooleanError> {
+    let (a, b) = ((&red.a, germ.a_face), (&red.b, germ.b_face));
+    if !held_off_the_value(&red.sections, a, b)
+        || along_edge_conic((&red.a, &red.b), germ)?.is_some()
+    {
+        return Ok(None);
+    }
+    Ok(match pair_at_the_face(a, b, band)? {
+        Some(geom_brep::PlaneConeSection::ApexLinePair { l1, l2 }) => {
+            l1.as_line().zip(l2.as_line()).map(|(l1, l2)| [l1, l2])
+        }
+        _ => None,
+    })
+}
+
+/// **Whether `p` and `q` lie on one line of `lines`**: each site's
+/// distance from the line, in metres, decided Zero on one line for
+/// both (`bool_join_on_ruling`, the partner's distance from the germ's
+/// own line that two cones through one apex read). A site within the
+/// band of both lines, at the apex, is tried on each.
+fn on_one_line<T: Decide>(
+    lines: &[geom::Line<T>; 2],
+    p: Point3<T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let on = |line: &geom::Line<T>, at: Point3<T>| -> Result<bool, BooleanError> {
+        let off = line
+            .dir
+            .get()
+            .map(Real::without_tangent)
+            .cross((at - line.origin).map(Real::without_tangent))
+            .norm();
+        Ok(
+            decide("bool_join_on_ruling", Margin::of(off), band).map_err(join_escalate)?
+                == Sign::Zero,
+        )
     };
-    Ok(Some(PartnerDistance {
-        arm: germ_arm(turn, band)?,
-        chord: dist,
-        turn,
-        along,
-    }))
+    for line in lines {
+        if on(line, p)? && on(line, q)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// **Whether `germ`'s face pair is two cones through one apex**
 /// ([`KindArm::Apex`]): their section is two rulings through it, each a
 /// straight line of its own ([`partners`]).
-fn two_rulings<T: Decide>(
+fn two_rulings<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
     band: Band,
@@ -2575,8 +2458,18 @@ fn two_rulings<T: Decide>(
     let (_, sa) = keyed_surface(&red.a, germ.a_face);
     let (_, sb) = keyed_surface(&red.b, germ.b_face);
     Ok(match (sa, sb) {
-        (geom::Surface::Cone { apex: p1, .. }, geom::Surface::Cone { apex: p2, .. }) => {
-            super::fan::cones_share_apex(*p1, *p2, band).map_err(join_escalate)?
+        (
+            geom::Surface::Cone {
+                frame: cone_frame_2,
+                ..
+            },
+            geom::Surface::Cone {
+                frame: cone_frame, ..
+            },
+        ) => {
+            let p1 = cone_frame_2.origin();
+            let p2 = cone_frame.origin();
+            super::fan::cones_share_apex(p1, p2, band).map_err(join_escalate)?
         }
         _ => false,
     })
@@ -2633,8 +2526,9 @@ struct AlongEdge<T: geom_core::Real> {
     carrier: geom::Curve3<T>,
 }
 
-/// **The edge a germ runs along**, read once for the frame and the
-/// lane: `None` for a germ inside a face on both solids.
+/// **The edge a germ runs along**, read once for its locus
+/// ([`germ_locus`]) and its line pair ([`face_line_pair`]): `None` for a
+/// germ inside a face on both solids.
 ///
 /// # Errors
 ///
@@ -2652,9 +2546,8 @@ fn along_edge_conic<T: Decide>(
         _ => return Ok(None),
     };
     let carrier = body
-        .get_edge(edge)
-        .and_then(|e| body.get_curve_geom(e.curve))
-        .and_then(crate::null::CurveGeom::certified)
+        .edge(edge)
+        .and_then(crate::live::EdgeView::certified)
         .ok_or(desync("an OnEdge germ's edge carries no certified curve"))?
         .carrier()
         .clone();
@@ -2664,73 +2557,99 @@ fn along_edge_conic<T: Decide>(
     Ok(Some(AlongEdge { on, root, carrier }))
 }
 
-/// **A germ's section loops at the join** ([`germ_section_loops`]): a
-/// germ inside a face of each operand on a plane×cone pair the glue
-/// door read takes that one reading, the one its mint took
-/// ([`pair_reading`]): the line pair is straight, a loop its frame, and
-/// a section with no frame refuses as the frame does. Nothing re-reads
-/// the pair here, so the join and the mint cannot disagree.
-fn germ_loops<T: Decide>(
-    red: &BooleanReduction<T>,
-    germ: &HalfGerm<T>,
-    band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
-    let (a, b) = ((&red.a, germ.a_face), (&red.b, germ.b_face));
-    let held = (germ.a_locus.edge().is_none() && germ.b_locus.edge().is_none())
-        .then(|| red.sections.plane_cone(a, b))
-        .flatten();
-    let Some(held) = held else {
-        return germ_section_loops(&red.sections, (&red.a, &red.b), germ, band);
-    };
-    let ((_, sa), (_, sb)) = (keyed_surface(a.0, a.1), keyed_surface(b.0, b.1));
-    let refused = |e| frame_refusal(e, (a.1, sa), (b.1, sb));
-    match held.clone().map_err(refused)? {
-        PkSection::Lines(_) => Ok(None),
-        PkSection::Loop(axis) => Ok(Some(SectionLoops::conic(axis))),
-        PkSection::Unframed(e) => Err(refused(e)),
+/// **The locus a germ read by no carried section runs on**
+/// ([`germ_locus`]): a straight line, or the closed conic of the conic
+/// edge it runs along.
+#[derive(Debug)]
+pub(super) enum GermLocus<T: geom_core::Real> {
+    /// A straight line: a straight edge the germ runs along, a plane ×
+    /// plane pair, and the straight pairs [`pair_section_straight_at`]
+    /// proves.
+    Straight,
+    /// The conic of a circle or ellipse edge the germ runs along, the
+    /// edge's whole carrier ([`EdgeLoop`]).
+    Edge(EdgeLoop<T>),
+}
+
+/// **The closed conic a germ along a conic edge runs on**: the edge's
+/// certified carrier, a circle or an ellipse, whole, read as a closed
+/// form's loop ([`geom_brep::CarriedComponent::closed_loop`]) for the
+/// sites' feet on it. The germs along the edge are ordered by their
+/// feet's parameter on it ([`edge_facing`]), as a carried section's are
+/// on its component: the edge has no face-pair section, and its carrier
+/// is the curve the germs lie on. Its winding about the faces' surfaces
+/// is never read.
+#[derive(Debug)]
+pub(super) struct EdgeLoop<T: geom_core::Real> {
+    /// The edge's carrier as a closed form's loop.
+    pub(super) carrier: geom_brep::CarriedComponent<T>,
+}
+
+impl<T: Decide> EdgeLoop<T> {
+    /// **The conic's point half a period on from the foot `t`**: its
+    /// antipode through the conic's centre, read off the conic's own
+    /// position (a circle's or an ellipse's parameter is an angle, and
+    /// half a turn of it is that point), so no centre is read.
+    pub(super) fn antipode(&self, t: T) -> Point3<T> {
+        let (lo, hi) = self.carrier.span;
+        self.carrier
+            .carrier
+            .eval(t + (hi - lo) / (T::one() + T::one()))
     }
 }
 
-/// The germ pair's section loops: the loops of the section the germ
-/// line lies on, each with the centre and axis it turns about, or `None`
-/// when that locus is STRAIGHT — a plane×plane pair, and the degenerate
-/// plane×cylinder outcomes whose loci ARE lines
-/// (ParallelLines/TangentLine). [`germ_section_frame`] picks the germ's
-/// own loop.
+/// **The locus a germ runs on, where no carried section holds it**:
+/// straight, or the closed conic of the conic edge it runs along.
 ///
 /// A germ along an edge of either solid lies on that edge, and its
-/// frame is the edge's own ([`along_edge_conic`]), refused
-/// [`BooleanError::EdgeCarrierUnsupported`] where the edge is a spiric
-/// or a spline; a germ inside a face on both solids reads its face
-/// pair's.
+/// locus is the edge's own carrier ([`along_edge_conic`]): a line
+/// straight, a circle or an ellipse its closed conic ([`EdgeLoop`]),
+/// refused [`BooleanError::EdgeCarrierUnsupported`] where the edge is a
+/// spiric or a spline; a germ inside a face on both solids reads its
+/// face pair's ([`face_pair_straight`]).
 ///
-/// **`None` is a claim, not a default.** The caller reads it as "take
-/// the straight-chord facing test", so a pair whose section arm is not
-/// wired must refuse ([`BooleanError::GermFrameUnsupported`]) rather
+/// **`Straight` is a claim, not a default.** The caller reads it as
+/// "take the straight-chord facing test", so a pair whose section arm is
+/// not wired must refuse ([`BooleanError::GermFrameUnsupported`]) rather
 /// than fall through to it: falling through would mint a wrong chord
 /// silently for every pair the dispatch later admits. The face-pair
-/// match below is therefore EXHAUSTIVE over kinds by construction.
+/// match is therefore EXHAUSTIVE over kinds by construction.
 ///
 /// Section escalations propagate; non-escalation classification
 /// failures at match time are a desync (the germ was minted FROM this
 /// pair's crossing).
-fn germ_section_loops<T: Decide>(
+pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&Body<T>, &Body<T>),
     germ: &HalfGerm<T>,
     band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
+) -> Result<GermLocus<T>, BooleanError> {
     // A germ along an edge lies on that edge, whatever the two faces it
     // was recorded against, which may share one carrier, or meet in no
-    // conic. A spiric or spline edge has no frame here: reading the face
+    // conic. A spiric or spline edge has no locus here: reading the face
     // pair's for it instead would hand a coplanar pair's straight-chord
     // test a curved edge.
     if let Some(along) = along_edge_conic((a, b), germ)? {
         return match along.carrier {
-            geom::Curve3::Line(_) => Ok(None),
-            geom::Curve3::Circle(geom::Circle { frame, .. })
-            | geom::Curve3::Ellipse(geom::Ellipse { frame, .. }) => {
-                Ok(Some(SectionLoops::conic(frame.axis_line())))
+            geom::Curve3::Line(_) => Ok(GermLocus::Straight),
+            // A germ along a conic edge rides that edge's conic, never a
+            // carried section's component: one minted against a component
+            // was minted against another reading of its face pair's
+            // section, so the table and the mint disagree.
+            geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)
+                if matches!(germ.branch, SectionPick::Component(_)) =>
+            {
+                Err(BooleanError::JoinDesync {
+                    what: "a germ riding a carried section's component was read along a conic \
+                           edge's conic",
+                })
+            }
+            ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
+                geom_brep::CarriedComponent::closed_loop(conic, [false, false])
+                    .map(|carrier| GermLocus::Edge(EdgeLoop { carrier }))
+                    .ok_or(BooleanError::JoinDesync {
+                        what: "a circle or ellipse edge's carrier does not repeat",
+                    })
             }
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
@@ -2746,186 +2665,184 @@ fn germ_section_loops<T: Decide>(
             }
         };
     }
-    face_pair_section_loops(sections, (a, germ.a_face), (b, germ.b_face), band)
+    face_pair_straight(sections, (a, germ.a_face), (b, germ.b_face), band)
+        .map(|()| GermLocus::Straight)
 }
 
-/// **The section loops of a face pair**, read where the section is
-/// consumed ([`frame_reading`]) and levered at the consumed region's
-/// measure ([`frame_extent`]): [`germ_section_loops`] for a germ lying
-/// inside a face of each operand.
-pub(super) fn face_pair_section_loops<T: Decide>(
+/// **Whether a face pair's section is straight**, levered at the
+/// consumed region's measure ([`straight_extent`]): [`germ_locus`] for a
+/// germ lying inside a face of each operand on a pair no carried section
+/// holds. `Ok` is the proof ([`pair_section_straight_at`]); every other
+/// pair refuses.
+pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     band: Band,
-) -> Result<Option<SectionLoops<T>>, BooleanError> {
+) -> Result<(), BooleanError> {
     if cylinder_read(sections, (body_a, face_a), (body_b, face_b))? {
         return Err(BooleanError::JoinDesync {
             what: "a cylinder pair read by its carried components was asked for its loops",
         });
     }
+    // A plane × cone pair off the value is read at the cone face's
+    // reach ([`pair_at_the_face`]): the line pair through the apex there
+    // is a straight locus, and any other reading there refuses, naming
+    // that reading ([`held_off_the_value`]).
+    if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) {
+        let unminted = |why| {
+            let refusal = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::Unminted(why));
+            faces_section_unbuilt(
+                super::section_table::Uncarried::Carry(&refusal),
+                (body_a, face_a),
+                (body_b, face_b),
+            )
+        };
+        return match pair_at_the_face((body_a, face_a), (body_b, face_b), band)? {
+            Some(geom_brep::PlaneConeSection::ApexLinePair { .. }) => Ok(()),
+            Some(geom_brep::PlaneConeSection::OpenConic(section)) => {
+                Err(unminted(match section.conic() {
+                    geom_brep::OpenConic::Parabola => geom_brep::NoCarrier::Parabola,
+                    geom_brep::OpenConic::Hyperbola => geom_brep::NoCarrier::Hyperbola,
+                }))
+            }
+            Some(geom_brep::PlaneConeSection::ApexTangentLine(_)) => {
+                Err(unminted(geom_brep::NoCarrier::Tangent))
+            }
+            Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
+                Err(unminted(geom_brep::NoCarrier::ApexTouch))
+            }
+            // A circle or an ellipse at the face, where the region read
+            // an open conic or refused: the join holds no locus for it
+            // here, and refuses as the pair's carry does.
+            Some(
+                geom_brep::PlaneConeSection::AxisNormalCircle(_)
+                | geom_brep::PlaneConeSection::TiltedEllipse(_),
+            ) => match sections.carried((body_a, face_a), (body_b, face_b)) {
+                Some(Err(why)) => Err(faces_section_unbuilt(
+                    why,
+                    (body_a, face_a),
+                    (body_b, face_b),
+                )),
+                _ => Err(BooleanError::JoinDesync {
+                    what: "a plane × cone pair the table holds off the value carried",
+                }),
+            },
+            None => Err(BooleanError::JoinDesync {
+                what: "a pair the table holds off the value as plane × cone is not one",
+            }),
+        };
+    }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
-    let (at, extent) = frame_lever((sa, body_a, face_a), (sb, body_b, face_b), band)?;
-    pair_section_frame_at(sa, sb, at, extent, band)
-        .map_err(|e| frame_refusal(e, (face_a, sa), (face_b, sb)))
+    let refused = |e| straight_refusal(e, (face_a, sa), (face_b, sb));
+    let extent = straight_extent((sa, body_a, face_a), (sb, body_b, face_b), band);
+    pair_section_straight_at(sa, sb, extent, band).map_err(refused)
 }
 
-/// **Where a face pair's frame is read, and what it is levered at**:
-/// the reading point ([`frame_reading`]) and the consumed region's
-/// measure from it ([`frame_extent`]), for the two faces' surfaces
-/// `sa` and `sb`, which the caller resolved from those faces.
-fn frame_lever<T: Decide>(
-    (sa, body_a, face_a): (&geom::Surface<T>, &Body<T>, FaceKey),
-    (sb, body_b, face_b): (&geom::Surface<T>, &Body<T>, FaceKey),
+/// **What a plane × cone face pair reads at the cone face's reach**:
+/// [`geom_brep::plane_cone_section`] read from the centre of the cone
+/// face's cover's ball, over that cover's window narrowed to the plane
+/// face's cover ([`crate::cover::cone_face_reach`]). [`face_pair_straight`]
+/// reads it for a pair the table holds off the value
+/// ([`held_off_the_value`]), and [`face_line_pair`] for that pair's
+/// straight partners. It is not the reach the plane wall lane's chord
+/// reads the pair at (`chord_join::section_reach`): that one is levered
+/// from the chord's own base vertex. The axial window is the same; the
+/// lever and the pivot differ.
+///
+/// `Ok(None)` for a pair that is not a plane and a cone.
+///
+/// # Errors
+///
+/// The cone face has no cover, so no reach to read the pair at
+/// ([`JoinError::SectionInvariant`]); the reading escalated (as the
+/// section undecided) or refused ([`BooleanError::GermSectionUnbuilt`]).
+fn pair_at_the_face<T: crate::props::AtRestPolicy>(
+    (body_a, face_a): (&Body<T>, FaceKey),
+    (body_b, face_b): (&Body<T>, FaceKey),
     band: Band,
-) -> Result<(geom_core::Point3<T>, FrameExtent<T>), BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
-    let witnesses = |body: &Body<T>, f: FaceKey| {
-        super::carrier_pair::face_witnesses(body, f).unwrap_or_else(|| {
-            unreachable!(
-                "{}, whose surface the caller resolved, does not resolve",
-                crate::entity::EntityId::Face(f)
+) -> Result<Option<geom_brep::PlaneConeSection<T>>, BooleanError> {
+    let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
+    let (plane, (plane_body, plane_face), cone, (cone_body, cone_face)) = match (sa, sb) {
+        (geom::Surface::Plane { .. }, geom::Surface::Cone { .. }) => {
+            (sa, (body_a, face_a), sb, (body_b, face_b))
+        }
+        (geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => {
+            (sb, (body_b, face_b), sa, (body_a, face_a))
+        }
+        _ => return Ok(None),
+    };
+    let uncovered = |_| -> BooleanError {
+        JoinError::SectionInvariant {
+            face: cone_face,
+            what: "the cone face has no cover, so no reach to read its plane × cone pair at",
+        }
+        .into()
+    };
+    // cover-reader: two-sided — the cone face's cover's ball centre is where the held-off plane-cone pair's reach is measured from, and that reach levers the pose read on either sign: a looser cover moves the point and lengthens the arm, deciding nonzero sooner
+    let cover = crate::cover::face_cover(cone_body, cone_face, band).map_err(uncovered)?;
+    let at = geom_brep::ExtentBall::of_cover(&cover).center();
+    let within = cone_window(plane_body, plane_face, cone, band);
+    // cover-reader: two-sided — a cone face's reach from its cover's centre levers the held-off plane-cone pair's pose, read on Zero and nonzero alike: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
+    let reach =
+        crate::cover::cone_face_reach(cone_body, cone_face, at, (cone, within.as_ref()), band)
+            .map_err(uncovered)?;
+    geom_brep::plane_cone_section(plane, cone, &reach, band)
+        .map(Some)
+        .map_err(|e| {
+            faces_section_unbuilt(
+                super::section_table::Uncarried::Section(&e),
+                (body_a, face_a),
+                (body_b, face_b),
             )
         })
-    };
-    let at =
-        frame_reading(sa, witnesses(body_a, face_a), witnesses(body_b, face_b)).map_err(desync)?;
-    let extent =
-        frame_extent((sa, body_a, face_a), (sb, body_b, face_b), at, band).map_err(desync)?;
-    Ok((at, extent))
 }
 
-/// **The germ's own loop** of its pair's section
-/// ([`germ_section_loops`]), the one its branch names.
-fn germ_section_frame<T: Decide>(
-    red: &BooleanReduction<T>,
-    germ: &HalfGerm<T>,
-    band: Band,
-) -> Result<Option<SectionLoop<T>>, BooleanError> {
-    let Some(loops) = germ_loops(red, germ, band)? else {
-        return Ok(None);
-    };
-    Ok(Some(loops.pick(germ.branch)?))
-}
-
-/// **Where the germ frame reads its axis rows**: the centre of the
-/// curved face's boundary vertices (the first face's where both are
-/// curved), a point among those the section is consumed at, so the gap is
-/// read where the section is and not where a carrier's origin is stored.
-/// [`pair_section_frame_at`] levers the plane×cylinder pair at its wall's
-/// axial extent from this point ([`frame_extent`]). No lever is a ball
-/// chosen around the faces (`geom_brep::Reach`'s module docs).
-///
-/// # Errors
-///
-/// A face pair with no boundary vertices.
-pub(super) fn frame_reading<T: Decide>(
-    sa: &geom::Surface<T>,
-    on_a: Vec<geom_core::Point3<T>>,
-    on_b: Vec<geom_core::Point3<T>>,
-) -> Result<geom_core::Point3<T>, &'static str> {
-    let curved = match sa {
-        geom::Surface::Plane { .. } => on_b,
-        _ => on_a,
-    };
-    let points: Vec<geom_brep::ExtentBall<T>> = curved
-        .into_iter()
-        .map(geom_brep::ExtentBall::point)
-        .collect();
-    geom_brep::ExtentBall::enclosing(&points)
-        .map(|ball| ball.center())
-        .ok_or("a germ face pair has no boundary vertices")
-}
-
-/// **What [`pair_section_frame_at`] levers a pair at**: the consumed
-/// region's measure, taken from the reading point `at`.
+/// **What [`pair_section_straight_at`] levers a pair at**: the consumed
+/// region's measure.
 #[derive(Clone, Debug)]
-pub(super) enum FrameExtent<T: geom_core::Real> {
+pub(super) enum StraightExtent<T: geom_core::Real> {
     /// Nothing measured: the pair is levered by its radii.
     Radii,
-    /// A plane×cylinder pair's wall face: how far it reaches either way
-    /// along its axis from `at`, and its farthest distance from `at`.
-    Wall {
-        /// How far the face reaches from `at` against the axis.
-        below: T,
-        /// How far the face reaches from `at` along the axis.
-        above: T,
-        /// The face's farthest distance from `at`.
-        across: geom_core::Lever<T>,
-    },
-    /// A plane×torus pair's torus face: its farthest distance from `at`
-    /// ([`face_reach_from`](crate::cover::face_reach_from)).
-    Reach(geom_core::Lever<T>),
-    /// A plane×cone pair's cone face, against the cone's axis
-    /// ([`cone_face_reach`](crate::cover::cone_face_reach)).
-    Cone(geom_brep::Reach<T>),
+    /// The ball of both faces' covers: the region a pose the value reads
+    /// elsewhere is read over (two cones of one aperture on parallel
+    /// axes).
+    Region(geom_brep::ExtentBall<T>),
 }
 
-/// **The consumed region's measure [`pair_section_frame_at`] levers at**,
-/// taken from the reading point `at`, each read off the face's cover
-/// ([`crate::cover::face_cover`]). A plane×cylinder pair's section lies
-/// on the wall face, which hands the table its axial range from `at`
-/// ([`face_axial_range`](crate::cover::face_axial_range)) and its
-/// farthest distance from `at`
-/// ([`face_reach_from`](crate::cover::face_reach_from)), read from the
-/// rulings' hinge ([`geom_brep::Reach::Face`]). A plane×cone pair's
-/// section lies on the cone face, which hands the table its range along
-/// the cone's axis from `at` and its farthest distance from `at`: the
-/// measures the cone's split lane reads the same section at. A
-/// plane×torus pair's lies on the torus face, which hands its farthest
-/// distance from `at`, the one measure the torus's split lane levers it
-/// at. Every other pair is levered by its radii.
-///
-/// # Errors
-///
-/// A wall with no cover, which has no extent.
-pub(super) fn frame_extent<T: Decide>(
+/// **The consumed region's measure [`pair_section_straight_at`] levers at**,
+/// read off the faces' covers ([`crate::cover::face_cover`]): two cones
+/// are read over the ball of both faces' covers, where both have one,
+/// the region a pose the value reads elsewhere is read over
+/// ([`conic_section_straight_at`]); every other pair is levered by its
+/// radii. A plane×cone pair rides its section value
+/// ([`rides_carried`]) and reaches no straightness proof.
+pub(super) fn straight_extent<T: geom_brep::ScalarLanes>(
     (sa, body_a, face_a): (&geom::Surface<T>, &Body<T>, FaceKey),
     (sb, body_b, face_b): (&geom::Surface<T>, &Body<T>, FaceKey),
-    at: geom_core::Point3<T>,
     band: Band,
-) -> Result<FrameExtent<T>, &'static str> {
-    let (body, face, axis) = match (sa, sb) {
-        (geom::Surface::Plane { .. }, geom::Surface::Cylinder { axis, .. }) => {
-            (body_b, face_b, *axis)
-        }
-        (geom::Surface::Cylinder { axis, .. }, geom::Surface::Plane { .. }) => {
-            (body_a, face_a, *axis)
-        }
-        (geom::Surface::Plane { .. }, cone @ geom::Surface::Cone { .. }) => {
-            return cone_reach((body_b, face_b), (body_a, face_a), at, cone, band);
-        }
-        (cone @ geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => {
-            return cone_reach((body_a, face_a), (body_b, face_b), at, cone, band);
-        }
-        (geom::Surface::Plane { .. }, geom::Surface::Torus { .. }) => {
-            return face_reach(body_b, face_b, at, band);
-        }
-        (geom::Surface::Torus { .. }, geom::Surface::Plane { .. }) => {
-            return face_reach(body_a, face_a, at, band);
-        }
-        _ => return Ok(FrameExtent::Radii),
+) -> StraightExtent<T> {
+    if sa.kind() != geom::SurfaceKind::Cone || sb.kind() != geom::SurfaceKind::Cone {
+        return StraightExtent::Radii;
+    }
+    let ball = |body, face| {
+        // cover-reader: two-sided — the two faces' covers' ball is the region the value's two-cone pose is read over where a germ asks whether the pair is straight, read on either sign: a looser cover lengthens the lever, deciding the axes' tilt nonzero sooner, a tighter one reads a decided tilt in band
+        crate::cover::face_cover(body, face, band)
+            .ok()
+            .map(|cover| geom_brep::ExtentBall::of_cover(&cover))
     };
-    let uncovered = |_| UNCOVERED_WALL;
-    let (below, above) =
-        crate::cover::face_axial_range(body, face, at, axis, band).map_err(uncovered)?;
-    let across = crate::cover::face_reach_from(body, face, at, band).map_err(uncovered)?;
-    Ok(FrameExtent::Wall {
-        below,
-        above,
-        across,
-    })
+    ball(body_a, face_a)
+        .zip(ball(body_b, face_b))
+        .and_then(|(x, y)| geom_brep::ExtentBall::enclosing(&[x, y]))
+        .map_or(StraightExtent::Radii, StraightExtent::Region)
 }
-
-/// [`frame_extent`]'s refusal: a wall with no cover to lever at.
-const UNCOVERED_WALL: &str = "a germ wall has no cover";
 
 /// The partner face a cone wall's section also lies in, as its cover
 /// ([`crate::cover::face_cover`]): the partner's face, which the planar
 /// side's section lies in, or the planar face, which the frame's does.
 /// `None` off a cone, or for a face with no cover, which narrows
 /// nothing: the reader's own face's cover holds the section without it.
-fn cone_window<T: Decide>(
+fn cone_window<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     wall: &geom::Surface<T>,
@@ -2934,83 +2851,8 @@ fn cone_window<T: Decide>(
     if !matches!(wall, geom::Surface::Cone { .. }) {
         return None;
     }
+    // cover-reader: two-sided — a cone face's cover narrows the cone reach's window, and that reach levers the plane-cone pose read on either sign: a wider window lengthens the arm and decides nonzero sooner, a narrower one than the section's reads a decided tilt in band
     crate::cover::face_cover(body, face, band).ok()
-}
-
-/// [`frame_extent`]'s plane×cone arm: the cone face's reach from `at`,
-/// its window narrowed to the plane face's, as the planar side's chord
-/// reads the same section ([`JoinLane::BoolPlanar`]).
-fn cone_reach<T: Decide>(
-    (body, face): (&Body<T>, FaceKey),
-    (plane_body, plane_face): (&Body<T>, FaceKey),
-    at: geom_core::Point3<T>,
-    cone: &geom::Surface<T>,
-    band: Band,
-) -> Result<FrameExtent<T>, &'static str> {
-    let within = cone_window(plane_body, plane_face, cone, band);
-    crate::cover::cone_face_reach(body, face, at, (cone, within.as_ref()), band)
-        .map(FrameExtent::Cone)
-        .map_err(|_| UNCOVERED_WALL)
-}
-
-/// **A plane×cone surface pair's reach**, the one the glue door reads
-/// the pair at (`glue::section_door`): the measure [`cone_reach`] takes
-/// of one face pair, taken over every met face pair on the surface pair
-/// (`pairs`, each its cone face then its plane face) from one point, the
-/// centre of the ball about all their cone faces' boundary vertices.
-/// How far any of them reaches either way along the cone's axis and
-/// from that point, each cone face narrowed to its plane face's window,
-/// so no one face's extent sets the lever for its pieces and siblings.
-///
-/// # Errors
-///
-/// A pair list with no boundary vertex, or a cone face whose reach does
-/// not read (a lone loop).
-pub(super) fn surface_pair_reach<T: Decide>(
-    (cone_body, plane_body): (&Body<T>, &Body<T>),
-    pairs: &[(FaceKey, FaceKey)],
-    cone: &geom::Surface<T>,
-    band: Band,
-) -> Result<geom_brep::Reach<T>, &'static str> {
-    let corners: Vec<geom_brep::ExtentBall<T>> = pairs
-        .iter()
-        .filter_map(|&(fc, _)| super::carrier_pair::face_witnesses(cone_body, fc))
-        .flatten()
-        .map(geom_brep::ExtentBall::point)
-        .collect();
-    let at = geom_brep::ExtentBall::enclosing(&corners)
-        .ok_or("a plane×cone surface pair's cone faces have no boundary vertices")?
-        .center();
-    let mut most: Option<(T, T, geom_core::Lever<T>)> = None;
-    for &(fc, fp) in pairs {
-        let FrameExtent::Cone(geom_brep::Reach::Face {
-            below,
-            above,
-            across,
-            ..
-        }) = cone_reach((cone_body, fc), (plane_body, fp), at, cone, band)?
-        else {
-            return Err("a cone face's reach is no face's");
-        };
-        most = Some(match most {
-            None => (below, above, across),
-            Some((b, a, c)) => (b.max(below), a.max(above), c.max(across)),
-        });
-    }
-    let (below, above, across) = most.ok_or("a plane×cone surface pair with no face pair")?;
-    Ok(geom_brep::Reach::of_face(at, (below, above), across))
-}
-
-/// [`frame_extent`]'s plane×torus arm: the torus face's reach from `at`.
-fn face_reach<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    at: geom_core::Point3<T>,
-    band: Band,
-) -> Result<FrameExtent<T>, &'static str> {
-    crate::cover::face_reach_from(body, face, at, band)
-        .map(FrameExtent::Reach)
-        .map_err(|_| UNCOVERED_WALL)
 }
 
 /// **The rulings lane's chords are rulings**: each wall's split lane,
@@ -3068,20 +2910,19 @@ fn rulings_are_straight<T: geom_core::Real>(
 fn cone_apex_plane<T: Decide>(
     (one_face, one): (FaceKey, &geom::Surface<T>),
     (two_face, two): (FaceKey, &geom::Surface<T>),
-    g: Vec3<T>,
+    g: Vec3<T::Value>,
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<(Point3<T>, UnitVec3<T>), BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let (
         &geom::Surface::Cone {
-            apex,
-            axis: a1,
+            frame: cone_frame_2,
             half_angle: h1,
             ..
         },
         &geom::Surface::Cone {
-            axis: a2,
+            frame: cone_frame,
             half_angle: h2,
             ..
         },
@@ -3091,23 +2932,44 @@ fn cone_apex_plane<T: Decide>(
             "a cone pair's apex plane asked of a pair that is not two cones",
         ));
     };
-    let onto = |a: Vec3<T>| a.turned_toward(g);
+    let (apex, a1) = (cone_frame_2.origin(), cone_frame_2.axis());
+    let a2 = cone_frame.axis();
+    // The germ only picks each axis's nappe: the sign of `a·g`, read
+    // on the value channel, where the germ is, as an exact `±1`. Where
+    // the sign is undecided (a cone near a half-turn, a wide germ) the
+    // axis turns by the hull `[−1, 1]`, as `turned_toward` turns an
+    // enclosure holding zero, and the conditioning below escalates.
+    let onto = |a: Vec3<T>| match geom_core::SpanLocate::point_value(
+        // copysign-mint: owed — the cone apex plane's nappe, the sign of a·g on the value channel;
+        // the nominal census not re-asked since it arrived;
+        // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
+        a.map(Real::without_tangent).dot(g).unit_sign(),
+    ) {
+        Some(s) if s < 0.0 => -a,
+        Some(_) => a,
+        None => a.turned_toward(Vec3::zero()),
+    };
     let (b1, b2) = (onto(a1), onto(a2));
-    // Nearly coaxial past what the axes can place the rulings to
-    // (`fan::conditioned`): no frame is read.
-    match super::fan::conditioned(b1.cross(b2).norm(), reach.lever_from(apex), band)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
+    // Coaxial at the band, the rulings have no plane to span: no frame
+    // is read.
+    let axes = match geom_brep::ApartAxes::posed(
+        "bool_join_apex_coaxial",
+        (b1, b2),
+        reach.lever_from(apex),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
     {
-        super::fan::Conditioned::Read => {}
-        super::fan::Conditioned::Unread => {
-            return Err(frame_refusal(
-                FrameError::NoArm,
+        geom_brep::AxesPose::Apart(axes) => axes,
+        geom_brep::AxesPose::Coaxial(_) => {
+            return Err(straight_refusal(
+                StraightError::NoArm,
                 (one_face, one),
                 (two_face, two),
             ));
         }
-    }
-    let m = geom_brep::cone_cone_apex_meeting((b1, h1.cos()), (b2, h2.cos()));
+    };
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
     UnitVec3::levered(
         m.base.cross(m.across),
         "bool_join_cone_apex_plane",
@@ -3118,68 +2980,36 @@ fn cone_apex_plane<T: Decide>(
     .map_err(|_| desync("two cones' common rulings span no plane through their apex"))
 }
 
-/// The Boolean's refusal for a germ pair's frame refusal, the pair
+/// The Boolean's refusal for a germ pair not proven straight, the pair
 /// being the A face `a` and the B face `b` with their surfaces: an
 /// escalation refuses as the decision its reading carries
-/// ([`FrameError::Escalated`]), which no declaration settles.
-pub(super) fn frame_refusal<T: geom_core::Real>(
-    e: FrameError,
+/// ([`StraightError::Escalated`]), which no declaration settles.
+pub(super) fn straight_refusal<T: geom_core::Real>(
+    e: StraightError,
     a: (FaceKey, &geom::Surface<T>),
     b: (FaceKey, &geom::Surface<T>),
 ) -> BooleanError {
     match e {
-        FrameError::Escalated { decision, diag } => BooleanError::Escalated { decision, diag },
-        FrameError::Desync(what) => BooleanError::JoinDesync { what },
-        FrameError::NoArm => BooleanError::GermFrameUnsupported {
+        StraightError::Escalated { decision, diag } => BooleanError::Escalated { decision, diag },
+        StraightError::Desync(what) => BooleanError::JoinDesync { what },
+        StraightError::NoArm => BooleanError::GermFrameUnsupported {
             a_face: a.0,
             a_kind: a.1.kind(),
             b_face: b.0,
             b_kind: b.1.kind(),
-        },
-        FrameError::OpenConic { conic } => BooleanError::GermSectionOpenConic {
-            a_face: a.0,
-            a_kind: a.1.kind(),
-            b_face: b.0,
-            b_kind: b.1.kind(),
-            conic,
-        },
-        FrameError::DegenerateTorus {
-            convention,
-            verdict,
-        } => {
-            let (operand, face) = if matches!(a.1, geom::Surface::Torus { .. }) {
-                (Operand::A, a.0)
-            } else {
-                (Operand::B, b.0)
-            };
-            BooleanError::DegenerateTorus {
-                operand,
-                face,
-                convention,
-                verdict,
-            }
-        }
-        FrameError::Spiric { loops, section } => BooleanError::GermSectionSpiric {
-            a_face: a.0,
-            a_kind: a.1.kind(),
-            b_face: b.0,
-            b_kind: b.1.kind(),
-            loops,
-            section,
         },
     }
 }
 
-/// Why [`pair_section_frame_at`] could not name a frame. The keys and
+/// Why [`pair_section_straight_at`] could not prove a pair straight. The keys and
 /// bodies live at the call site, so this carries none of them: the
 /// dispatch is a statement about the two surfaces, never about the
 /// arenas.
 #[derive(Clone, Debug)]
-pub(super) enum FrameError {
+pub(super) enum StraightError {
     /// A reading landed in the sliver band, refused as `decision`: a
     /// section predicate as the faces' section undecided
-    /// ([`FrameError::section`]), an operand's radius guard as [`BooleanDecision::Radius`]
-    /// ([`geom_brep::SectionError::RadiusEscalated`]).
+    /// ([`StraightError::section`]).
     Escalated {
         /// The decision the reading refuses as.
         decision: BooleanDecision,
@@ -3189,38 +3019,14 @@ pub(super) enum FrameError {
     /// The classification contradicted the germ that was minted from
     /// it — a lockstep failure, not a frontier.
     Desync(&'static str),
-    /// No frame: the kind pair has no section arm, or an armed pair's
+    /// Not straight: the kind pair has no section arm, or an armed pair's
     /// pose has none (the cylinder × sphere node, a pose not
     /// definitely off the axis, or a cylinder pair whose locus is a
     /// space quartic: skew axes, or intersecting axes at unequal radii).
     NoArm,
-    /// The section is an open conic, whose arcs are NURBS carriers the
-    /// Boolean has no crossing layer for.
-    OpenConic {
-        /// The conic.
-        conic: geom_brep::OpenConic,
-    },
-    /// The pair's torus is decided outside its ring convention
-    /// (`R > r > 0`): the Boolean's [`BooleanError::DegenerateTorus`],
-    /// on the torus face. Its in-band sibling is
-    /// [`FrameError::Escalated`] as [`BooleanDecision::Torus`].
-    DegenerateTorus {
-        /// The half of the convention that refused.
-        convention: geom_brep::TorusConvention,
-        /// Its decided verdict.
-        verdict: geom_brep::recourse::Refused,
-    },
-    /// A plane cuts a torus in a general spiric quartic, which the
-    /// table routes to its unbuilt general rung.
-    Spiric {
-        /// The loops the section certificate reads.
-        loops: super::SpiricLoops,
-        /// The table's refusal.
-        section: geom_brep::SectionError,
-    },
 }
 
-impl FrameError {
+impl StraightError {
     /// A section predicate's in-band reading: where the two faces'
     /// surfaces meet, undecided, which no declaration settles.
     fn section(diag: geom_core::Indeterminate) -> Self {
@@ -3231,148 +3037,44 @@ impl FrameError {
     }
 }
 
-/// [`pair_section_frame_at`] for a pair handed without its faces, levered
+/// [`pair_section_straight_at`] for a pair handed without its faces, levered
 /// at its radii.
 #[cfg(test)]
-pub(super) fn pair_section_frame<T: Decide>(
+pub(super) fn pair_section_straight<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
-    at: geom_core::Point3<T>,
     band: Band,
-) -> Result<Option<geom::Line<T>>, FrameError> {
-    one_loop(pair_section_frame_at(sa, sb, at, FrameExtent::Radii, band))
-}
-
-/// A one-loop section's frame, its axis line, for the rows of
-/// the pairs whose sections are one loop.
-#[cfg(test)]
-#[allow(clippy::type_complexity, clippy::panic)] // (conic center, conic axis) — one frame tuple
-pub(super) fn one_loop<T: geom_core::Real>(
-    frame: Result<Option<SectionLoops<T>>, FrameError>,
-) -> Result<Option<geom::Line<T>>, FrameError> {
-    frame.map(|f| {
-        f.map(|loops| match loops {
-            SectionLoops::One(lp) => lp.axis,
-            SectionLoops::Two { .. } => panic!("a two-loop section read as one loop"),
-        })
-    })
-}
-
-/// **One loop of a germ pair's section**: the centre and axis it turns
-/// about strictly monotonically, which is all the rotational-sense facing
-/// test and the turn ranking read of a frame, and where it reaches.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SectionLoop<T: geom_core::Real> {
-    /// The axis it turns about, through the centre it turns about.
-    pub(super) axis: geom::Line<T>,
-    /// `None` where `center` is a centre of symmetry of the loop, so that
-    /// a point's antipode through it lies on the loop too; the loop's
-    /// ball otherwise.
-    pub(super) ball: Option<geom_brep::ExtentBall<T>>,
-}
-
-/// **The loops of a germ pair's section**: one, or two that a margin at
-/// a site of the section tells apart ([`LoopSplit`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) enum SectionLoops<T: geom_core::Real> {
-    /// A section of one loop, or of loops that share one frame.
-    One(SectionLoop<T>),
-    /// Two loops with frames of their own.
-    Two {
-        /// The loop on the split's positive side, then its negative one.
-        loops: [SectionLoop<T>; 2],
-        /// The margin that tells them apart.
-        split: LoopSplit<T>,
-    },
-}
-
-impl<T: Decide> SectionLoops<T> {
-    /// A conic's one loop, its centre a centre of symmetry.
-    fn conic(axis: geom::Line<T>) -> Self {
-        Self::One(SectionLoop { axis, ball: None })
-    }
-
-    /// **The branch the site `p` lies on** ([`SectionPick`]), the
-    /// one reading of the split, taken where a germ is minted
-    /// ([`germ_branch`]). The split's margin is definite at every point
-    /// of a served section, the plane×torus pair's loops
-    /// (`bool_join_section_loop`), so a site whose margin is `Zero` is on
-    /// neither loop, a desync. An undecided margin escalates.
-    pub(super) fn branch_at(
-        &self,
-        p: geom_core::Point3<T>,
-        band: Band,
-    ) -> Result<SectionPick, BooleanError> {
-        let split = match self {
-            Self::One(_) => return Ok(SectionPick::Only),
-            Self::Two { split, .. } => split,
-        };
-        match decide("bool_join_section_loop", Margin::of(split.margin(p)), band) {
-            Ok(Sign::Positive) => Ok(SectionPick::Positive),
-            Ok(Sign::Negative) => Ok(SectionPick::Negative),
-            Ok(Sign::Zero) => Err(BooleanError::JoinDesync {
-                what: "a germ site lies on neither loop of its section (its loop margin is in the \
-                       band)",
-            }),
-            Err(diag) => Err(join_escalate(diag)),
-        }
-    }
-
-    /// **The loop a germ's branch names**: the one loop of a one-loop
-    /// section, the split's positive or negative loop of a two-loop
-    /// one. A branch of the other shape is a desync: the germ was
-    /// minted against this face pair's section.
-    pub(super) fn pick(&self, branch: SectionPick) -> Result<SectionLoop<T>, BooleanError> {
-        match (self, branch) {
-            (Self::One(lp), SectionPick::Only) => Ok(*lp),
-            (Self::Two { loops, .. }, SectionPick::Positive) => Ok(loops[0]),
-            (Self::Two { loops, .. }, SectionPick::Negative) => Ok(loops[1]),
-            (_, SectionPick::Component(_) | SectionPick::Line(_)) => {
-                Err(BooleanError::JoinDesync {
-                    what: "a germ riding a carried section's component or a straight section's \
-                           line was read against a frame's loops",
-                })
-            }
-            _ => Err(BooleanError::JoinDesync {
-                what: "a germ's branch does not name a loop of its face pair's section",
-            }),
-        }
-    }
+) -> Result<(), StraightError> {
+    pair_section_straight_at(sa, sb, StraightExtent::Radii, band)
 }
 
 /// **The loop a germ rides** ([`SectionPick`]), decided where the germ
 /// is minted, at its site `site` (the A copy's point) with its face pair
 /// `(face_a, face_b)` and its loci: a germ along an edge rides that
-/// edge's own curve ([`germ_section_loops`]). A germ inside a face of
+/// edge's own curve ([`germ_locus`]). A germ inside a face of
 /// each operand on a pair the operation's section table holds rides the
 /// component of the pair's carried section its site has its foot on
 /// ([`geom_brep::CarriedSection::site`], [`SectionPick::Component`]),
-/// the pair carried here if no germ carried it before. A germ of a
-/// plane×cone pair whose section is the two lines through the apex
-/// rides one of them ([`apex_line`], `site` and the germ's direction
-/// `dir`). Of the rest, every kind pair but plane×torus, whose section
-/// is two loops, rides its section's one loop or one straight line, read
-/// at the join; plane×torus reads the face pair's section
-/// ([`face_pair_section_loops`]) and decides its split at the site
-/// ([`SectionLoops::branch_at`]).
+/// the pair carried here if no germ carried it before. Every other pair
+/// rides its section's one loop or one straight line, read at the join.
+/// A germ leaving a node names no arc here: the node's own reader
+/// takes the arc its direction leaves along.
 ///
 /// # Errors
 ///
 /// The table's refusals of the pair, carried ([`section_unbuilt`]), and
-/// the site's reading ([`site_refusal`]), with
+/// the site's reading ([`carried_site_refusal`]), with
 /// [`BooleanError::NodeUnbuilt`] for a site at a node of the carried
-/// section, which names no arc: an operand's edge through the node. The
-/// section's own refusals ([`frame_refusal`]), the split's escalation
-/// and desync; [`apex_line`]'s, for a germ on the apex line pair.
-pub(super) fn germ_branch<T: Decide>(
+/// section, which names no arc: an operand's edge through the node.
+pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     (locus_a, locus_b): (super::Locus, super::Locus),
-    (site, dir): (Point3<T>, Vec3<T>),
+    site: Point3<T>,
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
-    use geom::SurfaceKind::{Cone, Plane, Torus};
+    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (locus_a.edge(), locus_b.edge()) {
         (Some(_), Some(_)) => return Ok(SectionPick::Only),
         // A germ along an edge of one solid inside the other's face lies
@@ -3380,8 +3082,11 @@ pub(super) fn germ_branch<T: Decide>(
         // rides its own plane (the edge-plane lane); a straight one has
         // no plane, and on a pair the join carries it rides the component
         // its site's foot lies on (a parallel pair's seam lying on the
-        // other wall is one of the pair's rulings). Any other rides its
-        // edge's own curve, or refuses where the join reads it.
+        // other wall is one of the pair's rulings). A plane and a spline
+        // wall have no plane lane on either side, a plane holding the
+        // edge lying in its plane and a spline wall cut by none, so every
+        // edge germ of theirs rides its foot's component. Any other rides
+        // its edge's own curve, or refuses where the join reads it.
         (Some(edge), None) | (None, Some(edge)) => {
             let body = if locus_a.edge().is_some() {
                 body_a
@@ -3389,25 +3094,38 @@ pub(super) fn germ_branch<T: Decide>(
                 body_b
             };
             let straight = body
-                .get_edge(edge)
-                .and_then(|e| body.get_curve_geom(e.curve))
-                .and_then(crate::null::CurveGeom::certified)
+                .edge(edge)
+                .and_then(crate::live::EdgeView::certified)
                 .ok_or(BooleanError::JoinDesync {
                     what: "an OnEdge germ's edge carries no certified curve",
                 })?
                 .carrier()
                 .as_line()
                 .is_some();
-            if !straight || !rides_carried(sections, (body_a, face_a), (body_b, face_b))? {
+            if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
+                || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
+                || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
+            {
                 return Ok(SectionPick::Only);
             }
+        }
+        // A plane × cone pair off the value carries no component
+        // ([`held_off_the_value`]).
+        (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b)) => {
+            return Ok(SectionPick::Only);
         }
         (None, None) => {}
     }
     if let Some(carried) = sections.carried((body_a, face_a), (body_b, face_b)) {
         let section = carried
             .map_err(|why| faces_section_unbuilt(why, (body_a, face_a), (body_b, face_b)))?;
-        return match section.site(site, band).map_err(site_refusal)? {
+        let refused = carried_site_refusal(
+            (sections, section),
+            (body_a, face_a),
+            (body_b, face_b),
+            band,
+        );
+        return match section.site(site, band).map_err(refused)? {
             geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
             // it) names no arc there; the node pass mints the node's own.
@@ -3418,185 +3136,54 @@ pub(super) fn germ_branch<T: Decide>(
             }),
         };
     }
-    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
-    match (kind(body_a, face_a), kind(body_b, face_b)) {
-        (Plane, Torus) | (Torus, Plane) => {}
-        (Plane, Cone) | (Cone, Plane) => {
-            return apex_line(
-                sections,
-                (body_a, face_a),
-                (body_b, face_b),
-                (site, dir),
-                band,
-            );
-        }
-        _ => return Ok(SectionPick::Only),
-    }
-    let Some(loops) = face_pair_section_loops(sections, (body_a, face_a), (body_b, face_b), band)?
-    else {
-        return Ok(SectionPick::Only);
-    };
-    loops.branch_at(site, band)
+    Ok(SectionPick::Only)
 }
 
-/// **The line of a plane×cone pair's apex line pair a germ rides**
-/// ([`SectionPick::Line`]), its site `site` and direction `dir`; a
-/// pair whose section is not the line pair rides
-/// [`SectionPick::Only`].
-///
-/// The section is the pair's one reading for the operation
-/// ([`pair_reading`]), which the join's frame read takes too
-/// ([`germ_loops`]), so no germ of the pair and no reading of it at the
-/// join see another shape or order. The lines' order is the one
-/// [`geom_brep::plane_cone_section`] returns, `φ ± δ` about the cone's
-/// axis from the azimuth of the plane's normal: a function of the two
-/// surfaces and the reading's reach, and read once.
-///
-/// A germ off the apex rides the line its site lies on: its distance
-/// off each line is decided (`bool_germ_apex_line`), and it is on
-/// exactly one. A germ at the apex lies on both, and rides the line
-/// its direction runs along: the sine of `dir` off each line, levered
-/// at the reading's reach from the apex (`bool_germ_apex_heading`),
-/// decides `Zero` on exactly one.
-///
-/// # Errors
-///
-/// [`pair_reading`]'s refusal. An undecided distance or sine
-/// escalates. A site on neither line, or a germ at the apex running
-/// along both or neither, is a desync: the pair was decided the line
-/// pair, its lines a definite angle apart, and the germ was minted on
-/// it, along a line.
-fn apex_line<T: Decide>(
+/// **Whether a pair the table carries is tangent along a ruling a plane
+/// lane cuts**: a plane and a wall whose classified section is only
+/// tangent rulings, which carry nothing. A germ along a straight edge
+/// lying on such a ruling copies its edge and the plane's chord lane
+/// takes it ([`KindArm::PlaneWall`]).
+fn tangent_along_a_ruling<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
-    (site, dir): (Point3<T>, Vec3<T>),
-    band: Band,
-) -> Result<SectionPick, BooleanError> {
-    match pair_reading(sections, a, b, band)? {
-        PkSection::Lines(lines) => line_of(&lines, (site, dir), band),
-        PkSection::Loop(..) | PkSection::Unframed(_) => Ok(SectionPick::Only),
+) -> bool {
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    if kind_arm(kind(a), kind(b)) == KindArm::None {
+        return false;
     }
-}
-
-/// **A plane×cone face pair's section, as the operation reads it**: the
-/// one reading the glue door held for the surface pair
-/// ([`super::section_table::SectionTable::plane_cone`]); where it held
-/// none (a table no door built), the pair read here at the cone face's
-/// reach, as its frame is ([`frame_lever`], [`pk_section`]).
-///
-/// # Errors
-///
-/// The reading's refusal ([`frame_refusal`]); a face that does not
-/// resolve, and [`frame_lever`]'s desync.
-fn pair_reading<T: Decide>(
-    sections: &super::section_table::SectionTable<T>,
-    (body_a, face_a): (&Body<T>, FaceKey),
-    (body_b, face_b): (&Body<T>, FaceKey),
-    band: Band,
-) -> Result<PkSection<T>, BooleanError> {
-    let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
-    let refused = |e| frame_refusal(e, (face_a, sa), (face_b, sb));
-    if let Some(held) = sections.plane_cone((body_a, face_a), (body_b, face_b)) {
-        return held.clone().map_err(refused);
-    }
-    let (_, extent) = frame_lever((sa, body_a, face_a), (sb, body_b, face_b), band)?;
-    let (plane, cone) = plane_and_cone(sa, sb).ok_or(BooleanError::JoinDesync {
-        what: "a plane×cone germ's faces carry no plane and cone",
-    })?;
-    cone_extent_reach(extent)
-        .and_then(|reach| pk_section(plane, cone, &reach, band))
-        .map_err(refused)
-}
-
-/// **The plane and the cone of a plane×cone pair**, either way round;
-/// `None` for any other pair.
-pub(super) fn plane_and_cone<'s, T: geom_core::Real>(
-    sa: &'s geom::Surface<T>,
-    sb: &'s geom::Surface<T>,
-) -> Option<(&'s geom::Surface<T>, &'s geom::Surface<T>)> {
-    match (sa, sb) {
-        (geom::Surface::Plane { .. }, geom::Surface::Cone { .. }) => Some((sa, sb)),
-        (geom::Surface::Cone { .. }, geom::Surface::Plane { .. }) => Some((sb, sa)),
-        _ => None,
-    }
-}
-
-/// The cone face's reach a plane×cone pair is levered at
-/// ([`FrameExtent::Cone`], the only extent [`frame_extent`] hands the
-/// pair); any other extent is a desync.
-fn cone_extent_reach<T: geom_core::Real>(
-    extent: FrameExtent<T>,
-) -> Result<geom_brep::Reach<T>, FrameError> {
-    match extent {
-        FrameExtent::Cone(reach) => Ok(reach),
-        _ => Err(FrameError::Desync(
-            "a plane×cone frame was levered at no cone face's reach",
-        )),
-    }
-}
-
-/// [`apex_line`]'s reading of the germ's line on the pair's `lines`.
-pub(super) fn line_of<T: Decide>(
-    lines: &super::section_table::ApexLines<T>,
-    (site, dir): (Point3<T>, Vec3<T>),
-    band: Band,
-) -> Result<SectionPick, BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
-    let on_as = |name: &'static str, margin: Margin<T>| {
-        decide(name, margin, band)
-            .map(|s| s == Sign::Zero)
-            .map_err(join_escalate)
+    let Some(Ok(section)) = sections.held(a, b) else {
+        return false;
     };
-    let mut at_site = [false; 2];
-    // Each direction is a ruling, never the zero vector ([`ApexLines`]),
-    // so the distance's division by its length needs no decision.
-    for (k, d) in lines.dirs.iter().enumerate() {
-        let off = geom::Line {
-            origin: lines.apex,
-            dir: *d,
-        }
-        .distance(site);
-        at_site[k] = on_as("bool_germ_apex_line", Margin::of(off))?;
-    }
-    let along = match at_site {
-        [true, false] => return Ok(SectionPick::Line(0)),
-        [false, true] => return Ok(SectionPick::Line(1)),
-        [false, false] => {
-            return Err(desync(
-                "a plane×cone germ's site lies on neither line of its apex line pair",
-            ));
-        }
-        [true, true] => {
-            let mut along = [false; 2];
-            for (k, d) in lines.dirs.iter().enumerate() {
-                let sine = dir.cross(*d).norm() / (dir.norm() * d.norm());
-                along[k] = on_as("bool_germ_apex_heading", Margin::levered(sine, lines.lever))?;
-            }
-            along
-        }
-    };
-    match along {
-        [true, false] => Ok(SectionPick::Line(0)),
-        [false, true] => Ok(SectionPick::Line(1)),
-        _ => Err(desync(
-            "a germ at a cone's apex runs along both lines of its apex line pair, or neither",
-        )),
-    }
+    section.counted().is_some_and(|listed| {
+        !listed.is_empty()
+            && listed
+                .iter()
+                .all(|c| c.carrier.unminted() == Some(geom_brep::NoCarrier::Tangent))
+    })
+}
+
+/// Whether kinds `a` and `b` are a plane and a spline wall, either way
+/// round.
+fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Approx, Nurbs, Plane};
+    matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
 /// **The section a germ rides, carried**, where the germ lies inside a
 /// face of at least one operand and rides the carried lane
-/// ([`germ_rides_carried`]); `None` otherwise, the pair read by its
-/// frame. A germ along an edge of both solids rides the edges' own
-/// curve, and one along a straight edge of one solid the component its
-/// site's foot names ([`germ_branch`]).
+/// ([`germ_rides_carried`]); `None` otherwise, the germ read on its
+/// locus ([`germ_locus`]). A germ along an edge of both solids rides the edges' own
+/// curve, and one along a straight edge of one solid, or along any edge
+/// of one solid where the pair is a plane and a spline wall, the component
+/// its site's foot names ([`germ_branch`]).
 ///
 /// # Errors
 ///
 /// [`section_unbuilt`]: the pair's section refused at the glue door, or
 /// it did not carry.
-fn germ_section<'r, T: Decide>(
+fn germ_section<'r, T: crate::props::AtRestPolicy>(
     red: &'r BooleanReduction<T>,
     germ: &HalfGerm<T>,
 ) -> Result<Option<&'r geom_brep::CarriedSection<T>>, BooleanError> {
@@ -3623,7 +3210,7 @@ fn germ_section<'r, T: Decide>(
 /// [`section_unbuilt`] and the site's reading ([`site_refusal`]); a
 /// desync where a carried segment's germ pair holds no section, or an
 /// end of it lies on another component than its germ's branch names.
-fn carried_seats<T: Decide>(
+fn carried_seats<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     open: &[OpenRecord<T>],
     segments: &[SectionSegment<T>],
@@ -3709,7 +3296,7 @@ struct SeatedCarried<T: geom_core::Real> {
 ///
 /// [`section_unbuilt`] for a section that did not carry or a component
 /// that did not seat; a desync where the germ's pair holds no section.
-fn carried_component<T: Decide>(
+fn carried_component<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     germ: &HalfGerm<T>,
     k: usize,
@@ -3731,7 +3318,8 @@ fn carried_component<T: Decide>(
 /// The Boolean's refusal of a germ pair's section, the pair being A's
 /// face and B's with their kinds: an escalation refuses as the decision
 /// it carries, a desync between the march, the classification and a
-/// site as the join's desync, and the rest as
+/// site as the join's desync, an open conic the carry refused as
+/// [`BooleanError::GermSectionOpenConic`], and the rest as
 /// [`BooleanError::GermSectionUnbuilt`].
 pub(super) fn section_unbuilt(
     why: super::section_table::Uncarried<'_>,
@@ -3760,15 +3348,24 @@ pub(super) fn section_unbuilt(
         }
         Uncarried::Section(SectionError::Escalated(diag))
         | Uncarried::Carry(CarryError::Escalated(diag)) => section_undecided(*diag),
-        Uncarried::Section(SectionError::RadiusEscalated { radius, diag }) => {
-            BooleanError::Escalated {
-                decision: BooleanDecision::Radius(*radius),
-                diag: *diag,
-            }
-        }
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
+            // A plane×cone section's parabola or hyperbola branch: its
+            // arcs are no exact carriers and no march fits them, so the
+            // carry refuses naming the conic, the Boolean's refusal of
+            // an open conic it has no crossing layer for.
+            if let geom_brep::CarryRefusal::Unminted(why) = refusal
+                && let Some(conic) = why.open_conic()
+            {
+                return BooleanError::GermSectionOpenConic {
+                    a_face,
+                    a_kind,
+                    b_face,
+                    b_kind,
+                    conic,
+                };
+            }
             unbuilt(SectionUnbuilt::Carry(refusal.clone()))
         }
         Uncarried::Component => BooleanError::JoinDesync {
@@ -3786,7 +3383,7 @@ pub(super) fn section_unbuilt(
 /// The pair's section refused at the glue door ([`faces_section_unbuilt`]);
 /// a desync for a cylinder pair the table does not hold, since the table
 /// holds every pair of overlapping faces the join meets.
-pub(super) fn cylinder_read<T: Decide>(
+pub(super) fn cylinder_read<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
@@ -3825,7 +3422,7 @@ pub(super) fn cylinder_read<T: Decide>(
 /// edge of one solid where its mint named a component of the pair's
 /// section ([`germ_branch`], which read the pair the same way); one along
 /// an edge of both solids never.
-fn germ_rides_carried<T: Decide>(
+pub(super) fn germ_rides_carried<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
@@ -3845,7 +3442,7 @@ fn germ_rides_carried<T: Decide>(
 /// every pose, so a pose added to the value decides here before any of
 /// its components rides. A held refusal rides too: the join reads it
 /// where it carries the pair ([`faces_section_unbuilt`]).
-fn rides_carried<T: Decide>(
+fn rides_carried<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
@@ -3856,14 +3453,27 @@ fn rides_carried<T: Decide>(
     }
     Ok(match sections.held(a, b) {
         None => false,
-        Some(Err(_)) => true,
+        // A plane × cone pair the region's reading refused rides the
+        // plane wall lane ([`held_off_the_value`]).
+        Some(Err(_)) => !held_off_the_value(sections, a, b),
         Some(Ok(section)) => match section.pose() {
             P::CylinderSphere(_)
             | P::SphereTorus(_)
             | P::CylinderTorus(_)
             | P::TorusTorus(_)
+            | P::ConeTorus(_)
+            | P::ConeCylinder(_)
+            | P::ConeCone(_)
+            | P::ConeSphere(_)
+            | P::PlaneTorus(_)
             | P::SplineImplicit(_)
-            | P::SplinePair(_) => true,
+            | P::SplinePair(_)
+            | P::PlaneSphere(_)
+            | P::SphereSphere(_)
+            | P::PlaneCylinder(_) => true,
+            // A parabola or a hyperbola has no carrier on the value
+            // ([`open_conic_pose`]).
+            P::PlaneCone(pose) => !open_conic_pose(pose),
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3873,8 +3483,51 @@ fn rides_carried<T: Decide>(
     })
 }
 
+/// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
+/// which has no carrier on the value (`NoCarrier::Parabola`,
+/// `Hyperbola`), so its germs ride no carried component: the table holds
+/// the pair off the value ([`held_off_the_value`]).
+fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
+    matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
+}
+
+/// **Whether the table holds the plane × cone pair `a`, `b` off the
+/// value**: its pose an open conic ([`open_conic_pose`]), or its reading
+/// over the operation's region refused. No germ of such a pair rides a
+/// carried component ([`rides_carried`], [`germ_branch`]). A germ inside
+/// both faces is read at the cone face's reach instead
+/// ([`pair_at_the_face`], [`face_pair_straight`]): straight where
+/// that reading is the line pair through the apex, its straight partner
+/// on one line of it ([`face_line_pair`]), and refused naming that
+/// reading otherwise. So the join can order a pair's germs on the line
+/// pair while the held section, read over the region, says hyperbola or
+/// holds a refusal.
+///
+/// `false` for a pair the table does not hold, and for any other pair.
+fn held_off_the_value<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
+    use geom::SurfaceKind::{Cone, Plane};
+    match sections.held(a, b) {
+        Some(Ok(section)) => matches!(
+            section.pose(),
+            geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose)
+        ),
+        Some(Err(_)) => matches!(
+            (
+                keyed_surface(a.0, a.1).1.kind(),
+                keyed_surface(b.0, b.1).1.kind()
+            ),
+            (Plane, Cone) | (Cone, Plane)
+        ),
+        None => false,
+    }
+}
+
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
-fn faces_section_unbuilt<T: geom_core::Real>(
+pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
     why: super::section_table::Uncarried<'_>,
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
@@ -3887,14 +3540,117 @@ fn faces_section_unbuilt<T: geom_core::Real>(
 /// undecided, a site on no component a desync, a spline component's walk
 /// that could not run as the join's ([`JoinError::SectionUnwalked`]).
 /// The Boolean's own sort, not the join's (`From<(FaceKey, SiteRefusal)>`
-/// for [`JoinError`]): a
-/// site the Boolean reads in band is its section's coincidence decision,
-/// with that decision's recourse, where the join's is the division's.
+/// for [`JoinError`]): a site the Boolean reads in band is its section's
+/// coincidence decision, with that decision's recourse, where the join's
+/// is the division's. A germ's branch reads one escalation as the join's
+/// instead, a site in band of a stood-in circle
+/// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
         geom_brep::SiteRefusal::Escalated(diag) => section_undecided(diag),
         geom_brep::SiteRefusal::Desync(what) => BooleanError::JoinDesync { what },
         geom_brep::SiteRefusal::Unwalked(why) => JoinError::SectionUnwalked(why).into(),
+    }
+}
+
+/// The gap of a site off its component's carrier, read in band: on a
+/// stood-in circle, the circle's miss off the section
+/// ([`carried_site_refusal`]).
+const SITE_GAP: &str = "curve_carrier_gap";
+
+/// **The plane's face of a pair whose door stood a circle in for its
+/// section**: the plane read square to the cylinder's axis, its section
+/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]), or
+/// square to the torus's, its section the concentric circles
+/// ([`geom_brep::PlaneTorusSection::ConcentricCircles`]). `None` for
+/// every other pair. The one list of the stood-in circles a
+/// site is read against.
+fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (body_a, face_a): (&Body<T>, FaceKey),
+    (body_b, face_b): (&Body<T>, FaceKey),
+) -> Option<FaceKey> {
+    let Some(Ok(section)) = sections.held((body_a, face_a), (body_b, face_b)) else {
+        return None;
+    };
+    match section.pose() {
+        geom_brep::PairPose::PlaneCylinder(pose)
+            if matches!(pose.section(), geom_brep::PlaneCylinderSection::Rim(_)) =>
+        {
+            Some(
+                if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
+                    face_a
+                } else {
+                    face_b
+                },
+            )
+        }
+        geom_brep::PairPose::PlaneTorus(pose)
+            if matches!(
+                pose.closed_form(),
+                Ok(geom_brep::PlaneTorusSection::ConcentricCircles { .. })
+            ) =>
+        {
+            Some(
+                if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
+                    face_a
+                } else {
+                    face_b
+                },
+            )
+        }
+        _ => None,
+    }
+}
+
+/// **[`site_refusal`] on `section`, the carried section of `a`'s face and
+/// `b`'s**, but for a site whose gap off a stood-in circle
+/// ([`stood_in_circle_plane`]) reads in band ([`SITE_GAP`]): the circle
+/// misses the section by the plane's tilt off square, which the door read
+/// in its zero band, added to the site's own offset from the plane. Where
+/// that miss is the input's by the test a section's pin is read by
+/// ([`crate::chord_join::input_miss`], at the circle's resolution over
+/// its span), it is the join's reading of a section end on a stood-in
+/// circle ([`JoinError::SectionEndEscalated`],
+/// [`crate::chord_join::SectionEndReading::SquareToAxis`], with its
+/// lever), named on the plane's face. The pair's pose is read only on
+/// that refusal.
+///
+/// Only a germ's branch ([`germ_branch`]) reads sites through this: a
+/// carried segment's seat and a germ's foot re-read the site its branch
+/// read when the germ was minted, at the same band, so a site in band of
+/// a stood-in circle has refused there first, and they keep
+/// [`site_refusal`].
+pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
+    (sections, section): (
+        &'s super::section_table::SectionTable<T>,
+        &'s geom_brep::CarriedSection<T>,
+    ),
+    (body_a, face_a): (&'s Body<T>, FaceKey),
+    (body_b, face_b): (&'s Body<T>, FaceKey),
+    band: Band,
+) -> impl Fn(geom_brep::SiteRefusal) -> BooleanError + 's {
+    move |e| match e {
+        geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
+            let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
+                // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+                geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
+                    .map(|r| rho.max(r))
+            });
+            match (
+                stood_in_circle_plane(sections, (body_a, face_a), (body_b, face_b)),
+                resolution.and_then(|rho| crate::chord_join::input_miss(&diag, rho, band)),
+            ) {
+                (Some(face), Some(Ok(()))) => JoinError::SectionEndEscalated {
+                    face,
+                    reading: crate::chord_join::SectionEndReading::SquareToAxis,
+                    diag,
+                }
+                .into(),
+                _ => site_refusal(geom_brep::SiteRefusal::Escalated(diag)),
+            }
+        }
+        e => site_refusal(e),
     }
 }
 
@@ -3906,478 +3662,91 @@ fn section_undecided(diag: geom_core::Indeterminate) -> BooleanError {
     }
 }
 
-/// **The pair-general section-frame dispatch**, keyed on the germ
+/// **The pair-general straightness dispatch**, keyed on the germ
 /// pair's two surface KINDS and nothing else — no bodies, no keys, so
 /// a lane widening the dispatch adds an arm here and every consumer
 /// inherits it.
 ///
-/// `Ok(None)` means the locus is STRAIGHT and is only ever returned by
-/// an arm that PROVED it: the plane×plane pair (a line by
-/// construction), the two degenerate plane×cylinder outcomes whose loci
-/// are lines, and a cylinder pair whose AXES are parallel (its
-/// intersection is rulings, whatever the radii). A kind pair with no
-/// arm is [`FrameError::NoArm`] — never `None`, because the caller
-/// reads `None` as "run the straight-chord facing test" and would mint
-/// a wrong chord from it.
-///
-/// The answer is the section's loops, each with its frame
-/// ([`SectionLoops`]); a germ takes the loop its branch names, decided
-/// where it was minted ([`germ_branch`]). The plane×torus pair
-/// ([`pt_germ_frame`]) names two loops with frames of their own; every
-/// other pair's section is one loop, or loops that share one frame
-/// ([`conic_section_frame_at`]). Two cylinders are read on their section
-/// value ([`cylinder_read`]), and reach this dispatch only as a desync.
-pub(super) fn pair_section_frame_at<T: Decide>(
+/// `Ok` means the locus is STRAIGHT and is only ever returned by an arm
+/// that PROVED it: the plane×plane pair (a line by construction) and two
+/// cones through one apex (rulings through it). A kind pair with no arm
+/// is [`StraightError::NoArm`] — never `Ok`, because the caller reads `Ok`
+/// as "run the straight-chord facing test" and would mint a wrong chord
+/// from it. No curved pair is read here: every curved pair the
+/// section value builds is read by its section's components, and
+/// reaches this dispatch only as a desync ([`conic_section_straight_at`]).
+pub(super) fn pair_section_straight_at<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
-    at: geom_core::Point3<T>,
-    extent: FrameExtent<T>,
+    extent: StraightExtent<T>,
     band: Band,
-) -> Result<Option<SectionLoops<T>>, FrameError> {
+) -> Result<(), StraightError> {
     use geom::Surface as Sf;
     match (sa, sb) {
         // Two cones through one apex: both forms are homogeneous about it,
         // so they meet in rulings through it, straight
         // (`fan::cones_share_apex`).
-        (Sf::Cone { apex: p1, .. }, Sf::Cone { apex: p2, .. })
-            if super::fan::cones_share_apex(*p1, *p2, band).map_err(FrameError::section)? =>
+        (Sf::Cone { frame: f1, .. }, Sf::Cone { frame: f2, .. })
+            if super::fan::cones_share_apex(f1.origin(), f2.origin(), band)
+                .map_err(StraightError::section)? =>
         {
-            Ok(None)
+            Ok(())
         }
-        (Sf::Plane { .. }, Sf::Torus { .. }) => pt_germ_frame(sa, sb, extent, band),
-        (Sf::Torus { .. }, Sf::Plane { .. }) => pt_germ_frame(sb, sa, extent, band),
-        // Two cylinders are read on the section value ([`cylinder_read`]).
-        (Sf::Cylinder { .. }, Sf::Cylinder { .. }) => Err(FrameError::Desync(
-            "a cylinder pair is read on its section value, not a frame",
-        )),
-        _ => conic_section_frame_at(sa, sb, at, extent, band)
-            .map(|frame| frame.map(SectionLoops::conic)),
+        _ => conic_section_straight_at(sa, sb, extent, band),
     }
 }
 
-/// [`pair_section_frame_at`]'s pairs whose sections share one frame.
-/// The plane×cylinder pair reads its axis rows at the foot of `at` on
-/// the axis ([`germ_section_loops`]: a point the section is consumed
-/// at), levered at `extent`, the consumed region's measure the caller
-/// took from `at` ([`frame_extent`]): its wall face's axial extent from
-/// `at` and its reach across the wall ([`geom_brep::Reach::Face`]).
-/// [`FrameExtent::Radii`], a pair handed without its faces, levers by
-/// the radius alone.
-fn conic_section_frame_at<T: Decide>(
+/// [`pair_section_straight_at`]'s other straight pair: plane×plane, a line
+/// by construction. The pairs the section value builds (the conic pairs
+/// among them) are not read here: the operation's section table holds them,
+/// and their germs match by foot parameter on the section's components
+/// ([`along_facing`]). A pair the value reads elsewhere by its pose (a
+/// coaxial cone against a torus) has no arm here either
+/// ([`StraightError::NoArm`]).
+fn conic_section_straight_at<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
-    at: geom_core::Point3<T>,
-    extent: FrameExtent<T>,
+    extent: StraightExtent<T>,
     band: Band,
-) -> Result<Option<geom::Line<T>>, FrameError> {
-    use geom::Surface as Sf;
-    if let Some((plane, cone)) = plane_and_cone(sa, sb) {
-        return pk_germ_frame(plane, cone, extent, band);
+) -> Result<(), StraightError> {
+    // A coaxial cone against a torus is served by kind and read
+    // elsewhere by its pose (the closed form's), so the table holds
+    // nothing for it: no straight locus, and no desync.
+    if let Some(Ok(pose)) = geom_brep::ConeTorusPose::decide(sa, sb, band)
+        && matches!(pose.stance(), geom_brep::KtStance::Coaxial { .. })
+    {
+        return Err(StraightError::NoArm);
     }
-    let (plane_s, cyl_s, radius) = match (sa, sb) {
-        (Sf::Plane { .. }, Sf::Cylinder { radius, .. }) => (sa, sb, *radius),
-        (Sf::Cylinder { radius, .. }, Sf::Plane { .. }) => (sb, sa, *radius),
-        // The sphere germ pair (M5 S13): the C5 Circle's frame,
-        // through THE table — same escalation plumbing.
-        (Sf::Plane { .. }, Sf::Sphere { .. }) | (Sf::Sphere { .. }, Sf::Plane { .. }) => {
-            let (plane_s, sph_s) = if matches!(sa, Sf::Plane { .. }) {
-                (sa, sb)
-            } else {
-                (sb, sa)
-            };
-            return match geom_brep::plane_sphere_section(plane_s, sph_s, band) {
-                Ok(geom_brep::PlaneSphereSection::Circle(geom::Curve3::Circle(geom::Circle {
-                    frame,
-                    ..
-                }))) => Ok(Some(frame.axis_line())),
-                Ok(geom_brep::PlaneSphereSection::Circle(_)) => Err(FrameError::Desync(
-                    "plane×sphere classification carried a non-circle",
-                )),
-                // A tangent POINT / empty gap under a minted germ is a
-                // touching configuration the reduction should not have
-                // paired — loud, typed.
-                Ok(
-                    geom_brep::PlaneSphereSection::TangentPoint(_)
-                    | geom_brep::PlaneSphereSection::Empty,
-                ) => Err(FrameError::Desync(
-                    "germ pair's plane×sphere section is not a locus",
-                )),
-                Err(geom_brep::SectionError::Escalated(diag)) => Err(FrameError::section(diag)),
-                Err(_) => Err(FrameError::Desync(
-                    "germ pair's section refused at match time",
-                )),
-            };
-        }
-        // The sphere PAIR: the C5 radical-plane Circle's frame, through
-        // THE table — same escalation plumbing as the plane×sphere arm
-        // above.
-        //
-        // The frame this dispatch names is the LOCUS's — the centre and
-        // axis the rotational-sense facing test turns about — and a
-        // sphere pair's locus is that circle whatever either chart's
-        // polar axis does. Whether the section is polar for a chart is
-        // the ARC-SIDE rule's question, asked per operand in
-        // `chord_join::section_case` once the join hands each side the
-        // pair's radical plane.
-        (Sf::Sphere { .. }, Sf::Sphere { .. }) => {
-            return match geom_brep::sphere_sphere_section(sa, sb, band) {
-                Ok(geom_brep::SphereSphereSection::Circle(geom::Curve3::Circle(
-                    geom::Circle { frame, .. },
-                ))) => Ok(Some(frame.axis_line())),
-                Ok(geom_brep::SphereSphereSection::Circle(_)) => Err(FrameError::Desync(
-                    "sphere×sphere classification carried a non-circle",
-                )),
-                // A tangent POINT / empty gap under a minted germ is a
-                // touching configuration the reduction should not have
-                // paired — loud, typed.
-                Ok(
-                    geom_brep::SphereSphereSection::TangentPoint(_)
-                    | geom_brep::SphereSphereSection::Empty,
-                ) => Err(FrameError::Desync(
-                    "germ pair's sphere×sphere section is not a locus",
-                )),
-                Err(geom_brep::SectionError::Escalated(diag)) => Err(FrameError::section(diag)),
-                Err(_) => Err(FrameError::Desync(
-                    "germ pair's section refused at match time",
-                )),
-            };
-        }
-        // **Cylinder×sphere** has no frame: the operation's section
-        // table holds the pair, and its germs match by foot parameter on
-        // the section's components ([`along_facing`]).
-        (Sf::Cylinder { .. }, Sf::Sphere { .. }) | (Sf::Sphere { .. }, Sf::Cylinder { .. }) => {
-            return Err(FrameError::Desync(
-                "a cylinder × sphere pair is read by its section's components, not by a frame",
-            ));
-        }
+    // Likewise a sphere on a cone's axis (the closed form's circles).
+    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
+        geom_brep::pair_section::ConeRuledPose::decide_sphere(sa, sb, band)
+    {
+        return Err(StraightError::NoArm);
+    }
+    // Likewise two cones of one aperture on parallel axes (the plane
+    // conic), read over the two faces' region; two through one apex take
+    // their rulings' plane before this dispatch.
+    if let StraightExtent::Region(region) = &extent
+        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
+            geom_brep::pair_section::ConeRuledPose::decide(sa, sb, *region, band)
+    {
+        return Err(StraightError::NoArm);
+    }
+    if geom_brep::pair_section::serves(sa.kind(), sb.kind()) {
+        return Err(StraightError::Desync(
+            "a pair the section value builds is read by its section's components, not as straight",
+        ));
+    }
+    match (sa, sb) {
         // The ONE structurally straight pair: a plane×plane section is
-        // a line, so "no frame" is a proof here rather than a default.
-        (Sf::Plane { .. }, Sf::Plane { .. }) => return Ok(None),
-        _ => return Err(FrameError::NoArm),
-    };
-    let section = match extent {
-        FrameExtent::Wall {
-            below,
-            above,
-            across,
-        } => {
-            let reach = crate::chord_join::WallReach {
-                at,
-                below,
-                above,
-                across,
-            };
-            crate::chord_join::wall_face_section(plane_s, cyl_s, reach, band)
-        }
-        FrameExtent::Radii => geom_brep::plane_cylinder_section(
-            plane_s,
-            cyl_s,
-            &geom_brep::Reach::of_frame(at, (radius, radius)),
-            band,
-        ),
-        FrameExtent::Reach(_) | FrameExtent::Cone(_) => {
-            return Err(FrameError::Desync(FACE_REACH_ELSEWHERE));
-        }
-    };
-    match section {
-        Ok(geom_brep::PlaneCylinderSection::Rim(geom::Curve3::Circle(geom::Circle {
-            frame,
-            ..
-        })))
-        | Ok(geom_brep::PlaneCylinderSection::TiltedEllipse(geom::Curve3::Ellipse(
-            geom::Ellipse { frame, .. },
-        ))) => Ok(Some(frame.axis_line())),
-        Ok(
-            geom_brep::PlaneCylinderSection::ParallelLines { .. }
-            | geom_brep::PlaneCylinderSection::TangentLine(_),
-        ) => Ok(None),
-        Ok(_) => Err(FrameError::Desync(
-            "germ pair's section classification is not a locus",
-        )),
-        Err(e) => Err(section_refusal(e)),
+        // a line, so "straight" is a proof here rather than a default.
+        (geom::Surface::Plane { .. }, geom::Surface::Plane { .. }) => Ok(()),
+        _ => Err(StraightError::NoArm),
     }
 }
-
-/// The desync a face reach raises where it levers a pair it does not serve.
-const FACE_REACH_ELSEWHERE: &str = "a curved face's reach levered a pair with no cone or torus";
-
-/// A germ pair's section refusal that is not the table's verdict on the
-/// pair's locus: an undecided degeneracy, or a conic carrier whose
-/// minor semi-axis the constructor could not decide positive,
-/// escalates; anything else is a desync.
-fn section_refusal(e: geom_brep::SectionError) -> FrameError {
-    match e {
-        geom_brep::SectionError::Escalated(diag)
-        | geom_brep::SectionError::Carrier(geom::EllipseInvalid::Escalated(diag)) => {
-            FrameError::section(diag)
-        }
-        geom_brep::SectionError::DegenerateTorus(refusal) => match refusal.standing() {
-            geom_brep::TorusStanding::Ranked(diag) => FrameError::Escalated {
-                decision: BooleanDecision::Torus(refusal.convention),
-                diag,
-            },
-            geom_brep::TorusStanding::InvalidInput(verdict) => FrameError::DegenerateTorus {
-                convention: refusal.convention,
-                verdict,
-            },
-        },
-        _ => FrameError::Desync("germ pair's section refused at match time"),
-    }
-}
-
-/// **The plane×cone germ frame**, through THE table's own
-/// [`geom_brep::plane_cone_section`]: the ellipse's or the axis-normal
-/// circle's centre and axis; a plane through the apex that dips into
-/// the cone cuts two generators, proved straight. The apex's touching
-/// outcomes under a minted germ are the desync the sphere arm's tangent
-/// point is. A parabola or a hyperbola is served by the table in closed
-/// form, its arcs NURBS carriers the Boolean cannot yet cross, so it
-/// refuses naming the conic ([`FrameError::OpenConic`]).
-///
-/// Read over the cone face's reach ([`FrameExtent::Cone`], the only
-/// extent [`frame_extent`] hands a plane×cone pair); any other extent is
-/// a desync.
-fn pk_germ_frame<T: Decide>(
-    plane: &geom::Surface<T>,
-    cone: &geom::Surface<T>,
-    extent: FrameExtent<T>,
-    band: Band,
-) -> Result<Option<geom::Line<T>>, FrameError> {
-    match pk_section(plane, cone, &cone_extent_reach(extent)?, band)? {
-        PkSection::Loop(axis) => Ok(Some(axis)),
-        PkSection::Lines(_) => Ok(None),
-        PkSection::Unframed(e) => Err(e),
-    }
-}
-
-/// **What a plane×cone pair's section is to the join**: one loop, by
-/// its frame, or the two lines through the apex.
-#[derive(Clone, Debug)]
-pub(super) enum PkSection<T: geom_core::Real> {
-    /// The ellipse's or the axis-normal circle's axis, through its centre.
-    Loop(geom::Line<T>),
-    /// The two lines a plane through the apex cuts.
-    Lines(super::section_table::ApexLines<T>),
-    /// A section the join has no frame for — the apex touchings, an
-    /// open conic — refused where a germ's frame is read
-    /// ([`pk_germ_frame`]), not where a germ's line is.
-    Unframed(FrameError),
-}
-
-/// **The plane×cone section as the join takes it**, through THE
-/// table's own [`geom_brep::plane_cone_section`] at `reach`: one
-/// classification for the glue door's reading of a pair
-/// (`glue::section_door`), the germ frame ([`pk_germ_frame`]) and the
-/// line a germ rides ([`pair_reading`]). It is a function of its
-/// inputs; what makes a pair's readers agree is that they take the one
-/// reading the door held.
-///
-/// # Errors
-///
-/// The section's refusals ([`section_refusal`]), and a line pair whose
-/// lines are no lines.
-pub(super) fn pk_section<T: Decide>(
-    plane: &geom::Surface<T>,
-    cone: &geom::Surface<T>,
-    reach: &geom_brep::Reach<T>,
-    band: Band,
-) -> Result<PkSection<T>, FrameError> {
-    let line = |l: geom::Curve3<T>| match l {
-        geom::Curve3::Line(geom::Line { dir, .. }) => Ok(dir),
-        _ => Err(FrameError::Desync(
-            "a plane×cone apex line pair carried a curve that is no line",
-        )),
-    };
-    match geom_brep::plane_cone_section(plane, cone, reach, band) {
-        Ok(
-            geom_brep::PlaneConeSection::TiltedEllipse(geom::Curve3::Ellipse(geom::Ellipse {
-                frame,
-                ..
-            }))
-            | geom_brep::PlaneConeSection::AxisNormalCircle(geom::Curve3::Circle(geom::Circle {
-                frame,
-                ..
-            })),
-        ) => Ok(PkSection::Loop(frame.axis_line())),
-        Ok(geom_brep::PlaneConeSection::ApexLinePair { l1, l2 }) => {
-            let geom::Surface::Cone { apex, .. } = *cone else {
-                return Err(FrameError::Desync("a plane×cone section of no cone"));
-            };
-            Ok(PkSection::Lines(super::section_table::ApexLines {
-                apex,
-                dirs: [line(l1)?, line(l2)?],
-                lever: reach.lever_from(apex),
-            }))
-        }
-        Ok(
-            geom_brep::PlaneConeSection::ApexTangentLine(_)
-            | geom_brep::PlaneConeSection::ApexPoint(_),
-        ) => Ok(PkSection::Unframed(FrameError::Desync(
-            "germ pair's plane×cone section is not a locus",
-        ))),
-        Ok(geom_brep::PlaneConeSection::OpenConic(section)) => {
-            Ok(PkSection::Unframed(FrameError::OpenConic {
-                conic: section.conic(),
-            }))
-        }
-        Ok(_) => Ok(PkSection::Unframed(FrameError::Desync(
-            "plane×cone classification carried a carrier its conic is not",
-        ))),
-        Err(e) => Err(section_refusal(e)),
-    }
-}
-
-/// **The plane×torus germ frame**, through THE table's own
-/// [`geom_brep::plane_torus_section`]. Each served section is two loops,
-/// each with a frame it turns about strictly monotonically:
-///
-/// - **meridian circles** (the plane holds the axis): each circle's own
-///   centre and axis, the loop told by the side of the axis's trace;
-/// - **spiric ovals** (parallel to the axis, short of the inner
-///   equator): the point `k` where the core circle crosses the plane
-///   inside the oval, and the plane's normal, the loop told by the side
-///   of the axis's trace. In the plane, with `t` running away from the
-///   trace along the oval's side and `y` along the axis, `ρ² = d² + t²`
-///   (`d` the plane's stand-off) and `k = (t₀, 0)`, `t₀ = √(R² − d²)`.
-///   The oval's upper half `y = f(t)` has `f f′ = −(ρ − R)·t/ρ`, so its
-///   turn about `k`, times `f`, is `−(t − t₀)(ρ − R)·t/ρ − f²`. `ρ − R`
-///   has the sign of `t − t₀`, so both terms are `≤ 0`, and the first is
-///   strictly negative at the ends where `f` vanishes: one strict sign
-///   along the oval, the lower half by `y ↦ −y`. `k` is no centre of
-///   symmetry of the oval, so the loop carries its closed-form ball:
-///   `t` between `√((R − r)² − d²)` and `√((R + r)² − d²)`, `|y| ≤ r`;
-/// - **concentric circles** (square to the axis): their common centre
-///   and axis, the loop told by the distance from the axis against `R`.
-///
-/// Each loop margin is at least `√((R − r)² − d²)` or `√(r² − h²)` at
-/// every point of the section, which the table decided positive.
-///
-/// A general plane cuts a spiric quartic, which the table routes to its
-/// unbuilt general rung; that refuses as [`FrameError::Spiric`], naming
-/// the loops by the section certificate's own margins
-/// ([`section_cert::torus_plane_loops`](super::section_cert::torus_plane_loops)).
-/// A tangent circle or no section under a minted germ is the desync the
-/// sphere arm's tangent point is. Where the table routes the pose to its
-/// general rung and the certificate's unlevered margins read it touching
-/// or empty, the two readings straddle the band about one pose, which
-/// escalates ([`PT_TOUCHING_UNDER_A_GERM`]), as does a certificate
-/// margin left undecided.
-///
-/// Levered at the torus face's reach from the reading point
-/// ([`FrameExtent::Reach`]); any other extent is a desync.
-fn pt_germ_frame<T: Decide>(
-    plane: &geom::Surface<T>,
-    torus: &geom::Surface<T>,
-    extent: FrameExtent<T>,
-    band: Band,
-) -> Result<Option<SectionLoops<T>>, FrameError> {
-    let FrameExtent::Reach(lever) = extent else {
-        return Err(FrameError::Desync(
-            "a plane×torus frame was levered at no torus face's reach",
-        ));
-    };
-    let (
-        &geom::Surface::Plane {
-            origin: q,
-            normal: n,
-            ..
-        },
-        &geom::Surface::Torus {
-            center: c,
-            axis: a,
-            major_radius: big_r,
-            minor_radius: r,
-            ..
-        },
-    ) = (plane, torus)
-    else {
-        return Err(FrameError::Desync(
-            "the plane×torus frame was handed another kind pair",
-        ));
-    };
-    let carried = || FrameError::Desync("plane×torus classification carried another carrier");
-    let circle = |curve: geom::Curve3<T>| match curve {
-        geom::Curve3::Circle(geom::Circle { frame, .. }) => Ok(SectionLoop {
-            axis: frame.axis_line(),
-            ball: None,
-        }),
-        _ => Err(carried()),
-    };
-    let section = geom_brep::plane_torus_section(plane, torus, lever, band);
-    let split = section
-        .as_ref()
-        .ok()
-        .and_then(|s| LoopSplit::plane_torus(s, (c, a, big_r), n));
-    let two = |loops| match split {
-        Some(split) => Ok(Some(SectionLoops::Two { loops, split })),
-        None => Err(carried()),
-    };
-    match section {
-        Ok(geom_brep::PlaneTorusSection::MeridianCircles { c1, c2 }) => {
-            two([circle(c1)?, circle(c2)?])
-        }
-        Ok(geom_brep::PlaneTorusSection::SpiricOvals { s1, s2 }) => {
-            let oval = |curve: geom::Curve3<T>| {
-                let ball = geom_brep::ExtentBall::of_covered(curve.cover().as_ref().ok());
-                match curve {
-                    geom::Curve3::Spiric {
-                        center,
-                        axis,
-                        u_ref,
-                        major_radius,
-                        offset,
-                        ..
-                    } => {
-                        let side = axis.cross(u_ref);
-                        let foot = center + u_ref * offset;
-                        let along =
-                            |radius: T| ((radius - offset.abs()) * (radius + offset.abs())).sqrt();
-                        Ok(SectionLoop {
-                            axis: geom::Line {
-                                origin: foot + side * along(major_radius),
-                                dir: n,
-                            },
-                            ball: Some(ball),
-                        })
-                    }
-                    _ => Err(carried()),
-                }
-            };
-            two([oval(s1)?, oval(s2)?])
-        }
-        Ok(geom_brep::PlaneTorusSection::ConcentricCircles { c1, c2 }) => {
-            two([circle(c1)?, circle(c2)?])
-        }
-        Ok(
-            geom_brep::PlaneTorusSection::TangentCircle(_) | geom_brep::PlaneTorusSection::Empty,
-        ) => Err(FrameError::Desync(
-            "germ pair's plane×torus section is not a locus",
-        )),
-        Err(e @ geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
-            let axis = geom::Line { origin: c, dir: a };
-            match super::section_cert::torus_plane_loops((axis, big_r, r), (q, n), band) {
-                Ok(Some(loops)) => Err(FrameError::Spiric { loops, section: e }),
-                Ok(None) => Err(FrameError::section(crate::invalid_margin::invalid(
-                    band,
-                    PT_TOUCHING_UNDER_A_GERM,
-                ))),
-                Err(diag) => Err(FrameError::section(diag)),
-            }
-        }
-        Err(e) => Err(section_refusal(e)),
-    }
-}
-
-/// [`pt_germ_frame`]'s escalation where the table, levered at the torus
-/// face's reach, routes a pose to its general rung and the section
-/// certificate's unlevered margins read it touching or empty: two
-/// readings of one pose straddling the band
-/// ([`crate::invalid_margin::invalid`]).
-const PT_TOUCHING_UNDER_A_GERM: &str = "bool_join_torus_section_touching_under_a_germ";
 
 #[cfg(test)]
 pub(super) fn germs_face_each_other<T: Decide>(
-    loops: Option<&SectionLoops<T>>,
     g1: &HalfGerm<T>,
     g2: &HalfGerm<T>,
     p1: geom_core::Point3<T>,
@@ -4385,60 +3754,42 @@ pub(super) fn germs_face_each_other<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     Ok(!matches!(
-        facing(loops, g1, g2, p1, p2, band)?,
+        straight_facing(g1, g2, p1, p2, band)?,
         Faced::Apart
     ))
 }
 
-/// How two germs face each other ([`facing`], [`along_facing`]).
+/// How two germs face each other ([`straight_facing`], [`along_facing`],
+/// [`edge_facing`]).
 enum Faced<T: geom_core::Real> {
     /// They do not.
     Apart,
-    /// They do, along a straight germ line.
-    Straight,
-    /// They do, along one loop of a conic section: the turn from `g1`
-    /// toward `g2`.
-    Conic(Turn<T>),
-    /// They do, along one component of the section the table holds:
-    /// how far `g2`'s foot is from `g1`'s.
+    /// They do, along a straight germ line: how far `g2`'s foot is from
+    /// `g1`'s site along it.
+    Line(OnLine<T>),
+    /// They do, along a carrier (a component of the section the table
+    /// holds, or a conic edge's own): how far `g2`'s foot is from `g1`'s.
     Along(Along<T>),
 }
 
-/// **Whether two germs face each other along their section's
-/// component** ([`super::section_table`]), each a germ and its site:
-/// each site's foot on the component it lies on
-/// ([`geom_brep::CarriedSection::site`]; a germ at a node stands at the
-/// end of the arc its branch names, leaving along it), read here at the germ's
-/// half-edge's start, which must name the component its germ's branch
-/// was minted from (at the mint's own reading of the site,
-/// [`germ_branch`]); and the direction each germ leaves along
-/// its component, decided on the germ's direction against the carrier's
-/// tangent there (`bool_join_foot_heading`, the cosine levered by the
-/// section's own scale, [`geom_brep::CarriedSection::lever`]). Each
-/// germ's foot and heading are its own, read once for the operation
-/// ([`super::section_table::SectionTable::germ_foot`]); both germs are
-/// A's halves, the B halves at their slots being mirror checks
-/// ([`partners`]). Two germs whose branches name different
-/// components (each its site's foot's, [`germ_branch`]), or leaving the
-/// same way, never face. A closed component is travelled round; on an
-/// open one the partner's foot must lie ahead. `Along` carries the
-/// carrier's parameter from `g1`'s foot to `g2`'s, the way `g1` leaves.
+/// **Where `germ`, at its site `p`, stands on its carried section and
+/// which way it leaves along it** ([`along_facing`]'s reading of one
+/// germ): its foot on the component its branch names, and whether it
+/// heads along the carrier's tangent there (`bool_join_foot_heading`),
+/// read once for the operation
+/// ([`super::section_table::SectionTable::germ_foot`]).
 ///
 /// # Errors
 ///
 /// A site's escalation or desync; a germ with no heading along its
 /// component, a desync.
-fn along_facing<T: Decide>(
+fn carried_foot<T: crate::props::AtRestPolicy>(
     (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
     section: &geom_brep::CarriedSection<T>,
-    (g1, p1): (&HalfGerm<T>, Point3<T>),
-    (g2, p2): (&HalfGerm<T>, Point3<T>),
+    (germ, p): (&HalfGerm<T>, Point3<T>),
     band: Band,
-) -> Result<Faced<T>, BooleanError> {
-    use super::section_table::{FootRefusal, GermFoot};
-    if g1.branch != g2.branch {
-        return Ok(Faced::Apart);
-    }
+) -> Result<(geom_brep::SiteFoot<T>, bool), BooleanError> {
+    use super::section_table::{FootLane, FootRefusal, GermFoot};
     let desync = |what| BooleanError::JoinDesync { what };
     let read = |germ: &HalfGerm<T>, p| -> Result<GermFoot<T>, FootRefusal> {
         let foot = match section.site(p, band).map_err(FootRefusal::Site)? {
@@ -4474,8 +3825,9 @@ fn along_facing<T: Decide>(
                 "a germ's site has its foot on another component than its branch names",
             ));
         }
-        let cos = germ.dir.dot(foot.tangent) / foot.tangent.norm();
-        let heading = Margin::levered(cos, section.lever());
+        let tangent = foot.tangent.map(Real::without_tangent);
+        let cos = germ.dir.dot(tangent) / tangent.norm();
+        let heading = Margin::levered(cos, section.lever().projected());
         match decide("bool_join_foot_heading", heading, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
             Ok(Sign::Negative) => Ok(GermFoot { foot, up: false }),
@@ -4485,13 +3837,13 @@ fn along_facing<T: Decide>(
             Err(diag) => Err(FootRefusal::Heading(diag)),
         }
     };
-    let foot = |germ: &HalfGerm<T>, p| {
+    let foot = |germ: &HalfGerm<T>, p: Point3<T>| {
         table
             .germ_foot(
                 (Operand::A, germ.he),
                 (a, germ.a_face),
                 (b, germ.b_face),
-                || read(germ, p),
+                (FootLane::Carried, || read(germ, p)),
             )
             .map(|g| (g.foot, g.up))
             .map_err(|e| match e {
@@ -4500,45 +3852,220 @@ fn along_facing<T: Decide>(
                 FootRefusal::Desync(what) => desync(what),
             })
     };
+    foot(germ, p)
+}
+
+/// **Whether two germs face each other along their section's
+/// component** ([`super::section_table`]), each a germ and its site:
+/// each site's foot on the component it lies on
+/// ([`geom_brep::CarriedSection::site`]; a germ at a node stands at the
+/// end of the arc its branch names, leaving along it), read here at the germ's
+/// half-edge's start, which must name the component its germ's branch
+/// was minted from (at the mint's own reading of the site,
+/// [`germ_branch`]); and the direction each germ leaves along
+/// its component, decided on the germ's direction against the carrier's
+/// tangent there (`bool_join_foot_heading`, the cosine levered by the
+/// section's own scale, [`geom_brep::CarriedSection::lever`]). Each
+/// germ's foot and heading are its own, read once for the operation
+/// ([`super::section_table::SectionTable::germ_foot`]); both germs are
+/// A's halves, the B halves at their slots being mirror checks
+/// ([`partners`]). Two germs whose branches name different
+/// components (each its site's foot's, [`germ_branch`]), or leaving the
+/// same way, never face. A closed component is travelled round; on an
+/// open one the partner's foot must lie ahead. `Along` carries the
+/// carrier's parameter from `g1`'s foot to `g2`'s, the way `g1` leaves.
+///
+/// # Errors
+///
+/// A site's escalation or desync; a germ with no heading along its
+/// component, a desync.
+fn along_facing<T: crate::props::AtRestPolicy>(
+    (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
+    section: &geom_brep::CarriedSection<T>,
+    (g1, p1): (&HalfGerm<T>, Point3<T>),
+    (g2, p2): (&HalfGerm<T>, Point3<T>),
+    band: Band,
+) -> Result<Faced<T>, BooleanError> {
+    if g1.branch != g2.branch {
+        return Ok(Faced::Apart);
+    }
+    let foot = |germ: &HalfGerm<T>, p| carried_foot((table, a, b), section, (germ, p), band);
     let ((f1, up1), (f2, up2)) = (foot(g1, p1)?, foot(g2, p2)?);
     if up1 == up2 {
         return Ok(Faced::Apart);
     }
-    let component = &section.components()[f1.component];
+    foot_travel(
+        &section.components()[f1.component],
+        ((f1.t, up1), (f2.t, p2)),
+        band,
+    )
+}
+
+/// **How far along `component` the foot `t2` of the site `p2` lies from
+/// the foot `t1` of a germ leaving it `up`** (toward rising parameter, or
+/// not), two germs leaving opposite ways ([`along_facing`],
+/// [`edge_facing`]): the carrier's parameter travelled, decided on the
+/// travel metered at a floor on the carrier's speed between the feet
+/// (`bool_join_foot_ahead`). A closed component is travelled round; on
+/// an open one the partner's foot must lie ahead, or they are apart.
+///
+/// # Errors
+///
+/// The speed's or the travel's escalation; two distinct sites at one
+/// foot, a desync.
+fn foot_travel<T: Decide>(
+    component: &geom_brep::CarriedComponent<T>,
+    ((t1, up), (t2, p2)): ((T, bool), (T, Point3<T>)),
+    band: Band,
+) -> Result<Faced<T>, BooleanError> {
     let (lo, hi) = component.span;
-    let speed = f1.tangent.norm();
-    let forward = if up1 { f2.t - f1.t } else { f1.t - f2.t };
-    let ahead = Margin::metered(forward, geom_core::InfSpeed::new(speed));
+    let speed = FootSpeed::of(&component.carrier, component.span, band)?;
+    let forward = if up { t2 - t1 } else { t1 - t2 };
+    let ahead = Margin::metered(forward, speed.between(t1, t2));
     let travel = match decide("bool_join_foot_ahead", ahead, band).map_err(join_escalate)? {
         Sign::Positive => forward,
         Sign::Negative if component.closed() => forward + (hi - lo),
         Sign::Negative => return Ok(Faced::Apart),
-        Sign::Zero => return Err(desync("two distinct sites have one foot on their section")),
+        Sign::Zero => {
+            return Err(BooleanError::JoinDesync {
+                what: "two distinct sites have one foot on their carrier",
+            });
+        }
     };
     Ok(Faced::Along(Along {
         travel,
+        at: if up { t1 + travel } else { t1 - travel },
         speed,
         site: p2,
     }))
 }
 
-/// Mutual germ facing along the germ LOCUS. Straight germ lines take
-/// the chord test: both dirs definitely point at each other along the
-/// chord (Zero = definite non-facing; in-band escalates in `decide`),
-/// on one line of the section: two germs whose branches name different
-/// lines of a section of several ([`SectionPick::Line`], decided where
-/// each germ was minted, [`germ_branch`]) never face, though a site on
-/// the other line ahead of the germ, across the point the lines cross
-/// at, passes the chord test.
-/// On a CONIC germ locus the chord test is structurally degenerate — a
-/// semicircle arc leaves BOTH sites exactly perpendicular to the chord
-/// — so the arc-aware test asks whether the two germs bound ONE
-/// rotational traversal of the section conic: do their
-/// [`rotational_sense`]s differ ([`Turn::facing`])? A radial germ is a loud desync there,
-/// never a silent non-match. Two germs on different loops of the
-/// section never face: each loop is its own traversal.
-fn facing<T: Decide>(
-    loops: Option<&SectionLoops<T>>,
+/// **Where a germ along a conic edge, at its site `p`, stands on the
+/// edge's closed conic and which way it leaves along it**
+/// ([`edge_facing`]'s reading of one germ, and a one-site record's):
+/// its site's foot on the conic ([`geom_brep::CarriedComponent::reads`],
+/// the closed form's certified orthogonal foot), and whether it heads
+/// along the carrier's derivative there, toward rising parameter
+/// (`bool_join_edge_heading`: the germ's unit direction against the
+/// derivative, the cosine metered by the carrier's speed at the foot, in
+/// metres per unit of parameter). Read once for the operation on the
+/// edge lane ([`super::section_table::SectionTable::germ_foot`],
+/// [`super::section_table::FootLane::Edge`]: the edge's carrier is the
+/// one curve the germ is read on, and the foot's `component` index is
+/// never read).
+///
+/// # Errors
+///
+/// The foot's escalation, as a join coincidence; a site off the conic,
+/// a germ heading across it, or a foot the carried lane read for the
+/// germ, a desync.
+fn edge_foot<T: crate::props::AtRestPolicy>(
+    (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
+    edge: &EdgeLoop<T>,
+    (germ, p): (&HalfGerm<T>, Point3<T>),
+    band: Band,
+) -> Result<(T, bool), BooleanError> {
+    use super::section_table::{FootLane, FootRefusal};
+    table
+        .germ_foot(
+            (Operand::A, germ.he),
+            (a, germ.a_face),
+            (b, germ.b_face),
+            (FootLane::Edge, || {
+                edge_foot_of(&edge.carrier, (germ.dir, p), band)
+            }),
+        )
+        .map(|g| (g.foot.t, g.up))
+        .map_err(|e| match e {
+            FootRefusal::Site(geom_brep::SiteRefusal::Desync(what)) | FootRefusal::Desync(what) => {
+                BooleanError::JoinDesync { what }
+            }
+            FootRefusal::Site(geom_brep::SiteRefusal::Unwalked(why)) => {
+                JoinError::SectionUnwalked(why).into()
+            }
+            FootRefusal::Site(geom_brep::SiteRefusal::Escalated(diag))
+            | FootRefusal::Heading(diag) => join_escalate(diag),
+        })
+}
+
+/// [`edge_foot`]'s reading, of a germ leaving `p` along `dir`.
+fn edge_foot_of<T: crate::props::AtRestPolicy>(
+    carrier: &geom_brep::CarriedComponent<T>,
+    (dir, p): (Vec3<T::Value>, Point3<T>),
+    band: Band,
+) -> Result<super::section_table::GermFoot<T>, super::section_table::FootRefusal> {
+    use super::section_table::{FootRefusal, GermFoot};
+    let Some(t) = carrier.reads(p, band).map_err(FootRefusal::Site)? else {
+        return Err(FootRefusal::Desync(
+            "a germ along a conic edge stands off the edge's carrier",
+        ));
+    };
+    let tangent = carrier.carrier.ders1(t).1;
+    let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
+    let up = match decide("bool_join_edge_heading", heading, band) {
+        Ok(Sign::Positive) => true,
+        Ok(Sign::Negative) => false,
+        Ok(Sign::Zero) => {
+            return Err(FootRefusal::Desync(
+                "a germ leaves its site across its edge's conic, not along it",
+            ));
+        }
+        Err(diag) => return Err(FootRefusal::Heading(diag)),
+    };
+    Ok(GermFoot {
+        foot: geom_brep::SiteFoot {
+            component: 0,
+            t,
+            tangent,
+        },
+        up,
+    })
+}
+
+/// **Whether two germs along one conic edge face each other along its
+/// closed conic** ([`EdgeLoop`]): each site's foot on the conic and the
+/// way each germ leaves along it ([`edge_foot`]), two germs leaving the
+/// same way never facing, and `g2`'s foot's travel from `g1`'s round the
+/// conic the way `g1` leaves ([`foot_travel`]). The germs' partners are
+/// ordered by that travel ([`along_sign`]), as a carried section's are on
+/// its component ([`along_facing`]): by the conic's own parameter, read
+/// at each site's orthogonal foot.
+///
+/// # Errors
+///
+/// [`edge_foot`]'s and [`foot_travel`]'s.
+fn edge_facing<T: crate::props::AtRestPolicy>(
+    reading: (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
+    edge: &EdgeLoop<T>,
+    (g1, p1): (&HalfGerm<T>, Point3<T>),
+    (g2, p2): (&HalfGerm<T>, Point3<T>),
+    band: Band,
+) -> Result<Faced<T>, BooleanError> {
+    if g1.branch != g2.branch {
+        return Ok(Faced::Apart);
+    }
+    let ((t1, up1), (t2, up2)) = (
+        edge_foot(reading, edge, (g1, p1), band)?,
+        edge_foot(reading, edge, (g2, p2), band)?,
+    );
+    if up1 == up2 {
+        return Ok(Faced::Apart);
+    }
+    foot_travel(&edge.carrier, ((t1, up1), (t2, p2)), band)
+}
+
+/// **Mutual germ facing along a straight germ line**: the chord test,
+/// both dirs definitely pointing at each other along the chord (Zero =
+/// definite non-facing; in-band escalates in `decide`), on one branch of
+/// the section: two germs whose branches differ (decided where each germ
+/// was minted, [`germ_branch`]) never face. `Line` carries `g2`'s foot
+/// on `g1`'s line, the chord against `g1`'s unit direction, which the
+/// test decided positive. A conic locus never reaches it: the chord test
+/// is structurally degenerate there (a semicircle arc leaves BOTH sites
+/// exactly perpendicular to the chord), and the germs face by foot
+/// parameter along the conic instead ([`along_facing`],
+/// [`edge_facing`]).
+fn straight_facing<T: Decide>(
     g1: &HalfGerm<T>,
     g2: &HalfGerm<T>,
     p1: geom_core::Point3<T>,
@@ -4548,30 +4075,23 @@ fn facing<T: Decide>(
     if g1.branch != g2.branch {
         return Ok(Faced::Apart);
     }
-    match loops {
-        None => {
-            let chord = p2 - p1;
-            // Facing margins in METRES: unit germ dir · chord = cos ×
-            // separation.
-            let f1 = g1.dir.dot(chord);
-            let f2 = g2.dir.dot(-chord);
-            let faces = decide("bool_join_facing", Margin::of(f1), band).map_err(join_escalate)?
-                == Sign::Positive
-                && decide("bool_join_facing", Margin::of(f2), band).map_err(join_escalate)?
-                    == Sign::Positive;
-            Ok(if faces { Faced::Straight } else { Faced::Apart })
-        }
-        Some(loops) => {
-            let f1 = loops.pick(g1.branch)?;
-            // One loop, one frame.
-            Ok(
-                match Turn::facing(f1.axis, (p1, g1.dir), (p2, g2.dir), band)? {
-                    Some(turn) => Faced::Conic(turn),
-                    None => Faced::Apart,
-                },
-            )
-        }
-    }
+    let chord = (p2 - p1).map(Real::without_tangent);
+    // Facing margins in METRES: unit germ dir · chord = cos ×
+    // separation.
+    let f1 = g1.dir.dot(chord);
+    let f2 = g2.dir.dot(-chord);
+    let faces = decide("bool_join_facing", Margin::of(f1), band).map_err(join_escalate)?
+        == Sign::Positive
+        && decide("bool_join_facing", Margin::of(f2), band).map_err(join_escalate)?
+            == Sign::Positive;
+    Ok(if faces {
+        Faced::Line(OnLine {
+            travel: g1.dir.dot((p2 - p1).map(Real::without_tangent)),
+            site: p2,
+        })
+    } else {
+        Faced::Apart
+    })
 }
 
 type LooseMap = SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>;
@@ -4588,7 +4108,7 @@ type LooseMap = SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>;
 /// record's), are each other's: its segment ([`one_site_segments`])
 /// runs from one round the loop to the other. A loose half with no
 /// partner maps to `None` (conservatively separated wherever captured).
-fn loose_partners<T: Decide>(
+fn loose_partners<T: crate::props::AtRestPolicy>(
     open: &[OpenRecord<T>],
     segments: &[SectionSegment<T>],
     red: &BooleanReduction<T>,
@@ -4725,18 +4245,8 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             crate::ring_path::Carrier::of(surface()),
         ) {
             (Some(normal), _) => RingFace::Plane(normal.vec()),
-            (
-                None,
-                Some(
-                    crate::ring_path::Carrier::Quadric(
-                        crate::ring_path::Quadric::Cylinder { .. }
-                        | crate::ring_path::Quadric::Sphere { .. }
-                        | crate::ring_path::Quadric::Torus { .. },
-                    )
-                    | crate::ring_path::Carrier::Wall(_),
-                ),
-            ) => RingFace::Carried,
-            _ => {
+            (None, Some(_)) => RingFace::Carried,
+            (None, None) => {
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand,
                     face,
@@ -4824,8 +4334,8 @@ enum RoleLane<T: geom_core::Real> {
     Ring { face: FaceKey, normal: Vec3<T> },
     /// A ring of the sphere, cone or torus `face`.
     QuadricRing { face: FaceKey },
-    /// A ring of the cylinder, sphere, torus or spline `face` a carried
-    /// chord closes.
+    /// A ring of the cylinder, sphere, cone, torus or spline `face` a
+    /// carried chord closes.
     CarriedRing { face: FaceKey },
 }
 
@@ -4933,7 +4443,7 @@ fn ring_order<T: Decide>(
 /// closed along the plane this solid's chords lie in; a sphere, cone or
 /// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
-/// a carried chord's cylinder, sphere, torus or spline face
+/// a carried chord's cylinder, sphere, cone, torus or spline face
 /// ([`IslandClosing::Carried`]) the same, closed by the chord's arc.
 fn ring_run_ccw<T: crate::props::AtRestPolicy>(
     (body, operand): (&Body<T>, Operand),
@@ -5018,15 +4528,13 @@ fn run_spline_edge<T: Decide>(
             .get_half_edge(he)
             .ok_or(desync("ring-run half no longer resolves"))?
             .edge;
-        let curve = body
-            .get_edge(edge)
-            .and_then(|e| body.get_curve_geom(e.curve))
-            .ok_or(desync("a ring-run edge carries no curve"))?;
+        let view = body
+            .edge(edge)
+            .ok_or(desync("a ring-run half's edge no longer resolves"))?;
         // A null edge is scaffolding, wound as its chord.
-        let spline = match curve {
-            crate::null::CurveGeom::Certified(c) => matches!(c.carrier(), geom::Curve3::Nurbs(_)),
-            crate::null::CurveGeom::NullScaffold(_) => false,
-        };
+        let spline = view
+            .certified()
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)));
         if spline {
             return body
                 .split_root(edge, |_| false)
@@ -5049,7 +4557,7 @@ fn run_spline_edge<T: Decide>(
 /// ring vertex, refused
 /// [`BooleanError::SlitFaceGlued`]. Every other error, and a degenerate
 /// run that passes neither, is returned as it is.
-fn pinch_ray_refusal<T: geom_core::Real>(
+fn pinch_ray_refusal<T: crate::props::AtRestPolicy>(
     e: BooleanError,
     red: &BooleanReduction<T>,
     side: Operand,
@@ -5109,7 +4617,7 @@ fn pinch_ray_refusal<T: geom_core::Real>(
 /// `side`'s own at the vertex, else the other's at a vertex the other
 /// holds there, a vertex pair's partner or a pierce the vertex's ring
 /// serves. A null edge's copy of a vertex reads as the vertex.
-fn slit_tip_on<T: geom_core::Real>(
+fn slit_tip_on<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
     vertices: impl IntoIterator<Item = VertexKey>,
@@ -5121,8 +4629,7 @@ fn slit_tip_on<T: geom_core::Real>(
         .find_map(|v| {
             let paired = red
                 .contacts
-                .vv
-                .iter()
+                .vv()
                 .filter_map(|c| match side {
                     Operand::A => (c.record.a == v).then_some(c.record.b),
                     Operand::B => (c.record.b == v).then_some(c.record.a),
@@ -5138,7 +4645,7 @@ fn slit_tip_on<T: geom_core::Real>(
                 .into_iter()
                 .chain(paired)
                 .find_map(|(operand, w)| {
-                    red.slit_tips[usize::from(operand == Operand::B)]
+                    red.slit_tips[operand.index()]
                         .face_at(w)
                         .map(|face| (operand, face))
                 })
@@ -5158,7 +4665,7 @@ fn slit_tip_on<T: geom_core::Real>(
 /// it. A run both of whose arcs separate a pending pair refuses
 /// [`BooleanError::SlitFaceGlued`] ([`super::SlitFaceGap::ArcsSeparate`]);
 /// every other refusal is [`pinch_ray_refusal`]'s.
-fn glued_slit_roles<T: Decide>(
+fn glued_slit_roles<T: crate::props::AtRestPolicy>(
     e: BooleanError,
     red: &BooleanReduction<T>,
     side: Operand,
@@ -5197,7 +4704,7 @@ fn glued_slit_roles<T: Decide>(
 /// counterclockwise where the chord leaves `start(h1)` along the first
 /// germ, or reaches `end(h2)` along the second. `None` where neither end
 /// faces a tied germ, or the two ends read different ties that disagree.
-fn tie_winding<T: geom_core::Real>(
+fn tie_winding<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
@@ -5365,7 +4872,7 @@ fn best_arc<T: Decide>(
 /// Cut the corresponding null edges in both solids; completions must
 /// coincide (lockstep). Roles stay UNRESOLVED here (resolved at
 /// quiescence — see `bool_connect`).
-fn cut_pair<T: Decide>(
+fn cut_pair<T: crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     sa: &mut SolidJoin,
     sb: &mut SolidJoin,
@@ -5503,7 +5010,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
 /// one slit or ring of the other operand's: both its ends are tips of
 /// that operand's slits in one face ([`slit_tip_on`]), so its one
 /// segment is the slit's line.
-fn sliver_along_a_slit<T: Decide>(
+fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
     face: FaceKey,
@@ -5574,13 +5081,10 @@ fn sliver_along_a_slit<T: Decide>(
 /// [`BooleanError::ClassificationInvariant`] where two chords read the
 /// loop's regions on opposite sides: they flank one crossing, so that is
 /// a kernel defect; and where a chord's point reads definitely off the
-/// surface of the region it bounds. [`BooleanError::DegenerateTorus`]
-/// where the region is a torus decided outside the ring convention, the
-/// operand's invalid input ([`BooleanError::of_aborted_normal`]).
-/// [`BooleanError::JoinDesync`] where
+/// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
 /// and [`holding_face_normal`]'s own.
-fn seam_germ_side<T: Decide>(
+fn seam_germ_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     l: LoopKey,
@@ -5599,14 +5103,10 @@ fn seam_germ_side<T: Decide>(
                 let m = body
                     .get_half_edge(mate)
                     .ok_or(desync("section mate no longer resolves"))?;
-                let edge = body
-                    .get_edge(m.edge)
-                    .ok_or(desync("section mate's edge no longer resolves"))?;
-                let curve = body
-                    .get_curve_geom(edge.curve)
-                    .ok_or(desync("section mate's edge carries no curve"))?
-                    .certified();
-                Ok((edge.he_plus, curve))
+                let edge =
+                    body.linked_edge(m.edge, crate::entity::EntityId::HalfEdge(mate), "edge");
+                let curve = edge.certified();
+                Ok((edge.record().he_plus, curve))
             })();
             let (he_plus, curve) = match resolved {
                 Ok(read) => read,
@@ -5626,24 +5126,32 @@ fn seam_germ_side<T: Decide>(
             // circle: the lever its germ is read at. A closed chord, its two
             // ends one point, reads by it as any other.
             let extent = d.norm() * (t1 - t0).abs();
-            let n_r = match crate::face_normal::face_outward_normal_at(body, region, mid, band) {
-                Ok(Some(n_r)) => n_r.vec(),
-                Ok(None) => {
-                    return Rung::Aborts(Err(desync(
-                        "a section chord's region no longer resolves",
-                    )));
+            let n_r = match held_normal(body, region, mid, band, REGION_GONE) {
+                Ok(Ok(n_r)) => n_r,
+                // A region on a spline sheet has no normal arm at a point,
+                // and the chord lies on its boundary, where a placement
+                // finds no in-trim foot: a limit
+                // (`work/cleavetail/a-section-chord-on-a-spline-region-reads-no-region-normal`).
+                Ok(Err(why @ HoldingUnread::Spline)) => {
+                    return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
+                        .map_kept(|_| ());
                 }
+                Ok(Err(HoldingUnread::Placement { .. } | HoldingUnread::Trim)) => {
+                    return Rung::Aborts(Err(BooleanError::ClassificationInvariant {
+                        what: "a region's normal reading answered as a placement",
+                    }));
+                }
+                Err(e) => return Rung::Aborts(Err(e)),
                 // A normal refused in band or at a limit is kept; an abort
                 // is answered by its own row. No row is assumed away:
                 // a horn or spindle torus here is the operand's invalid
                 // input, not a kernel fault, whichever door it came
-                // through (`Replay`'s "A tier-3 premise at a dual").
-                Err(why) => {
+                // through (`OverBase`'s "A tier-3 premise at a dual").
+                Ok(Err(HoldingUnread::Normal { why, .. })) => {
                     return match why.standing() {
                         Ok(standing) => standing.rung(why),
                         Err(abort) => Rung::Aborts(Err(BooleanError::of_aborted_normal(
                             abort,
-                            (other_is.other(), region),
                             "a section chord's point reads off the surface of the region it \
                              bounds",
                         ))),
@@ -5661,11 +5169,17 @@ fn seam_germ_side<T: Decide>(
                 }
                 Err(e) => return Rung::Aborts(Err(e)),
             };
-            germ_side(into_region, n_f, extent, band)
-                .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
+            germ_side(
+                into_region.map(Real::without_tangent),
+                n_f,
+                extent.without_tangent(),
+                band,
+            )
+            .map_or(Rung::Passes, |read| Rung::Answers(Ok(read)))
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     match climb_agreeing(pairs, chord, same) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         // No chord decided: the loop is left to `loop_roles`, whose
@@ -5702,42 +5216,57 @@ const SEAM_GERM_SIDE: &str = "bool_join_seam_germ_side";
 /// [`holding_face_normal`]'s on-plane margin.
 const SEAM_GERM_ON_PLANE: &str = "bool_join_seam_germ_on_plane";
 
+/// What [`holding_face_normal`] read of the face holding a point: its
+/// normal at the scalar `V`, `None` where no one face holds the point,
+/// or the refusal carried.
+type HeldNormalRead<V> = Result<Option<Vec3<V>>, HoldingUnread>;
+
 /// The outward normal at `q` of the one face of `other` that holds `q`
-/// strictly inside ([`super::contain::face_placement`]); `Ok(None)`
+/// strictly inside ([`crate::contain::face_placement_charted`]), a
+/// spline face's read at the in-trim foot that placement found
+/// ([`spline_held_normal`]), on the value channel: the foot is a place,
+/// and the normal is read to decide a side ([`germ_side`]); `Ok(None)`
 /// where no face does, or two do, or `q` lies on a face's boundary; and
 /// the refusal, carried ([`HoldingUnread`]), where a placement or the
 /// holding face's normal did not read.
 ///
 /// # Errors
 ///
-/// [`BooleanError::JoinDesync`] where the holding face no longer
-/// resolves.
+/// [`BooleanError::JoinDesync`] where the holding face, placed, no
+/// longer resolves when its normal is read ([`held_normal`],
+/// [`spline_held_normal`]).
 ///
 /// # Panics
 ///
-/// On a stale face, as [`super::ops::place_witness`] does.
-fn holding_face_normal<T: Decide>(
+/// Where the placement door answers that a face of `other` it walks is
+/// stale, as [`super::ops::place_witness`] does.
+fn holding_face_normal<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<Result<Option<Vec3<T>>, HoldingUnread>, BooleanError> {
-    use super::contain::{CurvedPlacement, FaceContainment, PlacementError};
+) -> Result<HeldNormalRead<T::Value>, BooleanError> {
+    use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
     for (f, _) in other.faces() {
-        match super::contain::face_placement(other, f, q, band, SEAM_GERM_ON_PLANE) {
-            Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => {
-                if held.replace(f).is_some() {
+        match crate::contain::face_placement_charted(other, f, q, band, SEAM_GERM_ON_PLANE) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), uv)) => {
+                if held.replace((f, uv)).is_some() {
                     return Ok(Ok(None));
                 }
             }
-            Ok(CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out))) => {
-            }
-            Ok(CurvedPlacement::Trim(Some(
-                FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-            ))) => return Ok(Ok(None)),
-            Ok(CurvedPlacement::Trim(None)) => return Ok(Err(HoldingUnread::Trim)),
+            Ok((
+                CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)),
+                _,
+            )) => {}
+            Ok((
+                CurvedPlacement::Trim(Some(
+                    FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+                )),
+                _,
+            )) => return Ok(Ok(None)),
+            Ok((CurvedPlacement::Trim(None), _)) => return Ok(Err(HoldingUnread::Trim)),
             Err(PlacementError::Door(super::ContainError::StaleFace(face))) => {
-                super::contain::driver_face_stale(face)
+                crate::contain::driver_face_stale(face)
             }
             Err(why) => {
                 return Ok(Err(HoldingUnread::Placement {
@@ -5748,19 +5277,79 @@ fn holding_face_normal<T: Decide>(
             }
         }
     }
-    let Some(held) = held else {
+    let Some((held, uv)) = held else {
         return Ok(Ok(None));
     };
-    match crate::face_normal::face_outward_normal_at(other, held, q, band) {
-        Ok(Some(n)) => Ok(Ok(Some(n.vec()))),
-        Ok(None) => Err(BooleanError::JoinDesync {
-            what: "the face holding a section chord no longer resolves",
-        }),
-        Err(why) => Ok(Err(HoldingUnread::Normal {
-            operand: other_is,
-            face: held,
-            why,
-        })),
+    match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
+        (Err(HoldingUnread::Spline), Some(uv)) => {
+            spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
+        }
+        (n, _) => Ok(n.map(|n| Some(n.map(Real::without_tangent)))),
+    }
+}
+
+/// **A spline holding face's outward normal at the in-trim foot `uv`
+/// its placement read `q` at**
+/// ([`crate::face_normal::spline_outward_normal_at`]). The placement
+/// returns the first in-trim cell it decides and certifies nothing
+/// about a second in-trim sheet within the band of `q`, so this reads
+/// that one sheet's normal as the face's
+/// (`work/splice/the-spline-placement-read-certifies-no-second-in-trim-foot`).
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`] where `held` no longer resolves to a
+/// spline face on a surface: its placement just read a chart point on
+/// one.
+fn spline_held_normal<T: Decide>(
+    other: &Body<T>,
+    held: FaceKey,
+    uv: (f64, f64),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Result<Vec3<T::Value>, HoldingUnread>, BooleanError> {
+    use crate::face_normal::SplineNormalError;
+    match crate::face_normal::spline_outward_normal_at(other, held, uv, q, band) {
+        Ok(n) => Ok(Ok(n.vec())),
+        Err(SplineNormalError::At(why)) => Ok(Err(HoldingUnread::Normal { why })),
+        Err(
+            SplineNormalError::StaleFace
+            | SplineNormalError::NotSpline
+            | SplineNormalError::PlaceholderChart,
+        ) => Err(BooleanError::JoinDesync { what: HOLDER_GONE }),
+    }
+}
+
+/// [`held_normal`]'s desync where a holding face does not resolve.
+const HOLDER_GONE: &str = "the face holding a section chord no longer resolves";
+/// [`held_normal`]'s desync where a chord's region does not resolve.
+const REGION_GONE: &str = "a section chord's region no longer resolves";
+
+/// **The outward normal at `q` of `held`**, a face of `other`: the face
+/// holding a chord's point, or the region a chord bounds. Where it does
+/// not read, it is told apart by why ([`NoNormalAt`]): a face on a
+/// spline or spindle sheet has no normal arm at a point
+/// ([`crate::face_normal::face_outward_normal_or_why`]), a limit, carried
+/// as [`HoldingUnread::Spline`]; a key that no longer resolves, or a
+/// face with no surface, is a kernel defect.
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`], saying `gone`, where `held` does not
+/// resolve to a face on a surface.
+fn held_normal<T: Decide>(
+    other: &Body<T>,
+    held: FaceKey,
+    q: Point3<T>,
+    band: Band,
+    gone: &'static str,
+) -> Result<Result<Vec3<T>, HoldingUnread>, BooleanError> {
+    let desync = || BooleanError::JoinDesync { what: gone };
+    match crate::face_normal::face_outward_normal_or_why(other, held, q, band) {
+        Ok(Ok(n)) => Ok(Ok(n.vec())),
+        Ok(Err(NoNormalAt::UnreadKind(_))) => Ok(Err(HoldingUnread::Spline)),
+        Ok(Err(NoNormalAt::Unresolved)) => Err(desync()),
+        Err(why) => Ok(Err(HoldingUnread::Normal { why })),
     }
 }
 
@@ -5781,16 +5370,19 @@ enum HoldingUnread {
         /// The face.
         face: FaceKey,
         /// The placement's refusal.
-        why: super::contain::PlacementError,
+        why: crate::contain::PlacementError,
     },
     /// A curved face's trim the door does not read. A limit.
     Trim,
+    /// A face on a spline or spindle sheet whose normal has no arm at a
+    /// point, with no chart point to read it at: a chord's region, or a
+    /// holding face whose placement found no in-trim foot (a spindle
+    /// sheet's, whose placement returns none). A limit, which
+    /// the chord ladder passes, so like [`Self::Trim`] it carries only
+    /// its class.
+    Spline,
     /// The holding face's normal at the point refused.
     Normal {
-        /// The operand the face is of.
-        operand: Operand,
-        /// The holding face.
-        face: FaceKey,
         /// The normal's refusal.
         why: NormalAtError,
     },
@@ -5801,18 +5393,18 @@ impl HoldingUnread {
     /// it: a placement in band of a plane by its margin, the door's as
     /// the door states it ([`super::ContainError::refusal`]), the normal's
     /// as its own ([`NormalAtError::refusal`]).
-    fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use super::contain::PlacementError;
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use crate::contain::PlacementError;
         match self {
             Self::Placement {
                 why: PlacementError::OnPlane(diag),
                 ..
-            } => Ok(geom_brep::ladder::Refusal::Margin(*diag)),
+            } => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             Self::Placement {
                 why: PlacementError::Door(e),
                 ..
             } => e.refusal(),
-            Self::Trim => Ok(geom_brep::ladder::Refusal::Limit),
+            Self::Trim | Self::Spline => Ok(geom_core::ladder::Refusal::Limit),
             Self::Normal { why, .. } => why.refusal(),
         }
     }
@@ -5822,7 +5414,7 @@ impl HoldingUnread {
     /// was read on, or a holding face that reads the point off the
     /// surface it was placed on.
     fn aborted(self) -> BooleanError {
-        use super::contain::PlacementError;
+        use crate::contain::PlacementError;
         match self {
             Self::Placement {
                 operand,
@@ -5833,10 +5425,8 @@ impl HoldingUnread {
                 face,
                 refusal,
             },
-            Self::Normal { operand, face, why } => match why.standing() {
-                Err(abort) => {
-                    BooleanError::of_aborted_normal(abort, (operand, face), HOLDING_OFF_SURFACE)
-                }
+            Self::Normal { why, .. } => match why.standing() {
+                Err(abort) => BooleanError::of_aborted_normal(abort, HOLDING_OFF_SURFACE),
                 Ok(_) => BooleanError::ClassificationInvariant {
                     what: HOLDING_OFF_SURFACE,
                 },
@@ -5845,7 +5435,8 @@ impl HoldingUnread {
                 why: PlacementError::OnPlane(_),
                 ..
             }
-            | Self::Trim => BooleanError::ClassificationInvariant {
+            | Self::Trim
+            | Self::Spline => BooleanError::ClassificationInvariant {
                 what: HOLDING_OFF_SURFACE,
             },
         }
@@ -5874,7 +5465,7 @@ impl HoldingUnread {
 /// read a germ ([`seam_germ_side`]). A crossing's two flanks can both do
 /// that only where no region face offers an interior witness off it.
 /// One such face is curved
-/// (`work/honesplit/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 /// Another is planar, with an inward line from each edge's midpoint that
 /// meets no line or conic carrier beyond the band (`crate::stands`,
 /// rung 3), such as one whose nearest boundary there is a spline or a
@@ -5896,14 +5487,14 @@ fn loop_roles(
         }
         (Reading::Side(o), _) => Ok(in_first(o, outer, ring)),
         (Reading::Undecided(_), Reading::Side(r)) => Ok(in_first(r, ring, outer)),
-        // One ranking over both loops' witnesses ([`geom_brep::ladder::Evidence`]):
+        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
         // a limit is named, an in-band reading is not (it is about one
         // point), so both of those and an empty one read undecided.
         (Reading::Undecided(o), Reading::Undecided(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_brep::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
-            geom_brep::ladder::Ranked::InBand(_)
-            | geom_brep::ladder::Ranked::Unsettled(_)
-            | geom_brep::ladder::Ranked::Neither => {
+            geom_core::ladder::Ranked::Blocked(e) => BooleanError::Containment(e),
+            geom_core::ladder::Ranked::InBand(_)
+            | geom_core::ladder::Ranked::Unsettled(_)
+            | geom_core::ladder::Ranked::Neither => {
                 BooleanError::from(JoinError::SectionLoopUndecided { face })
             }
         }),
@@ -5911,12 +5502,224 @@ fn loop_roles(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod holding_rows {
     use geom_core::{Band, Point3, Tol};
 
-    use super::{HoldingUnread, holding_face_normal};
+    use super::{HoldingUnread, held_normal, holding_face_normal};
     use crate::face_normal::NormalAtError;
+
+    /// **A face whose normal does not read is told apart by why**
+    /// ([`super::held_normal`], over [`crate::face_normal::NoNormalAt`]):
+    /// - a face on a spline sheet, read at a point with no chart point
+    ///   (the region a chord bounds, under either `gone`): no normal arm,
+    ///   a limit ([`HoldingUnread::Spline`]) the chord ladder passes. A
+    ///   holding face is read at its placement's foot instead
+    ///   ([`super::holding_face_normal`], the rows below);
+    /// - a face with no surface yet, and a key that resolves to no face
+    ///   of the operand: a kernel defect (`JoinDesync`), saying which.
+    ///
+    /// Red where a spline face is read as a desync, as it was where both
+    /// readings mapped `face_outward_normal_at`'s `None`, or where a
+    /// pending or stale face is read as a limit.
+    #[test]
+    fn a_spline_face_is_a_limit_and_a_pending_face_or_a_stale_key_a_desync() {
+        use super::super::BooleanError;
+        use super::{HOLDER_GONE, REGION_GONE};
+        use crate::test_support_fixtures::half_disc_cap;
+        let tol = Tol::witness();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let q = Point3::new(0.0, 0.5, 0.0);
+        // The fixture leaves the lamina's back face pending.
+        let (pending_body, _, _) = half_disc_cap(0.0, tol);
+        let pending = pending_body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| pending_body.face(*f).is_some_and(|x| x.surface().is_err()))
+            .expect("the lamina's back face is pending");
+        for gone in [HOLDER_GONE, REGION_GONE] {
+            let held = held_normal(&pending_body, pending, q, band, gone);
+            assert!(
+                matches!(held, Err(BooleanError::JoinDesync { what }) if what == gone),
+                "a face with no surface, a desync saying {gone:?}: {held:?}"
+            );
+        }
+        let mut body = pending_body.clone();
+        crate::fixtures::describe_pending_as(
+            &mut body,
+            &crate::fixtures::patch_spanning(
+                Point3::new(-1.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ),
+        );
+        for gone in [HOLDER_GONE, REGION_GONE] {
+            let held = held_normal(&body, pending, q, band, gone);
+            assert!(
+                matches!(&held, Ok(Err(why @ HoldingUnread::Spline))
+                    if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
+                "a spline face, a limit: {held:?}"
+            );
+        }
+        let block = crate::test_support_fixtures::prism_z::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            0.0,
+            1.0,
+            tol,
+        );
+        let stale = block
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| body.face(*f).is_none())
+            .expect("the block has a face key the cap does not resolve");
+        let held = held_normal(&body, stale, Point3::origin(), band, HOLDER_GONE);
+        assert!(
+            matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
+            "a key that resolves to no face, a desync: {held:?}"
+        );
+    }
+
+    /// **A chord held strictly inside a spline face reads that face's
+    /// outward normal at the in-trim foot its placement read**
+    /// ([`super::holding_face_normal`], over
+    /// [`crate::face_normal::spline_outward_normal_at`]): the dome's chart
+    /// normal at `(¼, ½)`, square to both chart tangents there and leaning
+    /// `−x`, away from the crown.
+    ///
+    /// Red where the holding read drops the foot and passes the chord as
+    /// a limit ([`HoldingUnread::Spline`]), or reads the normal at
+    /// another chart point.
+    #[test]
+    fn a_chord_held_inside_a_spline_face_reads_its_normal_at_the_foot() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, _) = domed_cube();
+        let (u, v) = (0.25, 0.5);
+        let q = dome().eval(u, v);
+        let h = 1e-6;
+        let tangent = |a: Point3<f64>, b: Point3<f64>| (b - a) / (2.0 * h);
+        let s_u = tangent(dome().eval(u - h, v), dome().eval(u + h, v));
+        let s_v = tangent(dome().eval(u, v - h), dome().eval(u, v + h));
+        let held = holding_face_normal((&body, Operand::A), q, band);
+        let Ok(Ok(Some(n))) = held else {
+            panic!("a chord inside the dome reads its normal: {held:?}");
+        };
+        assert!(
+            n.dot(s_u).abs() < 1e-6 && n.dot(s_v).abs() < 1e-6,
+            "square to the chart at the foot: {n:?}"
+        );
+        assert!(
+            n.z > 0.0 && n.x < 0.0,
+            "outward, leaning away from the crown: {n:?}"
+        );
+    }
+
+    /// **The reverted dome holds each chord with its normal flipped**:
+    /// the face's sense is folded into the normal read at the foot, at the
+    /// interior, near a chart edge, at the crown and near a corner.
+    ///
+    /// Red where the spline arm reads the chart normal without the face's
+    /// sense.
+    #[test]
+    fn the_reverted_dome_holds_its_chords_with_the_normal_flipped() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top) = domed_cube();
+        let reverted = body.revert().unwrap();
+        assert!(
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
+            "the dome is reverted"
+        );
+        for (u, v) in [(0.25, 0.5), (1e-4, 0.5), (0.5, 0.5), (0.999, 0.001)] {
+            let q = dome().eval(u, v);
+            let fwd = holding_face_normal((&body, Operand::A), q, band);
+            let rev = holding_face_normal((&reverted, Operand::A), q, band);
+            let (Ok(Ok(Some(a))), Ok(Ok(Some(b)))) = (&fwd, &rev) else {
+                panic!("({u}, {v}): {fwd:?} / {rev:?}");
+            };
+            assert!(
+                (*a + *b).norm() < 1e-9,
+                "({u}, {v}): flipped: {a:?} vs {b:?}"
+            );
+            assert!(a.z > 0.0, "({u}, {v}): outward up: {a:?}");
+        }
+    }
+
+    /// **A chord point half a band off the dome still reads its normal**:
+    /// the placement holds it in the face, and the normal is read at the
+    /// foot it found.
+    ///
+    /// Red where the spline arm demands the point on the chart exactly.
+    #[test]
+    fn a_point_half_a_band_off_the_dome_reads_its_normal() {
+        use super::super::Operand;
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, _) = domed_cube();
+        let q = dome().eval(0.3, 0.7) + geom_core::Vec3::new(0.0, 0.0, band.zero() * 0.5);
+        let held = holding_face_normal((&body, Operand::A), q, band);
+        assert!(matches!(held, Ok(Ok(Some(n))) if n.z > 0.0), "{held:?}");
+    }
+
+    /// **A spline holding face's normal is told apart by why**
+    /// ([`super::spline_held_normal`]):
+    /// - a point the chart reads off at the foot: the normal's own
+    ///   refusal, carried ([`HoldingUnread::Normal`], `OffSurface`);
+    /// - a key that is not a spline face, or resolves to none: a kernel
+    ///   defect (`JoinDesync`), since its placement just read a chart
+    ///   point on one.
+    ///
+    /// Red where either is read as the other, or as a limit.
+    #[test]
+    fn a_spline_holders_normal_refusal_is_its_own_and_a_lost_face_a_desync() {
+        use super::super::BooleanError;
+        use super::{HOLDER_GONE, spline_held_normal};
+        use crate::test_support_fixtures::{dome, domed_cube};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top) = domed_cube();
+        let uv = (0.25, 0.5);
+        let off = dome().eval(uv.0, uv.1) + geom_core::Vec3::new(0.0, 0.0, 1e-3);
+        let held = spline_held_normal(&body, top, uv, off, band);
+        assert!(
+            matches!(
+                &held,
+                Ok(Err(HoldingUnread::Normal {
+                    why: NormalAtError::OffSurface
+                }))
+            ),
+            "a point off the chart at its foot, the normal's refusal: {held:?}"
+        );
+        let plane = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| *f != top)
+            .expect("the cube has a planar side");
+        let q = dome().eval(uv.0, uv.1);
+        // Ten faces against the cube's six, so one key resolves to none.
+        let octagon: Vec<(f64, f64)> = (0..8)
+            .map(|k| {
+                let t = f64::from(k) * core::f64::consts::FRAC_PI_4;
+                (t.cos(), t.sin())
+            })
+            .collect();
+        let block =
+            crate::test_support_fixtures::prism_z::<f64>(&octagon, 0.0, 1.0, Tol::witness());
+        let stale = block
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|f| body.face(*f).is_none())
+            .expect("the prism has a face key the cube does not resolve");
+        for (what, face) in [("a planar face", plane), ("a stale key", stale)] {
+            let held = spline_held_normal(&body, face, uv, q, band);
+            assert!(
+                matches!(held, Err(BooleanError::JoinDesync { what }) if what == HOLDER_GONE),
+                "{what}, a desync: {held:?}"
+            );
+        }
+    }
 
     /// **A chord held at a cone's apex is a refusal, not a face that does
     /// not hold it**: a cone cap holds its apex inside, and the cone's
@@ -5942,7 +5745,7 @@ mod holding_rows {
         if let Ok(Err(why)) = held {
             assert_eq!(
                 why.refusal(),
-                Ok(geom_brep::ladder::Refusal::InBand),
+                Ok(geom_core::ladder::Refusal::InBand),
                 "an apex stands in band"
             );
         }
@@ -5965,8 +5768,8 @@ mod holding_rows {
     /// abort is answered on another operand.
     #[test]
     fn a_holding_faces_placement_refusal_stands_as_the_door_states_it() {
-        use super::super::contain::PlacementError;
         use super::super::{BooleanError, ContainError, Operand};
+        use crate::contain::PlacementError;
         use crate::test_support_fixtures::half_disc_cap;
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
@@ -5987,7 +5790,7 @@ mod holding_rows {
             ),
             "the door's finding: {why:?}"
         );
-        assert_eq!(why.refusal(), Err(geom_brep::ladder::Aborts));
+        assert_eq!(why.refusal(), Err(geom_core::ladder::Aborts));
         let aborted = why.aborted();
         assert!(
             matches!(
@@ -6002,11 +5805,21 @@ mod holding_rows {
         );
         let band = Band::new(1e-9, 1e-8).unwrap();
         let half = 0.5 * (band.zero() + band.escalate());
-        let (body, _, _) = half_disc_cap(0.0, tol);
+        // The lamina's back face, left pending by the fixture, described
+        // as a spline patch through the cap's plane: a face whose trim
+        // the door does not read.
+        let (mut body, _, _) = half_disc_cap(0.0, tol);
+        crate::fixtures::describe_pending_as(
+            &mut body,
+            &crate::fixtures::patch_spanning(
+                Point3::new(-1.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ),
+        );
         let held = holding_face_normal((&body, Operand::A), Point3::new(0.0, 0.5, half), band);
         assert!(
             matches!(&held, Ok(Err(why @ HoldingUnread::Trim))
-                if why.refusal() == Ok(geom_brep::ladder::Refusal::Limit)),
+                if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
             "a face whose trim the door does not read, a limit: {held:?}"
         );
         let block = crate::test_support_fixtures::prism_z::<f64>(
@@ -6026,7 +5839,7 @@ mod holding_rows {
                 Ok(Err(why @ HoldingUnread::Placement {
                     why: PlacementError::OnPlane(_),
                     ..
-                })) if matches!(why.refusal(), Ok(geom_brep::ladder::Refusal::Margin(_)))
+                })) if matches!(why.refusal(), Ok(geom_core::ladder::Refusal::Margin(_)))
             ),
             "a point in band of a face's plane, by its margin: {held:?}"
         );
@@ -6058,6 +5871,7 @@ fn region_halves<T: Decide>(
     l: LoopKey,
 ) -> Result<Vec<(HalfEdgeKey, FaceKey)>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body
         .get_loop(l)
         .ok_or(desync("completed section loop no longer resolves"))?
@@ -6238,149 +6052,343 @@ mod loop_roles_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod travel_rows {
-    //! **One germ's two partners on an ellipse's flank, in walk order.**
-    //! The germ leaves `(0, 1)` on the ellipse `(k cos t, sin t)` clockwise
-    //! (toward `+x`); its two partners lie on the lower flank at
-    //! `t = −π/4` and `Δ` further on. There the chord from the germ
-    //! shrinks along the walk, so the chord picks the far one, and the
-    //! axis-plane distance reads `Δ sin ψ`: 0.198Δ at `k = 10`, 0.033Δ at
-    //! `k = 60`. `Δ` is in bands of the run's ε.
+mod edge_foot_rows {
+    //! **Germs along a conic edge, ordered by their feet on its closed
+    //! conic** ([`super::edge_facing`]). The edge's carrier is the
+    //! ellipse `(k cos t, sin t)` about `+z`; a germ leaves `(0, 1)`
+    //! clockwise (toward `+x`), and its partners face back along the
+    //! conic. On the lower flank the chord from the germ shrinks along
+    //! the walk, so the chord picks the far partner, and a site's
+    //! distance across the conic, which the retired turn read as
+    //! `2ε cot ψ` of slack, moves no foot. `Δ` is in bands of the run's
+    //! ε. Each row reads the ellipse as written and again placed on an
+    //! oblique axis with its centre moved ([`Placed::oblique`]).
 
-    use super::{BooleanError, GermArm, PartnerDistance, Turn, along_sign, germ_arm};
-    use core::f64::consts::FRAC_PI_4;
-    use geom_core::Sign;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use super::super::section_table::FootRefusal;
+    use super::{
+        Ahead, BooleanError, EdgeLoop, Faced, PartnerDistance, along_sign, edge_foot_of,
+        foot_travel,
+    };
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+    use geom_core::test_support::Placed;
+    use geom_core::{Band, Point3, Sign, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The point at `t` and the unit tangent counter-clockwise there,
-    /// the way a partner germ faces back toward the germ.
-    fn at(k: f64, t: f64) -> (Point3<f64>, Vec3<f64>) {
-        let tangent = Vec3::new(-k * t.sin(), t.cos(), 0.0);
-        (
-            Point3::new(k * t.cos(), t.sin(), 0.0),
-            tangent * (1.0 / tangent.norm()),
-        )
+    /// The placements every row reads.
+    fn placements() -> [Placed; 2] {
+        [Placed::identity(), Placed::oblique()]
     }
 
-    /// The partners `[near, far]`, `bands` bands of arc apart.
-    fn partners(k: f64, bands: f64) -> [PartnerDistance<f64>; 2] {
-        let germ = Point3::new(0.0, 1.0, 0.0);
-        let near = -FRAC_PI_4;
-        let speed = (k * k * 0.5 + 0.5).sqrt();
-        let far = near - bands * band().zero() / speed;
-        [near, far].map(|t| {
-            let (site, tangent) = at(k, t);
-            PartnerDistance {
-                arm: GermArm::Ahead,
-                chord: (site - germ).norm(),
-                turn: Turn::facing(
-                    geom::Line {
-                        origin: Point3::origin(),
-                        dir: Vec3::unit_z(),
-                    },
-                    (germ, Vec3::unit_x()),
-                    (site, tangent),
-                    band(),
-                )
-                .unwrap(),
-                along: None,
-            }
+    /// The edge loop on the ellipse of aspect `k`, placed by `pl`, at `T`.
+    fn ellipse<T: crate::props::AtRestPolicy + geom_core::Decide<Value = T>>(
+        k: f64,
+        pl: Placed,
+    ) -> EdgeLoop<T> {
+        sized::<T>((k, 1.0), pl)
+    }
+
+    /// The edge loop on the ellipse `(a cos t, b sin t)`, placed by `pl`,
+    /// at `T`.
+    fn sized<T: crate::props::AtRestPolicy + geom_core::Decide<Value = T>>(
+        (a, b): (f64, f64),
+        pl: Placed,
+    ) -> EdgeLoop<T> {
+        let v = |w: Vec3<f64>| pl.vec(w).map(T::from_f64);
+        let size = |a: f64| geom_core::Size::fixture(T::from_f64(a));
+        let curve = geom::Curve3::ellipse(
+            pl.point(Point3::origin()).map(T::from_f64),
+            v(Vec3::unit_z()),
+            size(a),
+            size(b),
+            v(Vec3::unit_x()),
+        )
+        .unwrap();
+        EdgeLoop {
+            carrier: geom_brep::CarriedComponent::closed_loop(&curve, [false, false]).unwrap(),
+        }
+    }
+
+    /// The point at `t`, moved `off` along the conic's outward normal
+    /// there, and the unit tangent counter-clockwise there, placed by
+    /// `pl`.
+    fn at(k: f64, t: f64, off: f64, pl: Placed) -> (Point3<f64>, Vec3<f64>) {
+        let tangent = Vec3::new(-k * t.sin(), t.cos(), 0.0);
+        let tangent = tangent * (1.0 / tangent.norm());
+        let normal = Vec3::new(tangent.y, -tangent.x, 0.0);
+        let p = Point3::new(k * t.cos(), t.sin(), 0.0) + normal * off;
+        (pl.point(p), pl.vec(tangent))
+    }
+
+    /// A site and the direction a germ leaves it, at `T`.
+    type Germ<T> = (Point3<T>, Vec3<T>);
+
+    fn lift<T: geom_core::Decide<Value = T>>((p, d): (Point3<f64>, Vec3<f64>)) -> Germ<T> {
+        (p.map(T::from_f64), d.map(T::from_f64))
+    }
+
+    /// The germ's partner at `site`, its foot's travel from the germ's
+    /// round the conic ([`foot_travel`]), the two leaving opposite ways.
+    fn partner<T: crate::props::AtRestPolicy + geom_core::Decide<Value = T>>(
+        edge: &EdgeLoop<T>,
+        (gp, gd): Germ<T>,
+        (sp, sd): Germ<T>,
+        band: Band,
+    ) -> Result<PartnerDistance<T>, BooleanError> {
+        let read = |p, d| {
+            edge_foot_of(&edge.carrier, (d, p), band).map_err(|e| match e {
+                FootRefusal::Heading(diag)
+                | FootRefusal::Site(geom_brep::SiteRefusal::Escalated(diag)) => {
+                    super::join_escalate(diag)
+                }
+                other => panic!("{other:?}"),
+            })
+        };
+        let (g, s) = (read(gp, gd)?, read(sp, sd)?);
+        assert_ne!(g.up, s.up, "the germ and its partner leave opposite ways");
+        let Faced::Along(along) =
+            foot_travel(&edge.carrier, ((g.foot.t, g.up), (s.foot.t, sp)), band)?
+        else {
+            panic!("a closed conic is travelled round");
+        };
+        Ok(PartnerDistance {
+            chord: (sp - gp).norm(),
+            ahead: Ahead::Foot(along),
         })
     }
 
-    /// The near partner is nearer along the walk read from either side,
-    /// where the chord says the far one is: at `k = 10` two dozen bands
-    /// apart, which the axis-plane distance leaves in the escalation
-    /// band, and at `k = 60` a hundred, which it reads as 3.3 bands.
+    /// The germ `germ` on the ellipse of aspect `k` placed by `pl`, and
+    /// its partners at `ts` (each `off` across the conic), facing back
+    /// counter-clockwise.
+    fn partners_of<const N: usize>(
+        k: f64,
+        germ: Germ<f64>,
+        ts: [(f64, f64); N],
+        pl: Placed,
+    ) -> [PartnerDistance<f64>; N] {
+        let edge = ellipse::<f64>(k, pl);
+        ts.map(|(t, off)| partner(&edge, germ, at(k, t, off, pl), band()).unwrap())
+    }
+
+    /// [`partners_of`] the germ at `(0, 1)` leaving clockwise.
+    fn partners<const N: usize>(
+        k: f64,
+        ts: [(f64, f64); N],
+        pl: Placed,
+    ) -> [PartnerDistance<f64>; N] {
+        let (gp, gd) = at(k, FRAC_PI_2, 0.0, pl);
+        partners_of(k, (gp, -gd), ts, pl)
+    }
+
+    /// `bands` bands of arc along the ellipse of aspect `k` from `t`, in
+    /// parameter, read at the arc's speed at `t`.
+    fn arc(k: f64, t: f64, bands: f64) -> f64 {
+        bands * band().zero() / (k * k * t.sin().powi(2) + t.cos().powi(2)).sqrt()
+    }
+
+    fn ordered(near: PartnerDistance<f64>, far: PartnerDistance<f64>, what: &str) {
+        assert!(
+            matches!(along_sign(near, far, band()), Ok(Sign::Negative)),
+            "{what}: near against far: {:?}",
+            along_sign(near, far, band())
+        );
+        assert!(
+            matches!(along_sign(far, near, band()), Ok(Sign::Positive)),
+            "{what}: far against near: {:?}",
+            along_sign(far, near, band())
+        );
+    }
+
+    /// **The partner nearer along the conic is taken where the chord says
+    /// the other**, read from either side: at `k = 10` two dozen bands
+    /// apart and at `k = 60` a hundred, on the lower flank, where the
+    /// chord shrinks along the walk; and on a circle.
     #[test]
-    fn the_partner_nearer_along_the_walk_is_taken_where_the_chord_says_the_other() {
-        for (k, bands) in [(10.0, 24.0), (60.0, 100.0)] {
-            let [near, far] = partners(k, bands);
-            assert!(far.chord < near.chord, "k = {k}: the chord must disagree");
+    fn the_partner_nearer_along_the_conic_is_taken_where_the_chord_says_the_other() {
+        for pl in placements() {
+            for (k, bands) in [(10.0, 24.0), (60.0, 100.0), (1.0, 24.0)] {
+                let near = -FRAC_PI_4;
+                let ts = [(near, 0.0), (near - arc(k, near, bands), 0.0)];
+                let [near, far] = partners(k, ts, pl);
+                if k > 1.0 {
+                    assert!(far.chord < near.chord, "k = {k}: the chord must disagree");
+                }
+                ordered(near, far, &format!("k = {k}, {pl:?}"));
+            }
+        }
+    }
+
+    /// **A site moved across the conic keeps its place along it**: a
+    /// foot is orthogonal, so two partners two dozen bands apart on the
+    /// flank of aspect 60, where the retired turn's slack (`cot ψ` 30, 60
+    /// bands) escalated them, are ordered with each site moved up to
+    /// `0.9ε` either way across the conic.
+    #[test]
+    fn a_site_moved_across_the_conic_keeps_its_order() {
+        let (k, t) = (60.0, -FRAC_PI_4);
+        let off = 0.9 * band().zero();
+        for pl in placements() {
+            for (a, b) in [(off, -off), (-off, off), (off, off), (0.0, -off)] {
+                let [near, far] = partners(k, [(t, a), (t - arc(k, t, 24.0), b)], pl);
+                ordered(near, far, &format!("offsets {a:e}, {b:e}, {pl:?}"));
+            }
+        }
+    }
+
+    /// **A partner past the germ's half-turn is ordered by its travel
+    /// like any other**: no half-turn is read, so at aspect 10, where the
+    /// retired arm escalated a partner at the antipode
+    /// (`bool_join_arc_ahead`), partners two dozen bands either side of
+    /// the antipode read in travel order, at `f64` and at `Interval`.
+    #[test]
+    fn a_partner_past_the_half_turn_is_ordered_by_its_travel() {
+        let k = 10.0;
+        let germ_t = -FRAC_PI_4;
+        let anti = germ_t + PI;
+        let (before, after) = (anti + arc(k, anti, 24.0), anti - arc(k, anti, 24.0));
+        for pl in placements() {
+            let (gp, gd) = at(k, germ_t, 0.0, pl);
+            let germ = (gp, -gd);
+            let [b, a] = partners_of(k, germ, [(before, 0.0), (after, 0.0)], pl);
+            ordered(b, a, &format!("f64, {pl:?}"));
+            let edge = ellipse::<geom_core::Interval>(k, pl);
+            let read = |t| partner(&edge, lift(germ), lift(at(k, t, 0.0, pl)), band()).unwrap();
+            let (b, a) = (read(before), read(after));
             assert!(
-                matches!(along_sign(near, far, band()), Ok(Sign::Negative)),
-                "k = {k}: near against far: {:?}",
-                along_sign(near, far, band()).err()
-            );
-            assert!(
-                matches!(along_sign(far, near, band()), Ok(Sign::Positive)),
-                "k = {k}: far against near: {:?}",
-                along_sign(far, near, band()).err()
+                matches!(along_sign(b, a, band()), Ok(Sign::Negative)),
+                "Interval, {pl:?}: {:?}",
+                along_sign(b, a, band())
             );
         }
     }
 
-    /// **The sites' slack escalates where it hides the order.** At
-    /// `k = 60` the flank's `cot ψ` is 30, so two sites each up to ε off
-    /// the conic may move the arc reading by 60 bands: two dozen bands
-    /// apart escalate at `bool_join_arc_clear`, read from either side.
-    /// On a circle the slack is zero and the same separation orders.
+    /// **A germ's heading along its edge's conic is decided, never
+    /// assumed**: a direction within the band of square to the conic
+    /// escalates (`bool_join_edge_heading`), one exactly across it is a
+    /// desync, and a site off the conic is a desync; counter-clockwise is
+    /// rising parameter.
     #[test]
-    fn two_sites_within_the_slack_of_a_steep_flank_escalate() {
-        let [near, far] = partners(60.0, 24.0);
-        for (a, b) in [(near, far), (far, near)] {
+    fn a_heading_across_the_conic_refuses_and_a_site_off_it_desyncs() {
+        let b = band();
+        let lean = 0.5 * b.zero() + 0.5 * b.escalate();
+        for pl in placements() {
+            let edge = ellipse::<f64>(1.0, pl);
+            let p = pl.point(Point3::new(1.0, 0.0, 0.0));
+            let heading =
+                |d: Vec3<f64>, at: Point3<f64>| edge_foot_of(&edge.carrier, (pl.vec(d), at), b);
             assert!(
                 matches!(
-                    along_sign(a, b, band()),
-                    Err(BooleanError::Escalated { ref diag, .. })
-                        if diag.predicate == Some("bool_join_arc_clear")
+                    heading(Vec3::new(1.0, lean, 0.0), p),
+                    Err(FootRefusal::Heading(diag))
+                        if diag.predicate == Some("bool_join_edge_heading")
                 ),
-                "{:?}",
-                along_sign(a, b, band())
+                "{pl:?}: an in-band heading escalates"
+            );
+            assert!(
+                matches!(heading(Vec3::unit_x(), p), Err(FootRefusal::Desync(_))),
+                "{pl:?}: a germ square to the conic desyncs"
+            );
+            assert!(
+                matches!(
+                    heading(Vec3::unit_y(), pl.point(Point3::new(1.1, 0.0, 0.0))),
+                    Err(FootRefusal::Desync(_))
+                ),
+                "{pl:?}: a site off the conic desyncs"
+            );
+            let up = heading(Vec3::unit_y(), p).unwrap();
+            let down = heading(-Vec3::unit_y(), p).unwrap();
+            assert!(
+                up.up && !down.up,
+                "{pl:?}: counter-clockwise is rising parameter"
             );
         }
-        let [near, far] = partners(1.0, 24.0);
-        assert!(
-            matches!(along_sign(near, far, band()), Ok(Sign::Negative)),
-            "circle"
-        );
     }
-    /// **A partner at the germ's half-turn reads `Ahead` only where the
-    /// slack is within the band.** The germ at `t = −π/4` turning
-    /// clockwise, its partner at the antipode: the margin is zero, a tie,
-    /// which stands on a circle (`cot ψ` 0) and escalates at `k = 10`,
-    /// where `cot ψ` is 4.95 there.
+
+    /// **A one-site loop's antipode is half a period on from the site's
+    /// foot** ([`EdgeLoop::antipode`]): at every eighth of a turn round
+    /// the ellipse of aspect 10, as written and placed, the point through
+    /// the placed centre from the site (the fixture's own centre, not the
+    /// conic's), to `1e-12` of the semi-major. Red where it is read a
+    /// quarter period on, or at the site.
     #[test]
-    fn a_partner_at_the_half_turn_reads_ahead_only_where_the_slack_is_in_band() {
-        let arm = |k: f64| {
-            let (germ, dir) = at(k, -FRAC_PI_4);
-            let (site, tangent) = at(k, -FRAC_PI_4 + core::f64::consts::PI);
-            let turn = Turn::facing(
-                geom::Line {
-                    origin: Point3::origin(),
-                    dir: Vec3::unit_z(),
-                },
-                (germ, dir * -1.0),
-                (site, tangent),
-                band(),
-            )
-            .unwrap();
-            assert!(turn.is_some(), "the germ and its partner face");
-            germ_arm(turn, band())
-        };
-        assert!(matches!(arm(1.0), Ok(GermArm::Ahead)), "circle");
-        assert!(
-            matches!(
-                arm(10.0),
-                Err(BooleanError::Escalated { ref diag, .. })
-                    if matches!(diag.predicate, Some("bool_join_arc_slack" | "bool_join_arc_clear"))
-            ),
-            "k = 10: {:?}",
-            arm(10.0).err()
-        );
+    fn the_antipode_is_half_a_period_on_from_the_sites_foot() {
+        let k = 10.0;
+        for pl in placements() {
+            let edge = ellipse::<f64>(k, pl);
+            let centre = pl.point(Point3::origin());
+            for i in 0..8 {
+                let t = f64::from(i) * FRAC_PI_4 - PI + 0.1;
+                let (site, _) = at(k, t, 0.0, pl);
+                let tf = edge.carrier.reads(site, band()).unwrap().unwrap();
+                let want = centre + (centre - site);
+                let got = edge.antipode(tf);
+                assert!(
+                    (got - want).norm() < 1e-12 * k,
+                    "{pl:?}, t = {t}: {got:?} against {want:?}"
+                );
+            }
+        }
+    }
+
+    /// **A germ's heading is metered by the carrier's speed at its foot,
+    /// not read as a bare cosine** (`bool_join_edge_heading`): the
+    /// germ's unit direction against the carrier's derivative there,
+    /// metres per unit of parameter. A germ leaning off the normal by a
+    /// cosine of half the escalation decides its heading where the speed
+    /// is 10 (the end of the minor axis of `(10 cos t, sin t)`), where a
+    /// bare cosine would escalate; one leaning by twice the escalation
+    /// escalates where the speed is ¼ (the end of the major axis of
+    /// `(1 cos t, ¼ sin t)`), where a bare cosine would decide. Only the
+    /// sign is read: the scale sets where the heading refuses. Red where
+    /// the heading is divided by the derivative's norm.
+    #[test]
+    fn the_heading_is_metered_by_the_carriers_speed_at_the_foot() {
+        let b = band();
+        // A unit direction leaning off `normal` toward `along` by the
+        // cosine `c`.
+        let lean =
+            |along: Vec3<f64>, normal: Vec3<f64>, c: f64| along * c + normal * (1.0 - c * c).sqrt();
+        for pl in placements() {
+            // Speed 10 at (0, 1): the derivative is (−10, 0).
+            let fast = sized::<f64>((10.0, 1.0), pl);
+            let dir = lean(-Vec3::unit_x(), Vec3::unit_y(), 0.5 * b.escalate());
+            let got = edge_foot_of(
+                &fast.carrier,
+                (pl.vec(dir), pl.point(Point3::new(0.0, 1.0, 0.0))),
+                b,
+            );
+            assert!(
+                matches!(&got, Ok(g) if g.up),
+                "{pl:?}: decided at speed 10, rising: {got:?}"
+            );
+            // Speed ¼ at (1, 0): the derivative is (0, ¼).
+            let slow = sized::<f64>((1.0, 0.25), pl);
+            let dir = lean(Vec3::unit_y(), Vec3::unit_x(), 2.0 * b.escalate());
+            let got = edge_foot_of(
+                &slow.carrier,
+                (pl.vec(dir), pl.point(Point3::new(1.0, 0.0, 0.0))),
+                b,
+            );
+            assert!(
+                matches!(
+                    &got,
+                    Err(FootRefusal::Heading(diag))
+                        if diag.predicate == Some("bool_join_edge_heading")
+                ),
+                "{pl:?}: in band at speed ¼: {got:?}"
+            );
+        }
     }
 }
 
-/// **The join's self-checks refuse as the kernel's own**, at their
-/// sites: a mutant routing either to a coincidence reds here.
+/// **The join's self-check refuses as the kernel's own**, at its site:
+/// a mutant routing it to a coincidence reds here.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_check_rows {
-    use super::super::{BooleanDecision, BooleanError, HalfGerm, SelfCheck};
+    use super::super::{BooleanDecision, BooleanError, SelfCheck};
     use super::{ChordJoiner, JoinLane};
     use geom_core::{Band, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
 
@@ -6403,38 +6411,6 @@ mod self_check_rows {
             "{check:?}: {err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)
         );
-    }
-
-    /// A conic germ whose rotational sense about its section circle lies
-    /// in the band: a radial germ direction is malformed germ data, so
-    /// its in-band twin is the kernel's too.
-    #[test]
-    fn an_in_band_arc_facing_is_the_kernels_own_check() {
-        let b = band();
-        let w = (b.zero() + b.escalate()) / 2.0;
-        let germ = |dir| HalfGerm {
-            he: crate::entity::HalfEdgeKey::default(),
-            a_face: crate::entity::FaceKey::default(),
-            b_face: crate::entity::FaceKey::default(),
-            a_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
-            b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
-            dir,
-            branch: geom_brep::SectionPick::Only,
-        };
-        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let err = super::germs_face_each_other(
-            Some(&super::SectionLoops::conic(geom::Line {
-                origin: o,
-                dir: z,
-            })),
-            &germ(Vec3::new(1.0, w, 0.0)),
-            &germ(Vec3::new(0.0, 1.0, 0.0)),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(-1.0, 0.0, 0.0),
-            b,
-        )
-        .expect_err("an in-band sense escalates");
-        assert_defect(&err, SelfCheck::ArcFacing, "bool_join_arc_facing");
     }
 
     /// A ring run on a prism's top face whose enclosed mean width lies in
@@ -6637,621 +6613,37 @@ mod self_check_rows {
 mod frame_dispatch_tests {
     use geom_core::{Point3, Tol, Vec3};
 
-    use super::{FrameError, pair_section_frame, section_unbuilt};
-
-    /// The point the rows read the frame's axis rows at.
-    fn at() -> Point3<f64> {
-        Point3::new(0.0, 0.0, 0.0)
-    }
+    use super::{StraightError, StraightExtent, pair_section_straight, pair_section_straight_at};
 
     fn band() -> geom_core::Band {
         geom_core::Band::linear(Tol::witness()).expect("a linear band")
     }
 
-    /// **The germ frame reads at the curved face, not the plane's.** The
-    /// plane `z = 0` and a unit cylinder along `x` resting on it, tilted
-    /// half the zero band, the wall's boundary vertices about the origin
-    /// and the table's centred 1000 m along the axis. Read at the wall
-    /// ([`super::frame_reading`]), the gap is the radius: the tangent
-    /// ruling's frame (`Ok(None)`), in both face orders. Read at the
-    /// table, the gap moved by `1000·θ` and the walls parted (`Empty`,
-    /// refused).
-    #[test]
-    fn the_germ_frame_reads_at_the_wall_not_the_table() {
-        let plane = geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        };
-        let tilt = 0.5 * Tol::witness().eps();
-        let axis = Vec3::new(1.0, 0.0, tilt).normalize();
-        let cyl = geom::Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 1.0),
-            axis,
-            radius: 1.0,
-            u_ref: Vec3::new(0.0, 1.0, 0.0),
-        };
-        let table: Vec<Point3<f64>> = [(995.0, -5.0), (1005.0, -5.0), (1005.0, 5.0), (995.0, 5.0)]
-            .iter()
-            .map(|&(x, y)| Point3::new(x, y, 0.0))
-            .collect();
-        let wall: Vec<Point3<f64>> = [-0.5, 0.5]
-            .iter()
-            .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 2.0)])
-            .collect();
-        for (label, a, b, on_a, on_b) in [
-            ("plane, wall", &plane, &cyl, table.clone(), wall.clone()),
-            ("wall, plane", &cyl, &plane, wall.clone(), table.clone()),
-        ] {
-            let at = super::frame_reading(a, on_a, on_b).expect("a reading");
-            let got = pair_section_frame(a, b, at, band());
-            assert!(
-                matches!(got, Ok(None)),
-                "({label}): the tangent ruling's frame, got {:?}",
-                got.as_ref().map_err(|e| match e {
-                    FrameError::Escalated { diag: d, .. } => d.predicate.unwrap_or("unnamed"),
-                    _ => "a refusal",
-                })
-            );
-        }
-    }
-
-    /// **The germ frame reads at the curved face, wherever the wall's
-    /// origin is stored.** The plane `z = 0` and a unit cylinder along
-    /// `x` resting on it, tilted half the zero band, its face's boundary
-    /// vertices about the origin and its origin stored 1000 m out along
-    /// its axis either way. Read at the face ([`super::frame_reading`]),
-    /// the tilt is in the zero band at the radius's lever and the gap is
-    /// the radius: the tangent ruling, the straight chord's frame
-    /// (`Ok(None)`). Read at the stored origin, the gap moved by
-    /// `1000·θ`, five hundred times the band: the walls part on one side
-    /// (`Empty`, refused) and cross on the other.
-    #[test]
-    fn the_germ_frame_reads_at_the_face_wherever_the_origin_is_stored() {
-        let plane = geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        };
-        let table: Vec<Point3<f64>> = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)]
-            .iter()
-            .map(|&(x, y)| Point3::new(x, y, 0.0))
-            .collect();
-        let tilt = 0.5 * Tol::witness().eps();
-        let axis = Vec3::new(1.0, 0.0, tilt).normalize();
-        let wall: Vec<Point3<f64>> = [-0.5, 0.5]
-            .iter()
-            .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 2.0)])
-            .collect();
-        for along in [1000.0, -1000.0] {
-            let cyl = geom::Surface::Cylinder {
-                origin: Point3::new(0.0, 0.0, 1.0) + axis * along,
-                axis,
-                radius: 1.0,
-                u_ref: Vec3::new(0.0, 1.0, 0.0),
-            };
-            for (label, a, b, on_a, on_b) in [
-                ("plane, wall", &plane, &cyl, table.clone(), wall.clone()),
-                ("wall, plane", &cyl, &plane, wall.clone(), table.clone()),
-            ] {
-                let at = super::frame_reading(a, on_a, on_b).expect("a reading");
-                let got = pair_section_frame(a, b, at, band());
-                assert!(
-                    matches!(got, Ok(None)),
-                    "stored {along} m along ({label}): the tangent ruling's frame, got {:?}",
-                    got.as_ref().map_err(|e| match e {
-                        FrameError::Escalated { diag: d, .. } => d.predicate.unwrap_or("unnamed"),
-                        _ => "a refusal",
-                    })
-                );
-            }
-        }
-    }
-
-    /// A frame dispatch's answer: a conic's centre and axis, or none.
-    type Frame = Result<Option<geom::Line<f64>>, FrameError>;
-
-    /// The frame of the plane through `base` of normal `(cos β, 0, sin β)`,
-    /// `sin β = k·ε/lever`, and the unit wall about `z` that `face` of
-    /// `body` lies on, in both face orders, read and levered as
-    /// [`super::germ_section_frame`] reads them: at the wall's boundary
-    /// vertices' centre ([`super::frame_reading`]), levered at the wall's
-    /// axial extent from there ([`super::frame_extent`]).
-    fn wall_frames(
-        body: &crate::Body<f64>,
-        face: crate::entity::FaceKey,
-        base: Point3<f64>,
-        k: f64,
-        lever: f64,
-    ) -> Vec<(&'static str, Frame)> {
-        let sin_beta = k * Tol::witness().eps() / lever;
-        let normal = Vec3::new((1.0 - sin_beta * sin_beta).sqrt(), 0.0, sin_beta);
-        plane_frames(body, face, base, normal)
-    }
-
-    /// The frame of the plane through `base` of normal `normal` and the
-    /// wall `face` of `body` lies on, in both face orders, read as
-    /// [`wall_frames`] reads it.
-    fn plane_frames(
-        body: &crate::Body<f64>,
-        face: crate::entity::FaceKey,
-        base: Point3<f64>,
-        normal: Vec3<f64>,
-    ) -> Vec<(&'static str, Frame)> {
-        let plane = geom::Surface::Plane {
-            origin: base,
-            normal,
-            u_ref: Vec3::new(0.0, 1.0, 0.0).cross(normal).normalize(),
-        };
-        let wall = crate::boolean::join::keyed_surface(body, face).1.clone();
-        let on = super::super::carrier_pair::face_witnesses(body, face).unwrap();
-        [
-            ("plane, wall", &plane, &wall),
-            ("wall, plane", &wall, &plane),
-        ]
-        .into_iter()
-        .map(|(label, a, b)| {
-            let (on_a, on_b) = if matches!(a, geom::Surface::Plane { .. }) {
-                (Vec::new(), on.clone())
-            } else {
-                (on.clone(), Vec::new())
-            };
-            let at = super::frame_reading(a, on_a, on_b).expect("a reading");
-            let extent = super::frame_extent((a, body, face), (b, body, face), at, band()).unwrap();
-            let got = super::one_loop(super::pair_section_frame_at(a, b, at, extent, band()));
-            (label, got)
-        })
-        .collect()
-    }
-
-    /// A unit wall about `z` whose face is the ruling `(1, 0, z0)` to
-    /// `(1, 0, z1)`.
-    fn ruling_wall(z0: f64, z1: f64) -> (crate::Body<f64>, crate::entity::FaceKey) {
-        let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, z0), true).unwrap();
-        body.set_face_surface(
-            seed.face,
-            crate::construction::FaceSurface::New {
-                surface: cylinder_at(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 1.0),
-                sense: true,
-            },
-        )
-        .unwrap();
-        body.mev_line(
-            crate::construction::MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            Point3::new(1.0, 0.0, z1),
-            Tol::witness(),
-        )
-        .unwrap();
-        (body, seed.face)
-    }
-
-    /// The escalation's predicate, `"served"` or `"a refusal"`.
-    fn verdict(got: &Frame) -> &'static str {
-        match got {
-            Ok(_) => "served",
-            Err(FrameError::Escalated { diag: d, .. }) => d.predicate.unwrap_or("unnamed"),
-            Err(_) => "a refusal",
-        }
-    }
-
-    /// **The germ frame levers a plane×cylinder tilt at the wall's
-    /// length, not its radius.** A unit wall about `z` whose face is the
-    /// ruling 10 m long through `(1, 0, 0)`, and the plane through that
-    /// point tilted so the axis meets it at `sin β = k·ε/5`. The wall
-    /// reaches 5 m along the axis either side of its vertices' centre, so
-    /// `pc_axis_plane_parallel` reads `k·ε` and escalates at every `k` in
-    /// the band. Levered at the radius it read `k·ε/5`, Zero below
-    /// `k = 5`, and named the tangent ruling's frame for a section that
-    /// leaves the plane across the wall.
-    #[test]
-    fn a_long_walls_tilt_is_levered_at_its_length_not_its_radius() {
-        let (body, face) = ruling_wall(-5.0, 5.0);
-        for frac in [0.12, 0.3, 0.45, 0.6, 0.99] {
-            let k = frac * Tol::witness().k();
-            for (label, got) in wall_frames(&body, face, Point3::new(1.0, 0.0, 0.0), k, 5.0) {
-                assert_eq!(
-                    verdict(&got),
-                    "pc_axis_plane_parallel",
-                    "k = {k} ({label}): an in-band tilt over the wall must escalate"
-                );
-            }
-        }
-    }
-
-    /// **A wall shorter than its radius is levered at its axial extent,
-    /// not the radius.** The ruling `(1, 0, 0)` to `(1, 0, 0.2)`, read at
-    /// its centre, reaches 0.1 along the axis; the plane through the
-    /// centre tilted so `sin β = k·ε/0.1` reads `k·ε`, in the band, and
-    /// escalates. Levered at the radius it read `10·k·ε`, definite from
-    /// `k = K/10`, and served a tilted ellipse's frame.
-    #[test]
-    fn a_short_walls_tilt_is_levered_at_its_axial_extent_not_its_radius() {
-        let (body, face) = ruling_wall(0.0, 0.2);
-        for frac in [0.12, 0.5, 0.99] {
-            let k = frac * Tol::witness().k();
-            for (label, got) in wall_frames(&body, face, Point3::new(1.0, 0.0, 0.1), k, 0.1) {
-                assert_eq!(
-                    verdict(&got),
-                    "pc_axis_plane_parallel",
-                    "k = {k} ({label}): an in-band tilt over the wall must escalate"
-                );
-            }
-        }
-    }
-
-    /// **A rim's bulge levers the germ frame's tilt.** The unit wall
-    /// about `z` trimmed at 45°, its rim one closed ellipse on the seam
-    /// vertex `(1, 0, 1)` (`oblique_rim_wall`): read at that vertex, the
-    /// rim reaches 2 along the axis, so the plane through it tilted to
-    /// `sin β = k·ε/2` reads `k·ε` and escalates at every `k` in the band.
-    /// The vertex alone levers nothing, and the radius reads `k·ε/2`:
-    /// both read Zero at `k = 1.2` and name the tangent ruling's frame.
-    #[test]
-    fn a_rims_bulge_levers_the_germ_frames_tilt() {
-        let (body, face, _) =
-            crate::test_support_fixtures::oblique_rim_wall(core::f64::consts::FRAC_PI_4);
-        let base = super::super::carrier_pair::face_witnesses(&body, face).unwrap()[0];
-        for frac in [0.12, 0.5, 0.99] {
-            let k = frac * Tol::witness().k();
-            for (label, got) in wall_frames(&body, face, base, k, 2.0) {
-                assert_eq!(
-                    verdict(&got),
-                    "pc_axis_plane_parallel",
-                    "k = {k} ({label}): an in-band tilt over the rim must escalate"
-                );
-            }
-        }
-    }
-
-    /// A unit wall about `z` whose face is the arc of the rim trimmed at
-    /// `φ` over `t ∈ [π/2 − δ, π/2 + δ]` and the ruling from the arc's end
-    /// down by `h`, and that boundary sampled.
-    fn arc_wall(
-        phi: f64,
-        delta: f64,
-        h: f64,
-    ) -> (crate::Body<f64>, crate::entity::FaceKey, Vec<Point3<f64>>) {
-        let tol = Tol::witness();
-        let (s, c) = phi.sin_cos();
-        let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(-s, 0.0, c),
-                Vec3::new(c, 0.0, s),
-            ),
-            1.0 / c,
-            1.0,
-        ));
-        let (t0, t1) = (
-            core::f64::consts::FRAC_PI_2 - delta,
-            core::f64::consts::FRAC_PI_2 + delta,
-        );
-        let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(carrier.eval(t0), true).unwrap();
-        body.set_face_surface(
-            seed.face,
-            crate::construction::FaceSurface::New {
-                surface: cylinder_at(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 1.0),
-                sense: true,
-            },
-        )
-        .unwrap();
-        let cyl = body.get_face(seed.face).unwrap().surface;
-        let plane = body.add_surface(geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(-s, 0.0, c),
-            u_ref: Vec3::new(c, 0.0, s),
-        });
-        let end = carrier.eval(t1);
-        let arc = body
-            .mev(
-                crate::construction::MevSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                end,
-                geom_brep::EdgeCurveSpec {
-                    description: geom_brep::EdgeDescriptionSpec::Intersection {
-                        pair: geom_brep::SurfacePair::new(cyl, plane),
-                        selector: geom_brep::CurveSelector::Witness(
-                            carrier.eval(core::f64::consts::FRAC_PI_2),
-                        ),
-                    },
-                    carrier: carrier.clone(),
-                    param_start: t0,
-                    param_end: t1,
-                },
-                tol,
-            )
-            .unwrap();
-        let foot = end - Vec3::new(0.0, 0.0, h);
-        body.mev_line(
-            crate::construction::MevSite::Fan {
-                he1: arc.he_minus,
-                he2: arc.he_minus,
-            },
-            foot,
-            tol,
-        )
-        .unwrap();
-        let samples = (0..=4000)
-            .flat_map(|k| {
-                let f = f64::from(k) / 4000.0;
-                [carrier.eval(t0 + (t1 - t0) * f), end + (foot - end) * f]
-            })
-            .collect();
-        (body, seed.face, samples)
-    }
-
-    /// **A partial rim levers the germ frame at its arc's reach, not the
-    /// whole turn.** A unit wall whose face is a short arc of an oblique
-    /// rim about its crest-free middle and a ruling (`arc_wall`), read at
-    /// its vertices' centre, and the plane through the axis tilted so the
-    /// face's farthest sampled axial distance `d` from there levers the
-    /// tilt to `k·ε`. At `k < 1` the frame is the rulings' (`Ok(None)`): the
-    /// whole turn's reach (2.7 at `φ = 1.2`, where `d` is 0.40) read the same
-    /// tilts in the band and escalated. At `k = K/2` the tilt is in the band
-    /// at `d` and escalates, which a lever short of the arc reads as Zero.
-    #[test]
-    fn a_partial_rim_levers_the_frame_at_its_arcs_reach_not_the_whole_turn() {
-        let kk = Tol::witness().k();
-        for (phi, delta, h) in [(1.2, 0.02, 0.5), (core::f64::consts::FRAC_PI_4, 0.05, 1.2)] {
-            let (body, face, samples) = arc_wall(phi, delta, h);
-            let on = super::super::carrier_pair::face_witnesses(&body, face).unwrap();
-            let n = on.len() as f64;
-            let at = on.iter().fold(Point3::new(0.0, 0.0, 0.0), |m, p| {
-                m + (*p - Point3::new(0.0, 0.0, 0.0)) / n
-            });
-            let d = samples
-                .iter()
-                .fold(0.0_f64, |m, p| m.max((p.z - at.z).abs()));
-            for k in [0.5, 0.8, 0.95, 0.5 * kk] {
-                let want = if k < 1.0 {
-                    "the rulings' frame"
-                } else {
-                    "pc_axis_plane_parallel"
-                };
-                for (label, got) in wall_frames(&body, face, Point3::new(0.0, 0.0, 0.0), k, d) {
-                    let read = match &got {
-                        Ok(None) => "the rulings' frame",
-                        _ => verdict(&got),
-                    };
-                    assert_eq!(
-                        read, want,
-                        "φ = {phi}, k = {k} ({label}): levered at the arc's reach {d}"
-                    );
-                }
-            }
-        }
-    }
-
-    /// **The germ reads a rim patch's turn over the patch's cover, and
-    /// never names the whole turn's conic.** The `1e5·ε × 1e3·ε` patch of
-    /// a 1 km wall (`chord_join`'s rim-patch row), cut by the plane through
-    /// a corner and the axis tilted by `sin β = k·ε/e`: the patch stands
-    /// within `k·ε` of the corner's ruling. Read over the patch's cover the
-    /// turn is Zero, so the germ's frame is the rulings' straight one;
-    /// round the arcs' whole turn it would read definite (a conic).
-    #[test]
-    fn a_rim_patchs_turn_is_levered_at_its_arcs_in_the_germ_frame() {
-        // Pinned to limb 2's kernel limit at ε = 1e-12: the 1 km-radius rim rounds at its radius
-        // (`work/shell/the-closed-form-net-builder-rounds-at-a-km-radius-not-at-the-span.md`).
-        test_utils::kernel_limit::pinned_row(
-            geom_core::Tol::witness().eps(),
-            &[1e-12],
-            "a_rim_patchs_turn_is_levered_at_its_arcs_in_the_germ_frame",
-            || {
-                let eps = Tol::witness().eps();
-                let (r, e, w) = (1000.0, 1e3 * eps, 1e5 * eps);
-                let mut body = crate::Body::<f64>::new();
-                let face = crate::test_support_fixtures::cyl_wall_sheet(
-                    &mut body,
-                    crate::test_support_fixtures::CylFrame::canonical(r),
-                    (0.0, w / r),
-                    (0.0, e),
-                    Tol::witness(),
-                );
-                for k in [0.5, 0.8, 0.95] {
-                    let c = k * Tol::witness().eps() / e;
-                    let normal = Vec3::new(0.0, (1.0 - c * c).sqrt(), c);
-                    for (label, got) in plane_frames(&body, face, Point3::new(r, 0.0, 0.0), normal)
-                    {
-                        assert!(
-                            matches!(got, Ok(None)),
-                            "k = {k} ({label}): the rulings' straight frame, got {}",
-                            verdict(&got)
-                        );
-                    }
-                }
-            },
-        );
-    }
-
-    /// **A face at one station is cut across the axis in a conic, by the
-    /// germ frame too.** A unit wall about `z` whose face is the rim arc
-    /// at `z = 0` a quarter turn from `(1, 0, 0)`, read at its vertices'
-    /// centre, and the plane `z = 0`: the face reaches nothing along the
-    /// axis, and the plane turns about the rulings' hinge by a right
-    /// angle, which moves the face by its whole reach across the wall.
-    /// The frame is the rim's; a reach across of zero read the tilt as
-    /// Zero and named the rulings' straight frame.
-    #[test]
-    fn a_face_at_one_station_is_cut_across_the_axis_in_the_rims_frame() {
-        let mut body = crate::Body::<f64>::new();
-        let carrier = geom::Curve3::circle(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            1.0,
-            Vec3::new(1.0, 0.0, 0.0),
-        );
-        let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
-        body.set_face_surface(
-            seed.face,
-            crate::construction::FaceSurface::New {
-                surface: cylinder_at(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), 1.0),
-                sense: true,
-            },
-        )
-        .unwrap();
-        let cyl = body.get_face(seed.face).unwrap().surface;
-        let rim_plane = body.add_surface(geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        });
-        let quarter = core::f64::consts::FRAC_PI_2;
-        body.mev(
-            crate::construction::MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            carrier.eval(quarter),
-            geom_brep::EdgeCurveSpec {
-                description: geom_brep::EdgeDescriptionSpec::Intersection {
-                    pair: geom_brep::SurfacePair::new(cyl, rim_plane),
-                    selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, quarter)),
-                },
-                carrier,
-                param_start: 0.0,
-                param_end: quarter,
-            },
-            Tol::witness(),
-        )
-        .unwrap();
-        let base = Point3::new(0.0, 0.0, 0.0);
-        for (label, got) in plane_frames(&body, seed.face, base, Vec3::new(0.0, 0.0, 1.0)) {
-            assert!(
-                matches!(got, Ok(Some(_))),
-                "({label}): the rim's frame, got {}",
-                verdict(&got)
-            );
-        }
-    }
-
-    /// **A plane×cylinder pair handed without its faces is levered at
-    /// its radius, not its box** (row B). The plane `z = 0` and a coin of radius 0.01 on
-    /// edge along `x`, its face 2 mm long, resting on the table at the
-    /// origin and tilted so that `pc_axis_plane_parallel` levered at the
-    /// radius reads `k·ε`: in the band, so the frame escalates at every
-    /// `k`, and at `k = 1.2` reads Zero if the lever is cut below the
-    /// radius. A lever past the radius (the coin face's box ball, 0.01418)
-    /// reads the same tilt as definite from `k = 8`.
-    #[test]
-    fn a_coin_on_edge_is_levered_at_its_radius() {
-        let plane = geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        };
-        let r = 0.01;
-        let coin_face = Point3::new(0.001, 0.0, r);
-        for k in [1.2, 6.0, 8.0, 9.0, 9.9] {
-            let tilt = k * Tol::witness().eps() / r;
-            let coin = geom::Surface::Cylinder {
-                origin: Point3::new(0.0, 0.0, r),
-                axis: Vec3::new(1.0, 0.0, tilt).normalize(),
-                radius: r,
-                u_ref: Vec3::new(0.0, 1.0, 0.0),
-            };
-            for (label, a, b) in [
-                ("plane, coin", &plane, &coin),
-                ("coin, plane", &coin, &plane),
-            ] {
-                let got = pair_section_frame(a, b, coin_face, band());
-                assert!(
-                    matches!(
-                        got,
-                        Err(FrameError::Escalated { diag: ref d, .. }) if d.predicate == Some("pc_axis_plane_parallel")
-                    ),
-                    "k = {k} ({label}): an in-band tilt must escalate, got {:?}",
-                    got.as_ref().map_err(|e| match e {
-                        FrameError::Escalated { diag: d, .. } => d.predicate.unwrap_or("unnamed"),
-                        _ => "a refusal",
-                    })
-                );
-            }
-        }
-    }
-
-    /// **An operand's radius guard escalates as the radius's own
-    /// decision, on a real raise**: the cylinder × sphere pose reads
-    /// each radius before any other question, and a cylinder whose
-    /// radius lies in the band escalates there. The join's refusal of
-    /// the pair's section names whose radius, its lever and the
-    /// tolerance the radius gives, and offers no declaration: no face
-    /// pair names an operand's own size.
-    #[test]
-    fn a_radius_guard_escalates_as_the_radius_decision() {
-        use crate::boolean::{BooleanDecision, BooleanError, SectionRadius};
-        use crate::entity::FaceKey;
-        let b = band();
-        let mid = (b.zero() + b.escalate()) / 2.0;
-        let cyl = geom::Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            radius: mid,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
-        };
-        let sph = sphere();
-        let Err(e) = geom_brep::pair_section(&cyl, &sph, None, None, b) else {
-            panic!("an in-band cylinder radius refuses the section");
-        };
-        let face = FaceKey::default();
-        let err = section_unbuilt(
-            crate::boolean::section_table::Uncarried::Section(&e),
-            (face, cyl.kind()),
-            (face, sph.kind()),
-        );
-        let BooleanError::Escalated { decision, diag } = err else {
-            panic!("the guard escalates: {err:?}");
-        };
-        assert_eq!(decision, BooleanDecision::Radius(SectionRadius::Cylinder));
-        assert_eq!(diag.predicate, Some("cs_cylinder_radius"));
-        let text =
-            BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
-        assert!(
-            test_utils::refusal::subjectless_escalations(&text).is_empty()
-                && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
-            "{text}"
-        );
-        let k = b.escalate() / b.zero();
-        assert!(
-            text.starts_with("whether a cylinder's radius is positive is undecided: ")
-                && text.contains(&format!(
-                    "Recourse: make the cylinder's radius clearly larger than the tolerance, \
-                     or, if this radius is intended, tighten the tolerance below {:e} m",
-                    mid / k
-                ))
-                && !text.contains("declare"),
-            "{text}"
-        );
-    }
-
     fn plane() -> geom::Surface<f64> {
         geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         }
     }
 
     fn cylinder(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            axis,
-            radius: 1.0,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
     fn sphere() -> geom::Surface<f64> {
         geom::Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
-            radius: 2.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         }
     }
 
@@ -7259,10 +6651,12 @@ mod frame_dispatch_tests {
     /// axis at one azimuth (`R = r + d`), the transverse frame's node.
     fn node_sphere() -> geom::Surface<f64> {
         geom::Surface::Sphere {
-            center: Point3::new(0.5, 0.0, 0.0),
-            radius: 1.5,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.5, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         }
     }
 
@@ -7270,10 +6664,8 @@ mod frame_dispatch_tests {
     /// any unit vector across the axis: this dispatch never reads it.
     fn cylinder_at(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> geom::Surface<f64> {
         geom::Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            u_ref: axis.orthonormal_basis().0,
+            frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
     }
 
@@ -7324,16 +6716,16 @@ mod frame_dispatch_tests {
                 // desync, never the straight chord.
                 assert!(
                     matches!(
-                        pair_section_frame(&a, &b, at(), band()),
-                        Err(FrameError::Desync(_))
+                        pair_section_straight(&a, &b, band()),
+                        Err(StraightError::Desync(_))
                     ),
                     "a cylinder pair has no frame and must refuse rather than default to the \
                      straight chord"
                 );
             } else {
-                let got = pair_section_frame(&a, &b, at(), band());
+                let got = pair_section_straight(&a, &b, band());
                 assert!(
-                    matches!(got, Err(FrameError::NoArm)),
+                    matches!(got, Err(StraightError::NoArm)),
                     "a non-cylinder pair with no arm must refuse with NoArm exactly — \
                      the nodes variant is not reachable for these kinds"
                 );
@@ -7350,10 +6742,82 @@ mod frame_dispatch_tests {
         ] {
             assert!(
                 matches!(
-                    pair_section_frame(&a, &b, at(), band()),
-                    Err(FrameError::Desync(_))
+                    pair_section_straight(&a, &b, band()),
+                    Err(StraightError::Desync(_))
                 ),
                 "a cylinder × sphere pair has no frame"
+            );
+        }
+    }
+
+    /// **A served cone pair the value reads elsewhere refuses its frame
+    /// typed**: a sphere on a cone's axis (the coaxial circles) and two
+    /// cones of one aperture on parallel axes (the plane conic, read over
+    /// the two faces' region) are served by kind, and the table holds no
+    /// section for them, so a germ asks their frame; it answers `NoArm`,
+    /// as a coaxial cone × torus does, and never a desync. The same sphere
+    /// off the axis and a tilted cone, which the table holds, desync: the
+    /// guards read the pose, not the kind. Red if either `Elsewhere` pose
+    /// desyncs, or a guard swallows a held pose.
+    #[test]
+    fn a_cone_pair_read_elsewhere_refuses_its_frame_typed() {
+        let cone = |apex: Point3<f64>| geom::Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+        };
+        let ball = |centre: Point3<f64>| geom::Surface::Sphere {
+            frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let k = cone(Point3::new(0.0, 0.0, 0.0));
+        let region = StraightExtent::Region(geom_brep::ExtentBall::of_box(
+            Point3::new(-3.0, -3.0, -3.0),
+            Point3::new(3.0, 3.0, 3.0),
+        ));
+        let frame =
+            |a: &geom::Surface<f64>, b: &geom::Surface<f64>, extent: StraightExtent<f64>| {
+                pair_section_straight_at(a, b, extent, band())
+            };
+        let parallel = cone(Point3::new(1.0, 0.0, 0.0));
+        let on_axis = ball(Point3::new(0.0, 0.0, 2.0));
+        for (what, other, extent) in [
+            (
+                "a sphere on the cone's axis",
+                &on_axis,
+                StraightExtent::Radii,
+            ),
+            (
+                "a cone of one aperture on a parallel axis",
+                &parallel,
+                region.clone(),
+            ),
+        ] {
+            for (a, b) in [(&k, other), (other, &k)] {
+                assert!(
+                    matches!(frame(a, b, extent.clone()), Err(StraightError::NoArm)),
+                    "{what}: refused typed"
+                );
+            }
+        }
+        let tilted = geom::Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(2.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 1.0).normalize(),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(0.3),
+        };
+        for (what, other, extent) in [
+            (
+                "a sphere off the axis",
+                ball(Point3::new(0.8, 0.0, 2.0)),
+                StraightExtent::Radii,
+            ),
+            ("a tilted cone", tilted, region.clone()),
+        ] {
+            assert!(
+                matches!(frame(&k, &other, extent), Err(StraightError::Desync(_))),
+                "{what} is held by the table, so a frame ask is a desync"
             );
         }
     }
@@ -7380,21 +6844,17 @@ mod frame_dispatch_tests {
             let a2 = Vec3::new(t.sin(), 0.0, t.cos());
             let r = 0.9;
             let c1 = geom::Surface::Cylinder {
-                origin: p,
-                axis: a1,
-                radius: r,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(p, a1, Vec3::new(1.0, 0.0, 0.0)),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let c2 = geom::Surface::Cylinder {
-                origin: p,
-                axis: a2,
-                radius: r,
-                u_ref: a2.cross(Vec3::new(0.0, 1.0, 0.0)).normalize(),
+                frame: geom::Frame::new(p, a2, a2.cross(Vec3::new(0.0, 1.0, 0.0)).normalize()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let sec = cylinder_cylinder_section(
                 &c1,
                 &c2,
-                &geom_brep::ExtentBall::fixture(at(), 1.0),
+                &geom_brep::ExtentBall::fixture(Point3::origin(), 1.0),
                 band(),
             )
             .expect("intersecting equal-radius axes have a section");
@@ -7405,26 +6865,25 @@ mod frame_dispatch_tests {
             for sign in [1.0_f64, -1.0] {
                 let pinch = p + n * (sign * r);
                 for (name, e) in [("e1", &e1), ("e2", &e2)] {
-                    let geom::Curve3::Ellipse(geom::Ellipse {
-                        frame:
-                            geom::Frame {
-                                origin: center,
-                                axis,
-                                u_ref,
-                            },
-                        semi_u,
-                        semi_v,
-                    }) = *e
-                    else {
+                    let geom::Curve3::Ellipse(conic_k) = *e else {
                         panic!("{deg}°, {name}: the section carried a non-ellipse");
                     };
+                    let (center, axis, u_ref) = (
+                        conic_k.frame().origin(),
+                        conic_k.axis(),
+                        conic_k.plane_basis().0,
+                    );
+                    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The eccentric anomaly of the pinch point, read
-                    // off the ellipse's own frame, then evaluated back:
-                    // an exact round trip iff the point is ON the
-                    // curve, and no projection lane is involved.
+                    // off the ellipse's own frame and turned into its
+                    // parameter by the anchor's anomaly (zero held at the
+                    // centre), then evaluated back: an exact round trip
+                    // iff the point is ON the curve, and no projection
+                    // lane is involved.
                     let v_ref = axis.cross(u_ref);
                     let w = pinch - center;
-                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u);
+                    let (s0, c0) = geom::Conic::principal_anomaly(&conic_k, 0.0);
+                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u) - s0.atan2(c0);
                     let d = (e.eval(t) - pinch).norm();
                     assert!(
                         d < 1e-12,
@@ -7435,107 +6894,31 @@ mod frame_dispatch_tests {
         }
     }
 
-    /// The one pair that EARNS the straight answer, and the wired
-    /// curved pairs that name a frame — so the row above is a
-    /// statement about missing arms, not about the dispatch refusing
-    /// everything.
+    /// **The one pair that EARNS the straight answer, and the pairs the
+    /// section value builds, which are never read as straight**: their
+    /// germs are read by their section's components, so the dispatch
+    /// reaching one is a desync, never the straight chord.
     #[test]
-    fn the_wired_pairs_keep_their_verdicts() {
+    fn the_straight_pair_is_proven_and_the_valued_pairs_desync() {
         assert!(
-            matches!(
-                pair_section_frame(&plane(), &plane(), at(), band()),
-                Ok(None)
-            ),
+            matches!(pair_section_straight(&plane(), &plane(), band()), Ok(())),
             "plane×plane is straight by construction"
         );
-        // A plane cutting a cylinder square across its axis: the rim
-        // circle, whose frame is the section's own centre and axis.
-        assert!(
-            matches!(
-                pair_section_frame(&plane(), &cylinder(Vec3::new(0.0, 0.0, 1.0)), at(), band()),
-                Ok(Some(_))
-            ),
-            "plane×cylinder names its conic frame"
-        );
-        // A plane containing the axis: the section is two rulings, a
-        // STRAIGHT locus that the arm proved rather than defaulted to.
-        assert!(
-            matches!(
-                pair_section_frame(&plane(), &cylinder(Vec3::new(1.0, 0.0, 0.0)), at(), band()),
-                Ok(None)
-            ),
-            "the parallel-lines outcome is a proven straight locus"
-        );
-        assert!(
-            matches!(
-                pair_section_frame(&plane(), &sphere(), at(), band()),
-                Ok(Some(_))
-            ),
-            "plane×sphere names its circle frame"
-        );
-        // Two cylinders have no frame: the section value reads them
-        // (`cylinder_read`), so the dispatch reaching them is a desync.
-        assert!(
-            matches!(
-                pair_section_frame(
-                    &cylinder(Vec3::new(0.0, 0.0, 1.0)),
-                    &cylinder(Vec3::new(0.0, 0.0, 1.0)),
-                    at(),
-                    band()
-                ),
-                Err(FrameError::Desync(_))
-            ),
-            "a cylinder pair has no frame"
-        );
-    }
-
-    /// The SPHERE pair names its section circle's frame, and it does so
-    /// with the charts left alone: the frame is the LOCUS's, and a
-    /// sphere pair's locus is the radical-plane circle whatever either
-    /// polar axis does. The three non-loci are `Desync` rather than a
-    /// frame — a germ was minted from a pair that has no curve.
-    #[test]
-    fn the_sphere_pair_names_its_circle_frame_at_any_chart_tilt() {
-        let ball = |c: Point3<f64>, r: f64, axis: Vec3<f64>| geom::Surface::Sphere {
-            center: c,
-            radius: r,
-            axis,
-            u_ref: axis.cross(Vec3::new(0.37, -0.91, 0.18)).normalize(),
-        };
         let z = Vec3::new(0.0, 0.0, 1.0);
-        let tilted = Vec3::new(0.3, -0.5, 0.81).normalize();
-        // Crossing, and the two charts aim nowhere near the centre
-        // line: the frame is named regardless.
-        for (a_axis, b_axis) in [(z, z), (z, tilted), (tilted, z)] {
-            let got = pair_section_frame(
-                &ball(Point3::new(0.0, 0.0, 0.0), 2.0, a_axis),
-                &ball(Point3::new(2.5, 0.0, 0.0), 2.0, b_axis),
-                at(),
-                band(),
-            );
-            let Ok(Some(geom::Line {
-                origin: center,
-                dir: axis,
-            })) = got
-            else {
-                panic!("a crossing sphere pair names its circle frame");
-            };
-            // a = (d² + r₁² − r₂²)/2d = d/2 at equal radii.
-            assert!((center - Point3::new(1.25, 0.0, 0.0)).norm() < 1e-12);
-            assert!(axis.dot(Vec3::new(1.0, 0.0, 0.0)) > 0.999_999_999);
-        }
-        // Separated, tangent, and one sphere given twice: no locus, so
-        // no frame — and never the straight-chord `None`.
-        for (b, what) in [
-            (ball(Point3::new(9.0, 0.0, 0.0), 2.0, z), "separated"),
-            (ball(Point3::new(4.0, 0.0, 0.0), 2.0, z), "tangent"),
-            (ball(Point3::new(0.0, 0.0, 0.0), 2.0, z), "coincident"),
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        for (label, a, b) in [
+            ("plane × rim", plane(), cylinder(z)),
+            ("rulings × plane", cylinder(x), plane()),
+            ("plane × sphere", plane(), sphere()),
+            ("sphere × sphere", sphere(), node_sphere()),
+            ("two cylinders", cylinder(z), cylinder(z)),
         ] {
-            let got =
-                pair_section_frame(&ball(Point3::new(0.0, 0.0, 0.0), 2.0, z), &b, at(), band());
             assert!(
-                matches!(got, Err(FrameError::Desync(_))),
-                "{what}: a non-locus sphere pair is a desync, not a frame and not straight"
+                matches!(
+                    pair_section_straight(&a, &b, band()),
+                    Err(StraightError::Desync(_))
+                ),
+                "{label}: a pair the value builds has no frame"
             );
         }
     }
@@ -7557,11 +6940,14 @@ mod rulings_lane_rows {
         let he = |n: u64| HalfEdgeKey::from(KeyData::from_ffi(n));
         let face = |n: u64| FaceKey::from(KeyData::from_ffi(n));
         let (fa, fb) = (face(3), face(7));
-        let line = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let line = geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+        );
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
         let (s1, s2) = Default::default();
@@ -7671,12 +7057,13 @@ mod tests {
         );
     }
 
-    /// **On a section of two lines crossing at a point, a germ faces only
-    /// a partner on its own line**: two germs on one line pointing at each
-    /// other's sites face; a site on the other line, its chord ahead of
-    /// both germs across the crossing, passes the chord test, and the
-    /// branches (`SectionPick::Line`) part them. The rule reads the germs'
-    /// branches alone, never the face kinds.
+    /// **A germ faces only a partner on its own branch**: two germs on
+    /// one line pointing at each other's sites face; a site on another
+    /// branch (here a second line crossing the first, its chord ahead of
+    /// both germs across the crossing) passes the chord test, and the
+    /// branches part them. The rule reads the germs' branches alone,
+    /// never the face kinds. Red against a `facing` that skips the
+    /// branch check.
     #[test]
     #[allow(clippy::expect_used)]
     fn facing_on_crossing_lines_pairs_only_along_the_germs_own_line() {
@@ -7695,27 +7082,32 @@ mod tests {
         // Line 0 along `(1, 1, 0)`, line 1 along `(1, −1, 0)`. The germ
         // at `(−1, −1, 0)` runs up line 0 toward the crossing.
         let p1 = crossing + Vec3::new(-1.0, -1.0, 0.0);
-        let g1 = germ(Vec3::new(1.0, 1.0, 0.0).normalize(), SectionPick::Line(0));
+        let g1 = germ(
+            Vec3::new(1.0, 1.0, 0.0).normalize(),
+            SectionPick::Component(0),
+        );
         // On line 0, beyond the crossing, facing back down it.
         let along = crossing + Vec3::new(1.0, 1.0, 0.0);
-        let g_along = germ(Vec3::new(-1.0, -1.0, 0.0).normalize(), SectionPick::Line(0));
+        let g_along = germ(
+            Vec3::new(-1.0, -1.0, 0.0).normalize(),
+            SectionPick::Component(0),
+        );
         // On line 1, beyond the crossing, running up it: the chord
         // `(2, 0, 0)` is ahead of both germs.
         let across = crossing + Vec3::new(1.0, -1.0, 0.0);
         let dir_across = Vec3::new(-1.0, 1.0, 0.0).normalize();
         assert!(
             matches!(
-                facing(None, &g1, &g_along, p1, along, band),
-                Ok(Faced::Straight)
+                straight_facing(&g1, &g_along, p1, along, band),
+                Ok(Faced::Line(_))
             ),
             "one line: the partner along the germ's line faces it"
         );
         assert!(
             matches!(
-                facing(
-                    None,
+                straight_facing(
                     &g1,
-                    &germ(dir_across, SectionPick::Line(1)),
+                    &germ(dir_across, SectionPick::Component(1)),
                     p1,
                     across,
                     band
@@ -7726,15 +7118,14 @@ mod tests {
         );
         assert!(
             matches!(
-                facing(
-                    None,
+                straight_facing(
                     &g1,
-                    &germ(dir_across, SectionPick::Line(0)),
+                    &germ(dir_across, SectionPick::Component(0)),
                     p1,
                     across,
                     band
                 ),
-                Ok(Faced::Straight)
+                Ok(Faced::Line(_))
             ),
             "the chord test alone faces it: the branch is what parts them"
         );
@@ -7763,7 +7154,6 @@ mod kind_arm_rows {
             ((Cylinder, Plane), KindArm::WallPlane),
             ((Cone, Plane), KindArm::WallPlane),
             ((Torus, Plane), KindArm::WallPlane),
-            ((Sphere, Sphere), KindArm::Spheres),
         ];
         for a in kinds {
             for b in kinds {
@@ -7785,10 +7175,11 @@ mod first_pair_rows {
     /// A straight germ's partner at `chord`, met `at`th.
     fn met(at: usize, germ: Slot, partner: Slot, chord: f64) -> Met<f64> {
         let reach = PartnerDistance {
-            arm: GermArm::Ahead,
             chord,
-            turn: None,
-            along: None,
+            ahead: Ahead::Line(OnLine {
+                travel: chord,
+                site: Point3::new(chord, 0.0, 0.0),
+            }),
         };
         (at, reach, (partner, germ))
     }
@@ -7884,8 +7275,9 @@ mod first_pair_rows {
     /// **An in-band order between two pairs is free exactly where the
     /// round is all mutual** ([`first_pair`]). Two disjoint mutual straight
     /// pairs whose chords differ by five zeros, at `K = 10`: the pair met
-    /// first keeps the round. So it does at `K = 2`, and on conic germs (a
-    /// unit circle's): the theorem reads no chord, travel or `K`. A fifth
+    /// first keeps the round. So it does at `K = 2`: the theorem reads no
+    /// chord, travel or `K` (conic germs:
+    /// [`an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order`]). A fifth
     /// germ whose nearest lands in a pair, not mutual, leaves the same
     /// reading in contention, and it escalates on `bool_join_nearest`. A
     /// poisoned chord escalates even where the order is free.
@@ -7917,43 +7309,6 @@ mod first_pair_rows {
         assert!(
             matches!(got, Ok(Some((partner, germ))) if partner == (1, 0) && germ == (0, 0)),
             "K = 2, all mutual: the pair met first keeps the round, got {got:?}"
-        );
-
-        let frame = geom::Line {
-            origin: Point3::origin(),
-            dir: Vec3::unit_z(),
-        };
-        let germ = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_y());
-        let turn = |t: f64| {
-            Turn::facing(
-                frame,
-                germ,
-                (
-                    Point3::new(t.cos(), t.sin(), 0.0),
-                    Vec3::new(t.sin(), -t.cos(), 0.0),
-                ),
-                band,
-            )
-            .unwrap()
-        };
-        let conic = two_pairs(zero)
-            .into_iter()
-            .map(|(at, reach, m)| {
-                (
-                    at,
-                    PartnerDistance {
-                        turn: turn(1.0),
-                        ..reach
-                    },
-                    m,
-                )
-            })
-            .collect();
-        assert!(turn(1.0).is_some(), "the circle's germs turn");
-        let got = first_pair(by_germ(conic), band);
-        assert!(
-            matches!(got, Ok(Some((partner, germ))) if partner == (1, 0) && germ == (0, 0)),
-            "conic germs, all mutual: the pair met first keeps the round, got {got:?}"
         );
 
         let mut poisoned = two_pairs(zero);
@@ -8068,29 +7423,36 @@ mod first_pair_rows {
         );
     }
 
-    /// The rounds [`find_match`] runs over conic germs on the ellipse
-    /// `x = 10 cos t, y = sin t` (frame axis `+z`), each germ a parameter
-    /// angle and a sense (`true` counterclockwise), its direction the
-    /// tangent in that sense; partners are the pairs whose rotational
-    /// senses differ ([`Turn::facing`]), ranked by [`germ_arm`] and
-    /// [`along_sign`] as [`partners`] builds them. Each round's pair is
-    /// chosen by `pick` from the germs' nearest partners
-    /// ([`own_nearest`]); the matching as sorted pairs.
+    /// The rounds [`find_match`] runs over germs along a conic edge on
+    /// the ellipse `x = 10 cos t, y = sin t` (about `+z`), each germ a
+    /// parameter angle and a sense (`true` counterclockwise), its
+    /// direction the tangent in that sense; partners are the pairs that
+    /// leave opposite ways ([`edge_foot_of`]), ranked by their feet's
+    /// travel round the conic ([`foot_travel`], [`along_sign`]) as
+    /// [`edge_facing`] builds them. Each round's pair is chosen by `pick`
+    /// from the germs' nearest partners ([`own_nearest`]); the matching as
+    /// sorted pairs.
     fn conic_rounds(
         germs: &[(f64, bool)],
         band: Band,
         pick: impl Fn(BTreeMap<Slot, Met<f64>>) -> Result<Option<(Slot, Slot)>, BooleanError>,
     ) -> Result<Vec<(usize, usize)>, BooleanError> {
-        let frame = geom::Line {
-            origin: Point3::origin(),
-            dir: Vec3::unit_z(),
-        };
+        let curve = geom::Curve3::ellipse(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(10.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        )
+        .unwrap();
+        let edge = geom_brep::CarriedComponent::closed_loop(&curve, [false, false]).unwrap();
         let site = |t: f64| Point3::new(10.0 * t.cos(), t.sin(), 0.0);
         let dir = |(t, ccw): (f64, bool)| {
             let v = Vec3::new(-10.0 * t.sin(), t.cos(), 0.0);
             let v = v / v.norm();
             if ccw { v } else { -v }
         };
+        let foot = |g: (f64, bool)| edge_foot_of(&edge, (dir(g), site(g.0)), band).unwrap();
         let mut used = vec![false; germs.len()];
         let mut matching = Vec::new();
         loop {
@@ -8101,18 +7463,20 @@ mod first_pair_rows {
                     if g == h || used[g] || used[h] {
                         continue;
                     }
+                    let (fg, fh) = (foot(germs[g]), foot(germs[h]));
+                    if fg.up == fh.up {
+                        continue;
+                    }
                     let (pg, ph) = (site(germs[g].0), site(germs[h].0));
-                    let Some(turn) =
-                        Turn::facing(frame, (pg, dir(germs[g])), (ph, dir(germs[h])), band)?
+                    let Faced::Along(along) =
+                        foot_travel(&edge, ((fg.foot.t, fg.up), (fh.foot.t, ph)), band)?
                     else {
                         continue;
                     };
                     at += 1;
                     let reach = PartnerDistance {
-                        arm: germ_arm(Some(turn), band)?,
                         chord: (ph - pg).norm(),
-                        turn: Some(turn),
-                        along: None,
+                        ahead: Ahead::Foot(along),
                     };
                     partners
                         .entry((g, 0))
@@ -8237,6 +7601,173 @@ mod first_pair_rows {
                 "{order} order: {got:?}"
             );
         }
+    }
+
+    /// **An all-mutual round of germs along a conic edge is free of the
+    /// in-band order between its pairs** ([`first_pair`], the involution
+    /// theorem, which reads no ranking): four germs on the ellipse of
+    /// aspect 10, senses `+ − + −` at 0°, 20°, 180° and a little past
+    /// 200°, the last placed so that the pair `(2, 3)`'s chord stands
+    /// five zeros past `(0, 1)`'s, in band of it. Each germ's nearest
+    /// partner is read by its foot's travel round the conic
+    /// ([`edge_foot_of`], [`foot_travel`], [`along_sign`]): `0↔1` and
+    /// `2↔3`, all mutual, so the round commits in either scan order with
+    /// no escalation, on one matching. Red where an all-mutual round is
+    /// free of nothing (it escalates on `bool_join_nearest`), and where
+    /// the feet are read the wrong way round the conic or not wrapped past
+    /// its seam (the nearest partners become `0↔3` and `1↔2`, or `3`
+    /// loses its partners).
+    #[test]
+    fn an_all_mutual_round_on_a_conic_is_free_of_its_pairs_in_band_order() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let d = f64::to_radians;
+        let site = |t: f64| Point3::new(10.0 * t.cos(), t.sin(), 0.0);
+        let near = (site(d(20.0)) - site(0.0)).norm();
+        // Bisect the last germ's angle on (200°, 201°) to five zeros past
+        // the near pair's chord.
+        let (mut lo, mut hi) = (d(200.0), d(201.0));
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if (site(mid) - site(d(180.0))).norm() < near + 5.0 * band.zero() {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let last = 0.5 * (lo + hi);
+        let apart = (site(last) - site(d(180.0))).norm() - near;
+        assert!(
+            apart > band.zero() && apart < band.escalate(),
+            "fixture: the pairs' chords read in band of each other ({apart:e})"
+        );
+        let germs = [
+            (0.0, true),
+            (d(20.0), false),
+            (d(180.0), true),
+            (last, false),
+        ];
+        for (order, got) in [
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
+            (
+                "reversed",
+                conic_rounds(&germs, band, |own| last_pick(own, band)),
+            ),
+        ] {
+            assert_eq!(
+                got.unwrap(),
+                vec![(0, 1), (2, 3)],
+                "{order} order: the feet's nearest partners, committed free"
+            );
+        }
+    }
+
+    /// The order among pairs the retired half-turn gave, emulated (not
+    /// main's code): a pair whose partner lies past the germ's half-turn
+    /// round the conic stands after every pair whose partner does not,
+    /// then the chord; the pair met first kept on an exact tie.
+    fn half_turn_pick(own: BTreeMap<Slot, Met<f64>>) -> Result<Option<(Slot, Slot)>, BooleanError> {
+        let key = |m: &Met<f64>| {
+            let past = match m.1.ahead {
+                Ahead::Foot(a) => a.travel > core::f64::consts::PI,
+                Ahead::Line(_) => false,
+            };
+            (past, m.1.chord)
+        };
+        let mut mets: Vec<Met<f64>> = own.into_values().collect();
+        mets.sort_by_key(|&(at, ..)| at);
+        let mut best: Option<Met<f64>> = None;
+        for m in mets {
+            best = Some(match best {
+                Some(b) if key(&b) <= key(&m) => b,
+                _ => m,
+            });
+        }
+        Ok(best.map(|(_, _, m)| m))
+    }
+
+    /// **Two pairs the half-turn parted now tie, and a round not all
+    /// mutual refuses on the tie** (open question 3 of PR 9734, a
+    /// synthetic round, no production pose found): four germs on the
+    /// ellipse of aspect 10, senses `+ + − −` at 10°, −10°, 0° and 5°.
+    /// Germ 2's two partners stand mirrored in the major axis, so the
+    /// mutual pair `1↔2` and germ 0's nearest, `0→2` (350° round, past
+    /// its half-turn), read one chord to the bit; `3→1` is not mutual
+    /// either. The round is not all mutual, so [`first_pair`] refuses
+    /// [`BooleanError::JoinPairsTied`] in either scan order. The retired
+    /// order (emulated, [`half_turn_pick`]) put `(1, 2)` first by the
+    /// half-turn and built `(0, 3), (1, 2)`. Red where the tie is freed
+    /// outside an all-mutual round, or ranked by anything but the chord.
+    #[test]
+    fn two_pairs_of_one_chord_the_half_turn_parted_tie_and_refuse() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let d = f64::to_radians;
+        let germs = [
+            (d(10.0), true),
+            (d(-10.0), true),
+            (0.0, false),
+            (d(5.0), false),
+        ];
+        for (order, got) in [
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
+            (
+                "reversed",
+                conic_rounds(&germs, band, |own| last_pick(own, band)),
+            ),
+        ] {
+            assert!(
+                matches!(got, Err(BooleanError::JoinPairsTied)),
+                "{order} order: {got:?}"
+            );
+        }
+        assert_eq!(
+            conic_rounds(&germs, band, half_turn_pick).unwrap(),
+            vec![(0, 3), (1, 2)],
+            "the retired order parted them by the half-turn"
+        );
+    }
+
+    /// **The commit order among pairs is the chord's now, where it was
+    /// the half-turn's** (open question 3 of PR 9734, a synthetic round
+    /// outside the geometric premise: the loop does not alternate in
+    /// sense): four germs on the ellipse of aspect 10, senses `− + + −` at
+    /// 0°, 20°, 250° and 300°. The first round is not all mutual and
+    /// holds no tie; [`first_pair`] commits by the chord and builds
+    /// `(0, 2), (1, 3)` in either scan order, where the retired order
+    /// (emulated, [`half_turn_pick`]) built `(0, 1), (2, 3)`. Neither
+    /// refuses, so the matching moved with no refusal.
+    #[test]
+    fn a_round_not_all_mutual_commits_by_the_chord_where_the_half_turn_chose_otherwise() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let d = f64::to_radians;
+        let germs = [
+            (0.0, false),
+            (d(20.0), true),
+            (d(250.0), true),
+            (d(300.0), false),
+        ];
+        for (order, got) in [
+            (
+                "scan",
+                conic_rounds(&germs, band, |own| first_pair(own, band)),
+            ),
+            (
+                "reversed",
+                conic_rounds(&germs, band, |own| last_pick(own, band)),
+            ),
+        ] {
+            assert_eq!(got.unwrap(), vec![(0, 2), (1, 3)], "{order} order");
+        }
+        assert_eq!(
+            conic_rounds(&germs, band, half_turn_pick).unwrap(),
+            vec![(0, 1), (2, 3)],
+            "the retired order"
+        );
     }
 
     /// **An all-mutual round's matching is free of the order its pairs
@@ -8411,7 +7942,7 @@ mod face_surface_tests {
         let reads: Vec<usize> = [
             "get_surface(",
             ".face_surface(",
-            ".surface()",
+            ".expect_described()",
             "carrier_surface(",
         ]
         .iter()
@@ -8447,39 +7978,360 @@ mod join_carrier_site_rows;
 mod join_walk_order_rows;
 
 #[cfg(test)]
+#[path = "join_stood_in_circle_rows.rs"]
+mod join_stood_in_circle_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod apex_plane_rows {
     use super::*;
 
     fn cone(axis: Vec3<f64>) -> geom::Surface<f64> {
         geom::Surface::Cone {
-            apex: Point3::origin(),
-            axis,
-            half_angle: 0.5,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(0.5),
         }
     }
 
-    /// **The plane two cones through one apex cross in is read only where
-    /// their axes place their rulings** ([`cone_apex_plane`], through
-    /// `fan::conditioned`): the 0.5 rad cone against itself tilted `1e-3`
-    /// spans its rulings' plane; tilted `2e-8`, past what `arm·4u/s` reads
-    /// to a fixed 1e-9 band (pinned, so the row reads alike at every ε), it refuses the frame by name
-    /// (`GermFrameUnsupported`).
+    /// **The plane two cones through one apex cross in is read wherever
+    /// their axes stand apart at the band** ([`cone_apex_plane`],
+    /// `bool_join_apex_coaxial`): the 0.5 rad cone against itself tilted `1e-3`
+    /// or `2e-8` (`2e-8` past a fixed `1e-8` escalation at the unit
+    /// reach, pinned so the row reads alike at every ε) spans its rulings'
+    /// plane, the one square to the axes' difference; tilted `5e-10`, coaxial at the
+    /// band, it refuses the frame by name (`GermFrameUnsupported`).
     #[test]
-    fn two_cones_rulings_plane_is_read_only_where_their_axes_place_it() {
+    fn two_cones_rulings_plane_is_read_where_their_axes_stand_apart() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let up = Vec3::new(0.0, 1.0, 0.0);
         let tilted = |t: f64| Vec3::new(t.sin(), t.cos(), 0.0);
         let g = Vec3::new(0.0, -(0.5f64.cos()), 0.5f64.sin());
-        // Unsourced lever: a fixture's unit ball about the apex, no extent to read it off.
-        let reach = geom_brep::ExtentBall::unsourced(Point3::origin(), 1.0);
+        let reach = geom_brep::ExtentBall::fixture(Point3::origin(), 1.0);
         let (fa, fb) = (FaceKey::default(), FaceKey::default());
-        let (one, near, nearer) = (cone(up), cone(tilted(1e-3)), cone(tilted(2e-8)));
-        assert!(cone_apex_plane((fa, &one), (fb, &near), g, reach, band).is_ok());
+        let one = cone(up);
+        for t in [1e-3, 2e-8] {
+            let (_, n) = cone_apex_plane((fa, &one), (fb, &cone(tilted(t))), g, reach, band)
+                .unwrap_or_else(|e| panic!("tilted {t:e}: {e:?}"));
+            let apart = Vec3::new((0.5 * t).cos(), -(0.5 * t).sin(), 0.0);
+            let square = n.get().cross(apart).norm();
+            assert!(
+                square <= 1e-12,
+                "tilted {t:e}: {n:?} is not along {apart:?}"
+            );
+        }
         assert!(matches!(
-            cone_apex_plane((fa, &one), (fb, &nearer), g, reach, band),
+            cone_apex_plane((fa, &one), (fb, &cone(tilted(5e-10))), g, reach, band),
             Err(BooleanError::GermFrameUnsupported { .. })
         ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod foot_rows {
+    use super::{
+        Ahead, Along, BooleanError, FootSpeed, OnLine, PartnerDistance, along_sign, nearest_of,
+    };
+    use geom_core::Sign;
+    use geom_core::{Band, Point3, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A partner `travel` along the line `x` from the germ at the origin,
+    /// its site `off` across it.
+    fn partner(travel: f64, off: f64) -> PartnerDistance<f64> {
+        let line = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+        let speed = FootSpeed::of(&line, (-10.0, 10.0), band()).unwrap();
+        let site = Point3::new(travel, off, 0.0);
+        PartnerDistance {
+            chord: (site - Point3::origin()).norm(),
+            ahead: Ahead::Foot(Along {
+                travel,
+                at: travel,
+                speed,
+                site,
+            }),
+        }
+    }
+
+    /// A straight germ's partner at `site`, the germ at the origin
+    /// leaving along `x`: its foot on the germ's line is `site.x`.
+    fn on_line(site: Point3<f64>) -> PartnerDistance<f64> {
+        PartnerDistance {
+            chord: (site - Point3::origin()).norm(),
+            ahead: Ahead::Line(OnLine {
+                travel: site.x,
+                site,
+            }),
+        }
+    }
+
+    /// **The straight facing test hands the partner's foot on the germ's
+    /// line, not the chord** ([`super::straight_facing`]): a germ at the
+    /// origin leaving along `x`, its partner at `(1, 0.3)` leaving back
+    /// toward it, reads `1` along the line where the chord is `1.044`.
+    #[test]
+    fn the_straight_facing_test_hands_the_partners_foot_on_the_germs_line() {
+        let germ = |dir| super::HalfGerm {
+            he: crate::entity::HalfEdgeKey::default(),
+            a_face: crate::entity::FaceKey::default(),
+            b_face: crate::entity::FaceKey::default(),
+            a_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            dir,
+            branch: geom_brep::SectionPick::Only,
+        };
+        let (p1, p2) = (Point3::origin(), Point3::new(1.0, 0.3, 0.0));
+        let back = geom_core::Vec3::new(-1.0, -0.3, 0.0).normalize();
+        let got = super::straight_facing(
+            &germ(geom_core::Vec3::unit_x()),
+            &germ(back),
+            p1,
+            p2,
+            band(),
+        );
+        let Ok(super::Faced::Line(line)) = got else {
+            panic!("the two face along the line");
+        };
+        assert!(
+            (line.travel - 1.0).abs() < 1e-12,
+            "the foot on the germ's line, got {}",
+            line.travel
+        );
+    }
+
+    /// **A straight germ's partners, on its line within the band, are
+    /// ordered by their feet on it through the facing test**
+    /// ([`super::straight_facing`] into [`along_sign`]), as production
+    /// hands them: a germ at the origin leaving along `x`, its partners
+    /// leaving back toward it, the nearer from `0.9ε` off its line at
+    /// `11ε` along it (past the facing test's escalation), the farther on
+    /// the line `1.002` escalations past it. The feet decide the farther
+    /// ahead; the chords differ by `0.037ε` less, in band, so the chord
+    /// read as the line's travel escalates `bool_join_line_travel`. Red
+    /// where the facing test hands the chord as the travel.
+    #[test]
+    fn a_straight_germs_partners_near_its_line_order_by_their_feet_through_the_facing_test() {
+        let b = band();
+        let germ = |dir| super::HalfGerm {
+            he: crate::entity::HalfEdgeKey::default(),
+            a_face: crate::entity::FaceKey::default(),
+            b_face: crate::entity::FaceKey::default(),
+            a_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            b_locus: super::super::Locus::InFace(crate::entity::FaceKey::default()),
+            dir,
+            branch: geom_brep::SectionPick::Only,
+        };
+        let origin = Point3::origin();
+        let leaving = germ(geom_core::Vec3::unit_x());
+        let reach = |site: Point3<f64>| {
+            let back = germ((origin - site).normalize());
+            let Ok(super::Faced::Line(line)) =
+                super::straight_facing(&leaving, &back, origin, site, b)
+            else {
+                panic!("the two face along the line");
+            };
+            PartnerDistance {
+                chord: (site - origin).norm(),
+                ahead: Ahead::Line(line),
+            }
+        };
+        let (near_x, off) = (1.1 * b.escalate(), 0.9 * b.zero());
+        let near = reach(Point3::new(near_x, off, 0.0));
+        let far = reach(Point3::new(near_x + 1.002 * b.escalate(), 0.0, 0.0));
+        let chords = far.chord - near.chord;
+        assert!(
+            chords > b.zero() && chords < b.escalate(),
+            "fixture: the chords read in band of each other ({chords:e})"
+        );
+        assert!(
+            matches!(along_sign(near, far, b), Ok(Sign::Negative)),
+            "near against far: {:?}",
+            along_sign(near, far, b)
+        );
+        assert!(
+            matches!(along_sign(far, near, b), Ok(Sign::Positive)),
+            "far against near: {:?}",
+            along_sign(far, near, b)
+        );
+    }
+
+    /// **A straight germ's partners are ordered by their feet on its
+    /// line, not by the chord** (`bool_join_line_travel`): a partner at
+    /// `x = 1` stood `0.3` off the line is nearer along it than one on
+    /// the line at `x = 1.02`, whose chord is the shorter. Two sites the
+    /// line ties are decided equally near, and a partner read on a
+    /// carrier beside one read on the line is a desync.
+    #[test]
+    fn a_straight_germs_partners_order_by_their_feet_on_its_line() {
+        let (off, on) = (
+            on_line(Point3::new(1.0, 0.3, 0.0)),
+            on_line(Point3::new(1.02, 0.0, 0.0)),
+        );
+        assert!(on.chord < off.chord, "fixture: the chord says the other");
+        assert!(matches!(along_sign(off, on, band()), Ok(Sign::Negative)));
+        assert!(matches!(along_sign(on, off, band()), Ok(Sign::Positive)));
+        let tied = vec![
+            (on_line(Point3::new(1.0, 1e-3, 0.0)), 0),
+            (on_line(Point3::new(1.0, -2e-3, 0.0)), 1),
+        ];
+        assert!(
+            matches!(
+                nearest_of(tied, |c, b| along_sign(c, b, band())),
+                Err(BooleanError::JoinPartnersTied)
+            ),
+            "a tie at the nearest refuses as tied"
+        );
+        assert!(
+            matches!(
+                along_sign(on, partner(1.0, 0.0), band()),
+                Err(BooleanError::JoinDesync { .. })
+            ),
+            "one germ's partners on two parameters"
+        );
+    }
+
+    /// **Two distinct sites at one foot tie, and a nearer candidate closes
+    /// the tie**: the two read `Zero` on the foot travel, never the chord
+    /// (which would part them by their sites' offsets); with a third
+    /// nearer along, it is taken, and with none the pick refuses as tied.
+    #[test]
+    fn a_foot_tie_is_closed_by_a_nearer_candidate_and_refuses_at_the_nearest() {
+        let tied = || vec![(partner(0.5, 1e-3), 0), (partner(0.5, -2e-3), 1)];
+        let sign = |c, b| along_sign(c, b, band());
+        let mut three = tied();
+        three.push((partner(0.25, 0.0), 2));
+        let got = nearest_of(three, sign).unwrap().map(|(_, k)| k);
+        assert_eq!(got, Some(2), "the nearer candidate closes the tie");
+        assert!(
+            matches!(
+                nearest_of(tied(), sign),
+                Err(BooleanError::JoinPartnersTied)
+            ),
+            "a tie at the nearest refuses as tied"
+        );
+    }
+
+    /// **A carrier whose speed floor is not positive meters no travel**:
+    /// a spline doubling back on itself has a control-net speed floor
+    /// below zero, and the foot's speed refuses on it rather than flip
+    /// the order it would meter.
+    #[test]
+    fn a_floor_that_is_not_positive_meters_no_travel() {
+        let back = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .unwrap(),
+                vec![
+                    Point3::new(0.0, 0.0, 0.0),
+                    Point3::new(1.0, 0.0, 0.0),
+                    Point3::new(0.0, 0.0, 0.0),
+                ],
+                vec![1.0, 1.0, 1.0],
+            )
+            .unwrap(),
+        ));
+        assert!(
+            geom::carrier_speed::speed_between(&back, 0.0, 1.0).0.get() <= 0.0,
+            "fixture: the net's floor is not positive"
+        );
+        assert!(
+            FootSpeed::of(&back, (0.0, 1.0), band()).is_err(),
+            "a floor that is not positive refuses"
+        );
+    }
+}
+
+/// [`cone_apex_plane`] at `Interval`, where its germ is an enclosure.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cone_apex_plane_interval_rows {
+    use super::*;
+    use geom_core::Interval;
+
+    /// What a case reads: a plane; the precision limit of a nappe the
+    /// germ does not pick (the conditioning escalates); or a normal the
+    /// two cones' rulings give no length (a desync, as on a cone whose
+    /// rulings meet along one line).
+    #[derive(Debug, PartialEq)]
+    enum Read {
+        Plane,
+        NappeUnread,
+        NoPlane,
+    }
+
+    fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
+        geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
+            half_angle: geom::HalfAngle::fixture(h),
+        }
+        .fixture_at(geom_core::lift::Stated(|x: f64| {
+            Interval::from_bounds(x, x)
+        }))
+    }
+
+    /// **Two cones through one apex, axes a milliradian apart, their
+    /// common ruling held to a width `w`, at half-angles from wide to a
+    /// hair under a half-turn.** Where `a·g` holds zero within the germ's
+    /// width (`w` past about `cos h`) no nappe is picked: each axis turns
+    /// by the hull, and the plane's conditioning escalates as a precision
+    /// limit, never a kernel fault. Every other case reads as before: a
+    /// plane wherever `cos h` clears the band's arithmetic, and the
+    /// levered normal's desync where the cones' rulings span no plane.
+    /// Red where a case moves between these.
+    #[test]
+    fn an_undecided_nappe_escalates_and_every_decided_one_reads() {
+        use Read::{NappeUnread, NoPlane, Plane};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let t = 1e-3f64;
+        let (a1, a2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(t.sin(), t.cos(), 0.0));
+        let widths = [0.0, 1e-15, 1e-12, 1e-9];
+        let table: [(f64, [Read; 4]); 9] = [
+            (1.56, [Plane, Plane, Plane, Plane]),
+            (1e-2, [Plane, Plane, Plane, Plane]),
+            (1e-4, [Plane, Plane, Plane, Plane]),
+            (1e-6, [Plane, Plane, Plane, Plane]),
+            (1e-8, [Plane, Plane, Plane, Plane]),
+            (1e-10, [NoPlane, NoPlane, NoPlane, NappeUnread]),
+            (1e-12, [NoPlane, NoPlane, NappeUnread, NappeUnread]),
+            (1e-14, [NoPlane, NoPlane, NappeUnread, NappeUnread]),
+            (4e-16, [NoPlane, NappeUnread, NappeUnread, NappeUnread]),
+        ];
+        for (off, want) in table {
+            let h = core::f64::consts::FRAC_PI_2 - off;
+            // A common unit ruling: along the axes' bisector by `cos h`
+            // over the half-gap's cosine, the rest along `z`.
+            let b = (a1 + a2).normalize();
+            let c = h.cos() / (t / 2.0).cos();
+            let r = b * c + Vec3::new(0.0, 0.0, 1.0) * (1.0 - c * c).sqrt();
+            for (w, want) in widths.into_iter().zip(want) {
+                let g = r.map(|x| Interval::from_bounds(x - w, x + w));
+                let reach = geom_brep::ExtentBall::fixture(
+                    Point3::origin().map(|x: f64| Interval::from_bounds(x, x)),
+                    Interval::from_bounds(1.0, 1.0),
+                );
+                let keys = (FaceKey::default(), FaceKey::default());
+                let got = cone_apex_plane(
+                    (keys.0, &cone(a1, h)),
+                    (keys.1, &cone(a2, h)),
+                    g,
+                    reach,
+                    band,
+                );
+                let read = match got {
+                    Ok(_) => Plane,
+                    Err(BooleanError::Escalated {
+                        decision:
+                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+                        ..
+                    }) => NappeUnread,
+                    Err(BooleanError::JoinDesync { .. }) => NoPlane,
+                    Err(e) => panic!("pi/2 - h = {off:e}, w = {w:e}: {e:?}"),
+                };
+                assert_eq!(read, want, "pi/2 - h = {off:e}, w = {w:e}");
+            }
+        }
     }
 }

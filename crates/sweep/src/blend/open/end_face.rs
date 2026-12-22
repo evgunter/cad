@@ -1,6 +1,6 @@
 //! **The cut-off** — how a straight band ENDS at a vertex where the
 //! request names its edge alone: in the end face's plane section of it
-//! (`CornerConfig::EndFace`, `RunOutPolicy::CutOffAtEndFace`). Both open
+//! (the battery's `BandEnd::CutOff`). Both open
 //! bands end this way, the ruled band at each of its caps and the
 //! planar band at each end the request does not close with a corner
 //! patch, so the end's plan, its two carve steps and the region it takes
@@ -41,28 +41,27 @@
 use geom::Curve3;
 use geom::Surface;
 use geom_brep::EdgeCurveSpec;
+use geom_core::UnitVec3;
+use geom_core::k_stats::TestSite;
 use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
-use crate::blend::arms::perp_unit;
-use crate::blend::battery::{EndSection, cap_incidence};
+use crate::blend::arms::frame_along;
+use crate::blend::band_end::EndSection;
+use crate::blend::battery::cap_incidence;
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
     ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, disagrees,
-    face_of_half, halves_of, op, piece_along, piece_distance, point_of, retire_fragment,
-    split_fragment, split_param_in_span, stored_piece, unbuilt_geometry, unbuilt_run_out,
-    unresolved,
+    halves_of, op, piece_along, piece_distance, point_of, retire_fragment, split_fragment,
+    split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
-use crate::blend::{BlendDecision, BlendError, BlendSite, classify};
-
-/// The refusal for a cut-off whose foot does not land inside its rim's
-/// span: the trimline runs past the end face's rim into the support,
-/// which is a band running into a wall or a step.
-pub(in crate::blend) const FOOT_INSIDE_A_FACE: &str = "a straight band's trimline meets the end \
-     face's plane past its rim, so its foot lands inside a face rather than on that rim";
+use crate::blend::{
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
+    classify_reported,
+};
 
 /// The band's section by the end face, between the two feet.
 #[derive(Clone)]
@@ -97,6 +96,8 @@ pub(in crate::blend) struct EndCut<T: Real> {
     pub(in crate::blend) sliver: CapSliver<T>,
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> EndCut<T> {
     /// **Plan one cut-off end** of the band over `crease` between
     /// `face_a` and `face_b`, whose trimlines on those faces pass
@@ -114,8 +115,8 @@ impl<T: Decide + Bounds> EndCut<T> {
     ///
     /// # Errors
     ///
-    /// [`BlendError::UnsupportedRunOut`] when a foot does not land
-    /// inside its rim's span ([`FOOT_INSIDE_A_FACE`]);
+    /// [`BlendError::UnbuiltEnd`] when a foot does not land
+    /// inside its rim's span ([`UnbuiltEnd::FootInsideAFace`]);
     /// [`BlendError::UnsupportedGeometry`] when a rim carries no
     /// certified line, circle or ellipse, or a round section has no
     /// cylinder band;
@@ -130,20 +131,16 @@ impl<T: Decide + Bounds> EndCut<T> {
         (q_a, q_b): (Point3<T>, Point3<T>),
         along: Vec3<T>,
         section: EndSection<T>,
-        band: &Surface<T>,
+        (band, tolerance): (&Surface<T>, Band),
     ) -> Result<Self, BlendError> {
         let (rim_a, rim_b, face) = end_rims(body, vertex, crease, face_a, face_b)?;
         // The end plane, from the STORED surface — the battery's
         // classification read the same one.
-        let stored = body.face_surface(face).ok_or_else(|| {
-            unresolved(
-                EntityId::Face(face),
-                "a cut-off's end face's stored surface",
-            )
-        })?;
+        let stored = body
+            .face_surface(face)
+            .map_err(|miss| surface_missed(face, "a cut-off's end face's stored surface", miss))?;
         let Surface::Plane {
-            origin: po,
-            normal: n,
+            frame: carrier_frame,
             ..
         } = stored
         else {
@@ -152,7 +149,8 @@ impl<T: Decide + Bounds> EndCut<T> {
                 "a cut-off's end face's stored surface is not a plane",
             ));
         };
-        let carry = |p: Point3<T>| p + along * ((*po - p).dot(*n) / along.dot(*n));
+        let (po, n) = (carrier_frame.origin(), carrier_frame.axis());
+        let carry = |p: Point3<T>| p + along * ((po - p).dot(n) / along.dot(n));
         let (foot_a, foot_b) = (carry(q_a), carry(q_b));
         // The feet must land on the rims, strictly inside their spans:
         // anywhere else the band runs into a face the cut-off does not
@@ -167,16 +165,9 @@ impl<T: Decide + Bounds> EndCut<T> {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), "a cut-off's section");
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
-            let backward = match placed {
-                Curve3::Circle(geom::Circle {
-                    frame: geom::Frame { axis, .. },
-                    ..
-                })
-                | Curve3::Ellipse(geom::Ellipse {
-                    frame: geom::Frame { axis, .. },
-                    ..
-                }) => turn.dot(axis).hi() < 0.0,
-                _ => return Err(unbuilt()),
+            let backward = match placed.conic() {
+                Some(conic) => turn.dot(conic.axis()).hi() < 0.0,
+                None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
                 placed.reversed().ok_or_else(unbuilt)?
@@ -185,12 +176,10 @@ impl<T: Decide + Bounds> EndCut<T> {
             }))
         };
         let spine = match *band {
-            Surface::Cylinder {
-                origin,
-                radius,
-                u_ref,
-                ..
-            } => Some((origin, radius, u_ref)),
+            Surface::Cylinder { frame, radius, .. } => {
+                let (origin, u_ref) = (frame.origin(), frame.u_ref());
+                Some((origin, radius, u_ref))
+            }
             _ => None,
         };
         let curve = match (section, spine) {
@@ -200,13 +189,14 @@ impl<T: Decide + Bounds> EndCut<T> {
                 // The band's own seam reference points at `face_a`'s
                 // trimline (`arms`), so laid into the cap it points at
                 // `foot_a`.
-                let n = n.normalize();
-                let u_ref = perp_unit(u_ref, n);
+                let frame = frame_along(center, n, u_ref, tolerance).map_err(
+                    carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
+                )?;
                 debug_assert!(
-                    (foot_a - center).dot(u_ref).lo() > 0.0,
+                    (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
                     "the band's seam reference points at face_a's foot"
                 );
-                let circle = Curve3::circle(center, n, radius, u_ref);
+                let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
                 round(Some(circle), center)?
             }
             (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
@@ -279,9 +269,10 @@ impl<T: Decide + Bounds> EndCut<T> {
 ///   lowest along `dₖ`, only where `E`'s outward normal is the
 ///   direction in which the function keeps growing (the reach) or
 ///   falling (a floor); `S` lies outside `E` there — and `center`,
-///   `E`'s own centre, inside it — so `S` runs on past that point. So `reach` and the floors are those extremes over the two
-///   rim pieces, each in closed form over its own window
-///   ([`piece_distance`], [`piece_along`]).
+///   `E`'s own centre, inside it — so `S` runs on past that point. So
+///   `reach` and the floors are those extremes over the two rim
+///   pieces, each read over its own window ([`piece_distance`],
+///   [`piece_along`]).
 ///
 /// The directions `dₖ` are free for soundness — every unit direction
 /// gives a sound floor. They are `toward`, the unit direction from
@@ -374,25 +365,59 @@ struct SliverBoundary<T: Real> {
     rims: [(Curve3<T>, (T, T)); 2],
 }
 
-/// A round section in the end plane, as the ellipse `shape` centred at
+/// A round section in the end plane, as the conic `shape` centred at
 /// the origin and seamed along its larger semi-axis: `p − center` is
 /// inside it when its unit coordinates ([`geom::Conic::unit_in_plane`])
 /// lie inside the unit circle. `1/minor` bounds the scaling's stretch
 /// ([`Self::depth`], [`Self::outside`]).
 #[derive(Clone, Copy)]
 struct SectionFrame<T: Real> {
-    shape: geom::Ellipse<T>,
+    shape: SectionShape<T>,
 }
 
+/// The end curve's carrier moved to the origin, major semi-axis first:
+/// a circle as it is, an ellipse quarter-turned where its seam is the
+/// minor axis ([`geom::Ellipse::quarter_turned_where`]).
+#[derive(Clone, Copy)]
+enum SectionShape<T: Real> {
+    Circle(geom::Circle<T>),
+    Ellipse(geom::Ellipse<T>),
+}
+
+// sole-bounds: selection — the cut-off's round-section depth (`scaled`, `depth`) for the sliver
+// meter. It reads no bracket itself — scaled radii by arithmetic alone — and its result is one term
+// of `CapSliver::clearance`, the margin `ring_clearance` decides, so it inherits that door's DL5(b)
+// disposition and no other
 impl<T: Bounds> SectionFrame<T> {
-    /// The section's smaller semi-axis.
-    fn minor(self) -> T {
-        geom::Conic::speed_lo(&self.shape)
+    /// The section's conic.
+    fn conic(&self) -> &dyn geom::Conic<T> {
+        match &self.shape {
+            SectionShape::Circle(c) => c,
+            SectionShape::Ellipse(e) => e,
+        }
     }
 
-    /// `d` in the section's unit coordinates.
+    /// The section's smaller semi-axis.
+    fn minor(self) -> T {
+        self.conic().speed_lo()
+    }
+
+    /// **The section's unit coordinates as two rows**: `d`'s are
+    /// `(d·r₀, d·r₁)`. The section conic's own offset door
+    /// ([`geom::Conic::unit_of`]) read on the three basis vectors, so a
+    /// point ([`Self::unit`]) and a conic ([`Self::scaled_over`]) are
+    /// read through the one linear map; the section is held at the
+    /// origin, so no centre enters it.
+    fn rows(self) -> [Vec3<T>; 2] {
+        let conic = self.conic();
+        let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|e| conic.unit_of(e));
+        [Vec3::new(x.0, y.0, z.0), Vec3::new(x.1, y.1, z.1)]
+    }
+
+    /// `d` in the section's unit coordinates ([`Self::rows`]).
     fn unit(self, d: Vec3<T>) -> (T, T) {
-        geom::Conic::unit_in_plane(&self.shape, Point3::origin() + d)
+        let [r0, r1] = self.rows();
+        (d.dot(r0), d.dot(r1))
     }
 
     /// The section's scaled radius at `d`: below one inside it.
@@ -401,21 +426,28 @@ impl<T: Bounds> SectionFrame<T> {
         (x.powi(2) + y.powi(2)).sqrt()
     }
 
+    /// **The least and the greatest scaled radius of the conic `k` over
+    /// `window`**, about `center`: the norm of `k`'s heights from
+    /// `center` along [`Self::rows`], read as a distance in the scaled
+    /// frame from the point `k` stores ([`geom::Position::norm_over`]).
+    fn scaled_over(self, k: &dyn geom::Conic<T>, window: (T, T), center: Point3<T>) -> (T, T) {
+        k.position().norm_over(center, self.rows(), window)
+    }
+
     /// **How far inside the section an edge stays**, in meters: positive
     /// when every point of `carrier` over `window` lies inside it. The
     /// scaled radius is convex in the point, so a segment's largest is
-    /// at an end; a circle or ellipse of semi-axis at most `a` about
-    /// `c` stays within `a/minor` of `c`'s, the scaling stretching no
-    /// length by more than `1/minor`. A scaled radius `ρ < 1` is at
-    /// least `minor·(1 − ρ)` from the section, which shrinks no length
-    /// by less than `minor`. `None` for a carrier with no closed form.
+    /// at an end; a circle's or an ellipse's is the greatest
+    /// [`Self::scaled_over`] reads over the window. A scaled radius
+    /// `ρ < 1` is at least `minor·(1 − ρ)` from the section, which
+    /// shrinks no length by less than `minor`. `None` for a carrier with no closed form.
     fn depth(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => self
-                .scaled(origin + dir * ta - center)
-                .max(self.scaled(origin + dir * tb - center)),
+                .scaled(origin + dir.get() * ta - center)
+                .max(self.scaled(origin + dir.get() * tb - center)),
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin - center) + k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).1,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -426,16 +458,16 @@ impl<T: Bounds> SectionFrame<T> {
     /// **How far outside the section an edge stays**, in meters:
     /// positive when every point of `carrier` over `window` lies outside
     /// it. The least scaled radius of a segment is its distance from the
-    /// origin in the scaled frame, the scaling being linear; a circle or
-    /// an ellipse of semi-axis at most `a` about `c` stays at least
-    /// `a/minor` short of `c`'s. A scaled radius `ρ > 1` is at least
-    /// `minor·(ρ − 1)` from the section, as in [`Self::depth`]. `None`
-    /// for a carrier with no closed form.
+    /// origin in the scaled frame, the scaling being linear; a circle's
+    /// or an ellipse's is the least [`Self::scaled_over`] reads over the
+    /// window. A scaled radius `ρ > 1` is at least `minor·(ρ − 1)` from
+    /// the section, as in [`Self::depth`]. `None` for a carrier with no
+    /// closed form.
     fn outside(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
                 let at = |p: Point3<T>| self.unit(p - center);
-                let (a, b) = (at(origin + dir * ta), at(origin + dir * tb));
+                let (a, b) = (at(origin + dir.get() * ta), at(origin + dir.get() * tb));
                 let (ex, ey) = (b.0 - a.0, b.1 - a.1);
                 let s = (T::zero() - (a.0 * ex + a.1 * ey) / (ex.powi(2) + ey.powi(2)))
                     .max(T::zero())
@@ -443,7 +475,7 @@ impl<T: Bounds> SectionFrame<T> {
                 ((a.0 + ex * s).powi(2) + (a.1 + ey * s).powi(2)).sqrt()
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin - center) - k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).0,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -452,6 +484,8 @@ impl<T: Bounds> SectionFrame<T> {
     }
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> CapSliver<T> {
     /// **How clear one end-face edge is of the sliver**: the `carrier`
     /// over `window` misses `Ω` when this is positive. `None` for a
@@ -529,22 +563,21 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let pa = line.at(ta);
         let chord = line.at(tb) - pa;
         // The chord is not the zero vector: the window is a certified
-        // edge's, decided forward at certification, and certification
-        // refuses a line carrier whose `dir` is the zero vector
-        // (`EdgeCurve::certify`'s Line arm), so a surgery-minted line of
-        // zero direction cannot reach this reading. That is all it
-        // decides: a chord shorter than the format's squares reach
-        // (about 1e-154 m at `f64`) still reads `len` as zero here, as
-        // any plain norm does.
-        let len = chord.norm();
-        let e = chord * (one / len);
+        // edge's, decided forward at certification (`ta < tb`), and the
+        // line's direction is unit, so over the reals the chord's length
+        // is `tb − ta > 0`. A chord shorter than the format's squares
+        // reach (about 1e-154 m at `f64`) still reads its length as zero,
+        // as any plain norm does, and the chord door then answers poison
+        // ([`UnitVec3::chord`]) rather than a direction.
+        let (e_unit, len) = UnitVec3::chord(chord);
+        let e = e_unit.get();
         let q0 = pa - self.center;
         // `‖q‖² = (s + b)² + d2`, `d2` read off the foot's own offset
         // as [`piece_distance`] reads it, which does not cancel far
         // from `center` as `q0·q0 − b²` does.
         let (b, rho) = geom::Line {
             origin: self.center,
-            dir: e,
+            dir: e_unit,
         }
         .height_and_distance(pa);
         let d2 = rho.powi(2);
@@ -627,35 +660,74 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// plane** of unit normal `n`: positive certifies that they do not meet;
 /// `None` for a carrier with no closed form here.
 ///
-/// A circle is read whole: every point of the other piece is
+/// A segment and a circle or an ellipse are read on the conic
+/// ([`conic_off_segment`]); two conics by their discs
+/// ([`rounds_apart`]). Two segments are read by each one's line: two
+/// segments that do not meet always leave one of them wholly on one
+/// side of the other's line.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
+fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
+        let geom::Line { origin, dir } = x.as_line()?;
+        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
+        Some(low.max(T::zero() - high))
+    };
+    match (a.0.conic(), b.0.conic()) {
+        (Some(_), Some(_)) => rounds_apart(a, b),
+        (Some(k), None) => conic_off_segment(k, a.1, b),
+        (None, Some(k)) => conic_off_segment(k, b.1, a),
+        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
+    }
+}
+
+/// **A lower bound on the distance between the conic `k` over `window`
+/// and a segment** (`None` when the piece is not a segment), read as a
+/// distance from the point the conic stores
+/// ([`geom::Position::segment_distance_over`]).
+// sole-bounds: selection — `apart`'s segment-against-a-conic reading: it reads no bracket itself
+// (its reads are `Position::segment_distance_over`'s), and its result is one term of
+// `CapSliver::inside_point` or `ring_inside`, which only `sure` decides, so it inherits that door's
+// DL5(b) disposition and no other
+fn conic_off_segment<T: Bounds>(
+    k: &dyn geom::Conic<T>,
+    window: (T, T),
+    (carrier, span): Piece<'_, T>,
+) -> Option<T> {
+    let geom::Line { origin, dir } = carrier.as_line()?;
+    Some(
+        k.position()
+            .segment_distance_over(origin, dir, span, window),
+    )
+}
+
+/// **A lower bound on the distance between two conic pieces in one
+/// plane**, each conic's whole carrier read against the other's piece:
+/// every point of the other piece is
 /// `‖x − o‖ ∈ [near, far]` from its centre ([`piece_distance`]), so at
 /// least `near − radius` from it outside and `radius − far` inside. An
 /// ellipse is read the same way through the disc of its major
 /// semi-axis, which holds it, and the disc of its minor, which it holds.
-/// Two segments are read by each one's line: two segments that do not
-/// meet always leave one of them wholly on one side of the other's line.
-fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
+#[expect(
+    clippy::disallowed_methods,
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
+)]
+fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
         c.conic()
-            .map(|k| (k.frame().origin, k.speed_hi(), k.speed_lo()))
+            .map(|k| (k.frame().origin(), k.speed_hi(), k.speed_lo()))
     };
     let about = |(o, outer, inner): (Point3<T>, T, T), (carrier, window): Piece<'_, T>| {
         let (near, far) = piece_distance(carrier, window, o)?;
         Some((near - outer).max(inner - far))
     };
-    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
-        let geom::Line { origin, dir } = x.as_line()?;
-        let (low, high) = piece_along(y, window, origin, n.cross(dir).normalize())?;
-        Some(low.max(T::zero() - high))
-    };
-    match (round(a.0), round(b.0)) {
-        (Some(ra), Some(rb)) => Some(about(ra, b)?.max(about(rb, a)?)),
-        (Some(ra), None) => about(ra, b),
-        (None, Some(rb)) => about(rb, a),
-        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
-    }
+    Some(about(round(a.0)?, b)?.max(about(round(b.0)?, a)?))
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> CapSliver<T> {
     /// **How surely the point `p` of the end plane lies inside `S`**:
     /// positive when it certainly does; `None` on a chord end whose rims
@@ -692,8 +764,8 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let mut least = (section.minor() * (section.scaled(q) - T::one()))
             .min(b.axis.cross(ua).normalize().dot(q))
             .min(ub.cross(b.axis).normalize().dot(q));
-        let ray = Curve3::line(self.center, q);
-        let span = (T::zero(), T::one());
+        let (ray, reach) = geom::Line::chord(self.center, p);
+        let (ray, span) = (Curve3::Line(ray), (T::zero(), reach));
         for (rim, window) in &b.rims {
             least = least.min(apart((&ray, span), (rim, *window), b.axis)?);
         }
@@ -746,18 +818,22 @@ impl<T: Decide + Bounds> CapSliver<T> {
         cut: bool,
         band: Band,
     ) -> CycleReading<T> {
-        if !cut && let Some(depth) = self.ring_inside(pieces).filter(|d| sure(*d, band)) {
+        if !cut
+            && let Some(depth) = self
+                .ring_inside(pieces)
+                .filter(|d| sure(RING_INSIDE, *d, band))
+        {
             return CycleReading::Inside(T::zero() - depth);
         }
         let deepest = pieces
             .iter()
             .filter_map(|&(carrier, window)| self.reaches_in(carrier, window))
-            .filter(|x| sure(*x, band))
+            .filter(|x| sure(REACHES_IN, *x, band))
             .reduce(|m, x| m.max(x));
         let reaches_out = cut
             || pieces.iter().any(|&(carrier, window)| {
                 self.reaches_out(carrier, window)
-                    .is_some_and(|x| sure(x, band))
+                    .is_some_and(|x| sure(REACHES_OUT, x, band))
             });
         match deepest.filter(|_| reaches_out) {
             Some(depth) => CycleReading::Crossing(T::zero() - depth),
@@ -839,11 +915,15 @@ impl<T: Decide + Bounds> CapSliver<T> {
     /// # Errors
     ///
     /// [`BlendError::UnsupportedGeometry`] when a rim carries no
-    /// certified line, circle or ellipse; [`BlendError::UnsupportedRunOut`] from
+    /// certified line, circle or ellipse; [`BlendError::UnbuiltEnd`] from
     /// a foot off its rim's span; [`BlendError::BodyNotIntact`] when the
     /// old vertex, a rim, or the end face's half of a rim does not
     /// resolve, or a round end curve does not run forward from one foot
     /// to the other.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn of(
         body: &Body<T>,
         vertex: VertexKey,
@@ -863,31 +943,22 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let (center, round) = match curve {
             EndCurve::Chord => (foot_a.mid(foot_b), None),
             EndCurve::Round(arc) => {
-                // The frame with the major semi-axis first
-                // (`Curve3::major_frame`).
-                let (center, axis, major, minor, u) = match *arc {
-                    Curve3::Circle(geom::Circle {
-                        frame:
-                            geom::Frame {
-                                origin: center,
-                                axis,
-                                u_ref,
-                            },
-                        radius,
-                    }) => (center, axis, radius, radius, u_ref),
-                    ref ellipse @ Curve3::Ellipse(geom::Ellipse {
-                        frame:
-                            geom::Frame {
-                                origin: center,
-                                axis,
-                                ..
-                            },
-                        ..
-                    }) => {
-                        let Some(f) = ellipse.major_frame() else {
-                            unreachable!("an Ellipse carrier has a major frame")
-                        };
-                        (center, axis, f.major, f.minor, f.major_dir)
+                // The carrier moved to the origin, its major semi-axis
+                // first (as `Curve3::major_frame` reads it).
+                let origin = Point3::origin();
+                let (center, axis, shape) = match *arc {
+                    Curve3::Circle(circle) => (
+                        circle.frame().origin(),
+                        circle.axis(),
+                        SectionShape::Circle(circle.centred_at(origin)),
+                    ),
+                    Curve3::Ellipse(the_ellipse) => {
+                        let major_first = the_ellipse.major_first();
+                        (
+                            the_ellipse.frame().origin(),
+                            the_ellipse.axis(),
+                            SectionShape::Ellipse(major_first.centred_at(origin)),
+                        )
                     }
                     Curve3::Line(_)
                     | Curve3::Spiric { .. }
@@ -906,24 +977,18 @@ impl<T: Decide + Bounds> CapSliver<T> {
                          the other",
                     )
                 };
-                let (ta, tb) = arc_window(arc, foot_a, foot_b).ok_or_else(backward)?;
+                let (ta, tb) = arc_window(arc, foot_a, None, foot_b).ok_or_else(backward)?;
                 if (tb - ta).lo() <= 0.0 {
                     return Err(backward());
                 }
-                let frame = SectionFrame {
-                    shape: geom::Ellipse::new(
-                        geom::Frame::new(Point3::origin(), axis, u),
-                        major,
-                        minor,
-                    ),
-                };
+                let frame = SectionFrame { shape };
                 (center, Some((frame, axis)))
             }
         };
         let toward = (pv - center).normalize();
         let mut directions = vec![toward];
         if let Some((frame, _)) = round {
-            let (u, w) = (frame.shape.frame.u_ref, frame.shape.frame.v_ref());
+            let (u, w) = frame.conic().plane_basis();
             directions.extend([u, -u, w, -w]);
         }
         // `reach` and the floors over the rim pieces alone: `A` adds no
@@ -934,7 +999,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                 unbuilt_geometry(
                     EntityId::Edge(rims[i].0),
                     "an end face's rim is neither a line, a circle nor an ellipse, the only \
-                     rims the sliver's extent is closed-form over",
+                     rims the sliver's extent is read over",
                 )
             };
             let (_, far) = piece_distance(carrier, *window, center).ok_or_else(unsupported)?;
@@ -978,16 +1043,18 @@ impl<T: Decide + Bounds> CapSliver<T> {
 
 /// **Where a foot lands on its rim**: the parameter the carve splits the
 /// rim at, strictly inside the rim's stored span — or the one refusal
-/// for a foot that is not ([`FOOT_INSIDE_A_FACE`]), read at the plan on
+/// for a foot that is not ([`UnbuiltEnd::FootInsideAFace`]), read at the plan on
 /// the source rim and again by the carve on the live one. Between the
 /// two reads the only thing that changes a rim is another cut-off's
 /// split from its other end, which [`shared_rims_clear`] meters first.
 ///
 /// # Errors
 ///
-/// [`BlendError::UnsupportedRunOut`] for a foot off its rim's span;
+/// [`BlendError::UnbuiltEnd`] for a foot off its rim's span;
 /// [`BlendError::UnsupportedGeometry`] / [`BlendError::BodyNotIntact`]
 /// from the read ([`split_param_in_span`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
     body: &Body<T>,
     rim: EdgeKey,
@@ -995,13 +1062,8 @@ pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
     foot: Point3<T>,
 ) -> Result<T, BlendError> {
     split_param_in_span(body, rim, foot)?
-        .ok_or_else(|| unbuilt_run_out(EntityId::Vertex(vertex), FOOT_INSIDE_A_FACE))
+        .ok_or_else(|| unbuilt_end(UnbuiltEnd::FootInsideAFace { vertex }))
 }
-
-/// The refusal for two band ends — cut-offs, or a cut-off and a turn,
-/// or two turns — whose feet on one shared rim cross or coincide.
-pub(in crate::blend) const FEET_CROSS_ON_A_SHARED_RIM: &str = "two band ends' feet cross or \
-     coincide on the rim they share, so the regions they take from the faces beside it meet";
 
 /// **Two splits on one rim, metered before any mutation.** A rim
 /// joins two vertices and a band may be cut off at each — two bands
@@ -1021,11 +1083,13 @@ pub(in crate::blend) const FEET_CROSS_ON_A_SHARED_RIM: &str = "two band ends' fe
 ///
 /// # Errors
 ///
-/// [`BlendError::UnsupportedRunOut`] ([`FEET_CROSS_ON_A_SHARED_RIM`],
-/// or [`FOOT_INSIDE_A_FACE`] from a foot's read);
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`] on the rim, or
+/// [`UnbuiltEnd::FootInsideAFace`] from a foot's read);
 /// [`BlendError::Escalated`] for feet apart within the band;
 /// [`BlendError::UnsupportedGeometry`] / [`BlendError::BodyNotIntact`]
 /// from a rim's read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
     body: &Body<T>,
     feet: impl IntoIterator<Item = (EdgeKey, VertexKey, Point3<T>)>,
@@ -1071,12 +1135,7 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
         } else {
             t0 - t1
         };
-        if !feet_in_order(rim, Margin::metered(span, rate), band)? {
-            return Err(unbuilt_run_out(
-                EntityId::Edge(rim),
-                FEET_CROSS_ON_A_SHARED_RIM,
-            ));
-        }
+        feet_in_order(rim, Margin::metered(span, rate), band)?;
     }
     Ok(())
 }
@@ -1085,28 +1144,29 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
 /// (`fillet3_cut_off_feet`): the one decision behind every feet-order
 /// meter, two cut-offs' feet on a shared rim ([`shared_rims_clear`]) and
 /// a straight link's two feet beside a junction
-/// ([`crate::blend::junction::feet_clear`]). `margin` is the span from the
-/// first foot to the second: `true` where the feet stand definitely
-/// apart in order, `false` where they cross or coincide, which each
-/// caller refuses typed in its own words.
+/// ([`crate::blend::junction::feet_clear`]). `margin` is the separation
+/// from the first foot to the second in metres, as
+/// [`UnbuiltEnd::FeetCross`]'s field says for each caller.
 ///
 /// # Errors
 ///
-/// [`BlendError::Escalated`] for feet apart only within the band.
-pub(in crate::blend) fn feet_in_order<T: Decide + Bounds>(
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`], with the margin)
+/// where the feet cross or coincide; [`BlendError::Escalated`] for feet
+/// apart only within the band.
+pub(in crate::blend) fn feet_in_order<T: Decide>(
     edge: EdgeKey,
     margin: Margin<T>,
     band: Band,
-) -> Result<bool, BlendError> {
-    Ok(matches!(
-        classify(
-            BlendSite::Link { edge },
-            BlendDecision::CutOffFeet,
-            margin,
-            band,
-        )?,
-        Sign::Positive
-    ))
+) -> Result<(), BlendError> {
+    let decision = BlendDecision::CutOffFeet;
+    let decided = classify_reported(BlendSite::edge(edge), decision, margin, band)?;
+    match decided.sign {
+        Sign::Positive => Ok(()),
+        Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
+            edge,
+            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+        })),
+    }
 }
 
 /// **One rim's piece from its foot to the old vertex**: the rim's stored
@@ -1118,9 +1178,11 @@ pub(in crate::blend) fn feet_in_order<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`BlendError::UnsupportedRunOut`] from the foot's parameter
+/// [`BlendError::UnbuiltEnd`] from the foot's parameter
 /// ([`foot_param`]); [`BlendError::BodyNotIntact`] when the rim does not
 /// resolve, carries no certified carrier, or does not end at `vertex`.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 fn rim_piece<T: Decide + Bounds>(
     body: &Body<T>,
     rim: EdgeKey,
@@ -1182,6 +1244,8 @@ pub(in crate::blend) fn end_rims<T: Decide>(
 /// and [`retire_fragment`]'s, shared with the ladder rim phase's
 /// meridian splits. The `near` piece always dies here: it is the remnant
 /// the end face's `kev` folds away with the sliver.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[allow(clippy::too_many_arguments)]
 fn split_rim<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -1201,7 +1265,8 @@ fn split_rim<T: Decide + Bounds + topo::AtRestPolicy>(
 
 /// One new edge awaiting its description, as
 /// [`Described`](crate::blend::surgery::Described) holds it.
-pub(in crate::blend) type DescribedEdge<T> = (EdgeKey, ContactCarrier<T>, EdgeKey);
+pub(in crate::blend) type DescribedEdge<T> =
+    (EdgeKey, ContactCarrier<T>, crate::blend::chain::LinkAt);
 
 /// The two split rims of one cut-off end — `face_a`'s, then `face_b`'s —
 /// as [`cut_off`] leaves them for [`fold_sliver`].
@@ -1219,11 +1284,13 @@ pub(in crate::blend) struct CutRims {
 /// # Errors
 ///
 /// [`BlendError::Op`] when an Euler operator refuses;
-/// [`BlendError::UnsupportedRunOut`] for a foot off its live rim's span
+/// [`BlendError::UnbuiltEnd`] for a foot off its live rim's span
 /// ([`foot_param`]), which the plan's reads and [`shared_rims_clear`]
 /// leave no route to; [`BlendError::UnsupportedGeometry`] from a rim's
 /// read; [`BlendError::BodyNotIntact`] where a cycle read disagrees with
 /// the plan.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     end: &EndCut<T>,
@@ -1268,7 +1335,14 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
-    Ok((CutRims { a, b }, (created.edge, end.carrier(), crease)))
+    Ok((
+        CutRims { a, b },
+        (
+            created.edge,
+            end.carrier(),
+            crate::blend::chain::LinkAt::edge(crease),
+        ),
+    ))
 }
 
 /// **Carve step 3 at one end**: fold the sliver into `band` across the
@@ -1292,7 +1366,7 @@ pub(in crate::blend) fn fold_sliver<T: Decide>(
     let (ahp, ahm) = halves_of(body, rims.a.near)
         .ok_or_else(|| unresolved(EntityId::Edge(rims.a.near), "a split rim's near piece"))?;
     // The sliver is on whichever side of the near piece is NOT the band.
-    let dying = if face_of_half(body, ahp) == Some(band) {
+    let dying = if body.face_of_half_edge(ahp) == Some(band) {
         ahm
     } else {
         ahp
@@ -1316,8 +1390,24 @@ pub(in crate::blend) fn fold_sliver<T: Decide>(
     Ok(())
 }
 
+/// The end face's calls of `reach::sure`, one site per call.
+const RING_INSIDE: TestSite = TestSite::new(
+    "blend_end_face_ring_inside",
+    "a ring lies surely inside the end face",
+);
+const REACHES_IN: TestSite = TestSite::new(
+    "blend_end_face_reaches_in",
+    "a piece reaches surely into the end face",
+);
+const REACHES_OUT: TestSite = TestSite::new(
+    "blend_end_face_reaches_out",
+    "a piece reaches surely out of the end face",
+);
+
 #[cfg(test)]
 mod line_meter_fuzz;
+#[cfg(test)]
+mod poly_rows;
 
 #[cfg(test)]
 mod tests {
@@ -1346,15 +1436,15 @@ mod tests {
                 rims: [EdgeKey::default(); 2],
                 center: Point3::new(f(0.0), f(0.0), f(0.0)),
                 inside: self.section.map(|(a, major, minor)| SectionFrame {
-                    shape: geom::Ellipse::new(
+                    shape: super::SectionShape::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(
                             Point3::new(f(0.0), f(0.0), f(0.0)),
                             Vec3::new(f(0.0), f(0.0), f(1.0)),
                             v(a.cos(), a.sin()),
                         ),
-                        f(major),
-                        f(minor),
-                    ),
+                        geom_core::Size::fixture(f(major)),
+                        geom_core::Size::fixture(f(minor)),
+                    )),
                 }),
                 reach: f(self.reach),
                 floors: self
@@ -1370,23 +1460,16 @@ mod tests {
         /// `Interval`.
         pub(super) fn meter(&self, a: (f64, f64), b: (f64, f64)) -> (f64, Interval) {
             let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
-            let dir = Vec3::new(b.0 - a.0, b.1 - a.1, 0.0);
             let iv = Interval::from_f64;
+            // The segment is its chord, its span in metres, at each scalar
+            // from its own two ends.
+            let ip = |x: f64, y: f64| Point3::new(iv(x), iv(y), iv(0.0));
+            let (line, len) = geom::Line::chord(at(a.0, a.1), at(b.0, b.1));
+            let (line_i, len_i) = geom::Line::chord(ip(a.0, a.1), ip(b.0, b.1));
             (
-                self.sliver::<f64>().line_clearance(
-                    geom::Line {
-                        origin: at(a.0, a.1),
-                        dir,
-                    },
-                    (0.0, 1.0),
-                ),
-                self.sliver::<Interval>().line_clearance(
-                    geom::Line {
-                        origin: Point3::new(iv(a.0), iv(a.1), iv(0.0)),
-                        dir: Vec3::new(iv(dir.x), iv(dir.y), iv(0.0)),
-                    },
-                    (iv(0.0), iv(1.0)),
-                ),
+                self.sliver::<f64>().line_clearance(line, (0.0, len)),
+                self.sliver::<Interval>()
+                    .line_clearance(line_i, (iv(0.0), len_i)),
             )
         }
 
@@ -1527,11 +1610,12 @@ mod tests {
                             "{what}, {scalar}: {a:?} → {b:?}: {read} is below the least G {least}"
                         );
                     }
-                    let carrier = Curve3::line(
-                        Point3::new(a.0, a.1, 0.0),
-                        Vec3::new(b.0 - a.0, b.1 - a.1, 0.0),
-                    );
-                    let whole = region.sliver::<f64>().whole_clearance(&carrier, (0.0, 1.0));
+                    let (chord, chord_len) =
+                        geom::Line::chord(Point3::new(a.0, a.1, 0.0), Point3::new(b.0, b.1, 0.0));
+                    let carrier = Curve3::Line(chord);
+                    let whole = region
+                        .sliver::<f64>()
+                        .whole_clearance(&carrier, (0.0, chord_len));
                     handed_over += usize::from(m > 1e-3 && whole.is_some_and(|w| w <= 0.0));
                 }
             }
@@ -1566,8 +1650,10 @@ mod tests {
         let (a, b) = (at(-1.0e4), at(1.0e4));
         let (m, iv) = region.meter(a, b);
         assert!((m + 0.15).abs() < 1e-11, "f64 reads {m}, not −0.15");
+        // `1.0047e-10` under: the chord's far end rounds at `1e4` m on
+        // its unit direction, where a stated `b − a` landed on `b`.
         assert!(
-            iv.lo() <= -0.15 && iv.lo() > -0.15 - 1e-10,
+            iv.lo() <= -0.15 && iv.lo() > -0.15 - 2e-10,
             "Interval reads {iv:?}, not −0.15"
         );
     }
@@ -1621,8 +1707,14 @@ mod tests {
             "f64 reads {m}, the least G is {least}: {}",
             what()
         );
+        // The chord's far end is `a + e·len` on its unit direction,
+        // rounded at the reach of `a`, where a stated `b − a` landed on `b`
+        // exactly: over the length, that rounding is `e`'s width, and the
+        // reading carries it at the reach of the centre.
+        let far_end = 8.0 * f64::EPSILON * (1.0 + a.0.hypot(a.1)).powi(2) / scale;
         assert!(
-            iv.lo() <= least + slack && iv.lo() >= m - 1e-12 * (1.0 + a.0.hypot(a.1) + scale),
+            iv.lo() <= least + slack
+                && iv.lo() >= m - 1e-12 * (1.0 + a.0.hypot(a.1) + scale) - far_end,
             "Interval reads {iv:?}, f64 {m}, the least G is {least}: {}",
             what()
         );
@@ -1706,18 +1798,25 @@ mod tests {
         let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
         let v = |x: f64, y: f64| Vec3::new(x, y, 0.0);
         let rim = |o: Point3<f64>, d: Vec3<f64>| {
-            (Curve3::Line(geom::Line { origin: o, dir: d }), (0.0, 1.0))
+            // The rim is its chord `o → o + d`, its span in metres.
+            (
+                Curve3::Line(geom::Line {
+                    origin: o,
+                    dir: geom_core::UnitVec3::squared(d),
+                }),
+                (0.0, d.norm()),
+            )
         };
         CapSliver {
             cap: FaceKey::default(),
             rims: [EdgeKey::default(); 2],
             center: p(0.0, 0.0),
             inside: Some(SectionFrame {
-                shape: geom::Ellipse::new(
+                shape: super::SectionShape::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(p(0.0, 0.0), Vec3::unit_z(), v(1.0, 0.0)),
-                    1.0,
-                    1.0,
-                ),
+                    geom_core::Size::fixture(1.0),
+                    geom_core::Size::fixture(1.0),
+                )),
             }),
             reach: 2f64.sqrt(),
             floors: Vec::new(),
@@ -1737,7 +1836,7 @@ mod tests {
         Curve3::circle(
             Point3::new(x, y, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
-            r,
+            geom_core::Size::fixture(r),
             Vec3::new(1.0, 0.0, 0.0),
         )
     }
@@ -1860,6 +1959,59 @@ mod tests {
         assert!(
             past.is_some_and(|x| (x + 0.4 / 2f64.sqrt()).abs() < 1e-12),
             "(−0.3, −0.3) reads out by its distance past the chord: {past:?}"
+        );
+    }
+
+    /// **Two crossed feet on a shared ARC read their distance along it**
+    /// (`fillet3_cut_off_feet`): the parameter span metered at the
+    /// carrier's speed, which on a circle of radius one half is that
+    /// radius. On the top rim arc from azimuth 0 to 120° of a cylinder
+    /// of radius 0.5, the foot beside the 0° vertex stands at 80° and
+    /// the foot beside the 120° vertex at 40°, so they cross by 40° of
+    /// arc, `0.5 · 2π/9` metres.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    fn crossed_feet_on_a_shared_arc_read_their_distance_along_it() {
+        use crate::blend::BlendError;
+        use crate::blend::UnbuiltEnd;
+        let r = 0.5;
+        let body = crate::test_support::disc_of_arcs(3, r, 1.0, Tol::witness());
+        let at = |deg: f64| {
+            let a = deg.to_radians();
+            Point3::new(r * Real::cos(a), r * Real::sin(a), 1.0)
+        };
+        let azimuth = |v: topo::VertexKey| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            (p.z == 1.0).then(|| Real::atan2(p.y, p.x).to_degrees().round())
+        };
+        let (rim, v0, v120) = body
+            .edges()
+            .find_map(|(k, _)| {
+                let (a, b) = body.edge_vertices(k)?;
+                match (azimuth(a)?, azimuth(b)?) {
+                    (x, y) if x == 0.0 && y == 120.0 => Some((k, a, b)),
+                    (x, y) if x == 120.0 && y == 0.0 => Some((k, b, a)),
+                    _ => None,
+                }
+            })
+            .expect("the top rim arc from 0 to 120 degrees");
+        let band = Band::linear(Tol::witness()).unwrap();
+        let got =
+            super::shared_rims_clear(&body, [(rim, v0, at(80.0)), (rim, v120, at(40.0))], band);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) = got else {
+            panic!("crossed feet on the arc refuse, got {got:?}")
+        };
+        assert_eq!(edge, rim, "the shared rim");
+        assert_eq!(margin.sign, geom_core::Sign::Negative, "crossed feet");
+        let reading = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        let along = r * 40f64.to_radians();
+        assert!(
+            (reading + along).abs() < 1e-9,
+            "40 degrees of a 0.5 m arc, {along:e} m crossed, got {reading:e} m"
         );
     }
 }

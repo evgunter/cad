@@ -32,7 +32,7 @@ fn on((u, v): (f64, f64)) -> Point3<f64> {
 #[derive(Clone, Copy)]
 struct Cfg {
     transposed: bool,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 }
 
 impl Cfg {
@@ -74,7 +74,7 @@ fn sheet(cfg: Cfg) -> (Body<f64>, FaceKey) {
     .unwrap();
     let uv = [(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)];
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(on(uv[0]), true).unwrap();
+    let seed = body.mvfs(on(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
@@ -88,14 +88,11 @@ fn sheet(cfg: Cfg) -> (Body<f64>, FaceKey) {
         let line = EdgeCurveSpec::line_between(on(a), on(b));
         let len = line.param_end;
         EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::chart_image(
-                key,
-                geom_brep::Pcurve::IsoLine {
-                    p0: cfg.chart(a),
-                    pl: (cfg.chart(b) - cfg.chart(a)) / len,
-                    ends: None,
-                },
-            ),
+            description: geom_brep::EdgeDescriptionSpec::chart_image(key, {
+                let (p0, pl) = (cfg.chart(a), (cfg.chart(b) - cfg.chart(a)) / len);
+                geom_brep::Pcurve::iso_line_for_tests([p0.x, p0.y], [pl.x, pl.y])
+                    .expect("the ring's edges run along the chart's axes")
+            }),
             ..line
         }
     };
@@ -150,9 +147,7 @@ fn plane_through(
 ) -> crate::geometry::SurfaceKey {
     let along = (b - a).normalize();
     body.add_surface(geom::Surface::Plane {
-        origin: a,
-        normal: Vec3::unit_z().cross(along),
-        u_ref: along,
+        frame: geom::Frame::new(a, Vec3::unit_z().cross(along), along),
     })
 }
 
@@ -305,7 +300,7 @@ fn island(
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
     ChordJoiner::new(band())
-        .rehome_rings(&mut body, face, made.face, remainder)
+        .rehome_rings(&mut body, face, made.face, remainder, tol())
         .unwrap();
     let moved = rings
         .into_iter()
@@ -330,7 +325,10 @@ fn a_spline_wall_island_winds_as_its_corners_turn_about_the_outward_normal() {
         (false, false, Sign::Negative),
         (true, false, Sign::Positive),
     ] {
-        let cfg = Cfg { transposed, sense };
+        let cfg = Cfg {
+            transposed,
+            sense: geom_brep::FaceSense::of_same_sense(sense),
+        };
         let (wound, _) = island(cfg, CORNERS, &[]);
         assert_eq!(
             wound,
@@ -366,7 +364,14 @@ fn a_spline_wall_island_places_its_bystanders() {
     ];
     let want = [true, true, true, false, false, false];
     for (transposed, sense) in [(false, true), (true, false)] {
-        let (_, moved) = island(Cfg { transposed, sense }, CORNERS, &points);
+        let (_, moved) = island(
+            Cfg {
+                transposed,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+            CORNERS,
+            &points,
+        );
         assert_eq!(moved, want, "transposed {transposed}, sense {sense}");
     }
 }

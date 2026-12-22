@@ -4,7 +4,7 @@
 //! [`validate_document`] holds every direction-independent document
 //! check and is invoked by BOTH doors — at save on the in-memory
 //! document before a byte is written, at load on the parsed document
-//! before replay. A document that would refuse to load is therefore
+//! before anything else sees it. A document that would refuse to load is therefore
 //! impossible to save by construction: not two mirrored door sets
 //! kept in sync by a sweep, but code that is literally the same and
 //! cannot drift.
@@ -17,47 +17,40 @@
 //! that walk's own variant; a second hand-written list here is exactly
 //! what undercounted twice.
 //!
-//! Two things no roster can carry stay in prose. **The ORDER** — which
+//! One thing no roster can carry stays in prose: **the ORDER** — which
 //! adjacencies are contracts and which are free — is on
-//! [`validate_document`]. **Why most walks read the SNAPSHOT only** is
-//! this, said once instead of at each: a `DeclareVar` in the log
-//! carries its payload through `apply` on replay, which is the same
-//! door and the same check, so a second walk over the log would ask a
-//! question `apply` has already answered. Every walk that says
-//! "snapshot only" holds for this reason and no other.
+//! [`validate_document`].
 //!
 //! The genuinely asymmetric residue stays at its door and is the
 //! symmetry sweep's whole remit now: header/parse/position errors and
 //! the wire-only canonical-set rule ([`super::wire`]) are load-only by
 //! nature; serializer failure is save-only; ε reconciliation is
-//! process state, not a document property. Log replayability is
-//! shared STRUCTURALLY instead — both doors replay through
-//! [`crate::edit::apply`].
+//! process state, not a document property.
 
+use crate::Said;
 use crate::appearance::AppearanceRecord;
 use crate::distribution::DistributionFault;
 use crate::doc::{
     DocParamField, ExpansionFault, FreeVar, NameCarrier, VarName, VarReadFault, WitnessSiteFault,
 };
-use crate::edit::DocEdit;
 use crate::expr::Expr;
 use crate::meta::MetaVersionError;
 use crate::node::SlotId;
 use crate::node::{AssertionBoundFault, Node, RecipeNodeId};
-use crate::program::{ProfileDoc, ProfileProgram, ProgramRefusal};
+use crate::program::{ProfileDoc, ProgramRefusal};
+use crate::say;
+use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
 use crate::var::{VarId, VarKind, VarRef};
-use geom_core::Tol;
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
 pub enum NonFiniteSite {
     /// The recorded ε.
     Epsilon,
-    /// A continuous free variable: one the snapshot holds, by its name
-    /// where it has one, or one a logged edit addresses, as the edit
-    /// addresses it.
+    /// A continuous free variable the document holds, by its name where
+    /// it has one.
     DocParam {
         /// The variable.
         var: VarRef,
@@ -67,34 +60,22 @@ pub enum NonFiniteSite {
         /// rather than discarding the answer.
         field: DocParamField,
     },
-    /// A float inside an appearance record's metadata (snapshot, or a
-    /// logged `SetAppearanceMeta`).
+    /// A float inside an appearance record's metadata.
     Metadata {
         /// The attributed name, its minting node spoken from the
-        /// snapshot: a name a logged edit carries whose node only a
-        /// later edit inserts reads as a node the snapshot does not
-        /// hold.
+        /// document.
         name: SpokenName,
         /// The metadata key.
         key: String,
         /// Path within the value tree (dot/index notation).
         path: String,
     },
-    /// A float carried by an edit in the log; `index` is the edit's
-    /// position, `inner` the site within that edit's payload.
-    Edit {
-        /// The edit's index in the log.
-        index: usize,
-        /// The site within the edit.
-        inner: Box<NonFiniteSite>,
-    },
 }
 
 // The site prose. Each arm names WHERE the float sits, in the
-// vocabulary a document author reads — the recursive `Edit` arm
-// forwards the inner site rather than re-stating it.
-impl core::fmt::Display for NonFiniteSite {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+// vocabulary a document author reads.
+impl crate::Say for NonFiniteSite {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Epsilon => f.write_str("the recorded ε"),
             Self::DocParam {
@@ -105,10 +86,21 @@ impl core::fmt::Display for NonFiniteSite {
                 write!(f, "{}, {field}", SiteVar(var))
             }
             Self::Metadata { name, key, path } => {
-                write!(f, "metadata {key:?} on {name}, at {path}")
+                say!(
+                    f,
+                    format_args!("metadata {key} on ", key = geom_core::prose::Quoted(key)),
+                    Said(&name, by),
+                    format_args!(", at {path}")
+                )
             }
-            Self::Edit { index, inner } => write!(f, "edit {index}, {inner}"),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for NonFiniteSite {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -144,48 +136,46 @@ impl core::fmt::Display for SiteVar<'_> {
 /// record of the round that measured it, not a census kept current.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Walk {
-    /// [`first_non_finite`] over ε, the params, the appearance records
-    /// and the edit log — every float the format would write, checked
-    /// finite, with a typed site name.
+    /// [`first_non_finite`] over ε, the params and the appearance
+    /// records — every float the format would write, checked finite,
+    /// with a typed site name.
     ///
     /// Expression literals are finite BY CONSTRUCTION (`Formula::literal`
     /// refuses non-finite — ruled door 1; the load side re-runs the
     /// same constructors), so this walk covers the float carriers
     /// outside that door: profile PLANE PLACEMENTS (program args are
     /// Exprs, already doored), continuous doc params, the recorded ε,
-    /// and D7 metadata trees, in the snapshot AND in the edit log. A
-    /// NEW float-carrying field must join it — the D2 round-trip
+    /// and D7 metadata trees. A NEW float-carrying field must join it — the D2 round-trip
     /// property tests are the tripwire. Post-parse it cannot fire —
     /// JSON has no non-finite tokens — which is the asymmetry being
     /// BYTE-level, not a reason to fork the validator.
     NonFinite,
     /// [`first_distribution_fault`] over the variable table: the E2
     /// invariants of every doc param's distribution beyond finiteness,
-    /// by the same `Distribution::check` the edit door runs. Snapshot
-    /// only.
+    /// by the same `Distribution::check` the edit door runs.
     Distribution,
     /// [`first_display_unit_fault`] over the variable table: every
     /// document parameter's authored display unit measures the
     /// dimension it was declared with. A literal needs no twin walk
     /// (`Formula::literal_with_unit` makes the pairing at construction and
     /// the load side re-runs it); a `FreeVar` does, because its
-    /// payload is `pub` and its dimension is data. Snapshot only.
+    /// payload is `pub` and its dimension is data.
     DisplayUnit,
     /// [`first_var_fault`] over the variable table (VARIABLES-DESIGN
     /// VR1–VR3): the mint log it asks counts up from one, every
     /// variable's stored kind is its definition's,
     /// every id is logged in the mint as a variable's, every name sits
-    /// on a live variable, and no name is held twice. Snapshot only.
+    /// on a live variable, and no name is held twice.
     Vars,
     /// [`first_output_fault`] over the variable table and the node map
     /// (D10): every output row names a live node, a port of its
     /// signature and that port's kind, no port has two rows, and every
-    /// live node has a row for each of its ports. Snapshot only.
+    /// live node has a row for each of its ports.
     OutputSignature,
     /// [`first_selection_fault`] over the variable table (D10): every
     /// selection is of a selection kind, holds its names in that kind's
     /// stored form, and reads a body variable the mint holds, which, when
-    /// live, is a `Body` no world placement defines. Snapshot only.
+    /// live, is a `Body` no world placement defines.
     Selection,
     /// [`first_pose_fault`] over the variable table (D10): every pose
     /// definition reads minted variables, a live read at a kind it
@@ -193,33 +183,31 @@ pub(crate) enum Walk {
     /// a flip, no role is read off a pose that does not offer it or at
     /// a read that does not admit its kind, a move's, a flip's and a
     /// carried pose's stored kind is its read's, and no definition reaches itself through its reads — the
-    /// predicates the seat door asks of a pose it mints. Snapshot only.
+    /// predicates the seat door asks of a pose it mints.
     Pose,
     /// [`first_definition_read_fault`] over every defined variable's
     /// definition: it holds no name leaf, and every variable it reads
     /// is one the mint log holds, read at its kind when live — the
     /// predicate the edit doors ask (`Doc::var_read_faults`). A
     /// definition reading a deleted variable is legal, as a slot's
-    /// reader is (VR7). Snapshot only.
+    /// reader is (VR7).
     DefinitionRead,
     /// [`Doc::observed_read_fault`](crate::Doc) over every construction's
     /// slots (D10): none reads an observed variable — a measure's
     /// output, or a definition reading one, directly or through
     /// another — which only an assertion reads. The edit door's
-    /// `ConstructionReadsObserved`, asked of a file. Snapshot only.
+    /// `ConstructionReadsObserved`, asked of a file.
     ObservedRead,
     /// [`first_definition_cycle`] over the variable table (VR3): no
     /// definition reads its own variable back, and no variable's
     /// expansion outgrows [`crate::edit::DEFINITION_NODE_BOUND`].
     /// After the read walk, so a cycle is a cycle of live variables.
-    /// Snapshot only.
     DefinitionCycle,
     /// [`first_slot_read_fault`] over every slot expression's readers,
     /// by the same `Doc::var_read_faults` the edit doors ask: a reader
     /// names a minted variable, and a live one at its kind. A reader of
     /// a variable minted and since deleted is legal — it is that
     /// variable's unresolved reader (VR7), refused at evaluation.
-    /// Snapshot only.
     SlotRead,
     /// [`first_payload_read_fault`] over the readers of every
     /// expression no slot addresses, asking that same one predicate.
@@ -235,19 +223,23 @@ pub(crate) enum Walk {
     /// names a minted variable, and a live one of a kind its seat
     /// admits that is no world placement's copy. A read of an output
     /// deleted since is legal — its reader is
-    /// stranded, refused at evaluation. Snapshot only.
+    /// stranded, refused at evaluation.
     OperandRead,
     /// [`first_unnamed_reader_fault`] over the variable table: a
     /// variable with no name has exactly one reader (VR2, VR9).
-    /// Snapshot only.
     UnnamedReader,
-    /// [`first_program_fault`] over the profile programs' replay: a
-    /// REPLAY PROBE under the document's params whose LATTICE
-    /// violations refuse (the corrupt-file class — no authoring surface
-    /// produces them). Resolve failures and geometry refusals PASS this
-    /// door (V1 class 2: refusing programs may exist at rest — they
-    /// surface as typed node errors at evaluation). A step argument's
-    /// kind is [`Walk::SlotRead`]'s, not a second spelling here.
+    /// [`first_program_fault`] over the profile programs' lattice of
+    /// verbs and their blocks' indices against the document's variable
+    /// table (`Doc::block_fault`: an index that is no index, a read of
+    /// it outside its block), and the path programs' open walk of the
+    /// lattice ([`crate::ProfilePayload::path_fault`]) — the questions
+    /// the edit door asks a program too (`[recipe.doors]`): a violation
+    /// is the corrupt-file class, which no authoring surface produces.
+    /// A block whose index was deleted loads, as every reader of a
+    /// deleted variable does, and is refused at evaluation. No value is read, so a program
+    /// whose values refuse loads (V1 class 2: legal at rest) and is
+    /// refused typed at evaluation. A step argument's kind is
+    /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
@@ -298,15 +290,11 @@ impl Walk {
     /// missing from [`Walk::ORDER`] never executes — which
     /// `tests::every_snapshot_error_arm_names_the_walk_that_produces_it`
     /// reds on.
-    fn run(
-        self,
-        snapshot: &ProfileDoc,
-        edits: &[DocEdit<ProfileProgram>],
-        tol: Tol,
-    ) -> Option<super::PersistError> {
+    fn run(self, snapshot: &ProfileDoc) -> Option<super::PersistError> {
         match self {
-            Walk::NonFinite => first_non_finite(snapshot, edits)
-                .map(|site| super::PersistError::NonFinite { site }),
+            Walk::NonFinite => {
+                first_non_finite(snapshot).map(|site| super::PersistError::NonFinite { site })
+            }
             Walk::Distribution => first_distribution_fault(snapshot)
                 .map(|(var, fault)| super::PersistError::Distribution { var, fault }),
             Walk::DisplayUnit => first_display_unit_fault(snapshot).map(|(var, unit, declared)| {
@@ -352,10 +340,10 @@ impl Walk {
             Walk::UnnamedReader => {
                 first_unnamed_reader_fault(snapshot).map(super::PersistError::Snapshot)
             }
-            Walk::Program => first_program_fault(snapshot, tol).map(|(node, fault)| {
+            Walk::Program => first_program_fault(snapshot).map(|(node, refusal)| {
                 super::PersistError::ProfileProgram {
                     node: snapshot.spoken(node),
-                    fault,
+                    refusal: Box::new(refusal),
                 }
             }),
             Walk::Snapshot => validate_snapshot(snapshot)
@@ -400,10 +388,9 @@ impl Walk {
 /// (`rv_payloadrefs_probes::rv_an_expression_no_walk_reads_is_refused_structurally_not_as_a_param_ref`).
 ///
 /// The slot walks before [`Walk::Program`] is a contract of the same
-/// kind with a different reason: the program walk PROBES the replay, so
-/// a step whose argument is an angle where the role fixes a length is
-/// not a walk worth probing, and "your loop is not a legal lattice
-/// walk" is the wrong sentence for it.
+/// kind with a different reason: a step whose argument is an angle
+/// where the role fixes a length is a slot fault, and "your loop is not
+/// a legal lattice walk" is the wrong sentence for it.
 ///
 /// The rest are FREE, and no row pins them: [`Walk::NonFinite`],
 /// [`Walk::Distribution`] and [`Walk::DisplayUnit`] read the param
@@ -411,13 +398,9 @@ impl Walk {
 /// of them is a file this door refuses either way. Reordering those
 /// three changes which sentence such a file gets and breaks no stated
 /// contract.
-pub(crate) fn validate_document(
-    snapshot: &ProfileDoc,
-    edits: &[DocEdit<ProfileProgram>],
-    tol: Tol,
-) -> Result<(), super::PersistError> {
+pub(crate) fn validate_document(snapshot: &ProfileDoc) -> Result<(), super::PersistError> {
     for walk in Walk::ORDER {
-        if let Some(refusal) = walk.run(snapshot, edits, tol) {
+        if let Some(refusal) = walk.run(snapshot) {
             return Err(refusal);
         }
     }
@@ -496,11 +479,6 @@ fn refused_read(snapshot: &ProfileDoc, expr: &Expr) -> Option<VarReadFault> {
 /// The first document parameter whose authored display unit does not
 /// MEASURE its declared dimension, as `(name, what the unit measures,
 /// what was declared)`, or `None`.
-///
-/// The SNAPSHOT only, for the reason `first_distribution_fault` walks
-/// it alone: a `DeclareVar` in the log carries its definition through
-/// `apply` on replay, and a replayed document is a snapshot this same
-/// validator sees.
 ///
 /// Expression literals need no twin walk — `Formula::literal_with_unit`
 /// checks the pairing at construction and the load side re-runs that
@@ -666,7 +644,7 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
                 snapshot
                     .operation_of(*copy)
                     .and_then(|at| snapshot.node(at)),
-                Some(crate::Node::Place { .. } | crate::Node::InstantiatePart { .. })
+                Some(node) if node.makes_a_copy()
             )
         {
             return Some(PoseFault::NotACopy { var: *copy });
@@ -863,7 +841,85 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
         held.insert(name, id);
     }
-    None
+    index_seat_fault(snapshot)
+}
+
+/// **The first index whose seat in its binder no edit writes** (D10
+/// `[repetition]`), as the index doors and [`crate::DocEdit::SetYields`]
+/// hold it: a further index comes after a live index that no other
+/// comes after, and a binder's yields are live variables, none an index,
+/// none listed twice or by two binders.
+fn index_seat_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+    let mut after: std::collections::BTreeMap<VarId, VarId> = std::collections::BTreeMap::new();
+    for (&id, var) in &snapshot.vars {
+        let Some(index) = var.def().index() else {
+            continue;
+        };
+        let refused = |other, fault| {
+            Some(SnapshotError::IndexSeat {
+                var: id,
+                other,
+                fault,
+            })
+        };
+        match &index.seat {
+            crate::IndexSeat::After(before) => {
+                if *before == id
+                    || !snapshot
+                        .vars
+                        .get(before)
+                        .is_some_and(|v| v.def().index().is_some())
+                {
+                    return refused(*before, IndexSeatFault::AfterNoIndex);
+                }
+                if let Some(&taken) = after.get(before) {
+                    return refused(taken, IndexSeatFault::AfterTwice);
+                }
+                after.insert(*before, id);
+            }
+            // The yields, below, by the rules' one home.
+            crate::IndexSeat::Binder { .. } => {}
+        }
+    }
+    // The yield rules (`Doc::yield_faults`): the ones every edit's door
+    // asks too.
+    snapshot
+        .yield_faults()
+        .into_iter()
+        .next()
+        .map(|(binder, rule)| {
+            use crate::repetition::YieldRule as R;
+            let (other, fault) = match rule {
+                R::NotLive(var) => (var, IndexSeatFault::YieldNotLive),
+                R::Index(var) => (var, IndexSeatFault::YieldIndex),
+                R::Twice(var) | R::Elsewhere { var, .. } => (var, IndexSeatFault::YieldTwice),
+                R::Outside(var) => (var, IndexSeatFault::YieldOutside),
+                R::Nothing => unreachable!("a binder yielding nothing is no fault at load"),
+            };
+            SnapshotError::IndexSeat {
+                var: binder,
+                other,
+                fault,
+            }
+        })
+}
+
+/// **Why an index's seat in its binder is refused at load**
+/// ([`SnapshotError::IndexSeat`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexSeatFault {
+    /// It comes after a variable that is no other live index.
+    AfterNoIndex,
+    /// It comes after an index another already comes after.
+    AfterTwice,
+    /// Its binder yields a variable that is not live.
+    YieldNotLive,
+    /// Its binder yields an index.
+    YieldIndex,
+    /// A variable is yielded twice, by one binder or by two.
+    YieldTwice,
+    /// Its binder yields a variable that reads none of its indices.
+    YieldOutside,
 }
 
 /// The first defined variable, in declaration order, whose definition
@@ -925,8 +981,11 @@ pub(crate) fn source_read_fault<P: crate::ProfilePayload>(
         true => crate::VarKind::Bodies,
         false => crate::VarKind::Body,
     });
-    if let Some(crate::doc::ReadFault::Kind { found }) =
-        snapshot.read_fault(body.read, held, expected, crate::doc::Reader::Constructs)
+    // A source reading a family whole is that family to its readers.
+    let family = !body.is_indexed() && snapshot.family_through_sources(body.read);
+    if !family
+        && let Some(crate::doc::ReadFault::Kind { found }) =
+            snapshot.read_fault(body.read, held, expected, crate::doc::Reader::Constructs)
     {
         return Some(SnapshotError::SourceReadKind { var: var(), found });
     }
@@ -1009,6 +1068,11 @@ fn first_operand_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             // A minted read no live operation defines is a strand the
             // file keeps (DM7), the reader's refusal at evaluation.
             let held = snapshot.var(var)?;
+            // A placement's mate reads its own copy, one member of a
+            // family its binder yields (D10 `[repetition]`).
+            if snapshot.yielding(var).is_some() && snapshot.outputs(id).contains(&var) {
+                return None;
+            }
             if slot == crate::OperandSlot::Source
                 && matches!(node, crate::Node::Place { .. })
                 && held.def().source().is_none()
@@ -1072,17 +1136,14 @@ fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 }
 
 /// The first non-finite float in ε, the document params, the profile
-/// nodes, the appearance records or the edit log, reported as a
-/// [`NonFiniteSite`], or `None`.
+/// nodes or the appearance records, reported as a [`NonFiniteSite`],
+/// or `None`.
 ///
 /// NOT every float the format writes: literal placement frames and mate
 /// alignments are checked by [`validate_snapshot`] and reported under
 /// [`SnapshotError`], because they are structural state rather than a
 /// value the writer is asked to round-trip.
-fn first_non_finite(
-    snapshot: &ProfileDoc,
-    edits: &[DocEdit<ProfileProgram>],
-) -> Option<NonFiniteSite> {
+fn first_non_finite(snapshot: &ProfileDoc) -> Option<NonFiniteSite> {
     if !snapshot.epsilon.is_finite() {
         return Some(NonFiniteSite::Epsilon);
     }
@@ -1107,14 +1168,6 @@ fn first_non_finite(
                 name: snapshot.spoken_name(&at.name),
                 key,
                 path,
-            });
-        }
-    }
-    for (index, edit) in edits.iter().enumerate() {
-        if let Some(inner) = edit_non_finite(snapshot, edit) {
-            return Some(NonFiniteSite::Edit {
-                index,
-                inner: Box::new(inner),
             });
         }
     }
@@ -1153,137 +1206,6 @@ fn record_non_finite(rec: &AppearanceRecord) -> Option<(String, String)> {
     rec.metadata
         .iter()
         .find_map(|(key, value)| value.first_non_finite().map(|path| (key.clone(), path)))
-}
-
-/// The float carriers an edit can smuggle past `apply` (a saved log
-/// is DATA — it has not necessarily been applied by this process),
-/// a name among them spoken from `snapshot`, the document the log
-/// starts from.
-fn edit_non_finite(snapshot: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> Option<NonFiniteSite> {
-    match edit {
-        DocEdit::DeclareVar {
-            name,
-            def: crate::var::VarDecl::Free(value),
-        } => param_site(VarRef::Name(name.clone()), value),
-        DocEdit::DefineVar {
-            var,
-            def: crate::var::VarDecl::Free(value),
-            ..
-        } => param_site(var.clone(), value),
-        // The value door carries no distribution of its own — the
-        // declaration it writes into supplies that — but its
-        // continuous arm IS a raw float the format writes.
-        //
-        // It is the one float site here that cannot delegate to
-        // `FreeVar::first_non_finite`: the payload is a bare `f64`,
-        // not a `FreeVar`, so there is no parameter for the shared
-        // predicate to read. What it shares with the walk over the
-        // table is the SITE vocabulary, which is what a reader
-        // comparing the two refusals sees.
-        DocEdit::SetVarValue {
-            var,
-            value: crate::doc::FreeValue::Continuous(v),
-        } if !v.is_finite() => Some(NonFiniteSite::DocParam {
-            var: var.clone(),
-            field: DocParamField::Nominal,
-        }),
-        // The annotation door's whole payload is a distribution, so
-        // its offsets are floats the format writes and they belong to
-        // THIS walk — the same site vocabulary a definition goes
-        // through, offending field and all.
-        DocEdit::SetVarDistribution {
-            var,
-            distribution: Some(d),
-        } => Some(NonFiniteSite::DocParam {
-            var: var.clone(),
-            field: DocParamField::Offset(d.first_non_finite()?),
-        }),
-        DocEdit::SetAppearanceMeta {
-            body: _,
-            name,
-            key,
-            value,
-        } => {
-            value
-                .first_non_finite()
-                .map(|path| NonFiniteSite::Metadata {
-                    name: snapshot.spoken_name(name),
-                    key: key.clone(),
-                    path,
-                })
-        }
-        DocEdit::SetTolerance { eps } if !eps.is_finite() => Some(NonFiniteSite::Epsilon),
-        // EXHAUSTIVE on purpose: a new `DocEdit` variant carrying a raw
-        // float must be classified here or the compile breaks — a
-        // wildcard would let it past the load door unchecked. The
-        // guarded arms above are repeated without their guards because
-        // a guarded arm does not count towards exhaustiveness.
-        //
-        // Why the classified variants carry nothing for this door,
-        // stated per mechanism rather than in one sweeping clause:
-        //
-        // - Most `InsertNode` node kinds hold their floats in `Expr`
-        //   literals, finite by the construction door.
-        // - An inserted transform's literal placement steps are RAW
-        //   `f64`, not `Expr`s. They are refused on replay by `apply`
-        //   (`NonFinitePlacement`), which `persist::load` runs the log
-        //   through — so they are guarded, but by a door this function
-        //   deliberately does not rely on for the rest of its list.
-        // - The `Node` vocabulary is not closed here: this match is
-        //   exhaustive on `DocEdit`, not on `Node`.
-        DocEdit::SetVarValue { .. }
-        // A definition's floats are its expression's literals, finite
-        // by the construction door.
-        | DocEdit::DeclareVar {
-            def: crate::var::VarDecl::Defined(_)
-                | crate::var::VarDecl::Index { .. }
-                | crate::var::VarDecl::Source(_),
-            ..
-        }
-        | DocEdit::DefineVar {
-            def: crate::var::VarDecl::Defined(_)
-                | crate::var::VarDecl::Index { .. }
-                | crate::var::VarDecl::Source(_),
-            ..
-        }
-        // A notation is a table code, not a float.
-        | DocEdit::SetVarUnit { .. }
-        // The partial arm above, completed: a CLEARED annotation
-        // carries no float at all.
-        | DocEdit::SetVarDistribution { .. }
-        | DocEdit::RenameVar { .. }
-        | DocEdit::DeleteVar { .. }
-        | DocEdit::InsertNode { .. }
-        | DocEdit::SetLoftSections { .. }
-        // A list of node ids carries no float.
-        | DocEdit::SetMembers { .. }
-        // A program's continuous arguments are `Expr` literals, finite
-        // by the construction door like an inserted profile's; its
-        // step ids are integers.
-        | DocEdit::SetProgram { .. }
-        | DocEdit::SetTolerance { .. }
-        | DocEdit::DeleteNode { .. }
-        | DocEdit::SetParam { .. }
-        | DocEdit::SetStructuralParam { .. }
-        | DocEdit::SetExpression { .. }
-        | DocEdit::Rebind { .. }
-        | DocEdit::ReWitness { .. }
-        | DocEdit::ReWitnessBulk { .. }
-        | DocEdit::SetAppearance { .. }
-        | DocEdit::ClearAppearance { .. }
-        | DocEdit::ClearAppearanceMeta { .. }
-        // A constraint's numbers are slots, written as formulas the
-        // door lowers.
-        | DocEdit::AddConstraint { .. }
-        | DocEdit::SetConstraints { .. }
-        // A constraint's id is minted, not a float.
-        | DocEdit::RemoveConstraint { .. }
-        | DocEdit::RemoveConstraints { .. }
-        // A label is text.
-        | DocEdit::SetLabel { .. }
-        | DocEdit::SetProduct { .. }
-        | DocEdit::UpdateReference { .. } => None,
-    }
 }
 
 /// **How a file's variable table disagrees with an operation's output
@@ -1523,9 +1445,11 @@ pub enum SnapshotError {
         /// Why.
         fault: SelectionBodyFault,
     },
-    /// The nodes' reads close a loop ([`crate::Doc::upstream`]): no edit
-    /// leaves a document so, since every door that writes a read asks
-    /// acyclicity ([`crate::EditError::WouldCycle`]).
+    /// The nodes' reads close a loop ([`crate::Doc::upstream`], and the
+    /// spaces read by name, [`crate::Doc::reader_cycle`]): no edit leaves
+    /// a document so, since every door that writes a read asks
+    /// acyclicity ([`crate::EditError::WouldCycle`],
+    /// [`crate::EditError::ReadsItsReader`]).
     ReadCycle {
         /// A node on the loop.
         at: SpokenNode,
@@ -1581,6 +1505,17 @@ pub enum SnapshotError {
         var: VarId,
         /// The name.
         name: VarName,
+    },
+    /// An index's seat in its binder no edit writes
+    /// ([`IndexSeatFault`]); the edit doors' twins are
+    /// [`crate::EditError::Index`] and [`crate::EditError::Yields`].
+    IndexSeat {
+        /// The index.
+        var: VarId,
+        /// The other variable the fault names.
+        other: VarId,
+        /// Why.
+        fault: IndexSeatFault,
     },
     /// One name held by two variables (VR2: a name is unique within a
     /// document).
@@ -1806,33 +1741,48 @@ impl SnapshotError {}
 // invents a second vocabulary for a refusal that already has one. A
 // node or a name renders through its spoken `Display` (`SpokenNode`,
 // `SpokenName`), never a hand-rolled respelling.
-impl core::fmt::Display for SnapshotError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for SnapshotError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::NodeNotMinted { id } => write!(
+            Self::NodeNotMinted { id } => say!(
                 f,
-                "{id} is not in the document's mint log — the document never minted it",
+                by.mention(id),
+                " is not in the document's mint log — the document never minted it"
             ),
-            Self::StepIds { node, fault } => write!(f, "{node}'s step ids: {fault}"),
+            Self::StepIds { node, fault } => {
+                say!(f, by.mention(node), "'s step ids: ", Said(fault, by))
+            }
             Self::SectionIds { node, fault } => match fault {
-                SectionIdBreak::Unminted { section } => write!(
+                SectionIdBreak::Unminted { section } => say!(
                     f,
-                    "{node}'s section {section} carries no section id: the file was written \
+                    by.mention(node),
+                    format_args!(
+                        "'s section {section} carries no section id: the file was written \
                      before a loft's sections were minted, a format this build no longer \
                      reads. {}",
-                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    )
                 ),
-                SectionIdBreak::NotMinted { section } => write!(
+                SectionIdBreak::NotMinted { section } => say!(
                     f,
-                    "{node} spells the section id {section}, which the document's mint log does \
-                     not hold as a section's — the document never minted it. {}",
-                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    by.mention(node),
+                    " spells ",
+                    crate::ByTag::Section(*section),
+                    format_args!(
+                        ", which the document's mint log does not hold as a section's — the \
+                         document never minted it. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
                 ),
-                SectionIdBreak::Repeated { section } => write!(
+                SectionIdBreak::Repeated { section } => say!(
                     f,
-                    "{node}'s section id {section} stands for a second section in the document, \
-                     which no mint writes. {}",
-                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    by.mention(node),
+                    " holds ",
+                    crate::ByTag::Section(*section),
+                    format_args!(
+                        " as a second section in the document, which no mint writes. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    )
                 ),
             },
             Self::MintLogOrder { entry } => write!(
@@ -1841,221 +1791,391 @@ impl core::fmt::Display for SnapshotError {
                  place in the log (a repeat, a step down or a gap), which no mint writes. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
-            Self::NameReadNotMinted { name, read } => write!(
+            Self::NameReadNotMinted { name, read } => say!(
                 f,
-                "{name} carries the read {read}, which the document's mint log does not hold \
-                 as a variable's — the document never minted it",
+                Said(&name, by),
+                " carries the read ",
+                by.said_var(*read),
+                ", which the document's mint log does not hold as a variable's — the document \
+                 never minted it"
             ),
-            Self::AppearanceReadNotABody { name, read } => write!(
+            Self::AppearanceReadNotABody { name, read } => say!(
                 f,
-                "an appearance entry on {name} is read in {read}, which the document holds as \
-                 no output holding a body, so no table names what it holds. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                "an appearance entry on ",
+                Said(&name, by),
+                " is read in ",
+                by.said_var(*read),
+                format_args!(
+                    ", which the document holds as no output holding a body, so no table names \
+                     what it holds. {}",
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                )
             ),
-            Self::NameStepNotMinted { name, step } => write!(
+            Self::NameStepNotMinted { name, step } => say!(
                 f,
-                "{name} spells the profile step id {step}, which the document's mint log \
-                 does not hold — the document never minted it",
+                Said(&name, by),
+                " spells ",
+                crate::ByTag::Step(*step),
+                ", which the document's mint log does not hold — the document never minted it"
             ),
             // A document written before operands were reads holds a
             // node id in every operand, which the log holds as a node.
-            Self::OperandUnminted { node, slot, var } => write!(
+            Self::OperandUnminted { node, slot, var } => say!(
                 f,
-                "{node}'s {slot} reads {var}, which the document's mint log does not hold as a \
+                by.mention(node),
+                format_args!("'s {slot} reads "),
+                by.var(var),
+                format_args!(
+                    ", which the document's mint log does not hold as a \
                  variable — the document never minted it, or was written before an operand \
                  was a read. {}",
-                crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
             ),
-            Self::PlacementReadsNoSource { node, read } => write!(
+            Self::PlacementReadsNoSource { node, read } => say!(
                 f,
-                "{node} reads {read} as its source directly, and a placement reads its body \
+                by.mention(node),
+                " reads ",
+                by.var(read),
+                format_args!(
+                    " as its source directly, and a placement reads its body \
                  through a source. {}",
-                crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
             ),
-            Self::SourceReadKind { var, found } => write!(
+            Self::SourceReadKind { var, found } => say!(
                 f,
-                "{var} is a source reading {} {found}, and a source reads one body",
-                crate::sentence::article(&found.to_string())
+                by.var(var),
+                format_args!(
+                    " is a source reading {} {found}, and a source reads one body",
+                    crate::sentence::article(&found.to_string())
+                )
             ),
-            Self::SourceReadRank { var, found, rank } => write!(
+            Self::SourceReadRank { var, found, rank } => say!(
                 f,
-                "{var} is a source reading a member by {found} {}, where its family has {rank}, \
+                by.var(var),
+                format_args!(
+                    " is a source reading a member by {found} {}, where its family has {rank}, \
                  and a member is read at its family's rank",
-                if *found == 1 { "index" } else { "indices" }
+                    if *found == 1 { "index" } else { "indices" }
+                )
             ),
             Self::SelectionShape { var, fault } => {
-                write!(f, "{var} is not a selection a door writes: {fault}")
+                say!(
+                    f,
+                    by.var(var),
+                    format_args!(" is not a selection a door writes: {fault}")
+                )
             }
-            Self::PoseShape { var, fault } => write!(
+            Self::PoseShape { var, fault } => say!(
                 f,
-                "{var} is not a pose a door writes: {fault}. {}",
-                crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                by.var(var),
+                " is not a pose a door writes: ",
+                Said(fault, by),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
             ),
             Self::SelectionBody { var, fault } => match fault {
-                SelectionBodyFault::Unminted { body } => write!(
+                SelectionBodyFault::Unminted { body } => say!(
                     f,
-                    "{var} selects in {body}, which the document's mint log does not hold as a \
-                     variable. {}",
-                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    by.var(var),
+                    " selects in ",
+                    by.said_var(*body),
+                    format_args!(
+                        ", which the document's mint log does not hold as a variable. {}",
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    )
                 ),
                 SelectionBodyFault::Kind { body, found } => {
-                    write!(
+                    say!(
                         f,
-                        "{var} selects in {body}, which is {} {found}, not a body",
-                        crate::sentence::article(&found.to_string())
+                        by.var(var),
+                        sentence!(
+                            " selects in ",
+                            by.var(body),
+                            format_args!(
+                                ", which is {} {found}, not a body",
+                                crate::sentence::article(&found.to_string())
+                            )
+                        )
                     )
                 }
-                SelectionBodyFault::Index { k, index, found } => write!(
+                SelectionBodyFault::Index { k, index, found } => say!(
                     f,
-                    "{var} selects in a member at index {k}, {index}, which is {} {found}, not a \
+                    by.var(var),
+                    sentence!(
+                        format_args!(" selects in a member at index {k}, "),
+                        by.var(index),
+                        format_args!(
+                            ", which is {} {found}, not a \
                      count",
-                    crate::sentence::article(&found.to_string())
+                            crate::sentence::article(&found.to_string())
+                        )
+                    )
                 ),
             },
-            Self::ReadCycle { at } => write!(
+            Self::ReadCycle { at } => say!(
                 f,
-                "the nodes' reads close a loop through {at} — no edit writes one. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                "the nodes' reads close a loop through ",
+                by.mention(at),
+                format_args!(
+                    " — no edit writes one. {}",
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                )
             ),
             Self::WitnessSite { node } => {
-                write!(f, "a witness is attached to {node}, which bears no sketch")
+                say!(
+                    f,
+                    "a witness is attached to ",
+                    by.mention(node),
+                    ", which bears no sketch"
+                )
             }
             Self::WitnessOnMissingNode { node } => {
-                write!(f, "a witness is attached to {node}, which is not live")
+                say!(
+                    f,
+                    "a witness is attached to ",
+                    by.mention(node),
+                    ", which is not live"
+                )
             }
             Self::LabelOnMissingNode { node } => {
-                write!(f, "a label is attached to {node}, which is not live")
+                say!(
+                    f,
+                    "a label is attached to ",
+                    by.mention(node),
+                    ", which is not live"
+                )
             }
-            Self::VarKind { var, kind, def } => write!(
+            Self::VarKind { var, kind, def } => say!(
                 f,
-                "{var} is stored as kind {kind} and its definition is of kind {def}"
+                by.var(var),
+                format_args!(" is stored as kind {kind} and its definition is of kind {def}")
             ),
-            Self::VarNotMinted { var } => write!(
+            Self::VarNotMinted { var } => say!(
                 f,
-                "{var} is not in the document's mint log — the document never \
+                by.var(var),
+                " is not in the document's mint log — the document never \
                  minted it"
             ),
             Self::OutputSignature { node, fault } => match &**fault {
                 OutputFault::NodeAbsent { var } => {
-                    write!(
+                    say!(
                         f,
-                        "{var} is stored as an output of {node}, which is not live"
+                        by.var(var),
+                        " is stored as an output of ",
+                        by.mention(node),
+                        ", which is not live"
                     )
                 }
-                OutputFault::PortOutside { var, port, ports } => write!(
+                OutputFault::PortOutside { var, port, ports } => say!(
                     f,
-                    "{var} is stored as port {port} of {node}, whose signature has {ports} \
+                    by.var(var),
+                    format_args!(" is stored as port {port} of "),
+                    by.mention(node),
+                    format_args!(
+                        ", whose signature has {ports} \
                      port(s)"
+                    )
                 ),
                 OutputFault::Kind {
                     var,
                     port,
                     stored,
                     signature,
-                } => write!(
+                } => say!(
                     f,
-                    "{var} is stored as {} {stored}, and the {port} port of {node} defines \
+                    by.var(var),
+                    format_args!(
+                        " is stored as {} {stored}, and the {port} port of ",
+                        crate::sentence::article(&stored.to_string())
+                    ),
+                    by.mention(node),
+                    format_args!(
+                        " defines \
                      {} {signature}",
-                    crate::sentence::article(&stored.to_string()),
-                    crate::sentence::article(&signature.to_string())
+                        crate::sentence::article(&signature.to_string())
+                    )
                 ),
                 OutputFault::Twice {
                     port,
                     first,
                     second,
-                } => write!(
+                } => say!(
                     f,
-                    "{first} and {second} are both stored as the {port} port of {node}"
+                    by.var(first),
+                    sentence!(
+                        " and ",
+                        by.var(second),
+                        format_args!(" are both stored as the {port} port of ")
+                    ),
+                    by.mention(node)
                 ),
                 // A file written before operations defined variables lacks
                 // every output, and only a current build can mint them.
-                OutputFault::Missing { port } => write!(
+                OutputFault::Missing { port } => say!(
                     f,
-                    "{node} defines a {port} port and no variable is stored for it. {}",
-                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    by.mention(node),
+                    format_args!(
+                        " defines a {port} port and no variable is stored for it. {}",
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    )
                 ),
             },
-            Self::AnonymousVarUnread { var } => write!(
+            Self::AnonymousVarUnread { var } => say!(
                 f,
-                "{var} has no name and nothing reads it, and a variable with no name is one \
+                by.var(var),
+                " has no name and nothing reads it, and a variable with no name is one \
                  something reads"
             ),
-            Self::SharedVarNeedsName { var } => write!(
+            Self::SharedVarNeedsName { var } => say!(
                 f,
-                "{var} has no name and more than one reader, and a variable with no name has \
+                by.var(var),
+                format_args!(
+                    " has no name and more than one reader, and a variable with no name has \
                  exactly one. {}",
-                crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
             ),
-            Self::DefinitionReadsUnmintedVar { var, read } => write!(
+            Self::DefinitionReadsUnmintedVar { var, read } => say!(
                 f,
-                "the definition of {var} reads variable {read}, which the document never \
-                 minted"
+                "the definition of ",
+                by.var(var),
+                " reads ",
+                by.var_as("variable", *read),
+                ", which the document never minted"
             ),
             Self::DefinitionVarKind {
                 var,
                 read,
                 declared,
                 referenced,
-            } => write!(
+            } => say!(
                 f,
-                "{}",
-                crate::edit::DefinitionVarKindSentence {
-                    var,
-                    read,
-                    declared: *declared,
-                    referenced: *referenced,
-                }
+                Said(
+                    &crate::edit::DefinitionVarKindSentence {
+                        var,
+                        read,
+                        declared: *declared,
+                        referenced: *referenced,
+                    },
+                    by
+                )
             ),
-            Self::DefinitionCycle { var, through } => write!(
+            Self::DefinitionCycle { var, through } => say!(
                 f,
-                "{}",
-                crate::edit::DefinitionCycleSentence { var, through }
+                Said(&crate::edit::DefinitionCycleSentence { var, through }, by)
             ),
-            Self::DefinitionTooLarge { var, nodes } => write!(
+            Self::DefinitionTooLarge { var, nodes } => say!(
                 f,
-                "{}",
-                crate::edit::DefinitionTooLargeSentence { var, nodes: *nodes }
+                Said(
+                    &crate::edit::DefinitionTooLargeSentence { var, nodes: *nodes },
+                    by
+                )
             ),
-            Self::NameOnMissingVar { var, name } => write!(
+            Self::NameOnMissingVar { var, name } => say!(
                 f,
-                "the name {name} is attached to variable {var}, which is not live"
+                format_args!("the name {name} is attached to "),
+                by.var_as("variable", *var),
+                ", which is not live"
             ),
-            Self::VarNameTwice { name, a, b } => write!(
+            Self::IndexSeat { var, other, fault } => match fault {
+                IndexSeatFault::AfterNoIndex => say!(
+                    f,
+                    by.var_as("index", *var),
+                    " comes after ",
+                    by.said_var(*other),
+                    ", which is no other live index"
+                ),
+                IndexSeatFault::AfterTwice => say!(
+                    f,
+                    by.var_as("index", *var),
+                    " comes after ",
+                    by.var_as("index", *other),
+                    ", which another index already comes after, and a binder's indices are one \
+                     sequence"
+                ),
+                IndexSeatFault::YieldNotLive => say!(
+                    f,
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which is not live"
+                ),
+                IndexSeatFault::YieldIndex => say!(
+                    f,
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which is an index, and a binder mints its indices"
+                ),
+                IndexSeatFault::YieldTwice => say!(
+                    f,
+                    by.said_var(*other),
+                    " is yielded twice, and by ",
+                    by.var_as("binder", *var),
+                    " the second time"
+                ),
+                IndexSeatFault::YieldOutside => say!(
+                    f,
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which reads none of its indices, and a binder yields what repeats in it"
+                ),
+            },
+            Self::VarNameTwice { name, a, b } => say!(
                 f,
-                "the name {name} is held by two variables, {a} and {b}, and a name is unique \
-                 within a document"
+                format_args!("the name {name} is held by two variables"),
+                crate::ByTag::Aside(*a),
+                crate::ByTag::Aside(*b),
+                ", and a name is unique within a document"
             ),
-            Self::PickPath { var, at: Some(at) } => write!(
-                f,
-                "{var} picks no piece: step {} of its path names no one operand of the \
-                 assemble the walk reaches",
-                at + 1
-            ),
-            Self::PickPath { var, at: None } => write!(
-                f,
-                "{var} picks no piece: it reads no placement's copy, or its path is empty"
-            ),
+            Self::PickPath { var, at } => {
+                say!(f, crate::edit::PicksNoPiece(by.var(var), *at))
+            }
             Self::ProductRead { read, fault } => {
-                write!(f, "the product slot reads {read}, and {fault}")
+                say!(
+                    f,
+                    "the product slot reads ",
+                    by.said_var(*read),
+                    ", and ",
+                    Said(&fault, by)
+                )
             }
             Self::EpsilonInvalid { value, k } => write!(
                 f,
                 "the recorded ε {value:e} is not admissible: {}",
                 geom_core::tolerance::EpsFloor { k: *k }
             ),
-            Self::ConstraintNotMinted { node, constraint } => write!(
+            Self::ConstraintNotMinted { node, constraint } => say!(
                 f,
-                "{node}'s constraint {constraint} was minted as no constraint's id, or is held \
+                by.mention(node),
+                format_args!(
+                    "'s constraint {constraint} was minted as no constraint's id, or is held \
                  twice"
+                )
             ),
             Self::MateRefused {
                 node,
                 constraint,
                 fault,
-            } => write!(f, "{node}'s constraint {constraint} is refused: {fault}"),
-            Self::ReaderOfUnmintedVar { node, var } => write!(
+            } => say!(
                 f,
-                "{node} reads variable {var}, which this document never minted"
+                by.mention(node),
+                sentence!(
+                    format_args!("'s constraint {constraint} is refused: "),
+                    Said(&fault, by)
+                )
+            ),
+            Self::ReaderOfUnmintedVar { node, var } => say!(
+                f,
+                by.mention(node),
+                " reads ",
+                by.var_as("variable", *var),
+                ", which this document never minted"
             ),
             Self::SlotVarKind {
                 node,
@@ -2064,16 +2184,25 @@ impl core::fmt::Display for SnapshotError {
                 found,
                 expected,
             } => match expected {
-                crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => write!(
+                crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => say!(
                     f,
-                    "{node}: slot {} reads {var} as {} {referenced}, and it is declared {found}",
-                    slot.label(),
-                    referenced.article()
+                    by.mention(node),
+                    format_args!(": slot {} reads ", slot.label()),
+                    by.var(var),
+                    format_args!(
+                        " as {} {referenced}, and it is declared {found}",
+                        referenced.article()
+                    )
                 ),
-                _ => write!(
+                _ => say!(
                     f,
-                    "{node}'s {slot} reads {var}, which is {} {found}, where it takes {expected}",
-                    crate::sentence::article(&found.to_string()),
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(var),
+                    format_args!(
+                        ", which is {} {found}, where it takes {expected}",
+                        crate::sentence::article(&found.to_string())
+                    )
                 ),
             },
             Self::PayloadVarKind {
@@ -2081,15 +2210,22 @@ impl core::fmt::Display for SnapshotError {
                 var,
                 declared,
                 referenced,
-            } => write!(
+            } => say!(
                 f,
-                "{node}: its payload expression reads {var} as {} {referenced}, and it is \
+                by.mention(node),
+                ": its payload expression reads ",
+                by.var(var),
+                format_args!(
+                    " as {} {referenced}, and it is \
                  declared {declared}",
-                referenced.article()
+                    referenced.article()
+                )
             ),
-            Self::InputList { node, fault } => write!(f, "{node}: {fault}"),
+            Self::InputList { node, fault } => {
+                say!(f, by.mention(node), format_args!(": {fault}"))
+            }
             Self::LoftShape { node, fault } => {
-                fault.problem(f, node)?;
+                fault.problem(f, by.mention(node))?;
                 write!(
                     f,
                     ". {}",
@@ -2100,23 +2236,39 @@ impl core::fmt::Display for SnapshotError {
                 node,
                 measured,
                 bound,
-            } => write!(
+            } => say!(
                 f,
-                "{node} bounds {} {measured} value with {} {bound} expression",
-                measured.article(),
-                bound.article()
+                by.mention(node),
+                format_args!(
+                    " bounds {} {measured} value with {} {bound} expression",
+                    measured.article(),
+                    bound.article()
+                )
             ),
-            Self::ObservedRead { node, slot, var } => write!(
+            Self::ObservedRead { node, slot, var } => say!(
                 f,
-                "{node}'s slot {} reads {var}, a measured value, which only an assertion reads",
-                slot.label()
+                by.mention(node),
+                format_args!("'s slot {} reads ", slot.label()),
+                by.var(var),
+                ", a measured value, which only an assertion reads"
             ),
-            Self::MetadataUnversioned { name, key, error } => write!(
+            Self::MetadataUnversioned { name, key, error } => say!(
                 f,
-                "metadata {key:?} on {name} does not carry an integer \
+                format_args!("metadata {key} on ", key = geom_core::prose::Quoted(key)),
+                Said(&name, by),
+                format_args!(
+                    " does not carry an integer \
                  \"v\" version field: {error}"
+                )
             ),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for SnapshotError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -2131,8 +2283,8 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             k: geom_core::tolerance::k_admitted(doc.epsilon),
         });
     }
-    // Every id in the document is one the document has minted — replay
-    // after load must never re-mint a referenced id.
+    // Every id in the document is one the document has minted — an
+    // edit after load must never re-mint a referenced id.
     let check_id = |id: RecipeNodeId| -> Result<(), SnapshotError> {
         if !doc.has_minted(id) {
             Err(SnapshotError::NodeNotMinted { id: doc.spoken(id) })
@@ -2151,7 +2303,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // (N1).
     let mut seen_steps = std::collections::BTreeSet::new();
     for (&id, node) in &doc.nodes {
-        let Node::Profile(program) = node else {
+        let (Node::Profile(program) | Node::Path(program)) = node else {
             continue;
         };
         let fault = |fault| SnapshotError::StepIds {
@@ -2229,10 +2381,9 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             }
         }
         // DM5's third caller: a saved file is DATA, and a SNAPSHOT is the one way
-        // a node reaches a document without passing `apply`. The edit
-        // log replays through the doors and is covered by them; the
-        // snapshot beside it is not, so the rule is asked here, of the
-        // same function, in this door's vocabulary.
+        // a node reaches a document without passing `apply`, so the
+        // rule is asked here, of the same function, in this door's
+        // vocabulary.
         if let Some(fault) = node.input_fault(doc) {
             return Err(SnapshotError::InputList {
                 node: doc.spoken(id),
@@ -2351,11 +2502,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             });
         }
     }
-    // Acyclicity over the reads (`Doc::upstream`), which every door
-    // that writes a read asks: `order` is presentation order, since a
+    // Acyclicity over the reads and the spaces read by name, by the walk
+    // the edit door's backstop asks (`Doc::reader_cycle`): `order` is
+    // presentation order, since a
     // re-point may read a node inserted after its reader, so a loop is
     // the one thing a file can be wrong about here.
-    if let Some(&at) = crate::eval::schedule::schedule(doc).unschedulable.first() {
+    if let Some(at) = doc.reader_cycle() {
         return Err(SnapshotError::ReadCycle { at: doc.spoken(at) });
     }
     // The witness store's key rule, by the same
@@ -2432,92 +2584,26 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     Ok(())
 }
 
-/// A profile PROGRAM structure fault (the retired stored-joint walk's
-/// successor at the program layer): a lattice-violating step order.
-/// It is the corrupt-file class — the payload is `pub`, so an in-crate
-/// bug can also build one; both doors refuse with the same
-/// diagnostics.
-///
-/// A wrong-kind ARGUMENT is not here. A program slot is a slot like
-/// any other, so it is decided by the document-wide slot read walk
-/// ([`SnapshotError::SlotVarKind`]) that the edit doors ask too, rather
-/// than by a second spelling that reached profile nodes alone.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ProgramFault {
-    /// The program is not a legal lattice walk (LIB-SWITCH §4h: the
-    /// replay PROBE under the document's params refused with the
-    /// Transition class — no authoring surface can record this).
-    /// Geometry refusals, resolve failures and validate refusals
-    /// ([`crate::ProgramRefusal::Validate`] — a bowtie loop, even one
-    /// drawn in literals the insert door refuses) deliberately PASS
-    /// this door: they are V1 class 2, legal at rest, surfaced as
-    /// typed node errors at evaluation (the validate class as
-    /// [`crate::NodeErrorKind::Profile`]).
-    Lattice {
-        /// The offending loop.
-        loop_: u32,
-        /// The offending step (one past the end for an unclosed
-        /// chain).
-        step: u32,
-        /// The tip's lattice state.
-        state: profile::TipState,
-        /// The ill-typed verb (`None` for end-of-program).
-        verb: Option<profile::Verb>,
-    },
-}
-
-// The lattice arm is the sentence [`crate::ProgramRefusal::Transition`]
-// renders — that refusal is what the probe raised. The typed variant
-// remains the machine contract.
-impl core::fmt::Display for ProgramFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Lattice {
-                loop_,
-                step,
-                state,
-                verb,
-            } => crate::program::write_lattice(f, *loop_, *step, *state, *verb),
-        }
-    }
-}
-
-/// The first program fault in the SNAPSHOT's profile nodes (module
-/// docs). The edit log needs no twin: logged edits replay through
-/// `apply`, whose own doors (the shared slot rule + the VQ9
-/// authoring-time check) refuse the same faults at the same load.
-///
-/// A program whose Exprs fail to RESOLVE under the document's params
-/// (dangling ref, dimension drift) cannot be probed here and PASSES
-/// this walk — deliberately: resolution failures are the same
-/// binding-dependent class as geometry refusals (V1 class 2) and
-/// surface as the node's typed evaluation error; no silent acceptance
-/// exists (review NOTE-1).
-fn first_program_fault(snapshot: &ProfileDoc, tol: Tol) -> Option<(RecipeNodeId, ProgramFault)> {
-    let env = snapshot.var_env::<f64>();
-    for (&id, node) in &snapshot.nodes {
-        let Node::Profile(program) = node else {
-            continue;
+/// The first program fault in the document's profile and path nodes
+/// (module docs): a step order the program's shape refuses at every
+/// value, read off the program alone
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
+/// step reading a trace the profile does not hold
+/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
+/// a profile's blocks' faults in the document (`Doc::block_fault`); and
+/// a path's program that is not one chain drawn on no frame
+/// ([`crate::ProfilePayload::path_fault`]).
+fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
+    use crate::ProfilePayload as _;
+    snapshot.nodes.iter().find_map(|(&id, node)| {
+        let checked = match node {
+            Node::Profile(program) => crate::ProfilePayload::lattice(program)
+                .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
+            Node::Path(program) => program.path_fault(),
+            _ => return None,
         };
-        if let Err(ProgramRefusal::Transition {
-            loop_,
-            step,
-            state,
-            verb,
-        }) = program.check(&env, tol)
-        {
-            return Some((
-                id,
-                ProgramFault::Lattice {
-                    loop_,
-                    step,
-                    state,
-                    verb,
-                },
-            ));
-        }
-    }
-    None
+        checked.err().map(|refusal| (id, refusal))
+    })
 }
 
 #[cfg(test)]
@@ -2609,6 +2695,7 @@ mod tests {
             OutputSignature,
             VarNotMinted,
             NameOnMissingVar,
+            IndexSeat,
             VarNameTwice,
             ReaderOfUnmintedVar,
             SlotVarKind,
@@ -2645,6 +2732,7 @@ mod tests {
             | SnapshotError::MintLogOrder { .. }
             | SnapshotError::VarNotMinted { .. }
             | SnapshotError::NameOnMissingVar { .. }
+            | SnapshotError::IndexSeat { .. }
             | SnapshotError::VarNameTwice { .. } => Walk::Vars,
             SnapshotError::OutputSignature { .. } => Walk::OutputSignature,
             SnapshotError::SelectionShape { .. } | SnapshotError::SelectionBody { .. } => {
@@ -2818,6 +2906,11 @@ mod tests {
                 var: crate::VarId::new(0, 7),
                 name: VarName::from_static("w"),
             },
+            SnapshotError::IndexSeat {
+                var: crate::VarId::new(0, 7),
+                other: crate::VarId::new(0, 8),
+                fault: super::IndexSeatFault::AfterNoIndex,
+            },
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("w"),
                 a: crate::VarId::new(0, 7),
@@ -2986,7 +3079,7 @@ mod tests {
         // load door's EpsilonInvalid, now at save too.
         let mut doc = ProfileDoc::empty_derived("check", Tol::witness());
         doc.epsilon = 0.0;
-        match save(&doc, &[], Tol::witness()) {
+        match save(&doc, Tol::witness()) {
             Err(PersistError::Snapshot(SnapshotError::EpsilonInvalid { value, .. })) => {
                 assert_eq!(value, 0.0);
             }
@@ -3048,7 +3141,7 @@ mod tests {
             panic!("a polygon is a chain");
         };
         steps.pop();
-        match save(&doc, &[], tol) {
+        match save(&doc, tol) {
             Err(e @ PersistError::ProfileProgram { .. }) => {
                 let PersistError::ProfileProgram { node, .. } = &e else {
                     unreachable!("matched above")
@@ -3057,11 +3150,90 @@ mod tests {
                 assert_eq!(node.label().map(crate::Label::as_str), Some("outline"));
                 let said = e.to_string();
                 assert!(
-                    said.contains(&format!("Profile \"outline\" ({profile})'s program: ")),
+                    said.contains(&format!("\"outline\" ({profile})'s program: ")),
                     "{said}"
                 );
             }
             other => panic!("an unclosed chain refuses at save, got {other:?}"),
+        }
+    }
+
+    /// **A path's program is one open chain at the load door too**: a
+    /// path node whose loop closes — here a circle over the straight
+    /// path's own variables — is refused as no path, by the walk the
+    /// edit door's check is shared with.
+    #[test]
+    fn the_load_door_refuses_a_path_that_closes() {
+        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("check-path", tol);
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::test_support::straight_path(1.0)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("a straight path inserts");
+        let path = applied.record.minted.expect("an insert mints a node");
+        let mut doc = applied.doc;
+        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+            panic!("the path is a path");
+        };
+        let LoopProgram::Chain(steps) = &program.loops[0] else {
+            panic!("a straight path is a chain");
+        };
+        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+            panic!("a straight path is a point, a heading and a line");
+        };
+        let circle = LoopProgram::Circle {
+            centre: *centre,
+            radius: *radius,
+        };
+        program.loops[0] = circle;
+        match save(&doc, tol) {
+            Err(PersistError::ProfileProgram { node, refusal }) => {
+                assert_eq!(node, doc.spoken(path));
+                assert!(
+                    matches!(*refusal, ProgramRefusal::NotAPath(PathFault::CompleteLoop)),
+                    "{refusal:?}"
+                );
+            }
+            other => panic!("a closed path refuses at save, got {other:?}"),
+        }
+    }
+
+    /// A path's chain that returns to its start is refused at the load
+    /// door as closing the loop, the walk the edit door asks.
+    #[test]
+    fn the_load_door_refuses_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("check-path-closes", tol);
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::test_support::straight_path(1.0)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("a straight path inserts");
+        let path = applied.record.minted.expect("an insert mints a node");
+        let mut doc = applied.doc;
+        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+            panic!("the path is a path");
+        };
+        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+            panic!("a straight path is a chain");
+        };
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        match save(&doc, tol) {
+            Err(PersistError::ProfileProgram { refusal, .. }) => {
+                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
+            }
+            other => panic!("a closing path refuses at save, got {other:?}"),
         }
     }
 
@@ -3084,7 +3256,7 @@ mod tests {
             crate::appearance::AppearanceKey::new(crate::VarId::new(0, 1), name.clone()),
             record,
         );
-        match save(&doc, &[], tol) {
+        match save(&doc, tol) {
             Err(e @ PersistError::NonFinite { .. }) => {
                 let PersistError::NonFinite {
                     site:
@@ -3099,13 +3271,85 @@ mod tests {
                 let said = e.to_string();
                 assert!(
                     said.contains(&format!(
-                        "metadata \"swatch\" on the face of Profile \"outline\" \
+                        "metadata \"swatch\" on the face of \"outline\" \
                          ({profile})"
                     )),
                     "{said}"
                 );
             }
             other => panic!("a NaN in metadata refuses at save, got {other:?}"),
+        }
+    }
+
+    /// A non-finite parameter float names the parameter and WHICH float
+    /// (`FreeVar::first_non_finite`, the predicate the edit door's
+    /// `NonFiniteVar` asks). No public door hands this walk a NaN —
+    /// the edit door refuses one and JSON carries no such token — so
+    /// the document is bent in place.
+    #[test]
+    fn the_save_door_names_a_non_finite_parameters_field() {
+        use crate::distribution::{Distribution, DistributionField};
+        use crate::doc::{DocParamField, FreeVar};
+        let tol = Tol::witness();
+        let doc = crate::edit::apply(
+            &ProfileDoc::empty_derived("non-finite-param", tol),
+            &crate::DocEdit::DeclareVar {
+                name: VarName::from_static("wall"),
+                def: crate::var::VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.003)),
+            },
+            tol,
+        )
+        .expect("a finite parameter declares")
+        .doc;
+        let wall = doc.var_named("wall").expect("declared");
+        let annotated = |distribution| FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: 0.003,
+            display_unit: crate::expr::UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(distribution),
+        };
+        let offset = |distribution, field| (annotated(distribution), DocParamField::Offset(field));
+        for (free, field) in [
+            (
+                FreeVar::continuous(Dimension::Length, f64::NAN),
+                DocParamField::Nominal,
+            ),
+            offset(
+                Distribution::Normal {
+                    sigma: f64::INFINITY,
+                },
+                DistributionField::Sigma,
+            ),
+            offset(
+                Distribution::TruncatedNormal {
+                    sigma: 0.5,
+                    lo: f64::NEG_INFINITY,
+                    hi: 2.0,
+                },
+                DistributionField::Lo,
+            ),
+            offset(
+                Distribution::Band {
+                    lo: -1.0,
+                    hi: f64::INFINITY,
+                },
+                DistributionField::Hi,
+            ),
+        ] {
+            let mut bent = doc.clone();
+            bent.vars.insert(
+                wall,
+                crate::var::Var::written(crate::var::WrittenDef::Free(free)),
+            );
+            match save(&bent, tol) {
+                Err(PersistError::NonFinite {
+                    site: super::NonFiniteSite::DocParam { var, field: said },
+                }) => {
+                    assert_eq!(var, crate::VarRef::Name(VarName::from_static("wall")));
+                    assert_eq!(said, field, "the save door names the offending float");
+                }
+                other => panic!("a non-finite parameter refuses at save, got {other:?}"),
+            }
         }
     }
 
@@ -3151,7 +3395,7 @@ mod tests {
             ),
             crate::appearance::AppearanceRecord::default(),
         );
-        match save(&doc, &[], Tol::witness()) {
+        match save(&doc, Tol::witness()) {
             Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { id })) => {
                 assert_eq!(id, crate::SpokenNode::absent(RecipeNodeId::new(0, 7)));
             }

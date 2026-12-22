@@ -20,6 +20,11 @@
 //! inputs begins near |x| ≈ 2^32, seven binades earlier
 //! (`consts::grid_possibly_hits`).
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the interval scalar pads `libm`'s own trig: this module is that home (clippy.toml, the system libm)"
+)]
+
 use crate::consts::{frac_pi_2, grid_possibly_hits, neg_frac_pi_2, pi, tau, zero};
 use crate::interval::{DInterval, Decoration};
 use crate::round::{step_down, step_up};

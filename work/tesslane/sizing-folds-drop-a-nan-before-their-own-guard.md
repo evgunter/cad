@@ -1,9 +1,11 @@
 ---
 id: sizing-folds-drop-a-nan-before-their-own-guard
 kind: issue
-title: sizing's window folds drop a NaN (sphere_face_widest_cos, cone_face_rho_max), cap_angular reads one as the cap, and require_swept_rectangle's refusal payload overwrites one
+title: sizing's window folds drop a NaN before their own guard (sphere_face_widest_cos, cone_face_rho_max)
 status: open
 opened: 2026-11-16
+priority: P3
+cost: E
 ---
 
 
@@ -40,3 +42,10 @@ decides. Read, not run: no body reaching any of them with a NaN is known.
 
 Each fold keeps a NaN (`cert::worse`'s rule), and `cap_angular` refuses
 one where it caps. A row per site with a NaN operand.
+
+## Two of the four sites are gone (2026-12-07)
+
+- `sizing::cap_angular` is deleted and `sagitta_step` no longer caps (PR 8686): a NaN step reaches `sizing::turn_step`, which passes a step that is not a length through, and `ceil_count` refuses it (`StepNotPositive`). Pinned: `sizing::tests::a_poisoned_step_refuses_through_the_angular_count`.
+- `curved::require_swept_rectangle` left with `curved.rs` (PR 8613).
+
+`sizing::sphere_face_widest_cos` and `sizing::cone_face_rho_max` remain as described; read, not run.

@@ -1,9 +1,8 @@
 //! **The snowman**: two balls of revolution on distinct centres along
 //! one axis, meeting in a real circle, under every boolean.
 //!
-//! Each ball is the canonical full revolve of a semicircle: two
-//! half-bands on one sphere key, their seam meridians crossing the
-//! partner sphere. The section is the radical-plane circle, and the
+//! Each ball is the canonical full revolve of a semicircle: one sphere
+//! face, its seam meridian a wrap edge crossing the partner sphere. The section is the radical-plane circle, and the
 //! rows reach it through the crossing layer's circle × sphere roots and
 //! the sphere pair's join. Every body is held to all three validation
 //! tiers and to its volume against the two spherical caps the radical
@@ -12,8 +11,8 @@
 //! **The seams need not be coplanar.** Both balls are revolved from the
 //! same seam, so each seam meridian pierces the other sphere on the
 //! other's seam meridian and every chord runs seam to seam. Spin one
-//! ball about the shared axis and the pierce lands inside a half-band
-//! instead, a pierce ring, which joins: that pose builds too.
+//! ball about the shared axis and the pierce lands inside the sphere face
+//! off its seam instead, a pierce ring, which joins: that pose builds too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -48,8 +47,12 @@ fn ball(r: f64, y: f64) -> AtRestBody<f64> {
 /// closed-form faces, so the slack is rounding's and a wrong body (a
 /// lens counted twice, a cap dropped) misses by orders of magnitude.
 fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
-    let m = mesh::tessellate(body, 1e-3, Tol::witness())
-        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
@@ -127,6 +130,105 @@ fn the_snowman_builds_under_every_boolean() {
     ] {
         assert_body(label, &run(op, x, y), expected);
     }
+}
+
+/// The same six ops on a coaxial pair other than two balls: each meets
+/// the ball in two section circles, each crossing both walls' seams at
+/// one site, since every full revolve about `y` carries its seam in one
+/// half-plane.
+fn assert_coaxial_pair(pose: &str, wall: &AtRestBody<f64>, v_wall: f64, shared: f64) {
+    let ball = ball(1.0, 0.0);
+    let v_ball = ball_volume(1.0);
+    for (label, op, x, y, expected) in [
+        (
+            "W ∪ ball",
+            BooleanOp::Union,
+            wall,
+            &ball,
+            v_wall + v_ball - shared,
+        ),
+        (
+            "ball ∪ W",
+            BooleanOp::Union,
+            &ball,
+            wall,
+            v_wall + v_ball - shared,
+        ),
+        ("W ∩ ball", BooleanOp::Intersect, wall, &ball, shared),
+        ("ball ∩ W", BooleanOp::Intersect, &ball, wall, shared),
+        (
+            "W ∖ ball",
+            BooleanOp::Subtract,
+            wall,
+            &ball,
+            v_wall - shared,
+        ),
+        (
+            "ball ∖ W",
+            BooleanOp::Subtract,
+            &ball,
+            wall,
+            v_ball - shared,
+        ),
+    ] {
+        assert_body(&format!("{pose}, {label}"), &run(op, x, y), expected);
+    }
+}
+
+/// **A coaxial rod through the ball**: radius `a = 0.5`, `y ∈ [−2, 2]`,
+/// one band. The ball holds `(4π/3)(1 − (1 − a²)^{3/2})` of it, the ball
+/// less its napkin ring.
+#[test]
+fn a_coaxial_rod_through_the_ball_builds_under_every_boolean() {
+    let a = 0.5;
+    let rod = finished(
+        "the rod",
+        revolved_about_y(
+            vec![
+                (Point2::new(0.0, -2.0), 0.0),
+                (Point2::new(a, -2.0), 0.0),
+                (Point2::new(a, 2.0), 0.0),
+                (Point2::new(0.0, 2.0), 0.0),
+            ],
+            Revolution::Full,
+            Tol::witness(),
+        ),
+        Tol::witness(),
+    );
+    let shared = 4.0 * PI / 3.0 * (1.0 - (1.0 - a * a).powf(1.5));
+    assert_coaxial_pair("rod", &rod, PI * a * a * 4.0, shared);
+}
+
+/// **A coaxial torus across the ball's surface**: tube radius `r = 0.3`
+/// about the circle of radius 1 in `y = 0`, one band. Their meridian
+/// sections are two discs, `ρ² + y² ≤ 1` and `(ρ − 1)² + y² ≤ r²`, which
+/// meet across the chord `ρ = ρ₀ = (2 − r²)/2`; the shared volume is
+/// Pappus's `2π ∫ ρ dA` over the two circular segments it cuts off.
+#[test]
+fn a_coaxial_torus_across_the_ball_builds_under_every_boolean() {
+    let r: f64 = 0.3;
+    let torus = finished(
+        "the torus",
+        revolved_about_y(
+            vec![
+                (Point2::new(1.0 - r, 0.0), 1.0),
+                (Point2::new(1.0 + r, 0.0), 1.0),
+            ],
+            Revolution::Full,
+            Tol::witness(),
+        ),
+        Tol::witness(),
+    );
+    let rho0 = (2.0 - r * r) / 2.0;
+    // The unit disc's segment beyond the chord, its moment about the axis.
+    let m_ball = 2.0 / 3.0 * (1.0 - rho0 * rho0).powf(1.5);
+    // The tube's segment inside it, the chord `h` from the tube's centre.
+    let h = 1.0 - rho0;
+    let half = (r * r - h * h).sqrt();
+    let area = r * r * (h / r).acos() - h * half;
+    let m_tube = area - 2.0 / 3.0 * half.powi(3);
+    let shared = 2.0 * PI * (m_ball + m_tube);
+    assert_coaxial_pair("torus", &torus, 2.0 * PI * PI * r * r, shared);
 }
 
 /// The boolean's refusal; a body fails with the op named.
@@ -258,6 +360,9 @@ fn the_near_tangent_family_builds_to_1e_6_at_the_finer_bands() {
 /// `h = δ(2r2 − δ)/2d`, the circle's radius `√(h(2r1 − h))`, every
 /// factor free of cancellation, and `δ = (r1 − d) + r2` exact. The
 /// volume cannot see a misplaced pierce on a lens this thin; this can.
+/// Both balls carry their seam in one half-plane (`z = 0`, `x > 0`), so
+/// the circle meets the two seams at one site there, the only vertex off
+/// the axis.
 fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
     let eps = Tol::witness().get().eps;
     let delta = (R1 - d) + R2;
@@ -270,13 +375,17 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
             continue;
         }
         pierces += 1;
+        assert!(
+            p.z.abs() <= eps && p.x > 0.0,
+            "{label}: vertex {p:?} is off the seams' half-plane z = 0, x > 0"
+        );
         let off = (p.y - y_star).hypot(off_axis - a);
         assert!(
             off <= eps,
             "{label}: vertex {p:?} is {off:e} off the section circle (y {y_star}, radius {a})"
         );
     }
-    assert!(pierces >= 2, "{label}: the section's pierce vertices exist");
+    assert_eq!(pierces, 1, "{label}: the section's one pierce vertex");
 }
 
 /// **Where the near-tangent family stops at ε = 1e-12.** At `δ = 1e-7`
@@ -305,16 +414,19 @@ fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
     }
 }
 
-/// **The tangent pairs are the honest frontier.** Touching externally
-/// (`d = r1 + r2`) or internally (`d = r1 − r2`), the two balls meet at
-/// one pole, where a meridian of each touches the other sphere without
-/// crossing it. The circle × sphere roots read that as a tangency, which
-/// is not a crossing at any order the crossing layer sees, so every op
-/// refuses typed at the pierce door — naming a MERIDIAN (a circle edge)
-/// of one ball against a SPHERE face of the other — rather than
-/// guessing a contact.
+/// **A pole-tangent pair refuses typed, never builds.** Touching
+/// externally (`d = r1 + r2`) or internally (`d = r1 − r2`), the two
+/// balls meet at one pole, where a meridian of each touches the other
+/// sphere without crossing it: not a crossing at any order the crossing
+/// layer sees, so every op refuses typed rather than guessing a contact.
+/// Two doors refuse it. Where the touch is inside a meridian, the pierce
+/// door, naming that MERIDIAN (a circle edge) of one ball against the
+/// SPHERE face of the other. Where the touch is the meridian's own end (a
+/// pole), the crossing layer reads it as the end vertex's (§2.3 of the
+/// GERM U4 spec), and the pair is refused past it, by the curved
+/// Boolean's door on a SPHERE face of the other ball.
 #[test]
-fn a_pole_tangent_pair_refuses_at_the_pierce_door() {
+fn a_pole_tangent_pair_refuses_typed_on_the_other_balls_sphere() {
     let a = ball(R1, 0.0);
     for (label, b) in [
         ("external", ball(R2, R1 + R2)),
@@ -322,6 +434,26 @@ fn a_pole_tangent_pair_refuses_at_the_pierce_door() {
     ] {
         for op in OPS {
             let e = refusal(op, &a, &b);
+            // A meridian whose end is the touch reads it as that end's
+            // meeting (the vertex rows'), and the pair is refused typed
+            // past the crossing layer, on the sphere face.
+            if let topo::BooleanError::CurvedBooleanUnsupported {
+                operand,
+                face,
+                kind,
+            } = e
+            {
+                let face_body = match operand {
+                    topo::Operand::A => &a,
+                    topo::Operand::B => &b,
+                };
+                assert_eq!(
+                    (kind, topo::query::face_surface_kind(face_body, face)),
+                    (geom::SurfaceKind::Sphere, Some(geom::SurfaceKind::Sphere)),
+                    "{label} under {op:?}: the later door names a sphere face of its operand"
+                );
+                continue;
+            }
             let topo::BooleanError::CurvedPierceUnsupported {
                 operand,
                 edge,
@@ -583,8 +715,8 @@ fn a_hemisphere_against_a_ball_crossing_its_cap_and_dome_builds() {
 }
 
 /// **The snowman builds spun, too.** Spin B about the shared axis by any
-/// angle off `0` and `π` and A's seam meridian pierces B's sphere at a
-/// point INSIDE B's half-band rather than on B's seam: that pierced face
+/// angle off `0` and A's seam meridian pierces B's sphere at a point
+/// INSIDE B's sphere face rather than on B's seam: that pierced face
 /// carries a pierce ring, and its chords take the arc the pierce germs'
 /// directions name. The spin moves no volume, so every op meets the
 /// coplanar pose's closed form.
@@ -632,7 +764,7 @@ fn a_spun_snowman_builds_under_every_boolean() {
 /// volume is `∬ (√(1 − y² − z²) − ½) dy dz` over the bar's square
 /// section, integrated here in `z` in closed form and in `y` by
 /// Simpson's rule. The sphere faces left are bounded by circles tilted
-/// against the ball's chart, and mesh through the trimmed lane's sphere
+/// against the ball's chart, and mesh through the chart lane's sphere
 /// arm.
 #[test]
 fn a_bar_through_a_ball_builds_under_every_boolean() {
@@ -683,14 +815,35 @@ fn a_bar_through_a_ball_builds_under_every_boolean() {
 #[test]
 fn the_snowman_waist_fillets() {
     let r = 0.1;
-    let body = run(BooleanOp::Union, &ball(R1, 0.0), &ball(R2, D));
+    let body = sweep::test_support::RealizedBody::of(
+        topo::boolean::union(&ball(R1, 0.0), &ball(R2, D), Tol::witness())
+            .unwrap_or_else(|e| panic!("the union builds: {e:?}")),
+    )
+    .expect("the union is a body");
+    // The waist is the union's seam; where the kernel put it is the
+    // two spheres' circle, stated here exactly, to the boolean's
+    // section rounding.
+    let waist = body.seam_rim();
     let x = (D.powi(2) + R1.powi(2) - R2.powi(2)) / (2.0 * D);
-    let waist = sweep::test_support::rim_arcs_at(&body, (R1.powi(2) - x.powi(2)).sqrt(), x);
-    assert!(!waist.is_empty(), "the union has a waist rim");
+    sweep::test_support::assert_closed_circle(
+        &body,
+        &waist,
+        sweep::test_support::CircleAt {
+            centre: geom_core::Point3::new(0.0, x, 0.0),
+            axis: geom_core::Vec3::new(0.0, 1.0, 0.0),
+            radius: (R1.powi(2) - x.powi(2)).sqrt(),
+        },
+        sweep::test_support::Within {
+            length: 1e-9,
+            angle: 1e-9,
+        },
+        "the union's waist",
+    );
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
-        edges: waist.clone(),
-        size: r,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(waist.clone()),
+        size: geom_core::Size::fixture(r),
     };
     let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
         .unwrap_or_else(|e| panic!("the battery passes the waist: {e:?}"));
@@ -723,12 +876,10 @@ fn the_snowman_waist_fillets() {
     assert!(!out.band_faces.is_empty(), "the fillet mints a band");
     for &f in &out.band_faces {
         match *out.body.face_surface(f).unwrap() {
-            geom::Surface::Torus {
-                center,
-                major_radius,
-                minor_radius,
-                ..
-            } => {
+            geom::Surface::Torus { frame, ring, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let center = frame.origin();
                 assert!(
                     (center.y - y).abs() < 1e-12,
                     "spine height {y}, got {}",
@@ -1022,9 +1173,9 @@ fn a_slab_tilted_across_the_lens_seams_builds() {
 }
 
 /// **A cap off a banded ball**: the unit ball kept between the planes
-/// `y = ±0.6`, a trimmed group whose two half-bands run rim to rim, cut
+/// `y = ±0.6`, a trimmed group whose one sphere face runs rim to rim, cut
 /// by a slab whose plane lies 0.985 from the centre toward latitude 10°
-/// at azimuth π/2. The circle lies inside one half-band, and the
+/// at azimuth π/2. The circle lies inside that face, and the
 /// meridian cut through it runs from the lower rim to the upper, so both
 /// of its ends split a rim. Every op builds against the band's
 /// `π(2·0.6 − 2·0.6³/3)` and the cap of height 0.015.
@@ -1076,11 +1227,10 @@ fn a_slab_cutting_a_cap_off_a_pole_strut_carve_builds() {
         Vec3::new(0.0, t.sin(), t.cos()),
         Vec3::new(0.866, 0.1, -0.5),
     ] {
-        assert_cap_cut(
+        assert_every_op(
             &format!("pole strut, slab toward {n:?}"),
-            &carve,
-            v_carve,
-            &brick_toward(n, 0.4925, 3.0, 1.0),
+            (&carve, v_carve),
+            (&brick_toward(n, 0.4925, 3.0, 1.0), 36.0),
             cap_volume(0.5, 0.0075),
         );
     }
@@ -1149,7 +1299,7 @@ fn a_pole_to_pole_cut_of_a_ball_wedge_builds() {
 ///   operand in both orders.
 /// - The banded ball against a cube of half-side 0.985 turned 45° and
 ///   135° about y: the same point set, whose four side faces cut four
-///   caps, two on each half-band, met in different orders.
+///   caps on its one sphere face, met in different orders.
 ///
 /// Every op builds against the closed forms.
 #[test]
@@ -1208,7 +1358,7 @@ fn two_cut_ins_on_one_face_build_in_either_order() {
 /// latitudes 20° and −20°: at azimuth 90° for both, the second circle's
 /// crossings lie on the first cut's meridian, which the crossing layer
 /// meets as a seam, so it takes no cut of its own; at 90° and 92°, on
-/// the piece of the half-band the first cut left it. Every op builds
+/// the piece of the sphere face the first cut left it. Every op builds
 /// against the closed forms.
 #[test]
 fn a_circle_across_an_earlier_cut_takes_none_of_its_own() {
@@ -1251,11 +1401,10 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
     );
     let carve = run(BooleanOp::Subtract, &ball(1.0, 0.0), &box_);
     for lat in [60.0, -60.0] {
-        assert_cap_cut(
+        assert_every_op(
             &format!("ball less a box, slab toward lat {lat} az 30"),
-            &carve,
-            ball_volume(1.0) - cap_volume(1.0, 0.5),
-            &brick_toward(dir(lat, 30.0), 0.999, 3.0, 1.0),
+            (&carve, ball_volume(1.0) - cap_volume(1.0, 0.5)),
+            (&brick_toward(dir(lat, 30.0), 0.999, 3.0, 1.0), 36.0),
             cap_volume(1.0, 0.001),
         );
         // THE SHARED EAR (PR 5920's review, B4). The cap of height 0.001
@@ -1264,8 +1413,12 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
         // convex and cuts an ear of it, and the sphere face used to cut
         // the same one, so the mesh came back `Ok` with an edge of four
         // triangles (`NonManifoldEdge { count: 4 }` at δ 4e-3 and others).
-        // The sphere arm keeps no ear now, so the cap meshes manifold
-        // and encloses its volume at every δ the review swept.
+        // Where the patches join, a side both make is split in each, and
+        // where both faces lay nothing but the circle's points, every
+        // side inside those triangles is split at the foot on each face's
+        // own surface (`mesh::join`): the cap meshes manifold at every δ
+        // the review swept, and bounds a region as
+        // [`a_cap_thinner_than_delta_bounds_a_region`] reads it.
         let cap = run(
             BooleanOp::Intersect,
             &carve,
@@ -1286,6 +1439,157 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
                 delta,
             );
         }
+    }
+}
+
+/// **A cap thinner than δ bounds a region** (`mesh::join`). A cap of
+/// the ball less the box `x ≥ 0.5` (the row above's carve) is one sphere
+/// face and one plane face on one circle, and where δ passes its height
+/// both faces lay nothing but the circle's points: without the join's
+/// pair trigger the two patches cover the disc with the same points, one
+/// sheet counted twice, and the cap toward latitude −60° meshed flat
+/// (signed volume `−7·10⁻²⁰`) at every δ from 4e-2 to 4e-3 and at the
+/// viewer's scale probe, δ 10⁹. Each cell here reads that the mesh
+/// bounds a region (`mesh::read_bounds`, so the cap can be written to a
+/// file), and, the cap being convex and its chords inside it, that it
+/// encloses no more than the body.
+///
+/// - The snowman's cap, height 0.001, toward latitude ±60°, azimuth 30°,
+///   at δ 10⁹, 1, 4e-2 … 4e-3.
+/// - A cap of height 0.03 toward latitude ±75°, azimuth 30° and 300°,
+///   reaching within a degree of the pole, at δ 0.3, 0.09, 0.03, 9e-3,
+///   where the sphere's chart is far from its surface: before the join
+///   split at the foot and on the pair trigger, these refused
+///   `FoldedTriangle` where main meshed them.
+///
+/// **That is what these cells measure, not what `tessellate` promises**:
+/// it owes distance and a closed mesh, and a mesh within δ of a body
+/// thinner than δ may bound no region (`crates/mesh/README.md`
+/// `[mesh.boundary]`). The row holds the join to keeping these caps
+/// open. How much of the volume each keeps is not read: δ bounds distance
+/// and not volume. They are read at the default ε only.
+///
+/// **Three-face caps**, which also meet the box's face.
+///
+/// - *The foot's witnesses*, three cells: toward latitude 68° (azimuth
+///   0°, height 0.03) at δ 0.05, and toward 70° (azimuth 20°, height
+///   0.05) at δ 1 and 0.3. Split at the sphere's chart midpoint a piece
+///   folds and the face refuses `FoldedTriangle`; at the foot each
+///   meshes, and bounds a region.
+/// - *Positive volume, and no region*, two
+///   cells: toward latitude 45°, azimuth 300°, height 0.03, δ 0.3, and
+///   toward latitude 68°, azimuth 0°, height 0.03, δ 0.1. On each the
+///   join splits no side (its split list is empty), so neither the pair
+///   trigger nor the foot acts and the cap is what the two lanes lay: on
+///   the first the sphere's triangles take a point of the box's arc; the
+///   second is a cap thinner than δ whose rim holds too few chord points
+///   at δ. Each encloses under half the body's volume, positive, and
+///   each crosses itself: points beside it wind −1, so the read refuses
+///   it and the export with it. The second witnesses nothing of the foot:
+///   the chart-midpoint split meshes it too, the same mesh.
+///
+/// **These two are cells of a family, not exceptions.** A chart-lane
+/// face sized at δ holds about half the triangles it held at δ/2, and a
+/// cap lower than δ can then lose most of its volume, which the
+/// certificate allows: every such cap scanned meshes a closed manifold
+/// of positive volume, and some enclose a few hundredths of the body's
+/// (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`
+/// has the scans, cell by cell).
+#[test]
+fn a_cap_thinner_than_delta_bounds_a_region() {
+    let box_ = finished(
+        "the box",
+        sweep::test_support::brick::<f64>((0.5, 2.0), (-2.0, 2.0), (-2.0, 2.0), Tol::witness()),
+        Tol::witness(),
+    );
+    let carve = run(BooleanOp::Subtract, &ball(1.0, 0.0), &box_);
+    let cap = |lat: f64, az: f64, h: f64| {
+        run(
+            BooleanOp::Intersect,
+            &carve,
+            &brick_toward(dir(lat, az), 1.0 - h, 3.0, 1.0),
+        )
+    };
+    let enclosed = |what: &str, body: &AtRestBody<f64>, delta: f64| {
+        let m = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}, δ {delta}: meshes, got {e:?}"));
+        assert_eq!(
+            mesh::validate::check_mesh(&m),
+            Ok(()),
+            "{what}, δ {delta}: a closed manifold"
+        );
+        let read = mesh::read_bounds(&m).map(|_| ()).map_err(|e| e.failure);
+        (
+            mesh::validate::signed_volume(&m) / crate::common::differential::body_volume(body),
+            read,
+        )
+    };
+    let mut cells = 0usize;
+    for (h, lats, azs, deltas) in [
+        (
+            1e-3,
+            [60.0, -60.0],
+            &[30.0][..],
+            &[1e9, 1.0, 4e-2, 2e-2, 1e-2, 5e-3, 4e-3][..],
+        ),
+        (
+            3e-2,
+            [75.0, -75.0],
+            &[30.0, 300.0][..],
+            &[0.3, 0.09, 0.03, 9e-3][..],
+        ),
+    ] {
+        for lat in lats {
+            for &az in azs {
+                let body = cap(lat, az, h);
+                for &delta in deltas {
+                    let what = format!("the cap of height {h} toward latitude {lat}, azimuth {az}");
+                    let (ratio, read) = enclosed(&what, &body, delta);
+                    assert_eq!(read, Ok(()), "{what}, δ {delta}: bounds a region");
+                    assert!(
+                        ratio <= 1.0 + 1e-9,
+                        "{what}, δ {delta}: encloses {ratio} of the body's volume"
+                    );
+                    cells += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(cells, 30, "the cells this row reads");
+    // THE FOOT'S WITNESSES: caps reaching toward the pole that also meet
+    // the box's face. Split at the sphere's chart midpoint, a piece folds
+    // and the face refuses `FoldedTriangle`; at the foot it meshes, and
+    // bounds a region.
+    for (lat, az, h, delta) in [
+        (68.0, 0.0, 3e-2, 0.05),
+        (70.0, 20.0, 5e-2, 1.0),
+        (70.0, 20.0, 5e-2, 0.3),
+    ] {
+        let what = format!("the three-face cap of height {h} toward latitude {lat}, azimuth {az}");
+        let (ratio, read) = enclosed(&what, &cap(lat, az, h), delta);
+        assert_eq!(read, Ok(()), "{what}, δ {delta}: bounds a region");
+        assert!(
+            ratio <= 1.0 + 1e-9,
+            "{what}, δ {delta}: encloses {ratio} of the body's volume"
+        );
+    }
+    // The three-face caps the join splits nothing on: positive volume,
+    // and no region, so the export refuses them.
+    for (lat, az, delta) in [(45.0, 300.0, 0.3), (68.0, 0.0, 0.1)] {
+        let what = format!("the three-face cap toward latitude {lat}, azimuth {az}");
+        let (ratio, read) = enclosed(&what, &cap(lat, az, 3e-2), delta);
+        assert!(
+            matches!(
+                read,
+                Err(mesh::BoundaryFailure::Winding { winding: -1, .. })
+            ),
+            "{what}, δ {delta}: its sphere's triangles cross the box's face, and the read \
+             refuses it: {read:?}"
+        );
+        assert!(
+            ratio > 0.0,
+            "{what}, δ {delta}: encloses a positive volume, got {ratio} of the body's"
+        );
     }
 }
 
@@ -1528,14 +1832,7 @@ fn a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior() {
         .map(|(v, d)| (v, caps.get_half_edge(d.emanating.unwrap()).unwrap().edge))
         .expect("a cap circle's conventional vertex");
     let at_vertex = *caps.get_point(caps.get_vertex(x).unwrap().point).unwrap();
-    let geom::Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        ..
-    }) = *caps
+    let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = *caps
         .get_curve_geom(caps.get_edge(circle).unwrap().curve)
         .unwrap()
         .certified()
@@ -1544,6 +1841,8 @@ fn a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior() {
     else {
         panic!("the cap's edge is a circle")
     };
+    let frame = the_circle.frame();
+    let (center, axis) = (frame.origin(), frame.axis());
     // The cap lies on the side of its plane away from the unit sphere's
     // centre.
     let n = if axis.dot(center - Point3::origin()) > 0.0 {
@@ -1581,7 +1880,7 @@ fn a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior() {
             let Ok(topo::BooleanResult::Body(bb)) = r else {
                 panic!("{label}: builds: {r:?}")
             };
-            let verdict: Vec<String> = topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+            let verdict: Vec<String> = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
                 .err()
                 .unwrap_or_default()
                 .iter()
@@ -1597,7 +1896,7 @@ fn a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior() {
                 verdict.iter().all(|k| k == "CensusUndecidable"),
                 "{label}: tier 3′ finds no record at fault: {verdict:?}"
             );
-            let c = &bb.contacts;
+            let c = bb.contacts();
             let records = [
                 c.vertex_vertex().count(),
                 c.vertex_face().count(),
@@ -1622,7 +1921,7 @@ fn a_corner_at_a_caps_conventional_vertex_reads_the_circles_interior() {
             // Stripped of the record, the touch at the vertex is found:
             // the sweeps still read a conventional vertex's point.
             let bare: topo::ContactRecords = bb
-                .contacts
+                .contacts()
                 .rows()
                 .iter()
                 .filter(|c| !matches!(c.kind(), topo::ContactKind::VertexEdge(..)))
@@ -1689,14 +1988,7 @@ fn a_plane_through_a_caps_conventional_vertex_cuts_as_elsewhere() {
         .map(|(v, d)| (v, cap.get_half_edge(d.emanating.unwrap()).unwrap().edge))
         .expect("the cap circle's conventional vertex");
     let at_vertex = *cap.get_point(cap.get_vertex(x).unwrap().point).unwrap();
-    let geom::Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            ..
-        },
-        ..
-    }) = *cap
+    let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = *cap
         .get_curve_geom(cap.get_edge(circle).unwrap().curve)
         .unwrap()
         .certified()
@@ -1705,6 +1997,8 @@ fn a_plane_through_a_caps_conventional_vertex_cuts_as_elsewhere() {
     else {
         panic!("the cap's edge is a circle")
     };
+    let frame = the_circle.frame();
+    let (center, axis) = (frame.origin(), frame.axis());
     let half = cap_volume(1.0, 0.015) / 2.0;
     let cap = finished("the cap", cap.into_body(), tol);
     let mut seen = Vec::new();
@@ -1723,9 +2017,9 @@ fn a_plane_through_a_caps_conventional_vertex_cuts_as_elsewhere() {
             };
             let b = &bb.body;
             assert_body(&label, b, half);
-            topo::validate_pseudomanifold(b, &bb.contacts, tol)
+            topo::validate_pseudomanifold(b, bb.contacts(), tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
-            let c = &bb.contacts;
+            let c = bb.contacts();
             let got = (
                 (b.faces().count(), b.edges().count(), b.vertices().count()),
                 [
@@ -1784,4 +2078,33 @@ fn a_closed_join_through_the_door_leaves_a_conventional_vertex() {
     assert_eq!((caps.vertices().count(), caps.edges().count()), counts);
     assert!(topo::joinable_vertices(&caps, band).unwrap().is_empty());
     topo::validate_geometric(&caps, tol).unwrap();
+}
+
+/// **A ball less a ball nested off-centre a couple of band widths inside
+/// it is embedded at the gate's budgets.** The offer rows' nested balls
+/// (radii 1.3 and 0.4, the small one's centre `0.9 − gap` along a
+/// turned direction): the outer sphere and the cavity's are a `gap`
+/// apart where they come nearest, and their cells' normals there are
+/// nearly one, so each cell sags past the gap at every depth the budget
+/// reaches; their depths about either centre read it at a coarse cell.
+/// Red if the walk reads the pair only by its supports.
+#[test]
+fn a_ball_less_a_nested_ball_two_band_widths_in_is_embedded_at_the_gate() {
+    use geom_core::Vec3;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let gap = 2.0 * band.escalate();
+    let c0 = Vec3::new(3.0, 3.0, 3.0);
+    let dir = Vec3::new(1.0, -1.0, 2.0).normalize();
+    let ball = |r: f64, c: Vec3<f64>, what: &str| {
+        finished(what, sweep::test_support::ball_poled_y(r, c, tol), tol)
+    };
+    let Ok(topo::BooleanResult::Body(b)) = topo::subtract(
+        &ball(1.3, c0, "the big ball"),
+        &ball(0.4, c0 + dir * (0.9 - gap), "the small ball"),
+        tol,
+    ) else {
+        panic!("gap {gap:e}: the big ball less the small one builds");
+    };
+    crate::reach_wall_chord_rows::embedded_at_the_gate(&b.body, &format!("gap {gap:e}"));
 }

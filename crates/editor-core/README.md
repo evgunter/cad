@@ -23,7 +23,12 @@
 - **Evaluation** (`src/eval/`), `evaluate(doc, prior, cancel, opts, tol) ->
   Evaluation<T>`, runs the live nodes in a deterministic topological order,
   reuses prior results by content key (`src/eval/memo.rs`: bit-exact inputs
-  plus ε hashed, so equal key implies equal output under D9), poisons only a
+  plus ε hashed, so equal key implies equal output under D9; a node's keys
+  hash the one list of its reads, `src/eval/wire/reads.rs`, and its op reads
+  its operands through views of that list and no evaluation's results, so
+  it reads no upstream value its keys do not hash; a clearance's verifier
+  reads its `f64` rebuild and an instance its part's run, each outside the
+  list and held by its own guard), poisons only a
   failed node's descendants, and is generic over the scalar lane `T` (the `f64`
   build lane; the `Interval` and `Dual` analysis lanes).
 - **Persistence** is `src/persist/`.
@@ -247,10 +252,9 @@ pass 2.
   (`sweep::loft_profiles`). At a projective scalar the walls are computed
   from the section values themselves, so a seed on a parameter a section
   reads rides to the walls. At `Interval` the loft encloses the family its
-  sections stand for: sections and planes whose values are points loft as the
-  `f64` skin of that value channel, enclosed, and wider ones (a box over the
-  section, or values a few ulps wide with no box at all, as a station
-  turned by an angle the lane rounds) are skinned at the lane scalar. An
+  sections stand for: the sections are skinned at the lane scalar, whether
+  their values are points, a box over the section, or a few ulps wide with
+  no box at all (a station turned by an angle the lane rounds). An
   arc's weight is no point at `Interval`, so an arc section there refuses
   typed at the carrier's door (`SplineError::CarrierWeightNotAPoint`, until
   C6's S4/S5) rather than standing for the nominal over its box.

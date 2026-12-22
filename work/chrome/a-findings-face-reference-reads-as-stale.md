@@ -2,10 +2,13 @@
 id: a-findings-face-reference-reads-as-stale
 kind: issue
 title: clicking a face a check finding names says it no longer resolves
-status: open
+status: closed
 opened: 2026-10-31
 priority: P1
 cost: M
+closed: 2026-12-04
+pr: 8180
+branch: chrome/held-face-resolves
 ---
 
 

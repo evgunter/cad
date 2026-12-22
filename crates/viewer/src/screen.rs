@@ -50,8 +50,10 @@ impl View {
     /// metres, or `None` when this view lends `point` no such length:
     /// a depth that is not a number, a depth of exactly zero (the eye
     /// on the point), or a product that is not a positive finite
-    /// length. Every consumer takes this `Option` and draws nothing for
-    /// `None`.
+    /// length. Every consumer takes this `Option`: a mark sized on screen
+    /// (a step's tick, a revolve axis, the scale bar) draws nothing for
+    /// `None`, and a datum draws at a stated size in metres instead
+    /// ([`crate::sketch::ShownDatum::sized`]).
     pub fn screen_metres_at(&self, point: Point3<f64>, px: f64) -> Option<f64> {
         let depth = ((point.x - self.eye.x).powi(2)
             + (point.y - self.eye.y).powi(2)
@@ -91,6 +93,7 @@ pub fn view_of(camera: &Camera, viewport: ViewportSize) -> Result<View, CameraEr
     }
     Ok(View {
         eye: camera.eye(),
-        metres_per_pixel_at_one_metre: 2.0 * (camera.fov_y() * 0.5).tan() / height,
+        metres_per_pixel_at_one_metre: 2.0 * pncad::geom_core::Real::tan(camera.fov_y() * 0.5)
+            / height,
     })
 }

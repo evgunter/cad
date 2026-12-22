@@ -58,7 +58,7 @@ fn filleted() -> (Body<f64>, topo::SurfaceKey, Surface<f64>, Vec<HalfEdgeKey>) {
     let (face, key, cylinder) = body
         .faces()
         .find_map(|(k, f)| match body.face_surface(k) {
-            Some(s @ Surface::Cylinder { .. }) => Some((k, f.surface, s.clone())),
+            Ok(s @ Surface::Cylinder { .. }) => Some((k, f.surface, s.clone())),
             _ => None,
         })
         .expect("the fillet is a cylinder");
@@ -87,15 +87,10 @@ fn net_of(
     seams: &[HalfEdgeKey],
     radius: f64,
 ) -> Surface<f64> {
-    let Surface::Cylinder {
-        origin,
-        axis,
-        u_ref,
-        ..
-    } = *cylinder
-    else {
+    let Surface::Cylinder { frame, .. } = *cylinder else {
         unreachable!()
     };
+    let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let (e1, e3) = (u_ref.normalize(), axis.normalize());
     let e2 = e3.cross(e1);
     let (mut azimuths, mut heights) = (Vec::new(), Vec::new());

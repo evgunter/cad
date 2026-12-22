@@ -2,12 +2,11 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: parked
+status: open
 opened: 2026-09-08
 priority: P1
 cost: H
 design: true
-blocked_on: [5500]
 ---
 
 
@@ -29,7 +28,7 @@ independently, by name, in:
   window straddle refusing `NappeSpanning` — the twin of
   `ReplaceFaceError::NappeStraddles`, decided from a window instead
   of the corners) — PROPS' file;
-- `crates/topo/src/boolean/solid_contain.rs` (`bool_cone_trim_nappe`,
+- `crates/topo/src/solid_contain.rs` (`bool_cone_trim_nappe`,
   `bool_cone_trim_side`, `bool_ray_cone_nappe`, from a face's slant
   window) — S-BOOL's / CURVED's file;
 - and inside SHELL's own fence `offset_axial_side` (per corner) beside
@@ -69,7 +68,7 @@ when the cone face's flux and area got one home,
   sites, per point);
 - `geom-brep/src/props/curved.rs` — `props_cone_nappe` (per edge
   endpoint, in `cone_face_closed_form`);
-- `topo/src/boolean/solid_contain.rs` — `bool_cone_trim_nappe`,
+- `topo/src/solid_contain.rs` — `bool_cone_trim_nappe`,
   `bool_ray_cone_nappe` (and `bool_cone_trim_side`);
 - `topo/src/chord_join.rs` — `split_cone_chord_nappe` (per point, the
   chord start's side for the arc-side frame) and `bool_cone_apex_nappe`
@@ -87,7 +86,7 @@ is not matched by this sweep.
 Branch `chart/ringed-curved-doors` (PR 5664) deletes
 `bool_cone_trim_nappe` and `bool_cone_trim_side` with the cone chart
 trim, and `bool_cone_apex_nappe` with `cone_apex_closure`. Its region
-reading, `topo::boolean::ruled_region`, decides which nappe a POINT lies
+reading, `topo::ruled_region`, decides which nappe a POINT lies
 on under one name, `bool_ruled_region_nappe`, at four sites, each the
 sign of `(y − apex)·â`:
 
@@ -153,3 +152,9 @@ PRED folded into PREDTAIL (Ev, in chat, 2026-10-26): PRED was handed back
 PRED's parked rows beside its tail. Id, body and blocker unchanged.
 
 Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged into HONEONE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the two came in under one budget.
+
+## Un-parked (2026-12-22)
+
+PRs 5500 and 5674 merged (2026-10-26, 2026-10-25). The per-point names of
+the re-census are still separate predicates on main, so the design question
+stands: one home for the sites that escalate and the sites that fold.

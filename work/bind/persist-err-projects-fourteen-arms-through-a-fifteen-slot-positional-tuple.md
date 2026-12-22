@@ -2,10 +2,11 @@
 id: persist-err-projects-fourteen-arms-through-a-fifteen-slot-positional-tuple
 kind: issue
 title: pncad-py — persist_err is a 319-line function projecting 14 arms through a 15-slot positional tuple, where a transposed pair is invisible
-status: open
+status: closed
+closed: 2026-12-05
 opened: 2026-09-15
 priority: P1
-cost: D
+cost: M
 ---
 
 
@@ -61,3 +62,15 @@ That is the second cost recorded on this door rather than the first, and
 it is the argument for the named-field lift above: a door that grows an
 arm per kernel refusal will keep growing, and each new arm pays the same
 counting tax at the same invisibility.
+
+## 2026-11-17 — the tuple shrank by one arm and one slot
+
+`the-save-format-drops-its-edit-log` (doctail) removed
+`PersistError::EditReplay`, whose arm was the only one to fill the
+`index` slot, so that slot and the Python `PersistError.index`
+attribute went too. `persist_err` now projects 13 arms through a
+14-slot positional tuple. The defect this row describes, a field
+identified only by its position, is unchanged. The counts in the title
+are stale, and the id is kept.
+
+- 2026-12-05 — closed by PR 8477: `persist_err` projects a named-field `PersistPayload` (`crates/pncad-py/src/persist_payload.rs`); no transposition was found among the 14 arms. Style review on Opus; fix pass taken. Wider tuples filed as `seven-more-pncad-py-doors-project-through-wide-positional-tuples`. (BIND orchestrator)

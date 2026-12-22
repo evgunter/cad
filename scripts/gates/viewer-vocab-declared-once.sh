@@ -265,7 +265,7 @@ MACRO='crates/viewer/src/vocab.rs'
 # &str); 3]` — so a statement record splits a `const` item in half and
 # the initialiser lands in a record with no `const` in it. That is a
 # defect in the shared reader, not a property of this rule, and it is
-# `work/guard/gate-rust-reader-splits-an-array-type-at-its-semicolon`;
+# `work/ciw/gate-rust-reader-splits-an-array-type-at-its-semicolon`;
 # when it is fixed there, this reader is what should go. It reassembles
 # instead: from a line
 # declaring a `const` with an upper-case name, accumulate the code view
@@ -298,7 +298,7 @@ MACRO='crates/viewer/src/vocab.rs'
 # `thread_local!` cell, a `OnceLock` or an atomic — so the arm costs
 # nothing on this tree and is there for the next one.)
 #
-# NO BACKSLASH APPEARS IN EITHER, per `loop-boundary-discards.sh:222-234`
+# NO BACKSLASH APPEARS IN EITHER, per the matcher block of `loop-boundary-discards.sh`
 # and `lib.sh:230-235`: `[(]` and `[)]`, not `\(` and `\)`. Both
 # spellings of the population were derived under `gawk` 5.2.1 AND `mawk`
 # 1.3.4 and agree line for line.
@@ -1529,7 +1529,7 @@ gate_selftest() {
   # otherwise ship green over a diagnosis pointing at the wrong item,
   # which is what happened during review of this gate. The durable half
   # — a harness that cannot express "and the subject it named was X" —
-  # is `work/guard/gate-selftest-cannot-observe-the-identity-a-gate-names`.
+  # is `work/ciw/gate-selftest-cannot-observe-the-identity-a-gate-names`.
   gate_selftest_case 'declares a hand-written `const ALL`' plant_named_all
   gate_selftest_case 'crates/viewer/src/a:b.rs:3 declares a hand-written `const ALL`' \
     plant_named_all_colon_path

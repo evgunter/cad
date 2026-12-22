@@ -2,11 +2,14 @@
 id: the-census-reads-no-ruling-inside-a-chorded-cylinder-face
 kind: issue
 title: Tier 3′'s census refuses a body whose ruling line edge lies in a cylinder face its spline chords trim: the containment door does not read that trim
-status: open
+status: closed
 opened: 2026-11-03
 priority: P2
 cost: M
 refs: [cylinder-chart-trim-reads-a-walk-it-cannot-take-as-a-corrupt-face]
+closed: 2026-11-26
+pr: 7801
+branch: inside/face-door-spline-arm
 ---
 
 
@@ -36,7 +39,7 @@ The ∖ and ∩ of the same pair pass tier 3′.
 The refusal is raised in `crates/topo/src/census.rs`, in the
 edge-in-curved-face lane (the `face_holds` call with
 `"pm_census_ef_curved_contain"`), where `face_holds` answers
-`Some(None)`: `boolean::contain`'s `face_placement` read the face's trim
+`Some(None)`: `contain`'s `face_placement` read the face's trim
 as `CurvedPlacement::Trim(None)`.
 
 ## Not checked

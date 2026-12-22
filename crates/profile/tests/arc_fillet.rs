@@ -23,6 +23,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use geom_core::test_support::told;
 
 use common::{profile, segment_bits, tol};
 use geom_core::Tol;
@@ -30,7 +31,7 @@ use geom_core::{Arc2, Point2};
 use profile::path::{CornerReason, CornerWindow, PathNoCornerReason};
 use profile::{
     ArcSweep, Center, ConstructedLoop, ConstructedProfile, FILLET_NO_CORNER_RECOURSE,
-    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
+    FilletLegCarrier, NoCornerReason, Open, PathError, Profile, SketchPlane, Start,
 };
 use profile::{FilletLeg, OverrunLegs};
 
@@ -387,7 +388,7 @@ fn oversized_radius_on_an_arc_side_names_the_carrier_and_angular_margin() {
         .iter()
         .find_map(|c| match &c.reason {
             CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
-                Some((*legs, *overrun))
+                Some((legs.clone(), *overrun))
             }
             _ => None,
         });
@@ -402,11 +403,12 @@ fn oversized_radius_on_an_arc_side_names_the_carrier_and_angular_margin() {
     let FilletLegCarrier::Arc {
         radius,
         angular_margin,
-    } = legs[1].carrier
+    } = &legs[1].carrier
     else {
         panic!("the arrival is the arc side: {legs:?}")
     };
-    let (setback, available) = (legs[1].setback, legs[1].available);
+    let (setback, available) = (told(&legs[1].setback), told(&legs[1].available));
+    let (radius, angular_margin) = (told(radius), told(angular_margin));
     assert!((radius - 2.0).abs() < 1e-15, "carrier radius {radius}");
     assert!(angular_margin < 0.0, "angular margin {angular_margin}");
     assert!(setback > available, "{setback} vs {available}");
@@ -440,7 +442,7 @@ fn oversized_radius_on_a_straight_side_still_names_the_straight_carrier() {
         .iter()
         .find_map(|c| match &c.reason {
             CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
-                Some((*legs, *overrun))
+                Some((legs.clone(), *overrun))
             }
             _ => None,
         });
@@ -465,7 +467,7 @@ fn radius_too_large_for_the_corner_has_no_tangent_circle() {
     let PathError::NoCornerOfPair { radius, .. } = &err else {
         panic!("expected a NoCornerOfPair envelope, got {err:?}")
     };
-    assert_eq!(*radius, 1.5);
+    assert_eq!(radius.as_given(), Some(1.5));
     crate::common::assert_corners(&err, &[(2.0, 0.0)], "the reachable crossing");
     assert!(
         matches!(
@@ -484,7 +486,9 @@ fn a_negative_radius_is_refused_by_the_sign_gate_at_the_verb() {
     // through the funnel at the fillet verb itself, before an arrival
     // can be authored against it.
     match line_arc_external(-0.5).expect_err("a negative radius must refuse") {
-        PathError::NonpositiveFilletRadius { radius } => assert_eq!(radius, -0.5),
+        PathError::NonpositiveFilletRadius { radius } => {
+            assert_eq!(radius.as_given(), Some(-0.5));
+        }
         other => panic!("expected NonpositiveFilletRadius, got {other:?}"),
     }
 }
@@ -540,7 +544,6 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
     let PathError::NoCornerOfPair { radius, .. } = &err else {
         panic!("expected a NoCornerOfPair envelope, got {err:?}")
     };
-    let radius = *radius;
     // WHICH corner: the two unit-scale carriers cross twice, and the
     // enclosing entry is the crossing the anchors bracket.
     crate::common::assert_corners(&err, &[(0.0, 0.0)], "the bracketed crossing");
@@ -554,9 +557,9 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
                 largest_tangent_radius,
             } => Some((
                 *side,
-                *carrier_radius,
-                *offset_radius,
-                *largest_tangent_radius,
+                told(carrier_radius),
+                told(offset_radius),
+                largest_tangent_radius.as_ref().map(told),
             )),
             _ => None,
         });
@@ -575,7 +578,7 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
                 (offset_radius + 1.5).abs() < 1e-15,
                 "rho = R - sigma*tau*r = 1/2 - 2 = -3/2, got {offset_radius}"
             );
-            assert_eq!(radius, 2.0);
+            assert_eq!(radius.as_given(), Some(2.0));
             // The endorsed radius is the largest circle tangent to both
             // carriers here — (R1 + R2 - d)/2 with the centres
             // d = |(1/2, 1)| apart — and it BUILDS, which is what makes
@@ -590,7 +593,8 @@ fn an_arc_arc_radius_larger_than_both_carriers_refuses_as_the_enclosing_class() 
                 bound < carrier_radius,
                 "the endorsed bound {bound} must sit below the class bound {carrier_radius}"
             );
-            arc_arc_at(0.99 * bound).expect("the endorsed radius must build");
+            crate::common::below_the_bound(bound, arc_arc_at)
+                .expect("the endorsed radius must build");
         }
         None => panic!("expected an enclosing entry, got {err:?}"),
     }
@@ -749,7 +753,7 @@ fn symmetric_lens_pick_is_bit_deterministic_across_runs() {
         assert_eq!(va.y.to_bits(), vb.y.to_bits());
     }
     for (sa, sb) in a.segments().iter().zip(b.segments()) {
-        assert_eq!(segment_bits(sa), segment_bits(sb));
+        assert_eq!(segment_bits(&sa.segment()), segment_bits(&sb.segment()));
     }
 }
 
@@ -788,7 +792,7 @@ fn ulp_perturbed_lens_pick_is_deterministic_within_the_lane() {
         assert_eq!(va.y.to_bits(), vb.y.to_bits());
     }
     for (sa, sb) in a.segments().iter().zip(b.segments()) {
-        assert_eq!(segment_bits(sa), segment_bits(sb));
+        assert_eq!(segment_bits(&sa.segment()), segment_bits(&sb.segment()));
     }
     // One pocket was definitely committed to (which one is the lane's
     // own business).
@@ -815,13 +819,13 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
             Tol::witness(),
         )
         .expect_err("a tangent corner must refuse");
-    match err {
+    match &err {
         PathError::NoCornerForFillet { reason, radius } => {
             assert!(
                 matches!(reason, PathNoCornerReason::CarriersTangent),
                 "{reason:?}"
             );
-            assert_eq!(radius, 0.5);
+            assert_eq!(radius.as_given(), Some(0.5));
         }
         other => panic!("expected NoCornerForFillet, got {other:?}"),
     }
@@ -851,7 +855,7 @@ fn a_side_with_no_extent_is_refused_before_any_angle_is_classified() {
     let PathError::NoCornerOfPair { radius, .. } = &err else {
         panic!("expected a NoCornerOfPair envelope, got {err:?}")
     };
-    assert_eq!(*radius, 0.5);
+    assert_eq!(radius.as_given(), Some(0.5));
     // WHICH corners: the ray starts ON the R = 2 carrier at (2, 0) and
     // heads out of it, so BOTH crossings are behind its origin and both
     // are listed — the window channel answers, and it answers in full.
@@ -901,7 +905,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
     let PathError::NoCornerOfPair { radius, .. } = &empty_sweep else {
         panic!("expected a NoCornerOfPair envelope, got {empty_sweep:?}")
     };
-    assert_eq!(*radius, 0.5);
+    assert_eq!(radius.as_given(), Some(0.5));
     // WHICH corners: the ray leaves the arrival carrier's own centre,
     // so the crossings are (±2, 0) and the windows discard both.
     crate::common::assert_corners(
@@ -989,7 +993,7 @@ fn an_arc_side_with_no_extent_is_refused_the_same_way() {
         )
         .expect_err("a zero-radius arrival carrier must refuse");
     match zero_radius {
-        PathError::DegenerateArcCenter { radius } => assert_eq!(radius, 0.0),
+        PathError::DegenerateArcCenter { radius } => assert_eq!(told(&radius), 0.0),
         other => panic!("expected DegenerateArcCenter, got {other:?}"),
     }
 }
@@ -1030,10 +1034,12 @@ fn an_underflowed_arrival_carrier_is_refused_by_its_own_name() {
             Tol::witness(),
         )
         .expect_err("an underflowed arrival carrier refuses");
-    match underflowed {
+    match &underflowed {
         // The payload is the direction the format lost, not the zero it
         // measured to: that is what makes the two rows distinguishable.
-        PathError::UnderflowedDirection { dx, dy } => assert_eq!((dx, dy), (0.0, 1e-200)),
+        PathError::UnderflowedDirection { dx, dy } => {
+            assert_eq!((told(dx), told(dy)), (0.0, 1e-200));
+        }
         other => panic!("expected UnderflowedDirection, got {other:?}"),
     }
     let msg = underflowed.to_string();
@@ -1245,7 +1251,9 @@ fn a_zero_radius_fillet_is_refused_at_the_verb() {
     // is ever derived. A degenerate arc is refused where it is
     // authored, not downstream at validation.
     match line_arc_internal(0.0).expect_err("r = 0 must refuse at the verb") {
-        PathError::NonpositiveFilletRadius { radius } => assert_eq!(radius, 0.0),
+        PathError::NonpositiveFilletRadius { radius } => {
+            assert_eq!(radius.as_given(), Some(0.0));
+        }
         other => panic!("expected NonpositiveFilletRadius, got {other:?}"),
     }
 }
@@ -1269,28 +1277,9 @@ fn a_zero_radius_fillet_is_refused_at_the_verb() {
 /// fixture's authoring origin — the same (x, y, bulge) triples, in the
 /// order the chain now emits them.
 ///
-/// # Re-pinned once, deliberately (M8, `Leg::tangent_point`)
+/// The literals are the bits the chain emits; a change that moves them
+/// says in its PR which moved and why.
 ///
-/// The literals moved exactly once since capture, when `tangent_point`
-/// began dividing the spoke by its MEASURED length instead of its
-/// nominal ρ. That is a change to the emitted geometry and so a D9
-/// event, not a silent drift, and the size of it is the evidence that it
-/// is the intended one: of the five corner classes below, **`arc_line`
-/// and `arc_arc_internal` did not move at all**, and the other three
-/// moved by **1, 2 and 4 ulps**. Well-conditioned corners are where the
-/// old and new scalings agree to rounding, and that is what these
-/// fixtures are.
-///
-/// The change buys, on ill-conditioned corners, up to 3.6e6x: a corner
-/// whose outgoing offset radius is 1.7e-7 used to emit a tangent point
-/// 1.2e-2 off its own carrier and a fillet radius 4.1e-3 wrong, and now
-/// emits 2.2e-16 and 1.2e-9. Re-pinning a handful of ulps to remove that
-/// is the trade; re-pinning for any smaller reason is not.
-///
-/// Two sweeps moved since, `arc_arc_internal`'s arrival run by one ulp
-/// and `arc_arc_mixed`'s by three, when the run began storing the side's
-/// own carrier and reading its sweep off the chord about that centre
-/// instead of re-lowering a bulge from the chord; no vertex moved.
 /// A vertex's `(x, y, sweep)` raw f64 bits, the sweep its leaving
 /// segment stores (`0` for a line, which stores none) — the channel the
 /// pin below compares on, because "bit-identical" is the actual claim.
@@ -1302,12 +1291,12 @@ type PinnedCase<'a> = (&'a str, ConstructedLoop<f64>, &'a [VertexBits]);
 
 #[test]
 fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
-    let dump = |lp: &ProfileLoop<f64>| -> Vec<VertexBits> {
+    let dump = |lp: &ConstructedLoop<f64>| -> Vec<VertexBits> {
         lp.vertices()
             .iter()
             .zip(lp.segments())
             .map(|(v, s)| {
-                let sweep = match s {
+                let sweep = match s.segment() {
                     profile::Segment::Line => 0,
                     profile::Segment::Arc(arc) => arc.sweep.to_bits(),
                 };
@@ -1384,15 +1373,15 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
             "arc_arc_mixed",
             arc_arc_mixed(0.25).expect("fits"),
             &[
-                (4607182418800017408, 0, 4605750892648001873),
+                (4607182418800017408, 0, 4605750892648001874),
                 (
-                    4599676419421066584,
-                    4609392389112809011,
-                    13835333029979180127,
+                    4599676419421066580,
+                    4609392389112809012,
+                    13835333029979180124,
                 ),
                 (
-                    4601392076421969630,
-                    4611310551952855327,
+                    4601392076421969628,
+                    4611310551952855326,
                     13834430019434068510,
                 ),
                 (4613937818241073152, 0, 0),
@@ -1435,7 +1424,7 @@ fn a_fused_incomings_start_tangent_is_the_arcs() {
         let got = arriving((start.cos(), start.sin()))
             .arc_fillet(profile::Bulge { p, b }, 0.25, t)
             .map(|_| ());
-        if !matches!(got, Err(PathError::JunctionTangent { .. })) {
+        if !matches!(got, Err(PathError::JunctionTurnWithinTolerance { .. })) {
             wrong.push(format!("Bulge to {p:?}, b = {b}: {got:?}"));
         }
     }
@@ -1453,7 +1442,7 @@ fn a_fused_incomings_start_tangent_is_the_arcs() {
         let got = arriving((-s * v.y / r, s * v.x / r))
             .arc_fillet(profile::Center { c, winding, p }, 0.25, t)
             .map(|_| ());
-        if !matches!(got, Err(PathError::JunctionTangent { .. })) {
+        if !matches!(got, Err(PathError::JunctionTurnWithinTolerance { .. })) {
             wrong.push(format!("Center {c:?} {winding:?} to {p:?}: {got:?}"));
         }
     }

@@ -95,9 +95,10 @@
 //! them, at the copy the innermost fan among them took its germs to.
 
 use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
-use super::sectors::{BoolSector, Leaned, PairRecord, leaned_lever};
+use super::sectors::{BoolSector, Leaned, PairRecord, leaned};
 use super::{
     BoolNullEdgeRecord, BooleanError, BooleanOp, NullEdgePairRecord, Operand, PairSite, SideCode,
     VvContact,
@@ -122,7 +123,7 @@ pub(super) struct InsertOut<T: geom_core::Real> {
 /// mint (module docs).
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
-fn insert_null_pairs<T: Decide>(
+fn insert_null_pairs<T: crate::props::AtRestPolicy>(
     a_body: &mut Body<T>,
     b_body: &mut Body<T>,
     contact: VvContact,
@@ -360,6 +361,43 @@ impl<T: geom_core::Real> Default for Hung<T> {
     }
 }
 
+/// **Whether a moved record's ray still names its germ's ray**
+/// ([`PairRecord::ray`]): the ray is a ray of the original pair's line
+/// `m = n_a × n_b`, and the moved pair's line `m′` holds the same germ,
+/// so it carries over where `m′` points along `m` (their cosine, levered
+/// at the moved A sector's reach, decided positive, `bool_moved_ray`).
+/// Where that is not decided the record refuses as the sectors'
+/// coincidence, rather than carry a ray it cannot vouch for. A record
+/// with no ray carries none.
+///
+/// # Errors
+///
+/// [`BooleanError::VertexPairAtConeApex`] where a moved sector is a fan
+/// of a cone's apex; the sectors' coincidence where `m′` is not decided
+/// along `m`.
+fn moved_ray<T: geom_brep::ScalarLanes>(
+    r: &PairRecord,
+    moved: &PairRecord,
+    (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
+    band: Band,
+) -> Result<(), BooleanError> {
+    if r.ray.is_none() {
+        return Ok(());
+    }
+    let line = |i: usize, j: usize| -> Result<Vec3<T>, BooleanError> {
+        let n_a = a[i].plane(super::Operand::A)?.vec();
+        let n_b = b[j].plane(super::Operand::B)?.vec();
+        Ok(n_a.cross(n_b).normalize())
+    };
+    let (m, m_moved) = (line(r.a, r.b)?, line(moved.a, moved.b)?);
+    geom_core::k_stats::decide_positive(
+        "bool_moved_ray",
+        Margin::levered(m.dot(m_moved), a[moved.a].span()),
+        band,
+    )
+    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag))
+}
+
 /// **The record of a germ tangent to a bound of its sector**, read in
 /// the sector across that bound where its locus names that sector's
 /// face. The bound is the one `raw` reads On, so it is the moved
@@ -374,11 +412,12 @@ impl<T: geom_core::Real> Default for Hung<T> {
 /// [`BooleanError::ClassificationInvariant`] where a moved pair's own
 /// codes off the On bound differ from the record's, and the escalation
 /// of a code read in band.
-fn across_tangent<T: Decide>(
+fn across_tangent<T: geom_brep::ScalarLanes>(
     r: PairRecord,
     raw: &PairRecord,
     loci: (super::Locus, super::Locus),
     (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
+    touch: impl Fn(FaceKey, FaceKey) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<PairRecord, BooleanError> {
     let across = |sectors: &[BoolSector<T>], i: usize, read: (SideCode, SideCode), locus| {
@@ -404,13 +443,19 @@ fn across_tangent<T: Decide>(
     if (moved.a, moved.b) == (r.a, r.b) {
         return Ok(moved);
     }
-    let (fa, fb) = super::sectors::pair_codes(&a[moved.a], &b[moved.b], band)?;
+    let (fa, fb) = super::sectors::pair_codes(
+        &a[moved.a],
+        &b[moved.b],
+        touch(a[moved.a].face, b[moved.b].face),
+        band,
+    )?;
     let stands = |kept: (SideCode, SideCode), fresh: (SideCode, SideCode)| {
         [(kept.0, fresh.0), (kept.1, fresh.1)]
             .into_iter()
             .all(|(k, f)| f == SideCode::On || k == f)
     };
     if stands(moved.sa, fa) && stands(moved.sb, fb) {
+        moved_ray(&r, &moved, (a, b), band)?;
         Ok(moved)
     } else {
         Err(BooleanError::ClassificationInvariant {
@@ -440,7 +485,7 @@ pub(super) struct NullPlan<T: geom_core::Real> {
 /// direction and each run's direction (module docs), touching neither
 /// body.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn plan_null_pairs<T: Decide>(
+pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     a_body: &Body<T>,
     b_body: &Body<T>,
     contact: VvContact,
@@ -520,7 +565,16 @@ pub(super) fn plan_null_pairs<T: Decide>(
         .iter()
         .zip(&raw)
         .zip(&loci)
-        .map(|((&&r, w), &l)| across_tangent(r, w, l, (a_sectors, b_sectors), band))
+        .map(|((&&r, w), &l)| {
+            across_tangent(
+                r,
+                w,
+                l,
+                (a_sectors, b_sectors),
+                |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
+                band,
+            )
+        })
         .collect::<Result<_, _>>()?;
     // A germ along an edge runs along it: its two flankers may be
     // coplanar (an edge-edge germ is the pair of the two solids' own
@@ -547,26 +601,38 @@ pub(super) fn plan_null_pairs<T: Decide>(
                 (b_body, contact.b),
                 (&a_sectors[r.a], r.sa),
                 (&b_sectors[r.b], r.sb),
+                r.ray,
                 declared,
                 band,
             ),
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
-    // Each germ's branch, decided once, at the A site.
+    // Each germ's branch, decided once, at the A site. At a cone's apex
+    // on a plane through it that cuts the cone in two generators, the
+    // apex is the node of the pair's section (C5): a germ leaving it
+    // rides the arc the node lists along its direction, as the pierce at
+    // the apex reads it (`vtxfac`, `node::apex_arc`), since the site, the
+    // node, names no arc.
     let site = a_body.resolve_vertex_point(contact.a, Proven);
     let branches = survivors
         .iter()
         .zip(&loci)
         .zip(&dirs)
         .map(|((r, &l), dir)| {
-            super::join::germ_branch(
-                &declared.sections,
-                (a_body, a_sectors[r.a].face),
-                (b_body, b_sectors[r.b].face),
-                l,
-                (site, dir.dir),
-                band,
-            )
+            let pair = ((a_body, a_sectors[r.a].face), (b_body, b_sectors[r.b].face));
+            if super::vtxfac::apex_line_pair(&declared.sections, pair)
+                && let Some(node) = super::node::apex_node(&declared.sections, pair, site, band)?
+            {
+                let arm = a_sectors[r.a].arm.min(b_sectors[r.b].arm);
+                return super::node::apex_arc(
+                    node,
+                    dir.dir.map(geom_core::Real::without_tangent),
+                    arm.projected(),
+                    band,
+                )
+                .map(|(branch, _)| branch);
+            }
+            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of
@@ -907,6 +973,7 @@ fn walk_order<T: Decide>(
     for i in 0..cuts.len() {
         let mut at = order.len();
         for (p, &j) in order.iter().enumerate() {
+            // question-mark: not-a-search — walk_order's comparison, a sort, needs every pair.
             let before = walks_before(sectors, cuts[i], cuts[j], band)?.ok_or(
                 BooleanError::ClassificationInvariant {
                     what: "two crossing germs of a vertex pair lie along one direction in one \
@@ -974,7 +1041,7 @@ pub(super) fn mint_plans<T: Decide>(
         })
         .collect();
     let mut edges: [Vec<Option<EdgeKey>>; 2] = [vec![None; runs.len()], vec![None; runs.len()]];
-    for (slot, operand) in [Operand::A, Operand::B].into_iter().enumerate() {
+    for (slot, operand) in Operand::BOTH.into_iter().enumerate() {
         let vertex = |i: usize| {
             let c = plans[i].contact;
             if slot == 0 { c.a } else { c.b }
@@ -1447,6 +1514,7 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, reads, |(run, cuts)| {
         Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
     })
@@ -1501,7 +1569,7 @@ fn shared_at<'s, T: geom_core::Real>(
         .filter(|&j| ends(plans[j].contact, slot).0 == vertex)
         .collect();
     (!plans[i].runs.is_empty() && !others.is_empty()).then(|| SharedAt {
-        operand: [Operand::A, Operand::B][slot],
+        operand: Operand::BOTH[slot],
         vertex,
         partner,
         others,
@@ -1613,15 +1681,20 @@ fn held_cut<T: Decide>(
                 nested(secs, own, cut, band)
             }
         };
+        // question-mark: premise — held_cut's cut: `on_arc` is read past a `nested` in band (no
+        // `?`), then `tied_held` only on the end `on_arc` tied.
         let Some(walk) = unheld_walk(nests, || on_arc(before, [lo, hi], at))? else {
             return Ok(false);
         };
         Ok(match walk {
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [None, _] => tied_held(secs, (lo, true), hi, cut, band)?,
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [_, None] => tied_held(secs, (hi, false), lo, cut, band)?,
             _ => true,
         })
     };
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
@@ -1649,6 +1722,7 @@ fn unheld_walk(
     }
     let (mut nests, mut walk) = (Some(nests), Some(walk));
     let mut walked = None;
+    // any-climb: pin — a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault
     let climbed = climb(Answering::Any, [Reading::Nests, Reading::Walk], |reading| {
         let off = match reading {
             Reading::Nests => nests.take().map_or(Ok(false), |nests| nests()),
@@ -1901,9 +1975,10 @@ fn flankers_of<T: Decide>(
 /// its end bound toward its start: the sign of `(x × y)·n`, `Negative`
 /// where `y` lies after `x`, `Zero` where the two lie along one
 /// direction. The rotation from start to end is positive about the
-/// sector's normal, the convention `sectors::within` reads. It is
-/// levered at the sector's arm and the two directions' leans
-/// (`sectors::leaned_lever`). An in-band reading refuses as the
+/// sector's normal, the convention `sectors::within` reads. The reading
+/// is foreshortened by the two directions' smaller lean
+/// (`sectors::leaned`) and levered at the sector's arm, the metering
+/// arm the sector carries. An in-band reading refuses as the
 /// coincidence it is, as the strut order's does.
 fn walks_after<T: Decide>(
     s: &BoolSector<T>,
@@ -1931,8 +2006,8 @@ fn walks_after<T: Decide>(
     }
 }
 
-/// **A fan's turn from `x`'s ruling to `y`'s**, levered as the sector's
-/// sides are ([`leaned_lever`]): the one margin [`walks_after`] and
+/// **A fan's turn from `x`'s ruling to `y`'s**, read as the sector's
+/// sides are ([`leaned`]): the one margin [`walks_after`] and
 /// [`walk_faces_first`] read a fan's order by
 /// ([`crate::sector_face::ConeApex::turn`]).
 fn fan_turn<T: Decide>(
@@ -1941,10 +2016,7 @@ fn fan_turn<T: Decide>(
     x: Leaned<T>,
     y: Leaned<T>,
 ) -> Margin<T> {
-    Margin::levered(
-        apex.turn(x.dir, y.dir),
-        leaned_lever(s.arm, (x.lean, y.lean)),
-    )
+    Margin::levered(leaned(apex.turn(x.dir, y.dir), (x.lean, y.lean)), s.arm)
 }
 
 /// A germ in one solid.
@@ -2617,11 +2689,12 @@ pub(super) fn strut_order<T: Decide>(
 /// against a face the locus lies in, name no ray of it. Membership in
 /// both sectors is the one datum that names its ray. The fan's meeting
 /// rays are rulings, each a ray of its own, singled out the same way.
-fn record_germ_dir<T: Decide>(
+fn record_germ_dir<T: crate::props::AtRestPolicy>(
     (a_body, a_vertex): (&Body<T>, VertexKey),
     (b_body, b_vertex): (&Body<T>, VertexKey),
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
+    ray: Option<bool>,
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Leaned<T>, BooleanError> {
@@ -2632,7 +2705,18 @@ fn record_germ_dir<T: Decide>(
         Coincide::TangentLocus,
         &[],
     );
-    if read != DeclarationRead::Spent(GlueClass::Tangent) {
+    // A junction's locus is its rim, a BOUND of both sectors, not a line
+    // through their interiors: its codes (the rim bound `On`, every other
+    // `Out`, `sectors::junction_bound_side`) name the germ's ray as any
+    // crossing record's do, so it is read as one. Only a tangency's line
+    // lies inside both faces, where the codes name no ray.
+    let tangent = match read {
+        DeclarationRead::Spent(GlueClass::Tangent) => true,
+        DeclarationRead::Spent(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation)
+        | DeclarationRead::Settles(_)
+        | DeclarationRead::Moot => false,
+    };
+    if !tangent {
         if let Some(fan) = super::fan::Fan::of(sa, sb) {
             return fan_germ_dir(
                 (a_body, a_vertex, sa),
@@ -2642,16 +2726,27 @@ fn record_germ_dir<T: Decide>(
                 band,
             );
         }
-        return germ_dir((sa, codes_a), (sb, codes_b), read, band);
+        return germ_dir((sa, codes_a), (sb, codes_b), ray, band);
     }
-    let s_a = a_body.proven_face(sa.face).surface().clone();
-    let s_b = b_body.proven_face(sb.face).surface().clone();
+    let s_a = a_body.proven_face(sa.face).expect_described().clone();
+    let s_b = b_body.proven_face(sb.face).expect_described().clone();
+    // A tangency glued along a coaxial circle: the germ's direction is
+    // the circle's tangent at the vertex, which this door does not read
+    // yet. The circle is a locus the glue certified, so the germ is
+    // refused, typed, not an invariant broken
+    // (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
+    if declared
+        .tangent_locus(super::Operand::A, sa.face, super::Operand::B, sb.face)
+        .is_some_and(|locus| locus.as_line().is_none())
+    {
+        return Err(BooleanError::TangencyUnsupported);
+    }
     let reach = declared.reach_of(super::Operand::A, sa.face, super::Operand::B, sb.face)?;
     let d = match geom_brep::tangent_locus(&s_a, &s_b, reach, band) {
         Ok(geom_brep::TangentLocus::Line {
             line: geom::Line { dir, .. },
             ..
-        }) => dir.normalize(),
+        }) => dir.get().normalize(),
         Err(geom_brep::TangentLocusError::Escalated(diag)) => {
             return Err(BooleanError::coincidence(
                 Coincide::TangentLocus,
@@ -2690,18 +2785,20 @@ fn record_germ_dir<T: Decide>(
 /// pierce germ is signed by its transition's. A's sector is the cut, B's
 /// face its datum. The record's B codes must name the same ray from B's
 /// side (`n_b × n_a` signed by B's Out bound), which is a comparison of
-/// codes, checked in every build; the membership the pair search found
-/// the record on singles it out where it singles one out (checked in
-/// debug builds).
+/// codes, checked in every build, as is that they name the ray the pair
+/// search recorded the crossing on, where it recorded one
+/// ([`PairRecord::ray`]). Membership is not read: the pair search
+/// records a pair by its cut rule (`sectors::pair_search`), and a bound
+/// read by its departure can stand on the side its direction does not.
 ///
 /// The line is levered at A's sector's farther reach, where the pierce
 /// levers its own: `pair_search` read the same tilt definite at the
 /// pair's shorter arm before it sent the pair down the crossing path, so
 /// a Zero or an in-band reading here is the kernel's, not the input's.
-fn germ_dir<T: Decide>(
+fn germ_dir<T: geom_brep::ScalarLanes>(
     (sa, codes_a): (&BoolSector<T>, (SideCode, SideCode)),
     (sb, codes_b): (&BoolSector<T>, (SideCode, SideCode)),
-    read: DeclarationRead,
+    ray: Option<bool>,
     band: Band,
 ) -> Result<Leaned<T>, BooleanError> {
     // A surviving record carries one In and one Out code per side
@@ -2717,6 +2814,16 @@ fn germ_dir<T: Decide>(
     if out(codes_b) == out(codes_a) {
         return Err(BooleanError::ClassificationInvariant {
             what: "a crossing record's two sides' codes name opposite rays of its germ line",
+        });
+    }
+    // The ray the pair search recorded the crossing on, where it recorded
+    // one (`sectors::cut_ray`): the codes, reclassified since, name it.
+    if let Some(plus) = ray
+        && plus != (out(codes_a) == crate::star::CutEnd::Start)
+    {
+        return Err(BooleanError::ClassificationInvariant {
+            what: "a crossing record's codes name the other ray of its germ line than the pair \
+                   search recorded",
         });
     }
     let line = crate::star::germ_line(
@@ -2737,20 +2844,6 @@ fn germ_dir<T: Decide>(
             diag,
         },
     })?;
-    // D9 row 5: where membership singles out one ray it is this one.
-    // Where a bound reads On, membership can read both rays in, which is
-    // no disagreement.
-    #[cfg(debug_assertions)]
-    if let Ok(within) = super::sectors::rays_within(line, &[sa, sb], read, band) {
-        debug_assert!(
-            within.0 || !within.1,
-            "the crossing germ {:?} ({codes_a:?}) is outside its sector pair and its \
-             opposite inside",
-            line.dir
-        );
-    }
-    #[cfg(not(debug_assertions))]
-    let _ = read;
     Ok(line)
 }
 
@@ -2765,7 +2858,7 @@ fn germ_dir<T: Decide>(
 /// The meeting's refusals; [`BooleanError::ClassificationInvariant`]
 /// where the record's faces are one carrier, or no ray, or more than
 /// one, lies within both sectors.
-fn fan_germ_dir<T: Decide>(
+fn fan_germ_dir<T: geom_brep::ScalarLanes>(
     (a_body, a_vertex, sa): (&Body<T>, VertexKey, &BoolSector<T>),
     (b_body, b_vertex, sb): (&Body<T>, VertexKey, &BoolSector<T>),
     fan: super::fan::Fan<'_, T>,
@@ -2936,7 +3029,7 @@ fn mint_run<T: Decide>(
             b_face,
             a_locus,
             b_locus,
-            dir,
+            dir: dir.map(geom_core::Real::without_tangent),
             branch,
         }
     };
@@ -3103,9 +3196,10 @@ mod tests {
             sb,
             intersect: true,
             coincident: None,
+            ray: None,
         };
-        let mut a = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
-        let mut b = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
+        let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let contact = VvContact {
             a: VertexKey::default(),
             b: VertexKey::default(),
@@ -3271,8 +3365,8 @@ mod tests {
     fn as_runs_go_forward_between_consecutive_germs_and_two_as_the_orbit_allows() {
         use SideCode::{In, Out};
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let abody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
-        let bbody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
+        let abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         // `laps` times round the orbit, and with `twin` a last entry
         // bisecting the last physical sector.
         // Entry `k`'s sector holds its record's germ: `+y` where A's codes
@@ -3296,6 +3390,7 @@ mod tests {
                         .is_none_or(|r| r.sa.0 == SideCode::Out);
                     let (start, end) = if up { plus } else { minus };
                     BoolSector {
+                        carried: None,
                         he,
                         start,
                         end,
@@ -3321,6 +3416,7 @@ mod tests {
                 let (start, end) = if up { plus } else { minus };
                 let last = secs[k - 1].clone();
                 secs.push(BoolSector {
+                    carried: None,
                     start,
                     end,
                     end_reach: crate::boolean::sectors::BoundSupport::straight_bisector(
@@ -3332,8 +3428,10 @@ mod tests {
             (vk, secs)
         };
         let v3 = geom_core::Vec3::new;
-        let z = geom_brep::OutwardNormal::from_chart(v3(0.0, 0.0, 1.0), true);
-        let x = geom_brep::OutwardNormal::from_chart(v3(1.0, 0.0, 0.0), true);
+        let z =
+            geom_brep::OutwardNormal::from_chart(v3(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
+        let x =
+            geom_brep::OutwardNormal::from_chart(v3(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
         let rec = |e: usize, sa: (SideCode, SideCode)| PairRecord {
             a: e,
             b: e,
@@ -3341,6 +3439,7 @@ mod tests {
             sb: (sa.1, sa.0),
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3456,10 +3555,11 @@ mod tests {
     fn a_whole_orbit_run_of_four_survivors_is_spelled_as_its_strut() {
         use SideCode::{In, Out};
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
-        let abody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
-        let bbody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
+        let abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let v3 = geom_core::Vec3::new;
         let sector = |body: &Body<f64>, he, start, end, normal: geom_core::Vec3<f64>| BoolSector {
+            carried: None,
             he,
             start,
             end,
@@ -3471,7 +3571,8 @@ mod tests {
             ),
             face: body.face_of_half_edge(he).unwrap(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                normal, true,
+                normal,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -3486,6 +3587,7 @@ mod tests {
             .collect();
         let last = a_secs[2].clone();
         a_secs.push(BoolSector {
+            carried: None,
             end_reach: crate::boolean::sectors::BoundSupport::straight_bisector(
                 geom_core::test_support::fixture_lever(1.0),
             ),
@@ -3514,6 +3616,7 @@ mod tests {
             sb: (sa.1, sa.0),
             intersect: true,
             coincident: None,
+            ray: None,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -3599,6 +3702,7 @@ mod tests {
         let band = geom_core::Band::linear(Tol::witness()).unwrap();
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let sector = |end_reach| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -3607,7 +3711,7 @@ mod tests {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -3958,9 +4062,10 @@ mod tests {
             sb,
             intersect: true,
             coincident: None,
+            ray: None,
         };
-        let mut abody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
-        let mut bbody = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
+        let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         // A and B sector fans on NON-parallel face planes (the germ
         // direction z×x = +y is uniquely within both — `germ_dir`
         // refuses coplanar sector pairs by design).
@@ -3973,6 +4078,7 @@ mod tests {
             let secs: Vec<BoolSector<f64>> = orbit
                 .iter()
                 .map(|&he| BoolSector {
+                    carried: None,
                     he,
                     start,
                     end,
@@ -3996,13 +4102,19 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let (va, a_sectors) = sectors_of(
             &abody,
-            geom_brep::OutwardNormal::from_chart(geom_core::Vec3::new(0.0, 0.0, 1.0), true),
+            geom_brep::OutwardNormal::from_chart(
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+            ),
             geom_core::Vec3::new(h, h, 0.0),
             geom_core::Vec3::new(-h, h, 0.0),
         );
         let (vb, b_sectors) = sectors_of(
             &bbody,
-            geom_brep::OutwardNormal::from_chart(geom_core::Vec3::new(1.0, 0.0, 0.0), true),
+            geom_brep::OutwardNormal::from_chart(
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            ),
             geom_core::Vec3::new(0.0, h, -h),
             geom_core::Vec3::new(0.0, h, h),
         );
@@ -4065,6 +4177,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
         let sector = |normal: Vec3<f64>| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: x,
             end: y,
@@ -4077,7 +4190,10 @@ mod tests {
                 far: o + y,
             },
             face: FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -4087,13 +4203,8 @@ mod tests {
         );
         // A crossing's B codes are the flip of its A codes.
         let codes = (SideCode::Out, SideCode::In);
-        let err = germ_dir(
-            (&sa, codes),
-            (&sb, (codes.1, codes.0)),
-            DeclarationRead::Moot,
-            band,
-        )
-        .expect_err("in band");
+        let err =
+            germ_dir((&sa, codes), (&sb, (codes.1, codes.0)), None, band).expect_err("in band");
         assert!(
             matches!(
                 err,
@@ -4208,6 +4319,7 @@ mod tests {
         use super::super::sectors::BoundSupport;
         let reach = || BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0));
         vec![BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: Vec3::new(1.0, 0.0, 0.0),
             end: Vec3::new(0.0, 1.0, 0.0),
@@ -4216,7 +4328,7 @@ mod tests {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4456,6 +4568,7 @@ mod tests {
                     let (s1, c1) = phi1.to_radians().sin_cos();
                     let s30 = 30.0 * z / (lever * sp.min(s1));
                     let entry = BoolSector {
+                        carried: None,
                         he: HalfEdgeKey::default(),
                         start: Vec3::new(1.0, -1.0, 0.0),
                         end: Vec3::new(1.0, 1.0, 0.0),
@@ -4467,7 +4580,7 @@ mod tests {
                         ),
                         face: FaceKey::default(),
                         at_vertex: crate::star::StarFace::Tangent(
-                            geom_brep::OutwardNormal::from_chart(flat, true),
+                            geom_brep::OutwardNormal::from_chart(flat, geom_brep::FaceSense::ALONG),
                         ),
                         arm: geom_core::test_support::fixture_lever(lever),
                         bend: crate::bound_side::FaceBend::Plane,
@@ -4530,6 +4643,7 @@ mod tests {
             Vec3::new(t.cos(), t.sin(), 0.0)
         };
         let entry = BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: at(1.0),
             end: e,
@@ -4537,7 +4651,8 @@ mod tests {
             end_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0)),
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                n, true,
+                n,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4596,6 +4711,7 @@ mod tests {
             Vec3::new(t.cos(), t.sin(), 0.0)
         };
         let sector = |end: f64, end_reach, start: f64, start_reach| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start: at(start),
             end: at(end),
@@ -4603,7 +4719,8 @@ mod tests {
             end_reach,
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                n, true,
+                n,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4824,6 +4941,7 @@ mod tests {
         let o = Point3::new(0.0, 0.0, 0.0);
         let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
         let sector = |end: Vec3<f64>, start: Vec3<f64>, normal: Vec3<f64>, face| BoolSector {
+            carried: None,
             he: HalfEdgeKey::default(),
             start,
             end,
@@ -4836,7 +4954,10 @@ mod tests {
                 far: o + end,
             },
             face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -4866,7 +4987,7 @@ mod tests {
             // B's sector in its plane, straddling A's faces' planes.
             let e = y.cross(n).normalize();
             let b = [sector(y - e, y + e, n, faces[3])];
-            let (sa, sb) = pair_codes(&a[i], &b[0], band).unwrap();
+            let (sa, sb) = pair_codes(&a[i], &b[0], None, band).unwrap();
             let raw = PairRecord {
                 a: i,
                 b: 0,
@@ -4874,6 +4995,7 @@ mod tests {
                 sb,
                 intersect: true,
                 coincident: None,
+                ray: None,
             };
             let r = PairRecord {
                 sa: clean(sa),
@@ -4881,7 +5003,10 @@ mod tests {
                 ..raw
             };
             let loci = (Locus::InFace(locus), Locus::InFace(faces[3]));
-            (raw, across_tangent(r, &raw, loci, (&a, &b), band))
+            (
+                raw,
+                across_tangent(r, &raw, loci, (&a, &b), |_, _| None, band),
+            )
         };
         let parting = Vec3::new(1.0, 0.0, -1.0);
         let (raw, moved) = read(parting, 0, faces[1]);

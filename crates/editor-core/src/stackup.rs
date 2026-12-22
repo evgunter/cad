@@ -6,7 +6,7 @@
 //!
 //! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
-//!   seeded ([`crate::eval::EvalOptions::seed`]), ∂m/∂pᵢ read off the
+//!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
 //! - [`stackup()`] — the E5 typed report over a driven box:
 //!   `worst_case` gates, everything else is advisory and forfeits
@@ -14,12 +14,11 @@
 //!
 //! # The binding: one build identity, one measured value (DL3)
 //!
-//! A dual evaluation runs no certified validation
-//! (`topo::AtRestPolicy` — its gates are structurally absent at a
-//! dual), so the claim that a sensitivity is OF a certified shape
-//! belongs to the validated `f64` evaluation the report reads beside
-//! the passes; the passes contribute tangents and are never read as a
-//! shape. Two checks make that claim a gate rather than a convention:
+//! A dual evaluation gates each body at its base scalar
+//! (`topo::OverBase`); until the request is one gated build, the claim
+//! that a sensitivity is OF a certified shape is still read off the
+//! validated `f64` evaluation the report reads beside the passes; the
+//! passes contribute tangents and are never read as a shape. Two checks make that claim a gate rather than a convention:
 //!
 //! 1. **The build identity.** The report takes the `f64` evaluation and
 //!    the seeded `Dual64` passes and refuses typed
@@ -116,6 +115,8 @@
 //! (floats as exact bits, one line per row) and [`Stackup::content_key`]
 //! keys it, derived on demand; [`Stackup::render`] is the human form.
 
+use crate::Said;
+use crate::{say, sentence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -207,8 +208,9 @@ pub enum SensitivityOutcome {
         /// failed ancestor it was poisoned through; `None` for a value
         /// no measure is under, whose own definition refused.
         node: Option<RecipeNodeId>,
-        /// The node error, rendered.
-        cause: String,
+        /// The node error, said from the document the entry was taken
+        /// of.
+        cause: crate::Sentence,
         /// What the `f64` build of record read for the value.
         /// [`RecordReading::Measured`] says the refusal is the dual's
         /// alone: a door DUAL-DESIGN DL3 leaves unrun at a dual, or a
@@ -237,17 +239,27 @@ pub enum RecordReading {
     /// The value refused in the build of record: its measure, or a
     /// node under it, did not build.
     Refused {
-        /// The refusal, rendered with the node it came from.
-        cause: String,
+        /// The refusal, said from the document with the node it came
+        /// from.
+        cause: crate::Sentence,
     },
 }
 
-impl core::fmt::Display for RecordReading {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+/// Its sentence; a refusal's cause is already said, so `by` says
+/// nothing of it.
+impl crate::Say for RecordReading {
+    fn say(&self, f: &mut crate::Sentence, _: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Measured(v) => write!(f, "the f64 build of record measured {v:e}"),
-            Self::Refused { cause } => write!(f, "the f64 build of record refused it: {cause}"),
+            Self::Refused { cause } => say!(f, "the f64 build of record refused it: ", cause),
         }
+    }
+}
+
+/// Its sentence.
+impl core::fmt::Display for RecordReading {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -320,8 +332,8 @@ pub enum BindingViolation {
     Options,
 }
 
-impl core::fmt::Display for BindingViolation {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for BindingViolation {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Incomplete => f.write_str(
                 "the f64 build of record is a canceled prefix — an incomplete run \
@@ -344,10 +356,11 @@ impl core::fmt::Display for BindingViolation {
             ),
             Self::Unpinned {
                 refusal: Some(refusal),
-            } => write!(
+            } => say!(
                 f,
                 "the document does not canonicalize, so no build of it can be bound by \
-                 revision: {refusal}"
+                 revision: ",
+                Said(&refusal, by)
             ),
             Self::EvaluationOfAnotherDocument { expected, found } => write!(
                 f,
@@ -363,9 +376,11 @@ impl core::fmt::Display for BindingViolation {
                 "the f64 build of record decided at another tolerance than the \
                  sensitivity passes",
             ),
-            Self::Binding { var } => write!(
+            Self::Binding { var } => say!(
                 f,
-                "the f64 build of record bound {var} to other bits than the \
+                "the f64 build of record bound ",
+                by.var(var),
+                " to other bits than the \
                  sensitivity passes did"
             ),
             Self::Options => f.write_str(
@@ -378,6 +393,13 @@ impl core::fmt::Display for BindingViolation {
                  another pin",
             ),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for BindingViolation {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -466,21 +488,29 @@ impl DivergedAt {
     }
 }
 
-impl core::fmt::Display for DivergedAt {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for DivergedAt {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::Replayed(node) => write!(f, "{node}"),
-            Self::Recorded(id) => write!(f, "the drive record's node {id}"),
+            Self::Replayed(node) => say!(f, by.mention(node)),
+            Self::Recorded(id) => say!(f, "the drive record's ", by.node(*id)),
         }
     }
 }
 
-impl core::fmt::Display for SensitivityRefusal {
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for DivergedAt {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
+impl crate::Say for SensitivityRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::NotAScalar { var } => write!(
+            Self::NotAScalar { var } => say!(
                 f,
-                "{var} is not a scalar variable of this document: a stackup is over a value, \
+                by.var(var),
+                " is not a scalar variable of this document: a stackup is over a value, \
                  typically a measure's output or a definition over measures' outputs"
             ),
             Self::ForeignVerdict => f.write_str(
@@ -488,20 +518,32 @@ impl core::fmt::Display for SensitivityRefusal {
                  parameters — it was driven over a different parameter set and certifies \
                  nothing here",
             ),
-            Self::VerdictNotOfThisBuild { node, .. } => write!(
+            Self::VerdictNotOfThisBuild { node, .. } => say!(
                 f,
                 "the chamber verdict is not of this build: its certified leaf replays with \
-                 a different content key at {node} — the document changed since the \
+                 a different content key at ",
+                Said(&node, by),
+                " — the document changed since the \
                  drive, or the verdict is another document's; drive again"
             ),
-            Self::Binding(v) => write!(f, "binding violation: {v}"),
+            Self::Binding(v) => say!(f, "binding violation: ", Said(&v, by)),
             Self::LeafStopped(stopped) => write!(f, "a certified leaf's replay stopped: {stopped}"),
-            Self::MeasuredValueDrift { param, pass, base } => write!(
+            Self::MeasuredValueDrift { param, pass, base } => say!(
                 f,
-                "the sensitivity pass for {param} measured {pass:e} where {base} — the \
-                 dual's value channel is not the f64 build's (a D9 break)"
+                "the sensitivity pass for ",
+                by.var(param),
+                format_args!(" measured {pass:e} where "),
+                Said(&base, by),
+                " — the dual's value channel is not the f64 build's (a D9 break)"
             ),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for SensitivityRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -569,7 +611,7 @@ pub fn sensitivities(
 /// nominal reading, the mark, and the entries — [`stackup()`] consumes
 /// all three, [`sensitivities`] keeps the entries.
 struct Driven {
-    nominal: Result<f64, (Option<RecipeNodeId>, String)>,
+    nominal: Result<f64, (Option<RecipeNodeId>, crate::Sentence)>,
     chamber: Chamber,
     entries: Vec<Sensitivity>,
 }
@@ -681,7 +723,7 @@ fn driver(
             pin,
         );
         let outcome = record
-            .read(doc, &pass, value, &chamber)
+            .read(doc, &pass, value, *name, &chamber)
             .map_err(|e| match e {
                 Unread::Binding(v) => SensitivityRefusal::Binding(v),
                 Unread::Drift(Drift { pass, base }) => SensitivityRefusal::MeasuredValueDrift {
@@ -704,8 +746,7 @@ fn driver(
     // error arrives first in time, so the refusal would depend on the
     // schedule. The error reported is the first in parameter order.
     let results: Vec<Result<Sensitivity, SensitivityRefusal>> = if parallel {
-        use rayon::prelude::*;
-        names.par_iter().map(one).collect()
+        geom_core::k_stats::par_map(&names, one)
     } else {
         names.iter().map(one).collect()
     };
@@ -736,7 +777,10 @@ fn pass_opts(
     stop: &crate::Stop,
 ) -> EvalOptions {
     stop.options(EvalOptions {
-        seed,
+        seeding: seed.map_or_else(
+            crate::analysis::Seeding::default,
+            crate::analysis::Seeding::one,
+        ),
         resolver: resolver.cloned(),
         ..EvalOptions::default()
     })
@@ -763,7 +807,7 @@ fn measure_of<T: topo::AtRestPolicy + geom_core::Decide + Copy>(
     doc: &Doc<ProfileProgram>,
     ev: &Evaluation<T>,
     value: VarId,
-) -> Result<T, (Option<RecipeNodeId>, String)> {
+) -> Result<T, (Option<RecipeNodeId>, crate::Sentence)> {
     ev.reading_spoken(doc, value)
 }
 
@@ -931,7 +975,7 @@ impl BuildIdentity {
 struct Record {
     identity: BuildIdentity,
     /// The measured value's reading in the build of record.
-    nominal: Result<f64, (Option<RecipeNodeId>, String)>,
+    nominal: Result<f64, (Option<RecipeNodeId>, crate::Sentence)>,
 }
 
 /// Why a pass yields no entry: the binding refused it, or its measured
@@ -978,7 +1022,8 @@ impl Record {
 
     /// **The report's reading of one pass** (E9 lives here): bound to
     /// the build of record by identity, its measured value compared
-    /// with the record's, then the tangent off the value's public field.
+    /// with the record's, then the tangent the pass's seeding carries
+    /// `param` in.
     /// A non-finite tangent under a finite value is the forfeiture
     /// state, NEVER a refusal; a measured value with no value in the
     /// pass is the entry's own refusal, unliftable when the lift
@@ -992,6 +1037,7 @@ impl Record {
         doc: &Doc<ProfileProgram>,
         pass: &Evaluation<Dual64>,
         value: VarId,
+        param: VarId,
         chamber: &Chamber,
     ) -> Result<SensitivityOutcome, Unread> {
         BuildIdentity::of(pass)
@@ -1011,7 +1057,12 @@ impl Record {
                 }));
             }
         }
-        let tangent = measured.deriv;
+        // A pass that does not carry `param` was seeded otherwise than
+        // the request: built over other options than its entry's.
+        let tangent = pass
+            .seeding()
+            .tangent(&measured, param)
+            .map_err(|_| Unread::Binding(BindingViolation::Options))?;
         Ok(if tangent.is_finite() {
             SensitivityOutcome::Derivative {
                 value: tangent,
@@ -1029,7 +1080,7 @@ impl Record {
 fn unread_measure(
     pass: &Evaluation<Dual64>,
     node: Option<RecipeNodeId>,
-    cause: String,
+    cause: crate::Sentence,
     record: RecordReading,
 ) -> SensitivityOutcome {
     if let Some(id) = node
@@ -1098,14 +1149,13 @@ fn bind_verdict(
         return Ok(Chamber::LocalOnly);
     };
     // At the tier the drive ran (`ParamBoxVerdict::symbolic`): a leaf
-    // certified with the symbolic tier on can carry a node a
-    // numeric-only replay refuses, and the tie would then report a
-    // perfectly good build as "not of this build".
+    // certified with the symbolic rules on can carry a node a replay
+    // with them off refuses, and the tie would then report a perfectly
+    // good build as "not of this build".
     let readback = crate::eval::replay_leaf(
         doc,
         &leaf_opts(tied.box_.clone(), resolver, stop),
         verdict.lane(),
-        &crate::eval::LeafPrior::None,
         &stop.cancel,
         crate::eval::LeafRequest {
             keys: true,
@@ -1180,8 +1230,8 @@ pub enum Unavailable {
         /// The refusing node, spoken from the document asked about;
         /// `None` for a value no measure is under.
         node: Option<SpokenNode>,
-        /// The node error, rendered.
-        cause: String,
+        /// The node error, said from the document asked about.
+        cause: crate::Sentence,
         /// What the `f64` build of record read for the value —
         /// [`RecordReading::Measured`] marks a refusal the dual alone
         /// made.
@@ -1234,12 +1284,14 @@ impl Unavailable {
     }
 }
 
-impl core::fmt::Display for Unavailable {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for Unavailable {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::TangentDegraded { var } => write!(
+            Self::TangentDegraded { var } => say!(
                 f,
-                "parameter {var}'s tangent degraded at the nominal (E9: forfeits its \
+                "parameter ",
+                by.var(var),
+                "'s tangent degraded at the nominal (E9: forfeits its \
                  advisory uses, refuses nothing)"
             ),
             Self::MeasureRefused {
@@ -1248,31 +1300,48 @@ impl core::fmt::Display for Unavailable {
                 cause,
                 record,
             } => {
-                write!(f, "parameter {var}'s pass could not read the measure")?;
+                say!(
+                    f,
+                    "parameter ",
+                    by.var(var),
+                    "'s pass could not read the measure"
+                )?;
                 if let Some(node) = node {
-                    write!(f, " at {node}")?;
+                    say!(f, " at ", by.mention(node))?;
                 }
-                write!(f, ": {cause}")?;
+                say!(f, ": ", cause)?;
                 match record {
-                    RecordReading::Measured(_) => write!(
+                    RecordReading::Measured(_) => say!(
                         f,
-                        " — but {record}, so the refusal is the dual's alone: a door DL3 \
-                         leaves unrun at a dual, or a decision the two scalars took \
-                         differently (a D9 break)"
+                        " — but ",
+                        Said(record, by),
+                        ", so the refusal is the dual's alone: a door DL3 leaves unrun at a \
+                         dual, or a decision the two scalars took differently (a D9 break)"
                     ),
-                    RecordReading::Refused { .. } => write!(f, " ({record})"),
+                    RecordReading::Refused { .. } => say!(f, " (", Said(record, by), ")"),
                 }
             }
-            Self::Unliftable { var } => write!(
+            Self::Unliftable { var } => say!(
                 f,
-                "parameter {var}'s seed could not reach the measure: the lift refused typed"
+                "parameter ",
+                by.var(var),
+                "'s seed could not reach the measure: the lift refused typed"
             ),
-            Self::BandHasNoMeasure { var } => write!(
+            Self::BandHasNoMeasure { var } => say!(
                 f,
-                "parameter {var} carries a band: worst-case limits with no shape have \
+                "parameter ",
+                by.var(var),
+                " carries a band: worst-case limits with no shape have \
                  no σ, and a partial RSS is still a lie"
             ),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for Unavailable {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -1431,7 +1500,10 @@ impl Stackup {
                 s,
                 "param {} sensitivity={} contribution={} chamber_span={}",
                 row.param.full(),
-                sensitivity_text(&row.sensitivity, |id| format!("node {}", id.full()),),
+                sensitivity_text(&row.sensitivity, |id| crate::Sentence::from(format!(
+                    "node {}",
+                    id.full()
+                ))),
                 match &row.contribution {
                     Ok(v) => format!("{:016x}", v.to_bits()),
                     Err(u) => format!("unavailable:{}", u.var().id().full()),
@@ -1495,7 +1567,7 @@ impl Stackup {
     /// number that gates.
     ///
     /// Each node it names is spoken from `doc`, the document the
-    /// stackup was taken of.
+    /// stackup was taken of, and mentioned in it: one sentence per line.
     ///
     /// # Panics
     ///
@@ -1504,11 +1576,16 @@ impl Stackup {
         &self,
         doc: &Doc<P>,
         analyzed: &crate::analysis::AnalyzedBox,
-    ) -> String {
-        use core::fmt::Write as _;
+    ) -> crate::Lines {
         crate::spoken::assert_taken_of("this stackup", self.document, doc);
-        let mut s = String::new();
-        let _ = writeln!(s, "stackup of {}", doc.spoken_value(self.measurement));
+        let by = crate::Speaker::of(doc);
+        let mut s = crate::Sentence::new();
+        let _ = say!(
+            &mut s,
+            "stackup of ",
+            doc.spoken_value(self.measurement),
+            "\n"
+        );
         let _ = writeln!(
             s,
             "  CERTIFIED WORST CASE (the only gating number): [{}, {}] over {} certified \
@@ -1527,25 +1604,27 @@ impl Stackup {
             }
         );
         let _ = writeln!(s, "  ADVISORY, never gating:");
-        let _ = write!(s, "{}", render_rss(&self.rss, doc));
+        render_rss(&mut s, &self.rss, doc);
         for row in &self.per_param {
-            let _ = writeln!(
-                s,
-                "    ∂m/∂{}: {}   contribution {}",
-                doc.spoken_var(row.param),
-                sensitivity_text(&row.sensitivity, |id| doc.spoken(id).to_string(),),
+            let _ = say!(
+                &mut s,
+                "    ∂m/∂",
+                by.var(&doc.spoken_var(row.param)),
+                ": ",
+                sensitivity_text(&row.sensitivity, |id| sentence!(by.node(id))),
+                "   contribution ",
                 match &row.contribution {
-                    Ok(v) => Readable(*v).to_string(),
-                    Err(u) => format!("[{}]", u.respoken(doc)),
-                }
+                    Ok(v) => crate::Sentence::from(Readable(*v).to_string()),
+                    Err(u) => sentence!("[", crate::Said(&u.respoken(doc), by), "]"),
+                },
+                "\n"
             );
         }
-        let _ = write!(
-            s,
-            "{}",
+        let _ = say!(
+            &mut s,
             crate::report::MassBudget::of(&self.coverage, analyzed).render(doc)
         );
-        s
+        s.lines()
     }
 }
 
@@ -1559,9 +1638,8 @@ impl Stackup {
 /// (`a_refused_rss_splits_back_into_its_blockers`). The parameter name
 /// a blocker frames is the document's, not the arm's; what a name may
 /// contain is the declaration door's to decide.
-fn render_rss<P>(rss: &Rss, doc: &Doc<P>) -> String {
-    use core::fmt::Write as _;
-    let mut s = String::new();
+fn render_rss<P: crate::ProfilePayload>(s: &mut crate::Sentence, rss: &Rss, doc: &Doc<P>) {
+    let by = crate::Speaker::of(doc);
     match rss {
         Rss::Advisory { sigma } => {
             let _ = writeln!(
@@ -1582,11 +1660,10 @@ fn render_rss<P>(rss: &Rss, doc: &Doc<P>) -> String {
                 }
             );
             for b in blockers {
-                let _ = writeln!(s, "{RSS_BLOCKER_LEAD}{}", b.respoken(doc));
+                let _ = say!(s, RSS_BLOCKER_LEAD, Said(&b.respoken(doc), by), "\n");
             }
         }
     }
-    s
 }
 
 /// What opens each blocker's line under a refused rss row.
@@ -1606,50 +1683,58 @@ const RSS_BLOCKER_LEAD: &str = "      - ";
 /// per consumer.
 ///
 /// A node it names is spoken from `doc`, the document the entry was
-/// taken of.
+/// taken of, and mentioned in it.
 ///
 /// # Panics
 ///
 /// When `doc` is not the document the entry was taken of.
-pub fn render_sensitivity<P>(entry: &Sensitivity, doc: &Doc<P>) -> String {
+pub fn render_sensitivity<P: crate::ProfilePayload>(
+    entry: &Sensitivity,
+    doc: &Doc<P>,
+) -> crate::Sentence {
     crate::spoken::assert_taken_of("this sensitivity", entry.document, doc);
-    sensitivity_text(&entry.outcome, |id| doc.spoken(id).to_string())
+    let by = crate::Speaker::of(doc);
+    sensitivity_text(&entry.outcome, |id| sentence!(by.node(id)))
 }
 
 /// One sensitivity reading, each node it names written by `node`:
 /// spoken in the human form, the full id in the goldening form.
-fn sensitivity_text(outcome: &SensitivityOutcome, node: impl Fn(RecipeNodeId) -> String) -> String {
+fn sensitivity_text(
+    outcome: &SensitivityOutcome,
+    node: impl Fn(RecipeNodeId) -> crate::Sentence,
+) -> crate::Sentence {
     match outcome {
-        SensitivityOutcome::Derivative { value, chamber } => format!(
+        SensitivityOutcome::Derivative { value, chamber } => crate::Sentence::from(format!(
             "{value} ({})",
             match chamber {
                 Chamber::ChamberCertified { .. } => "chamber-certified",
                 Chamber::LocalOnly => "LOCAL ONLY",
             }
-        ),
+        )),
         SensitivityOutcome::TangentDegraded { tangent } => {
-            format!("degraded tangent ({tangent})")
+            crate::Sentence::from(format!("degraded tangent ({tangent})"))
         }
         SensitivityOutcome::MeasureRefused {
             node: refusing,
             cause,
             record,
         } => {
-            let at = refusing.map_or(String::new(), |id| format!(" at {}", node(id)));
+            let at = refusing.map_or(crate::Sentence::new(), |id| sentence!(" at ", node(id)));
             let alone = match record {
                 RecordReading::Measured(v) => {
                     format!(" (the f64 build of record measured {v:e}: the dual's refusal alone)")
                 }
                 RecordReading::Refused { .. } => String::new(),
             };
-            format!("refused{at}: {cause}{alone}")
+            sentence!("refused", at, ": ", cause, alone)
         }
         // Spelled out rather than `Debug`-printed: this string is read
         // by a person in `render` and compared by a golden in
         // `serialize`, and `Debug` is a form neither of those wants.
-        SensitivityOutcome::Unliftable { node: id, refusal } => format!(
-            "unliftable at {}: {}",
+        SensitivityOutcome::Unliftable { node: id, refusal } => sentence!(
+            "unliftable at ",
             node(*id),
+            ": ",
             match refusal {
                 LiftRefusal::GuidedReplay { loop_, step } => format!(
                     "the guided elaboration could not re-confirm loop {loop_} step {step} \
@@ -1702,14 +1787,14 @@ pub enum StackupRefusal {
     ForeignBox,
     /// The measure refuses at the nominal build: there is no nominal
     /// and nothing to report. The cause is the measure door's own,
-    /// rendered.
+    /// said.
     MeasureRefusedAtNominal {
         /// The refusing node (a measure under the value, or the
         /// ancestor it was poisoned through), spoken from the document
         /// asked about; `None` for a value no measure is under.
         node: Option<SpokenNode>,
-        /// The node error, rendered.
-        cause: String,
+        /// The node error, said from the document asked about.
+        cause: crate::Sentence,
     },
     /// The drive certified nothing: a worst case over zero certified
     /// leaves is not an enclosure of anything, and a stackup without
@@ -1741,8 +1826,8 @@ pub enum StackupRefusal {
         /// The refusing node, spoken from the document asked about;
         /// `None` for a value no measure is under.
         node: Option<SpokenNode>,
-        /// The node error, rendered.
-        cause: String,
+        /// The node error, said from the document asked about.
+        cause: crate::Sentence,
     },
     /// A certified leaf's measure enclosure carries a domain violation
     /// (no certified bracket): a non-real entered a certified lane's
@@ -1754,20 +1839,23 @@ pub enum StackupRefusal {
     },
 }
 
-impl core::fmt::Display for StackupRefusal {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for StackupRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::Sensitivity(r) => write!(f, "{r}"),
+            Self::Sensitivity(r) => say!(f, Said(&r, by)),
             Self::ForeignBox => f.write_str(
                 "the analyzed box is not the box the verdict was driven over — the two \
                  name different axes or spans, and pairing them would price one box's \
                  leaves with another box's spreads",
             ),
-            Self::MeasureRefusedAtNominal { node, cause } => write!(
+            Self::MeasureRefusedAtNominal { node, cause } => say!(
                 f,
-                "{} refuses at the nominal build, so there is no nominal to report: {cause}",
-                node.as_ref()
-                    .map_or_else(|| "the value".to_owned(), ToString::to_string)
+                match node {
+                    Some(node) => sentence!(by.mention(node)),
+                    None => crate::Sentence::from("the value"),
+                },
+                " refuses at the nominal build, so there is no nominal to report: ",
+                cause
             ),
             Self::NothingCertified { receipt, .. } => write!(
                 f,
@@ -1776,13 +1864,15 @@ impl core::fmt::Display for StackupRefusal {
                  decoration; the accounting carried here says where the mass went",
                 receipt.refused
             ),
-            Self::LeafDiverged { node, cause, .. } => write!(
+            Self::LeafDiverged { node, cause, .. } => say!(
                 f,
-                "a certified leaf tied to this build by its content keys refused at {} on \
-                 replay — same inputs, a different result (a D9 replay-identity break): \
-                 {cause}",
-                node.as_ref()
-                    .map_or_else(|| "the value".to_owned(), ToString::to_string)
+                "a certified leaf tied to this build by its content keys refused at ",
+                match node {
+                    Some(node) => sentence!(by.mention(node)),
+                    None => crate::Sentence::from("the value"),
+                },
+                " on replay — same inputs, a different result (a D9 replay-identity break): ",
+                cause
             ),
             Self::WorstCaseUncertified { .. } => f.write_str(
                 "a certified leaf's measure enclosure carries a domain violation — a \
@@ -1790,6 +1880,13 @@ impl core::fmt::Display for StackupRefusal {
                  refusal names the leaf rather than hulling around it",
             ),
         }
+    }
+}
+
+/// Its sentence, each node said by tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for StackupRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -1806,12 +1903,12 @@ impl core::error::Error for StackupRefusal {}
 /// report is schedule-independent (D9).
 ///
 /// The worst case re-evaluates the measure over each certified leaf's
-/// environment ON THE LANE THE DRIVE RAN — the symbolic tier on or off
-/// exactly as `ParamBoxVerdict::symbolic` says,
-/// because a leaf the tier certified can carry a node a numeric-only
-/// replay refuses. The numeric channel is the same either way, so the
-/// hulled brackets are the same bits; what the lane decides is which
-/// leaves have one. It ties every leaf's keys to the drive's record on
+/// environment AT THE DIALS THE DRIVE RAN — `Sym<Interval>` under
+/// `ParamBoxVerdict::symbolic`'s budget, rules and retry, because which
+/// decisions the tier proves, and so which leaves certified, rides on
+/// them. The numeric channel does not, so the hulled brackets are the
+/// same bits at any dials; what the dials decide is which leaves have
+/// one. It ties every leaf's keys to the drive's record on
 /// the way and hulls the certified brackets. One evaluation per
 /// certified leaf, bounded above by the drive's own cost — the v1 cost
 /// decision, taken over a recording dial on `DriveConfig`.
@@ -1990,39 +2087,14 @@ fn worst_case(
     tol: Tol,
 ) -> Result<WorstCase, StackupRefusal> {
     let leaves = verdict.certified();
-    let lane = verdict.lane();
-    // One shared memo prior over the DEGENERATE box — every axis fixed
-    // at the nominal, bound through the same door and the same
-    // arithmetic a leaf's fixed axes bind through — so the
-    // parameter-independent subgraph (and every node downstream only
-    // of fixed axes) is evaluated once and served to every leaf.
-    // Read-only and shared, so the parallel schedule sees exactly what
-    // the sequential one does; the memo serves bit-equal inputs only,
-    // so the hull is the same with or without it.
-    // The root collapsed to the nominal (`ParamBox::at_nominal`): it
-    // varies the leaves' axes, so its profile lift is theirs (guided) and
-    // a node outside every axis's cone keys alike in prior and leaf.
-    let nominal_box = verdict.root().at_nominal();
     // The hull runs on the lane the drive ran on
-    // (`ParamBoxVerdict::symbolic`), for the tie's reason: a leaf the
-    // symbolic tier certified may carry a node a numeric-only replay
-    // refuses. The numeric channel of the wrapped scalar is the plain
-    // one's, verbatim, so the BRACKETS are the same bits either way —
-    // only which leaves have one changes. The prior is the numeric
-    // lane's alone; `LeafPrior` states why the symbolic lane has none.
-    let prior = crate::eval::LeafPrior::of(
-        doc,
-        &leaf_opts(nominal_box, resolver, stop),
-        lane,
-        &stop.cancel,
-        tol,
-    );
+    // (`ParamBoxVerdict::symbolic`), for the tie's reason.
+    let lane = verdict.lane();
     let one = |leaf: &CertifiedLeaf| -> Result<(f64, f64), StackupRefusal> {
         let readback = crate::eval::replay_leaf(
             doc,
             &leaf_opts(leaf.box_.clone(), resolver, stop),
             lane,
-            &prior,
             &stop.cancel,
             crate::eval::LeafRequest {
                 keys: true,
@@ -2057,8 +2129,7 @@ fn worst_case(
     // the refusal is the first in the verdict's leaf order whatever the
     // schedule (the driver's own collection says why).
     let results: Vec<Result<(f64, f64), StackupRefusal>> = if parallel {
-        use rayon::prelude::*;
-        leaves.par_iter().map(one).collect()
+        geom_core::k_stats::par_map(leaves, one)
     } else {
         leaves.iter().map(one).collect()
     };
@@ -2084,7 +2155,7 @@ mod tests {
         Rss, SensitivityOutcome, Unavailable, Unread, pass_opts, render_rss, stamped,
     };
     use crate::eval::{CancelToken, Evaluation, NodeResult, evaluate};
-    use crate::program::{ProfileDoc, ProfileProgram};
+    use crate::program::ProfileDoc;
     use crate::{VarId, VarName};
     use geom_core::{Dual64, Tol};
 
@@ -2110,7 +2181,7 @@ mod tests {
             Unavailable::MeasureRefused {
                 var: param.clone(),
                 node: None,
-                cause: "a refusal".to_owned(),
+                cause: crate::Sentence::from("a refusal"),
                 record: RecordReading::Measured(1.0),
             },
             Unavailable::Unliftable { var: param.clone() },
@@ -2145,6 +2216,13 @@ mod tests {
         }
     }
 
+    /// The rss row's text, as the human form writes it.
+    fn rss_text<P: crate::ProfilePayload>(rss: &Rss, doc: &crate::Doc<P>) -> String {
+        let mut s = crate::Sentence::new();
+        render_rss(&mut s, rss, doc);
+        s.to_string()
+    }
+
     /// A refused rss row splits back into exactly the blockers it was
     /// made from, in order — including blockers whose sentences carry
     /// the punctuation a flat join would have split on, which a
@@ -2155,7 +2233,7 @@ mod tests {
     fn a_refused_rss_splits_back_into_its_blockers() {
         let mut blockers = every_arm("width");
         blockers.extend(every_arm("depth"));
-        let rendered = render_rss(
+        let rendered = rss_text(
             &Rss::UnavailableBecause {
                 blockers: blockers.clone(),
             },
@@ -2179,7 +2257,7 @@ mod tests {
 
     #[test]
     fn a_single_blocker_is_counted_in_the_singular() {
-        let rendered = render_rss(
+        let rendered = rss_text(
             &Rss::UnavailableBecause {
                 blockers: vec![Unavailable::Unliftable {
                     var: crate::SpokenVar::new(
@@ -2197,86 +2275,12 @@ mod tests {
         );
     }
 
-    /// **The slab**: a unit square extruded by `depth`, measured cap to
-    /// cap — the thickness, whose derivative in `depth` is 1. The
+    /// **The slab** ([`crate::test_support::measured_slab`]): the
     /// document, `depth`, and the thickness.
     fn slab(depth: f64) -> (ProfileDoc, VarId, VarId) {
-        use crate::{CapEnd, DocEdit, Formula, Node, RoleSeg, SitedRef, StableName};
-        let tol = Tol::witness();
-        let push = |doc: &ProfileDoc, edit: DocEdit<ProfileProgram>| {
-            let applied = crate::apply(doc, &edit, tol).expect("the edit applies");
-            (applied.doc, applied.record.minted)
-        };
-        let doc = crate::doc::Doc::empty_derived("stackup-binding-slab", tol);
-        let (doc, _) = push(
-            &doc,
-            DocEdit::DeclareVar {
-                name: VarName::from_static("depth"),
-                def: crate::VarDecl::Free(crate::FreeVar::Continuous {
-                    dim: crate::Dimension::Length,
-                    value: depth,
-                    display_unit: crate::UnitSym::canonical_for(crate::Dimension::Length),
-                    distribution: Some(crate::Distribution::Uniform {
-                        lo: -1e-3,
-                        hi: 1e-3,
-                    }),
-                }),
-            },
-        );
-        let depth_var = doc.var_named("depth").expect("declared");
-        let (doc, profile) = push(
-            &doc,
-            DocEdit::InsertNode {
-                node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![
-                        crate::LoopProgram::polygon([
-                            (0.0, 0.0),
-                            (1.0, 0.0),
-                            (1.0, 1.0),
-                            (0.0, 1.0),
-                        ])
-                        .expect("finite corners"),
-                    ],
-                    ids: Vec::new(),
-                    on: None,
-                })),
-                fresh: Vec::new(),
-            },
-        );
-        let (doc, block) = push(
-            &doc,
-            DocEdit::InsertNode {
-                node: Box::new(Node::Extrude {
-                    profile: profile.expect("minted").into(),
-                    distance: Formula::named(
-                        VarName::from_static("depth"),
-                        crate::Dimension::Length,
-                    ),
-                }),
-                fresh: Vec::new(),
-            },
-        );
-        let block = block.expect("minted");
-        let cap = |end| {
-            SitedRef::new(
-                block,
-                StableName {
-                    kind: crate::EntityKind::Face,
-                    node: block,
-                    path: vec![RoleSeg::Cap(end)],
-                },
-            )
-        };
-        let measured = crate::measure(
-            &doc,
-            &[crate::MeasurePrimitive::Distance {
-                a: cap(CapEnd::Start),
-                b: cap(CapEnd::End),
-            }],
-            tol,
-        )
-        .expect("the measure inserts");
-        (measured.doc, depth_var, measured.measured.outputs[0])
+        let slab =
+            crate::test_support::measured_slab("stackup-binding-slab", depth, Tol::witness());
+        (slab.doc, slab.depth, slab.thickness)
     }
 
     /// `doc`'s build-path `f64` evaluation, stamped with `doc`'s pin as
@@ -2311,6 +2315,58 @@ mod tests {
         crate::persist::content_pin(doc, Tol::witness()).expect("canonicalizes")
     }
 
+    /// **A measure that refuses keeps the nodes its cause names as
+    /// mentions** ([`Evaluation::reading_spoken`], which every stackup
+    /// cause is read through: the nominal's refusal, a pass's entry,
+    /// the record's reading). The thickness's measure fails for an
+    /// empty operand naming the extrude; the record's refusal mentions
+    /// the extrude in the document, and so does the stackup's refusal
+    /// at the nominal said from it.
+    #[test]
+    fn a_refused_measures_cause_mentions_the_node_it_names() {
+        let slab =
+            crate::test_support::measured_slab("stackup-cause-mentions", 1.0, Tol::witness());
+        let mut built = record_run(&slab.doc);
+        let (measure, _) = built.read_port(slab.thickness).expect("a measure's output");
+        built.nodes.insert(
+            measure,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: measure,
+                kind: crate::eval::NodeErrorKind::EmptyOperand { input: slab.block },
+                escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
+                sym: std::sync::Arc::default(),
+                keys: None,
+            }),
+        );
+        let mentions = |said: &crate::Sentence| {
+            said.mentions().any(|m| {
+                m.node().map(crate::SpokenNode::id) == Some(slab.block)
+                    && m.document() == Some(slab.doc.id())
+            })
+        };
+        let Err((Some(at), cause)) = super::measure_of(&slab.doc, &built, slab.thickness) else {
+            panic!("the thickness refuses");
+        };
+        assert_eq!(at, measure, "the refusing measure");
+        assert!(
+            mentions(&cause),
+            "the cause mentions the extrude: {cause:?}"
+        );
+        let record = Record::new(&slab.doc, &built, slab.thickness).expect("binds");
+        let RecordReading::Refused { cause: read } = record.reading() else {
+            panic!("the record refuses the thickness");
+        };
+        assert_eq!(read, cause, "the record reads the same cause");
+        let refusal = super::StackupRefusal::MeasureRefusedAtNominal {
+            node: Some(slab.doc.spoken(at)),
+            cause,
+        };
+        let said = crate::Said(&refusal, crate::Speaker::of(&slab.doc)).sentence();
+        assert!(mentions(&said), "said, the refusal keeps it: {said:?}");
+    }
+
     /// **A pass whose measured value is perturbed refuses as drift**,
     /// over inputs the binding finds equal: one ulp on the value half,
     /// the tangent untouched. Unperturbed, the same pass reads ∂/∂depth
@@ -2320,7 +2376,7 @@ mod tests {
         let (doc, depth, thickness) = slab(1.0);
         let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
         let mut pass = pass_run(&doc, depth);
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Ok(SensitivityOutcome::Derivative { value, .. }) => assert_eq!(value, 1.0),
             other => panic!("the unperturbed pass reads its derivative: {other:?}"),
         }
@@ -2334,7 +2390,7 @@ mod tests {
         let base = value.value;
         value.value = f64::from_bits(base.to_bits() + 1);
         let perturbed = value.value;
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Err(Unread::Drift(Drift { pass, base: got })) => {
                 assert_eq!(pass.to_bits(), perturbed.to_bits(), "the pass's value half");
                 match got {
@@ -2373,10 +2429,14 @@ mod tests {
                     process_eps: 2.0,
                 },
                 escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
+                sym: std::sync::Arc::default(),
+                keys: None,
             }),
         );
         let outcome = record
-            .read(&doc, &pass, thickness, &Chamber::LocalOnly)
+            .read(&doc, &pass, thickness, depth, &Chamber::LocalOnly)
             .expect("a refused measure is an entry, not a refusal");
         let SensitivityOutcome::MeasureRefused {
             node: Some(at),
@@ -2396,8 +2456,25 @@ mod tests {
             record: RecordReading::Measured(*measured),
         };
         let text = blocker.to_string();
-        assert!(text.contains(cause.as_str()), "{text}");
+        assert!(text.contains(&cause.to_string()), "{text}");
         assert!(text.contains("the dual's alone"), "{text}");
+    }
+
+    /// **A pass that does not carry the entry's parameter refuses at the
+    /// binding**: a derivative is read by parameter, so a pass seeded on
+    /// another one was built over other options than its entry's, and is
+    /// never that other parameter's derivative under this entry's name.
+    /// Red under a read of the pass's tangent whatever it carries.
+    #[test]
+    fn a_pass_seeded_on_another_parameter_refuses_at_the_binding() {
+        let (doc, depth, thickness) = slab(1.0);
+        let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
+        let pass = pass_run(&doc, depth);
+        // `thickness` is a variable of this document the pass did not seed.
+        match record.read(&doc, &pass, thickness, thickness, &Chamber::LocalOnly) {
+            Err(Unread::Binding(v)) => assert_eq!(v, BindingViolation::Options),
+            other => panic!("a pass not carrying the parameter must refuse: {other:?}"),
+        }
     }
 
     /// **A pass from another revision, tolerance or parts set refuses
@@ -2410,6 +2487,7 @@ mod tests {
             &doc,
             pass,
             thickness,
+            depth,
             &Chamber::LocalOnly,
         ) {
             Err(Unread::Binding(v)) => v,

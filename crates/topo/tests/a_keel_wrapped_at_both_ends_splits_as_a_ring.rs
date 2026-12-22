@@ -21,7 +21,8 @@
 //! - one trench running wall to wall (`x ∈ [−0.5, 4.5]`): the side above
 //!   is two solids, one either side of it.
 //!
-//! Each side passes tiers 1, 2, 3 and 3′, holds its closed-form volume,
+//! Each side passes tiers 1, 2, 3 and 3′ (over its own records: the
+//! ring's edge–edge pairs), holds its closed-form volume,
 //! and `plane_section` reads the box's square, the keels taken out of it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -32,8 +33,8 @@ use common::split_plane;
 use geom_core::{Point3, Tol, Vec3};
 use topo::splitting::plane_section;
 use topo::{
-    AtRestBody, Body, BooleanResult, ContactRecords, LoopBoundary, SplitPart, split, subtract,
-    validate, validate_closed, validate_geometric, validate_pseudomanifold,
+    AtRestBody, Body, BooleanResult, LoopBoundary, SplitPart, split, subtract, validate,
+    validate_closed, validate_geometric, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -272,7 +273,7 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
                     assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
                     assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
                     assert_eq!(
-                        validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                        validate_pseudomanifold(b, b.records(), tol),
                         Ok(()),
                         "{what}: tier 3′"
                     );
@@ -339,13 +340,127 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
     }
 }
 
+/// **A record citing the keel carries onto both of its copies.** The
+/// keel, closed at both ends (the ring) or open at one (the slit), is
+/// held by the two edges the walls' side carries over it, each a copy
+/// the join minted with the keel standing in for its segment's other
+/// chord (`SplitNaming::edge_copies`); the floor side, solid under it,
+/// holds none. A record citing the keel and the box's top face lands,
+/// unread, on each copy and the top face on the walls' side. Red where
+/// the lineage holds the keel by other than its two copies: the image
+/// count or the landings move, and where the copies are stated nowhere
+/// the split refuses them `FinishDesync::CellUnstated`.
+#[test]
+fn a_record_citing_the_keel_carries_onto_both_its_copies() {
+    let tol = t();
+    let pose = &poses()[0];
+    for row in ROWS
+        .iter()
+        .filter(|r| r.what == "closed at both ends" || r.what == "open at one end")
+    {
+        let body = keeled(pose, row.trenches);
+        let b = &body;
+        let near = |p: [f64; 3]| {
+            let p = pose.at(p);
+            move |v: topo::VertexKey| {
+                b.get_point(b.get_vertex(v).unwrap().point)
+                    .unwrap()
+                    .distance(p)
+                    < 1e-9
+            }
+        };
+        let (from, to) = (near([1.5, 2.0, 0.0]), near([2.5, 2.0, 0.0]));
+        let keel = body.edges().map(|(e, _)| e).find(|&e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            (from(a) && to(b)) || (from(b) && to(a))
+        });
+        let keel = match (row.what, keel) {
+            ("closed at both ends", Some(k)) => k,
+            // Open at one end, the keel runs to the box's wall at x = 4.
+            (_, _) => {
+                let to = near([4.0, 2.0, 0.0]);
+                body.edges()
+                    .map(|(e, _)| e)
+                    .find(|&e| {
+                        let (a, b) = body.edge_vertices(e).unwrap();
+                        (from(a) && to(b)) || (from(b) && to(a))
+                    })
+                    .unwrap_or_else(|| panic!("{}: the keel", row.what))
+            }
+        };
+        // The box's top face, the one face holding two opposite corners.
+        let corner = |p: [f64; 3]| {
+            let at = near(p);
+            let v = body.vertices().map(|(v, _)| v).find(|&v| at(v)).unwrap();
+            body.faces_of_vertex(v).unwrap()
+        };
+        let (c0, c1) = (corner([0.0, 0.0, 1.0]), corner([4.0, 4.0, 1.0]));
+        let top = *c0
+            .iter()
+            .find(|f| c1.contains(f))
+            .unwrap_or_else(|| panic!("{}: the top face", row.what));
+        let record: topo::ContactRecords = [topo::Cited::new(
+            topo::Contact::new(&body, topo::Cell::Edge(keel), topo::Cell::Face(top)).unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect();
+        let r = split(&body, &plane_at(pose, true), tol)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", row.what));
+        let (SplitPart::Body(walls), SplitPart::Body(floor)) = (&r.above, &r.below) else {
+            panic!("{}: a side is empty", row.what);
+        };
+        let lineage = r.lineage();
+        let images = lineage.images(topo::Cell::Edge(keel));
+        assert_eq!(
+            images.len(),
+            2,
+            "{}: the keel's images {images:?}",
+            row.what
+        );
+        for (what, side) in [("walls", walls), ("floor", floor)] {
+            let n = images
+                .iter()
+                .filter(|&&c| matches!(c, topo::Cell::Edge(e) if side.get_edge(e).is_some()))
+                .count();
+            let want = if what == "walls" { 2 } else { 0 };
+            assert_eq!(
+                n, want,
+                "{}: the keel's images on the {what} side",
+                row.what
+            );
+        }
+        let band = geom_core::Band::linear(tol).unwrap();
+        let carried = record
+            .carried_through(
+                0,
+                &lineage,
+                walls,
+                band,
+                Some(topo::RegionLane::certified()),
+            )
+            .unwrap_or_else(|e| panic!("{}: the carry refuses {e:?}", row.what));
+        assert_eq!(carried.len(), 2, "{}: the record's landings", row.what);
+        for (a, b) in carried.cell_pairs() {
+            assert!(
+                (images.contains(&a) && b == topo::Cell::Face(top))
+                    || (images.contains(&b) && a == topo::Cell::Face(top)),
+                "{}: a landing {a:?}, {b:?} off the keel's copies and the top",
+                row.what
+            );
+        }
+    }
+}
+
 /// **A later cut across the ring builds, and so does one through its
 /// tip.** The side round the keel, split again: by `x = 2`, across the
-/// ring's two edges, into halves of `15.7 / 2`; by `x = 1.5` and
-/// `x = 2.5` through its tips, and by `y = 2` and `z = 0` along it. At a
-/// tip the section face wraps a full turn round the ring's two
-/// coincident edges, and each side holds its closed form and passes
-/// tier 3′.
+/// ring's two edges, into halves of `15.7 / 2` whose copies of the
+/// crossing share one point key; by `x = 1.5` and `x = 2.5` through its
+/// tips, and by `y = 2` and `z = 0` along it. At a tip the section face
+/// wraps a full turn round the ring's two coincident edges, and each side
+/// holds its closed form and passes tier 3′ against its records. By
+/// `y = 2`, upright along it, the cut parts the ring's edge–edge record
+/// onto its two sides, each edge on the cut, and the carry consumes it.
 #[test]
 fn a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip() {
     let tol = t();
@@ -369,6 +484,24 @@ fn a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip() {
         let SplitPart::Body(b) = part else {
             panic!("the cut across the ring: nothing on the {side}");
         };
+        // The ring's two edges are one segment, so the cut crosses them at
+        // one point, on one key.
+        let crossing = Point3::new(2.0, 2.0, 0.0);
+        let keys: std::collections::BTreeSet<_> = b
+            .vertices()
+            .filter(|(_, v)| b.get_point(v.point).unwrap().distance(crossing) < 1e-9)
+            .map(|(_, v)| v.point)
+            .collect();
+        assert_eq!(
+            keys.len(),
+            1,
+            "the cut across the ring: the {side} half's copies of the crossing on one key"
+        );
+        assert_eq!(
+            validate_pseudomanifold(b, topo::FinishedBody::records(b), tol),
+            Ok(()),
+            "the cut across the ring: the {side} half at tier 3′ against its records"
+        );
         let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
         let half = row.walls / 2.0;
         assert!(
@@ -418,9 +551,9 @@ fn a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip() {
                 SplitPart::Empty => panic!("{what}: empty, not {volume}"),
             };
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                validate_pseudomanifold(b, topo::FinishedBody::records(b), tol),
                 Ok(()),
-                "{what}: tier 3′"
+                "{what}: tier 3′ against its records"
             );
             let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
             assert!(
@@ -494,7 +627,7 @@ fn review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form() {
             };
             assert_eq!(validate(b), Ok(()), "{what} {side}: tiers 1-3");
             assert_eq!(
-                validate_pseudomanifold(b, &ContactRecords::default(), tol),
+                validate_pseudomanifold(b, b.records(), tol),
                 Ok(()),
                 "{what} {side}: tier 3′"
             );

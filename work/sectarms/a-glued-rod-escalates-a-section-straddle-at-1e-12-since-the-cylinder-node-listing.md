@@ -53,7 +53,7 @@ passes. The same merge moved the 3° slanted bores at 1e-12
       -E 'test(a_rod_glued_in_its_bore_answers_alike_in_either_order)'
 
 Related, not this row: the order dependence at the default ε
-(`work/tangtail/a-glued-rod-answers-differently-by-order-off-the-pinned-angles.md`)
+(`work/tang/a-glued-rod-answers-differently-by-order-off-the-pinned-angles.md`)
 and the long ellipse's representability
 (`work/germ/a-sliver-crossings-long-bisector-ellipse-is-served-past-representability.md`).
 
@@ -67,3 +67,11 @@ and the long ellipse's representability
 The row runs at 1e-12 to its comparison, both orders answering alike
 with the straddle decided rather than the band loosened, and the pin
 comes out.
+
+## The witness renamed (TESSLIE, PR 8835, 2026-12-13)
+
+`bisector_nodes::at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_both_orders`
+is now
+`bisector_nodes::at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders`.
+Its slanted-bores half went when PR 8835's narrower trig made those cells
+build. The glued rod's assertions are unchanged.

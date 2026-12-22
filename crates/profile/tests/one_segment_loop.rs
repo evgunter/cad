@@ -12,7 +12,7 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, Sign, Tol};
+use geom_core::{Arc2, ArcSweep, Bounds, Interval, Point2, Real, Sign, Tol};
 use profile::{
     ArcCheck, ConstructedLoop, ConstructedProfile, LoopRole, Profile, ProfileError, ProfileLoop,
     RawLoop, Segment, SegmentKind, SegmentRef, SketchPlane,
@@ -69,12 +69,12 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
             bits(&seg.end),
             "the segment closes on its vertex"
         );
-        let SegmentKind::Arc { arc, turn: got } = seg.kind else {
+        let SegmentKind::Arc { arc, turn: got, .. } = seg.kind else {
             panic!("a full turn is an arc, got {:?}", seg.kind);
         };
         // Canonical outers run counterclockwise: the clockwise input is
         // reversed, which negates the sweep and keeps the carrier.
-        assert_eq!(got, Sign::Positive, "the outer runs counterclockwise");
+        assert_eq!(got, ArcSweep::Ccw, "the outer runs counterclockwise");
         assert_eq!(bits(&arc.centre), bits(&Point2::new(0.25, -0.5)));
         assert_eq!(arc.radius.to_bits(), 1.5f64.to_bits());
         assert_eq!(arc.sweep.to_bits(), TAU.to_bits(), "input turn {turn:?}");
@@ -87,7 +87,7 @@ fn a_one_segment_circle_validates_with_its_carrier_verbatim() {
 #[test]
 fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
     let lp = circle(0.25, -0.5, 1.5, TAU);
-    let at_i = lp.map_scalar(Interval::from_f64);
+    let at_i = lp.fixture_at(geom_core::Interval::from_f64);
     let vi = validate(vec![at_i]).expect("the lifted circle validates at Interval");
     assert_eq!(vi.loops()[0].segments().len(), 1);
     let vf = validate(vec![lp]).expect("the circle validates at f64");
@@ -95,11 +95,11 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
         .lift_onto(SketchPlane::<Interval>::xy())
         .expect("the xy plane is finite");
     for vp in [&vi, &lifted] {
-        let SegmentKind::Arc { arc, turn } = vp.loops()[0].segments()[0].kind else {
+        let SegmentKind::Arc { arc, turn, .. } = vp.loops()[0].segments()[0].kind else {
             panic!("an arc");
         };
         let lohi = |x: Interval| (x.lo(), x.hi());
-        assert_eq!(turn, Sign::Positive);
+        assert_eq!(turn, ArcSweep::Ccw);
         assert_eq!(lohi(arc.centre.x), (0.25, 0.25));
         assert_eq!(lohi(arc.centre.y), (-0.5, -0.5));
         assert_eq!(lohi(arc.radius), (1.5, 1.5));
@@ -108,7 +108,7 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
 }
 
 /// **The prerequisite**: every crossing that used to re-lower a segment
-/// from its chord and kept bulge (`map_scalar`, `reversed`) now copies
+/// from its chord and kept bulge (a walk, `reversed`) now copies
 /// the stored carrier, so a one-segment circle — chord zero — comes
 /// back with its own centre and radius, never a NaN one.
 #[test]
@@ -127,7 +127,7 @@ fn crossings_copy_a_one_segment_circles_carrier() {
     );
     assert_eq!(r.radius.to_bits(), f.radius.to_bits(), "and the radius");
     assert_eq!(r.sweep.to_bits(), (-TAU).to_bits(), "and negates the sweep");
-    let at_i = lp.map_scalar(Interval::from_f64);
+    let at_i = lp.fixture_at(geom_core::Interval::from_f64);
     let Segment::Arc(i) = at_i.segments()[0] else {
         panic!("an arc");
     };
@@ -146,7 +146,7 @@ fn a_one_segment_circle_is_a_hole_and_holds_one() {
     let SegmentKind::Arc { turn, .. } = vp.loops()[1].segments()[0].kind else {
         panic!("an arc");
     };
-    assert_eq!(turn, Sign::Negative, "a hole runs clockwise");
+    assert_eq!(turn, ArcSweep::Cw, "a hole runs clockwise");
 
     let vp = validate(vec![square(0.5), circle(0.0, 0.0, 2.0, -TAU)])
         .expect("a square hole in a one-segment circle validates");
@@ -155,7 +155,7 @@ fn a_one_segment_circle_is_a_hole_and_holds_one() {
 
     let at_i: Vec<ProfileLoop<Interval>> = [square(2.0), circle(0.0, 0.0, 1.0, TAU)]
         .iter()
-        .map(|l| l.map_scalar(Interval::from_f64))
+        .map(|l| l.fixture_at(geom_core::Interval::from_f64))
         .collect();
     validate(at_i).expect("the holed square validates at Interval");
 }

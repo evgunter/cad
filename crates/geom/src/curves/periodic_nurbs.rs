@@ -174,11 +174,19 @@ pub struct PeriodicNurbs3<T: Real> {
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            knots,
+            control,
+            period,
+            base: _,
+            two_turns: _,
+            flipped,
+        } = self;
         f.debug_struct("PeriodicNurbs3")
-            .field("knots", &self.knots)
-            .field("control", &self.control)
-            .field("period", &self.period)
-            .field("flipped", &self.flipped)
+            .field("knots", knots)
+            .field("control", control)
+            .field("period", period)
+            .field("flipped", flipped)
             .finish_non_exhaustive()
     }
 }
@@ -419,17 +427,26 @@ impl<T: Real> PeriodicNurbs3<T> {
         }
     }
 
-    /// The same curve read at another scalar: `f` applied to every
-    /// stored value and to the two openings' ([`NurbsCurve3::map_scalar`],
-    /// which says what `f` must be).
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+        self.walk_by(&geom_core::lift::Stated(f))
+    }
+
+    /// The same curve read at another scalar by a record walk: every
+    /// stored value through `walk`, and the two openings by theirs
+    /// (`NurbsCurve3`'s walk).
+    #[must_use]
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> PeriodicNurbs3<W::To> {
+        let f = |x| walk.of(x);
         PeriodicNurbs3 {
             knots: self.knots.iter().map(|&k| f(k)).collect(),
-            control: self.control.iter().map(|p| p.map(&f)).collect(),
+            control: self.control.iter().map(|p| p.map(f)).collect(),
             period: f(self.period),
-            base: self.base.map_scalar(&f),
-            two_turns: self.two_turns.map_scalar(&f),
+            base: self.base.walk_by(walk),
+            two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
         }
     }
@@ -450,9 +467,9 @@ impl<T: Real> PeriodicNurbs3<T> {
         }
     }
 
-    /// **Whether `other` is this curve by content**: the cyclic data
+    /// **Whether `other` is this curve by value**: the cyclic data
     /// and the sense, every value one by `same`.
-    pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         self.flipped == other.flipped
             && self.knots.len() == other.knots.len()
             && same(self.period, other.period)
@@ -591,7 +608,9 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             window: self.view_window(),
         };
         let period = self.period.point_value().ok_or(span)?;
-        let forward = s0 < s1 && s1 <= s0 + period;
+        // A whole turn is read as either parameter rounds its sum: the
+        // caller's, or the run-back loop's negated one.
+        let forward = s0 < s1 && (s1 <= s0 + period || b <= a + period);
         if !forward {
             return Err(span);
         }
@@ -658,6 +677,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         shift: f64,
         (s0, s1): (f64, f64),
     ) -> Option<NurbsCurve3<T>> {
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+        //   a whole-turn shift, a count of periods
         let shift = T::from_computed(shift);
         let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
         let last = runs.len().checked_sub(1)?;
@@ -666,8 +687,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .enumerate()
             .map(|(i, &(k, m))| {
                 let value = if i == 0 {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s0)
                 } else if i == last {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s1)
                 } else {
                     k + shift
@@ -697,6 +722,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if shift == 0.0 || !shift.is_finite() {
             return s;
         }
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — reduced:
+        //   a whole-turn shift, a count of periods
         s - T::from_computed(shift)
     }
 
@@ -899,8 +926,25 @@ mod tests {
         assert!(back.windows(2).all(|w| w[0] < w[1]), "{back:?}");
         let mirrored: Vec<f64> = fwd.iter().rev().map(|k| -k).collect();
         assert_eq!(back, mirrored);
-        assert!(r.reversed().same_content(&c, |a, b| a == b));
-        assert!(!r.same_content(&c, |a, b| a == b));
+        assert!(r.reversed().same_values(&c, |a, b| a == b));
+        assert!(!r.same_values(&c, |a, b| a == b));
+    }
+
+    /// A whole turn on the run-back loop reads wherever it starts: its end
+    /// is the start plus the period as the caller's parameter rounds it,
+    /// whose negation may stand an ulp past the negated start's turn.
+    #[test]
+    fn a_whole_turn_of_the_run_back_loop_reads_as_its_sum_rounds() {
+        let r = PeriodicNurbs3::interpolate(&loop_points(19))
+            .unwrap()
+            .reversed();
+        let a = -0.456_177_391_716_567_74_f64;
+        assert!(
+            -a > -(a + 1.0) + 1.0,
+            "the negated span is a hair over a turn"
+        );
+        let view = r.clamped_view((a, a + 1.0));
+        assert!(view.is_ok(), "{view:?}");
     }
 
     /// A view that starts an ulp under a knot keeps the knot inside, as
@@ -1003,7 +1047,7 @@ mod tests {
         assert!(dist(view.eval(1.1), f(want.eval(1.1))) < 1e-13);
         assert!(dist(m.base_opening().eval(0.4), f(c.base_opening().eval(0.4))) < 1e-13);
         assert!(
-            !m.same_content(&c, |a, b| a == b),
+            !m.same_values(&c, |a, b| a == b),
             "a moved net is another loop"
         );
     }
@@ -1054,5 +1098,77 @@ mod tests {
             PeriodicNurbs3::interpolate(&[p, p]),
             Err(FitError::TooFewPoints { have: 2, need: 3 })
         ));
+    }
+
+    /// **A clamped view's cuts are not arguments of the curve it
+    /// states.** Knot insertion restates the loop over the span and
+    /// changes no point of it, so a view cut at the `f64` values of a
+    /// span's ends carries the loop's own derivative at every parameter
+    /// in the span, its two ends included: the view at a dual parameter
+    /// reads the loop's dual point there, and the central difference of
+    /// the `f64` loops either side. At an end that is an edge whose end
+    /// parameter carries a tangent, a trim that moves: read at the cut
+    /// with that tangent, the view gives the loop's point and its motion
+    /// along the trim, though the view's own end knot stays the cut's
+    /// value and does not move with it (asserted). That holds inside the
+    /// two-turn opening and whole turns on, where the knots and the
+    /// period carry no tangent, as a loop's do (it is built at `f64`).
+    /// Red where a cut's rounding or its restated knots reach the view's
+    /// points or their tangents, and where the view read at its own end
+    /// with a moving parameter loses the motion.
+    #[test]
+    fn at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut() {
+        use geom_core::Dual64;
+        let plain = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        // The loop's control points moved along an affine field by `h`.
+        let moved =
+            |h: f64| plain.map_points(|p| Point3::new(p.x + h * p.y, p.y - h * p.x, p.z + 0.3 * h));
+        let dual = plain.fixture_at(Dual64::constant).map_points(|p| {
+            Point3::new(
+                Dual64::new(p.x.value, p.y.value),
+                Dual64::new(p.y.value, -p.x.value),
+                Dual64::new(p.z.value, 0.3),
+            )
+        });
+        let (h, rate) = (1e-6, 0.7);
+        let mut read = 0;
+        for (t0, t1) in [(0.13, 0.71), (0.4, 1.3), (7.13, 7.92), (-3.6, -2.9)] {
+            let view = dual.clamped_view((t0, t1)).unwrap();
+            let runs: Vec<(Dual64, usize)> = view.knot_values().runs().collect();
+            let (lo, hi) = (runs[0].0, runs[runs.len() - 1].0);
+            assert_eq!(
+                (lo.value, lo.deriv, hi.value, hi.deriv),
+                (t0, 0.0, t1, 0.0),
+                "({t0}, {t1}): the view's end knots are the cuts' values"
+            );
+            for k in 0..=8 {
+                let t = match k {
+                    0 => t0,
+                    8 => t1,
+                    _ => t0 + (t1 - t0) * f64::from(k) / 8.0,
+                };
+                let at = Dual64::new(t, rate);
+                let (on_view, on_loop) = (view.eval(at), dual.eval(at));
+                let (ahead, behind) = (moved(h).eval(t + rate * h), moved(-h).eval(t - rate * h));
+                for (name, v, l, a, b) in [
+                    ("x", on_view.x, on_loop.x, ahead.x, behind.x),
+                    ("y", on_view.y, on_loop.y, ahead.y, behind.y),
+                    ("z", on_view.z, on_loop.z, ahead.z, behind.z),
+                ] {
+                    let fd = (a - b) / (2.0 * h);
+                    assert!(
+                        (v.value - l.value).abs() < 1e-13 && (v.deriv - l.deriv).abs() < 1e-11,
+                        "({t0}, {t1}) at {t}, {name}: the view {v:?}, the loop {l:?}"
+                    );
+                    assert!(
+                        (v.deriv - fd).abs() < 1e-7,
+                        "({t0}, {t1}) at {t}, {name}: the view's tangent {}, the difference {fd}",
+                        v.deriv
+                    );
+                    read += 1;
+                }
+            }
+        }
+        assert_eq!(read, 4 * 9 * 3);
     }
 }

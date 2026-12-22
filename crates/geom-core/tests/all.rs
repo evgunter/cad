@@ -55,14 +55,20 @@ mod exact_q;
 mod refusal;
 mod span_fixtures;
 
+#[path = "a_drives_table_and_what_is_outside_it.rs"]
+mod a_drives_table_and_what_is_outside_it;
+#[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
+mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
+#[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
+mod a_plane_direction_crosses_a_records_map_as_lifted_does;
+#[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
+mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
 mod ambiguity_k_env;
 #[path = "band_tolerance.rs"]
 mod band_tolerance;
 #[path = "between_exact_fuzz.rs"]
 mod between_exact_fuzz;
-#[path = "bounds_census.rs"]
-mod bounds_census;
 #[path = "cert3r1_poison_detail.rs"]
 mod cert3r1_poison_detail;
 #[path = "cert3r1_probes.rs"]
@@ -89,6 +95,8 @@ mod d8_knot_queries_adversarial;
 mod decide_4_root_quotient_rows;
 #[path = "decoration_seam.rs"]
 mod decoration_seam;
+#[path = "enclosure_mints.rs"]
+mod enclosure_mints;
 #[path = "eps_provenance.rs"]
 mod eps_provenance;
 #[path = "flagged_census.rs"]
@@ -103,8 +111,12 @@ mod interval_exact_fuzz;
 mod interval_type_default_build;
 #[path = "k_stats_doors.rs"]
 mod k_stats_doors;
+#[path = "k_stats_roles.rs"]
+mod k_stats_roles;
 #[path = "knot_queries_differential.rs"]
 mod knot_queries_differential;
+#[path = "less_sin_rows.rs"]
+mod less_sin_rows;
 #[path = "loose_knots_span_fuzz.rs"]
 mod loose_knots_span_fuzz;
 #[path = "m10_7_r1_retag_probe.rs"]
@@ -143,6 +155,8 @@ mod review_m5_pr7_svd;
 mod review_m5_pr7b_tensor;
 #[path = "review_margin_probe.rs"]
 mod review_margin_probe;
+#[path = "review_two_doors_2.rs"]
+mod review_two_doors_2;
 #[path = "ring0_review_probes.rs"]
 mod ring0_review_probes;
 #[path = "ring2_r2_probes.rs"]
@@ -161,6 +175,10 @@ mod sym11_witness_kind_interval_rows;
 mod sym11_witness_kind_rows;
 #[path = "sym_9_retry_rows.rs"]
 mod sym_9_retry_rows;
+#[path = "sym_constant_denominator_rows.rs"]
+mod sym_constant_denominator_rows;
+#[path = "sym_contradiction_instrument_rows.rs"]
+mod sym_contradiction_instrument_rows;
 #[path = "sym_deferred_rows.rs"]
 mod sym_deferred_rows;
 #[path = "sym_drive_memo.rs"]
@@ -173,6 +191,12 @@ mod sym_rule_e_rows;
 mod sym_rule_f_interval_rows;
 #[path = "sym_rule_f_rows.rs"]
 mod sym_rule_f_rows;
+#[path = "the_gap_reads_the_difference.rs"]
+mod the_gap_reads_the_difference;
+#[path = "the_reader_door.rs"]
+mod the_reader_door;
+#[path = "the_reader_door_review.rs"]
+mod the_reader_door_review;
 #[path = "tolerance_init.rs"]
 mod tolerance_init;
 
@@ -227,3 +251,9 @@ mod m10_10_atan2_interval;
 mod m10_10_r1_sym_probes;
 #[path = "m10_10_r2_probes.rs"]
 mod m10_10_r2_probes;
+#[path = "polar_enclosure_contains_the_polar_factor.rs"]
+mod polar_enclosure_contains_the_polar_factor;
+#[path = "shape_report_render_budget.rs"]
+mod shape_report_render_budget;
+#[path = "sym_square_read_review.rs"]
+mod sym_square_read_review;

@@ -159,18 +159,21 @@
 //! discipline one instrument down — the cost of growth is paid by the
 //! growth.
 //!
-//! The SHAPE of the hole, which the cut does not move: each pair is
-//! two walls of one body, and among the sized rows the identity list
-//! is mostly constant — `chart` is `nurbs` on every one of them and
-//! the trim box is the whole unit square on every one, so **five of
-//! the seven entries discriminate nothing there and the live pair is
-//! `nu`/`nv` alone**. Corpus-wide every entry separates a sized row
-//! from an unsized one — `identity` reads the six numeric columns as
-//! `Reading::Absent` off the sized lane — and `chart` is where that
-//! separation is ANNOUNCED, being entry zero, which is the argument
-//! [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the hole
-//! should still size up `(nu, nv)`. The same test names both lists in
-//! full, deriving the split column by column from
+//! The SHAPE of the hole: each pair is two walls of one body, and
+//! among the sized rows the identity list is mostly constant — `chart`
+//! is `nurbs` on every one of them and the trim box is the whole unit
+//! square on every one a boolean did not cut. A re-cut moves which
+//! entries discriminate: a wall a union trimmed reads its own `v`
+//! interval, so `v0`/`v1` separate the rows a cut reaches and `nu`/`nv`
+//! are the live pair everywhere else. Corpus-wide every entry separates
+//! a sized row from an unsized one — `identity` reads the six numeric
+//! columns as `Reading::Absent` off the sized lane — and `chart` is
+//! where that separation is ANNOUNCED, being entry zero, which is the
+//! argument [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the
+//! hole should size up the discriminating entries the census names, not
+//! a list written here. The census test
+//! `these_identity_entries_discriminate_nothing_among_the_sized_rows`
+//! names both lists in full, deriving the split column by column from
 //! [`identity_readings`] rather than spot-checking members of it.
 //! Closing it needs a face identity in a column of the sweep's own,
 //! which is `tess_meter`'s half of the contract.

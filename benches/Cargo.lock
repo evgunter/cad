@@ -295,9 +295,9 @@ dependencies = [
 name = "geom-brep"
 version = "0.0.0"
 dependencies = [
- "bvh",
  "geom",
  "geom-core",
+ "libm",
  "slotmap",
 ]
 
@@ -310,7 +310,9 @@ dependencies = [
  "num-bigint",
  "num-integer",
  "num-traits",
+ "quantity",
  "rayon",
+ "scalar-map-derive",
 ]
 
 [[package]]
@@ -397,9 +399,12 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "mesh"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-brep",
  "geom-core",
+ "interval-transcendentals",
+ "libm",
  "rayon",
  "spade",
  "topo",
@@ -496,6 +501,9 @@ dependencies = [
 [[package]]
 name = "quantity"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "quote"
@@ -574,6 +582,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -680,6 +697,8 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
+ "quantity",
  "topo",
 ]
 
@@ -762,6 +781,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "slotmap",
 ]

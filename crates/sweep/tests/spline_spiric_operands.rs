@@ -11,7 +11,7 @@
 //!   inclusion–exclusion, every op that builds implying one shared
 //!   `V(O ∩ B)`. `V(O)` is the operand's closed form where it has one
 //!   (its measure holds it), and otherwise its measure. Every body is
-//!   measured at [`RESOLUTION`], its bracket held within the band, and
+//!   measured at `op_census::resolution`, its bracket held within the band, and
 //!   each reading is held to its oracle within the band beyond the
 //!   brackets on both sides;
 //! - a placement marked to build builds every op;
@@ -50,13 +50,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::SurfaceKind;
 use geom_core::Tol;
-use topo::{AtRestBody, BooleanError};
+use topo::AtRestBody;
 
 use crate::common::op_census::{
-    Run, assert_one_meet, band, kernel_invariant, measure, names_its_own_face, result_volume,
-    six_runs,
+    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band, kernel_invariant,
+    measure, names_its_own_face, result_volume, runs,
 };
 use crate::common::torus_walls::vessel_cavity;
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
@@ -129,16 +128,25 @@ fn cut(name: &'static str, brick: Box3, builds: bool) -> Placement {
     }
 }
 
-/// Runs the four ops in both orders against each placement and holds
-/// each outcome to its oracle; returns the census lines. `V(O)` is the
-/// operand's closed form where it has one, which its measure holds, and
-/// otherwise its measure.
+/// Runs the four ops in both orders against each placement `rows` runs
+/// ([`Rows::ops_of`] of `"{name} / {placement}"`) and holds each outcome
+/// to its oracle; returns the census lines. `V(O)` is the operand's
+/// closed form where it has one, which its measure holds, and otherwise
+/// its measure. `operand` builds the operand, and runs only where the
+/// row runs a placement.
 fn census(
     name: &str,
-    operand: &AtRestBody<f64>,
+    operand: impl FnOnce() -> AtRestBody<f64>,
     closed_form: Option<f64>,
     placements: &[Placement],
+    (pins, rows): (&Unmeasured, &Rows),
 ) -> Vec<String> {
+    let case = |p: &Placement| format!("{name} / {}", p.name);
+    if placements.iter().all(|p| rows.ops_of(&case(p)).is_empty()) {
+        return Vec::new();
+    }
+    // Built here, after the row is known to run one of its placements.
+    let operand = &operand();
     let tol = Tol::witness();
     let (measured, measured_pad) = measure(&format!("{name}: the operand"), operand);
     // `V(O)` and its bracket's half-width.
@@ -157,6 +165,11 @@ fn census(
     };
     let mut lines = Vec::new();
     for p in placements {
+        let ops = rows.ops_of(&case(p));
+        if ops.is_empty() {
+            continue;
+        }
+        pins.ran(&case(p));
         let (x, y, z) = p.brick;
         let brick = finished("the brick", brick_with_fresh_keys::<f64>(x, y, z, tol), tol);
         assert!(
@@ -171,7 +184,7 @@ fn census(
             pair,
             keep,
             got,
-        } in six_runs(operand, &brick)
+        } in runs(&case(p), operand, &brick, ops)
         {
             let line = format!("{name} / {} / {op}: ", p.name);
             match got {
@@ -187,7 +200,12 @@ fn census(
                     lines.push(format!("{line}refuses {e:?}"));
                 }
                 Ok(result) => {
-                    let (got, got_pad) = result_volume(&format!("{line}the result"), &result);
+                    let Some((got, got_pad)) =
+                        result_volume(&format!("{line}the result"), &result, pins)
+                    else {
+                        lines.push(format!("{line}builds, not measured to its band at this ε"));
+                        continue;
+                    };
                     match p.oracle {
                         Oracle::Known(of) => {
                             let want = of(v, vb)[keep.slot()];
@@ -212,14 +230,13 @@ fn census(
     lines
 }
 
-fn loft_prism_census() -> Vec<String> {
+fn loft_prism_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The prism's box is `[−1.375, 1.375] × [−1, 1] × [0, 2]`; its
     // section at `z ∈ [0.5, 1.5]` holds `[−1, 1]²`.
     let tol = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(tol), tol);
     census(
         "loft prism",
-        &prism,
+        || finished("the loft prism", loft_prism(tol), tol),
         Some(9.0),
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -236,24 +253,21 @@ fn loft_prism_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
-fn lofted_cylinder_census() -> Vec<String> {
+fn lofted_cylinder_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The unit-radius lofted cylinder, `z ∈ [0, 2]`.
     let tol = Tol::witness();
     let v = core::f64::consts::PI * 2.0;
-    let cylinder = finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol);
     census(
         "lofted cylinder",
-        &cylinder,
+        || finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol),
         Some(v),
         &[
-            // Its union refuses at its own rims
-            // (`the_lofted_cylinders_unions_refuse_at_its_own_rims`).
-            far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), false),
-            // Its `B ∖ O` refuses at its own rims too.
-            around(((-2.0, 2.0), (-2.0, 2.0), (-1.0, 3.0)), false),
+            far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
+            around(((-2.0, 2.0), (-2.0, 2.0), (-1.0, 3.0)), true),
             inside(((-0.5, 0.5), (-0.5, 0.5), (0.5, 1.5)), false),
             cut(
                 "slab through the wall",
@@ -261,13 +275,15 @@ fn lofted_cylinder_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
 /// The cavity, at rest.
 fn cavity() -> AtRestBody<f64> {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    topo::finish(cavity, Tol::witness()).expect("the cavity passes the at-rest gate")
+    topo::finish(topo::Built::of(cavity), Tol::witness())
+        .expect("the cavity passes the at-rest gate")
 }
 
 /// The cavity's placements, in its own frame: the quarter `x ≥ 1/128`,
@@ -276,11 +292,10 @@ fn cavity() -> AtRestBody<f64> {
 /// plane `y = 0.3672`; the torus band (centre `y = 0.125`, radii 0.0938
 /// and 0.0703) over `y ∈ [0.0703, 0.1797]`, whose rims on the cut planes
 /// are the two spirics. Every cut stands clear of the band.
-fn cavity_census() -> Vec<String> {
-    let cavity = cavity();
+fn cavity_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     census(
         "vessel cavity",
-        &cavity,
+        cavity,
         None,
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -297,25 +312,132 @@ fn cavity_census() -> Vec<String> {
                 true,
             ),
         ],
+        pins,
     )
 }
 
-#[test]
-fn no_spline_or_spiric_operand_builds_wrong() {
-    let mut lines = loft_prism_census();
-    lines.extend(lofted_cylinder_census());
-    lines.extend(cavity_census());
+/// **The results this census builds and cannot measure to its band**
+/// ([`Unmeasured`]): the slab through the lofted cylinder's wall, less the
+/// cylinder (`B∖O`), at the 1e-6 row, where ε is the finest resolution
+/// the row measures to. It reads within its own bracket of its oracle
+/// (± 1.6e-6 against a band of 1e-6). The other five results of the case
+/// measure within their band there (± 2.8e-6 against 6.8e-6 for the
+/// union, ± 9.8e-7 against 1e-6 for the meet), and are held to it
+/// ([`Stops::InBand`]).
+const UNMEASURED: &[(&str, &[f64], Stops)] = &[
+    (
+        "lofted cylinder / slab through the wall / O∪B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∪O",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∖B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∩B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∩O",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∖O",
+        COARSE,
+        Stops::Wide,
+    ),
+];
+
+/// The census's dearest case, run as [`PARTS`] in rows of its own: the
+/// lofted cylinder's results that keep its trimmed spline wall, measured
+/// to the resolution, cost minutes each.
+const DEAREST: &str = "lofted cylinder / slab through the wall";
+
+/// The census's cases and ops that `rows` runs ([`Rows`]), with the pins
+/// of those cases all read.
+fn all_three(rows: &Rows) {
+    let pins = Unmeasured::new(UNMEASURED);
+    let mut lines = loft_prism_census((&pins, rows));
+    lines.extend(lofted_cylinder_census((&pins, rows)));
+    lines.extend(cavity_census((&pins, rows)));
+    pins.all_read_of(rows);
     for line in &lines {
         println!("{line}");
     }
 }
 
-/// **A poke into the cavity's torus band refuses typed**: the brick's
-/// wall crosses the band between the two spiric rims, a torus face
-/// against a plane, and the section it would read there routes to the
-/// general rung the boolean does not run.
+/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]):
+/// [`DEAREST`], whose ops take about a minute and three quarters each
+/// there, and the loft prism's slab, whose ops build or refuse in
+/// seconds at the default ε and take twenty to thirty seconds each at
+/// 1e-12; together, twelve ops of theirs would take a light row of
+/// about thirteen minutes, where without them it takes seconds
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+const DEAR_AT_1E_12: [&str; 2] = [DEAREST, "loft prism / slab through the walls"];
+
+/// Every op of every placement of the three operands but [`DEAREST`] (at
+/// ε 1e-12, but [`DEAR_AT_1E_12`]).
 #[test]
-fn a_poke_into_the_cavitys_torus_band_refuses_typed() {
+fn no_spline_or_spiric_operand_builds_wrong() {
+    let except: &'static [&'static str] = if at_1e_12() {
+        &DEAR_AT_1E_12
+    } else {
+        &[DEAREST]
+    };
+    all_three(&Rows::Cases { whole: &[], except });
+}
+
+/// [`DEAREST`], one row per part ([`PARTS`]), but at ε 1e-12, where
+/// [`a_slab_through_the_lofted_cylinders_wall_at_1e_12`] runs it.
+mod a_slab_through_the_lofted_cylinders_wall {
+    use super::{DEAREST, PARTS, Rows, all_three, at_1e_12};
+    fn part(ops: &'static [&'static str]) {
+        if !at_1e_12() {
+            all_three(&Rows::Part { case: DEAREST, ops });
+        }
+    }
+    #[test]
+    fn o_union_b() {
+        part(PARTS[0]);
+    }
+    #[test]
+    fn b_union_o() {
+        part(PARTS[1]);
+    }
+    #[test]
+    fn o_less_b() {
+        part(PARTS[2]);
+    }
+    #[test]
+    fn b_meet_o_and_b_less_o() {
+        part(PARTS[3]);
+    }
+}
+
+crate::common::op_census::one_op_rows! {
+    all_three;
+    a_slab_through_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[0];
+    a_slab_through_the_loft_prisms_walls_at_1e_12 => super::DEAR_AT_1E_12[1];
+}
+
+/// **A poke into the cavity's torus band builds**: the brick's wall
+/// crosses the band between the two spiric rims, a torus face against a
+/// plane, whose section the section value marches. Every op in both
+/// orders builds a body valid to tier 3, and the volumes close on the
+/// operands': `∪ + ∩` is their sum, each difference its minuend less
+/// `∩`, which holds the brick's part inside the cavity, positive and
+/// under the brick's.
+#[test]
+fn a_poke_into_the_cavitys_torus_band_builds() {
     let tol = Tol::witness();
     let cavity = cavity();
     let brick = finished(
@@ -323,103 +445,42 @@ fn a_poke_into_the_cavitys_torus_band_refuses_typed() {
         brick_with_fresh_keys::<f64>((0.12, 0.25), (0.11, 0.14), (-0.06, -0.04), tol),
         tol,
     );
-    for (op, got) in [
+    let volume = |op: &str, got: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
+        let r = got.unwrap_or_else(|e| panic!("{op}: the band poke builds, got {e:?}"));
+        let body = r
+            .body()
+            .unwrap_or_else(|| panic!("{op}: the brick crosses the band"));
+        assert_eq!(
+            topo::validate_geometric(&body.body, tol),
+            Ok(()),
+            "{op}: tier 3"
+        );
+        topo::test_support::pinned_volume(op, &body.body, tol).volume
+    };
+    let o = topo::test_support::pinned_volume("the cavity", &cavity, tol).volume;
+    let b = 0.13 * 0.03 * 0.02;
+    let [ob_u, bo_u, ob_i, bo_i, ob_s, bo_s] = [
         ("O ∪ B", topo::union(&cavity, &brick, tol)),
         ("B ∪ O", topo::union(&brick, &cavity, tol)),
         ("O ∩ B", topo::intersect(&cavity, &brick, tol)),
         ("B ∩ O", topo::intersect(&brick, &cavity, tol)),
         ("O ∖ B", topo::subtract(&cavity, &brick, tol)),
         ("B ∖ O", topo::subtract(&brick, &cavity, tol)),
-    ] {
-        let e = got.expect_err("the band poke refuses");
-        let BooleanError::GermSectionSpiric {
-            a_kind,
-            b_kind,
-            section: geom_brep::SectionError::RoutesToGeneralRung { .. },
-            ..
-        } = e
-        else {
-            panic!("{op}: the plane × torus section routes to the general rung, got {e:?}");
-        };
-        let mut kinds = [a_kind, b_kind];
-        kinds.sort_by_key(|k| format!("{k:?}"));
-        assert_eq!(
-            kinds,
-            [SurfaceKind::Plane, SurfaceKind::Torus],
-            "{op}: the pair"
-        );
-    }
-}
-
-/// **The lofted cylinder's union with a far brick, in both orders, and a
-/// brick around it less the cylinder, refuse at the rider reading**
-/// (`splice/an-unread-rider-related-only-by-its-own-vertices-refuses`).
-/// The slit pass asks each circle rim arc against the lofted cylinder's
-/// OTHER spline wall, which shares the arc's two vertices in the
-/// cylinder's own topology and nothing else: the arc's place on a spline
-/// face is not read, so nothing says it lies along no piece of that wall
-/// (`EdgeInFace { SplineFace }`). Pinned in the far `O ∪ B` by identity: the edge is
-/// a circle arc of the cylinder bounding a plane cap and a spline wall,
-/// the face a spline wall of the cylinder that is not one of the arc's
-/// faces and holds both its vertices. In the far `B ∪ O` and the around
-/// `B ∖ O` the keys are the result's, so the variant and gap are pinned.
-/// The other ops build (the census row above).
-#[test]
-fn the_lofted_cylinders_unions_refuse_at_its_own_rims() {
-    let tol = Tol::witness();
-    let cyl = finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol);
-    let brick = finished(
-        "the far brick",
-        brick_with_fresh_keys::<f64>((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), tol),
-        tol,
-    );
-    let gap = topo::EdgeInFaceGap::SplineFace;
-    match topo::union(&cyl, &brick, tol) {
-        Err(BooleanError::EdgeInFace { edge, face, gap: g }) if g == gap => {
-            let kind = |f: topo::FaceKey| cyl.face_surface(f).map(geom::Surface::kind);
-            let sides = topo::readback::edge_sides(&cyl, edge).expect("the edge is the cylinder's");
-            let (fa, fb) = sides.faces();
-            let mut own = [kind(fa), kind(fb)];
-            own.sort_by_key(|k| format!("{k:?}"));
-            assert_eq!(
-                topo::query::edge_carrier_kind(&cyl, edge),
-                Some(topo::query::CurveKind::Circle),
-                "the edge is a rim arc"
-            );
-            assert_eq!(
-                own,
-                [Some(SurfaceKind::Nurbs), Some(SurfaceKind::Plane)],
-                "the arc bounds a spline wall and a cap"
-            );
-            assert!(
-                kind(face) == Some(SurfaceKind::Nurbs) && face != fa && face != fb,
-                "the face is the cylinder's other spline wall"
-            );
-            let (a, b) = cyl.edge_vertices(edge).expect("the arc");
-            let of = |v| cyl.faces_of_vertex(v).unwrap_or_default();
-            assert!(
-                of(a).contains(&face) && of(b).contains(&face),
-                "the wall holds both the arc's vertices"
-            );
-        }
-        other => panic!(
-            "O ∪ B: the rim arc against the other wall, got {:?}",
-            other.err()
-        ),
-    }
-    let around = finished(
-        "the brick around it",
-        brick_with_fresh_keys::<f64>((-2.0, 2.0), (-2.0, 2.0), (-1.0, 3.0), tol),
-        tol,
-    );
-    for (what, got) in [
-        ("far B ∪ O", topo::union(&brick, &cyl, tol)),
-        ("around B ∖ O", topo::subtract(&around, &cyl, tol)),
-    ] {
+    ]
+    .map(|(op, got)| volume(op, got));
+    let close = |got: f64, want: f64, what: &str| {
         assert!(
-            matches!(&got, Err(BooleanError::EdgeInFace { gap: g, .. }) if *g == gap),
-            "{what}: {:?}",
-            got.err()
+            (got - want).abs() < 1e3 * tol.eps() * b,
+            "{what}: {got} against {want}"
         );
-    }
+    };
+    assert!(
+        ob_i > 0.0 && ob_i < b,
+        "∩ holds part of the brick: {ob_i} of {b}"
+    );
+    close(bo_u, ob_u, "B ∪ O against O ∪ B");
+    close(bo_i, ob_i, "B ∩ O against O ∩ B");
+    close(ob_u + ob_i, o + b, "∪ + ∩");
+    close(ob_s, o - ob_i, "O ∖ B");
+    close(bo_s, b - ob_i, "B ∖ O");
 }

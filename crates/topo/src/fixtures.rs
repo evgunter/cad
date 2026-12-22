@@ -71,29 +71,22 @@ pub(crate) fn prov() -> Provenance {
 
 /// A certified scaffolding curve for raw-insertion fixtures (M2 PR 3:
 /// the curve arena holds certified `EdgeCurve`s and nothing else): the
-/// canonical self-loop circle at `anchor` — deterministic, honest data,
+/// unit circle stated from `anchor` — deterministic, honest data,
 /// no geometric claims about the fixture's topology (raw fixtures make
 /// no validity promises anyway; the anchor keeps snapshots
 /// per-call-site distinct like the M0 placeholder anchors did).
 pub(crate) fn test_curve(anchor: Point3<f64>, tol: Tol) -> geom_brep::EdgeCurve<f64> {
-    let spec = geom_brep::EdgeCurveSpec::self_loop_circle_at(anchor);
+    let spec = crate::test_support_fixtures::unit_circle_from(anchor);
     geom_brep::EdgeCurve::certify(
         spec,
         anchor,
         anchor,
-        |_| None,
-        geom_core::test_support::fixture_lever(1.0),
+        |_| Err(crate::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         geom_core::Band::linear(tol).unwrap(),
         geom_brep::NurbsLane::certified(),
     )
     .unwrap()
-}
-
-/// A raw-fixture surface: the `Nurbs` "no description yet" state (the
-/// anchor argument is accepted for call-site symmetry with
-/// [`test_curve`] and ignored — surfaces carry no certification).
-pub(crate) fn test_surface(_anchor: Point3<f64>) -> geom::Surface<f64> {
-    geom::Surface::nurbs_placeholder()
 }
 
 /// A raw plane SURFACE fixture (an operation input, not a face datum —
@@ -106,9 +99,7 @@ pub(crate) fn plane_surface(
     u_ref: geom_core::Vec3<f64>,
 ) -> geom::Surface<f64> {
     geom::Surface::Plane {
-        origin,
-        normal,
-        u_ref,
+        frame: geom::Frame::new(origin, normal, u_ref),
     }
 }
 
@@ -139,7 +130,7 @@ pub(crate) fn arena_snapshot(body: &Body<f64>) -> ArenaSnapshot {
         counts: body.arena_counts(),
         points: body.points().count(),
         curves: body.curves().count(),
-        surfaces: body.surfaces().count(),
+        surfaces: body.surface_slots().count(),
     }
 }
 
@@ -492,8 +483,8 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     let curves: Vec<CurveKey> = (0..n)
         .map(|_| body.add_curve(test_curve(Point3::origin(), tol)))
         .collect();
-    let surface_a = body.add_surface(test_surface(Point3::origin()));
-    let surface_b = body.add_surface(test_surface(Point3::origin()));
+    let surface_a = body.add_pending_surface();
+    let surface_b = body.add_pending_surface();
 
     // Vertices (emanating patched once half-edges exist).
     let vertices: Vec<VertexKey> = points
@@ -571,7 +562,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_a = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_a,
             outer: loop_a,
             rings: vec![],
@@ -581,7 +572,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_b = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_b,
             outer: loop_b,
             rings: vec![],
@@ -646,7 +637,9 @@ pub(crate) fn pillow(tol: Tol) -> NgonPillow {
 /// seed face is the shell's first face.
 pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<FaceKey>) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -693,7 +686,11 @@ pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<Fa
             Tol::witness(),
         )
         .unwrap();
-        promoted.push(body.mfkrh_plug(kill.ring, true).unwrap().face);
+        promoted.push(
+            body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+                .unwrap()
+                .face,
+        );
     }
     assert_eq!(body.get_shell(seed.shell).unwrap().faces[0], seed.face);
     (body, seed.shell, seed.face, promoted)
@@ -790,7 +787,7 @@ pub(crate) fn raw_prism(n: usize, tol: Tol) -> RawPrism {
     let curves_t: Vec<CurveKey> = (0..n).map(|_| curve()).collect();
     let curves_b: Vec<CurveKey> = (0..n).map(|_| curve()).collect();
     let curves_v: Vec<CurveKey> = (0..n).map(|_| curve()).collect();
-    let mut surface = || body.add_surface(test_surface(Point3::origin()));
+    let mut surface = || body.add_pending_surface();
     let surface_top = surface();
     let surface_bottom = surface();
     let surface_side: Vec<SurfaceKey> = (0..n).map(|_| surface()).collect();
@@ -875,7 +872,7 @@ pub(crate) fn raw_prism(n: usize, tol: Tol) -> RawPrism {
     let mut face = |surface: SurfaceKey, outer: LoopKey| {
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -1000,7 +997,7 @@ pub(crate) fn mvfs_state() -> MvfsState {
         prov(),
     );
     body.get_solid_mut(solid).unwrap().shells.push(shell);
-    let surface = body.add_surface(test_surface(Point3::origin()));
+    let surface = body.add_pending_surface();
     let lone_loop = body.add_loop(
         Loop {
             boundary: LoopBoundary::Empty { vertex },
@@ -1010,7 +1007,7 @@ pub(crate) fn mvfs_state() -> MvfsState {
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lone_loop,
             rings: vec![],
@@ -1208,7 +1205,7 @@ pub(crate) fn ops_genus2(tol: Tol) -> Body<f64> {
         (counts.v, counts.e, counts.f, counts.r, counts.s),
         (22, 33, 13, 4, 1)
     );
-    assert_eq!(counts.genus(), Ok(2), "genus 2");
+    assert_eq!(counts.h(), Ok(2), "genus 2");
     assert_eq!(crate::validate::validate(&body), Ok(()));
     body
 }
@@ -1357,7 +1354,9 @@ pub(crate) fn ops_strut_cube(tol: Tol) -> OpsStrutCube {
 /// `Lone` site to `(1, 0, 0)` — one loop `[he_plus, he_minus]`.
 pub(crate) fn ops_segment(tol: Tol) -> (Body<f64>, MvfsCreated, MevCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -1465,31 +1464,41 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).unwrap()
 }
 
-/// The certified `Approx` surface of [`bowed_patch`]'s `+0.05` offset,
-/// at the RUN's tolerance — the smallest subject that reaches the
-/// offset-fit door, lifted to `T` verbatim
-/// (`geom::ApproxSurface::map_scalar`, which carries the stored
-/// certificate rather than re-deriving it, so the lift is available at
-/// scalars that have no fit).
+/// The `Approx` surface of [`bowed_patch`]'s `+0.05` offset, fitted at
+/// the RUN's tolerance — the smallest subject that reaches the
+/// offset-fit door — read at `T`.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
-    let tol = Tol::witness();
-    let approx = geom_brep::approx_offset_surface(std::sync::Arc::new(bowed_patch()), 0.05, tol)
-        .expect("the bowed patch's offset fits at every eps row the gate commits");
-    approx.map_scalar(T::from_f64)
+    bowed_offset_fitted().surface().fixture_at(T::from_f64)
+}
+
+/// The bowed patch's offset as the fit door hands it back, with the
+/// certificate derived on it.
+pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
+    geom_brep::approx_offset_surface(std::sync::Arc::new(bowed_patch()), 0.05, Tol::witness())
+        .expect("the bowed patch's offset fits at every eps row the gate commits")
 }
 
 /// The `mvfs` seed body with [`bowed_offset_approx`] on its one face —
-/// the smallest body whose check-1 walk reaches the offset-fit door.
+/// the smallest body whose check-1 walk reaches the offset-fit door. Its
+/// slot is stamped with the `f64` fit's certificate
+/// ([`crate::test_support::stale_approx_slot`]), so at `T` it is the
+/// body a carry from the `f64` build would hold.
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         created.face,
-        crate::euler::FaceSurface::New {
-            surface: geom::Surface::Approx(std::sync::Arc::new(bowed_offset_approx::<T>())),
-            sense: true,
+        crate::euler::FaceSurface::Slot {
+            slot: crate::test_support::stale_approx_slot::<T>(
+                &bowed_offset_fitted(),
+                geom_core::Tol::witness(),
+            ),
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");
@@ -1584,7 +1593,7 @@ mod tests {
                 "face",
                 Box::new(|b| {
                     let face = Face {
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                         surface: s.surface,
                         outer: s.lone_loop,
                         rings: vec![],
@@ -1655,7 +1664,7 @@ mod tests {
             (
                 "surface",
                 Box::new(|b| {
-                    b.surfaces.insert(test_surface(Point3::origin()));
+                    b.add_pending_surface();
                     None
                 }),
             ),
@@ -1772,13 +1781,39 @@ mod tests {
     }
 }
 
-/// A described NURBS surface carrying poison: the placeholder's
-/// bilinear structure, control point `i` at `(i, i, 2)` with its `x`
-/// NaN wherever `poisoned(i)`. Never the placeholder, since `y` and
-/// `z` stay finite.
+/// Every pending slot of `body` described as `surface`: for a row that
+/// reads its faces' KINDS only, so where the surface lies does not enter
+/// what it pins.
+pub(crate) fn describe_pending_as(body: &mut crate::Body<f64>, surface: &geom::Surface<f64>) {
+    for (_, slot) in body.surfaces.iter_mut() {
+        if slot.is_pending() {
+            *slot = crate::SurfaceSlot::plain(surface.clone()).expect("a plain surface");
+        }
+    }
+}
+
+/// A finite bilinear NURBS patch whose net spans the box from `lo` to
+/// `hi`: corners `(lo.x, lo.y, lo.z)`, `(lo.x, hi.y, hi.z)`,
+/// `(hi.x, lo.y, lo.z)` and `(hi.x, hi.y, hi.z)`, so its box is that box.
+pub(crate) fn patch_spanning(lo: Point3<f64>, hi: Point3<f64>) -> geom::Surface<f64> {
+    let unit = || geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+    let control = vec![
+        Point3::new(lo.x, lo.y, lo.z),
+        Point3::new(lo.x, hi.y, hi.z),
+        Point3::new(hi.x, lo.y, lo.z),
+        Point3::new(hi.x, hi.y, hi.z),
+    ];
+    geom::Surface::Nurbs(std::sync::Arc::new(
+        geom::NurbsSurface::new(unit(), unit(), control, vec![1.0; 4]).unwrap(),
+    ))
+}
+
+/// A NURBS surface whose net is not finite: bilinear on `[0, 1]²`,
+/// control point `i` at `(i, i, 2)` with its `x` NaN wherever
+/// `poisoned(i)`.
 pub(crate) fn poisoned_net(poisoned: impl Fn(usize) -> bool) -> geom::Surface<f64> {
-    let ph = geom::NurbsSurface::<f64>::placeholder();
-    let control = (0..ph.control().len())
+    let unit = || geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+    let control = (0..4)
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]
             let at = i as f64;
@@ -1786,12 +1821,6 @@ pub(crate) fn poisoned_net(poisoned: impl Fn(usize) -> bool) -> geom::Surface<f6
         })
         .collect();
     geom::Surface::Nurbs(std::sync::Arc::new(
-        geom::NurbsSurface::new(
-            ph.knots_u_f64_interim().clone(),
-            ph.knots_v_f64_interim().clone(),
-            control,
-            ph.weights().to_vec(),
-        )
-        .unwrap(),
+        geom::NurbsSurface::new(unit(), unit(), control, vec![1.0; 4]).unwrap(),
     ))
 }

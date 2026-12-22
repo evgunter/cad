@@ -15,9 +15,11 @@
 //! A value edit moves no piece's locator: which loop is outer, which
 //! way a loop runs and how many segments a step draws are decisions
 //! about geometry, not about what the author made. (It can change which
-//! pieces one swept wall holds — runs are decided on the values, N1
+//! pieces one swept wall holds — the body's runs follow the values, N1
 //! "Swept walls over a run" — and then a run wall's name vanishes with
-//! an N3 offer; no row here edits pieces into or out of collinearity.)
+//! an N3 offer.) A reshaping that joins or breaks a run its structure
+//! constructs reports the wall and corner names it took, as it reports
+//! an undrawn piece's (DM7, "What a reshaping strands").
 //!
 //! The fixture most rows share is `edit_ruled_carve`'s sunk rod: a
 //! block with a rod's section standing on its top edge, whose two
@@ -123,7 +125,14 @@ fn wall_of(doc: &editor_core::ProfileDoc, ext: RecipeNodeId, l: usize, k: usize)
 fn wall_by(ext: RecipeNodeId, step: StepId, role: PieceRole) -> StableName {
     fname(
         ext,
-        RoleSeg::Lateral(ProfileEdgeRef::Piece { step, role }.into()),
+        RoleSeg::Lateral(
+            ProfileEdgeRef::Piece {
+                step,
+                role,
+                member: Vec::new(),
+            }
+            .into(),
+        ),
     )
 }
 
@@ -207,10 +216,19 @@ fn opened_face(doc: &editor_core::ProfileDoc, shell: RecipeNodeId) -> StableName
 }
 
 fn paint(doc: &editor_core::ProfileDoc, name: &StableName) -> ProfileDoc {
+    paint_in(doc, crate::fixture::painted_in(doc, name), name)
+}
+
+/// `name` painted in the read `body`.
+fn paint_in(
+    doc: &editor_core::ProfileDoc,
+    body: editor_core::VarId,
+    name: &StableName,
+) -> ProfileDoc {
     apply(
         doc,
         &DocEdit::SetAppearance {
-            body: crate::fixture::painted_in(doc, name),
+            body,
             name: name.clone(),
             attr: Attr::Color(Rgba8::opaque(200, 30, 30)),
         },
@@ -367,7 +385,7 @@ fn a_fillet_on_a_crease_survives_a_leg_inserted_before_it() {
             EntityKind::Edge,
             fillet,
             RoleSeg::EndArc {
-                vertex: NameRef::new(fixture::cap_vertex(r.rod, end, vertex)),
+                vertex: NameRef::new(fixture::cap_vertex(r.rod, end, vertex.clone())),
                 edge: NameRef::new(crease.clone()),
             },
         );
@@ -550,71 +568,67 @@ fn fillet_then(tail: Vec<ProgramStep<Formula>>) -> LoopProgram<Formula> {
     LoopProgram::Chain(head.into_iter().chain(tail).collect())
 }
 
-/// **A segment after a fillet on another carrier is its own step's
-/// piece, so dropping that step strands its names.** The tangent arc
-/// `(2,1) → (0,2)` leaves the fillet's tangent point, but on a circle,
-/// not on the fillet's arrival ray `x = 2`: it is the tangent arc's
-/// leg, and the fillet's run out is not drawn. The arc's wall is
-/// painted, and the tangent arc step is replaced by a new `line` up the
-/// ray to `(2,2)` — which IS the fillet's run out, so the new wall
-/// answers to it. The paint spelled the dropped step, so it strands
-/// (DM7) and resolves to nothing; it does not move onto the straight
-/// wall.
+/// **A segment after a fillet is its own step's piece, so dropping that
+/// step strands its names.** The `line` up the arrival ray from the
+/// fillet's tangent point `(2,1)` to `(2,2)` is the `line`'s leg (N1,
+/// "a segment is named by the step that draws it"); the fillet names
+/// no run out. The wall is painted, and the `line` is replaced by a
+/// fresh one: the paint spelled the dropped step, so it strands (DM7)
+/// and resolves to nothing, and the new wall is the new step's.
 #[test]
-fn a_segment_after_a_fillet_on_another_carrier_is_its_own_steps_piece() {
-    let arc_after = fillet_then(vec![
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    let (doc, profile, ext) = extruded("run-out-other-carrier", vec![arc_after]);
+fn a_segment_after_a_fillet_is_its_own_steps_piece() {
+    let line_after = || {
+        fillet_then(vec![
+            ProgramStep::Line(len(1.0)),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+    };
+    let (doc, profile, ext) = extruded("run-out-own-step", vec![line_after()]);
     let ids = ids_of(&doc, profile);
-    let arc = wall_by(ext, ids[0][5], PieceRole::Leg);
-    let fillet_run_out = wall_by(ext, ids[0][2], PieceRole::RunOut);
-    let before = corners_of(&doc, ext, &arc);
+    let up = wall_by(ext, ids[0][5], PieceRole::Leg);
+    let before = corners_of(&doc, ext, &up);
     assert!(
-        has_corner3(&before, (2.0, 1.0, 0.0)) && has_corner3(&before, (0.0, 2.0, 0.0)),
-        "the tangent arc's leg is the arc (2,1) → (0,2): {before:?}"
+        has_corner3(&before, (2.0, 1.0, 0.0)) && has_corner3(&before, (2.0, 2.0, 0.0)),
+        "the line's leg is the wall (2,1) → (2,2): {before:?}"
     );
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        table(&ev, ext).lookup(&fillet_run_out).is_none(),
-        "the fillet's run out is not drawn: the arc after it rides another carrier"
+        table(&ev, ext)
+            .lookup(&wall_by(ext, ids[0][2], PieceRole::RunOut))
+            .is_none(),
+        "a fillet names no run out"
     );
-    let doc = paint(&doc, &arc);
+    let doc = paint(&doc, &up);
 
-    // The tangent arc is dropped for a line and a new corner; the close
-    // is kept.
+    // The line is dropped for a fresh one; the rest is kept.
     let old = ids_of(&doc, profile);
     let keep = vec![
         (0..5)
             .map(|k| Some(old[0][k]))
-            .chain([None, None, Some(old[0][6])])
+            .chain([None, Some(old[0][6]), Some(old[0][7])])
             .collect(),
     ];
-    let straight_after = fillet_then(vec![
-        ProgramStep::Line(len(1.0)),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
-    let applied = accepted(&doc, profile, vec![straight_after], keep);
+    let applied = accepted(&doc, profile, vec![line_after()], keep);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         vec![Maintenance::StrandedAppearance {
-            body: doc.spoken_var(crate::fixture::painted_in(&doc, &arc)),
-            name: doc.spoken_name(&arc).steps_respoken(&applied.doc),
+            body: doc.spoken_var(crate::fixture::painted_in(&doc, &up)),
+            name: doc.spoken_name(&up).steps_respoken(&applied.doc),
             took: editor_core::Took::Step
         }],
-        "the paint on the dropped step's arc strands"
+        "the paint on the dropped step's wall strands"
     );
     let ev = fixture::run(&applied.doc, &EvalOptions::default());
     assert!(
-        table(&ev, ext).lookup(&arc).is_none(),
+        table(&ev, ext).lookup(&up).is_none(),
         "the stranded paint resolves to nothing"
     );
-    let wall = corners_of(&applied.doc, ext, &fillet_run_out);
+    let new = ids_of(&applied.doc, profile);
+    let wall = corners_of(&applied.doc, ext, &wall_by(ext, new[0][5], PieceRole::Leg));
     assert!(
         has_corner3(&wall, (2.0, 1.0, 0.0)) && has_corner3(&wall, (2.0, 2.0, 0.0)),
-        "the new line up the arrival ray is the fillet's run out: {wall:?}"
+        "the new line's leg is the wall: {wall:?}"
     );
 }
 
@@ -971,12 +985,11 @@ fn rod_log() -> (ProfileDoc, Vec<editor_core::DocEdit<ProfileProgram>>) {
     (empty, edits.to_vec())
 }
 
-/// **A document whose log holds a `SetProgram` saves, loads and
-/// replays identically** — the edit rides the unversioned format like
-/// every other, its minting is a function of the log, and the loaded
-/// document is bit for bit the applied one.
+/// **A document a `SetProgram` authored saves, loads and replays
+/// identically** — its minting is a function of the log, and the
+/// loaded document is bit for bit the applied one.
 #[test]
-fn a_log_holding_a_set_program_saves_loads_and_replays_identically() {
+fn a_document_a_set_program_authored_saves_loads_and_replays_identically() {
     let (empty, log) = rod_log();
     let mut applied = empty.clone();
     for entry in &log {
@@ -984,12 +997,11 @@ fn a_log_holding_a_set_program_saves_loads_and_replays_identically() {
             .expect("the log applies")
             .doc;
     }
-    let text = save(&empty, &log, tol()).expect("saves");
+    let text = save(&applied, tol()).expect("saves");
     let loaded = load(&text, tol()).expect("loads");
-    assert_eq!(loaded.edits, log, "the log round-trips");
     assert!(
-        loaded.doc.bit_eq(&applied),
-        "the replayed document is the applied one"
+        loaded.bit_eq(&applied),
+        "the loaded document is the applied one"
     );
     let replayed = ProfileDoc::replay(empty.id(), &log, tol()).expect("replays");
     assert!(
@@ -997,7 +1009,7 @@ fn a_log_holding_a_set_program_saves_loads_and_replays_identically() {
         "replay is a function of the log alone"
     );
     assert_eq!(
-        save(&loaded.snapshot, &loaded.edits, tol()).expect("re-saves"),
+        save(&loaded, tol()).expect("re-saves"),
         text,
         "the bytes are canonical"
     );
@@ -1026,7 +1038,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
     );
 
     let r = rod("set-program-old-file", &[CREASE]);
-    let text = save(&r.doc, &[], tol()).expect("saves");
+    let text = save(&r.doc, tol()).expect("saves");
     let unreadable = |text: &str, what: &str| match load(text, tol()) {
         Err(e @ PersistError::Unreadable { .. }) => {
             let PersistError::Unreadable { detail, .. } = &e else {
@@ -1094,7 +1106,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let wall = wall_of(&doc, ext, 0, 1);
     let (doc, _) = shell_on(doc, ext, wall);
     let stray = never_minted(&doc);
-    let text = save(&doc, &[], tol()).expect("saves");
+    let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
     let (header, body) = text.split_once('\n').expect("an id line, then the body");
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
@@ -1148,6 +1160,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
     let unminted = ProfileEdgeRef::Piece {
         step: stray,
         role: PieceRole::Leg,
+        member: Vec::new(),
     };
     let compact = body.to_string();
     assert!(
@@ -1254,7 +1267,7 @@ fn every_step_id_fault_refuses_typed_at_the_load_door() {
 fn a_misshapen_step_id_list_refuses_typed_at_the_load_door() {
     let square = LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap();
     let (doc, profile, _) = extruded("load-step-id-shape", vec![square]);
-    let text = save(&doc, &[], tol()).expect("saves");
+    let text = save(&doc, tol()).expect("saves");
     assert!(load(&text, tol()).is_ok(), "the untouched file loads");
     let (header, body) = text.split_once('\n').expect("an id line, then the body");
     let body: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
@@ -1498,6 +1511,7 @@ fn a_circle_splits_phase_edit_moves_its_pieces_and_renames_none() {
         RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
             step,
             role: PieceRole::Piece(0),
+            member: Vec::new(),
         }),
     );
     let doc = paint(&doc, &wall);
@@ -1580,7 +1594,7 @@ fn an_outer_and_hole_swap_moves_no_name() {
         fixture::pieces(&doc, fixture::swept(&doc, ext)),
         fixture::pieces(&applied.doc, fixture::swept(&applied.doc, ext)),
     );
-    let set = |l: &[ProfileEdgeRef]| l.iter().copied().collect::<std::collections::BTreeSet<_>>();
+    let set = |l: &[ProfileEdgeRef]| l.iter().cloned().collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
         (set(&after.edges[0]), set(&after.edges[1])),
         (set(&before.edges[1]), set(&before.edges[0])),
@@ -1688,41 +1702,42 @@ fn a_parameter_through_a_state_that_does_not_replay_moves_no_name() {
 // Undrawn pieces vanish rather than alias (N1)
 // ---------------------------------------------------------------- //
 
-/// **A piece a `Zero` fit suppresses vanishes, and comes back.** At
-/// `r = 0.3` the right edge `(2, 0.3) → (2, 2)` is the fillet's run
-/// out, `{fillet, RunOut}`; at `r = 2` the run has no length, the arc
-/// ends at `(2, 2)`, and a measure on the run refuses `Vanished` —
-/// nothing else answers to its name. Back at `r = 0.3` the run is
-/// drawn again and the measure on it evaluates. The far end's own leg
-/// is the same segment as the run and never denotes anything.
+/// **A piece a `Zero` fit leaves undrawn vanishes, and comes back.** At
+/// `r = 0.3` the right edge `(2, 0.3) → (2, 2)` is the far end's leg,
+/// `{to, Leg}`, and the fillet names no run out; at `r = 2` the run
+/// out has no length, the arc ends at `(2, 2)`, the far end draws
+/// nothing, and a measure on its leg refuses `Vanished` — nothing else
+/// answers to its name. Back at `r = 0.3` the leg is drawn again and
+/// the measure on it evaluates.
 #[test]
 fn a_zero_fit_piece_vanishes_and_comes_back() {
     let (doc, profile, ext) = extruded("vanish-zero-fit", vec![filleted_square(0.3)]);
     let ids = ids_of(&doc, profile);
-    let run_out = wall_by(ext, ids[0][2], PieceRole::RunOut);
+    let far_end = wall_by(ext, ids[0][4], PieceRole::Leg);
     assert_eq!(
-        run_out,
+        far_end,
         wall_of(&doc, ext, 0, 2),
-        "the run out is canonical wall 2"
+        "the far end's leg is canonical wall 2"
     );
-    let right = corners_of(&doc, ext, &run_out);
+    let right = corners_of(&doc, ext, &far_end);
     assert!(
         has_corner3(&right, (2.0, 0.3, 0.0)) && has_corner3(&right, (2.0, 2.0, 0.0)),
         "{right:?}"
     );
-    let far_end = wall_by(ext, ids[0][4], PieceRole::Leg);
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        table(&ev, ext).lookup(&far_end).is_none(),
-        "the far end's leg is the run out's segment, which answers to the run out"
+        table(&ev, ext)
+            .lookup(&wall_by(ext, ids[0][2], PieceRole::RunOut))
+            .is_none(),
+        "a fillet names no run out"
     );
-    let (doc, shell) = measured_on(doc, ext, run_out.clone());
+    let (doc, shell) = measured_on(doc, ext, far_end.clone());
     let tight = set_radius(&doc, profile, 2.0);
     assert_eq!(
         crate::fixture::without_anonymous(&tight.maintenance),
         Vec::new()
     );
-    shell_refuses_vanished(&tight.doc, shell, &run_out);
+    shell_refuses_vanished(&tight.doc, shell, &far_end);
     let back = set_radius(&tight.doc, profile, 0.3);
     let ev = fixture::run(&back.doc, &EvalOptions::default());
     assert!(ev.value(shell).is_some(), "{:?}", corpus::failures(&ev));
@@ -1752,7 +1767,11 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     ]);
     let (doc, profile, ext) = extruded("vanish-one-segment", vec![chain]);
     let ids = ids_of(&doc, profile);
-    let piece = |step, role| ProfileEdgeRef::Piece { step, role };
+    let piece = |step, role| ProfileEdgeRef::Piece {
+        step,
+        role,
+        member: Vec::new(),
+    };
     let both = fname(
         ext,
         RoleSeg::Lateral(
@@ -1835,18 +1854,91 @@ fn filleted_to_sharp(old: &[StepId]) -> Vec<Option<StepId>> {
     [0, 1, 2, 4, 6, 7, 8].map(|k| Some(old[k])).to_vec()
 }
 
-/// **A fillet inserted before a kept leg strands the names on that
-/// leg.** The sharp square's right wall is its second `line`'s leg,
-/// and a shell and a paint name it. The reshaping inserts a fillet at
-/// the corner and keeps every step: the fillet's run out now holds the
-/// right wall, so the kept leg is not drawn (N1, "Undrawn pieces
-/// vanish rather than alias"), and no value edit brings it back. The
-/// edit took the name's referent, so it reports both carriers (DM7),
-/// each saying the kept leg's step at the row it holds in the new
-/// program, never the row it held before, which is now another step's;
-/// dropping the fillet draws the leg again and reports nothing.
+/// **An action's strand of a piece a kept step stopped drawing
+/// survives while the end program's structure still cannot draw it**
+/// (`MaintenanceNet`): a `circle_split` hole's count `4 → 3` strands
+/// the paint on its `Piece(3)`; a second reshaping in the same action
+/// that puts the count back draws the piece again and takes the strand
+/// back, while one that only moves the split's radius keeps it. No
+/// value is read: the net asks each program's structure. Broken by a
+/// survival test that asks whether the carrier still holds the name
+/// (both actions keep the strand), or one that reads values.
 #[test]
-fn a_fillet_inserted_before_a_kept_leg_strands_the_names_on_it() {
+fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
+    let split = |n: u32, r: f64| LoopProgram::CircleSplit {
+        centre: [len(1.0), len(1.0)],
+        radius: len(r),
+        n,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let square = || LoopProgram::Chain(square_steps());
+    let (doc, profile, ext) = extruded("net-redraw", vec![square(), split(4, 0.5)]);
+    let hole = ids_of(&doc, profile)[1][0];
+    let doc = paint(&doc, &wall_by(ext, hole, PieceRole::Piece(3)));
+    let fewer = accepted(
+        &doc,
+        profile,
+        vec![square(), split(3, 0.5)],
+        keep_all(&doc, profile),
+    );
+    assert!(
+        fewer.maintenance.iter().any(|row| matches!(
+            row,
+            Maintenance::StrandedAppearance {
+                took: editor_core::Took::Piece,
+                ..
+            }
+        )),
+        "the count strands the paint on the piece it stops drawing: {:?}",
+        fewer.maintenance
+    );
+    let net = |second: &editor_core::Applied<ProfileProgram>| {
+        let mut net = editor_core::MaintenanceNet::new();
+        net.push(&fewer);
+        net.push(second);
+        net.finish(&doc, &second.doc)
+            .into_iter()
+            .filter(|row| matches!(row, Maintenance::StrandedAppearance { .. }))
+            .count()
+    };
+    let four_again = accepted(
+        &fewer.doc,
+        profile,
+        vec![square(), split(4, 0.5)],
+        keep_all(&fewer.doc, profile),
+    );
+    assert_eq!(
+        net(&four_again),
+        0,
+        "the count put back draws the piece again"
+    );
+    let other_radius = accepted(
+        &fewer.doc,
+        profile,
+        vec![square(), split(3, 0.4)],
+        keep_all(&fewer.doc, profile),
+    );
+    assert_eq!(
+        net(&other_radius),
+        1,
+        "a radius moved by a reshaping leaves the piece undrawable"
+    );
+}
+
+/// **A fillet inserted before a kept leg trims it and renames nothing**
+/// (N1: a fillet inserted between two legs trims both and renames
+/// neither). The sharp square's right wall is its second `line`'s leg,
+/// and a shell and a paint name it. The reshaping inserts a fillet at
+/// the corner and keeps every step: the kept `line` still draws the
+/// right wall, now from the fillet's tangent point, so nothing strands
+/// and no name is rewritten. Dropping the fillet again reports nothing
+/// either, and the shell evaluates on the sharp square it came back to.
+/// Opening the trimmed wall itself refuses at the shell door's axial
+/// azimuth gate, where the wall meets the fillet's cylinder tangentially
+/// (`work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth.md`),
+/// which is not a naming matter.
+#[test]
+fn a_fillet_inserted_before_a_kept_leg_renames_nothing() {
     let (doc, profile, ext) = extruded("shadow-by-insert", vec![corner(false)]);
     let old = ids_of(&doc, profile)[0].clone();
     let up = wall_by(ext, old[4], PieceRole::Leg);
@@ -1860,50 +1952,16 @@ fn a_fillet_inserted_before_a_kept_leg_strands_the_names_on_it() {
 
     let keep = vec![sharp_to_filleted(&old)];
     let applied = accepted(&doc, profile, vec![corner(true)], keep);
-    let said = doc.spoken_name(&up).steps_respoken(&applied.doc);
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
-        vec![
-            fixture::selection_strand(&doc, shell, said.clone(), editor_core::Took::Piece,),
-            Maintenance::StrandedAppearance {
-                body: doc.spoken_var(crate::fixture::painted_in(&doc, said.name())),
-                name: said,
-                took: editor_core::Took::Piece
-            },
-        ],
-        "the kept leg's names strand: the shell's, then the paint's"
+        Vec::new(),
+        "the kept leg is still drawn: nothing strands"
     );
-    let new = ids_of(&applied.doc, profile)[0].clone();
-    let (was, is) = (
-        old.iter()
-            .position(|s| *s == old[4])
-            .expect("the sharp corner draws the leg"),
-        new.iter()
-            .position(|s| *s == old[4])
-            .expect("the reshaping keeps the leg's step"),
-    );
-    assert_ne!(new[was], old[4], "the leg's old row is another step's now");
-    // The rows that say a name: the anonymous variables the reshaping
-    // retired say none.
-    for row in &crate::fixture::without_anonymous(&applied.maintenance) {
-        let row = row.to_string();
-        assert!(
-            row.contains(&format!("loop 0 step {is} "))
-                && !row.contains(&format!("loop 0 step {was} ")),
-            "a kept step is said at its row in the new program, {is}, never its old {was}: {row}"
-        );
-        assert!(
-            row.contains(&applied.doc.spoken_name(&up).to_string()),
-            "the name reads as the new program says it: {row}"
-        );
-    }
     assert_eq!(opened_face(&applied.doc, shell), up, "nothing is rewritten");
-    shell_refuses_vanished(&applied.doc, shell, &up);
-    let fillet = ids_of(&applied.doc, profile)[0][3];
-    let wall = corners_of(&applied.doc, ext, &wall_by(ext, fillet, PieceRole::RunOut));
+    let wall = corners_of(&applied.doc, ext, &up);
     assert!(
         has_corner3(&wall, (2.0, 0.5, 0.0)) && has_corner3(&wall, (2.0, 2.0, 0.0)),
-        "the fillet's run out holds the right wall: {wall:?}"
+        "the kept leg holds the trimmed right wall: {wall:?}"
     );
 
     let back = accepted(
@@ -1915,49 +1973,121 @@ fn a_fillet_inserted_before_a_kept_leg_strands_the_names_on_it() {
     assert_eq!(
         crate::fixture::without_anonymous(&back.maintenance),
         Vec::new(),
-        "a piece the edit draws again is not reported, and the fillet carried no name"
+        "dropping the fillet reports nothing"
     );
     let ev = fixture::run(&back.doc, &EvalOptions::default());
     assert!(ev.value(shell).is_some(), "{:?}", corpus::failures(&ev));
 }
 
-/// **A reshaping from a parked program strands a kept leg it stops
-/// drawing.** The sharp square carries a hole whose radius is the
-/// document parameter `hole_r`, and a shell on the right wall, the
-/// second `line`'s leg. Parked at `hole_r = 0` — a legal at-rest
-/// state — the old program does not replay, so there is no drawn set
-/// to compare against. A reshaping then drops the hole and inserts the
-/// fillet before the opened leg: the new program does not draw the
-/// leg, the shell resolves `Vanished`, and the report names it exactly
-/// as it does from the replaying state (`hole_r = 0.3`).
+/// **A kept step whose piece a reshaping stops drawing strands the
+/// names on it, said where the program the edit made holds it.** A
+/// square carries a `circle_split` hole of four arcs as loop 1, and a
+/// shell and a paint name its `Piece(3)`. The reshaping inserts a
+/// second hole as loop 1, keeps the split as loop 2 and cuts its count
+/// to three, so the kept step no longer draws the piece (N1, "Undrawn
+/// pieces vanish rather than alias"). Both carriers are reported
+/// (DM7), the shell's then the paint's, each saying the kept step at
+/// loop 2, never at loop 1, which is now the new hole's.
 #[test]
-fn a_reshaping_from_a_parked_program_strands_a_kept_leg_it_stops_drawing() {
+fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
+    let split = |c: f64, r: f64, n: u32| LoopProgram::CircleSplit {
+        centre: [len(c), len(c)],
+        radius: len(r),
+        n,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let square = || LoopProgram::Chain(square_steps());
+    let (doc, profile, ext) = extruded("strand-new-row", vec![square(), split(1.0, 0.5, 4)]);
+    let hole = ids_of(&doc, profile)[1][0];
+    let piece = wall_by(ext, hole, PieceRole::Piece(3));
+    let (doc, shell) = shell_on(doc, ext, piece.clone());
+    let doc = paint(&doc, &piece);
+    let mut keep = keep_all(&doc, profile);
+    keep.insert(1, vec![None]);
+    let applied = accepted(
+        &doc,
+        profile,
+        vec![square(), split(0.25, 0.1, 2), split(1.0, 0.5, 3)],
+        keep,
+    );
+    let said = doc.spoken_name(&piece).steps_respoken(&applied.doc);
+    assert_eq!(
+        crate::fixture::without_anonymous(&applied.maintenance),
+        vec![
+            fixture::selection_strand(&doc, shell, said.clone(), editor_core::Took::Piece),
+            Maintenance::StrandedAppearance {
+                body: doc.spoken_var(crate::fixture::painted_in(&doc, said.name())),
+                name: said,
+                took: editor_core::Took::Piece
+            },
+        ],
+        "the piece's names strand: the shell's, then the paint's"
+    );
+    let new = ids_of(&applied.doc, profile);
+    assert_eq!(new[2][0], hole, "the split is kept, as loop 2");
+    assert_ne!(
+        new[1][0], hole,
+        "the split's old loop is the new hole's now"
+    );
+    for row in &crate::fixture::without_anonymous(&applied.maintenance) {
+        let row = row.to_string();
+        assert!(
+            row.contains("loop 2 step 0 ") && !row.contains("loop 1 step 0 "),
+            "a kept step is said where the new program holds it, loop 2, never its old loop 1: \
+             {row}"
+        );
+        assert!(
+            row.contains(&editor_core::test_support::said_text(
+                &applied.doc.spoken_name(&piece)
+            )),
+            "the name reads as the new program says it: {row}"
+        );
+    }
+    shell_refuses_vanished(&applied.doc, shell, &piece);
+}
+
+/// **A reshaping from a parked program strands a piece a kept step
+/// stops drawing.** The sharp square carries a `circle_split` hole
+/// whose radius is the document parameter `hole_r`, and a shell on the
+/// hole's `Piece(3)`. Parked at `hole_r = 0` — a legal at-rest state —
+/// the old program does not replay, so there is no drawn set to
+/// compare against. A reshaping then cuts the hole's count to 3: the
+/// new program does not draw `Piece(3)`, and the report names the
+/// shell exactly as it does from the replaying state (`hole_r = 0.3`),
+/// where the shell resolves `Vanished`.
+#[test]
+fn a_reshaping_from_a_parked_program_strands_a_piece_it_stops_drawing() {
     let doc = declared("shadow-from-parked", "hole_r", 0.3);
-    let hole = LoopProgram::Circle {
+    let hole = |n: u32| LoopProgram::CircleSplit {
         centre: [len(1.0), len(1.0)],
         radius: param_len("hole_r"),
+        n,
+        phase: Formula::zero(Dimension::Angle),
     };
-    let (doc, profile, ext) = extrude_of(doc, vec![corner(false), hole]);
-    let old = ids_of(&doc, profile)[0].clone();
-    let up = wall_by(ext, old[4], PieceRole::Leg);
-    let (doc, shell) = shell_on(doc, ext, up.clone());
-    let keep = || vec![sharp_to_filleted(&old)];
-    // The kept leg is said at its row in the program the edit made.
+    let (doc, profile, ext) = extrude_of(doc, vec![corner(false), hole(4)]);
+    let piece = wall_by(ext, ids_of(&doc, profile)[1][0], PieceRole::Piece(3));
+    let (doc, shell) = shell_on(doc, ext, piece.clone());
     let strand = |after: &ProfileDoc| {
         vec![fixture::selection_strand(
             &doc,
             shell,
-            doc.spoken_name(&up).steps_respoken(after),
+            doc.spoken_name(&piece).steps_respoken(after),
             editor_core::Took::Piece,
         )]
     };
 
-    let replaying = accepted(&doc, profile, vec![corner(true)], keep());
+    let replaying = accepted(
+        &doc,
+        profile,
+        vec![corner(false), hole(3)],
+        keep_all(&doc, profile),
+    );
     assert_eq!(
         crate::fixture::without_anonymous(&replaying.maintenance),
         strand(&replaying.doc),
-        "from the replaying state the leg's shell strands"
+        "from the replaying state the piece's shell strands"
     );
+    shell_refuses_vanished(&replaying.doc, shell, &piece);
     let parked = set_value(&doc, "hole_r", 0.0).doc;
     assert!(
         fixture::run(&parked, &EvalOptions::default())
@@ -1965,31 +2095,34 @@ fn a_reshaping_from_a_parked_program_strands_a_kept_leg_it_stops_drawing() {
             .is_none(),
         "the parked profile does not replay"
     );
-    let applied = accepted(&parked, profile, vec![corner(true)], keep());
+    let applied = accepted(
+        &parked,
+        profile,
+        vec![corner(false), hole(3)],
+        keep_all(&parked, profile),
+    );
     assert_eq!(
         crate::fixture::without_anonymous(&applied.maintenance),
         strand(&applied.doc),
         "from the parked state the same shell strands"
     );
-    shell_refuses_vanished(&applied.doc, shell, &up);
 }
 
-/// **A reshaping's values strand what the same value written by a
-/// slot edit would not** — the behaviour
-/// `work/doctail/a-reshapings-values-strand-what-a-value-edit-would-not.md`
-/// asks about, pinned as built. [`filleted_square`] at `r = 0.3` with a
-/// shell on the fillet's run out, rewritten whole at `r = 2` with every
-/// step kept: the run's `Zero` fit leaves it undrawn and the reshaping
-/// reports the shell, where `SetParam` landing the same document
-/// reports nothing. Back at `r = 0.3` through `SetProgram` nothing is
-/// reported. A `circle_split` hole's count `4 → 3`, keep-all, reports
-/// the paint on its `Piece(3)` only; the count is no slot, so
-/// `SetProgram` is its one door.
+/// **A reshaping's values strand nothing, as the same values written
+/// by a slot edit strand nothing; its count strands the pieces it
+/// stops drawing** (REFERENCES.md DM7: structure, values erased).
+/// [`filleted_square`] at `r = 0.3` with a shell on the far end's leg,
+/// rewritten whole at `r = 2` with every step kept: the run out's
+/// `Zero` fit leaves that leg undrawn, which is a value, and neither
+/// door reports the shell. A `circle_split` hole's count `4 → 3`, keep-all,
+/// reports the paint on its `Piece(3)` only; the count is no slot, so
+/// `SetProgram` is its one door. Broken by a strand report that reads
+/// the values (the radius case reports), or that erases the count.
 #[test]
-fn a_reshapings_values_strand_what_a_slot_edit_of_them_would_not() {
+fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
     let (doc, profile, ext) = extruded("values-strand", vec![filleted_square(0.3)]);
-    let run_out = wall_by(ext, ids_of(&doc, profile)[0][2], PieceRole::RunOut);
-    let (doc, shell) = shell_on(doc, ext, run_out.clone());
+    let far_end = wall_by(ext, ids_of(&doc, profile)[0][4], PieceRole::Leg);
+    let (doc, _shell) = shell_on(doc, ext, far_end);
     let via_program = accepted(
         &doc,
         profile,
@@ -2003,13 +2136,8 @@ fn a_reshapings_values_strand_what_a_slot_edit_of_them_would_not() {
     );
     assert_eq!(
         crate::fixture::without_anonymous(&via_program.maintenance),
-        vec![fixture::selection_strand(
-            &doc,
-            shell,
-            doc.spoken_name(&run_out),
-            editor_core::Took::Piece,
-        )],
-        "the reshaping strands the run its value leaves undrawn"
+        vec![],
+        "the reshaping strands nothing its values alone leave undrawn"
     );
     assert_eq!(
         crate::fixture::without_anonymous(&via_slot.maintenance),
@@ -2065,7 +2193,7 @@ fn a_reshapings_values_strand_what_a_slot_edit_of_them_would_not() {
             &doc,
             &DocEdit::SetStructuralParam {
                 node: profile,
-                slot: SlotId::Stations,
+                slot: SlotId::VDegree,
                 expr: Formula::count(3),
                 fresh: Vec::new(),
             },
@@ -2088,20 +2216,69 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
                 ProgramStep::Line(_) | ProgramStep::LineTo(_) | ProgramStep::FarEndTo(_) => {
                     vec![PieceRole::Leg]
                 }
-                ProgramStep::Fillet(_) => vec![PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut],
+                ProgramStep::Fillet(_) => vec![PieceRole::RunIn, PieceRole::Arc],
                 other => panic!("the sweep authors no {other:?}"),
             })
             .collect(),
         LoopProgram::CircleSplit { n, .. } => vec![(0..*n).map(PieceRole::Piece).collect()],
         LoopProgram::Circle { .. } => panic!("the sweep authors no circle"),
         LoopProgram::Rectangle { .. } => panic!("the sweep authors no rectangle"),
+        LoopProgram::Each { .. } => panic!("the sweep authors no block"),
+    }
+}
+
+/// The sweep a reshaping's report is measured through.
+#[derive(Clone, Copy, Debug)]
+enum Through {
+    /// A unit extrude: walls `Lateral`, struts `LateralEdge`.
+    Extrude,
+    /// A quarter turn about the profile's `y` axis, which its left
+    /// side lies on: walls `Band`, rims `BandRim`, and the meridians,
+    /// axis edge and poles of a partial revolve.
+    Revolve,
+}
+
+impl Through {
+    fn node(self, profile: RecipeNodeId) -> editor_core::AuthoredNode {
+        match self {
+            Self::Extrude => Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+            Self::Revolve => Node::Revolve {
+                profile: profile.into(),
+                axis_through: [len(0.0), len(0.0)],
+                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                angle: ang(std::f64::consts::FRAC_PI_2),
+            },
+        }
+    }
+
+    /// The wall over `piece` alone, and the edge at its start.
+    fn wall_and_strut(self, node: RecipeNodeId, piece: ProfileEdgeRef) -> [StableName; 2] {
+        let vertex = piece.start();
+        match self {
+            Self::Extrude => [
+                fname(node, RoleSeg::Lateral(piece.into())),
+                fixture::ename(node, RoleSeg::LateralEdge(vertex)),
+            ],
+            Self::Revolve => [
+                fname(node, RoleSeg::Band(piece.into())),
+                fixture::ename(node, RoleSeg::BandRim(vertex)),
+            ],
+        }
     }
 }
 
 /// Every face and edge name `ext`'s evaluation in `doc` publishes, plus
-/// the lateral wall and strut of every role each step of `profile` can
-/// draw — drawn under the current values or not.
-fn held_candidates(doc: &ProfileDoc, profile: RecipeNodeId, ext: RecipeNodeId) -> Vec<StableName> {
+/// the wall and strut over every role each step of `profile` can draw,
+/// as `through` names them — drawn under the current values or not.
+fn held_candidates(
+    doc: &ProfileDoc,
+    profile: RecipeNodeId,
+    ext: RecipeNodeId,
+    through: Through,
+) -> Vec<StableName> {
     let mut out = std::collections::BTreeSet::new();
     let ev = fixture::run(doc, &EvalOptions::default());
     for (n, _) in table(&ev, ext).iter() {
@@ -2115,10 +2292,13 @@ fn held_candidates(doc: &ProfileDoc, profile: RecipeNodeId, ext: RecipeNodeId) -
     for (lp, ids) in p.loops.iter().zip(&p.ids) {
         for (roles, &step) in drawable_roles(lp).iter().zip(ids) {
             for &role in roles {
-                out.insert(wall_by(ext, step, role));
-                out.insert(fixture::ename(
+                out.extend(through.wall_and_strut(
                     ext,
-                    RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece { step, role }),
+                    ProfileEdgeRef::Piece {
+                        step,
+                        role,
+                        member: Vec::new(),
+                    },
                 ));
             }
         }
@@ -2126,13 +2306,14 @@ fn held_candidates(doc: &ProfileDoc, profile: RecipeNodeId, ext: RecipeNodeId) -
     out.into_iter().collect()
 }
 
-/// Every name in `names` hung on a carrier: a face painted, the edges
-/// in one fillet node's selection.
+/// Every name in `names` hung on a carrier: a face painted in `ext`'s
+/// body, the edges in one fillet node's selection.
 fn hang(doc: ProfileDoc, ext: RecipeNodeId, names: &[StableName]) -> ProfileDoc {
+    let body = doc.output(ext, 0).expect("the sweep's body");
     let doc = names
         .iter()
         .filter(|n| n.kind == EntityKind::Face)
-        .fold(doc, |doc, n| paint(&doc, n));
+        .fold(doc, |doc, n| paint_in(&doc, body, n));
     let edges: Vec<StableName> = names
         .iter()
         .filter(|n| n.kind == EntityKind::Edge)
@@ -2141,7 +2322,7 @@ fn hang(doc: ProfileDoc, ext: RecipeNodeId, names: &[StableName]) -> ProfileDoc 
     if edges.is_empty() {
         return doc;
     }
-    insert(doc, Node::fillet(ext, len(0.01), edges)).0
+    insert(doc, Node::fillet(body, len(0.01), edges)).0
 }
 
 /// One loop's ids, every step kept where it is.
@@ -2152,24 +2333,64 @@ fn as_is(ids: &[StepId]) -> Vec<Option<StepId>> {
 /// A reshaping's keep map, built from the document it reshapes.
 type KeepMap = dyn Fn(&ProfileDoc, RecipeNodeId) -> Vec<Vec<Option<StepId>>>;
 
-/// A reshaping's report measured against resolution. `old`, extruded,
-/// sits beside a bystander profile; every candidate name of both
-/// ([`held_candidates`]) is hung; the profile is reshaped to `new`
-/// with the keep map `keep` builds. The report must be exactly:
-/// every held name on a step the edit drops, and every held name on a
-/// kept step that resolved before and does not after — and nothing on
-/// the bystander, nothing that still resolves, nothing on a kept step
-/// that did not resolve before. Answers how many names it reported.
+/// What [`report_matches_resolution`] counted: the names the
+/// reshaping reported, what it said each lost, and the held names it
+/// left `Vanished` by a value alone and rightly did not report.
+#[derive(Debug, Clone)]
+struct Report {
+    reported: usize,
+    took: Vec<editor_core::Took>,
+    by_value: usize,
+}
+
+/// A reshaping's report measured against resolution, under DM7's rule
+/// that a report is what the programs' STRUCTURE takes, never what a
+/// value leaves undrawn. `old`, extruded, sits beside a bystander
+/// profile; every candidate name of both ([`held_candidates`]) is
+/// hung; the profile is reshaped to `new` with the keep map `keep`
+/// builds. Every reported name is on a step the edit drops, or resolved
+/// before and does not after, and none is on the bystander. Every held
+/// name that is gone (on a dropped step, or resolved before and not
+/// after) is reported, unless a value took it: every piece it spans is
+/// one the new structure can draw ([`ProfileProgram::structure`]) and
+/// the new program does not draw at the document's values
+/// ([`ProfileProgram::pieces`], the replay's own answer). Nothing that
+/// still resolves is reported.
 fn report_matches_resolution(
     label: &str,
     old: Vec<LoopProgram<Formula>>,
     new: Vec<LoopProgram<Formula>>,
     keep: &KeepMap,
-) -> usize {
-    let (doc, profile, ext) = extruded(label, old);
+) -> Report {
+    report_through(label, Through::Extrude, old, new, keep)
+}
+
+/// [`report_matches_resolution`], `old` swept `through`.
+fn report_through(
+    label: &str,
+    through: Through,
+    old: Vec<LoopProgram<Formula>>,
+    new: Vec<LoopProgram<Formula>>,
+    keep: &KeepMap,
+) -> Report {
+    let doc = ProfileDoc::empty_derived(label, tol());
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: old,
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, ext) = insert(doc, through.node(profile));
     let (doc, _, bystander) = extrude_of(doc, vec![corner_at(false, (10.0, 10.0), 1.0, 0.5)]);
-    let held = held_candidates(&doc, profile, ext);
-    let bystanders = held_candidates(&doc, fixture::swept(&doc, bystander), bystander);
+    let held = held_candidates(&doc, profile, ext, through);
+    let bystanders = held_candidates(
+        &doc,
+        fixture::swept(&doc, bystander),
+        bystander,
+        Through::Extrude,
+    );
     let ids = keep(&doc, profile);
     let kept: std::collections::BTreeSet<StepId> =
         ids.iter().flatten().flatten().copied().collect();
@@ -2189,18 +2410,64 @@ fn report_matches_resolution(
         table(&ev, ext).iter().map(|(n, _)| n.clone()).collect()
     };
     let before = resolves(&doc);
+    let Some(Node::Profile(old_program)) = doc.node(profile) else {
+        panic!("{label}: the profile is a profile")
+    };
+    let old_pieces = old_program
+        .structure()
+        .unwrap_or_else(|e| panic!("{label}: the old program walks: {e}"));
     let applied = set_program(&doc, profile, new, ids)
         .unwrap_or_else(|e| panic!("{label}: the reshaping is accepted: {e:?}"));
     let after = resolves(&applied.doc);
+    let Some(Node::Profile(program)) = applied.doc.node(profile) else {
+        panic!("{label}: the profile is still a profile")
+    };
+    let drawn: std::collections::BTreeSet<ProfileEdgeRef> = program
+        .pieces(&applied.doc.var_env::<f64>(), tol())
+        .unwrap_or_else(|e| panic!("{label}: the new program replays at its values: {e}"))
+        .edges
+        .into_iter()
+        .flatten()
+        .collect();
+    let new_pieces = program
+        .structure()
+        .unwrap_or_else(|e| panic!("{label}: the new program walks: {e}"));
+    let by_value: std::collections::BTreeSet<String> = new_pieces
+        .iter()
+        .flatten()
+        .filter(|p| !drawn.contains(p))
+        .map(|p| format!("{p:?}"))
+        .collect();
+    // Every piece either structure spells, as a name spells it.
+    let known: std::collections::BTreeSet<String> = old_pieces
+        .iter()
+        .chain(&new_pieces)
+        .flatten()
+        .map(|p| format!("{p:?}"))
+        .collect();
+    // A name a value took: every piece it spans is one the new
+    // structure can draw and the values do not.
+    let undrawn_by_value = |n: &StableName| {
+        let spelled = format!("{n:?}");
+        let mut spans = known
+            .iter()
+            .filter(|p| spelled.contains(p.as_str()))
+            .peekable();
+        spans.peek().is_some() && spans.all(|p| by_value.contains(p))
+    };
     // Beside its strands, a reshaping retires the anonymous variables
     // the arguments it rewrote were written in, which names nothing.
+    let mut took = Vec::new();
     let reported: std::collections::BTreeSet<StableName> = applied
         .maintenance
         .iter()
         .filter_map(|m| match m {
-            Maintenance::Strand { name, .. }
-            | Maintenance::StrandedSelection { name, .. }
-            | Maintenance::StrandedAppearance { name, .. } => Some(name.name().clone()),
+            Maintenance::Strand { name, took: t, .. }
+            | Maintenance::StrandedSelection { name, took: t, .. }
+            | Maintenance::StrandedAppearance { name, took: t, .. } => {
+                took.push(*t);
+                Some(name.name().clone())
+            }
             Maintenance::AnonymousVarRemoved { var, .. } => {
                 assert!(
                     var.name().is_none(),
@@ -2225,29 +2492,40 @@ fn report_matches_resolution(
             "{label}: a reported name on a kept step resolved before: {n:?}"
         );
     }
+    let mut left = 0;
     for n in &held {
         let gone = on_dropped(n) || (before.contains(n) && !after.contains(n));
+        if gone && !reported.contains(n) && !on_dropped(n) && undrawn_by_value(n) {
+            left += 1;
+            continue;
+        }
         assert_eq!(
             reported.contains(n),
             gone,
             "{label}: a held name is reported exactly when the edit took its referent: {n:?}"
         );
     }
-    reported.len()
+    Report {
+        reported: reported.len(),
+        took,
+        by_value: left,
+    }
 }
 
 /// **Inserting a fillet after a kept leg joins the leg's wall into a
-/// run, and the reshaping does not report the leg's own wall name.**
-/// Pinned red on
-/// `work/doctail/a-reshaping-that-joins-a-kept-piece-into-a-run-reports-nothing.md`:
-/// the fillet's run in is a segment of its own after the sharp
-/// square's bottom leg, the extrude names the bottom wall by the run of
-/// both, and the held `Lateral([leg])` stops resolving while the door,
-/// which reads only which pieces are drawn, reports nothing.
+/// run, and the reshaping reports the leg's own wall name** (DM7):
+/// the fillet's run in continues the sharp square's bottom leg, so the
+/// sweep names the bottom wall by the run of both, and the held
+/// `Lateral([leg])`, which stops resolving, is reported `Took::Run`
+/// while the leg is still drawn. Over four radii and scales on one
+/// loop, either loop of two, a loop authored clockwise, and a revolve
+/// whose bottom band and meridians the run in joins. A door that reads
+/// only which pieces are drawn reports nothing for the leg's wall.
 #[test]
-fn a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported() {
+fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
     type Case = (
         String,
+        Through,
         Vec<LoopProgram<Formula>>,
         Vec<LoopProgram<Formula>>,
         Box<KeepMap>,
@@ -2259,6 +2537,7 @@ fn a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported() {
         .map(|(s, r)| -> Case {
             (
                 format!("insert s={s} r={r}"),
+                Through::Extrude,
                 vec![corner_at(false, (0.0, 0.0), s, r)],
                 vec![corner_at(true, (0.0, 0.0), s, r)],
                 Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
@@ -2267,6 +2546,7 @@ fn a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported() {
         .collect();
     cases.push((
         "two loops, hole filleted".to_owned(),
+        Through::Extrude,
         vec![outer(false), hole(false)],
         vec![outer(false), hole(true)],
         Box::new(|d, p| {
@@ -2276,6 +2556,7 @@ fn a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported() {
     ));
     cases.push((
         "two loops, outer filleted".to_owned(),
+        Through::Extrude,
         vec![outer(false), hole(false)],
         vec![outer(true), hole(false)],
         Box::new(|d, p| {
@@ -2283,71 +2564,252 @@ fn a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported() {
             vec![sharp_to_filleted(&ids[0]), as_is(&ids[1])]
         }),
     ));
-    for (label, old, new, keep) in cases {
-        let says =
-            format!("{label}: a held name is reported exactly when the edit took its referent");
-        test_utils::pinned_red::row(
-            tol().eps(),
-            &test_utils::pinned_red::EVERY_ROW,
-            &label,
-            &[
-                says.as_str(),
-                "role: Leg })] }\n  left: false\n right: true",
-            ],
-            std::panic::AssertUnwindSafe(|| {
-                report_matches_resolution(&label, old, new, &*keep);
-            }),
+    cases.push((
+        "clockwise".to_owned(),
+        Through::Extrude,
+        vec![corner_cw(false)],
+        vec![corner_cw(true)],
+        Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
+    ));
+    cases.push((
+        "revolved about the left side".to_owned(),
+        Through::Revolve,
+        vec![corner(false)],
+        vec![corner(true)],
+        Box::new(|d, p| vec![sharp_to_filleted(&ids_of(d, p)[0])]),
+    ));
+    for (label, through, old, new, keep) in cases {
+        let n = report_through(&label, through, old, new, &*keep);
+        assert!(
+            n.took.contains(&editor_core::Took::Run),
+            "{label}: the leg's wall, its run joined, is reported: {n:?}"
         );
     }
 }
 
-/// **Moving a fillet off a corner breaks the run its run in was part
-/// of, and the reshaping reports a name that never resolved.** Pinned red
-/// on
-/// `work/doctail/a-reshaping-that-joins-a-kept-piece-into-a-run-reports-nothing.md`:
-/// before the move the bottom wall is the run of the leg and the
-/// fillet's run in, so `Lateral([run in])` names nothing; the moved
-/// fillet no longer draws that piece, and the door, which reads only
-/// which pieces are drawn, reports the name as taken.
+/// **An action that breaks a run and joins it again strands nothing**
+/// (`MaintenanceNet`): every name the bottom's run and legs can spell is
+/// held; inserting a director between the legs strands the run's wall,
+/// rims and the rest the run held, and dropping it again strands the
+/// legs' walls and the corner's strut, which denoted something only
+/// between the two edits. A net judged against the end document alone
+/// keeps those; judged against the start too, it keeps none, while the
+/// break alone keeps its strands.
 #[test]
-fn a_fillet_moved_off_a_corner_reports_a_run_piece_that_never_resolved() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "a fillet moved to another corner",
-        &[
-            "fillet moved: a reported name on a kept step resolved before",
-            "role: RunIn })] }",
-        ],
-        || {
-            report_matches_resolution(
-                "fillet moved",
-                vec![corner(true)],
-                vec![LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, 0.0])),
-                    ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-                    ProgramStep::Toward {
-                        dx: scl(0.0),
-                        dy: scl(1.0),
-                    },
-                    ProgramStep::Line(len(1.5)),
-                    ProgramStep::Fillet(len(0.5)),
-                    ProgramStep::Toward {
-                        dx: scl(-1.0),
-                        dy: scl(0.0),
-                    },
-                    ProgramStep::At(len2([1.5, 2.0])),
-                    ProgramStep::Line(len(1.5)),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])],
-                &|d, p| {
-                    let o = &ids_of(d, p)[0];
-                    let k = |i: usize| Some(o[i]);
-                    vec![vec![k(0), None, k(4), None, k(3), None, k(5), k(6), k(8)]]
-                },
-            );
-        },
+fn an_action_that_breaks_a_run_and_joins_it_again_strands_nothing() {
+    let strands = |rows: &[Maintenance]| {
+        rows.iter()
+            .filter(|row| {
+                matches!(
+                    row,
+                    Maintenance::Strand { .. }
+                        | Maintenance::StrandedSelection { .. }
+                        | Maintenance::StrandedAppearance { .. }
+                )
+            })
+            .count()
+    };
+    let (doc, profile, ext) = extruded("net-run-round-trip", vec![stationed(false)]);
+    let held = held_candidates(&doc, profile, ext, Through::Extrude);
+    let doc = hang(doc, ext, &held);
+    let o = ids_of(&doc, profile)[0].clone();
+    let k = |i: usize| Some(o[i]);
+    let broken = set_program(
+        &doc,
+        profile,
+        vec![stationed(true)],
+        vec![vec![k(0), k(1), k(2), None, k(3), k(4), k(5), k(6), k(7)]],
+    )
+    .expect("the director is inserted");
+    let b = ids_of(&broken.doc, profile)[0].clone();
+    let joined = set_program(
+        &broken.doc,
+        profile,
+        vec![stationed(false)],
+        vec![[0, 1, 2, 4, 5, 6, 7, 8].map(|i| Some(b[i])).to_vec()],
+    )
+    .expect("the director is dropped");
+    assert!(
+        strands(&broken.maintenance) > 0 && strands(&joined.maintenance) > 0,
+        "each edit alone strands names: {:?} then {:?}",
+        broken.maintenance,
+        joined.maintenance
     );
+    let mut net = editor_core::MaintenanceNet::new();
+    net.push(&broken);
+    let alone = net.clone().finish(&doc, &broken.doc);
+    assert_eq!(
+        strands(&alone),
+        strands(&broken.maintenance),
+        "the break alone keeps every strand it reported"
+    );
+    net.push(&joined);
+    let both = net.finish(&doc, &joined.doc);
+    assert_eq!(
+        strands(&both),
+        0,
+        "the round trip strands nothing: {both:?}"
+    );
+}
+
+/// [`corner`] authored clockwise: [`corner_at`]'s steps mirrored in the
+/// diagonal, so its left side is drawn first and the fillet sits at
+/// its top-left corner.
+fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
+    let LoopProgram::Chain(steps) = corner(filleted) else {
+        unreachable!("a corner is a chain")
+    };
+    let flip = |p: &[Formula; 2]| [p[1].clone(), p[0].clone()];
+    LoopProgram::Chain(
+        steps
+            .into_iter()
+            .map(|step| match step {
+                ProgramStep::At(p) => ProgramStep::At(flip(&p)),
+                ProgramStep::Toward { dx, dy } => ProgramStep::Toward { dx: dy, dy: dx },
+                ProgramStep::LineTo(ProgramTarget::Point(p)) => {
+                    ProgramStep::LineTo(ProgramTarget::Point(flip(&p)))
+                }
+                other => other,
+            })
+            .collect(),
+    )
+}
+
+/// A unit-high box whose bottom side is two legs, `1` then `2` long,
+/// with the second continuing the first, or turned off it by a
+/// director (`bent`): one bottom wall over a run, or two walls with a
+/// corner between them.
+fn stationed(bent: bool) -> LoopProgram<Formula> {
+    let toward = |dx: f64, dy: f64| ProgramStep::Toward {
+        dx: scl(dx),
+        dy: scl(dy),
+    };
+    let mut steps = vec![
+        ProgramStep::At(len2([0.0, 0.0])),
+        toward(1.0, 0.0),
+        ProgramStep::Line(len(1.0)),
+    ];
+    if bent {
+        steps.push(toward(1.0, 0.2));
+    }
+    steps.extend([
+        ProgramStep::Line(len(2.0)),
+        toward(0.0, 1.0),
+        ProgramStep::Line(len(2.0)),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 2.0]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    LoopProgram::Chain(steps)
+}
+
+/// **A reshaping that joins two walls into a run, or breaks a run in
+/// two, reports what it took, whole** (DM7): every piece stays drawn,
+/// so only the partition's runs and corners move. Breaking the
+/// bottom's run (a director inserted between its legs) takes the run's
+/// wall and rims; joining it (the director dropped) takes each leg's
+/// own wall and rims, `Took::Run`, and the strut and cap vertices at
+/// the corner that became a station, `Took::Corner`. The struts a break
+/// adds and the corners either keeps are not reported. Through an
+/// extrude, and a revolve about the left side, where the bottom's walls
+/// are bands, its rims meridians and its strut a latitude rim. (The
+/// bottom laid on the axis instead puts a vertex on it or off it by the
+/// reshaping's values, which resolution diagnoses and no report says.)
+#[test]
+fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
+    let breaks = |d: &ProfileDoc, p: RecipeNodeId| {
+        let o = &ids_of(d, p)[0];
+        let k = |i: usize| Some(o[i]);
+        vec![vec![k(0), k(1), k(2), None, k(3), k(4), k(5), k(6), k(7)]]
+    };
+    let joins = |d: &ProfileDoc, p: RecipeNodeId| {
+        let o = &ids_of(d, p)[0];
+        vec![[0, 1, 2, 4, 5, 6, 7, 8].map(|i| Some(o[i])).to_vec()]
+    };
+    for through in [Through::Extrude, Through::Revolve] {
+        let n = report_through(
+            &format!("{through:?}: broken"),
+            through,
+            vec![stationed(false)],
+            vec![stationed(true)],
+            &breaks,
+        );
+        assert!(
+            n.took.contains(&editor_core::Took::Run)
+                && n.took.iter().all(|t| *t == editor_core::Took::Run),
+            "{through:?}: a broken run reports its wall and rims, and nothing else: {n:?}"
+        );
+        let n = report_through(
+            &format!("{through:?}: joined"),
+            through,
+            vec![stationed(true)],
+            vec![stationed(false)],
+            &joins,
+        );
+        for took in [editor_core::Took::Run, editor_core::Took::Corner] {
+            assert!(
+                n.took.contains(&took),
+                "{through:?}: a join reports {took:?}: {n:?}"
+            );
+        }
+    }
+}
+
+/// The corner fillet moved to the top-right corner, its incoming leg a
+/// `line(rise)` up the right side; `rise = 1.5` puts the run in at a
+/// `Zero` fit.
+fn fillet_moved(rise: f64) -> (Vec<LoopProgram<Formula>>, Vec<LoopProgram<Formula>>) {
+    (
+        vec![corner(true)],
+        vec![LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+            ProgramStep::Toward {
+                dx: scl(0.0),
+                dy: scl(1.0),
+            },
+            ProgramStep::Line(len(rise)),
+            ProgramStep::Fillet(len(0.5)),
+            ProgramStep::Toward {
+                dx: scl(-1.0),
+                dy: scl(0.0),
+            },
+            ProgramStep::At(len2([1.5, 2.0])),
+            ProgramStep::Line(len(1.5)),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
+    )
+}
+
+fn fillet_moved_keep(d: &ProfileDoc, p: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
+    let o = &ids_of(d, p)[0];
+    let k = |i: usize| Some(o[i]);
+    vec![vec![k(0), None, k(4), None, k(3), None, k(5), k(6), k(8)]]
+}
+
+/// **A fillet moved to another corner reports exactly what it takes**,
+/// whether its moved run in fits `Zero` (rise 1.5) or `Positive` (rise
+/// 1.0). Before the move the bottom wall is the run of the dropped leg
+/// and the fillet's run in, so its name rests on a dropped step and is
+/// reported. The run in's own name never resolved, and the moved
+/// fillet's structure still draws a run in, so the door, which compares
+/// structure, does not report it: a door that read which pieces the
+/// values draw reported `Lateral([run in])` at rise 1.5, a name that
+/// never resolved.
+#[test]
+fn a_fillet_moved_off_a_corner_reports_exactly_what_it_takes() {
+    for rise in [1.5, 1.0] {
+        let (old, new) = fillet_moved(rise);
+        let n = report_matches_resolution(
+            &format!("fillet moved, rise {rise}"),
+            old,
+            new,
+            &fillet_moved_keep,
+        );
+        assert!(
+            n.reported > 0,
+            "rise {rise}: the dropped leg's wall is reported: {n:?}"
+        );
+    }
 }
 
 /// **A reshaping reports exactly the held names whose referent it
@@ -2355,12 +2817,13 @@ fn a_fillet_moved_off_a_corner_reports_a_run_piece_that_never_resolved() {
 /// door's own reading ([`report_matches_resolution`]), over the
 /// reshapings that move what is drawn: the fillet dropped before a
 /// kept leg at several radii and scales; one inserted off the director
-/// with the bottom leg dropped, whose run out takes the kept right
-/// leg's segment; value-only rewrites through and out of a `Zero` fit; a two-loop profile's loops swapped; a split
+/// with the bottom leg dropped, whose run in replaces it and which
+/// trims the kept right leg; value-only rewrites through and out of a `Zero` fit; a two-loop profile's loops swapped; a split
 /// hole's count up and down; a run's midpoint moved; and the identity.
-/// Inserting a fillet after a kept leg and moving one to another corner
-/// are their own pinned rows ([`a_fillet_inserted_after_a_kept_leg_joins_its_wall_unreported`],
-/// [`a_fillet_moved_off_a_corner_reports_a_run_piece_that_never_resolved`]).
+/// Inserting a fillet after a kept leg is its own row
+/// ([`a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall`]);
+/// moving one to another corner is its own row
+/// ([`a_fillet_moved_off_a_corner_reports_exactly_what_it_takes`]).
 /// The rows that leave a kept piece undrawn must report it, so a door
 /// that reported only dropped steps is red here.
 #[test]
@@ -2446,8 +2909,8 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
         &keep_all,
     );
     // The fillet inserted where the bottom leg is dropped: its run in is
-    // the whole bottom side, and its run out takes the kept right leg's
-    // segment, which goes undrawn. No kept piece's wall joins a run.
+    // the whole bottom side, and the kept right leg, trimmed, keeps its
+    // name. No kept piece's wall joins a run.
     let toward = |dx: f64, dy: f64| ProgramStep::Toward {
         dx: scl(dx),
         dy: scl(dy),
@@ -2471,21 +2934,29 @@ fn a_reshaping_reports_exactly_the_held_names_whose_referent_it_takes() {
             vec![vec![k(0), k(1), None, k(3), None, k(4), k(5), k(6)]]
         },
     );
-    // A kept piece left undrawn is reported on these rows, so a door
-    // blind to undrawn kept pieces cannot pass by reporting nothing.
-    for label in [
-        "insert off the director, the bottom leg dropped",
-        "value 0.3->2",
-        "value 1->2",
-        "split 4->3",
-    ] {
-        let (_, n) = counts
+    let counted = |label: &str| {
+        counts
             .iter()
             .find(|(l, _)| l == label)
-            .unwrap_or_else(|| panic!("row {label} ran"));
+            .map(|(_, n)| n.clone())
+            .unwrap_or_else(|| panic!("row {label} ran"))
+    };
+    // A kept piece the new structure cannot draw is reported on this
+    // row, so a door blind to undrawn kept pieces cannot pass by
+    // reporting nothing.
+    assert!(
+        counted("split 4->3").reported > 0,
+        "split 4->3: the reshaping reports a kept piece its structure stops drawing"
+    );
+    // These rows' new values leave a run undrawn, a `Zero` fit: a held
+    // name goes `Vanished` and is not reported, so a door that read
+    // the values cannot pass here.
+    for label in ["value 0.3->2", "value 1->2"] {
+        let n = counted(label);
+        assert_eq!(n.reported, 0, "{label}: a value reports nothing");
         assert!(
-            *n > 0,
-            "{label}: the reshaping reports a kept piece it stops drawing"
+            n.by_value > 0,
+            "{label}: a held name is left undrawn by the value: {n:?}"
         );
     }
 }
@@ -2532,11 +3003,11 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
     let piece = fixture::piece(&doc, profile, 0, 2);
     assert_eq!(
         wall_of(&doc, a, 0, 2),
-        fname(a, RoleSeg::Lateral(piece.into()))
+        fname(a, RoleSeg::Lateral(piece.clone().into()))
     );
     assert_eq!(
         wall_of(&doc, b, 0, 2),
-        fname(b, RoleSeg::Lateral(piece.into()))
+        fname(b, RoleSeg::Lateral(piece.clone().into()))
     );
     let applied = set_value(&doc, "p", 0.75);
     assert_eq!(
@@ -2547,7 +3018,7 @@ fn both_sweeps_of_a_profile_name_by_its_pieces() {
         let side = corners_of(
             &applied.doc,
             ext,
-            &fname(ext, RoleSeg::Lateral(piece.into())),
+            &fname(ext, RoleSeg::Lateral(piece.clone().into())),
         );
         assert!(
             has_corner3(&side, (2.0, 2.0, 0.0)) && has_corner3(&side, (0.0, 2.0, 0.0)),
@@ -2929,7 +3400,8 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
     assert!(ids_of(&doc, rod_profile).is_empty(), "no loop, no ids");
     the_empty_region_and_its_extrude(&doc, rod_profile, rod_extrude, "emptied");
 
-    // The same document as a log: it saves, loads and replays.
+    // The same document as a log: it replays, and the document saves
+    // and loads.
     let log = vec![
         inserted,
         DocEdit::InsertNode {
@@ -2956,25 +3428,19 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         },
         emptied,
     ];
-    let text = save(&empty, &log, tol()).expect("saves");
-    let loaded = load(&text, tol()).expect("loads");
-    assert_eq!(loaded.edits, log, "the log round-trips");
     let replayed = ProfileDoc::replay(empty.id(), &log, tol()).expect("replays");
     assert!(
         replayed.bit_eq(&doc),
         "the log replays to the applied document"
     );
+    let text = save(&doc, tol()).expect("saves");
+    let loaded = load(&text, tol()).expect("loads");
     assert!(
-        loaded.doc.bit_eq(&replayed),
-        "the loaded document is the replayed one"
+        loaded.bit_eq(&doc),
+        "the loaded document is the applied one"
     );
-    the_empty_region_and_its_extrude(&loaded.doc, bare, bare_extrude, "loaded, inserted");
-    the_empty_region_and_its_extrude(&loaded.doc, rod_profile, rod_extrude, "loaded, emptied");
-
-    // And as a snapshot with no log.
-    let text = save(&loaded.doc, &[], tol()).expect("the snapshot saves");
-    let reloaded = load(&text, tol()).expect("the snapshot loads");
-    assert!(reloaded.doc.bit_eq(&loaded.doc), "the snapshot round-trips");
+    the_empty_region_and_its_extrude(&loaded, bare, bare_extrude, "loaded, inserted");
+    the_empty_region_and_its_extrude(&loaded, rod_profile, rod_extrude, "loaded, emptied");
 }
 
 /// **A program of no loops carries every id it has**, minted or not:

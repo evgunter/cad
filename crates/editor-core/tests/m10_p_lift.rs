@@ -57,6 +57,31 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
         let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
         for (&id, result) in &skipped.nodes {
             let second = ran.nodes.get(&id);
+            // A family: its logs, and each member's served profile form,
+            // as one value's.
+            if let (NodeResult::Members(f), Some(NodeResult::Members(g))) = (result, second) {
+                assert_eq!(
+                    (&f.verdicts, &f.escalations),
+                    (&g.verdicts, &g.escalations),
+                    "{}: family {id:?}: the log differs with the second pass run",
+                    doc.name
+                );
+                for ((at, v), (_, w)) in f.members.members.iter().zip(&g.members.members) {
+                    if let (ValuePayload::Profile(served), ValuePayload::Profile(run)) =
+                        (&v.payload, &w.payload)
+                    {
+                        assert_eq!(
+                            form(&served.validated),
+                            form(&run.validated),
+                            "{}: profile {id:?} member {at:?}: the served form is not the \
+                             second pass's",
+                            doc.name
+                        );
+                        profiles += 1;
+                    }
+                }
+                continue;
+            }
             let (NodeResult::Ok(v), Some(NodeResult::Ok(w))) = (result, second) else {
                 assert_eq!(
                     format!("{result:?}"),
@@ -113,10 +138,7 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
             }
             compared += 1;
             if let Some(delta) = flips.nodes.get(&id) {
-                parted.push(format!(
-                    "{} {id:?}: flips {:?} diverged {:?}",
-                    doc.name, delta.flips, delta.diverged
-                ));
+                parted.push(format!("{} {id:?}: flip {:?}", doc.name, delta.flip));
             }
         }
     }
@@ -191,7 +213,8 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     // Pass 1: the f64 elaboration, and its record.
     let nominal = program
         .resolve(&doc.doc.var_env::<f64>())
-        .expect("resolves at f64");
+        .expect("resolves at f64")
+        .loops;
     let mut records = Vec::new();
     for steps in &nominal {
         let (_, record) = profile::replay_recording(steps, Tol::witness()).expect("replays");
@@ -211,13 +234,12 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
         })
         .count();
     assert!(seeded > 0, "the plate is parameterized");
-    let resolved = program.resolve(&env).expect("resolves at Dual");
+    let resolved = program.resolve(&env).expect("resolves at Dual").loops;
     let mut seen_tangent = false;
     for (li, steps) in resolved.iter().enumerate() {
         let lp = profile::replay_guided(steps, &records[li], Tol::witness())
             .expect("the seeded elaboration keeps the nominal structure");
         seen_tangent |= lp
-            .as_loop()
             .vertices()
             .iter()
             .any(|v| v.x.deriv != 0.0 || v.y.deriv != 0.0);
@@ -254,7 +276,8 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     };
     let nominal = program
         .resolve(&doc.doc.var_env::<f64>())
-        .expect("resolves at f64");
+        .expect("resolves at f64")
+        .loops;
     let mut records = Vec::new();
     for steps in &nominal {
         let (_, record) = profile::replay_recording(steps, Tol::witness()).expect("replays");
@@ -276,7 +299,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
     };
     // A box from a hair above zero to an order of magnitude up.
     *value = Interval::from_bounds(1e-4, 1.0);
-    let resolved = program.resolve(&env).expect("resolves at Interval");
+    let resolved = program.resolve(&env).expect("resolves at Interval").loops;
     // The whole second pass, both halves — which is where the wall
     // actually is for THIS document. The plate's loops are a rectangle
     // and two circles: no fillet resolves anywhere in them, so the
@@ -337,7 +360,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
 ///
 /// What this row does NOT show is a seeded tangent: an unseeded
 /// document evaluation has none to carry, and the seed is
-/// `EvalOptions::seed`'s door (`m10_4_seed`). The seam this unit opened
+/// `EvalOptions::seeding`'s door (`m10_4_seed`). The seam this unit opened
 /// is that a seed PRESENT in the environment reaches the vertices, and
 /// that is asserted one door down, at
 /// [`a_dual_seed_on_a_profile_parameter_now_carries_a_tangent`], on the
@@ -473,12 +496,8 @@ fn profile_node_of(doc: &corpus::CorpusDoc) -> editor_core::RecipeNodeId {
 }
 
 /// The plate at `Sym<f64>` under `box_`, in a deferring session at the
-/// door's budget: each node's content key, and the profile node's
-/// verdict log.
-fn at_sym(
-    doc: &corpus::CorpusDoc,
-    box_: Option<editor_core::analysis::ParamBox>,
-) -> (Vec<Option<editor_core::ContentKey>>, Vec<String>) {
+/// door's budget: the profile node's verdict log.
+fn at_sym(doc: &corpus::CorpusDoc, box_: Option<editor_core::analysis::ParamBox>) -> Vec<String> {
     let opts = EvalOptions {
         param_box: box_.map(std::sync::Arc::new),
         ..EvalOptions::default()
@@ -503,19 +522,12 @@ fn at_sym(
                 &opts,
                 Tol::witness(),
             );
-            let keys = ev
-                .order
-                .iter()
-                .map(|id| ev.value(*id).map(|v| v.content_key))
-                .collect();
-            let log = ev
-                .value(profile_node_of(doc))
+            ev.value(profile_node_of(doc))
                 .expect("the profile evaluates")
                 .verdicts
                 .iter()
                 .map(|v| format!("{v:?}"))
-                .collect();
-            (keys, log)
+                .collect()
         },
     )
     .0
@@ -524,8 +536,10 @@ fn at_sym(
 /// **A box that varies nothing is the build at `Sym` too.** A `Fixed`
 /// axis HOLDS its variable at the nominal, which at `Sym` binds a
 /// constant, not a parameter symbol (`analysis::var_env_over`), so every
-/// node is the unboxed build's: same content key, same profile verdict
-/// log.
+/// node decides as the unboxed build's does: the same profile verdict
+/// log. (Its content keys are not compared: at `Sym` a key hashes the
+/// expression, and a held axis may be written as another expression of
+/// the build's number.)
 #[test]
 fn at_sym_a_fixed_box_is_the_build() {
     use editor_core::analysis::{BoxAxis, ParamBox};
@@ -541,11 +555,11 @@ fn at_sym_a_fixed_box_is_the_build() {
         |axis: BoxAxis| ParamBox::from_axes(continuous.iter().map(|&id| (id, axis)).collect());
     let fixed = over(BoxAxis::Fixed);
 
-    let build = at_sym(&doc, None);
+    let build_log = at_sym(&doc, None);
+    let held_log = at_sym(&doc, Some(fixed.clone()));
     assert_eq!(
-        at_sym(&doc, Some(fixed.clone())),
-        build,
-        "an all-Fixed box at Sym is the build, node for node"
+        held_log, build_log,
+        "an all-Fixed box at Sym decides as the build does"
     );
     // And it binds no symbol: every margin the held run decides re-values
     // to its own value with every parameter symbol moved, which a margin
@@ -587,7 +601,9 @@ fn at_sym_a_fixed_box_is_the_build() {
     assert!(decisions.0 > 0, "the held run decides");
     assert_eq!(
         decisions.1, 0,
-        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one"
+        "a margin of the held run moved with a parameter symbol: a Fixed axis bound one, or \
+         a node re-values to other bits than its number (then this count equals \
+         revalue_plate_param's drifted)"
     );
 }
 

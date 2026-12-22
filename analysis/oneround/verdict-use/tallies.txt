@@ -1,0 +1,43 @@
+Per-decision tallies on the merged pair: base 7202169fe5 (origin/oneround/ev-sector-bound, with sector-departure, PR 7942) against head 38c8a40d37
+(this branch at its merge of that base). The committed meter (apply-meter.py), ci profile, CAD_FUZZ_SEED=20261204, PROPTEST_RNG_SEED=20261204,
+compared per test (tally.py): each test's tally of (predicate, scalar, outcome) against the same test's.
+
+== 1e-12-editor-core.tsv: 2471 tests both sides run, 66396051 decisions at base, 66396051 at head, 2934 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-12-step-import.tsv: 489 tests both sides run, 4937031 decisions at base, 4937031 at head, 1197 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-12-sweep.tsv: 4939 tests both sides run, 108495816 decisions at base, 108495816 at head, 4512 (predicate, scalar, outcome) cells, 0 tests differ
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_given_glues_use_is_none_on_a_face_that_does_not_resolve (1588 decisions)
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
+   1e-12-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read (1746 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_read_over_every_face_its_glue_moves (1776 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves (1736 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-12-topo.tsv: head alone runs boolean::glued_pair_rows::the_settled_pairs_are_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-12-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one (1338 decisions)
+== 1e-12-topo.tsv: 4038 tests both sides run, 52793895 decisions at base, 52794073 at head, 3792 (predicate, scalar, outcome) cells, 3 tests differ
+   splitting::parallel_face_rows::a_face_holding_a_lone_vertex_has_no_reach_from_below: sector_arm f64 Positive 0->3, sector_reflex f64 Positive 0->3
+   splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: enters_material f64 Zero 16->0, enters_material_arm f64 Positive 52->36, fixture_split_normal f64 Positive 26->18, sector_arm f64 Positive 0->90, sector_reflex f64 Positive 0->90, split_sector_coplanar f64 Zero 34->18
+   splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm f64 Positive 4->20, sector_reflex f64 Zero 4->20, sector_straight f64 Negative 4->20
+== 1e-9-editor-core.tsv: 2476 tests both sides run, 66590610 decisions at base, 66590610 at head, 2953 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-9-step-import.tsv: 491 tests both sides run, 4980545 decisions at base, 4980545 at head, 1192 (predicate, scalar, outcome) cells, 0 tests differ
+== 1e-9-sweep.tsv: 4946 tests both sides run, 106032072 decisions at base, 106032072 at head, 4502 (predicate, scalar, outcome) cells, 0 tests differ
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_given_glues_use_is_none_on_a_face_that_does_not_resolve (1588 decisions)
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_use_minted_on_one_pair_is_no_use_on_another (1588 decisions)
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_a_use_only_on_the_faces_it_read_and_the_records_they_wear (1588 decisions)
+   1e-9-topo.tsv: head alone runs boolean::carrier_pair::verdict::rows::a_verdict_is_no_use_on_an_unread_face_that_wears_the_record_read (1746 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_pairs_record_is_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::a_glued_verdict_is_read_over_every_face_its_glue_moves (1776 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_act_takes_no_verdict_read_over_fewer_faces_than_its_first_operand_moves (1736 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves (1736 decisions)
+   1e-9-topo.tsv: head alone runs boolean::glued_pair_rows::the_settled_pairs_are_no_use_on_a_face_that_wears_another_record (3614 decisions)
+   1e-9-topo.tsv: head alone runs one_record::rows::a_run_retires_each_record_onto_the_kept_one (1338 decisions)
+== 1e-9-topo.tsv: 4051 tests both sides run, 44824767 decisions at base, 44824945 at head, 3792 (predicate, scalar, outcome) cells, 3 tests differ
+   splitting::parallel_face_rows::a_face_holding_a_lone_vertex_has_no_reach_from_below: sector_arm f64 Positive 0->3, sector_reflex f64 Positive 0->3
+   splitting::rules::tests::a_grazed_walls_reading_refuses_by_how_it_stands: enters_material f64 Zero 16->0, enters_material_arm f64 Positive 52->36, fixture_split_normal f64 Positive 26->18, sector_arm f64 Positive 0->90, sector_reflex f64 Positive 0->90, split_sector_coplanar f64 Zero 34->18
+   splitting::rules::tests::an_unresolved_divider_goes_by_its_wall: sector_arm f64 Positive 4->20, sector_reflex f64 Zero 4->20, sector_straight f64 Negative 4->20
+tests that differ: 6
+
+Both sides fail sweep's self_intersection_proves_injectivity::a_flush_union_at_the_session_boxs_wall_holds at 1e-12 alike.

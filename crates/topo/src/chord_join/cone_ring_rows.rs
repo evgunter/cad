@@ -17,7 +17,7 @@
 use super::*;
 use crate::construction::MevSite;
 use crate::ring_path::cone_islands::{
-    Frame, Island, IslandEdge, cone, frames, lune, on_nappe, plane, sector,
+    Frame, Island, IslandEdge, cone, frames, lune, on_nappe, plane, ruling, sector,
 };
 use crate::ring_path::cone_islands::{band, scales};
 use core::f64::consts::FRAC_PI_6;
@@ -55,7 +55,12 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
 fn rim(f: Frame, h: f64, (t0, t1): (f64, f64)) -> IslandEdge {
     let centre = f.at(0.0, 0.0, h);
     IslandEdge {
-        carrier: geom::Curve3::circle(centre, f.z, h * f.s * FRAC_PI_6.tan(), f.x),
+        carrier: geom::Curve3::circle(
+            centre,
+            f.z,
+            geom_core::Size::fixture(h * f.s * FRAC_PI_6.tan()),
+            f.x,
+        ),
         params: (t0, t1),
         plane: Some((centre, f.z)),
     }
@@ -63,7 +68,11 @@ fn rim(f: Frame, h: f64, (t0, t1): (f64, f64)) -> IslandEdge {
 
 /// **A face of `cone` between its rims at heights 0.05 and 3 and its
 /// rulings at azimuths ±1.2**, of sense `sense`, and its surface.
-fn sheet(f: Frame, cone: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(
+    f: Frame,
+    cone: geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+) -> (Body<f64>, FaceKey, SurfaceKey) {
     sheet_to(f, cone, sense, (-1.2, 1.2))
 }
 
@@ -73,7 +82,7 @@ fn sheet(f: Frame, cone: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey
 fn sheet_to(
     f: Frame,
     cone: geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     azimuths: (f64, f64),
 ) -> (Body<f64>, FaceKey, SurfaceKey) {
     sheet_up_to(f, cone, sense, (azimuths, 3.0))
@@ -83,7 +92,7 @@ fn sheet_to(
 fn sheet_up_to(
     f: Frame,
     cone: geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ((a0, a1), hi): ((f64, f64), f64),
 ) -> (Body<f64>, FaceKey, SurfaceKey) {
     assert!(
@@ -91,7 +100,11 @@ fn sheet_up_to(
         "a sheet's rulings run from {a0} to {a1}, in increasing azimuth"
     );
     // The loop rule ([`super::island_rows`]).
-    let (a0, a1) = if sense { (a0, a1) } else { (a1, a0) };
+    let (a0, a1) = if sense.same_sense() {
+        (a0, a1)
+    } else {
+        (a1, a0)
+    };
     let lo = 0.05;
     let mut body = Body::<f64>::new();
     let start = on_nappe(f, lo, a0);
@@ -261,7 +274,7 @@ fn reversed(island: Island) -> Island {
 /// of the run's first edge's midpoint.
 fn oracle_winding(
     cone: &geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     island: &Island,
     r: usize,
     step: f64,
@@ -311,8 +324,18 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
                     for (name, island, step) in islands(f, &surface) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, sense, &island, r, step);
-                            let (mut body, face, key) = sheet(f, surface.clone(), sense);
+                            let want = oracle_winding(
+                                &surface,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                &island,
+                                r,
+                                step,
+                            );
+                            let (mut body, face, key) = sheet(
+                                f,
+                                surface.clone(),
+                                geom_brep::FaceSense::of_same_sense(sense),
+                            );
                             let (run, closing) =
                                 run_from(&mut body, (face, key), (&island, false), r);
                             let spec = edge_spec(&mut body, key, &closing);
@@ -351,7 +374,7 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
 #[test]
 fn an_island_that_leaves_its_face_is_refused() {
     let f = frames()[0];
-    let surface = cone(f, false);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let island = lune(f, &surface, 1.0);
     let mut planted = 0;
     for (a, hi) in [
@@ -362,7 +385,12 @@ fn an_island_that_leaves_its_face_is_refused() {
         (0.1, 2.0),
         (0.4, 2.5),
     ] {
-        let (mut body, face, key) = sheet_up_to(f, surface.clone(), true, ((-a, a), hi));
+        let (mut body, face, key) = sheet_up_to(
+            f,
+            surface.clone(),
+            geom_brep::FaceSense::ALONG,
+            ((-a, a), hi),
+        );
         // The references the reading takes: the corners and the edges'
         // midpoints.
         let references = outer_references(&body, face, &[]).unwrap();
@@ -420,7 +448,8 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring_in = empty_ring(&mut body, face, p_in);
                     let ring_out = empty_ring(&mut body, face, p_out);
                     let (run, closing) = run_from(&mut body, (face, key), (&island, false), r);
@@ -436,7 +465,15 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                                 ..closing
                             };
                             let spec = edge_spec(&mut body, key, &back);
-                            body.mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
+                            body.mef(
+                                site,
+                                spec,
+                                FaceSurface::Shared {
+                                    key,
+                                    sense: geom_brep::FaceSense::ALONG,
+                                },
+                                tol(),
+                            )
                         }
                         None => body.mef_chord(site, tol()),
                     }
@@ -444,7 +481,7 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                     let remainder = body.get_half_edge(after).unwrap().parent_loop;
                     let mut joiner = ChordJoiner::new(band());
                     joiner
-                        .rehome_rings(&mut body, face, made.face, remainder)
+                        .rehome_rings(&mut body, face, made.face, remainder, tol())
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
                     assert_eq!(
@@ -486,15 +523,20 @@ fn offsets_through_the_band() -> impl Iterator<Item = f64> {
 #[test]
 fn a_path_escalating_by_a_corner_hands_the_winding_to_the_next() {
     let f = frames()[0];
-    let surface = cone(f, false);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let island = sector(f, &surface);
-    let want = oracle_winding(&surface, true, &island, 2, 1e-4);
+    let want = oracle_winding(&surface, geom_brep::FaceSense::ALONG, &island, 2, 1e-4);
     let (h_c, az_c) = height_azimuth(f, island.corners[0]);
     let rho = h_c * FRAC_PI_6.tan();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut escalated, mut negative) = (0, 0);
     for delta in offsets_through_the_band() {
-        let (mut body, face, key) = sheet_to(f, surface.clone(), true, (az_c - delta / rho, 1.2));
+        let (mut body, face, key) = sheet_to(
+            f,
+            surface.clone(),
+            geom_brep::FaceSense::ALONG,
+            (az_c - delta / rho, 1.2),
+        );
         let (run, closing) = run_from(&mut body, (face, key), (&island, true), 2);
         assert!(
             closing.plane.is_none(),
@@ -555,7 +597,10 @@ fn wall_off(
             ..closing
         };
         let spec = edge_spec(body, key, &back);
-        let shared = FaceSurface::Shared { key, sense: true };
+        let shared = FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        };
         body.mef(site, spec, shared, tol())
     } else {
         body.mef_chord(site, tol())
@@ -576,7 +621,7 @@ fn wall_off(
 #[test]
 fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     let f = frames()[0];
-    let surface = cone(f, false);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let quadric = Quadric::of(&surface).unwrap();
     let (lune, sector) = (lune(f, &surface, 1.0), sector(f, &surface));
     let mut escalated = [0; 2];
@@ -622,7 +667,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         }
         escalated[usize::from(inside)] += 1;
         ChordJoiner::new(band())
-            .rehome_rings(&mut body, face, newf, remainder)
+            .rehome_rings(&mut body, face, newf, remainder, tol())
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(
             body.get_loop(ring).unwrap().face,
@@ -636,7 +681,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     for delta in offsets_through_the_band() {
         for h in [1.0, 2.0] {
             let p = on_nappe(f, h, az_c - delta * h / (h_c * rho));
-            let sheet = sheet(f, surface.clone(), true);
+            let sheet = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
             read(
                 (&lune, false),
                 p,
@@ -650,7 +695,12 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     let top = height_azimuth(f, sector.corners[0]).0;
     for delta in offsets_through_the_band() {
         let p = on_nappe(f, 1.4, 0.15);
-        let sheet = sheet_up_to(f, surface.clone(), true, ((-1.2, 1.2), top + delta));
+        let sheet = sheet_up_to(
+            f,
+            surface.clone(),
+            geom_brep::FaceSense::ALONG,
+            ((-1.2, 1.2), top + delta),
+        );
         read(
             (&sector, true),
             p,
@@ -669,6 +719,89 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     );
 }
 
+/// The island between the rims at heights 1 and 2 and the rulings at
+/// azimuths ±0.6, each rim split at azimuth 0 and each ruling at height
+/// 1.5, as coaxial revolves leave their seam and section vertices: on
+/// [`aligned_sheet`], every outer edge's midpoint lies at azimuth 0 or
+/// height 1.5, as the island's middle does.
+fn aligned_island(f: Frame) -> Island {
+    let corners: Vec<_> = [
+        (1.0, -0.6),
+        (1.0, 0.0),
+        (1.0, 0.6),
+        (1.5, 0.6),
+        (2.0, 0.6),
+        (2.0, 0.0),
+        (2.0, -0.6),
+        (1.5, -0.6),
+    ]
+    .into_iter()
+    .map(|(h, t)| on_nappe(f, h, t))
+    .collect();
+    let edges = vec![
+        rim(f, 1.0, (-0.6, 0.0)),
+        rim(f, 1.0, (0.0, 0.6)),
+        ruling(f.o, (corners[2], corners[3])),
+        ruling(f.o, (corners[3], corners[4])),
+        rim(f, 2.0, (0.6, 0.0)),
+        rim(f, 2.0, (0.0, -0.6)),
+        ruling(f.o, (corners[6], corners[7])),
+        ruling(f.o, (corners[7], corners[0])),
+    ];
+    Island {
+        corners,
+        edges,
+        inside: Box::new(move |p| {
+            let (h, t) = height_azimuth(f, p);
+            h > 1.0 && h < 2.0 && t > -0.6 && t < 0.6
+        }),
+    }
+}
+
+/// The sheet between the rulings at ±1.2 and the rims at heights 0.05
+/// and 2.95, whose edges' midpoints lie at azimuth 0 or height 1.5.
+fn aligned_sheet(f: Frame, cone: geom::Surface<f64>) -> (Body<f64>, FaceKey, SurfaceKey) {
+    sheet_up_to(f, cone, geom_brep::FaceSense::ALONG, ((-1.2, 1.2), 2.95))
+}
+
+/// **A cone ring vertex every ruled path from which runs through a run
+/// vertex reads its side by a detour.** The island's middle, and points
+/// inside it at a run vertex's azimuth or height, read In; points
+/// outside at those azimuths and heights read Out; a ring at a run
+/// vertex reads Undecided. Both nappes, in three frames.
+#[test]
+fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
+    for f in frames() {
+        for mirror in [false, true] {
+            let surface = cone(f, mirror);
+            let carrier = crate::ring_path::Carrier::Quadric(Quadric::of(&surface).unwrap());
+            let island = aligned_island(f);
+            let (mut body, face, key) = aligned_sheet(f, surface.clone());
+            let (run, closing) = run_from(&mut body, (face, key), (&island, false), 0);
+            let (newf, _) = wall_off(&mut body, key, run, closing);
+            for (t, h, want) in [
+                (0.0, 1.5, RingSide::In),
+                (0.3, 1.5, RingSide::In),
+                (0.0, 1.25, RingSide::In),
+                (0.0, 0.5, RingSide::Out),
+                (0.0, 2.5, RingSide::Out),
+                (0.9, 1.5, RingSide::Out),
+                (-0.9, 1.5, RingSide::Out),
+                (0.0, 1.0, RingSide::Undecided),
+                (0.6, 1.5, RingSide::Undecided),
+            ] {
+                let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
+                assert_eq!(
+                    path_ring_side(&body, (&surface, &carrier), (face, newf), ring, band())
+                        .unwrap(),
+                    want,
+                    "mirror {mirror}: the ring vertex at azimuth {t}, height {h}"
+                );
+            }
+        }
+    }
+}
+
 /// **The arrival arc reads the closing chord's second meeting with it.**
 /// The sector's run from its corner on the low ellipse at −0.6, closed by
 /// that ellipse, whose midpoint sits just off its lowest point: the
@@ -684,9 +817,9 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
         .into_iter()
         .map(|s| frames()[usize::from(s < 1.0)].scaled(s))
     {
-        let surface = cone(f, false);
+        let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
         let island = sector(f, &surface);
-        let (mut body, face, key) = sheet(f, surface.clone(), true);
+        let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
         let (run, closing) = run_from(&mut body, (face, key), (&island, false), 3);
         assert!(
             closing.plane.is_some(),
@@ -717,7 +850,13 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
             Ok(Some(true)),
             "the arrival arc's second root is the one crossing"
         );
-        let want = oracle_winding(&surface, true, &island, 3, 1e-4 * f.s);
+        let want = oracle_winding(
+            &surface,
+            geom_brep::FaceSense::ALONG,
+            &island,
+            3,
+            1e-4 * f.s,
+        );
         let got = path_island_winding(&body, face, run, Some(&spec), band());
         assert!(
             matches!(got, Ok(Ok(sign)) if sign == want),

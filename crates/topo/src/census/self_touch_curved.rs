@@ -4,7 +4,7 @@
 //! half-disc post of its own solid (`crate::tier3_tests::half_disc`, a
 //! cylinder wall, its chord's plane, and planar caps bounded by arcs),
 //! held at the post's corner, inside its bottom arc, or inside its wall,
-//! near the origin and a kilometre off it. The corner's edges point off
+//! near the origin and placed with `far = 450` (its largest coordinate near 900 m), inside the session box. The corner's edges point off
 //! the post (a rest), into it or across it (a crossing), along the
 //! wall's ruling (a line the wall keeps), along an arc's tangent (a
 //! tangency the bends part one order down, [`crate::link::FaceSector::tangent`]'s
@@ -49,8 +49,20 @@ enum Seat {
 /// the post's solid. Returns the body, the corner, and the ties that
 /// hold it at the seat.
 fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey, Ties) {
+    seat_r(R, H, c, at, edges)
+}
+
+/// [`seat`] on a post of radius `rr` and height `hh`, the wall's seat
+/// [`UP`]`·hh` above the bottom.
+fn seat_r(
+    rr: f64,
+    hh: f64,
+    c: Point3<f64>,
+    at: Seat,
+    edges: [[f64; 3]; 3],
+) -> (Body<f64>, VertexKey, Ties) {
     let tol = Tol::witness();
-    let mut body = crate::tier3_tests::half_disc(R, H, (c.x, c.y, c.z), false, tol);
+    let mut body = crate::tier3_tests::half_disc(rr, hh, (c.x, c.y, c.z), false, tol);
     let theta = match at {
         Seat::Corner => 0.0,
         Seat::Arc | Seat::Wall => THETA,
@@ -58,10 +70,10 @@ fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey
     let n = Vec3::new(theta.cos(), theta.sin(), 0.0);
     let z = Vec3::unit_z();
     let up = match at {
-        Seat::Wall => UP,
+        Seat::Wall => UP * hh,
         Seat::Corner | Seat::Arc => 0.0,
     };
-    let p = c + n * R + z * up;
+    let p = c + n * rr + z * up;
     let [mut a, mut b, e] = edges.map(|[x, y, w]| n * x + z.cross(n) * y + z * w);
     if a.cross(b).dot(e) < 0.0 {
         std::mem::swap(&mut a, &mut b);
@@ -98,7 +110,7 @@ fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey
                     matches!(
                         body.curves.get(edge.curve).and_then(crate::null::CurveGeom::certified)
                             .map(|c| c.carrier().clone()),
-                        Some(geom::Curve3::Circle(arc)) if (arc.frame.origin.z - c.z).abs() < 1e-12
+                        Some(geom::Curve3::Circle(arc)) if (arc.frame().origin().z - c.z).abs() < 1e-12
                     )
                 })
                 .map(|(k, _)| k)
@@ -114,7 +126,7 @@ fn seat(c: Point3<f64>, at: Seat, edges: [[f64; 3]; 3]) -> (Body<f64>, VertexKey
                 .find(|(_, f)| {
                     matches!(
                         body.get_surface(f.surface),
-                        Some(geom::Surface::Cylinder { .. })
+                        Ok(geom::Surface::Cylinder { .. })
                     )
                 })
                 .map(|(k, _)| k)
@@ -165,7 +177,7 @@ fn swept(mut body: Body<f64>, corner: VertexKey, other: VertexKey) -> Vec<Valida
 }
 
 /// The rows at `at`: where the corner's edges point and what the
-/// reading must make of it, near the origin and a kilometre off it.
+/// reading must make of it, near the origin and placed with `far = 450` (largest coordinate near 900 m).
 /// Red where the planar reading reads a curved face or edge, or a row
 /// reads otherwise.
 fn rows_hold(at: Seat) {
@@ -233,7 +245,7 @@ fn rows_hold(at: Seat) {
         ],
     };
     let mut bad = Vec::new();
-    for far in [0.0, 1e3] {
+    for far in [0.0, 4.5e2] {
         let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
         for &(what, edges, reads) in &rows {
             let (body, corner, ties) = seat(c, at, edges);
@@ -293,7 +305,12 @@ fn a_corner_inside_its_own_curved_posts_wall_reads_its_tangent_plane() {
 #[test]
 fn an_edge_leaves_its_vertex_along_its_tangent_there() {
     let center = Point3::new(0.3, -0.2, 0.1);
-    let circle = geom::Curve3::circle(center, Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        center,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let (body, _) = crate::test_support_fixtures::arc_cap(
         circle,
         (0.3, 1.9),
@@ -305,7 +322,7 @@ fn an_edge_leaves_its_vertex_along_its_tangent_there() {
     for (he, half) in &body.half_edges {
         let (from, to) = (at(half.start), at(body.half_edge_end(he).unwrap()));
         let (d, line, _) = departure(&body, half.start, he).unwrap();
-        let d = d.normalize();
+        let d = d.unit().get();
         if line {
             assert!(
                 (d - (to - from).normalize()).norm() < 1e-12,
@@ -340,24 +357,25 @@ fn a_cusp_corner_is_read_one_order_down() {
     use crate::test_support_fixtures::line;
     let tol = Tol::witness();
     let o = Point3::origin();
-    let circle = geom::Curve3::circle(o, Vec3::unit_z(), 1.0, Vec3::unit_x());
+    let circle = geom::Curve3::circle(
+        o,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let (a, b, c) = (
         Point3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 1.0, 0.0),
         Point3::new(1.0, 1.0, 0.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(geom::Surface::Plane {
-        origin: o,
-        normal: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
     });
     let wall = body.add_surface(geom::Surface::Cylinder {
-        origin: o,
-        axis: Vec3::unit_z(),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     let arc = body
         .mev(
@@ -398,7 +416,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         line(c, a),
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -407,7 +425,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         seed.face,
         FaceSurface::Shared {
             key: plane,
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
         },
     )
     .unwrap();
@@ -530,7 +548,7 @@ fn arc_on(
     };
     let axis = if turn(axis) < 0.0 { -axis } else { axis };
     geom_brep::EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(center, axis, radius, u),
+        geom::Curve3::circle(center, axis, geom_core::Size::fixture(radius), u),
         0.0,
         turn(axis),
     )
@@ -561,7 +579,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
     let mut body = Body::<f64>::new();
     // A tetrahedron by Euler's operators, every edge a chord, then its
     // curved edges and its faces put on their carriers.
-    let seed = body.mvfs(tip, true).unwrap();
+    let seed = body.mvfs(tip, geom_brep::FaceSense::ALONG).unwrap();
     let ab = body
         .mev_line(
             MevSite::Lone {
@@ -653,9 +671,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
         body.set_edge_curve(e, spec, tol).unwrap();
     }
     let plane = |origin: Point3<f64>, normal: Vec3<f64>, u_ref: Vec3<f64>| geom::Surface::Plane {
-        origin,
-        normal,
-        u_ref,
+        frame: geom::Frame::new(origin, normal, u_ref),
     };
     let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
     for f in faces {
@@ -672,17 +688,21 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
             (false, true, true, true) => (plane(base, x, Vec3::unit_y()), true),
             (true, false, true, true) => (
                 geom::Surface::Sphere {
-                    center: centre,
-                    radius,
-                    axis: x,
-                    u_ref: Vec3::unit_y(),
+                    frame: geom::Frame::new(centre, x, Vec3::unit_y()),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
                 },
                 false,
             ),
             other => panic!("a face of the tetrahedron: {other:?}"),
         };
-        body.set_face_surface(f, FaceSurface::New { surface, sense })
-            .unwrap();
+        body.set_face_surface(
+            f,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+        )
+        .unwrap();
     }
     let thorn_tip = body
         .vertices
@@ -721,7 +741,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
 /// The census finds exactly one more crossing, and it is expected: the
 /// box's far corner, `e₀ + e₁ + e₂` from the tip, lands on the thorn's
 /// line edge inside the thorn, where the two solids' boundaries cross
-/// too. Near the origin and a kilometre off it. Red where a horn reads as
+/// too. Near the origin and placed with `far = 450` (largest coordinate near 900 m). Red where a horn reads as
 /// the whole turn, a thorn's side reads the other way, the cone round it
 /// is not read, or the thorn inside the corner's material passes.
 #[test]
@@ -736,7 +756,7 @@ fn a_thorn_of_its_own_reads_its_horns_one_order_down() {
         Vec3::new(0.3, -0.1, 0.3),
         Vec3::new(0.3, -0.2, -0.2),
     ];
-    for far in [0.0, 1e3] {
+    for far in [0.0, 4.5e2] {
         let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
         let (body, corner, ties) = thorn_and_corner(c, away);
         let (planar, verdict) = read(&body, corner, &ties);
@@ -806,7 +826,7 @@ fn a_self_touch_at_a_lone_vertex_of_a_curved_wall_refuses_as_a_lone_loop() {
         .find(|(_, f)| {
             matches!(
                 body.get_surface(f.surface),
-                Some(geom::Surface::Cylinder { .. })
+                Ok(geom::Surface::Cylinder { .. })
             )
         })
         .map(|(k, _)| k)
@@ -954,4 +974,387 @@ fn a_bound_is_a_circles_only_on_a_circle() {
         kinds.contains(&false),
         "the post's lines are not: {kinds:?}"
     );
+}
+
+/// A whole ball of radius 1 about the origin: one sphere face, a lone
+/// vertex at `pole` its one loop, no edge.
+fn whole_ball(pole: Point3<f64>) -> (Body<f64>, FaceKey) {
+    whole_face(
+        pole,
+        geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        },
+    )
+}
+
+/// One face that is the whole of `carrier`, a lone vertex at `pole` its
+/// one loop, no edge.
+fn whole_face(pole: Point3<f64>, carrier: geom::Surface<f64>) -> (Body<f64>, FaceKey) {
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(pole, geom_brep::FaceSense::ALONG).unwrap();
+    let carrier = body.add_surface(carrier);
+    body.set_face_surface(
+        seed.face,
+        crate::euler::FaceSurface::Shared {
+            key: carrier,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    (body, seed.face)
+}
+
+/// **A touch inside a face with no boundary edge reads its tangent
+/// plane.** A whole sphere face whose one loop is a lone vertex at its
+/// pole: its reach from the point from below is the ball's farthest
+/// point from it, a point of the face (`cover::face_reach_below`), so the
+/// half or whole plane has an arm and the face is read. Red where a face
+/// with no edge gives no reach from below (`NoEdge`, read as
+/// `Curved(Unreadable)`).
+#[test]
+fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
+    let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
+    let geo = snapshot(&body);
+    let p = Point3::new(1.0, 0.0, 0.0);
+    assert!(
+        tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).is_ok(),
+        "a whole sphere face with no edge reads its tangent plane at {p:?}"
+    );
+}
+
+/// **A whole ball's tangent plane is read over the face's reach at both
+/// bounds**: from below the ball's farthest point from the touch (the
+/// face is its whole carrier, so across the centre, `|p − c| + r = 2`,
+/// wherever its lone vertex stands), from above the cover's far distance,
+/// no nearer. Every direction of the plane carries both. Red where the
+/// plane takes its reach from above alone or from below alone, or where
+/// the reach from below stops at the lone vertex (`√2` here).
+#[test]
+fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
+    let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
+    let geo = snapshot(&body);
+    let p = Point3::new(1.0, 0.0, 0.0);
+    let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+    let mut read = 0;
+    for piece in &pieces {
+        let crate::link::TangentPiece::Sector(s) = piece else {
+            panic!("a whole plane holds sectors alone");
+        };
+        for &(a, b) in s.wedges() {
+            for d in [a, b] {
+                let geom_brep::LeverBounds::Between { below, above } = d.arm() else {
+                    panic!("the reach at both bounds: {:?}", d.arm());
+                };
+                assert!(
+                    (below.length() - 2.0).abs() < 1e-12,
+                    "from below the antipode: {below:?}"
+                );
+                assert!(
+                    above.length() >= below.length(),
+                    "from above no nearer: {above:?}"
+                );
+                read += 1;
+            }
+        }
+    }
+    assert!(read > 0, "the plane's directions read");
+}
+
+/// **A whole torus's tangent plane is read over the face's reach at both
+/// bounds**, as a whole ball's is: from below the torus's farthest point
+/// from the touch (the face is its whole carrier, so the far side of the
+/// tube across the axis, `√((ρ + R)² + h²) + r` for a touch at `ρ` from
+/// the axis and `h` off the ring's plane), wherever its lone vertex
+/// stands; from above the cover's far distance, no nearer. A ring torus
+/// of radii `R = 2`, `r = 0.5` about `z`, its lone vertex on the top of
+/// the tube at `(2, 0, 0.5)`; touched on the outer equator across from
+/// it, where the far point is `5` and the vertex `√10.5`, and up the tube,
+/// where it is `√18.25 + 0.5`. Red where the reach from below stops at
+/// the lone vertex, or where the torus arm of `cover::carrier_far_point`
+/// reads any other point.
+#[test]
+fn a_whole_torus_tangent_plane_is_read_at_its_far_side_across_the_axis() {
+    let (body, face) = whole_face(
+        Point3::new(2.0, 0.0, 0.5),
+        geom::Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        },
+    );
+    let geo = snapshot(&body);
+    let up = core::f64::consts::FRAC_PI_3;
+    for (p, far) in [
+        (Point3::new(0.0, 2.5, 0.0), 5.0),
+        (
+            Point3::new(2.0 + 0.5 * up.cos(), 0.0, 0.5 * up.sin()),
+            18.25_f64.sqrt() + 0.5,
+        ),
+    ] {
+        let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], band()).unwrap();
+        let mut read = 0;
+        for piece in &pieces {
+            let crate::link::TangentPiece::Sector(s) = piece else {
+                panic!("a whole plane holds sectors alone");
+            };
+            for &(a, b) in s.wedges() {
+                for d in [a, b] {
+                    let geom_brep::LeverBounds::Between { below, above } = d.arm() else {
+                        panic!("the reach at both bounds: {:?}", d.arm());
+                    };
+                    assert!(
+                        (below.length() - far).abs() < 1e-9,
+                        "from below the far side across the axis, {far}, at {p:?}: {below:?}"
+                    );
+                    assert!(
+                        above.length() >= below.length(),
+                        "from above no nearer at {p:?}: {above:?}"
+                    );
+                    read += 1;
+                }
+            }
+        }
+        assert!(read > 0, "the plane's directions read at {p:?}");
+    }
+}
+
+/// **A corner resting on a whole ball of its own solid is read as the
+/// base read it**: off the ball a rest, into it or straddling its
+/// tangent plane a crossing (the verdicts on `2417cd6b9a`). The ball is
+/// one sphere face with no edge, a lone vertex at its south pole; the
+/// corner stands at `(0.6, 0, 0.8)`, tied to the face.
+#[test]
+fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
+    let tol = Tol::witness();
+    for (what, edges, rest) in [
+        (
+            "off",
+            [[0.3, 0.1, -0.05], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]],
+            true,
+        ),
+        (
+            "into",
+            [[-0.3, 0.1, 0.15], [-0.3, -0.1, 0.1], [-0.2, 0.05, 0.3]],
+            false,
+        ),
+        (
+            "straddling",
+            [[-0.2, 0.2, 0.1], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]],
+            false,
+        ),
+    ] {
+        let (mut body, face) = whole_ball(Point3::new(0.0, 0.0, -1.0));
+        let n = Vec3::new(0.6, 0.0, 0.8);
+        let t = Vec3::unit_y();
+        let w = n.cross(t);
+        let p = Point3::origin() + n;
+        let [mut a, mut b, e] = edges.map(|[x, y, z]| n * x + t * y + w * z);
+        if a.cross(b).dot(e) < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let part = mapped_cube::<f64>(move |u, v, q| p + a * u + b * v + e * q, tol);
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|&v| {
+                !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9
+            })
+            .unwrap();
+        let ties = Ties {
+            vf: vec![(corner, face)],
+            ..Ties::default()
+        };
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        if rest {
+            assert!(matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
+        } else {
+            assert_eq!(got, TouchVerdict::Crossing, "{what}");
+        }
+    }
+}
+
+/// **A box edge lifted off a post's wall rests whatever the post's
+/// height** (the short-edge class): a parallelepiped's corner tied at
+/// the post's corner, one edge 0.3 long lifted `0.3·d` off the wall.
+/// `2417cd6b9a` rests it from a lift of 1.7e-8 at every height; a drawn
+/// direction levered at the wedge's shortest bound (the post's height)
+/// refused it below `3e-9 / h`. Read over the wedge's far side along it,
+/// the wall's 1.6 at every height, it rests from the base's lift.
+#[test]
+fn a_box_edge_off_a_wall_rests_whatever_the_posts_height() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    for h in [1.0, 1e-1, 1e-2, 1e-3, 1e-4] {
+        for d in [1e-6, 1e-7] {
+            let edges = [[d * 0.3, 0.3, 0.0], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]];
+            let (body, corner, ties) = seat_r(R, h, c, Seat::Corner, edges);
+            let (_, verdict) = read(&body, corner, &ties);
+            assert!(
+                matches!(verdict, TouchVerdict::Rest(_)),
+                "h = {h:e}, lift {:e}: {verdict:?}",
+                0.3 * d
+            );
+        }
+    }
+}
+
+/// **A corner with a short edge beside a long one, a lift off a
+/// neighbour, reads as `2417cd6b9a` read it** (the battery's corner 135,
+/// its short edge scaled 1, 3 and 10 times, its long edge lifted 3e-8):
+/// the base's verdicts, asserted.
+#[test]
+fn a_short_edge_beside_a_long_one_reads_as_the_base_read_it() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    for s in [1.0, 3.0, 10.0] {
+        let e2 = [0.02261115 * s, -0.028405169999999997 * s, -0.01598697 * s];
+        let edges = [
+            [-0.3, 3.0e-8, 0.0],
+            [-0.297972, -0.2743023, -0.23102699999999998],
+            e2,
+        ];
+        let (body, corner, ties) = seat(c, Seat::Corner, edges);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "short x{s}: {verdict:?}"
+        );
+    }
+}
+
+/// **A corner seated on the post's arc, one box edge 3 m long lifted
+/// 3e-8 off the arc's tangent at its tip, refuses in band** (the
+/// reviewers' battery, Arc #157, near the origin and a kilometre off).
+/// The deciding reading is the arc's tangent, a direction of the
+/// wall's half plane, against the plane through that box edge: at the
+/// face's reach from the point, 1.503, it stands `9.6e-9` off, inside
+/// the band `(1e-9, 1e-8)`, and the verdict is `InBand`. `2417cd6b9a`
+/// read the half plane at its fan's rim, `1.01/cos(π/8)` past the
+/// face's reach (1.643, 9% beyond the face), where it stands `1.05e-8`
+/// off and decides `Crossing`. The half plane is read at its face's
+/// reach; the class this refuses is with Ev.
+#[test]
+fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    if !(zero < 9.6e-9 && 9.6e-9 < escalate) {
+        test_utils::vacuity::stood_down(
+            "a band not holding 9.6e-9",
+            "the deciding reading is decided at this band, so the face's reach is not what refuses",
+        );
+        return;
+    }
+    let edges = [
+        [-0.2465499, 0.08876159999999997, -0.20494530000000002],
+        [3.0000000000000004e-8, 3.0, 0.0],
+        [
+            -0.05900999999999999,
+            -0.04193789999999998,
+            0.15769950000000002,
+        ],
+    ];
+    // Near the origin, and a kilometre off inside the session box
+    // (`geom_core::tolerance::SESSION_BOX_EXTENT`, every coordinate within
+    // 1e3 m): the battery's own placement, two kilometres down `y`, now
+    // lies outside it and does not build.
+    for far in [0.0, 1.0] {
+        let c = Point3::new(0.3 + 600.0 * far, 0.2 - 700.0 * far, 400.0 * far);
+        let (body, corner, ties) = seat(c, Seat::Arc, edges);
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::InBand),
+            "at {c:?}"
+        );
+    }
+}
+
+/// **A parallelepiped's corner at a thorn's tip, its edges some 3e5
+/// apart in length, reads as `2417cd6b9a` read it** (the reviewers'
+/// second battery, Thorn #231; [`thorn_and_corner`]): one edge about 30 m
+/// long, two about 1e-4 m, the last of them lifted `7e-10` off the plane
+/// of `y` and `z` through the tip. Its parity arcs
+/// at the probes' extent read nothing; read out at the references' own
+/// extent, as the point picture reads its references at their own reach
+/// ([`crate::link`]'s `ArcReach::Out`), they read, and the corner rests.
+/// The same at a ratio of 3e3, where the near reading already answers.
+#[test]
+fn a_corner_in_a_thorn_with_edges_3e5_apart_rests_as_the_base_read_it() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    let short = Vec3::new(2.44715e-5, 7.05144e-5, 3.5884300000000005e-5);
+    let lifted = Vec3::new(-0.0001, 0.0, 7e-10);
+    for long in [
+        Vec3::new(-1e-5, -22.94289, 18.5775),
+        Vec3::new(-1e-5, -22.94289, 18.5775) * 0.01,
+    ] {
+        let (body, corner, ties) = thorn_and_corner(c, [short, long, lifted]);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "|long| {:e}: {verdict:?}",
+            long.norm()
+        );
+    }
+}
+
+/// **A box edge off a whole ball rests wherever the ball's lone vertex
+/// stands** (row D-R1 of the second reading): a whole sphere face whose
+/// one loop is a lone vertex `gap` radians from the touch, a
+/// parallelepiped's corner on the ball with one 0.3 m edge lifted `3e-7`
+/// at its tip. `2417cd6b9a` rests it at every gap. Read from the lone
+/// vertex, the tangent plane's reach from below fell with the gap and
+/// refused the body below `escalate / gap`; read from the carrier, the
+/// ball's farthest point, it rests at every gap.
+#[test]
+fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
+    let tol = Tol::witness();
+    for gap in [1.0f64, 1e-2, 1e-4] {
+        let d = 1e-6;
+        let n = Vec3::new(0.6, 0.0, 0.8);
+        let t = Vec3::unit_y();
+        let w = n.cross(t);
+        let (mut body, face) = whole_ball(Point3::origin() + n * gap.cos() + w * gap.sin());
+        let p = Point3::origin() + n;
+        let edges = [[d * 0.3, 0.3, 0.0], [0.3, -0.1, 0.1], [0.3, 0.05, -0.1]];
+        let [mut a, mut b, e] = edges.map(|[x, y, z]| n * x + t * y + w * z);
+        if a.cross(b).dot(e) < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let part = mapped_cube::<f64>(move |u, v, q| p + a * u + b * v + e * q, tol);
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|&v| {
+                !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-9
+            })
+            .unwrap();
+        let ties = Ties {
+            vf: vec![(corner, face)],
+            ..Ties::default()
+        };
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).unwrap();
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
+    }
 }

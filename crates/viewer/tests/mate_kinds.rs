@@ -1,6 +1,6 @@
 //! **Every one-pick mate kind, picked through the cursor and committed.**
 //!
-//! The mate tool reads a plane off a face, an axis off a face's carrier
+//! The placement editor reads a plane off a face, an axis off a face's carrier
 //! or an edge's line, a point off a vertex or a carrier's or a circle's
 //! centre, and a direction off a flat face's normal, a round face's
 //! axis or an edge's line. Each
@@ -23,8 +23,8 @@ use pncad::select::EntityKind;
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
 use viewer::input::ViewportSize;
-use viewer::matetool::{MateChoice, MateToolError};
 use viewer::pickindex::{PickIndex, PickKinds, PickedKind};
+use viewer::placement::{PlacementChoice, PlacementError};
 use viewer::session::{DocSession, Hovered, SessionOp};
 use viewer::tools::{ToolKind, Tools};
 
@@ -110,13 +110,16 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1.0e-6
 }
 
-/// The mate tool opened, fed `picks` by the selection ops a click on
-/// each makes, as the frame feeds them.
+/// The placement editor opened, fed `picks` by the selection ops a click on
+/// each makes, as the frame feeds them — the first twice: its opening
+/// click only chooses the placement.
 fn mate_fed(session: &DocSession, index: &PickIndex, picks: &[Hovered]) -> Tools {
     let mut tools = Tools::new();
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let ops: Vec<SessionOp> = picks
         .iter()
+        .take(1)
+        .chain(picks)
         .map(|pick| SessionOp::Select(pick.selection()))
         .collect();
     let notices = tools.feed(session.doc(), Ok(index), &ops);
@@ -124,8 +127,8 @@ fn mate_fed(session: &DocSession, index: &PickIndex, picks: &[Hovered]) -> Tools
     tools
 }
 
-fn choice(kind: VarKind, flip: bool) -> MateChoice {
-    MateChoice {
+fn choice(kind: VarKind, flip: bool) -> PlacementChoice {
+    PlacementChoice {
         kind,
         flip,
         values: Vec::new(),
@@ -134,23 +137,23 @@ fn choice(kind: VarKind, flip: bool) -> MateChoice {
 
 /// **The cursor's rule admits exactly what the chosen kind reads**:
 /// for every offered kind, the entities the rule may answer are the
-/// entities the kind's poses read (`matetool::reads`, the kernel's
+/// entities the kind's poses read (`placement::reads`, the kernel's
 /// seats), so a plane's cursor can never land on an edge and a point's
-/// can always land on a vertex; with no mate tool open the kind chosen
+/// can always land on a vertex; with no placement editor open the kind chosen
 /// changes nothing.
 #[test]
 fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
     let mut tools = Tools::new();
     assert_eq!(tools.pick_kinds_choosing(VarKind::Point), PickKinds::Any);
-    tools.open(ToolKind::Mate);
+    tools.open(ToolKind::Place);
     let entities = [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex];
-    for (kind, _) in viewer::matetool::MATE_KINDS {
+    for (kind, _) in viewer::placement::MATE_KINDS {
         let rule = tools.pick_kinds_choosing(kind);
         let admitted: Vec<EntityKind> = entities
             .into_iter()
             .filter(|&entity| PickedKind::of(entity).is_some_and(|picked| rule.admits(picked)))
             .collect();
-        let reads = viewer::matetool::reads(kind);
+        let reads = viewer::placement::reads(kind);
         assert!(
             reads.iter().all(|entity| admitted.contains(entity)),
             "{kind:?}: the rule {rule:?} admits what the kind reads"
@@ -168,14 +171,18 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
             !rule.admits(PickedKind::Profile),
             "{kind:?}: no mate reads a profile, so the rule {rule:?} offers none"
         );
+        assert!(
+            kind == VarKind::Direction || rule.admits(PickedKind::Datum),
+            "{kind:?}: a datum is a far side through its role, so the rule {rule:?} offers it"
+        );
     }
     assert_eq!(
-        viewer::matetool::reads(VarKind::Plane),
+        viewer::placement::reads(VarKind::Plane),
         [EntityKind::Face],
         "a plane reads a face alone"
     );
     assert!(
-        viewer::matetool::reads(VarKind::Point).contains(&EntityKind::Vertex),
+        viewer::placement::reads(VarKind::Point).contains(&EntityKind::Vertex),
         "a point reads a vertex"
     );
 }
@@ -206,13 +213,13 @@ fn two_straight_edges_mated_as_axes_are_collinear() {
     assert_eq!((b_edge.node, a_edge.node), (bench.post_b, bench.post_a));
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     // post_b is in a space of its own: its "into" row set to the other
     // body's.
     common::into_to_space(&session, &mut tool);
     let tool = &tool;
     match common::proposed(&session, tool, choice(VarKind::Plane, true)) {
-        Err(MateToolError::KindDoesNotRead {
+        Err(PlacementError::KindDoesNotRead {
             side, kind, entity, ..
         }) => {
             assert_eq!(
@@ -288,7 +295,7 @@ fn a_vertex_mated_on_a_vertex_coincides() {
     );
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     // post_b is in a space of its own: its "into" row set to the other
     // body's.
     common::into_to_space(&session, &mut tool);
@@ -296,7 +303,7 @@ fn a_vertex_mated_on_a_vertex_coincides() {
     assert!(
         matches!(
             common::proposed(&session, tool, choice(VarKind::Point, true)),
-            Err(MateToolError::NoSense {
+            Err(PlacementError::NoSense {
                 kind: VarKind::Point
             })
         ),
@@ -344,7 +351,7 @@ fn an_edge_mated_as_a_direction_runs_parallel() {
     assert!(along.len() >= 2, "the shelf's edge is drawn");
     asm::unpin(&mut session, bench.post_b);
     let tools = mate_fed(&session, &index, &picks);
-    let mut tool = tools.mate().expect("the mate tool is open").clone();
+    let mut tool = tools.placement().expect("the Place tool is open").clone();
     common::into_to_space(&session, &mut tool);
     let proposal = common::proposed(&session, &tool, choice(VarKind::Direction, false))
         .expect("two edges mate as directions");
@@ -413,7 +420,7 @@ fn a_circular_edge_is_coaxial_with_a_cylinder_face() {
     let tools = mate_fed(&session, &index, &picks);
     let proposal = common::proposed(
         &session,
-        tools.mate().expect("the mate tool is open"),
+        tools.placement().expect("the Place tool is open"),
         choice(VarKind::Axis, false),
     )
     .expect("a rim and a cylinder mate as axes");
@@ -484,7 +491,7 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
     let tools = mate_fed(&session, &index, &picks);
     let proposal = common::proposed(
         &session,
-        tools.mate().expect("the mate tool is open"),
+        tools.placement().expect("the Place tool is open"),
         choice(VarKind::Direction, false),
     )
     .expect("a cylinder's face and an edge mate as directions");
@@ -520,10 +527,11 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
 /// vertex fills on each side, written `PoseDef::Through`. The two posts
 /// are one part, so the commit draws post_b's corner on post_a's and its
 /// edge on post_a's edge: every freedom is fixed, and no value is left.
+/// An offset on its far side then stands it off along the edge.
 #[test]
 fn a_frame_mated_on_a_frame_coincides() {
     use pncad::document::{Operand, pose::PoseDef};
-    use viewer::matetool::{MateSeat, MateTool};
+    use viewer::placement::{MateSeat, PlacementEditor};
     const INSIDE: f64 = 2.0e-4;
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-frame", tol);
@@ -564,7 +572,8 @@ fn a_frame_mated_on_a_frame_coincides() {
     asm::unpin(&mut session, bench.post_b);
     // The frame chosen before its seats are picked: under one seat a
     // second pick would replace the first.
-    let mut tool = MateTool::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
     tool.add_mate(VarKind::Frame);
     for pick in &picks {
         let event = match pick.selection() {
@@ -574,7 +583,7 @@ fn a_frame_mated_on_a_frame_coincides() {
         };
         assert!(event.is_none(), "the pick is taken: {event:?}");
     }
-    let row = &tool.rows()[tool.active()];
+    let row = &tool.rows()[tool.active().expect("a pick focused a row")];
     for side in [MateSide::On, MateSide::To] {
         for seat in [MateSeat::Axis, MateSeat::Point] {
             assert!(
@@ -588,7 +597,7 @@ fn a_frame_mated_on_a_frame_coincides() {
         .expect("two frames propose");
     let mate = &proposal.mates[0].mate;
     assert!(
-        matches!(&mate.on, Operand::Pose(def) if matches!(**def, PoseDef::Through { .. })),
+        matches!(&mate.on.read, Operand::Pose(def) if matches!(**def, PoseDef::Through { .. })),
         "the on side is a frame through an axis and a point: {:?}",
         mate.on
     );
@@ -608,6 +617,31 @@ fn a_frame_mated_on_a_frame_coincides() {
     );
     let moved = edge_where(&index, bench.post_b, |p| near(p.x, s) && near(p.y, 0.0));
     assert!(moved.len() >= 2, "post_b's edge is drawn on post_a's");
+
+    // An offset on the frame's far side slides it along its own `z`,
+    // the edge's line: the corner moves along the edge, by the offset,
+    // up: the sign this edge's own direction gives its `z`.
+    const OFFSET: f64 = 0.005;
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    tool.set_offset(0, Some(common::len(OFFSET)));
+    let proposal = common::proposed(&session, &tool, choice(VarKind::Frame, false))
+        .expect("the frame stood off proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let index = asm::index_of(&session);
+    let legs = index.vertex_legs_for(b_vertex, &DisplayView::none());
+    let [from, to] = *legs.first().expect("a drawn vertex is marked");
+    let off = Point3::new(
+        (from.x + to.x) / 2.0,
+        (from.y + to.y) / 2.0,
+        (from.z + to.z) / 2.0,
+    );
+    assert!(
+        near(off.x, 0.0) && near(off.y, 0.0) && near(off.z - top, OFFSET),
+        "post_b's corner stands off post_a's along the edge: {off:?}"
+    );
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
@@ -621,7 +655,7 @@ fn a_frame_mated_on_a_frame_coincides() {
 #[test]
 fn striking_a_point_or_a_direction_drops_nothing_silently() {
     use pncad::document::{Coord, Dimension, SlotId, VarName};
-    use viewer::matetool::{MateTool, ValueFrom};
+    use viewer::placement::{PlacementEditor, ValueFrom};
     let tol = Tol::witness();
     let bench = asm::bench("matekinds-strike", tol);
     let mut session = asm::open_bench(&bench, tol);
@@ -636,7 +670,8 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
         panic!("a cursor on each corner picks the vertex")
     };
     let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
-    let mut tool = MateTool::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
     tool.add_mate(VarKind::Direction);
     tool.pick(session.doc(), post_top);
     tool.pick(session.doc(), shelf_bottom);
@@ -697,7 +732,7 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
         .collect();
     let (doc, ev) = session.landed_pair().expect("landed");
     for mate in mates {
-        let struck = MateTool::edit_striking(doc, mate)
+        let struck = PlacementEditor::edit_striking(doc, mate)
             .expect("a mate of the bundle")
             .proposal(doc, ev, tol)
             .unwrap_or_else(|error| panic!("striking {mate:?} proposes: {error}"));
@@ -720,15 +755,355 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
                 struck.dropped
             );
         }
-        let read = |rows: &[viewer::matetool::ValueRow]| {
+        let read = |rows: &[viewer::placement::ValueRow]| {
             rows.iter()
-                .any(|row| viewer::matetool::value_text(doc, &row.by).contains("pa"))
+                .any(|row| viewer::placement::value_text(doc, &row.by).contains("pa"))
         };
         assert!(
             read(&struck.values) || read(&struck.dropped),
             "striking {mate:?}: pa is read or said dropped: {:?} / {:?}",
             struck.values,
             struck.dropped
+        );
+    }
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **A landed frame mate stands through reconcile and its
+/// line says each seat as itself, and each side's copy apart**: the
+/// frame of `a_frame_mated_on_a_frame_coincides`, landed, loaded,
+/// reconciled, then read by `PlacementEditor::line`.
+#[test]
+fn a_landed_frame_mate_says_each_seat_and_each_side() {
+    use viewer::placement::PlacementEditor;
+    const INSIDE: f64 = 2.0e-4;
+    let tol = Tol::witness();
+    let bench = asm::bench("landed-frame-said", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let index = asm::index_of(&session);
+    let top = asm::POST_HEIGHT;
+    let s = asm::POST_SECTION;
+    let edge_of = |node, x: f64| edge_where(&index, node, |p| near(p.x, x) && near(p.y, 0.0));
+    let (on_b, on_a) = (
+        edge_of(bench.post_b, asm::POST_B_AT[0] + s),
+        edge_of(bench.post_a, s),
+    );
+    let camera = front_camera(Point3::new(0.04, 0.0, 0.025));
+    let vertex_at =
+        |at: Point3<f64>| hovered(&session, &index, &camera, at, PickKinds::WithVertices);
+    let edge_at = |at: Point3<f64>| hovered(&session, &index, &camera, at, PickKinds::Any);
+    let picks = [
+        edge_at(middle(&on_b)),
+        vertex_at(Point3::new(
+            asm::POST_B_AT[0] + INSIDE,
+            INSIDE,
+            top - INSIDE,
+        )),
+        edge_at(middle(&on_a)),
+        vertex_at(Point3::new(INSIDE, INSIDE, top - INSIDE)),
+    ];
+    asm::unpin(&mut session, bench.post_b);
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    tool.add_mate(VarKind::Frame);
+    for pick in &picks {
+        let event = match pick.selection() {
+            viewer::session::Selection::Edge(edge) => tool.pick(session.doc(), edge),
+            viewer::session::Selection::Vertex(vertex) => tool.pick(session.doc(), vertex),
+            other => panic!("an edge or a vertex: {other:?}"),
+        };
+        assert!(event.is_none(), "the pick is taken: {event:?}");
+    }
+    let picked = tool.line(0, pncad::document::Speaker::of(session.doc()));
+    common::into_to_space(&session, &mut tool);
+    let proposal = common::proposed(&session, &tool, choice(VarKind::Frame, false))
+        .expect("two frames propose");
+    common::commit_mate(&mut session, proposal.op());
+    let mut tool = PlacementEditor::edit(session.committed_doc(), bench.post_b)
+        .expect("post_b is a placement");
+    let loaded = tool.rows().to_vec();
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "reconcile lost nothing: {events:?}");
+    assert_eq!(
+        tool.rows(),
+        loaded,
+        "the loaded frame mate stands as written"
+    );
+    let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    eprintln!("frame, picked: {picked}");
+    eprintln!("frame, landed: {line}");
+    eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
+    let text = viewer::tree::said(&line);
+    let said: Vec<&str> = text.split("; ").collect();
+    let seat = |role: &str| {
+        said.iter()
+            .find_map(|part| part.strip_prefix(role))
+            .unwrap_or_else(|| panic!("`{role}` in {line}"))
+            .to_owned()
+    };
+    let mut wrong = Vec::new();
+    if seat("on axis: ") == seat("on point: ") {
+        wrong.push("the on axis seat says the point seat's entity");
+    }
+    // Each side's seats are read on its own copy: `on` on post_b, `to` on
+    // post_a. (Two unlabelled copies are said alike in plain text, the
+    // pick line's words as well, so the copies are told apart here by
+    // what each seat holds.)
+    use viewer::placement::{MateSideDraft, SeatReads, WrittenReads};
+    let bodies = |side: MateSide| match tool.rows()[0].side(side) {
+        MateSideDraft::Written {
+            reads: WrittenReads::Seats(seats),
+            ..
+        } => seats
+            .iter()
+            .map(|(_, reads)| match reads {
+                SeatReads::Entities(_, on) => on.map(|on| on.node()),
+                other => panic!("{side:?}: a seat reads an entity: {other:?}"),
+            })
+            .collect::<Vec<_>>(),
+        other => panic!("{side:?}: as written, seat by seat: {other:?}"),
+    };
+    if bodies(MateSide::On) != [Some(bench.post_b); 2] {
+        wrong.push("on's seats are not read on post_b's copy");
+    }
+    if bodies(MateSide::To) != [Some(bench.post_a); 2] {
+        wrong.push("to's seats are not read on post_a's copy");
+    }
+    assert!(wrong.is_empty(), "{wrong:?}: {line}");
+    assert_eq!(line, picked, "the landed frame reads as its picks did");
+
+    // One seat of the loaded `to` picked again: the other stays as
+    // written, and the mate still proposes.
+    use viewer::placement::{MateSeat, SeatHold};
+    tool.focus(0);
+    let viewer::session::Selection::Edge(edge) = picks[2].selection() else {
+        panic!("the third pick is an edge")
+    };
+    assert!(tool.pick(session.committed_doc(), edge).is_none());
+    let to = tool.rows()[0].side(MateSide::To);
+    assert!(
+        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(_)))
+            && matches!(to.seat(MateSeat::Point), Some(SeatHold::Written(..))),
+        "the axis seat re-seated, the point seat kept as written: {to:?}"
+    );
+    assert_eq!(
+        tool.line(0, pncad::document::Speaker::of(session.committed_doc())),
+        picked,
+        "the re-seated frame reads as before"
+    );
+    common::proposed(&session, &tool, choice(VarKind::Frame, false))
+        .expect("the re-seated frame proposes");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **Two landed mates, a direction and a point; mate 1
+/// struck through the live loop (offer, landed, reconcile) leaves the
+/// point mate as mate 1, as written, reading as itself**.
+#[test]
+#[allow(clippy::result_large_err)]
+fn a_struck_first_mate_renumbers_the_second_as_written() {
+    use viewer::placement::PlacementEditor;
+    let tol = Tol::witness();
+    let bench = asm::bench("struck-renumbers", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let index = asm::index_of(&session);
+    let top = asm::POST_HEIGHT;
+    let camera = front_camera(Point3::new(0.04, 0.0, 0.025));
+    let [Hovered::Vertex(b_vertex), Hovered::Vertex(a_vertex)] = [
+        Point3::new(asm::POST_B_AT[0] + asm::POST_SECTION, 0.0, top),
+        Point3::new(asm::POST_SECTION, 0.0, top),
+    ]
+    .map(|at| hovered(&session, &index, &camera, at, PickKinds::WithVertices)) else {
+        panic!("a cursor on each corner picks the vertex")
+    };
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    tool.add_mate(VarKind::Direction);
+    tool.pick(session.doc(), post_top);
+    tool.pick(session.doc(), shelf_bottom);
+    tool.set_sense(0, true);
+    tool.add_mate(VarKind::Point);
+    tool.pick(session.doc(), b_vertex);
+    tool.pick(session.doc(), a_vertex);
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, tol).expect("proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let mut tool = PlacementEditor::edit(session.committed_doc(), bench.post_b)
+        .expect("post_b is a placement");
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(tool.rows().len(), 2, "two loaded mates");
+    let point_line = tool.line(1, pncad::document::Speaker::of(session.committed_doc()));
+    let point_row = tool.rows()[1].clone();
+    tool.strike(0, true);
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let op = tool
+        .offer(doc, ev, tol, |op| session.bundle_door(op))
+        .unwrap_or_else(|| panic!("the strike commits: {:?}", tool.pending()));
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let dropped = tool.landed(session.committed_doc());
+    assert!(dropped.is_empty(), "{dropped:?}");
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    eprintln!("renumber, point before: {point_line}");
+    eprintln!("renumber, mate 1 after: {line}");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+    assert_eq!(tool.rows().len(), 1, "one mate left");
+    assert_eq!(
+        tool.rows()[0].kind(),
+        VarKind::Point,
+        "the point mate is mate 1"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            tool.rows()[0].side(side).is_written(),
+            "{side:?} as written"
+        );
+    }
+    assert_eq!(
+        tool.rows()[0].side(MateSide::To),
+        point_row.side(MateSide::To),
+        "mate 1's to is the point mate's"
+    );
+    assert!(!tool.differs_from_base() && tool.pending().is_none());
+    assert_eq!(line, point_line, "mate 1 reads as the point mate read");
+}
+
+/// **A loaded frame mate turned over and stood off,
+/// one seat of each side picked again on the very entity it was written
+/// on, proposes the bundle it was loaded from**: the kept seat's read as
+/// written sits in the side under the row's sense and offset as a picked
+/// seat's does, so neither the flip nor the offset is lost or doubled.
+#[test]
+fn a_turned_offset_frame_reseated_on_its_own_entities_proposes_itself() {
+    use viewer::placement::{MateSeat, PlacementEditor, SeatHold};
+    const INSIDE: f64 = 2.0e-4;
+    let tol = Tol::witness();
+    let bench = asm::bench("turned-offset-reseat", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let index = asm::index_of(&session);
+    let top = asm::POST_HEIGHT;
+    let s = asm::POST_SECTION;
+    let edge_of = |node, x: f64| edge_where(&index, node, |p| near(p.x, x) && near(p.y, 0.0));
+    let (on_b, on_a) = (
+        edge_of(bench.post_b, asm::POST_B_AT[0] + s),
+        edge_of(bench.post_a, s),
+    );
+    let camera = front_camera(Point3::new(0.04, 0.0, 0.025));
+    let vertex_at =
+        |at: Point3<f64>| hovered(&session, &index, &camera, at, PickKinds::WithVertices);
+    let edge_at = |at: Point3<f64>| hovered(&session, &index, &camera, at, PickKinds::Any);
+    let picks = [
+        edge_at(middle(&on_b)),
+        vertex_at(Point3::new(
+            asm::POST_B_AT[0] + INSIDE,
+            INSIDE,
+            top - INSIDE,
+        )),
+        edge_at(middle(&on_a)),
+        vertex_at(Point3::new(INSIDE, INSIDE, top - INSIDE)),
+    ];
+    let pick = |tool: &mut PlacementEditor,
+                doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+                at: usize| {
+        let event = match picks[at].selection() {
+            viewer::session::Selection::Edge(edge) => tool.pick(doc, edge),
+            viewer::session::Selection::Vertex(vertex) => tool.pick(doc, vertex),
+            other => panic!("an edge or a vertex: {other:?}"),
+        };
+        assert!(event.is_none(), "pick {at} is taken: {event:?}");
+    };
+    asm::unpin(&mut session, bench.post_b);
+    let mut tool =
+        PlacementEditor::edit(session.doc(), bench.post_b).expect("post_b is a placement");
+    tool.add_mate(VarKind::Frame);
+    for at in 0..picks.len() {
+        pick(&mut tool, session.doc(), at);
+    }
+    tool.set_offset(0, Some(viewer::test_support::len(0.005)));
+    common::into_to_space(&session, &mut tool);
+    let proposal = common::proposed(&session, &tool, choice(VarKind::Frame, true))
+        .expect("two frames, turned and stood off, propose");
+    common::commit_mate(&mut session, proposal.op());
+    let landed = |session: &DocSession| {
+        let doc = session.committed_doc();
+        match doc.node(bench.post_b).map(|node| node.authored(doc)) {
+            Some(pncad::document::Node::InstantiatePart { constraints, .. }) => constraints
+                .iter()
+                .find_map(|c| c.mate().cloned())
+                .expect("the landed frame mate"),
+            other => panic!("post_b is an instance: {other:?}"),
+        }
+    };
+    let written = landed(&session);
+    eprintln!("written: {written:?}");
+    let stood = {
+        let (doc, _) = session.landed_pair().expect("landed");
+        common::solve(&session, doc, tol)
+            .placement(doc, bench.post_b)
+            .expect("the frame mate places post_b")
+    };
+    // Each side re-seated at each seat in turn, on the entity it was
+    // written on: what the editor proposes is the bundle's own mate.
+    for (side, seat, at) in [
+        (MateSide::To, MateSeat::Point, 3),
+        (MateSide::To, MateSeat::Axis, 2),
+        (MateSide::On, MateSeat::Axis, 0),
+        (MateSide::On, MateSeat::Point, 1),
+    ] {
+        let mut tool = PlacementEditor::edit(session.committed_doc(), bench.post_b)
+            .expect("post_b is a placement");
+        let events = tool.reconcile(
+            session.committed_doc(),
+            session.name_run().expect("a landed run"),
+        );
+        assert!(events.is_empty(), "{events:?}");
+        tool.focus(0);
+        pick(&mut tool, session.committed_doc(), at);
+        let drafted = tool.rows()[0].side(side);
+        assert!(
+            matches!(drafted.seat(seat), Some(SeatHold::Picked(_))),
+            "{side:?} {seat:?} re-seated: {drafted:?}"
+        );
+        let other = MateSeat::of(VarKind::Frame)
+            .iter()
+            .copied()
+            .find(|&s| s != seat)
+            .expect("a frame has two seats");
+        assert!(
+            matches!(drafted.seat(other), Some(SeatHold::Written(..))),
+            "{side:?} {other:?} kept as written: {drafted:?}"
+        );
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let again = tool
+            .proposal(doc, ev, tol)
+            .unwrap_or_else(|e| panic!("{side:?} {seat:?} re-seated proposes: {e}"));
+        let mate = &again.mates[0].mate;
+        eprintln!("{side:?} {seat:?} re-seated: {mate:?}");
+        // Landed, the copy stands where the written mate stood it.
+        let outcome = session.perform(again.op());
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+        asm::assert_solved_at(
+            &session,
+            bench.post_b,
+            &stood,
+            &format!("{side:?} {seat:?} re-seated on its own entity stands the copy as written"),
         );
     }
     std::fs::remove_dir_all(&bench.dir).expect("removable");

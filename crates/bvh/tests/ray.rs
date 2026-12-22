@@ -12,7 +12,12 @@ test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/linalg/",];
 
 use bvh::test_support::{boxed, ray};
 use bvh::{Aabb, Bvh, Ray, RayCandidate};
+use geom_core::exact::Dyadic;
 use test_utils::fuzz;
+
+/// The query site every call in this file marks under.
+const SITE: geom_core::k_stats::QuerySite =
+    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
 
 fn items(cands: &[RayCandidate]) -> Vec<usize> {
     cands.iter().map(|c| c.item).collect()
@@ -28,7 +33,7 @@ fn zero_direction_on_slab_boundary_is_a_candidate() {
     let tree = Bvh::build(&[boxed([0.0; 3], [1.0; 3])]);
     // dir.x = 0, origin.x == min_x = 0: on the closed bound = inside.
     let r = ray([0.0, 0.5, -1.0], [0.0, 0.0, 1.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(items(&out), vec![0]);
     // Entry is metered by z: exact 1.0, reported within the documented
     // 4-ULP-per-endpoint conservative widening (and never above it).
@@ -49,16 +54,16 @@ fn zero_direction_outside_slab_prunes() {
     let tree = Bvh::build(&[boxed([0.0; 3], [1.0; 3])]);
     // Above the slab (o > hi).
     let r = ray([2.0, 0.5, -1.0], [0.0, 0.0, 1.0]);
-    assert_eq!(tree.ray(&r), Vec::<RayCandidate>::new());
+    assert_eq!(tree.ray(SITE, &r), Vec::<RayCandidate>::new());
     // Below the slab (o < lo) — the side the pre-fix code kept.
     let r = ray([-2.0, 0.5, -1.0], [0.0, 0.0, 1.0]);
-    assert_eq!(tree.ray(&r), Vec::<RayCandidate>::new());
+    assert_eq!(tree.ray(SITE, &r), Vec::<RayCandidate>::new());
     // Both sides even with NO other axis constraining (a zero-length
     // point ray strictly outside the slab).
     let r = ray([-2.0, 0.5, 0.5], [0.0, 0.0, 0.0]);
-    assert_eq!(tree.ray(&r), Vec::<RayCandidate>::new());
+    assert_eq!(tree.ray(SITE, &r), Vec::<RayCandidate>::new());
     let r = ray([2.0, 0.5, 0.5], [0.0, 0.0, 0.0]);
-    assert_eq!(tree.ray(&r), Vec::<RayCandidate>::new());
+    assert_eq!(tree.ray(SITE, &r), Vec::<RayCandidate>::new());
 }
 
 /// The reciprocal-overflow hole (R2's second witness class): a
@@ -72,7 +77,7 @@ fn subnormal_direction_does_not_prune_a_true_hit() {
     let b = boxed([1e-315, -1.0, -1.0], [2e-315, 5.0, 1.0]);
     let tree = Bvh::build(&[b]);
     let r = ray([0.0, 0.5, 0.0], [1e-315, 1.0, 0.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(items(&out), vec![0]);
     assert!(
         out[0].t_enter <= 1.0 && out[0].t_enter > 0.9,
@@ -91,7 +96,7 @@ fn entry_beyond_f64_range_stays_a_candidate_with_finite_t_enter() {
     let tree = Bvh::build(&[b]);
     // True t ≈ [1e330, 1.5e330]: beyond MAX, still a real intersection.
     let r = ray([0.0, 0.0, 0.0], [1e-30, 0.0, 0.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(items(&out), vec![0]);
     assert!(out[0].t_enter.is_finite(), "t_enter is never +∞");
     assert!(
@@ -106,7 +111,7 @@ fn entry_beyond_f64_range_stays_a_candidate_with_finite_t_enter() {
 fn negative_zero_direction_on_boundary_is_a_candidate() {
     let tree = Bvh::build(&[boxed([0.0; 3], [1.0; 3])]);
     let r = ray([0.0, 0.5, -1.0], [-0.0, 0.0, 1.0]);
-    assert_eq!(items(&tree.ray(&r)), vec![0]);
+    assert_eq!(items(&tree.ray(SITE, &r)), vec![0]);
 }
 
 /// A ray originating inside a box enters at exactly `t = 0` (the fold
@@ -115,7 +120,7 @@ fn negative_zero_direction_on_boundary_is_a_candidate() {
 fn origin_inside_box_enters_at_zero() {
     let tree = Bvh::build(&[boxed([0.0; 3], [1.0; 3])]);
     let r = ray([0.5, 0.5, 0.5], [1.0, 0.0, 0.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].t_enter, 0.0);
 }
@@ -126,7 +131,7 @@ fn origin_inside_box_enters_at_zero() {
 fn zero_extent_box_is_hittable() {
     let tree = Bvh::build(&[boxed([0.0, 0.0, 0.5], [1.0, 1.0, 0.5])]);
     let r = ray([0.5, 0.5, -1.0], [0.0, 0.0, 1.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(items(&out), vec![0]);
     assert!(
         out[0].t_enter <= 1.5 && out[0].t_enter > 1.5 - 1e-12,
@@ -145,7 +150,7 @@ fn poison_box_is_always_a_candidate() {
     // A ray pointing away from every real box still returns the
     // poison item.
     let r = ray([500.0, 500.0, 500.0], [1.0, 0.0, 0.0]);
-    let out = tree.ray(&r);
+    let out = tree.ray(SITE, &r);
     assert_eq!(items(&out), vec![7]);
     assert_eq!(out[0].t_enter, 0.0);
 }
@@ -158,7 +163,7 @@ fn poison_ray_returns_everything() {
     let boxes = vec![boxed([0.0; 3], [1.0; 3]); 5];
     let tree = Bvh::build(&boxes);
     let r = ray([0.0; 3], [f64::NAN, 0.0, 1.0]);
-    assert_eq!(items(&tree.ray(&r)), vec![0, 1, 2, 3, 4]);
+    assert_eq!(items(&tree.ray(SITE, &r)), vec![0, 1, 2, 3, 4]);
 }
 
 /// A box entirely behind the origin is pruned (its exit parameter is
@@ -168,7 +173,7 @@ fn poison_ray_returns_everything() {
 fn box_behind_origin_is_pruned() {
     let tree = Bvh::build(&[boxed([-2.0; 3], [-1.0; 3])]);
     let r = ray([0.0; 3], [1.0, 1.0, 1.0]);
-    assert_eq!(tree.ray(&r), Vec::<RayCandidate>::new());
+    assert_eq!(tree.ray(SITE, &r), Vec::<RayCandidate>::new());
 }
 
 /// The documented candidate order: ascending `t_enter`, ties broken by
@@ -182,14 +187,14 @@ fn candidates_order_by_entry_then_index() {
         boxed([1.0, -1.0, -1.0], [2.0, 1.0, 1.0]), // duplicate of 0: a tie
     ];
     let tree = Bvh::build(&boxes);
-    let out = tree.ray(&ray([0.0; 3], [1.0, 0.0, 0.0]));
+    let out = tree.ray(SITE, &ray([0.0; 3], [1.0, 0.0, 0.0]));
     assert_eq!(items(&out), vec![0, 2, 1]);
     assert_eq!(
         out[0].t_enter, out[1].t_enter,
         "duplicate boxes tie exactly"
     );
     // Unnormalized direction: doubling |dir| halves every t_enter.
-    let out2 = tree.ray(&ray([0.0; 3], [2.0, 0.0, 0.0]));
+    let out2 = tree.ray(SITE, &ray([0.0; 3], [2.0, 0.0, 0.0]));
     assert_eq!(items(&out2), vec![0, 2, 1]);
     assert!(out2[0].t_enter <= 0.5 && out2[0].t_enter > 0.5 - 1e-12);
 }
@@ -302,7 +307,7 @@ fn sweep_matches_brute_force_and_never_misses_true_hits() {
         }
         let r = ray(origin, dir);
 
-        let got = tree.ray(&r);
+        let got = tree.ray(SITE, &r);
         let want = brute(&boxes, &r);
         assert_eq!(
             got,
@@ -312,7 +317,7 @@ fn sweep_matches_brute_force_and_never_misses_true_hits() {
         );
         assert_eq!(
             got,
-            tree.ray(&r),
+            tree.ray(SITE, &r),
             "case {case}: determinism; {}",
             fuzz::replay()
         );
@@ -349,89 +354,31 @@ fn sweep_matches_brute_force_and_never_misses_true_hits() {
     );
 }
 
-/// A dyadic rational `m · 2^e`, exact over the magnitudes the
-/// entry-bound rows draw (`1e-6` to `1e6` on the operands, `t` up to
-/// `1e6`, so `|o| ≤ ~1e7`): 53-bit mantissas make a product ≤ 106
-/// bits and an alignment of the origin against `t·d` shifts by ≤ ~60,
-/// inside `i128`. Every shift and product is checked, so a draw
-/// outside that envelope is a loud test bug, never a wrong verdict.
-#[derive(Clone, Copy, Debug)]
-struct Dyadic {
-    m: i128,
-    e: i32,
-}
-
-impl Dyadic {
-    fn of(x: f64) -> Self {
-        assert!(x.is_finite(), "a finite operand");
-        if x == 0.0 {
-            return Self { m: 0, e: 0 };
-        }
-        let bits = x.to_bits();
-        let sign: i128 = if bits >> 63 == 1 { -1 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & ((1u64 << 52) - 1)) as i128;
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1i128 << 52), exp - 1075)
-        };
-        Self { m: sign * m, e }
-    }
-
-    fn mul(self, o: Self) -> Self {
-        Self {
-            m: self.m.checked_mul(o.m).expect("an exact product fits i128"),
-            e: self.e + o.e,
-        }
-    }
-
-    /// Both mantissas at the lower of the two exponents.
-    fn aligned(self, o: Self) -> (i128, i128, i32) {
-        let e = self.e.min(o.e);
-        let lift = |v: Self| {
-            let shift = v.e - e;
-            assert!((0..127).contains(&shift), "an alignment inside i128");
-            v.m.checked_mul(1i128 << shift)
-                .expect("an exact alignment fits i128")
-        };
-        (lift(self), lift(o), e)
-    }
-
-    fn add(self, o: Self) -> Self {
-        let (a, b, e) = self.aligned(o);
-        Self {
-            m: a.checked_add(b).expect("an exact sum fits i128"),
-            e,
-        }
-    }
-
-    fn cmp(self, o: Self) -> std::cmp::Ordering {
-        let (a, b, _) = self.aligned(o);
-        a.cmp(&b)
-    }
+/// The exact value of a finite operand.
+fn exact(x: f64) -> Dyadic {
+    Dyadic::of(x).expect("a finite operand")
 }
 
 /// The greatest `f64` at or below the exact `p`, starting the walk at
 /// `approx` (a rounding of `p`, within a few ULP).
-fn floor_f64(p: Dyadic, approx: f64) -> f64 {
+fn floor_f64(p: &Dyadic, approx: f64) -> f64 {
     let mut x = approx;
-    while Dyadic::of(x).cmp(p).is_gt() {
+    while exact(x).cmp(p).is_gt() {
         x = x.next_down();
     }
-    while Dyadic::of(x.next_up()).cmp(p).is_le() {
+    while exact(x.next_up()).cmp(p).is_le() {
         x = x.next_up();
     }
     x
 }
 
 /// [`floor_f64`]'s dual: the least `f64` at or above the exact `p`.
-fn ceil_f64(p: Dyadic, approx: f64) -> f64 {
+fn ceil_f64(p: &Dyadic, approx: f64) -> f64 {
     let mut x = approx;
-    while Dyadic::of(x).cmp(p).is_lt() {
+    while exact(x).cmp(p).is_lt() {
         x = x.next_up();
     }
-    while Dyadic::of(x.next_down()).cmp(p).is_ge() {
+    while exact(x.next_down()).cmp(p).is_ge() {
         x = x.next_down();
     }
     x
@@ -462,9 +409,9 @@ impl EntryCase {
         let mut lo = [0.0; 3];
         let mut hi = [0.0; 3];
         for a in 0..3 {
-            let p = Dyadic::of(self.o[a]).add(Dyadic::of(self.t).mul(Dyadic::of(self.d[a])));
+            let p = exact(self.o[a]).plus(&exact(self.t).times(&exact(self.d[a])));
             let approx = self.t.mul_add(self.d[a], self.o[a]);
-            let (floor, ceil) = (floor_f64(p, approx), ceil_f64(p, approx));
+            let (floor, ceil) = (floor_f64(&p, approx), ceil_f64(&p, approx));
             let (tight_lo, tight_hi) = self.tight[a];
             let (slack_lo, slack_hi) = self.slack[a];
             lo[a] = if tight_lo { floor } else { floor - slack_lo };

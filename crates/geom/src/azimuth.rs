@@ -52,6 +52,14 @@ pub(crate) fn basis<T: Real>(frame: &Frame<T>, u: T) -> ((T, T), Vec3<T>) {
     ((u.sin_cos()), frame.v_ref())
 }
 
+/// **The angle of a stored unit pair `(cos θ, sin θ)`**, in `[−π, π]`: a
+/// phase the conic stores, read as the parameter it names (an arc-held
+/// ellipse's major vertex, [`crate::MajorFrame::phase`]). No branch is
+/// decided: the pair is a stored datum, unit to its rounding.
+pub(crate) fn of_unit_pair<T: Real>(cos: T, sin: T) -> T {
+    sin.atan2(cos)
+}
+
 /// The unit vector at an azimuth: `u_ref·c + v_ref·s`. A newtype
 /// rather than a bare `Vec3<T>` so that it and [`Tangential`] cannot be
 /// exchanged (module docs).
@@ -78,7 +86,7 @@ pub(crate) struct AzimuthFrame<T: Real> {
 /// [`AzimuthFrame`]'s fields.
 pub(crate) fn frame<T: Real>(frame: &Frame<T>, u: T) -> AzimuthFrame<T> {
     let ((s, c), v_ref) = basis(frame, u);
-    of_legs(frame.u_ref, v_ref, (s, c))
+    of_legs(frame.u_ref(), v_ref, (s, c))
 }
 
 /// [`frame`] over two legs a caller holds verbatim, `u_ref` and `v_ref`,
@@ -279,11 +287,70 @@ impl Quarter {
 
     /// `m·π/2`.
     pub fn angle<T: Real>(self) -> T {
-        T::pi() * T::from_f64(0.5 * f64::from(self.0))
+        T::pi() * (T::integer(self.0) * T::lit(geom_core::lit!(0.5)))
+    }
+}
+
+impl Azimuth<geom_core::Interval> {
+    /// **The angle of an enclosed direction, read about the direction of
+    /// its middle**: with `θ` the angle of the components' middles (a
+    /// point read, at `f64`), the pair turned back by `θ` — its component
+    /// along `θ` and across it, by `θ`'s enclosed sine and cosine — and
+    /// `θ` plus the turned pair's angle. The sector is decided here: the
+    /// turned pair's along component must be certified positive, so the
+    /// read is in the open half-plane `θ` faces, within a quarter turn of
+    /// `θ` up to its own rounding, and so under a turn wide (at rounding
+    /// it may pass half a turn by ulps: a read `π + 1.2e-15` wide was
+    /// measured). Under a turn is what a reader of it needs: a read under
+    /// a turn wide holds at most one copy of each angle. `None` otherwise: a box
+    /// that reaches the origin, or one wider than that half-plane.
+    /// Interval `atan2` reads a box straddling its cut as a certified
+    /// full-turn hull (decorated `Def`), and one holding the origin as an
+    /// uncertified one (`Trv`). The turned pair's along component holds
+    /// the middle's own, which is positive, so a turned box reaching the
+    /// cut reaches the origin too, and the closing certification ask
+    /// refuses it; the positive-side ask says so first, and is what bounds
+    /// the read within a quarter turn. Neither the full-turn hull nor a
+    /// read a turn wide is ever returned.
+    ///
+    /// [`Azimuth::about`] reads about a whole number of quarter turns,
+    /// exactly, with its branch decided by the caller; this reads about
+    /// the direction's own middle, deciding the branch itself, for an
+    /// enclosure whose spread a quarter-turn centre could leave straddling
+    /// its half-plane.
+    pub fn about_middle(self) -> Option<geom_core::Interval> {
+        use geom_core::{Bounds, Interval};
+        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        // from_computed: owed(constants-spelled-through-from-computed) — Azimuth::about_middle: a
+        //   reference angle chosen at f64 at the concrete Interval, about which the enclosed angle
+        //   is read: a choice, from_f64's
+        let theta = Interval::from_computed(Real::atan2(mid(self.y), mid(self.x)));
+        let (s, c) = theta.sin_cos();
+        let along = self.x * c + self.y * s;
+        let across = self.y * c - self.x * s;
+        if !(along.is_certified() && along.lo() > 0.0) {
+            return None;
+        }
+        let out = theta + across.atan2(along);
+        out.is_certified().then_some(out)
     }
 }
 
 impl<T: Decide> Azimuth<T> {
+    /// **Whether the direction has no angle to read**, the one rule
+    /// [`Self::near`], [`Self::principal_in`] and their kin read: neither
+    /// component is held apart from zero (`geom_core::structure_nonzero`
+    /// of each). At a point scalar that is both components exactly zero,
+    /// so any other point direction has an angle, however small its
+    /// length; at an enclosure, a box that reaches zero in both, which
+    /// may hold a direction of any angle. No square is formed, so a
+    /// zero-width box agrees with its point at every scale, underflow
+    /// included.
+    #[must_use]
+    pub fn is_undirected(self) -> bool {
+        !geom_core::structure_nonzero(self.y) && !geom_core::structure_nonzero(self.x)
+    }
+
     /// The principal angle in the angle window ([`Window::Angle`],
     /// `principal_in`): `atan2`'s, read on whichever side of the
     /// window's cut line the direction lies (`stable_azimuth_as`): a choice
@@ -350,23 +417,22 @@ impl<T: Decide> Azimuth<T> {
     ///
     /// An evaluation on a branch already decided, about a whole number of
     /// quarter turns, is [`Azimuth::about`]'s, which decides nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+    )]
     pub fn near(self, reference: T) -> T {
         if !(geom_core::real::is_finite_length(self.y) && geom_core::real::is_finite_length(self.x))
         {
             return T::from_f64(f64::NAN);
         }
-        match (self.y.point_value(), self.x.point_value()) {
-            // A point direction: no length only where it is exactly zero;
-            // any other reads its angle, however small its length.
-            (Some(y), Some(x)) if y == 0.0 && x == 0.0 => return reference,
-            (Some(_), Some(_)) => {}
-            // An enclosure that reaches zero length may hold any angle.
-            _ if !geom_core::structure_nonzero(self.length()) => {
-                let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
-                debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
-                return window;
+        if self.is_undirected() {
+            if self.y.point_value().is_some() && self.x.point_value().is_some() {
+                return reference;
             }
-            _ => {}
+            let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
+            debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
+            return window;
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
@@ -388,7 +454,7 @@ impl<T: Decide> Azimuth<T> {
         {
             return T::from_f64(f64::NAN);
         }
-        if !geom_core::structure_nonzero(self.length()) {
+        if self.is_undirected() {
             return T::zero();
         }
         match window {
@@ -463,6 +529,11 @@ impl Window {
     /// The window's centre, half a turn from its cut either way.
     pub fn centre<T: Real>(self) -> T {
         T::pi() + self.start()
+    }
+
+    /// The window's closed end, a whole turn past its start.
+    pub fn end<T: Real>(self) -> T {
+        self.centre::<T>() + T::pi()
     }
 }
 
@@ -553,11 +624,12 @@ mod tests {
     /// only guard against a transposition.
     #[test]
     fn both_doors_are_bitwise_the_documented_formula() {
-        let axis = Vec3::new(0.31, -0.72, 0.61).normalize();
-        let u_ref = {
-            let raw = Vec3::new(0.83, 0.19, -0.52);
-            (raw - axis * raw.dot(axis)).normalize()
-        };
+        let placed = crate::Frame::new(
+            geom_core::Point3::origin(),
+            Vec3::new(0.31, -0.72, 0.61),
+            Vec3::new(0.83, 0.19, -0.52),
+        );
+        let (axis, u_ref) = (placed.axis(), placed.u_ref());
         let bits = |v: Vec3<f64>| (v.x.to_bits(), v.y.to_bits(), v.z.to_bits());
 
         for k in -400i32..400 {
@@ -565,18 +637,12 @@ mod tests {
             let (s, c) = Real::sin_cos(u);
             let v_ref = axis.cross(u_ref);
 
-            let ((bs, bc), bv) = basis(
-                &crate::Frame::new(geom_core::Point3::origin(), axis, u_ref),
-                u,
-            );
+            let ((bs, bc), bv) = basis(&placed, u);
             assert_eq!(bs.to_bits(), s.to_bits(), "basis sin at {u}");
             assert_eq!(bc.to_bits(), c.to_bits(), "basis cos at {u}");
             assert_eq!(bits(bv), bits(v_ref), "basis v_ref at {u}");
 
-            let f = frame(
-                &crate::Frame::new(geom_core::Point3::origin(), axis, u_ref),
-                u,
-            );
+            let f = frame(&placed, u);
             assert_eq!(
                 bits(f.radial.0),
                 bits(u_ref * c + v_ref * s),
@@ -587,7 +653,6 @@ mod tests {
                 bits(u_ref * (-s) + v_ref * c),
                 "tangential at {u}"
             );
-            let placed = crate::Frame::new(geom_core::Point3::origin(), axis, u_ref);
             assert_eq!(
                 bits(placed.radial(u)),
                 bits(f.radial.0),
@@ -779,6 +844,62 @@ mod tests {
     /// `sin` recover the direction) within half a turn of the centre, for
     /// every direction off the centre's antipode, at every centre in
     /// `−4..8`.
+    /// **`about_middle` reads an enclosed direction within a quarter turn
+    /// of its middle, or not at all**: a box clear of the origin in the
+    /// half-plane its middle faces reads an enclosure holding every
+    /// sampled direction of the box, narrower than half a turn, and one
+    /// reaching across the origin, or clear of it but past that half-plane
+    /// (`x ∈ [−1, 0.2]`, `y ∈ [0.1, 1]`, whose corner `(0.2, 0.1)` lies
+    /// behind its middle), reads none — where `atan2` over its cut would
+    /// give a certified full turn. Red if
+    /// the half-plane goes unasked.
+    #[test]
+    fn about_middle_reads_within_a_quarter_turn_of_the_middle_or_not_at_all() {
+        use geom_core::{Bounds, Interval};
+        let az = |(x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
+            Azimuth::of(Interval::from_bounds(y0, y1), Interval::from_bounds(x0, x1))
+        };
+        for (x, y) in [
+            ((0.5, 0.7), (0.1, 0.4)),
+            ((-0.9, -0.2), (-0.3, 0.3)),
+            ((-0.2, 0.3), (0.6, 0.9)),
+        ] {
+            let read = az(x, y).about_middle();
+            assert!(read.is_some(), "{x:?} {y:?}: a box in one half-plane reads");
+            let Some(got) = read else { continue };
+            assert!(
+                got.hi() - got.lo() < core::f64::consts::PI,
+                "{x:?} {y:?}: {got:?}"
+            );
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    let px = x.0 + (x.1 - x.0) * f64::from(i) / 8.0;
+                    let py = y.0 + (y.1 - y.0) * f64::from(j) / 8.0;
+                    let a = py.atan2(px);
+                    let k = ((got.lo() + got.hi()) / 2.0 - a) / core::f64::consts::TAU;
+                    let a = a + k.round() * core::f64::consts::TAU;
+                    assert!(
+                        got.lo() <= a && a <= got.hi(),
+                        "{x:?} {y:?}: {a} in {got:?}"
+                    );
+                }
+            }
+        }
+        for (x, y) in [
+            ((-1.0, 1.0), (-0.1, 1.0)),
+            ((-1.0, 1.0), (-1.0, 1.0)),
+            ((-1.0, 0.2), (0.1, 1.0)),
+            ((-1.0, -0.5), (-0.1, 0.1)),
+        ] {
+            let got = az(x, y).about_middle();
+            if (x, y) == ((-1.0, -0.5), (-0.1, 0.1)) {
+                assert!(got.is_some(), "behind the origin, off it: {got:?}");
+            } else {
+                assert!(got.is_none(), "{x:?} {y:?}: past the half-plane: {got:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_quarter_rotates_exactly_and_about_names_the_angle_on_its_branch() {
         use core::f64::consts::{FRAC_PI_2, PI};

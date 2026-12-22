@@ -46,8 +46,8 @@ fn face_at_x(body: &Body<f64>, x: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(Surface::Plane { origin, normal, .. })
-                    if normal.x.abs() == 1.0 && origin.x == x
+                Ok(Surface::Plane { frame, .. })
+                    if frame.axis().x.abs() == 1.0 && frame.origin().x == x
             )
         })
         .map(|(k, _)| k)
@@ -77,7 +77,7 @@ fn carries_the_kiss(what: &str, body: &Body<f64>, carried: &ContactRecords) {
     assert_eq!(
         validate_pseudomanifold(body, &ContactRecords::default(), tol()),
         Ok(()),
-        "{what}: withheld, the kiss reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        "{what}: withheld, the kiss reads off its shared key: ratified on PR 4793: a vertex kiss's record is the lint's evidence, not the census's (an edge–edge overlap's is the census's: Ev, PR 5967, decision 3)"
     );
 }
 
@@ -88,7 +88,7 @@ fn carries_the_kiss(what: &str, body: &Body<f64>, carried: &ContactRecords) {
 #[test]
 fn every_surgery_verb_carries_a_corner_kiss() {
     let base = kiss();
-    assert_eq!(base.contacts.len(), 1, "{:?}", base.contacts);
+    assert_eq!(base.contacts().len(), 1, "{:?}", base.contacts());
 
     // Key-stable: every cell is itself.
     let moved = topo::transform_rigid(
@@ -96,35 +96,15 @@ fn every_surgery_verb_carries_a_corner_kiss() {
         &geom_core::RigidMotion::translation(Vec3::new(0.3, 0.2, 0.1)).unwrap(),
     )
     .expect("a rigid move");
-    let carried = base.contacts.carried_from(0);
+    let carried = base.contacts().carried_from(0);
     carries_the_kiss("transform_rigid", &moved, &carried);
 
     let shelled = topo::shell(&base.body, 0.1, tol()).expect("the kiss shells");
-    carries_the_kiss(
-        "shell",
-        &shelled.body,
-        &shelled
-            .carry_contacts(
-                &base.contacts,
-                geom_core::Band::linear(tol()).unwrap(),
-                Some(topo::RegionLane::certified()),
-            )
-            .unwrap(),
-    );
+    carries_the_kiss("shell", &shelled.body, shelled.body.records());
 
     let opened = topo::shell_open(&base.body, 0.1, &[face_at_x(&base.body, 0.0)], tol())
         .expect("the kiss shells open");
-    carries_the_kiss(
-        "shell_open",
-        &opened.body,
-        &opened
-            .carry_contacts(
-                &base.contacts,
-                geom_core::Band::linear(tol()).unwrap(),
-                Some(topo::RegionLane::certified()),
-            )
-            .unwrap(),
-    );
+    carries_the_kiss("shell_open", &opened.body, opened.body.records());
 
     let mut offset = Body::clone(&base.body);
     let face = face_at_x(&offset, 0.0);
@@ -133,7 +113,7 @@ fn every_surgery_verb_carries_a_corner_kiss() {
         "replace_face_offset",
         &offset,
         &outcome
-            .carry_contacts(&base.contacts, &offset, band(), region())
+            .carry_contacts(base.contacts(), &offset, band(), region())
             .unwrap(),
     );
 
@@ -143,66 +123,52 @@ fn every_surgery_verb_carries_a_corner_kiss() {
         "merge_coplanar_faces",
         &merged,
         &outcome
-            .carry_contacts(&base.contacts, &merged, band(), region())
+            .carry_contacts(base.contacts(), &merged, band(), region())
             .unwrap(),
     );
 
     // The cut at x = 1/2 leaves the kiss whole on the side above it.
     let plane = common::split_plane(Point3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), tol());
     let split = topo::split(&base.body, &plane, tol()).expect("the kiss splits");
-    let sides = split
-        .carry_contacts(
-            &base.contacts,
-            geom_core::Band::linear(tol()).unwrap(),
-            Some(topo::RegionLane::certified()),
-        )
-        .unwrap();
     let above = split.above.body().expect("material above");
-    carries_the_kiss("split above", above, &sides.above);
+    carries_the_kiss("split above", above, above.records());
     let below = split.below.body().expect("material below");
-    assert!(sides.below.is_empty(), "{:?}", sides.below);
+    assert!(below.records().is_empty(), "{:?}", below.records());
     assert_eq!(
-        validate_pseudomanifold(below, &sides.below, tol()),
+        validate_pseudomanifold(below, below.records(), tol()),
         Ok(()),
         "split below: nothing touches"
     );
 }
 
-/// **A record whose cells the cut parts is refused**, never dropped: a
-/// pair of a cell below the cut and one above it (bookkeeping, not a
-/// touch) has no side to land on. Red if the carry drops it or files it
-/// on one side. Carried across the cut it refuses too: neither face is
-/// on the cut, so it is no touch between the sides.
+/// **A record between two faces that do not meet refuses at the gate.**
+/// The kiss's two far faces, paired as a record (bookkeeping, not a
+/// touch), are read by the gate that is handed them: they rest on two
+/// carriers, and the finish refuses the record. Red where the gate takes
+/// a record on its word. (A record a cut parts off the cut is
+/// `split_along_a_pinch_face`'s: only a real touch reaches a split.)
 #[test]
-fn a_record_the_cut_parts_is_refused() {
+fn a_record_between_faces_that_do_not_meet_refuses_at_the_gate() {
     let base = kiss();
     let below = face_at_x(&base.body, 0.0);
     let above = face_at_x(&base.body, 2.0);
-    let mut records = base.contacts.clone();
+    let mut records = base.contacts().clone();
     records.extend([Cited::new(
         Contact::new(&base.body, Cell::Face(below), Cell::Face(above)).unwrap(),
         Cites::decided(7),
     )]);
-    let plane = common::split_plane(Point3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), tol());
-    let split = topo::split(&base.body, &plane, tol()).expect("the kiss splits");
-    assert_eq!(
-        split.carry_contacts(
-            &records,
-            geom_core::Band::linear(tol()).unwrap(),
-            Some(topo::RegionLane::certified())
+    let refused = topo::finish(
+        topo::Built::of(Body::clone(&base.body)).recording(records),
+        tol(),
+    )
+    .expect_err("the gate reads the record and does not confirm it");
+    assert!(
+        matches!(
+            refused.as_slice(),
+            [topo::ValidationError::ContactContradicted { record, .. }]
+                if [record.a, record.b] == [below, above] || [record.a, record.b] == [above, below]
         ),
-        Err(CarryRefusal::Parted { record: 1 })
-    );
-    assert_eq!(
-        split
-            .carry_contacts_across(
-                &records,
-                geom_core::Band::linear(tol()).unwrap(),
-                Some(topo::RegionLane::certified())
-            )
-            .map(|(_, retired)| retired),
-        Err(CarryRefusal::Parted { record: 1 }),
-        "a parted record whose cells are off the cut refuses across it too"
+        "the one record refused is the bookkeeping pair: {refused:?}"
     );
 }
 
@@ -303,12 +269,12 @@ fn a_touch_the_verb_creates_is_refused_at_rest() {
         Ok(BooleanResult::Body(r)) => r,
         other => panic!("the union builds: {other:?}"),
     };
-    assert!(apart.contacts.is_empty(), "{:?}", apart.contacts);
+    assert!(apart.contacts().is_empty(), "{:?}", apart.contacts());
     let mut moved = Body::clone(&apart.body);
     let wall = face_at_x(&moved, 1.0);
     let outcome = topo::replace_face_offset(&mut moved, wall, 0.1, tol()).expect("an offset");
     let carried = outcome
-        .carry_contacts(&apart.contacts, &moved, band(), region())
+        .carry_contacts(apart.contacts(), &moved, band(), region())
         .unwrap();
     assert!(carried.is_empty(), "{carried:?}");
     let refused = validate_pseudomanifold(&moved, &carried, tol()).expect_err("a new touch");
@@ -320,32 +286,35 @@ fn a_touch_the_verb_creates_is_refused_at_rest() {
     );
 }
 
-/// **A rim that opens under a resting corner consumes its record.** A
-/// cube balanced on one corner on a slab's top carries one vertex–face
-/// record; opening that top as a rim divides the face into the annulus,
-/// its key kept there, and removes the opening, where the corner now
-/// points. The record lands on no pair, and the shell's lineage states
-/// the removal, so it is consumed (D1): the two solids touch nothing,
-/// and the result passes at rest with no record. Red on the carry that
-/// keeps the record on the face's key, which the census refuses stale.
+/// **A rim that opens under a resting corner refuses its record
+/// stale.** A cube balanced on one corner on a slab's top carries one
+/// vertex–face record; opening that top as a rim divides the face into
+/// the annulus, its key kept there, and the opening, where the corner
+/// now points. The shell names no cell it removed, so the record, landing
+/// on no pair, refuses `Stale` rather than being consumed by a removal
+/// the lineage does not name. Red where a division consumes a record it
+/// names nothing removed under.
 #[test]
-fn a_rim_that_opens_under_a_resting_corner_consumes_its_record() {
+fn a_rim_that_opens_under_a_resting_corner_refuses_its_record_stale() {
     let (base, top) = a_corner_resting_on_a_slab(2.0, 2.0);
     assert_eq!(
-        base.contacts.vertex_face().count(),
+        base.contacts().vertex_face().count(),
         1,
         "{:?}",
-        base.contacts
+        base.contacts()
     );
-    let opened = topo::shell_open(&base.body, 0.1, &[top], tol()).expect("the slab opens");
-    let carried = opened
-        .carry_contacts(&base.contacts, band(), region())
-        .unwrap();
-    assert!(carried.is_empty(), "the record is consumed: {carried:?}");
-    assert_eq!(
-        validate_pseudomanifold(&opened.body, &carried, tol()),
-        Ok(()),
-        "the corner touches nothing now"
+    // The shell carries its operand's records itself, so the refusal
+    // is the door's.
+    let opened = topo::shell_open(&base.body, 0.1, &[top], tol());
+    assert!(
+        matches!(
+            opened,
+            Err(topo::ShellError::Carry {
+                refusal: topo::CarryRefusal::Stale { record: 0 }
+            })
+        ),
+        "the corner over the opening refuses: {:?}",
+        opened.map(drop)
     );
 }
 
@@ -373,7 +342,7 @@ fn a_corner_resting_on_a_slab(x: f64, y: f64) -> (BooleanBody<f64>, FaceKey) {
         Ok(BooleanResult::Body(r)) => r,
         other => panic!("the union builds: {other:?}"),
     };
-    assert_eq!(base.contacts.len(), 1, "one rest: {:?}", base.contacts);
+    assert_eq!(base.contacts().len(), 1, "one rest: {:?}", base.contacts());
     let top = face_at_z(&base.body, 1.0);
     (base, top)
 }
@@ -390,9 +359,7 @@ fn a_corner_resting_on_a_slab(x: f64, y: f64) -> (BooleanBody<f64>, FaceKey) {
 fn a_rest_on_the_openings_boundary_lands_on_the_ring() {
     let (base, top) = a_corner_resting_on_a_slab(0.1, 2.0);
     let opened = topo::shell_open(&base.body, 0.1, &[top], tol()).expect("the slab opens");
-    let carried = opened
-        .carry_contacts(&base.contacts, band(), region())
-        .unwrap();
+    let carried = opened.body.records().clone();
     let on_ring: Vec<_> = carried
         .rows()
         .iter()
@@ -498,6 +465,71 @@ fn a_record_at_a_conventional_vertex_lands_on_its_closed_edge() {
     );
 }
 
+/// **A conventional vertex minted on a recorded touch meets an edge as
+/// its closed edge does, by the pair's one reading.** Two discs planted
+/// in a brick's top kiss at the first circle's one vertex, a point of the
+/// second circle's interior. A face–face record of the two discs, carried
+/// through a hand lineage that divides each disc into that minted vertex
+/// and the second circle (an op that declares no one cut), is read as the
+/// two closed edges meeting at one point, and refuses `MintedMeeting`
+/// naming the two circles. The second disc moved to cross the first
+/// twice, the pair names no one point and refuses `Unread`. Red where a
+/// pair holding a conventional vertex skips the reading of the two
+/// edges, and is taken to meet at a point because its image is one.
+#[test]
+fn a_minted_conventional_vertex_meets_an_edge_by_the_pairs_one_reading() {
+    // The two discs' faces, with the first circle's one vertex, planted
+    // in a brick's top: the second centred `d` along x from the first.
+    let carry = |d: f64| {
+        let mut body = brick::<f64>((0.0, 4.0), (0.0, 2.0), (0.0, 1.0), tol());
+        let top = face_at_z(&body, 1.0);
+        let f = body.get_face(top).unwrap();
+        let topo::LoopBoundary::Cycle { first } = body.get_loop(f.outer).unwrap().boundary else {
+            panic!("the top loop is a cycle");
+        };
+        let one = common::plant_disc_face(&mut body, first, Point3::new(1.0, 1.0, 1.0), 0.5, tol());
+        let two =
+            common::plant_disc_face(&mut body, first, Point3::new(1.0 + d, 1.0, 1.0), 0.5, tol());
+        let v = body
+            .get_half_edge(body.get_edge(one.edge).unwrap().he_plus)
+            .unwrap()
+            .start;
+        assert!(topo::is_conventional_vertex(&body, v));
+        let divided = |minted: Cell| {
+            topo::Fate::Divided(topo::Division {
+                pieces: vec![],
+                minted: vec![minted],
+                removed: vec![],
+            })
+        };
+        let lineage = topo::Lineage::new()
+            .with(Cell::Face(one.face), divided(Cell::Vertex(v)))
+            .unwrap()
+            .with(Cell::Face(two.face), divided(Cell::Edge(two.edge)))
+            .unwrap();
+        let records = one_record(&body, Cell::Face(one.face), Cell::Face(two.face));
+        let circles = Contact::new(&body, Cell::Edge(one.edge), Cell::Edge(two.edge))
+            .unwrap()
+            .cells();
+        (
+            records.carried_through(0, &lineage, &body, band(), region()),
+            circles,
+        )
+    };
+    // Kissing at the first circle's vertex: one point.
+    let (got, circles) = carry(1.0);
+    assert!(
+        matches!(got, Err(CarryRefusal::MintedMeeting { record: 0, cells }) if cells == circles),
+        "the vertex is read as its circle, meeting the other at one point: {got:?}"
+    );
+    // Crossing at two points off the vertex: no one point to name.
+    let (got, circles) = carry(0.8);
+    assert!(
+        matches!(got, Err(CarryRefusal::Unread { record: 0, cells }) if cells == circles),
+        "the two circles cross twice: the pair is read, and names no one point: {got:?}"
+    );
+}
+
 /// **A record whose two vertices map to one is consumed**, as the boolean
 /// drops a record whose vertex pair it fused (D1); any other pair mapped
 /// to one cell is a lineage bug and refused. Red if the carry refuses the
@@ -505,13 +537,13 @@ fn a_record_at_a_conventional_vertex_lands_on_its_closed_edge() {
 #[test]
 fn a_record_whose_cells_map_to_one_cell_is_consumed() {
     let base = kiss();
-    let [a, b] = base.contacts.rows()[0].cells();
+    let [a, b] = base.contacts().rows()[0].cells();
     let carried = base
-        .contacts
+        .contacts()
         .carried_through(
             0,
             &topo::Lineage::new()
-                .with(b, topo::Fate::Substituted(a))
+                .with(b, topo::Fate::Held(topo::Holders::one(a)))
                 .unwrap(),
             &base.body,
             band(),
@@ -527,7 +559,10 @@ fn a_record_whose_cells_map_to_one_cell_is_consumed() {
         faces.carried_through(
             0,
             &topo::Lineage::new()
-                .with(Cell::Face(fb), topo::Fate::Substituted(Cell::Face(fa)))
+                .with(
+                    Cell::Face(fb),
+                    topo::Fate::Held(topo::Holders::one(Cell::Face(fa)))
+                )
                 .unwrap(),
             &base.body,
             band(),
@@ -545,8 +580,8 @@ fn face_at_z(body: &Body<f64>, z: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(Surface::Plane { origin, normal, .. })
-                    if normal.z.abs() == 1.0 && origin.z == z
+                Ok(Surface::Plane { frame, .. })
+                    if frame.axis().z.abs() == 1.0 && frame.origin().z == z
             )
         })
         .map(|(k, _)| k)

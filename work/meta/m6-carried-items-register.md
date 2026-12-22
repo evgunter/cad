@@ -21,11 +21,8 @@ Consolidated register per Ev's ask at M6 closure (PR #243 comment 5224869607). O
 - **Lily wall 14** (near-tangency distance query): M8 signed clearance (min_clearance is C7's co-designed twin).
 - **Internal-tangency fixture row** (#161 §2c, never-reached lull item): rides the C7 implementation, whose subject it is.
 
-## Sense-gate residuals (#226 — already pinned in-tree with flip conditions; listed for one-place completeness)
-- Conic-trimmed cylinder walls slip both gates → flip: ellipse-rim material-side encoding.
-- Rimless-band half-flip invisible → flip: shell-level orientation check / second encoding channel (sized with the next props unit).
-- NURBS faces bit-free → flip: NURBS material-side encoding (stage-1 recognition era).
-- Arc-bounded planar caps check-6-exempt → flip: check 6's arc-bounded planar arm.
+## Sense-gate residuals (#226)
+Re-homed 2026-12-09 when VERDICT closed `m6-sense-gate-recorded-residuals`: conic-trimmed cylinder walls and circle/ellipse planar caps are closed; the rimless band's naming half is RESTFRONT's `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`; NURBS faces are `a-spline-faces-material-side-is-read-by-no-sense-gate` (RESTFRONT's, claimed by BOXFINISH 2026-12-20); the remaining planar loops are RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.
 
 ## Hygiene / opportunistic
 - **Canary-gated latency refresh** (never-reached lull item): banked hygiene, opportunistic at the next lull; canary must be healthy (the 20-45× CPU pin history).
@@ -35,12 +32,12 @@ Consolidated register per Ev's ask at M6 closure (PR #243 comment 5224869607). O
 ## Re-banked M5 frontiers (grounds + triggers in DESIGN.md; unchanged by M6 closure, listed so this register is total)
 - Canal-surface blend: consumer-gated (re-opens with Band-3 fillet breadth).
 - Cyl×sphere germ chords: the SSI lift removed the storage half; the join-lane analog remains (chase when a consumer lands).
-- NURBS extent test: the certified-extent argument has never been derived (C12.1, per-arm).
+- NURBS extent test: discharged without one (2026-12-14, `sectarms/flush-regate`): a NURBS face's pairs on the containment fallback are the section pass's, as a torus's are.
 - Joined-path sweep lane + the ≥0.5-turn frontier (#222); rational flux/area lane (arc-bearing profile walls).
 - Fillet family named refusals incl. the tangent-seam case (lily wall 6; verified still refusing at walk assembly).
 
 ## Triage (recorded, no milestone obligation)
-- Lily walls 4 (spheroid surface kind — D3 closed-enum extension), 5 (mirror instancing — Band-3 patterns/mirror), 9 (variable-radius/taper), 13 (per-feature tessellation δ — display-mesh lane era).
+- Lily walls 4 (spheroid surface kind — ruled on PR 7289: the bud is a stretched meridian, so wall 4 is deleted, not re-aimed, by OVOID's `the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`), 5 (mirror instancing — Band-3 patterns/mirror), 9 (variable-radius/taper), 13 (per-feature tessellation δ — display-mesh lane era).
 - F10/F12-class attribution + arm-policy questions: tracked at #214 (dimensional-debt inventory), not duplicated here.
 
 Closing discipline: a row closes by naming the merging PR; this issue closes when every non-triage row is closed or has moved into a milestone plan.

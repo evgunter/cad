@@ -127,8 +127,10 @@ pub fn bench(tag: &str, tol: Tol) -> Bench {
         SHELF_THICKNESS,
         tol,
     );
-    ws.create(&post, tol).expect("the post document stores");
-    ws.create(&shelf, tol).expect("the shelf document stores");
+    ws.create(&post, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the post document stores");
+    ws.create(&shelf, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the shelf document stores");
     let mut store = crate::fixture::resolver::PartStore::new();
     let post_ref = store.insert(post.clone(), tol);
     let shelf_ref = store.insert(shelf.clone(), tol);
@@ -140,7 +142,9 @@ pub fn bench(tag: &str, tol: Tol) -> Bench {
     let post_b = instance_at(&mut asm, post_ref, POST_B_AT, &opts, tol);
     // What the assembly makes: its three copies.
     let asm = crate::fixture::assemble_world_copies(asm);
-    let asm_path = ws.create(&asm, tol).expect("the assembly stores");
+    let asm_path = ws
+        .create(&asm, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the assembly stores");
 
     Bench {
         dir,
@@ -198,7 +202,7 @@ pub fn unpin_op(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     instance: RecipeNodeId,
 ) -> SessionOp {
-    let base = viewer::matetool::MateTool::edit(doc, instance)
+    let base = viewer::placement::PlacementEditor::edit(doc, instance)
         .expect("a placement's editor")
         .door()
         .expect("the editor is on the placement")
@@ -262,9 +266,7 @@ pub fn copy(
 /// instance copies is authored into the file before a session opens it.
 pub fn store_union(bench: &Bench, members: &[RecipeNodeId], tol: Tol) -> RecipeNodeId {
     let text = std::fs::read_to_string(&bench.asm_path).expect("the assembly reads");
-    let mut doc = pncad::document::load(&text, tol)
-        .expect("the assembly loads")
-        .doc;
+    let mut doc = pncad::document::load(&text, tol).expect("the assembly loads");
     let reads = members
         .iter()
         .map(|&member| copy(bench, &doc, member))
@@ -272,13 +274,13 @@ pub fn store_union(bench: &Bench, members: &[RecipeNodeId], tol: Tol) -> RecipeN
     let union = insert_into(
         &mut doc,
         Node::Union {
-            members: pncad::document::Bodies::Spelled(reads),
+            members: pncad::document::Bodies::spelled(reads),
         },
         tol,
     );
     std::fs::write(
         &bench.asm_path,
-        pncad::document::save(&doc, &[], tol).expect("the assembly saves"),
+        pncad::document::save(&doc, tol).expect("the assembly saves"),
     )
     .expect("the assembly writes");
     union
@@ -289,9 +291,7 @@ pub fn store_union(bench: &Bench, members: &[RecipeNodeId], tol: Tol) -> RecipeN
 /// person's placement, which no creation writes for them.
 pub fn store_world_copy(bench: &Bench, body: RecipeNodeId, tol: Tol) -> RecipeNodeId {
     let text = std::fs::read_to_string(&bench.asm_path).expect("the assembly reads");
-    let mut doc = pncad::document::load(&text, tol)
-        .expect("the assembly loads")
-        .doc;
+    let mut doc = pncad::document::load(&text, tol).expect("the assembly loads");
     let placement = insert_into(
         &mut doc,
         super::world_place(pncad::document::Operand::Node(body)),
@@ -299,7 +299,7 @@ pub fn store_world_copy(bench: &Bench, body: RecipeNodeId, tol: Tol) -> RecipeNo
     );
     std::fs::write(
         &bench.asm_path,
-        pncad::document::save(&doc, &[], tol).expect("the assembly saves"),
+        pncad::document::save(&doc, tol).expect("the assembly saves"),
     )
     .expect("the assembly writes");
     placement
@@ -311,9 +311,7 @@ pub fn store_world_copy(bench: &Bench, body: RecipeNodeId, tol: Tol) -> RecipeNo
 /// writes over a copy.
 pub fn store_place_over(bench: &Bench, copy: RecipeNodeId, tol: Tol) -> RecipeNodeId {
     let text = std::fs::read_to_string(&bench.asm_path).expect("the assembly reads");
-    let mut doc = pncad::document::load(&text, tol)
-        .expect("the assembly loads")
-        .doc;
+    let mut doc = pncad::document::load(&text, tol).expect("the assembly loads");
     let space = doc.node_space(copy).expect("a copy stands in a space");
     let placement = insert_into(
         &mut doc,
@@ -326,10 +324,20 @@ pub fn store_place_over(bench: &Bench, copy: RecipeNodeId, tol: Tol) -> RecipeNo
     );
     std::fs::write(
         &bench.asm_path,
-        pncad::document::save(&doc, &[], tol).expect("the assembly saves"),
+        pncad::document::save(&doc, tol).expect("the assembly saves"),
     )
     .expect("the assembly writes");
     placement
+}
+
+/// **The bench's folder without its store**: its `*.pncad` files
+/// alone, as a hand copy of the documents would leave it. A part's
+/// file then removed or rewritten by hand leaves the version it held
+/// kept nowhere, which is how a fixture reaches a part that does not
+/// resolve: while the store keeps a version, it serves it.
+pub fn drop_store(bench: &Bench) {
+    std::fs::remove_dir_all(bench.dir.join(pncad::workspace::STORE_DIR))
+        .expect("the bench's store is removed");
 }
 
 /// A session opened on the bench's assembly through the typed `Open`
@@ -444,11 +452,11 @@ pub fn assert_solved_at(session: &DocSession, placement: RecipeNodeId, want: &Fr
     assert!(close, "{what}: {got:?} vs {want:?}");
 }
 
-/// The mate tool's choice for the seat: a mate of two planes, the
+/// The placement editor's choice for the seat: a mate of two planes, the
 /// target flipped (the faces rest against each other), at
 /// [`middle_seat_values`].
-pub fn seat_choice() -> viewer::matetool::MateChoice {
-    viewer::matetool::MateChoice {
+pub fn seat_choice() -> viewer::placement::PlacementChoice {
+    viewer::placement::PlacementChoice {
         kind: pncad::document::VarKind::Plane,
         flip: true,
         values: middle_seat_values(),
@@ -488,15 +496,15 @@ pub fn seat_op_under(
 }
 
 /// **The shelf resting on `post`'s top, `offset` above it**, as the op
-/// the session takes: the shelf's underside on the post's top cap,
-/// flipped and slid `offset` along its own normal (a standoff), in the
+/// the session takes: the shelf's underside opposed to the post's top
+/// cap slid `offset` along its own normal (a standoff), in the
 /// the shelf's bundle written whole: the rest and the constant `0` on
 /// each freedom it leaves. A second rest beside it fixes the plane
 /// again, which the edit door refuses.
 pub fn shelf_rest_op(bench: &Bench, post: RecipeNodeId, offset: f64) -> SessionOp {
     use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
     let (post_top, shelf_bottom) = seat_faces(bench, post, bench.shelf_i);
-    let seat = crate::fixture::flip(crate::fixture::plane(post_top));
+    let seat = crate::fixture::plane(post_top);
     let to = pncad::document::Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(seat.clone()),
         along: RoleRead::through(seat, PoseRole::Normal),
@@ -504,7 +512,7 @@ pub fn shelf_rest_op(bench: &Bench, post: RecipeNodeId, offset: f64) -> SessionO
     }));
     SessionOp::AddMate {
         placement: bench.shelf_i,
-        mate: Box::new(crate::fixture::mate(
+        mate: Box::new(crate::fixture::opposed(
             crate::fixture::plane(shelf_bottom),
             to,
         )),
@@ -522,7 +530,7 @@ pub fn no_centre_op(bench: &Bench, post: RecipeNodeId) -> SessionOp {
     let (post_top, shelf_bottom) = seat_faces(bench, post, bench.shelf_i);
     SessionOp::AddMate {
         placement: bench.shelf_i,
-        mate: Box::new(crate::fixture::mate(
+        mate: Box::new(crate::fixture::same(
             crate::fixture::axis(shelf_bottom),
             crate::fixture::axis(post_top),
         )),
@@ -647,7 +655,7 @@ pub fn seat_picks(session: &DocSession, bench: &Bench) -> (FaceSelection, FaceSe
     (post_top, shelf_bottom)
 }
 
-/// **The feature tree's instance rows**: the rows of `InstantiatePart`
+/// **The instance rows**: the rows of `InstantiatePart`
 /// nodes, without the rows of the bodies' own placements (A10) — what
 /// a row about resolving instances reads.
 pub fn instance_rows(session: &DocSession) -> Vec<viewer::tree::TreeRow> {

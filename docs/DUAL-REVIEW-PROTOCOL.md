@@ -10,7 +10,12 @@ cross-model pair, which carries this protocol's instrument (the pair,
 lane isolation, the fair-pair rule, the adjudication instrument and
 blinded coding) over to it, and an M or S unit runs this protocol's
 sequential arm with a randomly drawn model reviewing first and the
-other model second. The holdout arm stops with the pause. Resuming is Ev's call; the rules
+other model second. Since 2026-12-04, when that comparison concluded
+(`docs/doc-ledger/model-compare-experiment-concludes.md`), dual-tier
+units ran under a second-reviewer experiment
+(`docs/doc-ledger/second-reviewer-experiment-concludes.md`), and since
+2026-12-22 they run under `docs/REVIEWER-COMPARE-PROTOCOL.md`, whose
+concurrent pairs carry the same instrument. The holdout arm stops with the pause. Resuming is Ev's call; the rules
 below stand as they were, so it needs no migration.
 
 Opened by Ev, in-chat, 2026-09-23. This file holds ONLY the protocol
@@ -174,6 +179,13 @@ under.
     bound what a second review can buy from above; escapes from a
     sequential unit its single review let through are what the
     sequential arm costs, counted per difficulty letter.
+12. **When Fable is unavailable** (Ev, in chat, 2026-12-09). This
+    protocol's own reviewers are both Opus, so a Fable outage does not
+    touch a pair run under it. Where its instrument runs another
+    experiment's pairs (`docs/REVIEWER-COMPARE-PROTOCOL.md`), that
+    experiment's outage rule governs them: no draw is taken and no row
+    is recorded for a unit with a review dispatched while Fable's usage
+    limit is exhausted.
 
 ## Seams
 

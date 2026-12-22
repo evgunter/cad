@@ -51,17 +51,16 @@ fn at(py: Python<'_>, arg: d::StepArg, value: &SlotArg) -> PyResult<d::Formula> 
 impl TraceTarget {
     /// The `nth` (from 1) crossing where the piece enters, or leaves,
     /// the material of traced face `face` (its place in the profile's
-    /// `faces`).
+    /// `faces`); with no `nth`, the kernel's
+    /// `TraceCrossing::first`.
     #[staticmethod]
-    #[pyo3(signature = (face, passage, nth = 1))]
-    fn on_trace(face: u32, passage: &str, nth: u32) -> PyResult<Self> {
-        Ok(Self(d::ProgramTarget::OnTrace {
-            face,
-            crossing: d::TraceCrossing {
-                passage: t::passage(passage).map_err(|e| word_err(&e))?,
-                nth,
-            },
-        }))
+    #[pyo3(signature = (face, passage, nth = None))]
+    fn on_trace(face: u32, passage: &str, nth: Option<u32>) -> PyResult<Self> {
+        let mut crossing = d::TraceCrossing::first(t::passage(passage).map_err(|e| word_err(&e))?);
+        if let Some(nth) = nth {
+            crossing.nth = nth;
+        }
+        Ok(Self(d::ProgramTarget::OnTrace { face, crossing }))
     }
 
     /// The point along the heading whose sketch `x` is `x`.
@@ -199,14 +198,10 @@ pub(crate) enum Outline {
     Many(Vec<Chain>),
 }
 
-/// **A profile drawn on `frame`, tracing `faces`** (`Node.drawn_profile`).
-pub(crate) fn drawn_profile(
-    py: Python<'_>,
-    frame: OperandArg,
-    faces: Vec<(super::doc::BodyArg, String)>,
-    outline: Outline,
-) -> PyResult<Node> {
-    let faces = faces
+/// **The faces a profile traces**, each a `(body, name)` read as a
+/// `Face` selection of that body.
+pub(crate) fn traced_faces(faces: Vec<(super::doc::BodyArg, String)>) -> PyResult<Vec<d::Operand>> {
+    faces
         .into_iter()
         .map(|(body, name)| {
             Ok(d::Operand::select(
@@ -214,7 +209,17 @@ pub(crate) fn drawn_profile(
                 vec![name_from_text(&name)?],
             ))
         })
-        .collect::<PyResult<Vec<_>>>()?;
+        .collect()
+}
+
+/// **A profile drawn on `frame`, tracing `faces`** (`Node.drawn_profile`).
+pub(crate) fn drawn_profile(
+    py: Python<'_>,
+    frame: OperandArg,
+    faces: Vec<(super::doc::BodyArg, String)>,
+    outline: Outline,
+) -> PyResult<Node> {
+    let faces = traced_faces(faces)?;
     let loops = match outline {
         Outline::One(chain) => vec![chain.0],
         Outline::Many(chains) => chains.into_iter().map(|c| c.0).collect(),

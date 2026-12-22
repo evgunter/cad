@@ -373,15 +373,15 @@ fn a1_a_spin_value_follows_the_documents_angle_parameter() {
 
 // ---- A4: the constraint wire's denial ----
 
-/// **`face`'s plane slid `h` along its own outward normal and
-/// flipped**: a target a face rests against at a standoff of `h`.
+/// **`face`'s plane slid `h` along its own outward normal**: a target
+/// a face rests against, opposed, at a standoff of `h`.
 fn standoff(face: SitedFace, h: f64) -> Operand {
     let plane = fixture::plane(face);
-    fixture::flip(Operand::Pose(Box::new(PoseDef::Slide {
+    Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(plane.clone()),
         along: RoleRead::through(plane, PoseRole::Normal),
         by: len(h),
-    })))
+    }))
 }
 
 /// A document with two instances, the second resting on the first at
@@ -421,13 +421,13 @@ fn saved_with_a_bundle(label: &str) -> (ProfileDoc, String) {
     let (doc, _) = fixture::mated(
         doc,
         ids[1],
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(name(ids[1], CapEnd::Start)),
             standoff(name(ids[0], CapEnd::End), 0.5),
         ),
         &[(Coord::SPIN, ang(0.25))],
     );
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
+    let text = save(&doc, Tol::witness()).expect("saves");
     (doc, text)
 }
 
@@ -546,7 +546,7 @@ fn a4_every_checked_in_document_loads_and_its_bundles_reach_the_attribute() {
             Err(e) => panic!("{path}: loads under the attribute: {e}"),
         };
         loaded_here += 1;
-        bundles += fixture::constrained(&loaded.doc).len();
+        bundles += fixture::constrained(&loaded).len();
     }
     if loaded_here == 0 {
         println!(
@@ -570,7 +570,7 @@ fn a4_every_checked_in_document_loads_and_its_bundles_reach_the_attribute() {
 #[test]
 fn a4_the_same_bundle_without_the_key_loads() {
     let (doc, text) = saved_with_a_bundle("msolve7-a4-clean");
-    let back = load(&text, Tol::witness()).expect("loads").doc;
+    let back = load(&text, Tol::witness()).expect("loads");
     assert!(back.bit_eq(&doc), "the bundle round-trips bit for bit");
     let coords: Vec<Coord> = fixture::constrained(&back)
         .into_iter()

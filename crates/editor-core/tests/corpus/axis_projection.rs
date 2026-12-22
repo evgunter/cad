@@ -57,7 +57,7 @@ pub fn document() -> CorpusDoc {
         ],
     );
     let placed = editor_core::Placed {
-        mates: vec![crate::fixture::mate(bushing.axis(), bushing.axis())],
+        mates: vec![crate::fixture::same(bushing.axis(), bushing.axis())],
         values: vec![
             (Coord::slide(TargetAxis::Y), len(SLIDE)),
             (Coord::SPIN, ang(SPIN)),
@@ -65,7 +65,7 @@ pub fn document() -> CorpusDoc {
     };
     let copy = placed_in(&mut r, &bushing.body(), bushing.body(), placed);
     let whole = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(bushing.body()),
             copy.into(),
         ]),
@@ -75,7 +75,7 @@ pub fn document() -> CorpusDoc {
     CorpusDoc {
         name: "axis_projection",
         about: "two copies of one bushing stacked spigot in socket along its own axis, unioned",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: None, // revolved: π-valued

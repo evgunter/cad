@@ -36,7 +36,7 @@
 //! **Not "allowlisted", which is what this said before.** The amendment
 //! ratifies the box constructors to write the COMPOUND `Decide + Bounds`
 //! form; these write the sole form, which needs no ratification, so
-//! `scripts/gates/bounds-allowlist.sh` neither lists this file nor is
+//! `scripts/gates/bounds-allowlist.sh` neither asks a marker here nor is
 //! able to see it — a sole bracket bound is its planted must-not-fire
 //! case. The rule covers this module; the gate does not.
 
@@ -45,13 +45,14 @@ use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 use crate::curves::nurbs::NurbsCurve3;
 use crate::curves::{Conic, Curve3};
-use crate::net;
 
 /// A bracket as the certified scalar's enclosure of it. The box doors
 /// read only the result's bounds, never its decoration, so the
 /// decoration this rebuild discards is not a channel anything here
 /// decides on; a poisoned bracket (a NaN end) enters as NaI and leaves
 /// as NaN bounds.
+// sole-bounds: payload — a bracket entered as the Interval whose bounds alone the doors above read
+// back; a dual's bracket is its value channel's
 fn lift<T: Bounds>(x: T) -> Interval {
     Interval::from_bounds(x.lo(), x.hi())
 }
@@ -88,6 +89,7 @@ pub struct ArcWindow<T: Real> {
     /// `π − h`: at most zero iff the span covers a full turn.
     turn_left: T,
     ends: [(T, T); 2],
+    span: (T, T),
 }
 
 impl<T: Real> ArcWindow<T> {
@@ -102,7 +104,18 @@ impl<T: Real> ArcWindow<T> {
             cos_h: h.min(T::pi()).cos(),
             turn_left: T::pi() - h,
             ends: [t0.sin_cos(), t1.sin_cos()],
+            span: (t0, t1),
         }
+    }
+
+    /// The span's two ends, as given.
+    pub fn span(&self) -> (T, T) {
+        self.span
+    }
+
+    /// `(sin, cos)` at each of the span's two ends.
+    pub(crate) fn ends_sin_cos(&self) -> [(T, T); 2] {
+        self.ends
     }
 
     /// **Whether the crest of `p·cos t + q·sin t` lies in the span**, as
@@ -140,15 +153,25 @@ fn extent_along<T: Real>(
     origin: Point3<T>,
     n: Vec3<T>,
 ) -> (T, T) {
-    let (p, q) = conic.along(n);
-    window.extent((conic.frame().origin - origin).dot(n), p, q)
+    conic.extent_along(window, origin, n)
 }
 
-/// The carrier with every scalar entered as the [`Interval`] of its
-/// bracket. A conic's second reference direction is crossed after the
-/// lift, so its rounding is the interval's and not `T`'s.
-fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Curve3<Interval> {
-    carrier.map_scalar(lift)
+/// The conic carrier read as the [`Interval`] of each value's bracket:
+/// projected first ([`geom_core::scalar_map::MapScalar::projected`]), so
+/// at a dual the brackets read are its value part's, then each number's
+/// bracket ([`geom_core::scalar_map::Reads::read_brackets`]); `None` for
+/// another kind. A conic's second reference direction is crossed after
+/// the read, so its rounding is the interval's and not `T`'s.
+// sole-bounds: payload — a conic carrier projected, then read as its value part's brackets
+fn lifted<T: Bounds>(carrier: &Curve3<T>) -> Option<Curve3<Interval>>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
+    use geom_core::scalar_map::{MapScalar, Reads};
+    match carrier {
+        Curve3::Circle(_) | Curve3::Ellipse(_) => Some(carrier.projected().read_brackets()),
+        _ => None,
+    }
 }
 
 /// **A circle or ellipse arc's extent along a direction**: the
@@ -184,15 +207,19 @@ pub fn conic_arc_extent_along<T: Real>(
 /// scalar enters as the [`Interval`] of its bracket and the extent is
 /// read off that enclosure, so it contains the extent of every
 /// realization of a bracketed description. Poison yields NaN ends.
+// sole-bounds: payload — an arc's extent along a direction as an f64 bracket, as the arc
+// constructors
 pub fn conic_arc_extent_along_bracketed<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
     theta1: T,
     origin: Point3<T>,
     n: Vec3<T>,
-) -> Option<(f64, f64)> {
-    carrier.conic()?;
-    let lifted = lifted(carrier);
+) -> Option<(f64, f64)>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
+    let lifted = lifted(carrier)?;
     let conic = lifted.conic()?;
     let origin = Point3::new(lift(origin.x), lift(origin.y), lift(origin.z));
     let n = Vec3::new(lift(n.x), lift(n.y), lift(n.z));
@@ -209,6 +236,7 @@ pub fn conic_arc_extent_along_bracketed<T: Bounds>(
 /// [`ArcWindow`] extent of that coordinate — the directional extremum
 /// read along `x̂`, `ŷ`, `ẑ` — at the certified scalar, hulled with the
 /// endpoint seeds.
+// sole-bounds: payload — the body the circle and ellipse constructors above share
 fn conic_frame_aabb<T: Bounds>(
     conic: &dyn Conic<Interval>,
     theta0: T,
@@ -228,7 +256,7 @@ fn conic_frame_aabb<T: Bounds>(
         *min = pfold(*min, lo.lo(), f64::min);
         *max = pfold(*max, hi.hi(), f64::max);
     }
-    b
+    b.whole_poison()
 }
 
 /// NaN-propagating fold: `f64::min`/`max` ignore NaN, which would
@@ -259,17 +287,21 @@ fn pfold(a: f64, b: f64, f: fn(f64, f64) -> f64) -> f64 {
 /// `None` when `carrier` is not a `Circle` (the caller named the wrong
 /// lane — refuse loudly rather than guess). Poison anywhere yields
 /// poison bounds, which overlap everything.
+// sole-bounds: payload — an f64 box of an arc; D9 makes a dual's box the value channel's
 pub fn circle_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     let Curve3::Circle(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Circle(conic) = &lifted else {
         return None;
     };
@@ -285,17 +317,21 @@ pub fn circle_arc_aabb<T: Bounds>(
 /// `None` when `carrier` is not an `Ellipse` (wrong lane — refuse
 /// loudly rather than guess). Residual padding stays the caller's
 /// `Aabb::padded` obligation, as for every certified box.
+// sole-bounds: payload — as the arc constructor above
 pub fn ellipse_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     let Curve3::Ellipse(_) = carrier else {
         return None;
     };
-    let lifted = lifted(carrier);
+    let lifted = lifted(carrier)?;
     let Curve3::Ellipse(conic) = &lifted else {
         return None;
     };
@@ -318,22 +354,23 @@ pub fn ellipse_arc_aabb<T: Bounds>(
 /// `None` when `carrier` is not a `Spiric` (wrong lane — refuse loudly
 /// rather than guess). Residual padding stays the caller's
 /// `Aabb::padded` obligation, as for every certified box.
+// sole-bounds: payload — as the arc constructors above — the whole-period amplitude box
 pub fn spiric_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     end0: Point3<T>,
     end1: Point3<T>,
 ) -> Option<Aabb> {
     let Curve3::Spiric {
-        center,
-        axis,
-        u_ref,
-        major_radius,
-        minor_radius,
+        frame,
+        ring,
         offset,
     } = *carrier
     else {
         return None;
     };
+    let major_radius = ring.major_radius();
+    let minor_radius = ring.minor_radius();
+    let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
     let (f_lo, f_hi) = crate::curves::spiric_f_range(major_radius, minor_radius, offset);
     let (m, base, tip) = (
         axis.cross(u_ref),
@@ -348,14 +385,7 @@ pub fn spiric_arc_aabb<T: Bounds>(
         end0,
         end1,
     ];
-    let poisoned = corners
-        .iter()
-        .any(|p| p.x.is_poison() || p.y.is_poison() || p.z.is_poison());
-    Some(if poisoned {
-        Aabb::poison()
-    } else {
-        Aabb::from_points(corners).unwrap_or_else(Aabb::poison)
-    })
+    Some(Aabb::from_points(corners).unwrap_or_else(Aabb::poison))
 }
 
 /// The certified-conservative box of a conic ARC, whichever conic the
@@ -369,13 +399,17 @@ pub fn spiric_arc_aabb<T: Bounds>(
 /// rather than guesses. Everything else — span restriction, outward
 /// rounding, poison — is
 /// the kind door's contract, verbatim.
+// sole-bounds: payload — the one-match dispatcher over the three arc constructors above
 pub fn conic_arc_aabb<T: Bounds>(
     carrier: &Curve3<T>,
     theta0: T,
     theta1: T,
     end0: Point3<T>,
     end1: Point3<T>,
-) -> Option<Aabb> {
+) -> Option<Aabb>
+where
+    T::Value: geom_core::CertifiedEnclosure,
+{
     match carrier {
         Curve3::Circle(..) => circle_arc_aabb(carrier, theta0, theta1, end0, end1),
         Curve3::Ellipse(..) => ellipse_arc_aabb(carrier, theta0, theta1, end0, end1),
@@ -395,13 +429,12 @@ pub fn conic_arc_aabb<T: Bounds>(
 /// later sharpening; a wider box still contains the locus). No
 /// arithmetic — brackets only — so no rounding to pad.
 ///
-/// **A net carrying poison ANYWHERE yields the poison box**, which
-/// overlaps everything: the placeholder curve (all-poison by
-/// construction) and equally a described net poisoned in one channel
-/// of one point. The screen is `net::any_poison`, whose docs carry why
-/// a box asks the wider question than the state discriminator does.
+/// **A net that is not finite yields the poison box**, which overlaps
+/// everything ([`NurbsCurve3::is_finite`]; the surface box's docs say
+/// why).
+// sole-bounds: payload — bracket reads only, no arithmetic on the bracket
 pub fn nurbs_curve_aabb<T: Bounds>(curve: &NurbsCurve3<T>) -> Aabb {
-    if net::any_poison(curve.control()) {
+    if !curve.is_finite() {
         return Aabb::poison();
     }
     Aabb::from_points(curve.control().iter().copied()).unwrap_or_else(Aabb::poison)

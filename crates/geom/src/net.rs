@@ -10,12 +10,14 @@
 //! vectors; the helpers over the net are rank-blind and dimension-blind,
 //! so they are written once and used by all three.
 //!
-//! The last helpers are the home of a rational net's derivative over a
-//! cell ([`rational_slope`], [`rational_mixed`]). They read a cell's
-//! restricted hulls at `Interval` about a point of the cell in space, so
-//! they serve [`crate::curves::NurbsCurve3`] and
+//! The last helpers read a rational net's derivative over a cell by the
+//! quotient rule over its restricted hulls ([`rational_slope`],
+//! [`rational_mixed`]), at `Interval` about a point of the cell in space.
+//! They serve [`crate::curves::NurbsCurve3`] and
 //! [`crate::surfaces::NurbsSurface`]; the mixed partial is the surface's
-//! alone.
+//! alone. The surface meets its first partials with a second reading,
+//! the coefficient ratios of `geom_core::spline::derivative`'s quotient
+//! bound ([`crate::surfaces::NurbsSurface::rect_jet`]).
 
 use core::ops::{Mul, Sub};
 
@@ -123,52 +125,23 @@ pub(crate) fn validate_counts(
     geom_core::spline::check_weight_values(weights)
 }
 
-/// The all-poison point (every coordinate the scalar's poison) — the
-/// control point a placeholder net is filled with, and the
+/// The all-poison point (every coordinate the scalar's poison): the
 /// degenerate-combination result of the knot-algebra plans.
 pub(crate) fn poison_point<T: Real, P: ControlPoint<T>>() -> P {
     P::splat(T::from_f64(f64::NAN))
 }
 
-/// Is this the "no description yet" placeholder net rather than a
-/// described one? The contract is stated once, in the crate docs'
-/// totality-and-poison section; this is its one implementation, and
-/// it reads **every channel of every control point** — the width that
-/// contract states, as one expression because
-/// [`ControlPoint::Channels`] carries the count.
-///
-/// The width is load-bearing in one direction. A net whose every point
-/// carries poison in SOME channel and finite data in the others is
-/// corrupt *described* geometry: it must reach each consumer's
-/// described arm and fail there. The placeholder arm is a benign
-/// "mid-surgery, nothing to answer here" at every consumer that tells
-/// the states apart, and it is the one answer such a net must never
-/// get.
-pub(crate) fn is_placeholder<T: Real, P: ControlPoint<T>>(control: &[P]) -> bool {
+/// **Is every channel of every control point a finite number**, at the
+/// scalar's own finiteness ([`Real::is_bounded`]: NaN and ±∞ at `f64`,
+/// an enclosure reaching ±∞ or empty at `Interval`)? The one question
+/// asked of a net: a net describes a locus, and one carrying a value
+/// that is not a finite number is corrupt. Curves and surfaces ask it
+/// alike, through `NurbsSurface::is_finite` and its curve twins, and
+/// the box screens read it.
+pub(crate) fn is_finite<T: Real, P: ControlPoint<T>>(control: &[P]) -> bool {
     control
         .iter()
-        .all(|p| p.channels().into_iter().all(Real::is_poison))
-}
-
-/// Does any control point carry poison in any channel?
-///
-/// The box constructors' screen. A placeholder answers `true` here
-/// (every channel of every point is poison), and so does a DESCRIBED
-/// net that carries poison anywhere — the two states a box must treat
-/// alike, because a box is a claim about where the locus is and a net
-/// with one poisoned channel bounds its locus on no axis. That is the
-/// distinction a **box** needs; a consumer that must tell the three
-/// states apart asks `crate::NurbsSurface::net_state`, which reads
-/// this door and [`is_placeholder`] together and answers
-/// `crate::NetState`. Folding such a net gives a box that is poison on the poisoned
-/// axis and finite on the others, and `Aabb::overlaps` tests each axis
-/// on its own, so the finite axes witness a disjointness the geometry
-/// does not support and the box PRUNES. The poison box is the loud
-/// answer for a door whose return type cannot refuse.
-pub(crate) fn any_poison<T: Real, P: ControlPoint<T>>(control: &[P]) -> bool {
-    control
-        .iter()
-        .any(|p| p.channels().into_iter().any(Real::is_poison))
+        .all(|p| p.channels().into_iter().all(Real::is_bounded))
 }
 
 /// The net's coordinate channels as certification enclosures, in channel order
@@ -336,7 +309,7 @@ fn slope_numerator(h: [Interval; 4], hd: [Interval; 4]) -> Vec3<Interval> {
     bd * h[3] - b * hd[3]
 }
 
-/// **The one home of a rational net's derivatives over a cell**, first
+/// **A rational net's derivative over a cell by the quotient rule**, first
 /// order: `(B′·w − B·w′)/w²` from `h`, the hull of the cell's
 /// homogeneous net read about a point `c` ([`homogeneous_about`],
 /// [`cell_origin`]), and `hd`, the hull of its derivative's. `None`

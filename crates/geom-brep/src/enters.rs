@@ -42,9 +42,9 @@
 //! **The sense correction is carried by the type.** The
 //! `outward_normal` argument is an [`OutwardNormal`], whose only
 //! constructor is [`OutwardNormal::from_chart`] — it cannot be called
-//! without naming the face's `sense` bit, so a raw chart normal cannot
-//! reach this predicate at all. What the mint sites still say at the
-//! call site is WHERE the bit came from, not whether it was applied.
+//! without naming the face's [`crate::FaceSense`], so a raw chart normal
+//! cannot reach this predicate at all. What the mint sites still say at
+//! the call site is WHERE the sense came from, not whether it was applied.
 //!
 //! A normal that **defines** a side convention rather than carrying
 //! one — a splitting plane's, an operation input belonging to no face
@@ -226,26 +226,27 @@ pub enum EntersMaterial {
 /// naming the face's sense bit. A chart normal read off a
 /// `sense == false` face and handed on unflipped — the silent
 /// inversion this type exists to prevent — does not typecheck.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct OutwardNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> OutwardNormal<T> {
     /// Mints a face's outward normal from the surface's chart normal at
-    /// a point and the face's `sense` bit (`Face::sense`: `true` where
-    /// the chart normal already points out of the material, `false`
-    /// where the face reverses its surface).
+    /// a point and the face's sense (`Face::sense`:
+    /// [`crate::FaceSense::ALONG`] where the chart normal already points
+    /// out of the material, [`crate::FaceSense::AGAINST`] where the face
+    /// reverses its surface).
     ///
     /// The ONLY constructor: naming the sense is the whole obligation,
     /// so it is a parameter rather than a caller's remembered multiply.
-    /// It takes the **bit**, not a `T` sign, because S10's flip is
-    /// selected by a boolean and is never a numeric decision (the
-    /// scalar backends order intervals, not signs). A `T` parameter
-    /// would admit `1.0` on a
-    /// reversed face, or a dot product, or an `Interval` that is not
-    /// ±1 at all; the bit admits exactly two words at the call site.
+    /// It takes a [`crate::FaceSense`], not a `T` sign, because S10's
+    /// flip is selected by orientation and is never a numeric decision
+    /// (the scalar backends order intervals, not signs). A `T` parameter
+    /// would admit `1.0` on a reversed face, or a dot product, or an
+    /// `Interval` that is not ±1 at all; the sense admits exactly two
+    /// words at the call site.
     #[must_use]
-    pub fn from_chart(chart_normal: Vec3<T>, sense: bool) -> Self {
-        Self(if sense { chart_normal } else { -chart_normal })
+    pub fn from_chart(chart_normal: Vec3<T>, sense: crate::FaceSense) -> Self {
+        Self(sense.signed(chart_normal))
     }
 
     /// The outward normal as a plain vector, for the sites that consume
@@ -283,7 +284,7 @@ impl<T: Real> OutwardNormal<T> {
 /// ([`ReferenceNormal::of_face_outward`]) is sound and one-way: a
 /// face's outward normal is a valid reference side, with the sense
 /// already folded in by the [`OutwardNormal`] constructor.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ReferenceNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> ReferenceNormal<T> {
@@ -349,6 +350,46 @@ pub fn enters_material<T: Decide>(
     band: Band,
 ) -> Result<EntersMaterial, LeverEscalation> {
     enters_material_reported(dir, outward_normal, arm, band).map(|(verdict, _)| verdict)
+}
+
+/// [`enters_material`]'s rows at a wedge's reach
+/// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
+/// actions.
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
+    name: "enters_material",
+    straddle: "enters_material_straddle",
+    acts: crate::EverySign,
+};
+
+/// **[`enters_material`] levered at a wedge's reach**: the arm gated at
+/// the bound from below (`"enters_material_arm"`, a gate that passes only
+/// a definite sign), and the rise decided through the door, whose
+/// `Tangent` is acted on ([`crate::decide_at_reach`]).
+///
+/// # Errors
+///
+/// As [`enters_material`], and the door's straddle or missing bound from
+/// above.
+pub fn enters_material_at_reach<T: Decide>(
+    dir: Vec3<T>,
+    outward_normal: OutwardNormal<T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<EntersMaterial, LeverEscalation> {
+    crate::gate_at_reach(reach, |arm| departure_arm(arm, band))?;
+    let rise = dir.normalize().dot(outward_normal.vec());
+    let Decided { sign, .. } = crate::decide_at_reach(
+        ENTERS_MATERIAL_ROWS,
+        crate::Levered::first(rise),
+        reach,
+        band,
+    )
+    .map_err(LeverEscalation::reading)?;
+    Ok(match sign {
+        Sign::Negative => EntersMaterial::Enters,
+        Sign::Positive => EntersMaterial::Exits,
+        Sign::Zero => EntersMaterial::Tangent,
+    })
 }
 
 /// [`enters_material`], keeping the reporting margin the verdict was
@@ -578,7 +619,7 @@ pub fn enters_material_order2<T: Decide>(
     deriv2: Vec3<T>,
     speed_sq: T,
     reference_normal: ReferenceNormal<T>,
-    arm: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<EntersMaterial, LeverEscalation> {
     // The parting against a plane (`κ_b = 0`), normalized for speed after
@@ -612,7 +653,7 @@ pub fn enters_material_order2<T: Decide>(
 /// wall-against-floor readings, each deciding the margin under its own
 /// predicate.
 #[must_use]
-pub fn parting<T: Real>(bend: Vec3<T>, u: Vec3<T>, l: T) -> Margin<T> {
+pub fn parting<T: Real>(bend: Vec3<T>, u: Vec3<T>, l: geom_core::Lever<T>) -> Margin<T> {
     Margin::sagitta(bend.dot(u), l)
 }
 
@@ -630,7 +671,7 @@ pub fn parting<T: Real>(bend: Vec3<T>, u: Vec3<T>, l: T) -> Margin<T> {
 pub fn parting_side<T: Decide>(
     bend: Vec3<T>,
     reference_normal: ReferenceNormal<T>,
-    arm: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<EntersMaterial, LeverEscalation> {
     decide_order2(parting(bend, reference_normal.vec(), arm), arm, band)
@@ -641,10 +682,10 @@ pub fn parting_side<T: Decide>(
 /// (`"tangent_sector_order2"`).
 fn decide_order2<T: Decide>(
     margin: Margin<T>,
-    arm: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<EntersMaterial, LeverEscalation> {
-    parting_arm(arm, band)?;
+    parting_arm(arm.length(), band)?;
     Ok(
         match crate::dihedral::decide("tangent_sector_order2", margin, band)
             .map_err(LeverEscalation::reading)?
@@ -698,7 +739,7 @@ pub fn tied_germ_turn<T: Decide>(
     normal: Vec3<T>,
     t: Vec3<T>,
     bends: [T; 2],
-    arm: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Sign, TiedGermsError> {
     let bend = bends[1] - bends[0];
@@ -790,7 +831,7 @@ pub fn bends_into_material<T: Decide>(
     surface: &geom::Surface<T>,
     p: geom_core::Point3<T>,
     outward_normal: OutwardNormal<T>,
-    arm: T,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
@@ -803,7 +844,7 @@ pub fn bends_into_material<T: Decide>(
             return Err(WallBendError::Indefinite(kind));
         }
     }
-    crate::dihedral::decide_positive("wall_bend_order2_arm", Margin::of(arm), band)
+    crate::dihedral::decide_positive("wall_bend_order2_arm", Margin::of(arm.length()), band)
         .map_err(|d| WallBendError::Lever(LeverEscalation::arm(d)))?;
     let g = crate::implicit_gradient(surface, p);
     let (g_hat, g_norm) = g.direction_and_length();
@@ -842,7 +883,7 @@ mod tests {
     fn mirror_check_bottom_face() {
         // Bottom face, material above: chart normal +z on a
         // `sense == false` face — the bit is what makes it outward.
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), false);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::AGAINST);
         let up = Vec3::new(0.0, 0.0, 1.0);
         let e = enters_material(up, n_out, fixture_lever(1.0), band()).unwrap();
         assert_eq!(e, EntersMaterial::Enters);
@@ -854,7 +895,7 @@ mod tests {
     /// its normal component's sign, metered by the arm.
     #[test]
     fn tangent_and_oblique() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let t =
             enters_material(Vec3::new(1.0, 2.0, 0.0), n_out, fixture_lever(3.0), band()).unwrap();
         assert_eq!(t, EntersMaterial::Tangent);
@@ -867,7 +908,7 @@ mod tests {
     /// names the arm gate.
     #[test]
     fn collapsed_arm_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -897,7 +938,7 @@ mod tests {
             crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
                 .unwrap_err()
         };
-        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [
             (
                 "exact zero",
@@ -948,7 +989,7 @@ mod tests {
     /// definite `Tangent`.
     #[test]
     fn dir_classifies_by_direction_at_every_finite_magnitude() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         for k in [1e-310, 1e-170, 1.0, 1e160, 1e200, 1e307] {
             for (dz, want) in [
                 (-1e-3, EntersMaterial::Enters),
@@ -981,7 +1022,7 @@ mod tests {
     /// through the margin, never classifies.
     #[test]
     fn zero_dir_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -1006,49 +1047,39 @@ mod tests {
             (
                 "cylinder",
                 Surface::Cylinder {
-                    origin: o,
-                    axis: z,
-                    radius: 0.5,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 0.5, 0.3),
             ),
             (
                 "cone, the apex below",
                 Surface::Cone {
-                    apex: o,
-                    axis: z,
-                    half_angle: half,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.0, 0.5, 1.0),
             ),
             (
                 "cone, the mirror nappe",
                 Surface::Cone {
-                    apex: o,
-                    axis: z,
-                    half_angle: half,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    half_angle: geom::HalfAngle::fixture(half),
                 },
                 Point3::new(0.5, 0.0, -1.0),
             ),
             (
                 "sphere",
                 Surface::Sphere {
-                    center: o,
-                    radius: 2.0,
-                    axis: z,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
                 Point3::new(0.0, 2.0, 0.0),
             ),
             (
                 "plane",
                 Surface::Plane {
-                    origin: o,
-                    normal: z,
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
                 },
                 Point3::new(0.3, 0.2, 0.0),
             ),
@@ -1065,26 +1096,42 @@ mod tests {
                 } else {
                     want
                 };
-                let n_out = OutwardNormal::from_chart(g, sense);
-                let got = bends_into_material(surface, p, n_out, 1.0, band());
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
+                let got = bends_into_material(
+                    surface,
+                    p,
+                    n_out,
+                    geom_core::test_support::fixture_lever(1.0),
+                    band(),
+                );
                 assert_eq!(got, Ok(want), "{label}, sense {sense}");
             }
         }
         let torus = Surface::Torus {
-            center: o,
-            axis: z,
-            major_radius: 2.0,
-            minor_radius: 0.5,
-            u_ref: x,
+            frame: geom::Frame::new(o, z, x),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
-        let n_out = OutwardNormal::from_chart(x, true);
+        let n_out = OutwardNormal::from_chart(x, crate::FaceSense::ALONG);
         assert_eq!(
-            bends_into_material(&torus, p, n_out, 1.0, band()),
+            bends_into_material(
+                &torus,
+                p,
+                n_out,
+                geom_core::test_support::fixture_lever(1.0),
+                band()
+            ),
             Err(WallBendError::Indefinite(geom::SurfaceKind::Torus))
         );
         let (_, cylinder, p) = &walls[0];
-        let err = bends_into_material(cylinder, *p, n_out, 0.0, band()).unwrap_err();
+        let err = bends_into_material(
+            cylinder,
+            *p,
+            n_out,
+            geom_core::test_support::fixture_lever(0.0),
+            band(),
+        )
+        .unwrap_err();
         let WallBendError::Lever(e) = err else {
             panic!("a collapsed arm is a lever escalation: {err:?}");
         };
@@ -1109,20 +1156,16 @@ mod tests {
             (
                 "cylinder",
                 Surface::Cylinder {
-                    origin: o,
-                    axis: z,
-                    radius: i(0.5),
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    radius: geom::Radius::fixture(i(0.5), geom_core::Tol::witness()),
                 },
                 Point3::new(i(0.0), i(0.5), i(0.3)),
             ),
             (
                 "cone, the mirror nappe",
                 Surface::Cone {
-                    apex: o,
-                    axis: z,
-                    half_angle: i(0.5).atan(),
-                    u_ref: x,
+                    frame: geom::Frame::new(o, z, x),
+                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
                 },
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),
@@ -1133,8 +1176,14 @@ mod tests {
                 (true, WallBend::IntoMaterial),
                 (false, WallBend::OutOfMaterial),
             ] {
-                let n_out = OutwardNormal::from_chart(g, sense);
-                let got = bends_into_material(surface, *p, n_out, i(1.0), band());
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
+                let got = bends_into_material(
+                    surface,
+                    *p,
+                    n_out,
+                    geom_core::test_support::fixture_lever(i(1.0)),
+                    band(),
+                );
                 assert_eq!(got, Ok(want), "{label}, sense {sense}");
             }
         }
@@ -1159,7 +1208,7 @@ mod tests {
                 (true, ParallelSense::Exits, 1.0),
                 (false, ParallelSense::Enters, -1.0),
             ] {
-                let n = OutwardNormal::from_chart(up, bit);
+                let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
                 let NormalAlignment::Parallel(p) =
                     normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
                 else {
@@ -1169,7 +1218,7 @@ mod tests {
                 assert_eq!(p.margin(), MarginDiag::value(0.0));
                 assert_eq!(p.sense().unwrap(), (want, MarginDiag::value(2.0 * cos)));
             }
-            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
             assert!(matches!(
                 normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
                 NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
@@ -1178,7 +1227,7 @@ mod tests {
         let short = Band::new(1.1, 1.3).unwrap();
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
-        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
         let NormalAlignment::Parallel(p) =
             normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
         else {

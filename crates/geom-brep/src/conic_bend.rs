@@ -11,12 +11,12 @@
 
 use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 
 /// **How a conic edge bends off its departure tangent** at the vertex
 /// it leaves: what [`conic_bend_side`] reads one order down where the
 /// tangent lies in a plane.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ConicBend<T: Real> {
     /// The carrier's curvature vector at the vertex: its second
     /// derivative's part normal to the tangent, per arc length squared.
@@ -26,7 +26,7 @@ pub struct ConicBend<T: Real> {
 }
 
 /// The bounds a conic's curvature keeps everywhere on its carrier.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum BendBounds<T: Real> {
     /// A circle or an ellipse: a plane curve whose curvature is at
     /// least `least`, positive, and whose points all lie within `reach`
@@ -57,30 +57,27 @@ pub enum BendBounds<T: Real> {
 /// by its tangent, never its chord.
 #[derive(Clone, Copy, Debug)]
 pub struct ConicDeparture<T: Real> {
-    /// The departure's unit tangent scaled to [`Self::extent`]: its
-    /// `.norm()` is the sector predicates' lever arm, its
-    /// `.normalize()` the direction.
-    pub dir: Vec3<T>,
+    /// The departure's unit tangent.
+    pub tangent: geom_core::UnitVec3<T>,
     /// The edge's extent from below ([`crate::edge_extent_inf`]): no
     /// longer than its arc, which [`conic_bend_side`]'s witness needs.
     pub extent: geom_core::Lever<T>,
-    /// How the edge bends off [`Self::dir`].
+    /// How the edge bends off [`Self::tangent`].
     pub bend: ConicBend<T>,
 }
 
 impl<T: Decide> ConicDeparture<T> {
     /// The departure of `curve`'s walk out of its vertex (`he_plus`
-    /// walks `t₀ → t₁`, [`crate::EdgeCurve::walk_tangents`]), `ends`
-    /// the edge's end vertices.
+    /// walks `t₀ → t₁`, [`crate::EdgeCurve::walk_tangents`]).
     ///
     /// # Panics
     ///
     /// On a line carrier ([`ConicBend::of`]).
     #[must_use]
-    pub fn of(curve: &crate::EdgeCurve<T>, he_plus: bool, ends: (Point3<T>, Point3<T>)) -> Self {
+    pub fn of(curve: &crate::EdgeCurve<T>, he_plus: bool) -> Self {
         let (t0, t1) = curve.params();
         let (tangent, _) = curve.walk_tangents(he_plus);
-        let extent = crate::edge_extent_inf(curve.carrier(), t0, t1, ends);
+        let extent = crate::edge_extent_inf(curve.carrier(), t0, t1);
         let bend = ConicBend::of(
             curve.carrier(),
             tangent,
@@ -88,7 +85,7 @@ impl<T: Decide> ConicDeparture<T> {
             t1 - t0,
         );
         Self {
-            dir: tangent.normalize() * extent.length(),
+            tangent: geom_core::UnitVec3::squared(tangent),
             extent,
             bend,
         }
@@ -103,6 +100,8 @@ pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
     let t = deriv.normalize();
     (deriv2 - t * deriv2.dot(t)) / deriv.norm_squared()
 }
+
+impl<T: Real> ConicBend<T> {}
 
 impl<T: Decide> ConicBend<T> {
     /// The bend of the conic `carrier` where an edge leaves it: `deriv`
@@ -122,15 +121,18 @@ impl<T: Decide> ConicBend<T> {
             // its tangent at angle `θ`, which grows to `θ = π`; most at
             // `θ = min(span, π)` (the sine form, since `1 − cos θ`
             // cancels to nothing at a small `θ`).
-            geom::Curve3::Circle(geom::Circle { radius, .. }) => BendBounds::Planar {
-                least: T::one() / radius,
-                reach: (radius * span).min(radius * T::from_f64(2.0)),
-                rise: radius
-                    * T::from_f64(2.0)
-                    * (span.min(T::pi()) * T::from_f64(0.5)).sin().powi(2),
-                arc: radius * span,
-                lifts_to: radius * T::pi(),
-            },
+            geom::Curve3::Circle(circle) => {
+                let radius = circle.radius();
+                BendBounds::Planar {
+                    least: T::one() / radius,
+                    reach: (radius * span).min(radius * T::from_f64(2.0)),
+                    rise: radius
+                        * T::from_f64(2.0)
+                        * (span.min(T::pi()) * T::from_f64(0.5)).sin().powi(2),
+                    arc: radius * span,
+                    lifts_to: radius * T::pi(),
+                }
+            }
             // Semi-axes `a ≥ b`: the curvature runs from `b/a²` at the
             // ends of the minor axis to `a/b²` at the ends of the major,
             // and no point lies further than the major diameter. Off its
@@ -142,7 +144,7 @@ impl<T: Decide> ConicBend<T> {
             // turn at the greatest curvature.
             geom::Curve3::Ellipse(e) => {
                 let (a, b) = e.semi_axes_by_size();
-                let most = a / b.powi(2);
+                let most = geom::carrier_speed::curvature_hi(carrier);
                 BendBounds::Planar {
                     least: b / a.powi(2),
                     reach: a * T::from_f64(2.0),

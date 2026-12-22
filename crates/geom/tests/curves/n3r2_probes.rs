@@ -97,7 +97,7 @@ fn n3r2_dispatcher_is_its_two_arms() {
     let c: Curve3<f64> = Curve3::circle(
         Point3::new(1.0, 2.0, 3.0),
         Vec3::new(0.0, 0.0, 1.0),
-        2.0,
+        geom_core::Size::fixture(2.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let (t0, t1) = (0.2, 2.0);
@@ -111,17 +111,21 @@ fn n3r2_dispatcher_is_its_two_arms() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        0.5,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(0.5),
     ));
     assert_eq!(
         format!("{:?}", conic_arc_aabb(&e, t0, t1, e.eval(t0), e.eval(t1))),
         format!("{:?}", ellipse_arc_aabb(&e, t0, t1, e.eval(t0), e.eval(t1)))
     );
-    let l: Curve3<f64> = Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let l: Curve3<f64> = Curve3::line(
+        Point3::new(0.0, 0.0, 0.0),
+        geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+    );
     let p = Point3::new(0.0, 0.0, 0.0);
     assert!(conic_arc_aabb(&l, 0.0, 1.0, p, p).is_none());
-    let n = Curve3::<f64>::nurbs_placeholder();
+    let n: Curve3<f64> =
+        geom::test_support::nurbs_segment(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     assert!(conic_arc_aabb(&n, 0.0, 1.0, p, p).is_none());
 }
 
@@ -137,10 +141,15 @@ fn n3r2_dual_box_contains_a_dense_sample() {
             let carrier_d: Curve3<Dual64> = Curve3::circle(
                 Point3::new(d(0.0), d(0.0), d(0.0)),
                 axis.map(d),
-                Dual64::variable(r),
+                geom_core::Size::fixture(Dual64::variable(r)),
                 u_ref.map(d),
             );
-            let real: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, r, u_ref);
+            let real: Curve3<f64> = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(r),
+                u_ref,
+            );
             let v_ref = axis.cross(u_ref);
             let phi = (v_ref.z * r).atan2(u_ref.z * r);
             for (name, t0, t1) in spans(phi) {
@@ -192,7 +201,10 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
                     let carrier: Curve3<Interval> = Curve3::circle(
                         Point3::new(iv(0.0), iv(0.0), iv(0.0)),
                         axis.map(iv),
-                        Interval::from_bounds(r * (1.0 - w), r * (1.0 + w)),
+                        geom_core::Size::fixture(Interval::from_bounds(
+                            r * (1.0 - w),
+                            r * (1.0 + w),
+                        )),
                         Vec3::new(
                             Interval::from_bounds(u0.x - w, u0.x + w),
                             iv(u0.y),
@@ -208,7 +220,7 @@ fn n3r2_interval_box_dominates_every_realization_ascending() {
                         let real: Curve3<f64> = Curve3::circle(
                             Point3::new(0.0, 0.0, 0.0),
                             axis,
-                            rr,
+                            geom_core::Size::fixture(rr),
                             Vec3::new(ux, u0.y, u0.z),
                         );
                         // Every realization of the two span ends.
@@ -251,11 +263,16 @@ fn n3r2_interval_box_dominates_every_realization_descending() {
         let carrier: Curve3<Interval> = Curve3::circle(
             Point3::new(iv(0.0), iv(0.0), iv(0.0)),
             axis.map(iv),
-            iv(1.0),
+            geom_core::Size::fixture(iv(1.0)),
             u0.map(iv),
         );
         let b = conic_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
-        let real: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, u0);
+        let real: Curve3<f64> = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Size::fixture(1.0),
+            u0,
+        );
         // The widest realization: from t1.lo() up to t0.hi().
         for j in 0..=4000u32 {
             let t = t1.lo() + (t0.hi() - t1.lo()) * f64::from(j) / 4000.0;
@@ -285,7 +302,12 @@ fn n3r2_extremal_angle_exactly_pi_stays_sound_and_is_tight() {
             let u_ref = Vec3::new(flip * alpha.cos(), 0.0, -flip * alpha.sin());
             let v_ref = axis.cross(u_ref);
             assert!(v_ref.x == 0.0 && v_ref.z == 0.0, "v is along y: {v_ref:?}");
-            let carrier: Curve3<f64> = Curve3::circle(Point3::new(0.0, 0.0, 0.0), axis, 1.0, u_ref);
+            let carrier: Curve3<f64> = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                geom_core::Size::fixture(1.0),
+                u_ref,
+            );
             for (name, t0, t1) in spans(core::f64::consts::PI) {
                 let b =
                     circle_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
@@ -313,58 +335,65 @@ fn n3r2_extremal_angle_exactly_pi_stays_sound_and_is_tight() {
     }
 }
 
-/// The same shape with BRACKETS placed exactly on the axes: a rectangle
-/// touching the positive `u` axis at a corner, one straddling the
-/// origin, and one of zero width on a coordinate.
+/// The same shape with BRACKETS on the axes: the stated seam's
+/// direction is an angle bracket about each of the four axis directions,
+/// so one of its components straddles zero (a rectangle across an axis),
+/// and a point bracket exactly on the positive `u` axis, whose `v`
+/// component is the exact zero. A frame is unit by its type, so the
+/// brackets are of unit directions; every direction they hold must stay
+/// inside the box.
 #[test]
 fn n3r2_bracket_rectangles_on_the_axes_stay_sound() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
     let iv = <Interval as Real>::from_f64;
-    for &(ux_lo, ux_hi) in &[
-        (0.0, 0.4),   // touches the positive u axis at a corner
-        (-0.4, 0.0),  // touches the negative u axis at a corner
-        (-0.4, 0.4),  // straddles: origin inside the rectangle
-        (0.3, 0.3),   // zero width, positive
-        (-0.3, -0.3), // zero width, negative
+    let half = core::f64::consts::FRAC_PI_2;
+    for &(phi, w) in &[
+        (0.0, 0.2),        // straddles the positive u axis
+        (half, 0.2),       // straddles the positive v axis
+        (2.0 * half, 0.3), // straddles the negative u axis
+        (-half, 0.1),      // straddles the negative v axis
+        (0.0, 0.0),        // a point on the positive u axis
     ] {
-        for &(vy_lo, vy_hi) in &[(0.0, 0.0), (-0.2, 0.2), (0.0, 0.5), (-0.5, 0.0)] {
-            let carrier: Curve3<Interval> = Curve3::circle(
-                Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-                Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
-                iv(1.0),
-                Vec3::new(
-                    Interval::from_bounds(ux_lo, ux_hi),
-                    Interval::from_bounds(vy_lo, vy_hi),
-                    iv(0.0),
-                ),
-            );
-            for &(t0c, t1c) in &[(0.0, 1.0), (1.0, 4.0), (2.5, 3.8), (0.0, 6.3), (3.0, 3.2)] {
-                let (t0, t1) = (iv(t0c), iv(t1c));
-                let b =
-                    conic_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
-                for i in 0..=8u32 {
-                    let f = f64::from(i) / 8.0;
-                    let real: Curve3<f64> = Curve3::circle(
-                        Point3::new(0.0, 0.0, 0.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        1.0,
-                        Vec3::new(
-                            ux_lo + (ux_hi - ux_lo) * f,
-                            vy_lo + (vy_hi - vy_lo) * f,
-                            0.0,
-                        ),
+        let dir = |a: f64| (a.cos(), a.sin());
+        let corners = [dir(phi - w), dir(phi), dir(phi + w)];
+        let lo = |k: fn(&(f64, f64)) -> f64| corners.iter().map(k).fold(f64::INFINITY, f64::min);
+        let hi =
+            |k: fn(&(f64, f64)) -> f64| corners.iter().map(k).fold(f64::NEG_INFINITY, f64::max);
+        // The bracket of (cos, sin) over [phi − w, phi + w], w under a
+        // quarter turn: each component's extremes are at the two ends or
+        // at `phi`, the one axis direction the bracket crosses.
+        let ux = Interval::from_bounds(lo(|c| c.0) - 1e-15, hi(|c| c.0) + 1e-15);
+        let uy = Interval::from_bounds(lo(|c| c.1) - 1e-15, hi(|c| c.1) + 1e-15);
+        let (ux, uy) = if w == 0.0 {
+            (iv(1.0), iv(0.0))
+        } else {
+            (ux, uy)
+        };
+        let carrier: Curve3<Interval> = Curve3::circle(
+            Point3::new(iv(0.0), iv(0.0), iv(0.0)),
+            Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+            geom_core::Size::fixture(iv(1.0)),
+            Vec3::new(ux, uy, iv(0.0)),
+        );
+        for &(t0c, t1c) in &[(0.0, 1.0), (1.0, 4.0), (2.5, 3.8), (0.0, 6.3), (3.0, 3.2)] {
+            let (t0, t1) = (iv(t0c), iv(t1c));
+            let b = conic_arc_aabb(&carrier, t0, t1, carrier.eval(t0), carrier.eval(t1)).unwrap();
+            for i in 0..=8u32 {
+                let a = phi - w + 2.0 * w * f64::from(i) / 8.0;
+                let real: Curve3<f64> = Curve3::circle(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    geom_core::Size::fixture(1.0),
+                    Vec3::new(a.cos(), a.sin(), 0.0),
+                );
+                for j in 0..=1000u32 {
+                    let t = t0c + (t1c - t0c) * f64::from(j) / 1000.0;
+                    assert!(
+                        !escapes(&b, real.eval(t), 1e-12),
+                        "phi={phi} w={w} span=({t0c},{t1c}): t={t} escaped {b:?}"
                     );
-                    for j in 0..=1000u32 {
-                        let t = t0c + (t1c - t0c) * f64::from(j) / 1000.0;
-                        assert!(
-                            !escapes(&b, real.eval(t), 1e-12),
-                            "u=({ux_lo},{ux_hi}) v=({vy_lo},{vy_hi}) span=({t0c},{t1c}): \
-                             t={t} escaped {b:?}"
-                        );
-                    }
                 }
             }
         }
-        let _ = iv(0.0).lo();
     }
 }

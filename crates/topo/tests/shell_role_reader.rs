@@ -46,7 +46,8 @@ fn stood_down(tol: Tol) -> bool {
 }
 
 fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<f64> {
-    topo::finish(common::brick::<f64>(x, y, z, tol), tol).expect("the brick is at rest")
+    topo::finish(topo::Built::of(common::brick::<f64>(x, y, z, tol)), tol)
+        .expect("the brick is at rest")
 }
 
 fn slab(t: f64, tol: Tol) -> Body<f64> {
@@ -115,7 +116,8 @@ fn a_brick_less_a_thin_slab_holds_it_as_a_cavity() {
     let big = brick((-1.0, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
     for m in ABOVE_K {
         let what = format!("brick ∖ slab {m}ε");
-        let s = topo::finish(slab(m * tol.eps(), tol), tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(slab(m * tol.eps(), tol)), tol)
+            .expect("the slab is at rest");
         let body = built(&what, topo::subtract(&big, &s, tol));
         assert_eq!(shells_per_solid(&body), [2], "{what}: one solid");
         assert_eq!(
@@ -190,7 +192,8 @@ fn a_thin_slab_and_a_far_brick_are_two_solids() {
         );
     }
     for m in ABOVE_K {
-        let s = topo::finish(slab(m * tol.eps(), tol), tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(slab(m * tol.eps(), tol)), tol)
+            .expect("the slab is at rest");
         for (order, a, b) in [("slab ∪ far", &s, &far), ("far ∪ slab", &far, &s)] {
             let what = format!("{order} {m}ε");
             let body = built(&what, topo::union(a, b, tol));
@@ -224,7 +227,7 @@ fn a_lone_slab_is_outer_and_inside_out_refuses_at_rest() {
         let inverted = body.revert().expect("the slab reverts");
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
-            topo::finish(inverted, tol)
+            topo::finish(topo::Built::of(inverted), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             Err(vec![ValidationError::NegativeVolume { solid }]),
@@ -256,13 +259,13 @@ fn a_slab_in_the_plane_x_equals_y_reads_its_role() {
         let inverted = raw.revert().expect("the slab reverts");
         let solid = inverted.solids().next().expect("one solid").0;
         assert_eq!(
-            topo::finish(inverted, tol)
+            topo::finish(topo::Built::of(inverted), tol)
                 .map(|_| ())
                 .map_err(topo::NotFinished::into_findings),
             Err(vec![ValidationError::NegativeVolume { solid }]),
             "{m}ε: the inside-out slab refuses at rest"
         );
-        let s = topo::finish(raw, tol).expect("the slab is at rest");
+        let s = topo::finish(topo::Built::of(raw), tol).expect("the slab is at rest");
         let what = format!("brick ∖ x=y slab {m}ε");
         let body = built(&what, topo::subtract(&big, &s, tol));
         assert_eq!(
@@ -300,26 +303,7 @@ fn needle(w: f64, tol: Tol) -> Body<f64> {
 /// that fans each face from one corner reads the body's length squared
 /// in every face's vector area.
 fn turned_needle(w: f64, tol: Tol) -> Body<f64> {
-    let (x, y, z) = {
-        let n = (37.0_f64 * 37.0 + 21.0 * 21.0 + 13.0 * 13.0).sqrt();
-        (37.0 / n, -21.0 / n, 13.0 / n)
-    };
-    let (s, c) = 0.7_f64.sin_cos();
-    let k = 1.0 - c;
-    let r = [
-        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
-        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
-        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
-    ];
-    let t = [0.3, -0.2, 0.5];
-    topo::test_support::mapped_cube::<f64>(
-        move |a, b, c| {
-            let p = [a, b * w, c * w];
-            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + t[i];
-            Point3::new(at(0), at(1), at(2))
-        },
-        tol,
-    )
+    topo::test_support::turned_brick::<f64>([1.0, w, w], [0.3, -0.2, 0.5], tol)
 }
 
 /// `raw` at rest: it validates, or, inside out, refuses `NegativeVolume`
@@ -331,7 +315,7 @@ fn reads_its_orientation(what: &str, raw: Body<f64>, inverted: bool, tol: Tol) {
         raw
     };
     let solid = raw.solids().next().expect("one solid").0;
-    match (topo::finish(raw, tol), inverted) {
+    match (topo::finish(topo::Built::of(raw), tol), inverted) {
         (Ok(_), false) => {}
         (Err(errors), true) => assert_eq!(
             errors,
@@ -438,14 +422,14 @@ fn a_boolean_leaving_a_turned_needle_builds_it_in_every_pose() {
                 Point3::new(at(0), at(1), at(2))
             };
             let at_rest = |body| topo::finish(body, tol).expect("an operand at rest");
-            let a = at_rest(common::mapped_cube::<f64>(
+            let a = at_rest(topo::Built::of(common::mapped_cube::<f64>(
                 move |x, y, z| place([x, y, z]),
                 tol,
-            ));
-            let b = at_rest(common::mapped_cube::<f64>(
+            )));
+            let b = at_rest(topo::Built::of(common::mapped_cube::<f64>(
                 move |x, y, z| place([x, 1.0 - w + y * (1.0 + w), 1.0 - w + z * (1.0 + w)]),
                 tol,
-            ));
+            )));
             let what = format!("brick ∩ brick leaving a {across}Kε needle, pose {i}");
             let body = built(&what, topo::intersect(&a, &b, tol));
             assert_eq!(shells_per_solid(&body), [1], "{what}: one needle");
@@ -524,7 +508,7 @@ fn channel(pose: Pose, w: f64, s: f64, tol: Tol) -> Channel {
         } else {
             body
         };
-        topo::finish(body, tol).expect("an operand at rest")
+        topo::finish(topo::Built::of(body), tol).expect("an operand at rest")
     };
     let corner = |p: [f64; 3]| {
         if pose == Pose::Aligned {
@@ -611,7 +595,7 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// The shell volumes four runs of the moved upright channel `10.5ε`
 /// across read at ε 1e-9
 /// (`a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`),
-/// 8.0% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
+/// 6.5% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
 /// belong: a pin of what is read, held to 1%. The shortfall is the
 /// rounding of the `f64` sum, the far end of what [`channel_rows`]
 /// measures on every turned and moved row, so the digits past the third
@@ -619,9 +603,9 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// within the 5% every other row holds
 /// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
 const MOVED_THIN_READS: [(&str, f64); 4] = [
-    ("brick ∖ slab ∪ fill", -1.0141836835207821e-16),
-    ("slab ∖ fill", 1.0080466258290497e-16),
-    ("slab ∩ (brick ∖ fill)", 1.0080466258290497e-16),
+    ("brick ∖ slab ∪ fill", -1.030803901344934e-16),
+    ("slab ∖ fill", 1.0202112228759754e-16),
+    ("slab ∩ (brick ∖ fill)", 1.0202112228759754e-16),
     ("(brick ∖ fill) ∩ slab", 1.0081101210732788e-16),
 ];
 
@@ -636,7 +620,7 @@ const MOVED_THIN_READS: [(&str, f64); 4] = [
 /// bar thins. Measured, the largest per pose and width: aligned under
 /// 1% throughout; turned 4.8% at 10.5ε, 3.6% at 15ε, 1.1% at 21ε and
 /// under 1% at 30ε, leaning or upright; moved 3.1% at 12ε, 1.6% at 15ε
-/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 8.0% to 8.6%
+/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 6.5% to 8.6%
 /// in the four [`MOVED_THIN_READS`] pins. So the 5% bar stands 0.2
 /// points clear of the turned 10.5ε runs.
 fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {
@@ -781,94 +765,42 @@ fn a_needle_channel_whose_fill_face_leans_reads_its_side_off_its_seam() {
     }
 }
 
-/// `result` with each unresolved sign's bracket checked to be one (its
-/// ends ordered and finite) and then cleared, so the rows compare
-/// the verdict and not the walk's last enclosure, which they do not pin.
-fn bracket_read(result: Result<(), Vec<ValidationError>>) -> Result<(), Vec<ValidationError>> {
-    result.map_err(|errors| {
-        errors
-            .into_iter()
-            .map(|error| match error {
-                ValidationError::VolumeSignUnresolved {
-                    solid,
-                    limit,
-                    volume,
-                } => {
-                    let (lo, hi) = volume.expect("the structural door reads a bracket end");
-                    assert!(
-                        lo.is_finite() && hi.is_finite() && lo <= hi,
-                        "an unresolved sign carries a bracket: [{lo:e}, {hi:e}]"
-                    );
-                    ValidationError::VolumeSignUnresolved {
-                        solid,
-                        limit,
-                        volume: None,
-                    }
-                }
-                other => other,
-            })
-            .collect()
-    })
-}
-
-/// **A needle's orientation through the structural doors**, which hold
-/// no quadrature lane and read the volume walk's own sums: the sign of
-/// the sum against a stated bound on its rounding
-/// (`props::rounding_bound`), never its `V/A` against the band
-/// (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum.md`).
-/// A needle `w` across, a unit long, holds `V = w²`, and its sums round
-/// by about `u` per coordinate product of its unit length: at ε 1e-6
-/// (`w ≥ 1.05e-5`, `V ≥ 1.1e-10`) the sign clears that bound, so the
-/// needle validates and inside out is `NegativeVolume`; at ε 1e-9
-/// (`V ≤ 9e-16`) it lies within it, and the needle refuses as a
-/// capability limit of the scalar, `VolumeSignUnresolved { Scalar }`,
-/// never as a thinness gate or a defect — except where an aimed ray reads
-/// its side first. At ε 1e-9 one reads every needle 21ε and 30ε across;
-/// below `2Kε` every ray through a needle meets a wedge (a face it passes
-/// within the band of two edges of) and reads nothing, except one aimed
-/// at an end of the inside-out needle along the axes, and on the
-/// inside-out turned needles 12ε and 15ε across, the ray aimed at a long
-/// face's point stepped in from its end (`side_reader`'s planar aim, which
-/// hangs on the face's first half-edge, so the needle unreverted aims
-/// elsewhere).
+/// **A needle's orientation through the structural doors is the
+/// certified door's**: the structural door measures in closed form only
+/// and certifies its volume's sign through the scalar's own interval
+/// re-derivation, as the certified door does, so every needle, along the
+/// axes and turned off them, validates, and inside out is
+/// `NegativeVolume` alone, at each door.
 #[test]
 fn a_needles_orientation_through_the_structural_doors() {
     let tol = Tol::witness();
     if stood_down(tol) {
         return;
     }
-    let at_1e6 = (tol.eps() - 1e-6).abs() < 1e-12;
     for m in NEEDLE {
         let w = m * tol.eps();
-        for (turned, what, body) in [
-            (false, format!("needle {m}ε"), needle(w, tol)),
-            (true, format!("turned needle {m}ε"), turned_needle(w, tol)),
+        for (what, body) in [
+            (format!("needle {m}ε"), needle(w, tol)),
+            (format!("turned needle {m}ε"), turned_needle(w, tol)),
         ] {
-            let reads = at_1e6 || m > 2.0 * tol.k();
             let solid = body.solids().next().expect("one solid").0;
             let inside_out = body.revert().expect("the needle reverts");
-            let unresolved = Err(vec![ValidationError::VolumeSignUnresolved {
-                solid,
-                limit: topo::SignLimit::Scalar,
-                volume: None,
-            }]);
-            let plain = if reads { Ok(()) } else { unresolved.clone() };
-            let end_aim_reads = turned && !at_1e6 && (m == 12.0 || m == 15.0);
-            let inverted = if reads || !turned || end_aim_reads {
-                Err(vec![ValidationError::NegativeVolume { solid }])
-            } else {
-                unresolved
-            };
-            assert_eq!(
-                bracket_read(topo::validate_geometric_structural(&body, tol)),
-                plain,
-                "{what} through the structural door"
-            );
-            assert_eq!(
-                bracket_read(topo::validate_geometric_structural(&inside_out, tol)),
-                inverted,
-                "inside-out {what} through the structural door"
-            );
+            for (how, body, want) in [
+                ("", &body, Ok(())),
+                (
+                    "inside-out ",
+                    &inside_out,
+                    Err(vec![ValidationError::NegativeVolume { solid }]),
+                ),
+            ] {
+                let structural = topo::validate_geometric_structural(body, tol);
+                assert_eq!(structural, want, "{how}{what} through the structural door");
+                assert_eq!(
+                    structural,
+                    topo::validate_geometric(body, tol),
+                    "{how}{what}: the structural door is the certified door's"
+                );
+            }
         }
     }
 }

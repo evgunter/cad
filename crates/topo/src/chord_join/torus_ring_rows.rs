@@ -38,12 +38,12 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
     } else {
         (e.carrier.reversed().unwrap(), -t0, -t1)
     };
-    let Some(&geom::Surface::Torus { major_radius, .. }) = body.get_surface(surface) else {
+    let Ok(&geom::Surface::Torus { ring, .. }) = body.get_surface(surface) else {
         panic!("the sheet is a torus");
     };
     let touching = matches!(
         e.carrier,
-        geom::Curve3::Circle(geom::Circle { radius, .. }) if (radius - major_radius).abs() < 1e-9 * major_radius
+        geom::Curve3::Circle(circle) if (circle.radius() - ring.major_radius()).abs() < 1e-9 * ring.major_radius()
     );
     let description = if touching {
         geom_brep::EdgeDescriptionSpec::Chart {
@@ -72,7 +72,11 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
 /// down the meridian at `−U`. It spans more than half a turn about the
 /// axis and the tube's outer side, top, bottom and most of its inner
 /// side.
-fn sheet(f: Frame, torus: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(
+    f: Frame,
+    torus: geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+) -> (Body<f64>, FaceKey, SurfaceKey) {
     // The loop rule ([`super::island_rows`]).
     let u = super::island_rows::loop_start(sense, U);
     let mut body = Body::<f64>::new();
@@ -229,7 +233,7 @@ fn reversed(island: Island) -> Island {
 /// of the run's first edge's midpoint.
 fn oracle_winding(
     torus: &geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     island: &Island,
     r: usize,
     step: f64,
@@ -269,13 +273,13 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 904);
+    winds_as_the_oracle(islands, 13_549);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
 fn winds_as_the_oracle(
     islands: fn(Frame) -> Vec<(&'static str, Island)>,
-    twice_verdicts_per_run: usize,
+    twentieths_per_run: usize,
 ) {
     let mut seen = [0usize; 2];
     let mut paths = 0usize;
@@ -291,8 +295,18 @@ fn winds_as_the_oracle(
                     for (name, island) in islands(f) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, sense, &island, r, 1e-4 * f.s);
-                            let (mut body, face, key) = sheet(f, surface.clone(), sense);
+                            let want = oracle_winding(
+                                &surface,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                &island,
+                                r,
+                                1e-4 * f.s,
+                            );
+                            let (mut body, face, key) = sheet(
+                                f,
+                                surface.clone(),
+                                geom_brep::FaceSense::of_same_sense(sense),
+                            );
                             let (run, closing) = run_from(&mut body, (face, key), &island, r);
                             let spec = edge_spec(&mut body, key, &closing);
                             let got = path_island_winding(&body, face, run, Some(&spec), band());
@@ -346,12 +360,22 @@ fn winds_as_the_oracle(
         verdicts[0] < verdicts[1],
         "each reference stops at its first deciding path: {verdicts:?}"
     );
+    // A plane crossing records its pose's and its placement's verdicts,
+    // a root read about a harmonic's centre the cut side of its crest's
+    // angle (`conic_harmonic_crest`), a root read beside a span's end
+    // whether the run's first piece joining it to the end is on the
+    // surface (`curve_face_end_run_at`, one per end-side read: the end
+    // rule, PR 7920), and a path's parallel and crest meet
+    // the direction they are placed on (`split_ring_path_parallel_seam`,
+    // `split_ring_path_crest_radial`), which differ by pose, so the
+    // record per run is a mean, read in twentieths of a verdict; every
+    // scale records the same.
     assert_eq!(
-        2 * verdicts[0],
-        twice_verdicts_per_run * runs,
-        "twice the verdicts the winding records, per run ({runs} at this band's scales): a \
-         change here moves the K record (a path read past a reference's first that decides, \
-         a reference more or fewer)"
+        20 * verdicts[0],
+        twentieths_per_run * runs,
+        "twenty times the verdicts the winding records, per run ({runs} at this band's \
+         scales): a change here moves the K record (a path read past a reference's first \
+         that decides, a reference more or fewer)"
     );
 }
 
@@ -399,10 +423,18 @@ fn wall_off(
     };
     let spec = edge_spec(body, key, &back);
     let made = body
-        .mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
+        .mef(
+            site,
+            spec,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol(),
+        )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder)?;
+    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;
     Ok(made.face)
 }
 
@@ -426,7 +458,8 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring_in = empty_ring(&mut body, face, p_in);
                     let ring_out = empty_ring(&mut body, face, p_out);
                     let made = wall_off(&mut body, (face, key), &island, r)
@@ -453,7 +486,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 924);
+    winds_as_the_oracle(spiric_islands, 13_879);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -478,7 +511,8 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
             for &p in &across.corners {
                 for r in 0..island.edges.len() {
                     let label = format!("mirror {mirror}, ring at {p:?}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring = empty_ring(&mut body, face, p);
                     wall_off(&mut body, (face, key), &island, r)
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
@@ -506,6 +540,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 904);
+    winds_as_the_oracle(crest_islands, 13_455);
     re_homes_as_the_oracle(crest_islands);
 }

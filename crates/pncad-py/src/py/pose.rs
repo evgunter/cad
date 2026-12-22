@@ -81,6 +81,30 @@ impl RoleRead {
     }
 }
 
+/// **A mate's side as its `repr` says it**: the read, or the
+/// `RoleRead` it is where it reads through a role.
+pub(crate) fn side_repr(side: &Read<d::Operand>) -> String {
+    match side.role {
+        None => side.read.to_string(),
+        Some(role) => format!("RoleRead({}, {:?})", side.read, role_word(role)),
+    }
+}
+
+/// **A mate's side as Python reads it back**: a `PoseDef` read plainly,
+/// a `RoleRead` read through a role.
+pub(crate) fn side_object(py: Python<'_>, side: &Read<d::Operand>) -> PyResult<Py<PyAny>> {
+    Ok(match side.role {
+        None => Py::new(
+            py,
+            PoseDef {
+                inner: side.read.clone(),
+            },
+        )?
+        .into_any(),
+        Some(role) => Py::new(py, RoleRead::of(side.read.clone(), role))?.into_any(),
+    })
+}
+
 #[pymethods]
 impl RoleRead {
     /// `of` read through `role`.
@@ -148,10 +172,11 @@ pub(crate) fn scalar_at(
     if formula.is_zero() {
         return Ok(d::Formula::zero(expected));
     }
+    let found = formula.dim();
     Err(pyo3::exceptions::PyValueError::new_err(format!(
-        "the {what} reads a {}, not a {}",
-        expected,
-        formula.dim()
+        "the {what} reads {} {expected}, not {} {found}",
+        expected.article(),
+        found.article()
     )))
 }
 
@@ -263,7 +288,11 @@ impl PoseDef {
 
     /// **The opposite sense** of a direction, an axis, a plane or a
     /// frame. A flip of a flip is the pose it flips: the edit door
-    /// normalises it there, and a point, which has no sense, refuses.
+    /// normalises it there, and a point, which has no sense, refuses. A
+    /// plane, axis or direction mate holds its own sense (`MateSense`),
+    /// so a flip on such a mate's side, or a frame's flip read through a
+    /// plane or axis it reverses, refuses `mate_reversed`; a frame
+    /// turned over is a flip on a frame mate's side.
     #[staticmethod]
     fn flip(pose: PoseArg) -> Self {
         def(Def::Flip { pose: pose.read() })

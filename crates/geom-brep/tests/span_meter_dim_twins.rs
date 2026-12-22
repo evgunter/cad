@@ -62,14 +62,10 @@ use slotmap::SlotMap;
 fn axis_planes() -> (Surface<Probe>, Surface<Probe>) {
     (
         Surface::Plane {
-            origin: p(0.0, 0.0, 0.0),
-            normal: v3(1.0, 0.0, 0.0),
-            u_ref: v3(0.0, 1.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
         },
         Surface::Plane {
-            origin: p(0.0, 0.0, 0.0),
-            normal: v3(0.0, 1.0, 0.0),
-            u_ref: v3(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(1.0, 0.0, 0.0)),
         },
     )
 }
@@ -82,7 +78,7 @@ fn axis_planes() -> (Surface<Probe>, Surface<Probe>) {
 fn axis_segment(length: f64, domain: f64) -> Curve3<Probe> {
     let k = KnotVector::clamped(vec![0.0, 0.0, domain, domain], 1).expect("carrier knots");
     let n = NurbsCurve3::new(
-        geom_core::spline::Knots::from(k).lift(geom_core::Real::from_f64),
+        geom_core::spline::Knots::from(k).fixture_at(geom_core::Real::from_f64),
         vec![p(0.0, 0.0, 0.0), p(0.0, 0.0, length)],
         vec![Probe(1.0); 2],
     )
@@ -121,8 +117,8 @@ fn span_meter_sample(
         spec,
         start,
         end,
-        |k| arena.get(k).cloned(),
-        geom_core::test_support::fixture_lever(Probe(1.0)),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(Probe(1.0))),
         band(),
         NurbsLane::certified(),
     );

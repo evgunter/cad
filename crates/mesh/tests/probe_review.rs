@@ -13,8 +13,7 @@ use sweep::loft_body;
 // The corpus swept elbow is the kernel crate's fixture, not this
 // suite's: the falsification rows below need the SAME solid the
 // skin-integrality bracket and the STEP fixture meter.
-use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder, swept_elbow};
-use topo::Body;
+use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder};
 
 use geom_core::Tol;
 
@@ -24,7 +23,7 @@ use geom_core::Tol;
 /// is a genuinely rational NURBS face (weights `[1, cos(θ/2), 1]`) —
 /// the class M8-2's rational span meter made BUILDABLE and whose
 /// Hessian/sagitta bounds M8-5 certifies (`nurbs_cert`/`chords`).
-fn rational_pie() -> Body<f64> {
+fn rational_pie() -> topo::AtRestBody<f64> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     let lp = bulge_loop(vec![v(1.0, 0.0, 0.4), v(0.0, 1.0, 0.0), v(0.0, 0.0, 0.0)]);
     let sections = vec![vec![lp.clone()], vec![lp]];
@@ -35,21 +34,34 @@ fn rational_pie() -> Body<f64> {
     loft_body::<f64>(&sections, &places, 1, Tol::witness())
         .expect("the rational pie lofts")
         .body
-        .into_body()
 }
 
 /// The five fixtures the Z1 rows drive, and the two deltas they drive
 /// them at. Shared by the armed row and its default-build counterpart
 /// so the two cannot drift into "the falsifier covers a corpus the
 /// default build never tessellates".
-fn z1_fixtures() -> [(&'static str, Body<f64>); 5] {
+fn z1_fixtures() -> [(&'static str, topo::AtRestBody<f64>); 5] {
     [
-        ("loft_prism", loft_prism(Tol::witness())),
+        (
+            "loft_prism",
+            topo::test_support::finished(
+                "the body",
+                loft_prism(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+        ),
         (
             "nonuniform_loft",
-            loft_prism_at(&[0.0, 1.0, 3.0], Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                loft_prism_at(&[0.0, 1.0, 3.0], Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
         ),
-        ("swept_elbow", swept_elbow(Tol::witness())),
+        (
+            "swept_elbow",
+            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
+        ),
         // Promoted from the Z1R frontier pin at M8-3: the rational
         // wall's arc cap rim now mints a stored pcurve
         // (`Pcurve::IsoArc`), so the rational pie tessellates and the
@@ -59,7 +71,14 @@ fn z1_fixtures() -> [(&'static str, Body<f64>); 5] {
         // The creased rational wall: every triangle beside the crease
         // line, sampled against its own certificate, which reads the
         // cells of its own side only.
-        ("lofted_cylinder", lofted_cylinder(1.0, Tol::witness())),
+        (
+            "lofted_cylinder",
+            topo::test_support::finished(
+                "the body",
+                lofted_cylinder(1.0, Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+        ),
     ]
 }
 
@@ -200,34 +219,32 @@ fn z1_fixtures_still_tessellate_with_the_falsifier_gated_out() {
     }
 }
 
-/// Z2 (d'): a NURBS-face half-edge with NO stored pcurve must refuse
-/// typed at the chord pass, before any Mesh exists.
+/// Z2 (d'): a NURBS-face half-edge with no stored pcurve is minted again
+/// by the finish, and the finished body meshes: the missing-row refusal
+/// (`DomainUnread { Gap }`) has no finished body to meet.
 #[test]
-fn z2_detached_pcurve_refuses_typed() {
-    let mut body = loft_prism(Tol::witness());
+fn z2_a_detached_pcurve_is_minted_by_the_finish() {
+    let tol = Tol::witness();
+    let mut body = loft_prism(tol);
     let hek = body
         .pcurves()
         .map(|(h, _)| h)
         .next()
         .expect("body has pcurve caches");
     body.detach_pcurve(hek);
-    match mesh::tessellate(&body, 1e-2, Tol::witness()) {
-        Err(e) => {
-            let s = format!("{e:?}");
-            assert!(
-                s.contains("UnsupportedCurve") || s.contains("pcurve"),
-                "refusal names the pcurve gap: {s}"
-            );
-        }
-        Ok(_) => panic!("tessellated with a detached pcurve cache"),
-    }
+    let body = topo::test_support::finished("the loft less one row", body, tol);
+    assert!(
+        body.pcurve(hek).is_some(),
+        "the finish minted the row again"
+    );
+    mesh::tessellate(&body, 1e-2, tol).expect("the finished body meshes");
 }
 
 /// Z5: cross-process bitwise determinism — print a hash of all
 /// position bits; compare across two separate cargo invocations.
 #[test]
 fn z5_positions_hash_stamp() {
-    let body = swept_elbow(Tol::witness());
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
     let m = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in &m.positions {
@@ -253,8 +270,16 @@ fn z5_positions_hash_stamp() {
 #[test]
 fn z3_fine_nurbs_vs_coarse_planar_neighbor_watertight() {
     for delta in [5e-4, 2e-4] {
-        let mesh = mesh::tessellate(&loft_prism(Tol::witness()), delta, Tol::witness())
-            .expect("tessellates");
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished(
+                "the body",
+                loft_prism(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+            delta,
+            Tol::witness(),
+        )
+        .expect("tessellates");
         mesh::validate::check_mesh(&mesh).expect("watertight at fine delta");
     }
 }

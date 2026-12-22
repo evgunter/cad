@@ -24,7 +24,6 @@
 use std::sync::Arc;
 
 use geom_core::{Decide, Tol};
-use topo::Body;
 
 use super::{BooleanValue, NodeErrorKind, OpOut, OpResult, ValuePayload};
 use crate::eval::{Piece, Pieces};
@@ -54,18 +53,22 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// How a piece's names nest in the seat's table: each holder's
     /// keying node and the piece's read there, outermost first.
     pub wraps: Vec<(RecipeNodeId, crate::VarId)>,
+    /// The instance a part's piece entered through
+    /// ([`crate::eval::Piece::through`]); `None` for a read of this
+    /// document.
+    pub through: Option<RecipeNodeId>,
 }
 
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// The body `node` defines, read through `read`.
     pub(super) fn read(
-        results: &super::Results<T>,
+        results: &super::View<'_, T>,
         node: RecipeNodeId,
         read: crate::VarId,
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         tol: Tol,
     ) -> Result<Self, NodeErrorKind> {
-        let value = super::value_of(results, node)?;
+        let value = super::value_as(results, node, crate::eval::family::BODY)?;
         Ok(Self {
             node,
             read,
@@ -74,6 +77,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             carry: value.carry.kept(doc, tol),
             seat: read,
             wraps: Vec::new(),
+            through: None,
         })
     }
 
@@ -86,25 +90,18 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             .map_err(NodeErrorKind::unfinished(self.node))
     }
 
-    /// **Its body taken in `into`'s frame**: `own`, its body already
-    /// taken in its own frame ([`Self::taken`]), where the two are one
-    /// frame; else `own` moved into it ([`topo::FinishedBody::moved`]),
-    /// still finished.
-    pub(super) fn taken_in(
+    /// **Its body placed in `into`'s frame** ([`topo::Placed`]): `own`,
+    /// its body already taken in its own frame ([`Self::taken`]), under
+    /// the motion into `into`, or alone where the two are one frame. The
+    /// door it is handed to moves it.
+    pub(super) fn placed_in<'a>(
         &self,
-        into: &crate::eval::Framed<T>,
-        own: &Arc<T::Finished>,
-        tol: Tol,
-    ) -> Result<Arc<T::Finished>, NodeErrorKind> {
-        match into.relative(&self.body).map_err(NodeErrorKind::Motion)? {
-            None => Ok(Arc::clone(own)),
-            Some(map) => {
-                crate::eval::counters::rigid_map();
-                topo::FinishedBody::moved(&**own, &map, tol)
-                    .map(Arc::new)
-                    .map_err(|findings| NodeErrorKind::NotFinished { findings })
-            }
-        }
+        into: &crate::eval::Frame<T>,
+        own: &'a Arc<T::Finished>,
+    ) -> Result<topo::Placed<'a, T::Finished>, NodeErrorKind> {
+        self.body
+            .placed_in(into, own)
+            .map_err(NodeErrorKind::Motion)
     }
 
     /// Its names as the seat's table spells them: each holder's
@@ -137,9 +134,13 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 carry: carry.clone(),
                 seat: self.seat,
                 wraps: wraps.clone(),
+                through: piece.through,
             };
+            // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
+            // so it makes nothing and is no unit.
             if piece.family {
                 for (j, body) in bodies.into_iter().enumerate() {
+                    let Some(body) = body else { continue };
                     let index = names::narrow(j, names::Numbered::OutputBody)
                         .map_err(NodeErrorKind::Naming)?;
                     let table = piece
@@ -149,10 +150,12 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                     units.push(unit(body, Arc::new(table), piece.carry.member(j)));
                 }
             } else {
-                let Some(body) = bodies.into_iter().next() else {
-                    unreachable!("a piece that is a body holds one")
+                let [body] = &bodies[..] else {
+                    unreachable!("a piece that is a body holds one place")
                 };
-                units.push(unit(body, Arc::clone(&piece.table), &piece.carry));
+                if let Some(body) = body {
+                    units.push(unit(body.clone(), Arc::clone(&piece.table), &piece.carry));
+                }
             }
         }
         Ok(units)
@@ -198,41 +201,54 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// **What a boolean made of each piece, assembled** (`id`'s output):
 /// each non-empty result grafted beside the others as a piece keyed by
 /// the read its piece came through, with that result's names, rows and
-/// records; the records' citations renumbered onto the assembled rows
-/// and inputs. Nothing left is the typed empty result.
+/// records. A record a piece's result holds cites, at this value, what
+/// it cited there: its rows renumbered onto the assembled rows and its
+/// inputs onto the assembled inputs ([`crate::eval::Citing::Each`]). A
+/// touch the door's census records between two pieces cites the
+/// census's row, which the value lists after every piece's rows. A
+/// piece that is itself an assembly of pieces this door cut lists its
+/// own census's rows among its rows, so they are renumbered with them.
+/// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    outs: Vec<(crate::VarId, OpOut<T>)>,
+    outs: Vec<(crate::VarId, Option<RecipeNodeId>, OpOut<T>)>,
     tol: Tol,
 ) -> OpResult<T> {
-    let mut fused = Body::new();
-    // Computed in the first result's frame that is its space's, else the
-    // first's ([`crate::eval::Framed::computing_among`]), each other read
-    // into it.
-    let mut computing: Option<crate::eval::Framed<T>> = crate::eval::Framed::computing_among(
+    let mut fused = topo::Assembled::new();
+    // Computed in its first result's frame
+    // ([`crate::eval::Framed::computing_among`]), each grafted into it
+    // through its own placement ([`crate::eval::Framed::graft_into`]).
+    let frame = crate::eval::Framed::computing_among(
         outs.iter()
-            .filter_map(|(_, out)| out.payload.one_body().flatten()),
+            .filter_map(|(_, _, out)| out.payload.one_body().flatten()),
     )
-    .cloned();
-    let mut named: Vec<(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)> = Vec::new();
+    .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
+    let mut named: Vec<crate::names::AssembledMember> = Vec::new();
     let mut pieces: Vec<Piece<T>> = Vec::new();
-    let mut contacts = topo::ContactRecords::default();
     let mut coincidences: Vec<crate::coincide::NamedCoincidence> = Vec::new();
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::new();
+    // The read each piece, one arrival of the graft, came by.
+    let mut arrived: Vec<crate::coincide::CitedInput> = Vec::new();
+    // What each record the pieces carry in cites, in the graft's order.
+    let mut cites: Vec<topo::Cites> = Vec::new();
     let mut kinds = Vec::new();
     let mut parts = 0;
-    for (read, out) in outs {
-        let records = &out.carry.contacts;
+    let outs: Vec<_> = outs
+        .into_iter()
+        .filter(|(_, _, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
+        .collect();
+    for (read, through, out) in outs {
         let (body, kind) = match &out.payload {
-            ValuePayload::Boolean(BooleanValue::Empty) => continue,
             ValuePayload::Boolean(BooleanValue::Body { body, kind }) => (body.clone(), *kind),
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
             _ => unreachable!("a boolean of one piece makes a body or nothing"),
         };
-        let first = computing.get_or_insert_with(|| body.clone());
-        let read_in = first.read_in(&body, tol)?;
-        let keys =
-            topo::graft_disjoint_all_keyed(&mut fused, &read_in).map_err(NodeErrorKind::Boolean)?;
+        // The piece is a body this node built, which no operand names.
+        let keys = crate::eval::Framed::graft_into(&frame, &mut fused, &body, tol)
+            .map_err(|e| e.refused(crate::eval::site::Side::<T>::Built))?;
+        // What each of the piece's records cites, in this value's terms:
+        // its own inputs at their places in the assembled list, its own
+        // rows after the rows of the pieces before it.
         let base = coincidences.len();
         let inputs: Vec<u32> = out
             .carry
@@ -250,13 +266,15 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .map(|row| names::narrow(row, names::Numbered::Row))
             .collect::<Result<Vec<u32>, _>>()
             .map_err(NodeErrorKind::Naming)?;
-        let recited = (**records)
-            .clone()
+        let recited = out
+            .carry
+            .contacts(body.holding().records())
+            .into_owned()
             .recited(|b| match b {
                 topo::Backing::Decided(k) => vec![topo::Backing::Decided(
                     rows.get(k as usize).copied().unwrap_or_else(|| {
                         unreachable!(
-                            "a piece's record cites its row {k}, though its boolean decided {}",
+                            "a piece's record cites its row {k}, though it lists {}",
                             rows.len()
                         )
                     }),
@@ -272,8 +290,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
                 }],
             })
             .unwrap_or_else(|k| unreachable!("record {k} cites nothing once renumbered"));
-        crate::product::carry_contacts(&fused, &mut contacts, &recited, &keys)
-            .map_err(|what| NodeErrorKind::Naming(names::NamingError::Emission { what }))?;
+        cites.extend(recited.cites().cloned());
         coincidences.extend(out.coincidences.iter().cloned());
         let table = out
             .outputs
@@ -283,27 +300,57 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         kinds.push(kind);
         pieces.push(Piece {
             read,
-            bodies: vec![body],
+            through,
+            bodies: vec![Some(body)],
             family: false,
             table: Arc::clone(&table),
             carry: out.carry.clone(),
         });
-        named.push((read, table, vec![keys]));
+        arrived.push(crate::coincide::CitedInput::Read(read));
+        named.push((read, table, vec![Some(keys)]));
     }
     let kind = match kinds.as_slice() {
-        [] => {
-            return Ok(OpOut::plain(
-                ValuePayload::Boolean(BooleanValue::Empty),
-                names::empty(),
-            ));
-        }
+        [] => return Ok(OpOut::empty()),
         [one] => *one,
         _ => topo::BooleanResultKind::Assembly,
     };
-    let table = names::name_assemble(id, &named, &fused).map_err(NodeErrorKind::Naming)?;
-    let fused =
-        T::finish(fused, tol).map_err(|findings| NodeErrorKind::NotFinished { findings })?;
-    let frame = computing.map_or(crate::eval::Frame::Own, |first| first.frame().clone());
+    let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let arrivals = super::Arrivals::of(&fused, &arrived);
+    let fused = T::finish_assembled(fused, tol)
+        .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
+    let topo::Censused {
+        body: fused,
+        rows,
+        findings,
+    } = fused;
+    // The records the census minted follow the carried ones on the
+    // body, each citing its census row, which the value lists after
+    // every piece's.
+    let first = coincidences.len();
+    for minted in topo::FinishedBody::records(&fused)
+        .cites()
+        .skip(cites.len())
+    {
+        let recited = minted.try_map(|b| match b {
+            topo::Backing::Decided(k) if (k as usize) < rows.len() => {
+                names::narrow(first + k as usize, names::Numbered::Row)
+                    .map(|k| [topo::Backing::Decided(k)])
+                    .map_err(NodeErrorKind::Naming)
+            }
+            topo::Backing::Decided(k) => unreachable!(
+                "a record this door's census minted cites its row {k}, though the census \
+                 returns {}",
+                rows.len()
+            ),
+            topo::Backing::Carried { .. } => {
+                unreachable!("a record the census minted cites its own row")
+            }
+        })?;
+        cites.push(recited.unwrap_or_else(|| unreachable!("a renumbered citation names a row")));
+    }
+    let (census_rows, reads) = arrivals.named(&fused, &table, rows);
+    coincidences.extend(census_rows.iter().map(|row| row.row.clone()));
+    let fused = Arc::new(fused);
     let pieces = Arc::new(Pieces { by: id, pieces });
     // What it made is the `⊔` of what each piece's boolean made, so the
     // census of that `⊔` runs at this door, over the pieces made here
@@ -311,10 +358,15 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let census = Some(Arc::new(crate::product::Census::new(
         id,
         Arc::clone(&pieces),
+        Some(crate::product::Decided::new(
+            Arc::clone(&fused),
+            (census_rows, reads),
+            findings,
+        )),
     )));
     Ok(OpOut::plain(
         ValuePayload::Boolean(BooleanValue::Body {
-            body: crate::eval::Framed::in_frame(Arc::new(fused), frame),
+            body: crate::eval::Framed::in_frame(fused, frame),
             kind,
         }),
         table,
@@ -324,7 +376,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         pieces: Some(pieces),
         census,
         censused: true,
-        contacts: Arc::new(contacts),
+        citing: crate::eval::Citing::Each(cites.into()),
         cited_inputs: citing.into(),
         findings: Arc::default(),
         members: None,

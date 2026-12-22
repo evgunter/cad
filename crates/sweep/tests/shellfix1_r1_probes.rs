@@ -71,7 +71,7 @@ fn plane_chart_at_y(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, .. }) if (origin.y - y).abs() < 1e-12)
+                Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect()
@@ -82,9 +82,9 @@ fn plane_chart_at_z(body: &Body<f64>, z: f64) -> Vec<FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if (origin.z - z).abs() < 1e-12
-                        && normal.x.abs() < 1e-9 && normal.y.abs() < 1e-9)
+                Ok(geom::Surface::Plane { frame, .. })
+                    if (frame.origin().z - z).abs() < 1e-12
+                        && frame.axis().x.abs() < 1e-9 && frame.axis().y.abs() < 1e-9)
         })
         .map(|(k, _)| k)
         .collect()
@@ -93,7 +93,7 @@ fn plane_chart_at_z(body: &Body<f64>, z: f64) -> Vec<FaceKey> {
 /// The whole-body coherence bar: tier 3, meshes at two budgets, and a
 /// closed-form volume when one is given. "Never a validated wrong
 /// body" is exactly this set.
-fn assert_coherent(what: &str, cup: &Body<f64>, want_volume: Option<f64>) {
+fn assert_coherent(what: &str, cup: &topo::AtRestBody<f64>, want_volume: Option<f64>) {
     assert_eq!(
         topo::validate_geometric(cup, Tol::witness()),
         Ok(()),
@@ -251,7 +251,7 @@ fn p2_counterbore_mouth_two_half_annuli_split_into_two_rims() {
                             .expect("carrier")
                             .carrier()
                         {
-                            geom::Curve3::Circle(geom::Circle { radius, .. }) => *radius,
+                            geom::Curve3::Circle(circle) => circle.radius(),
                             other => panic!("rim bounded by {other:?}"),
                         }
                     };

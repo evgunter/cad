@@ -55,10 +55,8 @@ impl Chart {
 
     fn surface(self) -> Surface<f64> {
         Surface::Cylinder {
-            origin: self.o,
-            axis: self.axis,
-            radius: self.r,
-            u_ref: self.u_ref,
+            frame: geom::Frame::new(self.o, self.axis, self.u_ref),
+            radius: geom::Radius::fixture(self.r, geom_core::Tol::witness()),
         }
     }
 
@@ -222,7 +220,7 @@ fn channel_vector_area(chart: Chart, e: &TrimEdgeQ) -> Vec3<f64> {
 /// envelope times its certified length bound.
 fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
     let speed = n
-        .map_scalar(Interval::from_certified)
+        .fixture_at(Interval::from_certified)
         .speed_upper_bound()
         .to_meters(pt(1.0));
     (pt(env) * speed).hi()
@@ -234,7 +232,7 @@ fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
 fn carrier_term(chart: Chart, n: &NurbsCurve3<f64>, forward: bool) -> RationalEdgeQ {
     let iv = Interval::from_certified;
     rational_edge_q(
-        &n.map_scalar(iv),
+        &n.fixture_at(iv),
         pt(0.0),
         pt(1.0),
         forward,
@@ -385,7 +383,7 @@ fn holds(
         let got = met(rotational_cut_face_rounds::<f64>(
             face,
             band,
-            RoundWindow::SCHEDULE,
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
             &mut to_target(1e-9),
         ))
         .unwrap_or_else(|e| panic!("{label} ({which}): the lane refused: {e:?}"));
@@ -571,7 +569,12 @@ fn with_framed(
         loops: vec![loops],
     };
     let band = Band::linear(Tol::witness()).unwrap();
-    rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::SCHEDULE, &mut to_target(1e-9))
+    rotational_cut_face_rounds::<f64>(
+        &face,
+        band,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut to_target(1e-9),
+    )
 }
 
 /// [`with_framed`]'s rectangle holds its closed forms.

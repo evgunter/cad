@@ -210,7 +210,7 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
                             "{}: node {} face {key:?}",
                             cd.name, node.0
                         );
-                        seen[usize::from(face.sense)] = true;
+                        seen[usize::from(face.sense.same_sense())] = true;
                     }
                     Err(readback::ReadbackError::NoCanonicalFrame { .. }) => {}
                     Err(other) => panic!("{}: {other}", cd.name),
@@ -237,7 +237,10 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
     let (doc, cube) = box_doc();
     let ev = eval(&doc);
     for name in all_edges(&ev, cube) {
-        assert!(edge_frame(&ev, cube, &name).expect("a line edge").sense);
+        assert_eq!(
+            edge_frame(&ev, cube, &name).expect("a line edge").sense,
+            geom_brep::FaceSense::ALONG
+        );
     }
 }
 
@@ -359,8 +362,7 @@ fn edge_carrier_kind_answers_a_curved_carrier_not_only_the_box_lines() {
 /// string literal can no longer answer for one spelled in the docs.
 /// The `//!` line test is the selection the module doc sanctions for a
 /// caller that means inner docs rather than any comment; it is not a
-/// second lexer. This site's ledger row is in
-/// `crates/test-utils/tests/reader_census.rs`.
+/// second lexer.
 fn module_prose(text: &str) -> String {
     test_utils::source::comments_only(text)
         .lines()

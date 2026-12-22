@@ -83,11 +83,11 @@ fn face_on<T: Real>(body: &Body<T>, surface: SurfaceKey) -> FaceKey {
 fn seam_keys() -> (EdgeKey, FaceKey, FaceKey, HalfEdgeKey) {
     let body = prism::<f64>();
     let flat = |k| {
-        matches!(body.get_surface(k), Some(Surface::Nurbs(n))
+        matches!(body.get_surface(k), Ok(Surface::Nurbs(n))
             if n.control().iter().all(|p| p.y == -SCALE))
     };
     let bowed = |k| {
-        matches!(body.get_surface(k), Some(Surface::Nurbs(n))
+        matches!(body.get_surface(k), Ok(Surface::Nurbs(n))
             if n.control().iter().any(|p| p.y != -SCALE)
                 && n.control().iter().any(|p| p.x.abs() == SCALE))
     };
@@ -151,7 +151,7 @@ fn widened<T: Real + geom_core::SpanLocate>(n: &NurbsSurface<T>) -> Surface<T> {
     let ku = geom_core::spline::Knots::from(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
     )
-    .lift(T::from_f64);
+    .fixture_at(T::from_f64);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
     for i in 0..4 {
         for j in 0..nv {
@@ -180,17 +180,19 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
             flat_face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(T::zero(), T::from_f64(-SCALE), T::zero()),
-                    normal: Vec3::new(T::zero(), -T::one(), T::zero()),
-                    u_ref: Vec3::new(T::one(), T::zero(), T::zero()),
+                    frame: geom::Frame::new(
+                        Point3::new(T::zero(), T::from_f64(-SCALE), T::zero()),
+                        Vec3::new(T::zero(), -T::one(), T::zero()),
+                        Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
     let bowed = body.get_face(bowed_face).unwrap().surface;
     describe(&mut body, edge, plane, bowed);
-    let Some(Surface::Nurbs(net)) = body.get_surface(bowed).cloned() else {
+    let Ok(Surface::Nurbs(net)) = body.get_surface(bowed).cloned() else {
         panic!("the bowed wall is a described NURBS chart")
     };
     let chart = body
@@ -198,7 +200,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
             bowed_face,
             FaceSurface::New {
                 surface: widened(&net),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its widened chart");
@@ -219,7 +221,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
 /// chart keep the parent's image, of the same variant, over their own
 /// sub-intervals, with the parent's check-4 certificate, and the pcurve
 /// phase of tier 3 reads the split body clean.
-fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
+fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
     mut body: Body<T>,
     parent_half: HalfEdgeKey,
     edge: EdgeKey,
@@ -316,7 +318,7 @@ fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
 }
 
 /// The minted `General` row, split.
-fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
         matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
@@ -327,20 +329,19 @@ fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
 
 /// The same image stated through `certify_fitted` and attached as a
 /// caller would, split.
-fn fitted_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn fitted_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (mut body, he, edge, chart) = general_seam_at_rest::<T>();
     let Pcurve::General(image) = body.pcurve(he).unwrap().pcurve().clone() else {
         panic!("the mint stores the interior column's General image")
     };
     let (carrier, t0, t1) = seam_carrier(&body, edge);
-    let fitted = PcurveCache::certify_fitted(
+    let fitted = geom_brep::FittedLaneOf::certify_fitted(
+        T::fitted_lane().expect("the scalar holds the fitted door"),
         image,
-        t0,
-        t1,
+        (t0, t1),
         &carrier,
         body.get_surface(chart).unwrap(),
         band(),
-        T::fitted_lane().expect("the scalar holds the fitted door"),
     )
     .expect("the image certifies as a Fitted row");
     body.attach_pcurve(he, fitted);
@@ -374,7 +375,7 @@ fn a_split_carries_an_attached_fitted_row_to_each_child_at_the_interval_scalar()
 
 /// Every stored row of `body`, keyed, in full: image, interval and
 /// certificate.
-fn rows<T: Real>(body: &Body<T>) -> Vec<String> {
+fn rows(body: &Body<f64>) -> Vec<String> {
     let mut rows: Vec<String> = body
         .edges()
         .flat_map(|(_, e)| [e.he_plus, e.he_minus])

@@ -39,7 +39,10 @@ fn stored_minor_bits(body: &Body<f64>) -> Vec<u64> {
     let mut bits: Vec<u64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(minor_radius.to_bits()),
+            Ok(Surface::Torus { ring, .. }) => {
+                let minor_radius = ring.minor_radius();
+                Some(minor_radius.to_bits())
+            }
             _ => None,
         })
         .collect();
@@ -305,7 +308,7 @@ fn r2_a_tube_bearing_save_refuses_typed_on_a_build_that_lacks_the_vocabulary() {
             fresh: Vec::new(),
         },
     );
-    let bytes = save(&doc, &[], Tol::witness()).expect("the document saves");
+    let bytes = save(&doc, Tol::witness()).expect("the document saves");
     assert!(
         bytes.contains("Tube"),
         "the save must actually name the new vocabulary: {bytes}"

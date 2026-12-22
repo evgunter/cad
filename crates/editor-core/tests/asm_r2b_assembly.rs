@@ -71,7 +71,7 @@ fn kiss_part(label: &str) -> ProfileDoc {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     crate::fixture::place(doc, union).0
@@ -116,9 +116,9 @@ fn rest_mate_at(body: RecipeNodeId, a: RecipeNodeId, b: RecipeNodeId, origin: [f
         }))
     };
     Seat {
-        mate: fixture::mate(
+        mate: fixture::opposed(
             fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))),
-            fixture::flip(top),
+            top,
         ),
         slide: [origin[0], origin[1]],
     }
@@ -298,7 +298,7 @@ fn findings(result: &Result<AtRest, editor_core::ProductError>) -> Vec<String> {
 /// **The record set of a gathered product.**
 fn gate_records(result: &Result<AtRest, editor_core::ProductError>) -> &topo::ContactRecords {
     match result {
-        Ok(at_rest) => &at_rest.product.contacts,
+        Ok(at_rest) => at_rest.product.contacts(),
         Err(other) => panic!("the product gathers: {other}"),
     }
 }
@@ -340,13 +340,13 @@ fn row1_a_parts_declared_contacts_survive_instantiation() {
     let part_ev = run(&part, &EvalOptions::default());
     let part_product = product_recorded(&part, &part_ev, Tol::witness()).expect("the part gathers");
     assert_eq!(
-        part_product.contacts.vertex_vertex().count(),
+        part_product.contacts().vertex_vertex().count(),
         1,
         "the kiss union records one v-v contact: {:?}",
-        part_product.contacts
+        part_product.contacts()
     );
     let part_pair = {
-        let (a, b) = part_product.contacts.vertex_vertex().next().unwrap();
+        let (a, b) = part_product.contacts().vertex_vertex().next().unwrap();
         (
             names_of(&part_product.names, EntityKey::Vertex(a)),
             names_of(&part_product.names, EntityKey::Vertex(b)),
@@ -365,12 +365,12 @@ fn row1_a_parts_declared_contacts_survive_instantiation() {
     let _ = instance;
 
     assert_eq!(
-        product.contacts.vertex_vertex().count(),
+        product.contacts().vertex_vertex().count(),
         1,
         "the record crossed the seam, exactly once: {:?}",
-        product.contacts
+        product.contacts()
     );
-    let (a, b) = product.contacts.vertex_vertex().next().unwrap();
+    let (a, b) = product.contacts().vertex_vertex().next().unwrap();
     let moved = (
         names_of(&product.names, EntityKey::Vertex(a)).map(|n| unwrap_in_part(&n)),
         names_of(&product.names, EntityKey::Vertex(b)).map(|n| unwrap_in_part(&n)),
@@ -414,9 +414,9 @@ fn row3_a_an_unmated_touching_pair_is_rows_of_the_two_copies() {
     );
     let rows = u32::try_from(product.coincidences.len()).expect("few rows");
     assert!(
-        !product.contacts.is_empty() && product.contacts.decided().iter().all(|&k| k < rows),
+        !product.contacts().is_empty() && product.contacts().decided().iter().all(|&k| k < rows),
         "each record cites one of those rows: {:?}",
-        product.contacts
+        product.contacts()
     );
     at_rest(&doc, &ev).expect("an unmated touching pair assembles");
 }
@@ -464,11 +464,13 @@ fn row3_b_the_mated_touching_pair_is_recorded_as_the_unmated_one_is() {
 /// the cube and declares nothing — is neither certified nor
 /// contradicted. The two caps read one carrier in band, so they are one
 /// face pair the census cannot look at (`[assertions]`), which hides no
-/// overlap: one could-not-look finding, typed, once. Each
-/// pair of side walls lies flush with its boundaries a band apart, the
-/// flush door's finding, once; and the cube's vertical edges lying
-/// along those walls escalate where they end in band of the base's top,
-/// a reading no one point locates, so it stands.
+/// overlap: one could-not-look finding, typed, once. Each pair of side
+/// walls lies on one plane facing the same way with its boundaries a
+/// band apart, so where they meet does not read: one finding of the
+/// pair, which may hide an overlap, said alike by the flush door and the
+/// census's aligned face-pair arm and held once. The touches along those
+/// walls are the pairs' findings, so no escalation stands beside them,
+/// and arm 2 refuses the two solids on them.
 ///
 /// The gap is DERIVED FROM THE COMMITTED BAND, never spelled as a
 /// literal: the hosted matrix runs ε = 1e-12 and 1e-6 as well as the
@@ -495,39 +497,65 @@ fn row4_b_an_in_band_authored_gap_is_its_in_band_pairs() {
     let ev = run(&doc, &with_resolver(store));
     let checked = at_rest(&doc, &ev).expect("the seat gathers");
     let findings = could_not_look_errors(&checked);
-    let mut pairs: Vec<[topo::FaceKey; 2]> = findings
+    assert!(
+        findings
+            .iter()
+            .all(|f| matches!(f, topo::ValidationError::CensusUndecidable { .. })),
+        "nothing is decided, either way, and no escalation stands beside the pairs: \
+         {findings:?}"
+    );
+    // Each face pair's finding, keyed in either order, with the plane's
+    // normal and the finding's reason.
+    let normal = |f: topo::FaceKey| match checked.product.body.face_surface(f) {
+        Ok(topo::Surface::Plane { frame }) => frame.axis(),
+        other => panic!("the cubes' faces are planes: {other:?}"),
+    };
+    let mut pairs: Vec<([topo::FaceKey; 2], topo::Undecidable)> = findings
         .iter()
         .filter_map(|f| match *f {
             topo::ValidationError::CensusUndecidable {
                 a: topo::EntityId::Face(a),
                 b: topo::EntityId::Face(b),
+                reason,
                 ..
-            } => Some([a.min(b), a.max(b)]),
+            } => Some(([a.min(b), a.max(b)], reason)),
             _ => None,
         })
         .collect();
-    assert!(
-        findings.iter().any(|f| matches!(
-            f,
-            topo::ValidationError::CensusUndecidable {
-                reason: topo::Undecidable::ThinInBand,
-                ..
-            }
-        )),
-        "the caps' pair hides no overlap: {findings:?}"
-    );
-    assert!(
-        findings.iter().all(|f| matches!(
-            f,
-            topo::ValidationError::CensusUndecidable { .. }
-                | topo::ValidationError::CensusEscalated { .. }
-        )),
-        "nothing is decided, either way: {findings:?}"
-    );
     let found = pairs.len();
-    pairs.sort();
-    pairs.dedup();
+    pairs.sort_by_key(|(pair, _)| *pair);
+    pairs.dedup_by_key(|(pair, _)| *pair);
     assert_eq!(pairs.len(), found, "each pair is one finding: {pairs:?}");
+    let (caps, walls): (Vec<_>, Vec<_>) = pairs
+        .iter()
+        .partition(|([a, _], _)| normal(*a).z.abs() > 0.5);
+    assert!(
+        matches!(caps[..], [(_, topo::Undecidable::ThinInBand)]),
+        "the caps' pair is one finding and hides no overlap: {caps:?}"
+    );
+    let mut sides: Vec<String> = walls
+        .iter()
+        .map(|([a, b], reason)| {
+            assert_eq!(
+                format!("{:?}", normal(*a)),
+                format!("{:?}", normal(*b)),
+                "a wall pair faces one way"
+            );
+            assert_eq!(
+                *reason,
+                topo::Undecidable::MayOverlap,
+                "a wall pair whose meeting does not read may hide an overlap"
+            );
+            format!("{:?}", normal(*a))
+        })
+        .collect();
+    sides.sort();
+    sides.dedup();
+    assert_eq!(
+        (walls.len(), sides.len()),
+        (4, 4),
+        "one finding for each of the four walls: {walls:?}"
+    );
 }
 
 // ---- Rows 5 and 6: the crossing record ----
@@ -845,10 +873,10 @@ fn row5_e_a_pin_move_that_moves_the_contact_face_carries_the_seat_with_it() {
     assert!(after.is_empty(), "the moved seat assembles: {after:?}");
     let product = product_recorded(&moved, &ev2, Tol::witness()).expect("the pair gathers");
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "and the census records the seat the mate makes: {:?}",
-        product.contacts
+        product.contacts()
     );
 }
 
@@ -960,7 +988,7 @@ fn row7_the_recorded_set_is_deterministic() {
     let b = run(&doc, &with_resolver(store));
     let pa = product_recorded(&doc, &a, Tol::witness()).expect("gathers");
     let pb = product_recorded(&doc, &b, Tol::witness()).expect("gathers");
-    assert_eq!(pa.contacts, pb.contacts, "the carried records replay");
+    assert_eq!(pa.contacts(), pb.contacts(), "the carried records replay");
     let ra = at_rest(&doc, &a);
     let rb = at_rest(&doc, &b);
     assert_eq!(
@@ -970,7 +998,8 @@ fn row7_the_recorded_set_is_deterministic() {
     );
     match (&ra, &rb) {
         (Ok(x), Ok(y)) => assert_eq!(
-            x.product.contacts, y.product.contacts,
+            x.product.contacts(),
+            y.product.contacts(),
             "and so does the recorded set"
         ),
         (Err(_), Err(_)) => {}
@@ -1427,7 +1456,7 @@ fn two_solids_of_one_arrival_are_the_parts_own_meeting() {
     // And no mate's record relates them either: every record rode up
     // from the part, so the suppression under test is the subject check
     // and only the subject check.
-    let contacts = &product.contacts;
+    let contacts = &product.contacts();
     assert!(
         contacts.rows().iter().all(|record| record
             .cites
@@ -1513,24 +1542,21 @@ fn a_mate_proves_its_faces_only_in_the_sense_it_states() {
     );
 }
 
-/// The seating mate with its flip stripped: a plain plane mate, which
-/// equates the two caps' outward normals, written under the orientation
-/// that turns the copy over about `x`.
-fn unflip(mate: &mut Mate<Formula>) {
-    if let Operand::Pose(p) = &mate.to
-        && let PoseDef::Flip { pose } = &**p
-    {
-        mate.to = pose.read.clone();
-    }
-    mate.orient = editor_core::Orientation::new(
-        editor_core::SignedAxis::PlusX,
-        editor_core::SignedAxis::MinusZ,
-    )
-    .expect("x and z lie along two axes");
+/// The seating mate written flush: the two caps' outward normals the
+/// same way, under the orientation that turns the copy over about `x`.
+fn flush(mate: &mut Mate<Formula>) {
+    mate.sensed = Some(editor_core::Sensed {
+        sense: editor_core::MateSense::Same,
+        orient: editor_core::Orientation::new(
+            editor_core::SignedAxis::PlusX,
+            editor_core::SignedAxis::MinusZ,
+        )
+        .expect("x and z lie along two axes"),
+    });
 }
 
-/// **A seat written without its flip turns the copy over beside its
-/// base, and the two abut.** The copy's start cap is set facing up on
+/// **A seat written flush turns the copy over beside its base, and the
+/// two abut.** The copy's start cap is set facing up on
 /// the base's top plane, so the copy turns over about x and lands at
 /// y in [-1, 0], sharing the base's y = 0 wall face to face. That is a
 /// rest (one opposed row) beside four flush pairs (the caps and the
@@ -1539,8 +1565,8 @@ fn unflip(mate: &mut Mate<Formula>) {
 /// where it solved. Red if the copy lands anywhere else, or if a flush
 /// pair's shared boundary is read as shared material.
 #[test]
-fn a_seat_without_its_flip_turns_the_copy_over_beside_its_base() {
-    let (doc, _ids, _mate, store, _) = stacked_as("unflipped", [0.0, 0.0, 1.0], unflip);
+fn a_seat_written_flush_turns_the_copy_over_beside_its_base() {
+    let (doc, _ids, _mate, store, _) = stacked_as("flush", [0.0, 0.0, 1.0], flush);
     let o = with_resolver(store);
     let pinned = pinned_where_solved(doc.clone(), &o);
     for (label, doc) in [("mated", doc), ("pinned", pinned)] {
@@ -1590,7 +1616,7 @@ fn copies_filling_one_volume_are_one_interference() {
     let (doc, _ids, _mate, store, _) = stacked_as("coincident", [0.0, 0.0, 0.0], |_| {});
     let o = with_resolver(store);
     let pinned = pinned_where_solved(doc.clone(), &o);
-    let (overhang, _ids, _mate, store, _) = stacked_as("overhang", [0.5, 0.5, 1.0], unflip);
+    let (overhang, _ids, _mate, store, _) = stacked_as("overhang", [0.5, 0.5, 1.0], flush);
     let overhang_o = with_resolver(store);
     for (label, doc, o) in [
         ("mated", doc, &o),
@@ -1625,7 +1651,7 @@ fn copies_filling_one_volume_are_one_interference() {
 
 /// A one-revolve part document: the unit square on its own `xy`
 /// revolved a full turn about its `y`, a cylinder of radius 1 and
-/// height 1 whose walls are two half-bands and whose caps are two discs.
+/// height 1 whose wall is one band and whose caps are two discs.
 fn cylinder_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = on_frame(
         ProfileDoc::empty(DocumentId::derive(label), Tol::witness()),
@@ -1652,14 +1678,13 @@ fn cylinder_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// their walls, on two keys, each lie on one carrier facing the same way
 /// sharing interior: the finding carries the `SameSideInterference`. Its
 /// overlap is bounded by the copies' intersection, the one cylinder,
-/// and named by the first copy's four faces, the ones it keeps. It
+/// and named by the first copy's three faces, the ones it keeps. It
 /// is loud, and unquietable, since no face of one copy opposes a face of
 /// the other for a gap to hold over, so stage 5's check never refuses
 /// it. What the census leaves undecidable between
 /// the two copies rides the finding as evidence and is never refused on
 /// its own: a disc against the other copy's wall, two carriers meeting
-/// along the rim. The two half-bands, one of each copy, that share a seam
-/// ruling and no interior are certified apart, and ride it no longer.
+/// along the rim.
 ///
 /// Red if the copies read as could-not-look again (a refusal, or a
 /// finding with no same-side evidence), if the overlap goes unbounded,
@@ -1697,15 +1722,15 @@ fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
             panic!("{label}: the overlap is bounded: {finding:?}");
         };
         assert!(
-            finding.is_loud() && !finding.quietable && !finding.refusable(),
+            finding.is_loud() && finding.quieting.is_none() && !finding.refusable(),
             "{label}: loud and unquietable: {finding:?}"
         );
         // Each copy's faces lie on the other's, and the intersection keeps
-        // the first copy's (Eq. 15.3): the overlap is named by those four,
-        // the two discs and the two half-bands.
+        // the first copy's (Eq. 15.3): the overlap is named by those three,
+        // the two discs and the wall.
         assert!(
-            faces.len() == 4 && faces.iter().all(|f| f.copy == finding.a),
-            "{label}: the first copy's four faces name the overlap: {faces:?}"
+            faces.len() == 3 && faces.iter().all(|f| f.copy == finding.a),
+            "{label}: the first copy's three faces name the overlap: {faces:?}"
         );
         let count = |f: fn(&topo::ValidationError) -> bool| {
             finding.evidence.iter().filter(|&e| f(e)).count()
@@ -1714,7 +1739,8 @@ fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
         let undecided = count(|e| matches!(e, topo::ValidationError::CensusUndecidable { .. }));
         assert_eq!(
             (same_side, undecided, finding.evidence.len()),
-            (1, 8, 9),
+            // Each copy's two discs against the other copy's wall.
+            (1, 4, 5),
             "{label}: one decided pair, and the rim pairs riding it: {:?}",
             finding.evidence
         );

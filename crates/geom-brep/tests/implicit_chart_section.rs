@@ -64,29 +64,22 @@ fn flat_plate(h: f64) -> NurbsSurface<f64> {
 
 fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
-        center,
-        radius,
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn cylinder(radius: f64) -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
-        radius,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     }
 }
 
 fn torus(major: f64, minor: f64) -> Surface<f64> {
     Surface::Torus {
-        center: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::unit_z(),
-        u_ref: Vec3::unit_x(),
-        major_radius: major,
-        minor_radius: minor,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -176,6 +169,31 @@ fn a_sphere_cuts_the_strip_in_two_arcs_across_it() {
         sides[0] * sides[1] < 0.0,
         "one arc each side of x = 0: {sides:?}"
     );
+}
+
+/// **The sphere and the strip a kilometre out cut in the same two
+/// arcs.** The unit sphere and the strip moved to `(10³, −10³, 500)`,
+/// read whole at ε 1e-9 (its own band): two branches, as at the origin.
+/// One float spacing there is past 1e-13 m, so limb 1's foot on the
+/// strip's chart stops on its own iterates rather than its cosine, and
+/// its best iterate is read at the band
+/// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
+/// Red against a foot accepted only within an absolute distance, or a
+/// stopped foot read as a refusal whatever its distance.
+#[test]
+fn a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs() {
+    let o = Vec3::new(1e3, -1e3, 500.0);
+    let s = sphere(Point3::new(0.0, 0.0, 0.0) + o, 1.0);
+    let w = strip().map_points(|p| p + o);
+    let domain = SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.3) + o,
+        ..domain()
+    };
+    let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+    let out = ImplicitSection::of(&s, &w, domain, band)
+        .and_then(|section| section.all())
+        .unwrap_or_else(|e| panic!("the far section reads whole: {e:?}"));
+    assert_eq!(out.branches.len(), 2, "two arcs: {:?}", out.branches.len());
 }
 
 /// **A vertical cylinder cuts the bumped plate in one interior loop.**

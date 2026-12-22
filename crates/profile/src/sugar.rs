@@ -16,11 +16,8 @@
 //! arc-leg corners add `fillet_leg_reach` (the corner-side extent test,
 //! on the exact-order band) and, against the run's linear band,
 //! `fillet_corner_arm`,
-//! `fillet_corner_turn` and the `fillet_offset_*` carrier-intersection
-//! family — the last of which, `fillet_offset_lever` (M8), decides not
-//! whether the offset carriers meet but whether their meeting point is
-//! conditioned well enough to place a tangent point within ε at all.
-//! They are the one place sugar decides, and they decide only
+//! `fillet_corner_turn`, `fillet_enclosing_carrier` and the
+//! `fillet_offset_*` carrier-intersection family. They are the one place sugar decides, and they decide only
 //! *which construction the author asked for* — never a geometric
 //! verdict about the finished loop, which stays
 //! [`crate::Profile::validate`]'s. Everything else holds everywhere:
@@ -30,41 +27,13 @@
 //! sugar never guesses and never panics.
 
 use crate::gate::{Escalation, Gate, decide, decide_passing, prove};
-use geom_core::{Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, Vec2};
+use geom_core::{
+    Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2,
+};
 
 use crate::validate::{FilletLeg, NoCornerReason, OverrunLegs};
 
-/// The sweep direction hint for [`bulge_from_center`] /
-/// the closing arc constructors: which way the arc winds about its
-/// center (a hint consumed by sugar — the stored sweep carries the same
-/// information as its sign).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ArcSweep {
-    /// Counterclockwise sweep (positive included angle; positive bulge).
-    Ccw,
-    /// Clockwise sweep (negative included angle; negative bulge).
-    Cw,
-}
-
-impl ArcSweep {
-    /// The other sense: the same arc traversed backwards.
-    #[must_use]
-    pub(crate) fn reversed(self) -> Self {
-        match self {
-            Self::Ccw => Self::Cw,
-            Self::Cw => Self::Ccw,
-        }
-    }
-
-    /// The sense as the literal ±1: `+1` counterclockwise, `−1`
-    /// clockwise.
-    pub(crate) fn sign<T: Real>(self) -> T {
-        match self {
-            Self::Ccw => T::one(),
-            Self::Cw => -T::one(),
-        }
-    }
-}
+pub use geom_core::ArcSweep;
 
 /// [`turn_side`] as a winding: a left turn rounds counter-clockwise.
 /// `None` on a turn decided Zero, as [`turn_side`].
@@ -106,6 +75,17 @@ pub enum FilletLegShape<T: Real> {
         /// Which way the leg winds about `center` in chain order.
         sweep: ArcSweep,
     },
+}
+
+/// One leg of a fillet corner as [`arc_fillet_trims`] takes it: its
+/// shape, the on-path point that anchors it (the chain head for the
+/// incoming leg, the arrival's anchor for the outgoing one), and a
+/// straight leg's authored direction in chain order, where it has one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FilletLegAt<T: Real> {
+    pub shape: FilletLegShape<T>,
+    pub anchor: Point2<T>,
+    pub ray: Option<Vec2<T>>,
 }
 
 /// The bulge of the arc from `a` to `b` passing through `via`.
@@ -202,12 +182,13 @@ pub fn bulge_from_center<T: Real>(
 /// (`crate::path`): one closed form, one door (LIB-U2 PR-1).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LineFilletTrims<T: Real> {
-    /// The incoming tangent point `corner − setback·v̂₁`. Meaningful only
+    /// The incoming tangent point `corner − setback·d̂₁`, `d̂₁` the
+    /// incoming leg's held unit director. Meaningful only
     /// when `fit_in` is `Positive` (an exact-fit side has `t1` at the
     /// head itself and emits no straight piece; a shorter leg never gets
     /// here — the fit gate refuses first).
     pub t1: Point2<T>,
-    /// The outgoing tangent point `corner + setback·v̂₂` — always the
+    /// The outgoing tangent point `corner + setback·d̂₂` — always the
     /// fillet arc's end.
     pub t2: Point2<T>,
     /// The fillet arc's bulge tan(φ/4), by the quarter-angle identity on
@@ -257,9 +238,17 @@ const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
 /// docs on the fillet constructor), extracted verbatim so the algebra
 /// lowering and the builder door share one code path: with legs
 /// v₁ = corner − head, v₂ = next − corner, computes tan(φ/2), the arc
-/// bulge, the setback, both `fillet_leg_fit` gates (on `band`, the
+/// bulge, the setback `σ·r·tan(φ/2)` (`sgn` the corner's decided turn
+/// as the literal ±1, the sign of tan(φ/2) wherever that decision
+/// holds, so no sign atom enters the setback), both `fillet_leg_fit` gates (on `band`, the
 /// run's linear band: a run validation would call degenerate is a Zero
-/// fit, and none is built), and the tangent points.
+/// fit, and none is built), and the tangent points. The turn and the
+/// tangent points are read off `dirs`, the legs' unit directors as the
+/// verbs hold them (`v̂₁`, `v̂₂` over the reals), not off the chords over
+/// their lengths: each tangent point is the corner moved along its
+/// leg's director, so it lies on that leg's ray by its algebra, and no
+/// root enters the turn, the setback or a tangent point. The chords'
+/// lengths are read by the fit gates alone.
 ///
 /// # Errors
 ///
@@ -268,20 +257,20 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     head: Point2<T>,
     corner: Point2<T>,
     next: Point2<T>,
+    dirs: [UnitVec2<T>; 2],
     radius: T,
+    sgn: T,
     band: Band,
 ) -> Result<LineFilletTrims<T>, TrimRefusal<T>> {
     let v1 = corner - head;
     let v2 = next - corner;
-    // powi(2)-discipline squares (interval lane: a straddling-zero
-    // factor must not poison the enclosure — ci.yml's
-    // "interval-square powi(2) allowlist"); norm_squared is powi inside.
-    let m = (v1.norm_squared() * v2.norm_squared()).sqrt();
-    // tan(φ/2) of the corner's turn φ, by the home's select: its first
-    // arm cancels at a hairpin.
-    let half_tan = split_half_tan(v1.perp_dot(v2), v1.dot(v2), m);
+    let [d1, d2] = dirs.map(UnitVec2::get);
+    // tan(φ/2) of the corner's turn φ, by the home's select over the
+    // legs' unit directors (`|d₁||d₂| = 1`): its first arm cancels at a
+    // hairpin.
+    let half_tan = split_half_tan(d1.perp_dot(d2), d1.dot(d2), T::one());
     let bulge = half_tan / (T::one() + (T::one() + half_tan.powi(2)).sqrt());
-    let setback = radius * half_tan.abs();
+    let setback = sgn * radius * half_tan;
     let len1 = v1.norm_squared().sqrt();
     let len2 = v2.norm_squared().sqrt();
     let fit = |len: T| {
@@ -295,12 +284,8 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     };
     let fit_in = fit(len1)?;
     let fit_out = fit(len2);
-    // t1's division is guarded by use: the emission consumes it only on
-    // a Positive fit (len1 > setback ≥ 0 ⇒ len1 > 0), and a refusal
-    // carries it as a drawing; on other fits the value may be poison
-    // and is dead — total evaluation code, no branch.
-    let t1 = corner - v1 * (setback / len1);
-    let t2 = corner + v2 * (setback / len2);
+    let t1 = corner - d1 * setback;
+    let t2 = corner + d2 * setback;
     if let Some(overrun) = OverrunLegs::of(
         fit_in == Sign::Negative,
         matches!(fit_out, Ok(Sign::Negative)),
@@ -343,9 +328,9 @@ pub(crate) struct ArcFilletCandidate<T: Real> {
     pub center: Point2<T>,
     /// Whether [`center`](Self::center) lies on both offset carriers by
     /// the intersection's algebra (the crossing branch,
-    /// [`crate::Facts::Registered`]) or only to its decided-tangent
-    /// classification ([`crate::Facts::Decided`]); see [`OffsetCentres`].
-    pub centre_facts: crate::Facts,
+    /// [`crate::Held::ByConstruction`]) or only to its decided-tangent
+    /// classification ([`crate::Held::ByDecision`]); see [`OffsetCentres`].
+    pub centre_held: crate::Held,
     /// The fillet arc's turn sense: the corner's decided turn
     /// (`fillet_corner_turn`), a left turn rounding counter-clockwise.
     pub sense: ArcSweep,
@@ -370,14 +355,31 @@ pub(crate) enum ArcFilletOutcome<T: Real> {
     /// this helper does, exactly as the shipped constructor did.
     LineLine,
     /// At least one circular leg: the resolved legs (their carriers are
-    /// what the door re-emits the trimmed piece along) and the surviving
-    /// candidates in enumeration order — never empty.
+    /// what the door re-emits the trimmed piece along), the surviving
+    /// candidates and the undecided ones in enumeration order — the two
+    /// lists never both empty.
     Arc {
         /// `[incoming, outgoing]`, resolved at the corner.
         legs: [Leg<T>; 2],
         /// The corner-side, fitting candidates, in construction order.
         survivors: Vec<ArcFilletCandidate<T>>,
+        /// The corner-side candidates whose fit is undecided on a leg
+        /// neither of whose fits is decided Negative, in construction
+        /// order, each with its `[incoming, outgoing]` setbacks: the
+        /// selection reads them beside the survivors, and one that it
+        /// ranks first answers with its escalation.
+        undecided: Vec<UndecidedCandidate<T>>,
     },
+}
+
+/// A corner-side candidate whose fit could not be classified: its
+/// escalation, and the setbacks the selection ranks it by.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct UndecidedCandidate<T: Real> {
+    /// The fit gate's escalation.
+    pub escalation: Escalation,
+    /// The `[incoming, outgoing]` tangent setbacks from the corner.
+    pub setbacks: [T; 2],
 }
 
 /// A refusal from [`arc_fillet_trims`], carried at the scalar so the
@@ -419,28 +421,21 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// The lever arm the turn was levered by.
         arm: T,
     },
-    /// `fillet_offset_lever` not Positive: the leg's **offset radius**
-    /// ρ = R − σ·τ·r — the lever the tangent point is recovered over —
-    /// is shorter than the least lever the run's band can support, so
-    /// the tangent point cannot be placed ALONG that carrier within ε.
-    /// (It lies ON the carrier by construction; what a short lever costs
-    /// is where along it, which surfaces as the emitted fillet's radius
-    /// and tangency.) A corner and a tangent circle both exist; what does
-    /// not exist is a *certifiable* tangent point (D4 ¶2).
-    ///
-    /// See [`ArcCarrier::offset_circles`] for the gate's derivation and
-    /// for why only the outgoing leg can reach this arm.
-    OffsetLeverTooShort {
-        /// The leg whose offset lever is short.
-        leg: FilletLeg,
+    /// `fillet_enclosing_carrier` Zero: the requested radius is the
+    /// leg's own carrier radius at tolerance, with the senses that put
+    /// the fillet inside it — its signed offset radius ρ = R − σ·τ·r is
+    /// within ε of zero. The fillet's centre is then the carrier's
+    /// centre, the fillet's circle is the carrier itself, and no point
+    /// of it is a tangent point rather than another. The lever is the
+    /// radius, moved off the carrier radius; the margin decided is ρ.
+    CoincidesWithLegCarrier {
+        /// The leg whose carrier the fillet's circle is, or `None` when
+        /// it is both legs' (the smaller carrier's numbers then ride).
+        leg: Option<FilletLeg>,
         /// That leg's carrier radius R.
         carrier_radius: T,
-        /// Its signed offset radius ρ = R − σ·τ·r — the lever itself.
+        /// Its signed offset radius ρ = R − σ·τ·r, the margin decided.
         offset_radius: T,
-        /// The least |ρ| the band supports at this corner's scale.
-        least_lever: T,
-        /// The gate's margin |ρ| − least_lever, meters.
-        margin: T,
     },
     /// `fillet_enclosing_carrier` Negative: the requested radius demands
     /// the **enclosing** tangency on this leg — its signed offset radius
@@ -497,13 +492,10 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// The `[incoming, outgoing]` legs' fillets that end exactly at
         /// their anchors, for the door to assign to the candidates.
         at_anchor: [AtAnchor<T>; 2],
-        /// The same legs' fillets that end `fit_reach` short of their
-        /// anchors, toward the corner: the radius at which that leg's
-        /// fit margin is `fit_reach`, the far edge of its exact fit.
+        /// The same legs' fillets that end their exact run
+        /// ([`Leg::exact_run`]) short of their anchors, toward the corner:
+        /// the far edge of that leg's exact fit.
         exact_fit_edge: [AtAnchor<T>; 2],
-        /// How far past a boundary a lever's value still fits exactly
-        /// ([`exact_fit_reach`]).
-        fit_reach: T,
         /// The corner's turn sense, which every candidate rounds it in.
         sense: ArcSweep,
     },
@@ -515,8 +507,29 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// Which way it failed.
         reason: NoCornerReason,
     },
+    /// `fillet_half_turn` not Positive: the fillet turns so nearly a
+    /// half turn that its legs do not place it. Its centre is where the
+    /// offset curves cross nearly tangentially, and there a rounding of
+    /// either leg moves the arc's middle along its own normal by that
+    /// rounding over `|u₁ + u₂| = 2·cos(sweep/2)` (u the unit directions
+    /// from the centre to the joints): the two legs' roundings summed,
+    /// `2·arm/|u₁ + u₂|`, past the run's rounding reach
+    /// ([`Leg::toward_joint`], `least_turn`'s conditioning).
+    NearHalfTurn {
+        /// `|u₁ + u₂|`, the chord from the half turn, the margin's factor.
+        chord: T,
+        /// The run's rounding reach it was decided against, metres.
+        reach: f64,
+        /// The two levers the door names one of ([`HalfTurnRecourse`]).
+        recourse: HalfTurnRecourse<T>,
+    },
     /// An in-band or poisoned gate margin.
     Escalated(Escalation),
+    /// No candidate survives, and one that overruns a leg has its other
+    /// leg's fit in band: no candidate of this corner can be emitted, so
+    /// the escalation answers only where no other corner of the pair
+    /// builds.
+    OverrunUndecided(Escalation),
     /// The band could not be formed. Not ε alone: this arm carries
     /// [`Band::linear`]'s two, which need a near-`f64::MAX` ε or a
     /// subnormal one with a K near 1 — stated with their conditions at
@@ -563,17 +576,20 @@ pub(crate) struct AtAnchor<T: Real> {
 /// One leg's fit numbers on an overrunning candidate.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OverrunLeg<T: Real> {
-    /// The leg's carrier radius, `None` for a straight leg — the door
-    /// turns it into a [`crate::FilletLegCarrier`].
-    pub carrier_radius: Option<T>,
-    /// The fit margin `extent − setback`, meters (the door divides by
-    /// the carrier radius for the angular story). Negative on a leg
-    /// that overran.
+    /// A circular leg's carrier radius and the angle at its centre the
+    /// margin is taken over — the door's angular story; `None` for a
+    /// straight leg.
+    pub arc: Option<(T, T)>,
+    /// The fit margin decided ([`Leg::fit`]), meters. Negative on a
+    /// leg that overran.
     pub margin: T,
     /// The tangent setback from the corner along the leg.
     pub setback: T,
     /// The leg's extent.
     pub leg_length: T,
+    /// How far past the leg's exact-fit boundary its anchor may lie and
+    /// still fit exactly ([`Leg::exact_run`]).
+    pub exact_run: T,
 }
 
 /// The ratified arc-carrier fillet construction (M5 S2) — the
@@ -600,17 +616,15 @@ pub(crate) struct OverrunLeg<T: Real> {
 ///
 /// [`ArcTrimRefusal`], mapped by each door — see its docs.
 pub(crate) fn arc_fillet_trims<T: Decide>(
-    incoming: FilletLegShape<T>,
-    head: Point2<T>,
+    [incoming, outgoing]: [FilletLegAt<T>; 2],
     corner: Point2<T>,
-    outgoing: FilletLegShape<T>,
-    next: Point2<T>,
     radius: T,
     tol: Tol,
 ) -> Result<ArcFilletOutcome<T>, ArcTrimRefusal<T>> {
     let band = Band::linear(tol).map_err(ArcTrimRefusal::Band)?;
-    let leg_in = Leg::at_corner(incoming, corner, head, FilletLeg::Incoming);
-    let leg_out = Leg::at_corner(outgoing, corner, next, FilletLeg::Outgoing);
+    let (head, next) = (incoming.anchor, outgoing.anchor);
+    let leg_in = Leg::at_corner(incoming, corner, FilletLeg::Incoming);
+    let leg_out = Leg::at_corner(outgoing, corner, FilletLeg::Outgoing);
 
     // (1) the lever arm: an angle is nothing without one (D4 ¶1).
     let arm = leg_in.arm.min(leg_out.arm);
@@ -626,8 +640,8 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
 
     // (2) the corner's turn: its sign is the side both carriers offset
     // toward, so the offset construction never searches.
-    // Unsourced lever: the shorter leg's arm at the corner, a length of the consumed legs with
-    // no extent home in `profile`.
+    // Unsourced lever: the shorter leg's arm at the corner, a record's stored length with no
+    // 2D extent door (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     let turn = Margin::levered(
         leg_in.dir.perp_dot(leg_out.dir),
         geom_core::Lever::unsourced(arm),
@@ -653,9 +667,11 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // no-corner-side or anchor-fit refusal depending only on how far past
     // the bound the radius sits.
     //
-    // A Zero classification is r within the band of that leg's carrier
-    // radius: the collapsed lever, which `fillet_offset_lever` refuses in
-    // its own currency below, and not this gate's to claim.
+    // A Zero classification is r at that leg's carrier radius, at
+    // tolerance: the fillet's circle IS the carrier, its centre the
+    // carrier's centre, and it refuses typed beside the enclosing
+    // class. A ρ decided Positive is the only one that reaches the
+    // construction, so nothing below reads its sign again.
     //
     // BOTH circular legs are classified, always — no early return on the
     // first Negative. The bound the refusal names has to be the TIGHTEST
@@ -665,24 +681,33 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // other side. Classifying both also keeps the recorded sample
     // sequence a function of the corner's CLASS, as the pass below is.
     let mut swallowed: [Option<ArcCarrier<T>>; 2] = [None, None];
-    for (slot, leg) in swallowed.iter_mut().zip([&leg_in, &leg_out]) {
+    let mut coincident: [Option<ArcCarrier<T>>; 2] = [None, None];
+    for ((slot, same), leg) in swallowed
+        .iter_mut()
+        .zip(coincident.iter_mut())
+        .zip([&leg_in, &leg_out])
+    {
         let Some(arc) = leg.arc else { continue };
         let rho = offset_radius(&arc, sgn, radius);
-        if decide(Gate::FilletEnclosingCarrier, Margin::of(rho), band)
+        match decide(Gate::FilletEnclosingCarrier, Margin::of(rho), band)
             .map_err(ArcTrimRefusal::Escalated)?
-            == Sign::Negative
         {
-            *slot = Some(arc);
+            Sign::Negative => *slot = Some(arc),
+            Sign::Zero => *same = Some(arc),
+            Sign::Positive => {}
         }
     }
     if let Some(refusal) = enclosing_refusal(swallowed, sgn, radius) {
+        return Err(refusal);
+    }
+    if let Some(refusal) = coincident_refusal(coincident, sgn, radius) {
         return Err(refusal);
     }
 
     // (3) the offset carriers' intersection — the candidate centers.
     let OffsetCentres {
         centres: centers,
-        facts: centre_facts,
+        held: centre_held,
     } = match (leg_in.arc, leg_out.arc) {
         (None, None) => return Ok(ArcFilletOutcome::LineLine),
         (Some(arc), None) => leg_out.offset_line_circle(corner, sgn, radius, arc, band)?,
@@ -692,23 +717,24 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
 
     // (4/5) the branch rule and the fit gate, one pass in candidate
     // order: a candidate survives when both tangent points lie *within*
-    // their legs' corner-side extents — setback ≥ 0 (`fillet_leg_reach`,
-    // the corner end; SIGNED on both leg kinds, so "past the corner"
-    // really does classify Negative) and extent − setback ≥ 0
-    // (`fillet_leg_fit`, the far end, generalized to arc lengths R·Δθ on
-    // a circular leg).
+    // their legs' corner-side extents — on the corner's side
+    // (`fillet_leg_reach`, SIGNED on both leg kinds, so "past the
+    // corner" really does classify Negative) and short of the far end
+    // (`fillet_leg_fit`). Reach reads the centre ([`Leg::reach`]). Fit
+    // reads the centre, the legs' authored ends, the fillets tangent at
+    // those ends and the offset curves' other crossing ([`Leg::fit`]),
+    // never a joint's place along its leg.
     //
-    // Four classifications per candidate, always all four — no
-    // short-circuit, so the recorded sample sequence depends only on the
-    // corner CLASS (how many candidates the carriers admit), not on the
-    // numbers. That invariance is stated for the non-escalating path:
-    // any one of the four `decide` calls may return Indeterminate, and
-    // the `?` below aborts with that escalation, leaving the remaining
-    // classifications of this candidate and every later candidate
-    // unfired. This is deliberate — an escalation means the gate cannot
-    // be classified at this scalar, and continuing would be deciding the
-    // branch rule on a margin we just admitted we cannot read. The
-    // escalation names which predicate stopped it.
+    // A centre whose reach is decided Negative on either leg rounds
+    // nothing at this corner and is never emitted, so its fit is not
+    // read; one whose fit is decided Negative on one leg is never
+    // emitted either, and its other leg's escalation answers only where
+    // nothing survives. One whose fit is otherwise undecided is handed
+    // back with its setbacks, and the selection reads it beside the
+    // survivors: it answers only where it would be the pick
+    // ([`crate::fillet_select::first_in_ladder`]). A reach that cannot
+    // be classified aborts, naming its predicate: such a centre may be
+    // the corner's or not, and has no place in the ladder.
     //
     // The bulge is computed per SURVIVOR rather than once for the pick:
     // it is pure evaluation (no gate, no sample), and it is the same
@@ -716,49 +742,155 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // bit for bit while the survivors become self-contained.
     let mut survivors: Vec<ArcFilletCandidate<T>> = Vec::with_capacity(centers.len());
     let mut overruns: [Option<OverrunCandidate<T>>; 2] = [None, None];
-    for center in centers {
+    let mut undecided: Option<Escalation> = None;
+    let mut pending: Vec<UndecidedCandidate<T>> = Vec::new();
+    let mut half_turn: Option<ArcTrimRefusal<T>> = None;
+    for (index, &center) in centers.iter().enumerate() {
         let t1 = leg_in.tangent_point(center, sgn, radius);
         let t2 = leg_out.tangent_point(center, sgn, radius);
-        let sb_in = leg_in.setback(t1, corner);
-        let sb_out = leg_out.setback(t2, corner);
-        let reach_in =
-            prove(Gate::FilletLegReach, Margin::of(sb_in)).map_err(ArcTrimRefusal::Escalated)?;
-        let reach_out =
-            prove(Gate::FilletLegReach, Margin::of(sb_out)).map_err(ArcTrimRefusal::Escalated)?;
-        let margin_in = leg_in.len - sb_in;
-        let margin_out = leg_out.len - sb_out;
-        let fit_in = decide_passing(Gate::FilletLegFit, Margin::of(margin_in), band, RUN_PASSES)
-            .map_err(ArcTrimRefusal::Escalated)?;
-        let fit_out = decide_passing(Gate::FilletLegFit, Margin::of(margin_out), band, RUN_PASSES)
-            .map_err(ArcTrimRefusal::Escalated)?;
-        let corner_side = reach_in != Sign::Negative && reach_out != Sign::Negative;
+        let reach_in = prove(
+            Gate::FilletLegReach,
+            Margin::of(leg_in.reach(center, corner)),
+        )
+        .map_err(ArcTrimRefusal::Escalated)?;
+        let reach_out = prove(
+            Gate::FilletLegReach,
+            Margin::of(leg_out.reach(center, corner)),
+        )
+        .map_err(ArcTrimRefusal::Escalated)?;
+        if reach_in == Sign::Negative || reach_out == Sign::Negative {
+            continue;
+        }
+        // A crossing near a half turn places its centre by its lever on
+        // the arc's own points, which no re-posing removes: decided like
+        // the least turn's pole, against the run's rounding reach. A
+        // decided tangency places one centre and reads no crossing; at a
+        // small sweep the chord is near 2 and the margin is the reach.
+        // Such a candidate yields nothing, and the corner refuses on it
+        // only where no candidate survives.
+        if centre_held == crate::Held::ByConstruction {
+            let chord =
+                (leg_in.toward_joint(center, sgn) + leg_out.toward_joint(center, sgn)).norm();
+            let reach = tol.rounding_reach();
+            let arm = geom_core::Lever::<T>::session_box().length();
+            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — arc_fillet_trims:
+            //   an f64 reach in the room's T arithmetic
+            let reach_t = T::from_computed(reach);
+            let room = reach_t * chord - (arm + arm);
+            if decide(
+                Gate::FilletHalfTurn,
+                Margin::sign_of(room),
+                Band::enclosure_sign(),
+            )
+            .map_err(ArcTrimRefusal::Escalated)?
+                != Sign::Positive
+            {
+                half_turn.get_or_insert(ArcTrimRefusal::NearHalfTurn {
+                    chord,
+                    reach,
+                    recourse: HalfTurnRecourse::of(
+                        &leg_in,
+                        &leg_out,
+                        corner,
+                        decided,
+                        sgn,
+                        [head, next],
+                        arm,
+                        reach_t,
+                        band,
+                    ),
+                });
+                continue;
+            }
+        }
+        let pose = FitPose {
+            centre: center,
+            other_crossing: match centre_held {
+                crate::Held::ByConstruction => centers
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find(|&(k, _)| k != index)
+                    .map(|(_, far)| far),
+                crate::Held::ByDecision => None,
+            },
+            span: (t1 - center).dot(t2 - center),
+            turning: sgn * (t1 - center).perp_dot(t2 - center),
+        };
+        let at_in = leg_in.fit(pose, corner, head, &leg_out, sgn, radius);
+        let at_out = leg_out.fit(pose, corner, next, &leg_in, sgn, radius);
+        let fit = |at: LegFitAt<T>| {
+            decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
+                .map_err(ArcTrimRefusal::Escalated)
+        };
+        // An overrun decided on one leg is never emitted, so an
+        // escalation on its other leg stops nothing a survivor builds;
+        // where nothing survives, it is the answer.
+        let (fit_in, fit_out) = match (fit(at_in), fit(at_out)) {
+            (Ok(fit_in), Ok(fit_out)) => (fit_in, fit_out),
+            (Ok(Sign::Negative), Err(ArcTrimRefusal::Escalated(escalation)))
+            | (Err(ArcTrimRefusal::Escalated(escalation)), Ok(Sign::Negative)) => {
+                undecided.get_or_insert(escalation);
+                continue;
+            }
+            // Undecided with neither leg decided Negative: it may be
+            // the fillet asked for, which only the selection can say.
+            (Err(ArcTrimRefusal::Escalated(escalation)), _)
+            | (_, Err(ArcTrimRefusal::Escalated(escalation))) => {
+                pending.push(UndecidedCandidate {
+                    escalation,
+                    setbacks: [at_in.setback, at_out.setback],
+                });
+                continue;
+            }
+            (Err(refusal), _) | (_, Err(refusal)) => return Err(refusal),
+        };
+        let (sb_in, sb_out) = (at_in.setback, at_out.setback);
         let overrun = OverrunLegs::of(fit_in == Sign::Negative, fit_out == Sign::Negative);
-        match (corner_side, overrun) {
-            (true, None) => survivors.push(ArcFilletCandidate {
+        // A Zero fit leaves no run: the fillet emitted is the one tangent
+        // at that leg's authored end, its other joint that centre's foot
+        // on the other carrier ([`Leg::fit`]). Where both legs fit Zero,
+        // both ends are the authored ones, each within ε of the landed
+        // fillet's feet.
+        let (emitted, t1, t2) = match (fit_in, fit_out) {
+            (Sign::Zero, Sign::Zero) => (at_in.landed, head, next),
+            (Sign::Zero, _) => (
+                at_in.landed,
+                head,
+                leg_out.tangent_point(at_in.landed, sgn, radius),
+            ),
+            (_, Sign::Zero) => (
+                at_out.landed,
+                leg_in.tangent_point(at_out.landed, sgn, radius),
+                next,
+            ),
+            _ => (center, t1, t2),
+        };
+        match overrun {
+            None => survivors.push(ArcFilletCandidate {
                 t1,
                 t2,
                 bulge: {
                     // A fillet sweeps under a half turn: the home's
                     // first arm.
-                    let (across, along) = centre_split(t1, t2, center, sgn);
+                    let (across, along) = centre_split(t1, t2, emitted, sgn);
                     split_half_tan_near(across, along, radius)
                 },
-                center,
-                centre_facts,
+                center: emitted,
+                centre_held,
                 sense,
                 fit_in,
                 fit_out,
                 setbacks: [sb_in, sb_out],
             }),
-            (true, Some(overrun)) => {
+            Some(overrun) => {
                 // This candidate rounds the corner the caller named, but the
                 // radius pushes a tangent point off the far end of a leg:
                 // the radius-does-not-fit situation.
                 //
-                // Attribution to the CORNER is sound because `corner_side`
-                // is a real test (signed setback, review MAJOR-1): a
-                // candidate rounding the OTHER intersection of the two
-                // carriers has a tangent point past the corner, classifies
+                // Attribution to the CORNER is sound because reach is a
+                // real test: a candidate rounding the OTHER intersection of
+                // the two carriers stands past the corner, classifies
                 // Negative, and never reaches this arm. So the numbers
                 // carried are this candidate's own, for the corner the
                 // author actually named.
@@ -768,22 +900,17 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                 // corner-side overrun is carried out with both legs'
                 // numbers, in enumeration order, so that this `T: Decide`
                 // body compares nothing (Bounds scope rule) and gates
-                // nothing new. The four classifications above ran for this
-                // candidate whether or not it survives, so what is carried
-                // never changes the recorded sample sequence; an escalation
-                // in a later candidate's gates aborts through `?` and drops
-                // the array with it.
-                let leg_numbers = |leg: &Leg<T>, setback: T, margin: T| OverrunLeg {
-                    carrier_radius: leg.arc.map(|a| a.radius),
-                    margin,
-                    setback,
+                // nothing new; an escalation in a later candidate's gates
+                // aborts through `?` and drops the array with it.
+                let leg_numbers = |leg: &Leg<T>, at: LegFitAt<T>| OverrunLeg {
+                    arc: at.arc,
+                    margin: at.margin,
+                    setback: at.setback,
                     leg_length: leg.len,
+                    exact_run: leg.exact_run(band, sgn, radius),
                 };
                 let candidate = OverrunCandidate {
-                    legs: [
-                        leg_numbers(&leg_in, sb_in, margin_in),
-                        leg_numbers(&leg_out, sb_out, margin_out),
-                    ],
+                    legs: [leg_numbers(&leg_in, at_in), leg_numbers(&leg_out, at_out)],
                     center,
                     tangents: [t1, t2],
                     branch: branch(&leg_in, &leg_out, center),
@@ -805,10 +932,22 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                     }
                 }
             }
-            (false, _) => {}
         }
     }
+    if survivors.is_empty() && !pending.is_empty() {
+        return Ok(ArcFilletOutcome::Arc {
+            legs: [leg_in, leg_out],
+            survivors,
+            undecided: pending,
+        });
+    }
     if survivors.is_empty() {
+        if let Some(refusal) = half_turn {
+            return Err(refusal);
+        }
+        if let Some(escalation) = undecided {
+            return Err(ArcTrimRefusal::OverrunUndecided(escalation));
+        }
         return Err(match overruns {
             [Some(first), second] => {
                 let at_anchor = |leg: &Leg<T>, at, other: &Leg<T>, other_at| {
@@ -820,12 +959,12 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                             .map(|l| l.arc.map(|a| offset_radius(&a, sgn, radius))),
                     }
                 };
-                // The same fillets, ended `fit_reach` short of each
-                // anchor toward the corner. A leg no longer than the
-                // reach has no such point on it, and the door reads
-                // that off the leg's extent.
-                let fit_reach = exact_fit_reach::<T>(band);
-                let short_of = |leg: &Leg<T>| leg.point_at(corner, leg.len - fit_reach);
+                // The same fillets, ended each leg's exact run short of
+                // its anchor toward the corner. A leg no longer than that
+                // run has no such point on it, and the door reads that
+                // off the leg's extent.
+                let short_of =
+                    |leg: &Leg<T>| leg.point_at(corner, leg.len - leg.exact_run(band, sgn, radius));
                 ArcTrimRefusal::DoesNotFit {
                     first,
                     second,
@@ -837,7 +976,6 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                         at_anchor(&leg_in, short_of(&leg_in), &leg_out, next),
                         at_anchor(&leg_out, short_of(&leg_out), &leg_in, head),
                     ],
-                    fit_reach,
                     sense,
                 }
             }
@@ -849,6 +987,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     Ok(ArcFilletOutcome::Arc {
         legs: [leg_in, leg_out],
         survivors,
+        undecided: pending,
     })
 }
 
@@ -885,106 +1024,19 @@ fn swept<T: Real>(from: T, to: T, turn: T) -> T {
 }
 
 /// The **signed** angle swept from `from` to `to` in the `turn` sense,
-/// reduced into [−π, π) so that "more than half a turn forward" reads
-/// as "backward", which is what a *setback* needs (review MAJOR-1).
+/// reduced into [−π, π): "more than half a turn forward" reads as
+/// "backward", which a circular leg's angle to a fillet centre needs
+/// ([`Leg::turned`]); a leg's own extent, which may exceed π, takes
+/// [`swept`].
 ///
-/// The unsigned [`swept`] cannot express "behind the corner": a tangent
-/// point one degree past the corner reads as a setback of 359°·R. With
-/// that reading `fillet_leg_reach` could never classify Negative on an
-/// arc leg, the `NoCornerSideCandidate` refusal was unreachable for
-/// arc×arc, and an overrun refusal could render the wrap-around numbers
-/// of the candidate rounding the OTHER carrier intersection while naming
-/// the corner the author asked for.
-///
-/// # Why folding loses nothing
-///
-/// A fillet tangent point is never more than half a turn from the
-/// corner. It lies on the ray from the leg's centre O through the
-/// fillet centre P, so its angular offset from the corner is the
-/// *unsigned* angle between `C − O` and `P − O`, which is in [0, π] —
-/// the CLOSED interval, and the closed end is a real configuration
-/// (the tangent point diametrically opposite the corner), not an
-/// excluded limit. A genuine setback therefore always lies in the kept
-/// half, however far the leg itself sweeps — a leg may legitimately
-/// sweep more than π, and its extent still uses the unsigned [`swept`].
-/// What the closed end costs the exactness argument below is stated
-/// there rather than assumed away here.
-///
-/// # The raw difference is folded once, and why that is the whole point
-///
-/// The angular difference `(to − from)·turn` goes into
-/// [`Real::reduce_periodic_centred`] directly. It is NOT reduced into
-/// `[0, τ)` first and then folded: [`swept`]'s jump is at a difference
-/// of zero, and zero is the value this helper exists to read — a
-/// tangent point coincident with the corner, a derived corner
-/// reproducing an anchor. Folding a quantity through a window whose
-/// discontinuity sits on the interesting value and then folding again
-/// is the shape that makes an interval enclosure of a hairline come
-/// back a whole period wide (twice over, for two composed folds).
-///
-/// # The exact-fit structural zero, and the exact domain it holds on
-///
-/// An exact fit reads Zero at every ε because `extent − setback` is
-/// bit-zero when the tangent point lands on the leg's far end. There both quantities are
-/// `radius ·` an angle computed from the SAME difference `d`: the
-/// extent takes `d.reduce_periodic(τ)` and the setback takes
-/// `d.reduce_periodic_centred(τ)`. Both floors return zero, both
-/// reductions are `d − 0`, and the margin is exactly `0` — **for every
-/// `d` whose `fl(fl(d/τ) + ½)` is still below `1`**. That is the
-/// condition to state, and it is NOT all of `[0, π)`:
-///
-/// - `fl(π/τ)` is exactly `0.5` (τ is `2·fl(π)`, and doubling is
-///   exact), so at `d = π` the sum is exactly `1`, the floor is `1`,
-///   and the centred window returns `d − τ`. The margin is `τ`.
-/// - One float lower, `d = nextbelow(π) = 3.1415926535897927`,
-///   `fl(d/τ)` rounds to `0.49999999999999994` and `+ ½` rounds
-///   half-to-even back UP to exactly `1.0`. Same branch, margin `τ`.
-///   Two floats lower, `3.1415926535897922`, the sum is
-///   `0.9999999999999998` and the agreement holds.
-///
-/// So the domain is `[0, π)` **minus its top ulp** — the top TWO
-/// floats of `[0, π]` diverge and every other one agrees — plus one
-/// signed-zero caveat: at `d = −0.0` (reachable, `(+0.0)·turn` with a
-/// clockwise `turn = −1`) the extent window returns `+0.0` and this one
-/// returns `−0.0`. Those are equal in value and the margin is `0`, so
-/// the gate classifies Zero either way; they are not bit-identical.
-///
-/// **None of this is a behaviour change and none of it is reachable as
-/// a wrong answer.** The retired spelling folded the same expression
-/// second and took the same branch at `nextbelow(π)`, so the values are
-/// what they have always been; and the closed end of the ray argument
-/// above is a tangent point diametrically opposite the corner, whose
-/// setback is half the carrier's circumference — a configuration the
-/// reach and fit gates classify long before exactness matters. The
-/// point of writing the domain out is that "by construction" was
-/// claimed for an interval it does not cover, and a knife-edge
-/// guarantee stated one ulp too wide is not a guarantee. Correcting
-/// the claim is the fix; adding an angle branch to evaluation code to
-/// widen it would not be (Q1).
-///
-/// **No window here: the result's sign IS the branch.** It lies in
-/// `[−π, π)`, and its readers read its sign:
-/// - `fillet_leg_reach` (a Zero is corner-side);
-/// - `fillet_leg_fit` (`extent − setback`, the `f64` identity above);
-/// - the path corner gates `path_corner_advance_arc` /
-///   `path_corner_reach_arc` (only Positive passes).
-///
-/// At `d = ±π` both fold to `−π`, so a point exactly half a turn ahead
-/// reads behind. The verdict there is the branch's, and its soundness is
-/// the configuration argument above: a tangent point diametrically
-/// opposite the corner, which the reach and fit gates classify long
-/// before.
-///
-/// Over the scalars:
-/// - every evaluation replays this at its own scalar (editor-core's
-///   profile lift), through
-///   the coincidence door at `Sym<f64>` and the drive's symbolic leaf at
-///   `Sym<Interval>`;
-/// - at `Sym` a `floor` folds only on a zero-form argument (the exact
-///   tie), and the fit gate's two floors, `⌊d/τ⌋` and `⌊d/τ + ½⌋`, are
-///   different atoms, so the gate is decided numerically there;
-/// - at `Interval` a `d` straddling `±π` spans both signs, and the gates
-///   escalate or refuse on it.
+/// A fillet centre stands on the ray from the leg's centre through the
+/// joint, so its angle from the corner is the unsigned angle between two
+/// spokes, in [0, π]: the folded representative loses nothing for a
+/// centre on the corner side, and one past the corner reads negative.
+/// The raw difference is folded once, never through [`swept`]'s window,
+/// whose jump sits at the zero this reading exists to resolve; at an
+/// `Interval` a difference straddling ±π spans both signs and the fit
+/// escalates or refuses on it.
 pub(crate) fn signed_swept<T: Real>(from: T, to: T, turn: T) -> T {
     ((to - from) * turn).reduce_periodic_centred(T::tau())
 }
@@ -1002,13 +1054,14 @@ pub(crate) struct ArcCarrier<T: Real> {
     pub center: Point2<T>,
     /// Its radius, |corner − center|.
     pub radius: T,
-    /// +1 for a counterclockwise leg, −1 for a clockwise one.
-    pub turn: T,
-    /// The same sense as the authored hint (for re-emitting the trimmed
-    /// piece through `arc_to_center`).
+    /// The leg's sense, as authored (for re-emitting the trimmed piece
+    /// through `arc_to_center`).
     pub sweep: ArcSweep,
     /// The corner's angular coordinate on the carrier (radians).
     pub corner_angle: T,
+    /// The leg's extent along the carrier, an angle in [0, 2π) swept in
+    /// the leg's sense from the corner to its far end.
+    pub extent: T,
 }
 
 /// One leg of a fillet corner, resolved at the corner.
@@ -1065,15 +1118,14 @@ fn enclosing_refusal<T: Real>(
         [None, Some(b)] => (Some(FilletLeg::Outgoing), bound(b), None),
         [Some(a), Some(b)] => {
             let ((ra, rhoa), (rb, rhob)) = (bound(a), bound(b));
-            let d = (b.center - a.center).norm_squared().sqrt();
-            let two = T::from_f64(2.0);
             // `min` rather than a comparison: which leg carries the
             // tighter bound is not a decision the construction takes,
             // and the two ρ order with their radii (both are Rᵢ − r).
             (
                 None,
                 (ra.min(rb), rhoa.min(rhob)),
-                Some((ra + rb - d) / two),
+                // Both legs swallowed: σ·τ is +1 on each.
+                Some(touching_radius(&a, 1, &b, 1)),
             )
         }
     };
@@ -1082,6 +1134,33 @@ fn enclosing_refusal<T: Real>(
         carrier_radius,
         offset_radius,
         largest_tangent_radius,
+    })
+}
+
+/// The coincident-carrier refusal for a corner whose `[incoming,
+/// outgoing]` circular legs have just been classified — `Some(arc)`
+/// where that leg's ρ came out Zero — or `None` when neither did.
+fn coincident_refusal<T: Real>(
+    coincident: [Option<ArcCarrier<T>>; 2],
+    sgn: T,
+    radius: T,
+) -> Option<ArcTrimRefusal<T>> {
+    let numbers = |arc: ArcCarrier<T>| (arc.radius, offset_radius(&arc, sgn, radius));
+    let (leg, (carrier_radius, offset_radius)) = match coincident {
+        [None, None] => return None,
+        [Some(a), None] => (Some(FilletLeg::Incoming), numbers(a)),
+        [None, Some(b)] => (Some(FilletLeg::Outgoing), numbers(b)),
+        // The smaller carrier, as [`enclosing_refusal`] names the
+        // tightest bound, by `min` rather than a comparison.
+        [Some(a), Some(b)] => {
+            let ((ra, rhoa), (rb, rhob)) = (numbers(a), numbers(b));
+            (None, (ra.min(rb), rhoa.min(rhob)))
+        }
+    };
+    Some(ArcTrimRefusal::CoincidesWithLegCarrier {
+        leg,
+        carrier_radius,
+        offset_radius,
     })
 }
 
@@ -1101,7 +1180,7 @@ fn enclosing_refusal<T: Real>(
 /// the offset intersections, the measured-spoke projection with its
 /// signed flip — takes ρ as given and never re-decides it.
 fn offset_radius<T: Real>(arc: &ArcCarrier<T>, sgn: T, radius: T) -> T {
-    arc.radius - sgn * arc.turn * radius
+    arc.radius - sgn * arc.sweep.sign::<T>() * radius
 }
 
 /// Which branch of a corner's offset construction a candidate centre
@@ -1118,6 +1197,156 @@ fn branch<T: Real>(leg_in: &Leg<T>, leg_out: &Leg<T>, o: Point2<T>) -> T {
     }
 }
 
+/// **The half-turn refusal's two levers**, read at the scalar for the
+/// door to name the one that builds ([`ArcTrimRefusal::NearHalfTurn`]).
+///
+/// Each offset radius is linear in r, `ρ = R − σ·τ·r` (σ the corner's
+/// turn), so both are closed forms:
+///
+/// - **the touching radius**, where the offset curves touch and the
+///   decided-tangent arm builds: the largest radius that fits the
+///   curves ([`touching_radius`]; line × arc, `|n·(O − C) − r| = ρ` at
+///   `r = (n·(O − C) + σ·τ·R)/2`, n the line's normal toward the turn and
+///   C the corner). It fits the corner where its fillet also fits the
+///   legs, which `touching_fits` carries;
+/// - **the clearing radius**, where the chord from the half turn is
+///   twice its bound, `|u₁ + u₂| = 4·box/reach`. With `C` the sweep's
+///   cosine there (`8·(box/reach)² − 1`): on line × arc `cos = σ·τ·(d₀ −
+///   r)/ρ`, d₀ = `n·(O − C)`, so `r = (C·R − σ·τ·d₀)/(σ·τ·(C − 1))`; on
+///   arc × arc `cos = σ·τ₁·σ·τ₂·(ρ₁² + ρ₂² − d²)/(2ρ₁ρ₂)`, a quadratic in
+///   r, both roots carried. A radius at or below the larger root under
+///   the asked one turns the fillet clear of the class with room.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HalfTurnRecourse<T: Real> {
+    /// The touching radius, or `None` where the touch does not move
+    /// with r.
+    pub touching: Option<T>,
+    /// The fillet at the touching radius, read as fitting: its fit
+    /// margins `[incoming, outgoing]` ([`Leg::fit`], the distance
+    /// reading a decided tangency takes).
+    pub touching_fits: [T; 2],
+    /// How far below the touching radius a typed-back value may lie and
+    /// still read the offset curves as touching: a quarter of the
+    /// band's coincidence threshold, the curves' clearance moving by at
+    /// most twice the radius's change.
+    pub touching_window: T,
+    /// The clearing radii (a line × arc corner's one, twice).
+    pub clearing: [T; 2],
+}
+
+impl<T: Real> HalfTurnRecourse<T> {
+    #[allow(clippy::too_many_arguments)]
+    fn of(
+        leg_in: &Leg<T>,
+        leg_out: &Leg<T>,
+        corner: Point2<T>,
+        decided: Sign,
+        sgn: T,
+        ends: [Point2<T>; 2],
+        arm: T,
+        reach: T,
+        band: Band,
+    ) -> Self {
+        let turn = match decided {
+            Sign::Positive => 1_i8,
+            _ => -1,
+        };
+        let side = |arc: &ArcCarrier<T>| {
+            turn * match arc.sweep {
+                ArcSweep::Ccw => 1_i8,
+                ArcSweep::Cw => -1,
+            }
+        };
+        let two = T::from_f64(2.0);
+        let ratio = arm / reach;
+        let cosine = T::from_f64(8.0) * ratio.powi(2) - T::one();
+        let (touching, centre, clearing) = match (leg_in.arc, leg_out.arc) {
+            (None, None) => (None, corner, [T::zero(), T::zero()]),
+            (Some(arc), None) | (None, Some(arc)) => {
+                let line = if leg_in.arc.is_none() {
+                    leg_in
+                } else {
+                    leg_out
+                };
+                let n = left_normal(line.dir) * T::integer(turn);
+                let st = T::integer(side(&arc));
+                let d0 = n.dot(arc.center - corner);
+                let r = (d0 + st * arc.radius) / two;
+                let clear = (cosine * arc.radius - st * d0) / (st * (cosine - T::one()));
+                // The touching centre is O's foot on the offset line.
+                (Some(r), arc.center + n * (r - d0), [clear, clear])
+            }
+            (Some(a), Some(b)) => {
+                let (sa, sb) = (side(&a), side(&b));
+                let r = touching_radius(&a, sa, &b, sb);
+                let (u, d) = (b.center - a.center).direction_and_length();
+                let (ra, rb) = (a.radius - T::integer(sa) * r, b.radius - T::integer(sb) * r);
+                // Touching outside: the centre is ρ₁ along the link;
+                // inside: on the link's line beyond the smaller circle.
+                let centre = if sa == sb {
+                    a.center + u * ra
+                } else {
+                    let (beyond_b, beyond_a) = (a.center + u * ra, b.center - u * rb);
+                    let pick = rb - ra;
+                    Point2::new(
+                        pick.select_le_zero(beyond_b.x, beyond_a.x),
+                        pick.select_le_zero(beyond_b.y, beyond_a.y),
+                    )
+                };
+                let k = T::integer(sa * sb);
+                let (s1, s2) = (T::integer(sa), T::integer(sb));
+                let qa = two * k * (T::one() - cosine);
+                let qb = -(two * k) * (s1 * a.radius + s2 * b.radius)
+                    + two * cosine * (s1 * b.radius + s2 * a.radius);
+                let qc = k * (a.radius.powi(2) + b.radius.powi(2) - d.powi(2))
+                    - two * cosine * a.radius * b.radius;
+                let root = (qb.powi(2) - T::from_f64(4.0) * qa * qc).sqrt();
+                (
+                    Some(r),
+                    centre,
+                    [(-qb - root) / (qa + qa), (-qb + root) / (qa + qa)],
+                )
+            }
+        };
+        let touching_fits = match touching {
+            Some(r) => {
+                let pose = FitPose {
+                    centre,
+                    other_crossing: None,
+                    span: T::zero(),
+                    turning: T::zero(),
+                };
+                [
+                    leg_in.fit(pose, corner, ends[0], leg_out, sgn, r).margin,
+                    leg_out.fit(pose, corner, ends[1], leg_in, sgn, r).margin,
+                ]
+            }
+            None => [T::zero(), T::zero()],
+        };
+        Self {
+            touching,
+            touching_fits,
+            touching_window: band.zero_width().times(geom_core::lit!(0.25)).at::<T>(),
+            clearing,
+        }
+    }
+}
+
+/// **The radius at which two circular legs' offset circles touch**, the
+/// largest that fits them, with `sa`, `sb` the legs' `σ·τ`: externally,
+/// where `ρ₁ + ρ₂ = d`, when they are equal (the internal clearance is
+/// then r-free); internally, where `|ρ₁ − ρ₂| = d`, at the larger root,
+/// when they differ (the external clearance is then r-free).
+fn touching_radius<T: Real>(a: &ArcCarrier<T>, sa: i8, b: &ArcCarrier<T>, sb: i8) -> T {
+    let d = (b.center - a.center).norm();
+    if sa == sb {
+        (a.radius + b.radius - d) / T::integer(sa + sb)
+    } else {
+        let k = T::integer(sa - sb);
+        ((a.radius - b.radius - d) / k).max((a.radius - b.radius + d) / k)
+    }
+}
+
 /// **How far a recourse's value may lie past its exact boundary and
 /// still fit exactly**: half the band's coincidence threshold. The fit
 /// gate reads a run on that band, and a margin inside it is a Zero fit
@@ -1127,7 +1356,7 @@ fn branch<T: Real>(leg_in: &Leg<T>, leg_out: &Leg<T>, o: Point2<T>) -> T {
 /// tolerance; the float of the exact boundary itself can land on the
 /// overrun side, which the window's fitting side keeps it off.
 pub(crate) fn exact_fit_reach<T: Real>(band: Band) -> T {
-    T::from_f64(0.5 * band.zero())
+    band.zero_width().times(geom_core::lit!(0.5)).at::<T>()
 }
 
 impl<T: Real> Leg<T> {
@@ -1139,7 +1368,7 @@ impl<T: Real> Leg<T> {
             (None, FilletLeg::Incoming) => corner - self.dir * setback,
             (None, FilletLeg::Outgoing) => corner + self.dir * setback,
             (Some(arc), side) => {
-                let turned = arc.turn * setback / arc.radius;
+                let turned = arc.sweep.sign::<T>() * setback / arc.radius;
                 let angle = match side {
                     FilletLeg::Incoming => arc.corner_angle - turned,
                     FilletLeg::Outgoing => arc.corner_angle + turned,
@@ -1147,6 +1376,37 @@ impl<T: Real> Leg<T> {
                 let (sin, cos) = angle.sin_cos();
                 arc.center + Vec2::new(cos, sin) * arc.radius
             }
+        }
+    }
+
+    /// **The unit direction from a fillet centre `center` to its joint
+    /// on this leg**, on the turn side `sgn`: the leg's normal away from
+    /// the turn on a straight leg; on a circular one the spoke through
+    /// the centre, outward where the fillet lies inside the carrier
+    /// (`σ·τ` positive) and inward where it lies outside.
+    fn toward_joint(&self, center: Point2<T>, sgn: T) -> Vec2<T> {
+        match self.arc {
+            None => left_normal(self.dir) * (-sgn),
+            Some(arc) => {
+                let spoke = center - arc.center;
+                spoke * (sgn * arc.sweep.sign::<T>() / spoke.norm())
+            }
+        }
+    }
+
+    /// **How far a run on this leg may lie past its exact-fit boundary
+    /// and still fit exactly**: [`exact_fit_reach`] in fit margin, read
+    /// as a run. The fit margin grows by at most `ρ/R` per unit of run
+    /// (ρ the offset radius on a circular leg, 1 on a straight one;
+    /// [`Self::fit`]): under a quarter turn by `s` times that, s ≤ 1 the
+    /// sweep's sine, which this leaves out. So a run within
+    /// `reach·R/max(R, ρ)` has a margin within the reach, and errs toward
+    /// the anchor by up to 1/s.
+    fn exact_run(&self, band: Band, sgn: T, radius: T) -> T {
+        let reach = exact_fit_reach::<T>(band);
+        match self.arc {
+            None => reach,
+            Some(arc) => reach * arc.radius / arc.radius.max(offset_radius(&arc, sgn, radius)),
         }
     }
 
@@ -1162,7 +1422,7 @@ impl<T: Real> Leg<T> {
     ) -> (T, Point2<T>) {
         let dir = match self.arc {
             None => self.dir,
-            Some(arc) => left_normal(at - arc.center) * (arc.turn / arc.radius),
+            Some(arc) => left_normal(at - arc.center) * (arc.sweep.sign::<T>() / arc.radius),
         };
         let m = left_normal(dir) * sgn;
         let radius = match other.arc {
@@ -1174,7 +1434,7 @@ impl<T: Real> Leg<T> {
             // |P + r·m − c₂| = R₂ − σ·τ₂·r.
             Some(arc) => {
                 let w = at - arc.center;
-                let half = w.dot(m) + sgn * arc.turn * arc.radius;
+                let half = w.dot(m) + sgn * arc.sweep.sign::<T>() * arc.radius;
                 (arc.radius.powi(2) - w.norm_squared()) / (half + half)
             }
         };
@@ -1184,22 +1444,32 @@ impl<T: Real> Leg<T> {
     /// Resolves `shape` into the leg between `corner` and `far` (the
     /// chain head for the incoming side, `next` for the outgoing one).
     ///
+    /// A straight leg whose direction was authored (`ray`, unit, in
+    /// chain order) runs along it, its extent the far end's height
+    /// along it from the corner; otherwise its direction is the chord's.
+    /// The corner and a near anchor are close points of the scene, so a
+    /// direction re-derived from them carries the scene's rounding over
+    /// their distance.
+    ///
     /// Total: a zero-length straight leg or a corner-coincident arc
     /// center yields poison, which the constructor's arm gate refuses
     /// typed.
-    fn at_corner(
-        shape: FilletLegShape<T>,
-        corner: Point2<T>,
-        far: Point2<T>,
-        side: FilletLeg,
-    ) -> Self {
+    fn at_corner(leg: FilletLegAt<T>, corner: Point2<T>, side: FilletLeg) -> Self {
+        let FilletLegAt {
+            shape,
+            anchor: far,
+            ray,
+        } = leg;
         match shape {
             FilletLegShape::Line => {
                 let v = match side {
                     FilletLeg::Incoming => corner - far,
                     FilletLeg::Outgoing => far - corner,
                 };
-                let (dir, len) = v.direction_and_length();
+                let (dir, len) = match ray {
+                    Some(dir) => (dir, v.dot(dir)),
+                    None => v.direction_and_length(),
+                };
                 Self {
                     dir,
                     arc: None,
@@ -1214,22 +1484,24 @@ impl<T: Real> Leg<T> {
                 let radius = to_corner.norm_squared().sqrt();
                 // The tangent at the corner: τ·(C − O)⟂ / R.
                 let dir = left_normal(to_corner) * (turn / radius);
+                // atan2: user — an angle the user states or reads
                 let corner_angle = to_corner.y.atan2(to_corner.x);
                 let to_far = far - center;
+                // atan2: user — an angle the user states or reads
                 let far_angle = to_far.y.atan2(to_far.x);
-                let len = radius
-                    * match side {
-                        FilletLeg::Incoming => swept(far_angle, corner_angle, turn),
-                        FilletLeg::Outgoing => swept(corner_angle, far_angle, turn),
-                    };
+                let extent = match side {
+                    FilletLeg::Incoming => swept(far_angle, corner_angle, turn),
+                    FilletLeg::Outgoing => swept(corner_angle, far_angle, turn),
+                };
+                let len = radius * extent;
                 Self {
                     dir,
                     arc: Some(ArcCarrier {
                         center,
                         radius,
-                        turn,
                         sweep,
                         corner_angle,
+                        extent,
                     }),
                     len,
                     // The curvature arm folded with the extent — the
@@ -1244,116 +1516,231 @@ impl<T: Real> Leg<T> {
     /// The exact tangent point of the radius-`radius` circle centered at
     /// `center` on this leg's carrier.
     ///
-    /// # The spoke is measured, not assumed
     ///
-    /// On a circular leg the tangent point is the fillet centre pushed
-    /// out along its spoke `center − O` to the carrier radius. The
-    /// spoke's length **ought** to be the offset radius ρ, and the
-    /// obvious scale factor is therefore `R/ρ` — but that is an
-    /// assumption about a computed point, and where it is false it is
-    /// false by exactly the radial error of `center`, which the factor
-    /// then multiplies by `R/|ρ|` and deposits off the carrier. That is
-    /// the amplification [`ArcCarrier::offset_circles`]' gate exists to
-    /// bound, and the M8 `review_s2` red (a 2.29e-9 residual) was one
-    /// instance of it.
-    ///
-    /// So divide by the spoke's **measured** length instead, signed like
-    /// ρ (a negative offset radius puts the tangent point on the far
-    /// side, and that sign is geometry, not roundoff). The returned point
-    /// then lies on the carrier BY CONSTRUCTION, to a relative ulp of R,
-    /// for any `center` whatever.
-    ///
-    /// # The ρ < 0 flip is kept, and no door reaches it
-    ///
-    /// The antipodal flip is the ENCLOSING tangency's tangent point, and
-    /// that class is refused before a candidate centre is ever computed
-    /// (`arc_fillet_trims`' `fillet_enclosing_carrier` gate, per
-    /// `crates/profile/README.md`), so no shipped door arrives
-    /// here with a negative ρ. The general form stays because the sign
-    /// rule is the closed form's, not a property of which corners the
-    /// gates admit, and a form that silently mirrored the point would be
-    /// wrong rather than merely unreachable. It is pinned directly, at
-    /// `tangent_point_flips_across_the_centre_at_a_negative_offset_radius`.
-    ///
-    /// # Why this reduces the error rather than hiding it
-    ///
-    /// The worry the shape invites — that zeroing the residual the tests
-    /// measure just moves the error somewhere unmeasured — does not
-    /// survive being written down. Let P\* be the exact fillet centre and
-    /// δ = P − P\*. The true tangent point is
-    /// `t* = O + (P* − O)·(R/ρ)`, because `|P* − O| = ρ` **exactly** —
-    /// that is what it means for P\* to be the solution.
-    ///
-    /// - Scaling by the nominal ρ gives `t = t* + δ·(R/ρ)`: the whole of
-    ///   δ, magnified.
-    /// - Scaling by the measured length gives `t = t* + δ_⊥·(R/ρ) +
-    ///   O(δ²)`, where `δ_⊥` is δ's component *across* the spoke.
-    ///
-    /// The difference is δ's radial component, and that component is
-    /// **identifiable**: we know the true spoke length independently (it
-    /// is ρ), so every part of `|P − O| − ρ` is error and none of it is
-    /// signal. Discarding it is a projection onto a constraint P\* is
-    /// known to satisfy, and such a projection cannot increase the
-    /// distance to P\*. So `|t − t*|` is never larger than before and is
-    /// usually much smaller — strictly better, for both legs, on every
-    /// input.
-    ///
-    /// What remains is `δ_⊥·(R/ρ)`: the spoke's *angular* error, which
-    /// displaces the tangent point ALONG its carrier. That one is real,
-    /// is not removable here, and is what a conditioning gate should be
-    /// measured against — see [`ArcCarrier::offset_circles`].
-    ///
-    /// The residual claim this section makes is pinned, and by name
-    /// (issue #667): `profile/tests/review_s2.rs`'s
-    /// `an_ill_conditioned_corner_lands_its_tangent_point_on_the_carrier`
-    /// asserts 8 ulps of the scene magnitude on the worst corner the
-    /// `fillet_offset_lever` gate accepts — 5.3x above everything the
-    /// measured-spoke form produced across 2.4M accepted corners, and 11x
-    /// below what the nominal `R/ρ` form produced there, so restoring
-    /// `R/ρ` fails it immediately.
+    /// On a circular leg it is the centre pushed out along its spoke
+    /// `center − O` to the carrier, dividing by the spoke's MEASURED
+    /// length signed like ρ, so the point lies on the carrier to a
+    /// relative rounding of R for any `center`, and P's radial error is
+    /// discarded rather than multiplied by `R/|ρ|`. What stays is P's
+    /// error across the spoke times `R/|ρ|`: the joint slides along its
+    /// carrier, which is why no verdict reads the joint's place along a
+    /// circular leg ([`Self::reach`], [`Self::fit`] read the centre).
+    /// ρ is decided positive before any centre is placed, so the spoke
+    /// points from O toward the joint.
     fn tangent_point(&self, center: Point2<T>, sgn: T, radius: T) -> Point2<T> {
         match self.arc {
             None => center - left_normal(self.dir) * (sgn * radius),
             Some(arc) => {
                 let spoke = center - arc.center;
-                let rho = offset_radius(&arc, sgn, radius);
-                arc.center + spoke * (arc.radius / spoke.norm().copysign(rho))
+                arc.center + spoke * (arc.radius / spoke.norm())
             }
         }
     }
 
-    /// The tangent point's setback from the corner, measured **along
-    /// the leg** (meters; an arc length R·Δθ on a circular leg).
-    /// **Positive on the corner side, negative past the corner** — on
-    /// both leg kinds: a straight leg projects onto its travel
-    /// direction, a circular one takes the signed sweep
-    /// ([`signed_swept`], whose docs carry why the fold is both
-    /// necessary and lossless here).
-    fn setback(&self, tangent: Point2<T>, corner: Point2<T>) -> T {
+    /// On a straight leg, `q`'s height along the leg from the corner,
+    /// positive on the corner side and negative past it.
+    fn setback(&self, q: Point2<T>, corner: Point2<T>) -> T {
+        match self.side {
+            FilletLeg::Incoming => geom_core::Line2 {
+                origin: q,
+                dir: self.dir,
+            }
+            .height(corner),
+            FilletLeg::Outgoing => geom_core::Line2 {
+                origin: corner,
+                dir: self.dir,
+            }
+            .height(q),
+        }
+    }
+
+    /// The signed angle swept at a circular leg's centre from the corner
+    /// to the spoke through `q`, positive on the corner side
+    /// ([`signed_swept`]).
+    fn turned(arc: ArcCarrier<T>, side: FilletLeg, q: Point2<T>) -> T {
+        let spoke = q - arc.center;
+        // atan2: user — an angle the user states or reads
+        let at = spoke.y.atan2(spoke.x);
+        let turn = arc.sweep.sign::<T>();
+        match side {
+            FilletLeg::Incoming => signed_swept(at, arc.corner_angle, turn),
+            FilletLeg::Outgoing => signed_swept(arc.corner_angle, at, turn),
+        }
+    }
+}
+
+impl<T: Real> Leg<T> {
+    /// **Which side of the corner the fillet touches this leg on**, as
+    /// a margin positive on the corner side (`fillet_leg_reach`).
+    ///
+    /// On a straight leg it is the centre's projection on the leg from
+    /// the corner, which is the tangent point's setback. On a circular
+    /// leg it is the signed distance of the centre `center`
+    /// from the line through the leg's centre O and the corner, positive
+    /// where the centre stands on the leg's corner side: the tangent
+    /// point lies on the ray from O through the centre, so this is the
+    /// sign of its setback, read without the joint.
+    fn reach(&self, center: Point2<T>, corner: Point2<T>) -> T {
         match self.arc {
-            None => match self.side {
-                FilletLeg::Incoming => geom_core::Line2 {
-                    origin: tangent,
-                    dir: self.dir,
-                }
-                .height(corner),
-                FilletLeg::Outgoing => geom_core::Line2 {
-                    origin: corner,
-                    dir: self.dir,
-                }
-                .height(tangent),
-            },
+            None => self.setback(center, corner),
             Some(arc) => {
-                let to_tangent = tangent - arc.center;
-                let angle = to_tangent.y.atan2(to_tangent.x);
-                arc.radius
-                    * match self.side {
-                        FilletLeg::Incoming => signed_swept(angle, arc.corner_angle, arc.turn),
-                        FilletLeg::Outgoing => signed_swept(arc.corner_angle, angle, arc.turn),
-                    }
+                let across = (corner - arc.center).perp_dot(center - arc.center) / arc.radius;
+                let turn = arc.sweep.sign::<T>();
+                match self.side {
+                    FilletLeg::Incoming => -turn * across,
+                    FilletLeg::Outgoing => turn * across,
+                }
             }
         }
     }
+
+    /// **How the fillet of `pose` fits on this leg**, whose authored end
+    /// is `end`: the joint's setback from the corner along the leg
+    /// (meters, told and not decided), the fit margin `fillet_leg_fit`
+    /// decides, the angle at a circular leg's centre from the joint to
+    /// the end (told), and the centre of the fillet that ends exactly at
+    /// `end` ([`Self::landed`]).
+    ///
+    /// The margin is how far the fillet's arc would move if the fillet
+    /// ended exactly at the leg's end, positive where the leg runs on
+    /// past the joint:
+    ///
+    /// - **the distance between the centres**, the landed one P_A and
+    ///   the candidate's P, signed by the run: `len − setback` on a
+    ///   straight leg, the chord `2ρ·sin(Δθ/2)` of the offset circle on a
+    ///   circular one (Δθ the angle at the leg's centre from P to the
+    ///   end). It is the reading from a quarter turn up, on a decided
+    ///   tangency, and wherever P_A is nearer the offset curves' other
+    ///   crossing P′ than P: the landed fillet then stands about P′, and
+    ///   the arc moves by at least `|P_A − P|`;
+    /// - **the landed fillet's clearance from `other`'s offset curve**
+    ///   ([`Self::clearance`]), where the sweep is under a quarter turn
+    ///   and P_A is nearer P than P′. It reads no crossing and no place
+    ///   along either curve, and is zero at P and again at P′, which is
+    ///   why its domain stops halfway. P_A moves along this leg's offset
+    ///   curve by `ρ/R` per unit of run (1 on a straight leg), and the
+    ///   clearance grows by `s` times that (s the sweep's sine, oriented
+    ///   by [`FitPose::turning`]), so a margin within the band is a run
+    ///   within `K·ε·R/(ρ·s)`.
+    ///
+    /// The pick by the sweep, on [`FitPose::span`], is a choice and not a
+    /// decision: the two readings agree to first order at a quarter turn.
+    /// The pick by the nearer crossing switches between readings that do
+    /// not agree there, and is a decision about which fillet the landing
+    /// would be: at the halfway point the distance reads half the
+    /// crossings' distance apart, which the crossing's decision put past
+    /// the band.
+    ///
+    /// A margin within ε is a Zero fit: the fillet emitted is the
+    /// landed one, tangent at `end` ([`arc_fillet_trims`]). A margin in
+    /// the band refuses, and one past it builds at P.
+    fn fit(
+        &self,
+        pose: FitPose<T>,
+        corner: Point2<T>,
+        end: Point2<T>,
+        other: &Self,
+        sgn: T,
+        radius: T,
+    ) -> LegFitAt<T> {
+        let center = pose.centre;
+        let landed = self.landed(end, sgn, radius);
+        let (setback, between, arc) = match self.arc {
+            None => {
+                let setback = self.setback(center, corner);
+                (setback, self.len - setback, None)
+            }
+            Some(arc) => {
+                let theta = Self::turned(arc, self.side, center);
+                let angle = arc.extent - theta;
+                let rho = offset_radius(&arc, sgn, radius);
+                let chord = (rho + rho) * (angle * T::from_f64(0.5)).sin();
+                (arc.radius * theta, chord, Some((arc.radius, angle)))
+            }
+        };
+        let margin = match pose.other_crossing {
+            None => between,
+            Some(far) => {
+                let height = other.clearance(landed, corner, sgn, radius);
+                let clearance = pose.turning.select_le_zero(-height, height);
+                // Nearer P than P′: the clearance; nearer P′: the landed
+                // fillet stands about P′, and the distance reads.
+                let nearer = (landed - center).norm() - (landed - far).norm();
+                let small_sweep = nearer.select_le_zero(clearance, between);
+                pose.span.select_le_zero(between, small_sweep)
+            }
+        };
+        LegFitAt {
+            setback,
+            margin,
+            arc,
+            landed,
+        }
+    }
+
+    /// **The centre of the fillet tangent to this leg at `end`**, on the
+    /// turn side `sgn`: `O + ρ·(end − O)/R` on a circular leg (ρ its
+    /// offset radius), `end + n·r` on a straight one, `n` the leg's
+    /// normal toward the turn. On this leg's offset curve by
+    /// construction.
+    fn landed(&self, end: Point2<T>, sgn: T, radius: T) -> Point2<T> {
+        match self.arc {
+            None => end + left_normal(self.dir) * (sgn * radius),
+            Some(arc) => {
+                arc.center + (end - arc.center) * (offset_radius(&arc, sgn, radius) / arc.radius)
+            }
+        }
+    }
+
+    /// **`q`'s height over this leg's offset curve**, toward the turn
+    /// side: zero on the curve, positive on the side the fillet's centre
+    /// moves to as the other leg's end runs past its joint.
+    /// `n·(q − corner) − r` on a straight leg, `n` its normal toward the
+    /// turn; `σ·τ·(ρ − |q − O|)` on a circular one, whose fillet side is
+    /// toward O where `σ·τ` is positive. Read as a difference of
+    /// distances of the scene's own size: no crossing enters it.
+    fn clearance(&self, q: Point2<T>, corner: Point2<T>, sgn: T, radius: T) -> T {
+        match self.arc {
+            None => (left_normal(self.dir) * sgn).dot(q - corner) - radius,
+            Some(arc) => {
+                sgn * arc.sweep.sign::<T>()
+                    * (offset_radius(&arc, sgn, radius) - (q - arc.center).norm())
+            }
+        }
+    }
+}
+
+/// One leg's fit, as [`Leg::fit`] reads it off the fillet's centre.
+#[derive(Clone, Copy, Debug)]
+struct LegFitAt<T: Real> {
+    /// The joint's setback from the corner along the leg, meters.
+    setback: T,
+    /// The margin `fillet_leg_fit` decides, meters.
+    margin: T,
+    /// A circular leg's carrier radius and the angle at its centre from
+    /// the joint to the leg's end.
+    arc: Option<(T, T)>,
+    /// The centre of the fillet that ends exactly at the leg's end
+    /// ([`Leg::landed`]).
+    landed: Point2<T>,
+}
+
+/// What a candidate tells its legs' fit readings ([`Leg::fit`]).
+#[derive(Clone, Copy, Debug)]
+struct FitPose<T: Real> {
+    /// The candidate's centre P.
+    centre: Point2<T>,
+    /// The offset curves' other crossing P′ where P is a crossing, or
+    /// `None` on a decided tangency, whose one centre stands on the line
+    /// of centres and whose clearance grows with the run squared and
+    /// carries no side.
+    other_crossing: Option<Point2<T>>,
+    /// `(t₁ − P)·(t₂ − P)`, r² times the cosine of the fillet's sweep.
+    span: T,
+    /// `σ·(t₁ − P) × (t₂ − P)`, r² times the sweep's sine in the turn's
+    /// sense: the sign the clearance grows by as a leg's end runs past
+    /// this candidate's joint.
+    turning: T,
 }
 
 // The two offset-carrier intersections live as inherent methods on the
@@ -1395,9 +1782,11 @@ impl<T: Real> Leg<T> {
         // at `Line2::circle_heights` would round it off by an ulp.
         let h = offset.side(arc.center);
         let foot = arc.center - normal * h;
+        // ρ is decided positive (`fillet_enclosing_carrier`); `h` is a
+        // side no gate decided.
         match decide(
             Gate::FilletOffsetLineCircle,
-            Margin::of(rho.abs() - h.abs()),
+            Margin::of(rho - h.abs()),
             band,
         )
         .map_err(ArcTrimRefusal::Escalated)?
@@ -1406,7 +1795,7 @@ impl<T: Real> Leg<T> {
             // in general (ci.yml's "interval-square powi(2) allowlist").
             Sign::Positive => {
                 let half = offset.half_chord(arc.center, rho.powi(2));
-                Ok(OffsetCentres::crossing(vec![
+                Ok(OffsetCentres::crossing([
                     foot + self.dir * half,
                     foot - self.dir * half,
                 ]))
@@ -1421,136 +1810,17 @@ impl<T: Real> Leg<T> {
     }
 }
 
-/// The conditioning constant of [`ArcCarrier::offset_circles`]' lever
-/// gate, in units of `f64::EPSILON` — the ONE empirical number in it, and
-/// the only thing in the gate that is not algebra.
-///
-/// The derivation it multiplies is in the gate's docs; what is measured is
-/// the constant in front. Over **300 000+ accepted arc×arc corners across
-/// nine sweeps**, the worst observed ratio of the actual defect to the
-/// derived expression was **20.1·`f64::EPSILON`**:
-///
-/// | sweep | corners | worst |
-/// |---|---|---|
-/// | natural (`review_s2`'s draw) | 222 778 | 3.3 ulps |
-/// | outgoing lever 1e-3..1e-1 | 36 450 | **17.0** |
-/// | outgoing lever 1e-7..1e-3 | 1 656 | 14.0 |
-/// | incoming lever 1e-3..1e-1 | 36 489 | 1.3 |
-/// | incoming lever 1e-7..1e-3 | 1 707 | 0.9 |
-/// | both levers short | 7 | 1.0 |
-/// | scene and radii x1000 | 1 701 | 14.4 |
-/// | scene and radii x1/1000 | 1 146 | **20.1** |
-/// | gain: R₂/|ρ₂| to 2e5 | 169 | 3.9 |
-///
-/// The shipped constant is 128 — **6.4x the adversarial worst**. The
-/// previous constant carried 3.7x; the extra margin is close to free here
-/// because even at 128 the gate is 133x looser at ε = 1e-9 than the one it
-/// replaces, so buying headroom costs almost no capability.
-///
-/// **The adversarial sweeps are the point.** The law this replaces fit its
-/// natural draws well and was then refuted by four decades under adversarial
-/// ones, so this one was attacked on every axis its derivation leans on:
-/// both levers at once, scene magnitude up and down by 10³ (the ratio is
-/// scale-invariant — 14.4 and 20.1 against 3.3 natural, no trend), and the
-/// back-projection gain `R₂/|ρ₂|` pushed to 2e5. Nothing found a decade.
-///
-/// It is a machine-precision count, not a tolerance: ε enters the gate
-/// through the band, so the affordable conditioning loosens at ε = 1e-6 and
-/// tightens at ε = 1e-12 without this number moving.
-///
-/// **What goes red if this stops being true** (issue #667's Q6 — the
-/// guard existed and this site did not name it):
-/// `profile/tests/review_s2.rs`'s
-/// `an_uncertifiable_tangent_point_refuses_instead_of_being_returned`
-/// carries the ε-crossover this constant implies (≈ 2.53e-10) as a
-/// literal, deliberately as a tripwire — moving 128 moves which corners
-/// the gate accepts, and the row makes that a diff on a witness that
-/// says WHICH corners rather than a silent capability change. It is a
-/// guard on the constant, not on the table above: the 300 000-corner
-/// sweeps are a one-shot adversarial search and nothing re-runs them.
-const LEVER_ULPS: f64 = 128.0;
-
 impl<T: Real> ArcCarrier<T> {
     /// The candidate centers where this carrier's offset circle meets
-    /// `other`'s (0, 1 or 2, in fixed order).
+    /// `other`'s (0, 1 or 2, in fixed order), each offset radius ρ
+    /// already decided positive by the caller.
     ///
-    /// # The conditioning gate (`fillet_offset_lever`)
-    ///
-    /// The fillet centre P is placed by intersecting the two offset
-    /// carriers, and the tangent points are then read off it. How
-    /// accurately P can be placed is not gated by anything above:
-    /// `fillet_corner_turn` gates whether a corner EXISTS, and the two
-    /// clearances below gate whether the offset carriers MEET. Whether the
-    /// meeting point supports a certifiable corner at ε is this gate.
-    ///
-    /// **Only `other`'s lever is gated, and the asymmetry is real** — a
-    /// property of the closed form, not an oversight. Of the two offset
-    /// circles, THIS one's radius is honoured by identity:
-    /// `|P − self.center|² = along² + half²` with `half = √(ρ₁² − along²)`,
-    /// so the two cancel exactly and P sits at `|ρ₁|` from `self.center`
-    /// whatever `along` did — and because `half` moves to absorb `along`'s
-    /// error, P slides ALONG circle 1 rather than off it. The other circle
-    /// has no such identity: `|P − other.center|² = d² − 2·d·along + ρ₁²`,
-    /// derivative `−d/|ρ₂|` in `along`.
-    ///
-    /// Measured, and the measurement is what settles it: dialling the
-    /// INCOMING leg's lever down to 3.7e-4 leaves the worst defect at
-    /// 1.3e-15 (0.9 ulps of the derived expression), while the same
-    /// treatment of the OUTGOING leg reaches 1.8e-9. A symmetric gate
-    /// would refuse a large region for no reason.
-    ///
-    /// **line×arc corners are not gated at all, and that is a known gap
-    /// rather than a proof.** They never reach here — the call site is
-    /// `(Some(a), Some(b)) => a.offset_circles(b, ..)`, so a straight leg
-    /// routes to [`Leg::offset_line_circle`], which has the half-chord
-    /// identity on BOTH sides (`h² + half² = ρ²`) and carries no lever
-    /// gate. That identity does bound the OFF-CARRIER residual there
-    /// (worst 1.3e-13 over 900 000 line×arc corners). It does not bound
-    /// the defect this gate is about: over 762 686 natural corners at
-    /// ε = 1e-12, **2 line×arc corners exceeded ε** (worst 3.9e-10)
-    /// against **0** arc×arc ones. Whether `offset_line_circle` wants a
-    /// gate of its own is open, and is tracked separately; nothing in
-    /// this gate's retune moved it either way.
-    ///
-    /// **The derivation.** `along = (d² + ρ₁² − ρ₂²)/2d` is evaluated in a
-    /// scalar of unit roundoff `u`, so its absolute error is
-    /// `≲ u·(d² + ρ₁² + ρ₂²)/d`. Since [`Leg::tangent_point`] divides the
-    /// spoke by its MEASURED length, P's radial error about `other.center`
-    /// is discarded rather than amplified, and what survives is the
-    /// spoke's ANGULAR error — the tangent point sliding along its own
-    /// carrier, which shows up in the emitted fillet's radius and tangency
-    /// rather than as an off-carrier residual. That is `R₂/|ρ₂|` times the
-    /// component of P's error ACROSS the spoke, and that component is
-    /// `δalong · half/|ρ₂|`, with the half-chord bounded by `|ρ₂|` itself:
-    ///
-    /// ```text
-    ///   defect  ≈  (R₂/|ρ₂|) · (half/|ρ₂|) · u·(d² + ρ₁² + ρ₂²)
-    ///           ≤  C · R₂ · scale² / (d·|ρ₂|),   scale² = d² + ρ₁² + ρ₂²
-    /// ```
-    ///
-    /// One power of `|ρ₂|`, where the pre-M8 code had two — the second was
-    /// the back-projection's, and it is gone.
-    ///
-    /// Requiring `defect ≤ ε` inverts to a **least lever**, which is what
-    /// the gate classifies (and which is why the margin is a length, in
-    /// the currency of ρ itself):
-    ///
-    /// ```text
-    ///   |ρ₂|  ≥  C · R₂ · scale² / (d · ε)
-    /// ```
-    ///
-    /// ε is read from the band, never written down — see [`LEVER_ULPS`]
-    /// for C and the nine sweeps that fix it.
-    ///
-    /// **The representation floor is deliberately NOT in the gate.** The
-    /// defect cannot fall below an ulp of the scene however benign the
-    /// conditioning (`t − O` is a difference of O(1) points), so the fitted
-    /// law carries a `+ scale` term. Gating on it would be wrong twice
-    /// over: it is a representation limit rather than a conditioning one,
-    /// so no choice of radius fixes it; and multiplied by C's safety factor
-    /// it would refuse whole scenes outright at large coordinates. Its
-    /// contribution to an accepted corner is at most `C·u·scale`, which is
-    /// below ε for any scene the (deferred) session box would admit.
+    /// The clearances decide whether the offset circles meet; the
+    /// centres are then placed by [`Circles`]: the radical foot and the
+    /// half-chord are products of those same clearances, so each is
+    /// read to a relative rounding of its own size, and a centre lies
+    /// within a few roundings of the scene's magnitude of both offset
+    /// circles whatever their radii, a short ρ included.
     fn offset_circles(
         self,
         other: ArcCarrier<T>,
@@ -1561,14 +1831,11 @@ impl<T: Real> ArcCarrier<T> {
     where
         T: Decide,
     {
-        let rho1 = offset_radius(&self, sgn, radius);
-        let rho2 = offset_radius(&other, sgn, radius);
-        let r1 = rho1.abs();
-        let r2 = rho2.abs();
-        let link = other.center - self.center;
-        let dist_squared = link.norm_squared();
-        let dist = dist_squared.sqrt();
-        let offsets = Circles::new(dist, r1, r2);
+        let r1 = offset_radius(&self, sgn, radius);
+        let r2 = offset_radius(&other, sgn, radius);
+        let dist = (other.center - self.center).norm_squared().sqrt();
+        let placed = Circles::new(dist, r1, r2).at(self.center, other.center);
+        let offsets = placed.pair();
         let external = decide(
             Gate::FilletOffsetCirclesExternal,
             Margin::of(offsets.reach()),
@@ -1586,56 +1853,26 @@ impl<T: Real> ArcCarrier<T> {
                 reason: NoCornerReason::OffsetCarriersDisjoint,
             });
         }
-        // The conditioning gate, after the clearances on purpose: "the
-        // carriers do meet, and what I cannot do is place the tangent
-        // point there" is the precise story, and a pair that never met
-        // keeps its own (stronger) refusal unchanged.
-        //
-        // powi(2)-discipline squares: both ρ straddle zero in general
-        // (ci.yml's "interval-square powi(2) allowlist"). No sqrt — the
-        // law is linear in 1/|ρ₂|, so scale² is wanted as it stands.
-        let scale_squared = dist_squared + rho1.powi(2) + rho2.powi(2);
-        let least_lever = T::from_f64(LEVER_ULPS * f64::EPSILON) * other.radius * scale_squared
-            / (dist * T::from_f64(band.zero()));
-        // `other` is the OUTGOING leg at the one call site that reaches
-        // here (`(Some(a), Some(b)) => a.offset_circles(b, ..)`, a being
-        // the incoming leg's carrier), and the docs above say why the
-        // exposed side is the second argument's rather than either.
-        if decide(Gate::FilletOffsetLever, Margin::of(r2 - least_lever), band)
-            .map_err(ArcTrimRefusal::Escalated)?
-            != Sign::Positive
-        {
-            return Err(ArcTrimRefusal::OffsetLeverTooShort {
-                leg: FilletLeg::Outgoing,
-                carrier_radius: other.radius,
-                offset_radius: rho2,
-                least_lever,
-                margin: r2 - least_lever,
-            });
-        }
-        let along = (dist_squared + rho1.powi(2) - rho2.powi(2)) / (dist + dist);
-        let base = self.center + link * (along / dist);
         if external == Sign::Zero || internal == Sign::Zero {
             // Decided tangent: the radical foot lies on the link, so its
             // radial projections onto the two offset circles are their
             // nearest points, and the centre is midway between them.
+            let foot = placed.foot();
             let near = |centre: Point2<T>, offset: T| {
-                let spoke = base - centre;
+                let spoke = foot - centre;
                 centre + spoke * (offset / spoke.norm())
             };
             let (on_self, on_other) = (near(self.center, r1), near(other.center, r2));
             return Ok(OffsetCentres::tangent(on_self.mid(on_other)));
         }
-        let half = (rho1.powi(2) - along.powi(2)).sqrt();
-        let offset = left_normal(link) * (half / dist);
-        Ok(OffsetCentres::crossing(vec![base + offset, base - offset]))
+        Ok(OffsetCentres::crossing(placed.crossings()))
     }
 }
 
 /// The candidate centres an offset-carrier intersection hands back (0,
 /// 1 or 2, in fixed order), with what its algebra proves of them.
 ///
-/// **A crossing proves its centres** ([`crate::Facts::Registered`]): on
+/// **A crossing proves its centres** ([`crate::Held::ByConstruction`]): on
 /// the line×circle branch the centre is the foot on the offset line
 /// moved `√(ρ² − h²)` along it, and on the circle×circle branch it is
 /// `along` down the link and `√(ρ₁² − along²)` across it, so it lies on
@@ -1646,7 +1883,7 @@ impl<T: Real> ArcCarrier<T> {
 /// touch at — the foot on the offset line, or the point on the link
 /// midway between the two offset circles — which is on them only to the
 /// `fillet_offset_*` classification that called them tangent
-/// ([`crate::Facts::Decided`]). Its distances from the two offset
+/// ([`crate::Held::ByDecision`]). Its distances from the two offset
 /// carriers sum to their gap `g`, so the fillet's two rims carry `g`
 /// between them: the midpoint puts `g/2` on each rim, the foot puts `g`
 /// on the circle's and nothing on the line's. Where the carriers are
@@ -1658,21 +1895,21 @@ impl<T: Real> ArcCarrier<T> {
 /// a bound on its rims rather than the least they could be.
 struct OffsetCentres<T: Real> {
     centres: Vec<Point2<T>>,
-    facts: crate::Facts,
+    held: crate::Held,
 }
 
 impl<T: Real> OffsetCentres<T> {
-    fn crossing(centres: Vec<Point2<T>>) -> Self {
+    fn crossing(centres: [Point2<T>; 2]) -> Self {
         Self {
-            centres,
-            facts: crate::Facts::Registered,
+            centres: centres.to_vec(),
+            held: crate::Held::ByConstruction,
         }
     }
 
     fn tangent(centre: Point2<T>) -> Self {
         Self {
             centres: vec![centre],
-            facts: crate::Facts::Decided,
+            held: crate::Held::ByDecision,
         }
     }
 }
@@ -1723,6 +1960,26 @@ mod tests {
     /// The witness tolerance's linear band, the one the path's doors read.
     fn test_band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
+    }
+
+    /// **A circular leg's angle to a centre is signed about the
+    /// corner** ([`Leg::turned`]): a centre a hair past the corner reads
+    /// a small negative angle on either side, not nearly a whole turn.
+    #[test]
+    fn a_legs_angle_to_a_centre_is_signed_about_the_corner() {
+        let arc = ArcCarrier {
+            center: Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: ArcSweep::Ccw,
+            corner_angle: 0.0,
+            extent: 1.0,
+        };
+        let past = |side: FilletLeg, a: f64| Leg::turned(arc, side, Point2::new(a.cos(), a.sin()));
+        // Counter-clockwise: the incoming leg arrives from below the
+        // corner, the outgoing one leaves above it.
+        assert!((past(FilletLeg::Incoming, 1e-9) + 1e-9).abs() < 1e-18);
+        assert!((past(FilletLeg::Outgoing, -1e-9) + 1e-9).abs() < 1e-18);
+        assert!((past(FilletLeg::Outgoing, 0.3) - 0.3).abs() < 1e-15);
     }
 
     #[test]
@@ -1776,9 +2033,10 @@ mod tests {
     }
 
     /// **Which half-angle quotient a line×line fillet reads, on each
-    /// side of a quarter turn.** Under a quarter turn the stored bulge is
-    /// the one `across / (|v₁||v₂| + along)` gives, bit for bit; past it,
-    /// the one `(|v₁||v₂| − along) / across` gives, in both senses. Each
+    /// side of a quarter turn.** Over the legs' unit directors, under a
+    /// quarter turn the stored bulge is the one `across / (1 + along)`
+    /// gives, bit for bit; past it, the one `(1 − along) / across` gives,
+    /// in both senses. Each
     /// corner is one where the two spellings round apart, so a switch
     /// moved anywhere in (42°, 141°) is red here. At a hairpin the
     /// setback is `r·tan(φ/2)` of an `atan2` turn to 1e-9.
@@ -1801,17 +2059,29 @@ mod tests {
             ((-6.0, -9.0), true),
         ] {
             let v2 = Vec2::new(v2.0, v2.1);
-            let m = (v1.norm_squared() * v2.norm_squared()).sqrt();
-            let (across, along) = (v1.perp_dot(v2), v1.dot(v2));
-            let first = bulge_of(across / (m + along));
-            let second = bulge_of((m - along) / across);
+            let (d1, d2) = (
+                UnitVec2::normalized(v1).get(),
+                UnitVec2::normalized(v2).get(),
+            );
+            let (across, along) = (d1.perp_dot(d2), d1.dot(d2));
+            let first = bulge_of(across / (1.0 + along));
+            let second = bulge_of((1.0 - along) / across);
             assert_ne!(
                 first.to_bits(),
                 second.to_bits(),
                 "{v2:?}: the two quotients agree to the bit, so this corner pins nothing"
             );
-            let trims = line_line_fillet_trims(head, corner, corner + v2, 0.5, test_band())
-                .unwrap_or_else(|e| panic!("{v2:?}: the fillet refused: {e:?}"));
+            let sgn = v1.perp_dot(v2).signum();
+            let trims = line_line_fillet_trims(
+                head,
+                corner,
+                corner + v2,
+                [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
+                0.5,
+                sgn,
+                test_band(),
+            )
+            .unwrap_or_else(|e| panic!("{v2:?}: the fillet refused: {e:?}"));
             let want = if past { second } else { first };
             assert_eq!(
                 trims.bulge.to_bits(),
@@ -1824,8 +2094,17 @@ mod tests {
         // A hairpin, about 1.2e-5 rad short of a half turn, where the
         // first quotient alone is off by about 1.5e-6 relative.
         let (v2, radius) = (Vec2::new(-7.0, -2.9999), 1e-6);
-        let trims = line_line_fillet_trims(head, corner, corner + v2, radius, test_band())
-            .unwrap_or_else(|e| panic!("the hairpin refused: {e:?}"));
+        let sgn = v1.perp_dot(v2).signum();
+        let trims = line_line_fillet_trims(
+            head,
+            corner,
+            corner + v2,
+            [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
+            radius,
+            sgn,
+            test_band(),
+        )
+        .unwrap_or_else(|e| panic!("the hairpin refused: {e:?}"));
         let half_tan = (v1.perp_dot(v2).atan2(v1.dot(v2)) * 0.5).tan().abs();
         let setback = (trims.t2 - corner).norm() / radius;
         assert!(
@@ -1834,25 +2113,24 @@ mod tests {
         );
     }
 
-    /// [`Leg::tangent_point`]'s antipodal flip: the ENCLOSING tangency's
-    /// tangent point, which no door reaches (the
-    /// `fillet_enclosing_carrier` gate refuses the class first — see
-    /// `crates/profile/README.md`), pinned here directly so the
-    /// closed form stays honest about the sign it is defined for.
+    /// **A circular leg's tangent point reads no sign off ρ**
+    /// ([`Leg::tangent_point`]): for one blend centre, the point stored
+    /// at an offset radius a part of ε above zero and the one stored a
+    /// part of ε below are the same bits, the carrier's point along the
+    /// spoke; ρ's sign is the enclosing gate's "not Negative".
     ///
-    /// A radius-2 blend circle centred at the carrier's own centre plus a
-    /// nudge: with ρ = R − r = −1.5 the tangent point sits on the FAR
-    /// side of the carrier from the spoke, at distance R from the centre,
-    /// and the blend circle contains the carrier whole.
+    /// Red with the spoke's length signed like ρ (`copysign(ρ)`): the
+    /// point below zero lands across the carrier's centre.
     #[test]
-    fn tangent_point_flips_across_the_centre_at_a_negative_offset_radius() {
+    fn a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band() {
+        let eps = test_band().zero();
         let centre = Point2::new(0.3, -0.7);
         let carrier = ArcCarrier {
             center: centre,
             radius: 0.5,
-            turn: 1.0,
             sweep: ArcSweep::Ccw,
             corner_angle: 0.0,
+            extent: 1.0,
         };
         let leg = Leg {
             dir: Vec2::new(0.0, 1.0),
@@ -1861,27 +2139,17 @@ mod tests {
             arm: 0.5,
             side: FilletLeg::Incoming,
         };
-        let (sgn, radius) = (1.0, 2.0);
-        assert!(
-            offset_radius(&carrier, sgn, radius) < 0.0,
-            "the row is the enclosing one"
-        );
-        // The blend centre sits |ρ| = 1.5 from the carrier centre, which
-        // is what an enclosing candidate's offset intersection would
-        // deliver.
-        let blend = Point2::new(centre.x + 1.5, centre.y);
-        let t = leg.tangent_point(blend, sgn, radius);
-        // On the carrier, at radius R from its centre...
-        let on_carrier = (t.x - centre.x).hypot(t.y - centre.y);
-        assert!(
-            (on_carrier - carrier.radius).abs() < 1e-15,
-            "off carrier by {on_carrier}"
-        );
-        // ...on the far side of the centre from the blend circle...
-        assert!(t.x < centre.x, "the flip did not cross the centre: {t:?}");
-        // ...and at r from the blend centre, which is the tangency.
-        let spoke = (t.x - blend.x).hypot(t.y - blend.y);
-        assert!((spoke - radius).abs() < 1e-15, "|t - P| = {spoke}, not r");
+        let blend = Point2::new(centre.x + 0.25 * eps, centre.y + 0.1 * eps);
+        let at = |sign: f64| {
+            let radius = carrier.radius - sign * 0.25 * eps;
+            let rho = offset_radius(&carrier, 1.0, radius);
+            assert!(rho * sign > 0.0 && rho.abs() < eps, "ρ = {rho:e}");
+            let t = leg.tangent_point(blend, 1.0, radius);
+            [t.x.to_bits(), t.y.to_bits()]
+        };
+        assert_eq!(at(1.0), at(-1.0), "the stored point moved with ρ's sign");
+        let t = leg.tangent_point(blend, 1.0, carrier.radius);
+        assert!(t.x > centre.x, "the point is along the spoke: {t:?}");
     }
 
     #[test]

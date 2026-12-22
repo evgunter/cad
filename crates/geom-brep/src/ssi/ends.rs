@@ -41,7 +41,7 @@ use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Margin, Point2, Point3};
 
-use super::boundary::Crossing;
+use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
 use super::march::{
     BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, StepperMode, decide_transversality,
@@ -50,9 +50,7 @@ use super::march::{
 use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
-use super::{
-    BranchBound, FittedBranch, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol,
-};
+use super::{BranchBound, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
@@ -87,9 +85,9 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
     crate::ssi::certify::NODE_PAD_REACH * crate::ssi::certify::NODE_BOX_REACH;
 
 /// The grades [`Ends::finish`] climbs at a node end while limb 3's tube
-/// straddles (D9): at the last, a span is about a fiftieth of its
-/// distance from the node.
-pub(crate) const NODE_GRADE_LEVELS: u32 = 5;
+/// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
+/// at the last, a span is about a fiftieth of its distance from the node.
+pub const NODE_GRADE_LEVELS: u32 = 5;
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
 #[derive(Clone, Copy, Debug)]
@@ -140,6 +138,61 @@ pub(crate) enum Operands<'a> {
 }
 
 impl<'a> Operands<'a> {
+    /// **The wall images of a fitted carrier**, one per NURBS operand
+    /// ([`crate::carrier_image`]): the image the pcurve mint and the
+    /// at-rest certificate derive for the same carrier, so what a branch
+    /// is certified on is what rest reads again.
+    ///
+    /// # Errors
+    ///
+    /// The image's refusal ([`crate::carrier_image::ImageRefusal::into_lane`]);
+    /// against an analytic partner, a miss past the cap after the
+    /// partner's own limbs ([`certify::partner_before_image_miss`]).
+    fn images(&self, carrier: &NurbsCurve3<f64>, band: Band) -> Result<Pcurves, certify::Located> {
+        let params = carrier.knot_values().domain();
+        let fitted = carrier;
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
+        match self {
+            Self::Implicit { wall, partner } => {
+                let SsiOperand::Nurbs(wall) = wall else {
+                    return Ok((None, None));
+                };
+                // An image that misses past its cap reads the partner's
+                // limbs first, by the one rule.
+                let image =
+                    crate::carrier_image::carrier_image(&carrier, params, wall.surface(), band)
+                        .map_err(|e| {
+                            certify::located_image_refusal(e, fitted, Some(partner), band)
+                        })?;
+                Ok((None, Some(image)))
+            }
+            Self::Pair { a, b } => {
+                let (pa, pb) = crate::carrier_image::carrier_images(
+                    &carrier,
+                    params,
+                    (a.surface(), b.surface()),
+                    band,
+                )
+                .map_err(|e| certify::located_image_refusal(e, fitted, None, band))?;
+                Ok((Some(pa), Some(pb)))
+            }
+        }
+    }
+
+    /// **The chart points a state names**, one per wall image
+    /// ([`Self::images`]'s order): the wall's own on the 1×2 lane, each
+    /// chart's on the pair lane.
+    fn chart_points(&self, state: &[f64]) -> [Option<Point2<f64>>; 2] {
+        let at = |i: usize| match (state.get(i), state.get(i + 1)) {
+            (Some(&u), Some(&v)) => Some(Point2::new(u, v)),
+            _ => None,
+        };
+        match self {
+            Self::Implicit { .. } => [None, at(0)],
+            Self::Pair { .. } => [at(0), at(2)],
+        }
+    }
+
     /// The certificate's lane for a fitted triple's pcurves.
     fn lane<'b>(
         &self,
@@ -178,7 +231,10 @@ impl<'a> Operands<'a> {
     }
 }
 
-/// The fitted triple of a state polyline, on one shared parameter.
+/// The wall images of a fitted carrier, the first operand's first.
+type Pcurves = (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>);
+
+/// The fitted carrier of a state polyline.
 ///
 /// # Errors
 ///
@@ -186,12 +242,9 @@ impl<'a> Operands<'a> {
 pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>(
     sys: &S,
     states: &[[f64; N]],
-) -> Result<FittedBranch, SsiError> {
+) -> Result<NurbsCurve3<f64>, SsiError> {
     let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-    let chart =
-        |k: usize| -> Option<Vec<Point2<f64>>> { states.iter().map(|s| sys.feet(s)[k]).collect() };
-    let (chart_a, chart_b) = (chart(0), chart(1));
-    fit_branch(&points, [chart_a.as_deref(), chart_b.as_deref()])
+    fit_branch(&points)
 }
 
 /// Ends a marched half-branch `states` (its last state the last one
@@ -200,7 +253,7 @@ pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>
 /// steps before it is one the cubic fit amplifies the states' settling
 /// residual across, and the march is a candidate generator, so which of
 /// its samples the fit reads is a selection, not a decision.
-fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
+pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
     sys: &S,
     states: &mut Vec<[f64; N]>,
     end: [f64; N],
@@ -236,6 +289,12 @@ pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 /// carrying the Hermite's. A longer branch is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]), carrying the Hermite's.
 fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiError {
+    // A candidate that was no branch between these two crossings says
+    // nothing of the branch's length: the crossings' distance is not its
+    // ends', and the march's refusal stands as read.
+    if matches!(hermite, SsiError::HermiteCandidate { .. }) {
+        return march;
+    }
     let verdict = match march {
         SsiError::ShortBranchUncertified {
             length,
@@ -618,7 +677,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let mut centre = last;
         centre[i] = nu;
         centre[j] = nv;
-        let chart = |x: &[f64; N]| (x[i] - nu).hypot(x[j] - nv);
+        let chart = |x: &[f64; N]| libm::hypot(x[i] - nu, x[j] - nv);
         let mut prev = last;
         for _ in 0..NODE_SETTLES {
             let d = chart(&prev);
@@ -732,11 +791,21 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.band,
             |states, limbs| {
                 let fitted = fit_states(self.sys, states)?;
-                // A node end's grading climbs while the tube straddles
-                // (Self::graded); every other refusal stands at once.
+                // A node end's grading climbs while the tube's
+                // transversality enclosure is decided a sliver or left
+                // undecided across the band (Self::graded); every other
+                // refusal, an in-band clearance's escalation among them,
+                // stands at once.
                 let mut level = 0;
                 loop {
-                    let (carrier, pa, pb) = self.graded((end, level), states, fitted.clone())?;
+                    let carrier = self.graded((end, level), states, fitted.clone())?;
+                    // question-mark: not-a-search — a grade inserts knots into the carrier,
+                    //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
+                    //   refusal of its image (a foot path not followed, an image past its cap) is
+                    //   that curve's, not the grade's; the grades climb for limb 3's
+                    //   transversality alone, and every other refusal stands at once, as main's
+                    //   `graded` did.
+                    let (pa, pb) = self.operands.images(&carrier, self.band)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
                     match certify::certify_located(
                         &carrier,
@@ -746,11 +815,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                         limbs,
                     ) {
                         Ok(cert) => return Ok((carrier, pa, pb, cert)),
-                        Err(certify::Located {
-                            error: SsiError::TubeStraddles { .. },
-                            ..
-                        }) if matches!(end, BranchEnd::Node { .. })
-                            && level + 1 < NODE_GRADE_LEVELS =>
+                        Err(certify::Located { error, .. })
+                            if grades_on(&error)
+                                && matches!(end, BranchEnd::Node { .. })
+                                && level + 1 < NODE_GRADE_LEVELS =>
                         {
                             level += 1;
                         }
@@ -762,16 +830,19 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
     }
 
-    /// **A fitted triple graded toward its node ends**, at grade `level`:
-    /// knots inserted into the carrier and both pcurves alike
-    /// (evaluation-invariant in ℝ, so the spans stay one list), at
+    /// **A fitted carrier graded toward its node ends**, at grade `level`:
+    /// knots inserted into the carrier (evaluation-invariant in ℝ), which
+    /// its wall images are then built on, at
     /// `t_n ± L·rᵏ` from each node end `t_n`, `L` the domain's length and
     /// `r = 1 − 1/(3·2^level)`, and [`NODE_GRADE_FINE`] grades finer
     /// within [`NODE_FINE_CHORDS`] of the states' last chord of the node,
     /// until the span at the end is no longer against the domain than
     /// that chord is against the arc's chart length.
     ///
-    /// Limb 3 encloses the transverse gradient over each span's window.
+    /// Limb 3 encloses the transverse gradient over each window of its
+    /// tube, a run of spans whose hull stays within its graded pad
+    /// ([`super::certify::chart_tube`]), so a window is no narrower than
+    /// its widest span and a run no wider than a span its pad would hold.
     /// Near a node that is about the Hessian times the window's distance
     /// from the node, and its spread about the Hessian times the window's
     /// width, so one span from the side to the box straddles wherever the
@@ -790,47 +861,26 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         &self,
         (end, level): (BranchEnd, u32),
         states: &[[f64; N]],
-        triple: FittedBranch,
-    ) -> Result<FittedBranch, SsiError> {
+        carrier: NurbsCurve3<f64>,
+    ) -> Result<NurbsCurve3<f64>, SsiError> {
         let BranchEnd::Node { from, to } = end else {
-            return Ok(triple);
+            return Ok(carrier);
         };
         let (Some(&[a0, a1]), Some(&[b0, b1])) = (states.first_chunk(), states.last_chunk()) else {
-            return Ok(triple);
+            return Ok(carrier);
         };
-        let (carrier, pa, pb) = triple;
-        let (t0, t1) = carrier.domain();
-        let chord = |a: &[f64; N], b: &[f64; N]| (b[0] - a[0]).hypot(b[1] - a[1]);
+        let chord = |a: &[f64; N], b: &[f64; N]| libm::hypot(b[0] - a[0], b[1] - a[1]);
         let length: f64 = states.windows(2).map(|w| chord(&w[0], &w[1])).sum();
-        let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
-        let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
-        let mut add: Vec<f64> = Vec::new();
-        for (tip, t_end, sense, last) in [
-            (from, t0, 1.0, chord(&a0, &a1)),
-            (to, t1, -1.0, chord(&b0, &b1)),
-        ] {
-            if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
-                continue;
-            }
-            // Spans shrink by `ratio` toward the end until their share of
-            // the domain is the last chord's, from the sample nearest the
-            // node to the node, of the arc's.
-            let floor = last / length;
-            let near = NODE_FINE_CHORDS * floor;
-            let mut share = coarse;
-            for _ in 0..NODE_GRADES {
-                if share <= floor {
-                    break;
-                }
-                add.push(t_end + sense * (t1 - t0) * share);
-                share *= if share > near { coarse } else { fine };
-            }
-        }
+        let add = node_grades(
+            (from, to),
+            level,
+            carrier.domain(),
+            ([chord(&a0, &a1), chord(&b0, &b1)], length),
+            NODE_GRADES,
+        );
         if add.is_empty() {
-            return Ok((carrier, pa, pb));
+            return Ok(carrier);
         }
-        add.sort_by(f64::total_cmp);
-        add.dedup();
         // Distinct values strictly inside the domain, each raising a
         // knot's multiplicity by one at most, on unit weights: the
         // insertion has no refusal to give, and one that came would be a
@@ -838,27 +888,20 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let refused = |_| SsiError::UnsupportedCertificate {
             what: "the node grading's knot insertion refused distinct interior knots",
         };
-        let carrier = carrier.refine_knots(&add).map_err(refused)?;
-        let pa = pa
-            .map(|p| p.refine_knots(&add))
-            .transpose()
-            .map_err(refused)?;
-        let pb = pb
-            .map(|p| p.refine_knots(&add))
-            .transpose()
-            .map_err(refused)?;
-        Ok((carrier, pa, pb))
+        carrier.refine_knots(&add).map_err(refused)
     }
 
-    /// The certificate on a fitted triple, and the branch.
+    /// The certificate on a carrier and its wall images, and the branch.
     fn certified(
         &self,
         carrier: NurbsCurve3<f64>,
-        pa: Option<NurbsCurve2<f64>>,
-        pb: Option<NurbsCurve2<f64>>,
         end: BranchEnd,
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
+        let (pa, pb) = self
+            .operands
+            .images(&carrier, self.band)
+            .map_err(|located| located.error)?;
         let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let cert = certify::certify_branch(
             &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
@@ -870,6 +913,30 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             &mut certify::Refused::default(),
         )?;
         Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+    }
+
+    /// **The certificate on a row known in advance**, and the branch:
+    /// the row's pcurve on the wall is its side's own line
+    /// ([`KnownRow`]), which nothing images.
+    pub(crate) fn certified_row(
+        &self,
+        known: KnownRow,
+        end: BranchEnd,
+        march_tol: f64,
+    ) -> Result<SsiBranch, SsiError> {
+        let (carrier, line) = known.into_parts();
+        let pb = Some(line);
+        let lane = self.operands.lane(None, pb.as_ref())?;
+        let cert = certify::certify_branch(
+            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
+            carrier.knot_values().domain(),
+            lane,
+            self.ctx.extent,
+            self.band,
+            certify::Limbs::All,
+            &mut certify::Refused::default(),
+        )?;
+        Ok(self.branch(carrier, None, pb, cert, end, march_tol))
     }
 
     /// The branch a certified triple is.
@@ -898,8 +965,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     }
 
     /// **The Hermite candidate**: the cubic from `a` to `b`
-    /// through their tangents, each scaled to the ends' distance, as one
-    /// cubic Bézier per chart on a shared parameter, and the carrier the
+    /// through their tangents, each scaled to the ends' distance: the
+    /// carrier is the
     /// Bézier through the system's images of the control states. A
     /// plane's chart is affine, so where the system reads its point on a
     /// plane's chart the carrier is that chart's image of its own
@@ -912,7 +979,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// decision's at either end, as the march's at a state
     /// ([`decide_transversality`]), and the certificate's refusal of the
     /// candidate, after any of which the caller marches.
-    fn hermite(
+    pub(super) fn hermite(
         &self,
         a: Crossing<[f64; N]>,
         b: Crossing<[f64; N]>,
@@ -921,6 +988,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let march_tol = seam_tol(self.ctx.tol, self.band)?;
         for x in [&a.state, &b.state] {
             let sigma = Svd::<M, N>::new(self.sys.jacobian(x)).sigma_min();
+            // question-mark: not-a-search — hermite reads both end states' transversality.
             decide_transversality(self.sys, x, sigma, self.ctx.extent, self.band)?;
         }
         let ta = tangent(self.sys, &a.state, (&self.ctx, self.exit), true);
@@ -940,30 +1008,116 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 ctrl.iter().map(|s| self.sys.point(s)).collect(),
                 vec![1.0; 4],
             )?;
-            let pcurve = |k: usize| {
-                ctrl.iter()
-                    .map(|s| self.sys.feet(s)[k])
-                    .collect::<Option<Vec<_>>>()
-                    .map(|feet| NurbsCurve2::new(bezier()?, feet, vec![1.0; 4]))
-                    .transpose()
-            };
-            let pa = pcurve(0)?;
-            let pb = pcurve(1)?;
-            Ok::<_, geom_core::spline::SplineError>((carrier, pa, pb))
+            Ok::<_, geom_core::spline::SplineError>(carrier)
         })();
-        let Ok((carrier, pa, pb)) = built else {
+        let Ok(carrier) = built else {
             // A non-finite tangent scale: the certificate has nothing to
             // decide.
-            return Err(SsiError::UnsupportedCertificate {
-                what: "the Hermite candidate is not a finite cubic",
+            return Err(SsiError::HermiteCandidate {
+                what: "it is not a finite cubic",
             });
         };
         let end = BranchEnd::Rim {
             from: a.at,
             to: b.at,
         };
-        self.certified(carrier, pa, pb, end, march_tol)
+        let branch = self.certified(carrier, end, march_tol)?;
+        // Two crossings at one point of space (the two sides of a closed
+        // chart's seam, where a branch leaves it and comes back) are no
+        // distance apart: the candidate between them is a point, which
+        // the certificate passes on either side of the seam, and it is
+        // no branch.
+        let (from, to) = (
+            self.operands.chart_points(&a.state),
+            self.operands.chart_points(&b.state),
+        );
+        let runs = [&branch.pcurve_a, &branch.pcurve_b]
+            .into_iter()
+            .zip(from.into_iter().zip(to))
+            .all(|(image, ends)| {
+                let (Some(image), (Some(from), Some(to))) = (image, ends) else {
+                    return true;
+                };
+                runs_between(image, from, to)
+            });
+        if !runs {
+            return Err(SsiError::HermiteCandidate {
+                what: HERMITE_IMAGE_ENDS,
+            });
+        }
+        Ok(branch)
     }
+}
+
+/// **Whether a candidate's wall image runs from its own crossing's chart
+/// point to the far crossing's**: its start no farther, in the chart,
+/// from `from` than from `to`, and its end no farther from `to` than
+/// from `from`. A chart reading, with no threshold: it asks nothing of
+/// seams as such, and is false wherever an end of the image stands
+/// nearer the other crossing's chart point than its own (a point
+/// candidate between a seam's two sides, whichever side its image stands
+/// on; a collapsed side's two readings of one point likewise).
+fn runs_between(image: &NurbsCurve2<f64>, from: Point2<f64>, to: Point2<f64>) -> bool {
+    let (t0, t1) = image.knot_values().domain();
+    let (start, stop) = (image.eval(t0), image.eval(t1));
+    (start - from).norm() <= (start - to).norm() && (stop - to).norm() <= (stop - from).norm()
+}
+
+/// What the Hermite candidate's refusal says where its wall image does
+/// not run from its own crossing's chart point to the other's
+/// ([`runs_between`]).
+pub(crate) const HERMITE_IMAGE_ENDS: &str =
+    "its wall image does not run from its crossing's chart point to the far crossing's";
+
+/// **The knots that grade a carrier toward its node ends**, at grade
+/// `level` ([`Ends::graded`]'s rule, on any lane): at `t_n ± L·rᵏ` from
+/// each node end `t_n` of the domain `(t0, t1)`, `L` its length and
+/// `r = 1 − 1/(3·2^level)`, [`NODE_GRADE_FINE`] grades finer within
+/// [`NODE_FINE_CHORDS`] of the last chord of the node, until the span at
+/// the end is no longer against the domain than that chord, of the
+/// states' two end chords `last`, is against the arc's `length`, at most
+/// `most` knots toward each end. Sorted, distinct, strictly inside the
+/// domain; empty with no node end.
+pub(crate) fn node_grades(
+    (from, to): (BranchTip, BranchTip),
+    level: u32,
+    (t0, t1): (f64, f64),
+    (last, length): ([f64; 2], f64),
+    most: usize,
+) -> Vec<f64> {
+    let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
+    let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
+    let mut add: Vec<f64> = Vec::new();
+    for (tip, t_end, sense, last) in [(from, t0, 1.0, last[0]), (to, t1, -1.0, last[1])] {
+        if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
+            continue;
+        }
+        // Spans shrink by `ratio` toward the end until their share of
+        // the domain is the last chord's, from the sample nearest the
+        // node to the node, of the arc's.
+        let floor = last / length;
+        let near = NODE_FINE_CHORDS * floor;
+        let mut share = coarse;
+        for _ in 0..most {
+            if share <= floor {
+                break;
+            }
+            add.push(t_end + sense * (t1 - t0) * share);
+            share *= if share > near { coarse } else { fine };
+        }
+    }
+    add.sort_by(f64::total_cmp);
+    add.dedup();
+    add.retain(|&t| t0 < t && t < t1);
+    add
+}
+
+/// **Whether a node end's grading climbs on `error`**
+/// ([`Ends::finish`]): the tube's transversality enclosure decided a
+/// sliver or left undecided across the band. Every other refusal, an
+/// in-band clearance's escalation among them, stands at once.
+pub(crate) fn grades_on(error: &SsiError) -> bool {
+    matches!(error, SsiError::TubeStraddles { .. }) || error.tube_enclosure_undecided()
 }
 
 #[cfg(test)]
@@ -971,11 +1125,101 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
 mod tests {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    use super::{close_at, neither};
+    use super::{close_at, neither, runs_between};
     use crate::recourse::{Classified, Refused};
     use crate::ssi::march::tests::FixedSpeedR3;
     use crate::ssi::section::BandVerdict;
     use crate::ssi::{BranchBound, SsiError, SsiLimb, TraceDecision};
+
+    /// **A candidate's image runs from its own crossing's chart point to
+    /// the far one's, read at both ends.** A point image standing at
+    /// either crossing's chart point (a seam's two sides, a period apart)
+    /// does not: at the far crossing's it fails at its start, at its own
+    /// at its end. An image from the one to the other does, and so does
+    /// one whose crossings share a chart point.
+    ///
+    /// Red against: the reading at the start alone (the point at its own
+    /// crossing passes), or at the end alone.
+    #[test]
+    fn an_image_runs_between_its_crossings_only_from_its_own_to_the_far_one() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        let line = |a: Point2<f64>, b: Point2<f64>| {
+            let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            NurbsCurve2::new(k, vec![a, b], vec![1.0; 2]).unwrap()
+        };
+        let (from, to) = (Point2::new(0.0, 0.5), Point2::new(1.0, 0.5));
+        assert!(runs_between(&line(from, to), from, to));
+        assert!(
+            !runs_between(&line(to, to), from, to),
+            "a point at the far one"
+        );
+        assert!(
+            !runs_between(&line(from, from), from, to),
+            "a point at its own"
+        );
+        assert!(!runs_between(&line(to, from), from, to), "run backwards");
+        assert!(
+            runs_between(&line(from, from), from, from),
+            "one chart point"
+        );
+    }
+
+    /// **A Hermite candidate that was no branch leaves the march's
+    /// refusal as read**: it is never the limb of a short branch, whose
+    /// length the crossings' distance would misstate.
+    #[test]
+    fn a_candidate_that_was_no_branch_leaves_the_marchs_refusal() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let hermite = || SsiError::HermiteCandidate {
+            what: super::HERMITE_IMAGE_ENDS,
+        };
+        let march = SsiError::StepCollapsed {
+            mode: "march",
+            step_meters: 1e-12,
+            speed: 1.0,
+        };
+        let got = neither(hermite(), march, 0.0, band);
+        assert!(matches!(got, SsiError::StepCollapsed { .. }), "{got:?}");
+    }
+
+    /// **A node end grades on the tube's failure to read it, and on
+    /// nothing else of the tube's** ([`super::grades_on`]): a sliver and
+    /// an enclosure left undecided across the band climb, an in-band
+    /// clearance's escalation stands. Red under a fold of every tube
+    /// escalation into the climb.
+    #[test]
+    fn a_node_end_grades_only_on_the_tubes_failure_to_read_it() {
+        use super::grades_on;
+        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let escalated = |predicate| SsiError::CertificateEscalated {
+            limb: SsiLimb::Tube,
+            cause: Indeterminate {
+                margin: MarginDiag::value(5e-9),
+                band,
+                predicate: Some(predicate),
+                terminal_sliver: false,
+            },
+        };
+        let sliver = SsiError::TubeStraddles {
+            verdict: Refused::of(
+                geom_core::Decided {
+                    sign: geom_core::Sign::Zero,
+                    margin: MarginDiag::value(5e-10),
+                },
+                band,
+            )
+            .unwrap(),
+            boxes: 4,
+            stop: None,
+        };
+        assert!(grades_on(&sliver));
+        assert!(grades_on(&escalated(TUBE_STRADDLE)));
+        assert!(grades_on(&escalated(TUBE_STRADDLE_END)));
+        assert!(!grades_on(&escalated("ssi_tube_transversality")));
+    }
 
     /// **A branch neither candidate certifies is short only where its
     /// length is.** The march's sized refusal carries the Hermite's.

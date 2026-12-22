@@ -156,11 +156,11 @@ fn the_extrude_bump_recomputes_the_cone_and_the_fillet_needs_no_reselection() {
 #[test]
 fn die_fillet_round_trips_and_replays_identically() {
     let d = die_fillet::document();
-    let text = editor_core::save(&d.doc, &[], Tol::witness()).expect("save");
+    let text = editor_core::save(&d.doc, Tol::witness()).expect("save");
     let loaded = editor_core::load(&text, Tol::witness()).expect("load");
-    assert!(loaded.doc.bit_eq(&d.doc), "round-trip bit identity");
+    assert!(loaded.bit_eq(&d.doc), "round-trip bit identity");
     let before = eval::<f64>(&d.doc);
-    let after = eval::<f64>(&loaded.doc);
+    let after = eval::<f64>(&loaded);
     assert_eq!(
         format!("{:?}|{:?}", before.order, before.nodes),
         format!("{:?}|{:?}", after.order, after.nodes),
@@ -194,7 +194,28 @@ fn an_inadmissible_radius_fails_the_node_typed() {
     let ev = eval::<f64>(&doc);
     match ev.nodes.get(&head) {
         Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::Blend { error: inner, .. } => {
+            NodeErrorKind::Blend {
+                error: inner, site, ..
+            } => {
+                // The screen cites the support face it cannot certify,
+                // and the node's site names it in the cube's table.
+                assert!(
+                    matches!(
+                        inner,
+                        sweep::blend::BlendError::FaceClearanceUncertified { .. }
+                    ),
+                    "expected the clearance screen's refusal, got {inner:?}"
+                );
+                assert!(
+                    matches!(
+                        site.entries.as_slice(),
+                        [editor_core::SiteEntry {
+                            cited: editor_core::SiteName::Named(name),
+                            ..
+                        }] if name.kind == editor_core::EntityKind::Face
+                    ),
+                    "the site names the face the refusal cites: {site:?}"
+                );
                 let text = inner.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     text.contains("cannot certify"),

@@ -8,8 +8,8 @@
 //! that asks the verb for a real part and to report, in numbers, what
 //! came back.
 //!
-//! Four bodies, and they are FOUR SOLIDS rather than one. That is the
-//! honest exit shape (the lily precedent), and everything below says
+//! Two bodies drawn: the pot, with its spout and its handle JOINED to it
+//! in one union, and the lid, lifted. Everything below says
 //! which parts of it are the kernel's answer and which are the
 //! modeller's:
 //!
@@ -18,8 +18,8 @@
 //!   a cavity is invisible in an opaque render at every camera (the
 //!   hollow ring's founding reason, on this verb's own shape).
 //! - **the lid** — a second `revolve` of a solid profile, its three
-//!   rims rolled in one request, each band carved over the rim's two
-//!   half-arcs. Rendered LIFTED above the
+//!   rims rolled in one request, each band carved over the rim's one
+//!   closed edge. Rendered LIFTED above the
 //!   mouth: an exploded view. No mate is authored and none is implied
 //!   — declared contact is M9's territory, and a scene that faked one
 //!   here would be claiming a certification nothing issued.
@@ -28,11 +28,15 @@
 //!   built about its own spine and placed against the pot. It
 //!   bends, it tapers, and its wall thins with it, so no revolve
 //!   reaches it at any axis. That is finding 5, and the shape and the
-//!   finding moved together.
-//! - **the handle** — one `Node::Tube` window, its two roots
-//!   driven through the belly wall — 11.2 mm past it, measured, which
-//!   is what makes the union a real request and is also why a teapot
-//!   built this way would leak (see `HANDLE_OVER`).
+//!   finding moved together. Its `Node::Union` with the pot builds at
+//!   every ε and the joined pot meshes.
+//! - **the handle** — one `Node::Tube` window, its two roots set into
+//!   the belly wall and stopping short of the cavity (see
+//!   `HANDLE_OVER`). Its `Node::Union` with the pot builds and meshes.
+//! - **the teapot** — ONE `Node::Union` of the vessel, the spout and
+//!   the handle: it builds, validates and meshes at every ε,
+//!   and is what the montage, the exports and the gallery document
+//!   carry.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -114,20 +118,19 @@
 //!    tier 3, the shell count, the volume — never the rings, the genus
 //!    or the mesh. That is the transferable lesson, and that probe now
 //!    checks all three. **The pot ships OPENED**, one annular rim,
-//!    genus 0, meshing — and it also LEAVES AS STEP, which the sealed
-//!    two-shell body could not.
+//!    genus 0, meshing, and leaves as STEP as one shell; the sealed
+//!    two-shell body leaves as one `BREP_WITH_VOIDS` and comes back.
 //! 3. **The lid is solid, and its rims roll whole.** A full revolve
-//!    of a profile that touches the axis mints half-walls, and each
-//!    latitude rim is two open arcs meeting at two seam vertices. One
-//!    arc alone refuses `UnsupportedCorner` at a seam vertex; the pair
-//!    carves as ONE torus band
+//!    of a profile that touches the axis mints each wall as one face,
+//!    and each latitude rim is one closed edge, which carves as ONE
+//!    torus band
 //!    (`verbs_arms1_r1_probes::the_unbored_hemisphere_equator_carves_as_one_band`).
 //!    So the lid is what a potter turns — a solid knob and no vent —
 //!    and its three rims are asked for whole, two names each. A vent
 //!    through the finial would buy nothing a lid wants: a real lid's
 //!    steam hole sits off the axis, which no revolve reaches.
-//! 4. **The teapot is four solids because both joins refuse — at TWO
-//!    DIFFERENT DOORS, each of which has moved.**
+//! 4. **The handle joins and meshes joined; so does the spout; and so
+//!    does the whole teapot, in one order.**
 //!
 //!    handle ∪ pot used to be torus × SPHERE at the operand gate. The
 //!    torus is on the union's KIND roster now, so the join gets past
@@ -141,9 +144,15 @@
 //!    so the segment lays them off the edges and the union builds. The
 //!    result validates: the vessel's chorded sphere face and the handle's
 //!    chorded torus face measure through the rotational lane, and wall 2
-//!    is retired. The scene does not join them yet: its handle stands
-//!    11.2 mm past the belly's inner wall, which a joined teapot must
-//!    re-cut first (`work/splice/curved-demo-joins-build.md`).
+//!    is retired into the scene. The handle was re-cut first: as a probe
+//!    its roots ran 11.2 mm into the cavity, and a joined handle sets
+//!    them into the wall instead (`HANDLE_OVER`). The scene builds the
+//!    union and holds its volume to the two operands' less the overlap,
+//!    integrated off the spine and the sphere. The joined pot meshes:
+//!    the section edge's image on the sphere and on the torus is the
+//!    projection of a spline, and the mesh's chord pass sizes it from
+//!    that image's speed bound. `wall_probes` holds the mesh closed and
+//!    wound on every pass.
 //!
 //!    spout ∪ pot used to be the same shape of refusal — cone × plane
 //!    — and it is not any more. A loft's walls are `Nurbs`, and the
@@ -161,35 +170,40 @@
 //!    traced on the wall's chart, carried, laid off the edges as chords,
 //!    and each chord certified at rest as the sphere's and the wall's
 //!    intersection. That is the pierce the join needs, the spout's walls
-//!    entering the belly, and it is now read. The union stops one layer
-//!    later, at the inside/outside test, which sends a ray through the
-//!    spout and has no way to cross a spline face:
-//!    `Containment(KindUnsupported { kind: Nurbs })`, naming the spout's
-//!    outer wall, at the default ε and at ε = 1e-6
-//!    (`work/inside/point-containments-ray-test-has-no-spline-arm`).
-//!    At ε = 1e-12 it stops in the join, where a chord's at-rest
-//!    certificate reads its own image of the arc on the wall a hair past
-//!    that ε (`Escalated { check: PlaneNurbsHullValue }`, 1.01e-12 m;
-//!    `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
-//!    Making the spout the shape a potter draws did not make it
-//!    joinable; it moved the refusal off a pair the model does not care
-//!    about, through the meeting itself, and onto the question of what
-//!    is inside a solid with a spline wall. Wall 3 pins it and the note
-//!    carries the payload.
+//!    entering the belly, and it is now read. The section loop reads its
+//!    sides at its chords, each held inside a spout wall and read by that
+//!    wall's normal at the chart point its placement found. The
+//!    inside/outside test sends its rays through the spout and crosses
+//!    its spline walls, and the result validates, its volume included: the spout's cut walls are faces on
+//!    rational spline charts bounded by `General` rows, which the trimmed
+//!    quadrature lane's rational arm measures. It meshes: the
+//!    section edge's image on the belly's sphere is the projection of
+//!    a spline, as the handle's is, and the mesh's chord pass sizes it
+//!    from that image's speed bound. At ε = 1e-12 it used to stop in
+//!    the join, where a chord's at-rest certificate read its own image
+//!    of the arc on the wall a hair past that ε (`Escalated { check:
+//!    PlaneNurbsHullValue }`, 1.01e-12 m); the chord is now imaged at
+//!    the run's ε
+//!    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
 //!
-//!    **The refusal arrives through the DOCUMENT**: each join is a `Node::Union` that lowers to the
-//!    same kernel `union` and fails at `evaluate`, and what the note
-//!    quotes is that node's own carried refusal rather than a second
-//!    measurement of it.
+//!    **The whole teapot joins in ONE union**, spelled in the order
+//!    its parts are named, `[vessel, spout, handle]`: it builds at
+//!    every ε, one solid with one boundary, and meshes closed and
+//!    wound. That is the body the scene draws.
 //!
-//!    Neither wall's probe ever pinned an arena KEY, and that is why
-//!    both survived a re-authoring that moved one: the same physical
-//!    face, the mouth-rim annulus at `y = 1/8`, was `FaceKey(1v1)`
-//!    when the cup came from a plane scan and became `FaceKey(2v1)`
-//!    once it came from the document. Wall 2 matches on `operand`
-//!    (the vessel's split planar walls); wall 3 resolves the face its
-//!    refusal names in the spout's body and matches it by its geometry,
-//!    never by the key's value.
+//!    **The outcome arrives through the DOCUMENT**: each join is a
+//!    `Node::Union` that lowers to the same kernel `union`, and what the
+//!    note quotes is that node's own carried outcome rather than a
+//!    second measurement of it.
+//!
+//!    Wall 3's probe pins no arena KEY, and that is why it survived a
+//!    re-authoring that moved one: the same physical face, the
+//!    mouth-rim annulus at `y = 1/8`, was `FaceKey(1v1)` when the cup
+//!    came from a plane scan and became `FaceKey(2v1)` once it came from
+//!    the document. It matches the refusal's typed variant and, for the
+//!    mesh stop, the surface kinds on either side of the edge it names
+//!    and the note's text (`UnsupportedCurve` carries no typed cause),
+//!    never a key's value.
 //! 5. **A spout the shape of a spout IS authorable — and this row was
 //!    half wrong when it was written.** It used to read: *"there is no
 //!    variable-section sweep, so the shape on screen is a straight
@@ -207,18 +221,13 @@
 //!    root radius, and thins as it goes — reachable by no revolve
 //!    about any axis, and by no extrude.
 //!
-//!    **The true half, narrowed to what it is.** The RECIPE door is
-//!    what is missing: `wire_sweep` refuses unconditionally, and that
-//!    door is banked (`SWEEP_FRONTIER`, U4/LQ3), so a swept spout
-//!    cannot be said in a document and a loft of enough sections is an
-//!    approximation of that rather than the thing. The bend is not
-//!    the obstacle — the library's `sweep_body` turns a section
-//!    through any bend short of doubling back, and refuses only where
-//!    a station's tangent opposes the start tangent (the klein scene's
-//!    U-turn loop is lofted through stated normal planes for that
-//!    reason), and this spout turns half a right angle — so what a
-//!    recipe door would buy here is the spine in the document, not a
-//!    shape the kernel cannot build.
+//!    **The true half, narrowed to what it is.** A swept spout is
+//!    sayable as a recipe now: `Node::Sweep` carries a section along
+//!    a `Node::Path` of lines and arcs, and this spout's spine is one
+//!    arc. What a sweep cannot say is THIS spout: it carries its
+//!    section rigidly, and the spout tapers to half its root radius
+//!    and thins as it goes. So the loft is the door for the shape, not
+//!    a stand-in for a sweep.
 //!
 //!    **What the loft costs instead, and it is a different debt.** The
 //!    SPINE IS NOT IN THE DOCUMENT. `spout_stations` computes six
@@ -295,11 +304,11 @@ use pncad::prelude::{
 };
 use pncad::profile::ArcSweep;
 use pncad::select::{
-    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, band, band_rim, band_rim_pi, edge_name,
-    face_carrier_kind, face_frame, meridian_vertex, select, vertex_position,
+    ProfileEdgeRef, ProfilePieces, ProfileVertexRef, band, band_rim, edge_name, face_carrier_kind,
+    face_frame, meridian_vertex, select, vertex_position,
 };
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, BooleanError};
+use pncad::topo::{AtRestBody, Body, BooleanError};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -447,8 +456,9 @@ const SPOUT_DIR: Vec3<f64> = Vec3 {
 /// the handle stands one radius clear of the pot at its widest. The
 /// roots span 46.875 mm of the belly's 78.125 mm of height.
 const HANDLE_R: f64 = 6.0 / 256.0;
-/// The handle's tube radius.
-const HANDLE_TUBE: f64 = 1.0 / 128.0;
+/// The handle's tube radius: HALF the wall, so a root can end inside
+/// the wall it is set into ([`HANDLE_OVER`]).
+const HANDLE_TUBE: f64 = WALL / 2.0;
 /// The handle's spine centre, ON the belly wall at the belly's own
 /// mid-height — so the semicircle's two ends land on the wall and its
 /// far side stands `HANDLE_R` proud of it.
@@ -458,23 +468,21 @@ const HANDLE_C: Point3<f64> = Point3 {
     z: 0.0,
 };
 /// How far past the semicircle each end of the handle runs, in radians
-/// of its own spine, so that each root PENETRATES the belly rather than
-/// touching it — which is what makes the union attempted below a real
-/// request rather than a tangency.
+/// of its own spine: far enough that each root is SET INTO the belly
+/// wall, and not so far that it breaks through into the cavity.
 ///
-/// **It penetrates all the way through, and the geometry says it must.**
-/// The spine's centre sits ON the outer wall, so at the semicircle's own
-/// ends the tube already reaches `HANDLE_TUBE` inward — and this tube's
-/// radius IS the wall thickness, so the cap is flush with the cavity at
-/// zero overshoot and inside it at any positive one. At 0.5 rad the
-/// deepest material stands `HANDLE_R·sin(0.5) + HANDLE_TUBE` = 19.0 mm
-/// below the outer wall, which is 11.2 mm into the tea. Nothing
-/// asserted here depends on that (the union refuses at the operand
-/// gate, before any intersection work), and the scene keeps the
-/// overshoot rather than thinning the handle to hide it — but a teapot
-/// built this way would leak, and re-cutting it is the FIRST thing the
-/// wall-3 retire note asks for if the union ever composes.
-const HANDLE_OVER: f64 = 0.5;
+/// A potter sets a handle's roots into the wall; a root that stopped at
+/// the outer surface would only touch the pot, and one that ran on
+/// through would stand in the tea. The window between the two is what
+/// the tube's radius buys: at half the wall, a root cap at this
+/// overshoot stands wholly between the belly's outer sphere and its
+/// cavity, about 1.7 mm under the one and 5.6 mm clear of the other
+/// ([`handle_root_depths`], asserted in [`stops`]). With the tube as
+/// thick as the wall there is no such window — the cap breaches one
+/// sphere or the other at every overshoot — which is why the handle
+/// is thinner than it was when the union was a probe and its roots
+/// ran 11.2 mm into the tea.
+const HANDLE_OVER: f64 = 0.24;
 
 /// The scene's chord budget.
 const DELTA: f64 = 2e-4;
@@ -484,8 +492,8 @@ const DELTA: f64 = 2e-4;
 // values. Every station below is still the `const` it was; what the
 // document changes is the SEAT: a meridian is a `LoopProgram` over
 // `Formula::literal`, the mouth and the lid's rims are named by ROLE
-// rather than found by a numeric scan, and the two unions the scene
-// cannot compose are nodes that refuse at `evaluate`.
+// rather than found by a numeric scan, and the two unions are nodes:
+// the handle's and the spout's compose and mesh.
 // ---------------------------------------------------------------------
 
 /// A length in the canonical metres this document is authored in.
@@ -794,7 +802,8 @@ pub struct Recipe {
     bellied: RecipeNodeId,
     /// The sealed hollow: a wall and a cavity in ONE solid.
     pot: RecipeNodeId,
-    /// The opened hollow — the body the montage draws.
+    /// The opened hollow: the vessel the joined teapot is made of, and
+    /// the body the montage draws where the spout does not join.
     cup: RecipeNodeId,
     /// The lid before its rims roll.
     plain_lid: RecipeNodeId,
@@ -805,13 +814,15 @@ pub struct Recipe {
     spout_body: RecipeNodeId,
     /// The spout, placed against the pot.
     spout: RecipeNodeId,
-    /// The handle in its own coordinates.
-    handle_body: RecipeNodeId,
     /// The handle, placed against the pot.
     handle: RecipeNodeId,
-    /// The two joins the operand gate has no arm for.
+    /// The pot with its handle joined: it builds and meshes.
     handle_union: RecipeNodeId,
+    /// The pot with its spout joined: it builds and meshes (wall 3).
     spout_union: RecipeNodeId,
+    /// The vessel, its spout and its handle in ONE union: the pot the
+    /// montage draws.
+    joined: RecipeNodeId,
 }
 
 fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
@@ -888,13 +899,10 @@ fn vertex_at(doc: &Doc<ProfileProgram>, sweep: RecipeNodeId, v: u32, tol: Tol) -
         .expect("the vertex is the meridian's")
 }
 
-/// **The latitude rim at `vertex`, WHOLE**: on a full revolve of a
-/// profile that touches the axis, a rim is two half-arcs meeting at
-/// two seam vertices, named `BandRim` (`[0, π)`) and `BandRimPi`
-/// (`[π, 2π)`). The fillet takes the pair; either arc alone ends at a
-/// seam vertex and refuses `UnsupportedCorner`.
-fn rim_arcs(node: RecipeNodeId, vertex: ProfileVertexRef) -> [StableName; 2] {
-    [band_rim(node, vertex), band_rim_pi(node, vertex)]
+/// **The latitude rim at `vertex`, WHOLE**: on a full revolve a rim is
+/// one closed edge, named `BandRim`.
+fn rim_names(node: RecipeNodeId, vertex: ProfileVertexRef) -> [StableName; 1] {
+    [band_rim(node, vertex)]
 }
 
 fn build_doc(tol: Tol) -> Recipe {
@@ -933,15 +941,14 @@ fn build_doc(tol: Tol) -> Recipe {
     // seam-piece identities are re-read against the partially-carved
     // body, so the convenient spelling is the door's grain.
     //
-    // The lid's profile touches the axis, so each rim is two half-arcs
-    // and is asked for whole ([`rim_arcs`]); the band carves over both.
+    // Each rim is one closed edge, asked for whole ([`rim_names`]).
     //
     // The flange's rim and the dome's foot stand at the two ends of the
     // flange cone, so both bands slit and cross THAT segment's meridians;
     // their names tell the two apart by the band that made each.
     let rims: Vec<StableName> = LID_RIMS
         .iter()
-        .flat_map(|&(v, ..)| rim_arcs(plain_lid, vertex_at(&doc, plain_lid, v, tol)))
+        .flat_map(|&(v, ..)| rim_names(plain_lid, vertex_at(&doc, plain_lid, v, tol)))
         .collect();
     let lid = insert(
         &mut doc,
@@ -1001,13 +1008,22 @@ fn build_doc(tol: Tol) -> Recipe {
         insert(
             doc,
             Node::Union {
-                members: Bodies::Spelled(vec![cup.into(), b]),
+                members: Bodies::spelled(vec![cup.into(), b]),
             },
             tol,
         )
     };
     let handle_union = union_node(&mut doc, handle.into());
     let spout_union = union_node(&mut doc, spout.into());
+
+    // ---- the teapot, joined ----
+    let joined = insert(
+        &mut doc,
+        Node::Union {
+            members: Bodies::spelled(vec![cup.into(), spout.into(), handle.into()]),
+        },
+        tol,
+    );
 
     Recipe {
         doc,
@@ -1018,10 +1034,10 @@ fn build_doc(tol: Tol) -> Recipe {
         lid,
         spout_body,
         spout,
-        handle_body,
         handle,
         handle_union,
         spout_union,
+        joined,
     }
 }
 
@@ -1061,44 +1077,27 @@ fn wall_one_pot(tol: Tol) -> Body<f64> {
 /// [`build_doc`] the stops walk, so the gallery cannot be a second
 /// authoring of the scene.
 ///
-/// The product is the four bodies the montage shows — the handle, the
-/// lid, the cup and the spout — each placed in the world once. Nothing
-/// places the SEALED hollow, the same operand and wall as the cup, so
-/// it is not in the product. It, the two refusing unions, which
-/// produce no body, and the placements of the handle and the spout
-/// against the pot that only the unions read are deleted as well, so
-/// the file holds what the montage shows, no refusal and nothing
+/// The product is the bodies the montage shows, each placed in the
+/// world once: the joined pot and the lid. What nothing places — the
+/// sealed hollow and the two-member unions the walls probe — is
+/// deleted, so the file holds what the montage shows and nothing
 /// unused.
-///
-/// They interpenetrate, and the file says so: the handle's roots are
-/// driven through the belly wall and the spout's root disc sits inside
-/// it, which is what makes the two unions real requests. A separation
-/// finding on this document is the scene's own subject arriving
-/// through the checks registry.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
     let r = build_doc(tol);
-    let tidied = [r.handle_union, r.spout_union, r.pot, r.handle, r.spout]
-        .into_iter()
-        .fold(r.doc, |doc, id| {
-            apply(&doc, &DocEdit::DeleteNode { id }, tol)
-                .expect("nothing reads it, so it deletes")
-                .doc
-        });
+    let unused = [r.handle_union, r.spout_union, r.pot];
+    let placed = [(r.joined, Vec::new()), (r.lid, Vec::new())];
+    let tidied = unused.into_iter().fold(r.doc, |doc, id| {
+        apply(&doc, &DocEdit::DeleteNode { id }, tol)
+            .expect("nothing reads it, so it deletes")
+            .doc
+    });
     let mut copies = Vec::new();
-    let placed = [
-        (r.handle_body, handle_values()),
-        (r.lid, Vec::new()),
-        (r.cup, Vec::new()),
-        (r.spout_body, spout_values()),
-    ]
-    .into_iter()
-    .fold(tidied, |doc, (body, values)| {
+    let placed = placed.into_iter().fold(tidied, |doc, (body, values)| {
         let placed = crate::world::in_world_by(&doc, body, values, tol);
         copies.push(pncad::document::Operand::Node(placed.placement));
         placed.doc
     });
-    // What the pot is: its four copies.
-    crate::world::set_product(&placed, &copies, tol).doc
+    crate::world::set_product(&placed, &copies, tol)
 }
 
 /// **The pair wall 3 meets on, as evaluated**: the belly's sphere
@@ -1114,12 +1113,12 @@ pub fn spout_belly_carriers(
         let body = body_at(ev, id, tol);
         let mut keys = Vec::new();
         for (fk, face) in body.faces() {
-            if !keys.contains(&face.surface) && body.face_surface(fk).is_some_and(keep) {
+            if !keys.contains(&face.surface) && body.face_surface(fk).is_ok_and(keep) {
                 keys.push(face.surface);
             }
         }
         keys.iter()
-            .filter_map(|&k| body.get_surface(k).cloned())
+            .filter_map(|&k| body.get_surface(k).ok().cloned())
             .collect::<Vec<_>>()
     };
     (
@@ -1130,12 +1129,25 @@ pub fn spout_belly_carriers(
 
 /// The body a node evaluated to.
 fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
+    finished_at(ev, id, tol).into_body()
+}
+
+/// The finished body a node evaluated to, where it stands.
+fn finished_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> AtRestBody<f64> {
     let value = ev
         .value(id)
         .unwrap_or_else(|| panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)));
     match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
         _ => panic!("expected a body, got {:?}", value.payload),
+    }
+}
+
+/// The contact records the body a node evaluated to holds.
+fn records_at(ev: &Evaluation<f64>, id: RecipeNodeId) -> pncad::topo::ContactRecords {
+    match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(Some(b))) => b.holding().records().clone(),
+        _ => panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)),
     }
 }
 
@@ -1167,9 +1179,9 @@ fn band_faces(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<StableName> {
 /// different rim standing at the same station cannot answer the right
 /// radius: the radius is the edges', not a neighbouring vertex's.
 ///
-/// The same read serves an annular profile (a rim of one closed edge)
-/// and an axis-touching one (two half-arcs, `BandRim` and
-/// `BandRimPi`). What is asserted, each a way the tie could be false:
+/// The same read serves an annular profile and an axis-touching one:
+/// on a full revolve each rim is one closed edge, `BandRim`. What is
+/// asserted, each a way the tie could be false:
 /// the `BandRim` name denotes EXACTLY ONE edge; the rim through it is
 /// named by this vertex's rim names and no others; every edge of it
 /// stands on one circle centred on the axis; and the meridian VERTEX of
@@ -1184,7 +1196,7 @@ fn rim_circle(
     vertex: u32,
 ) -> (f64, f64) {
     let start = vertex_at(doc, node, vertex, Tol::witness());
-    let names = rim_arcs(node, start);
+    let names = rim_names(node, start.clone());
     let seeds: Vec<_> = query::all_edges(body)
         .into_iter()
         .filter(|&k| edge_name(ev, node, 0, k).ok() == Some(&names[0]))
@@ -1209,10 +1221,8 @@ fn rim_circle(
                 .and_then(|g| g.certified())
                 .expect("a rim carries a certified curve");
             match *c.carrier() {
-                Curve3::Circle(pncad::geom::Circle {
-                    frame: pncad::geom::Frame { origin: center, .. },
-                    radius,
-                }) => {
+                Curve3::Circle(circle) => {
+                    let (center, radius) = (circle.frame().origin(), circle.radius());
                     assert!(
                         center.x.abs() < 1e-12 && center.z.abs() < 1e-12,
                         "a latitude rim's circle is centred ON the axis: got {center:?}"
@@ -1281,12 +1291,12 @@ fn describe_join(ev: &Evaluation<f64>, node: RecipeNodeId) -> String {
 ///
 /// Both arms are reachable, which is the point: a probe whose success
 /// arm cannot be reached is a probe that can never tell the scene its
-/// wall is gone, and this scene's two walls are exactly the frontier
-/// whose retirement has to be noticed.
+/// wall is gone, and this scene's walls are exactly the frontier whose
+/// retirement has to be noticed (wall 2's was).
 fn join_outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), &BooleanError> {
     match ev.node_error(node).map(|e| &e.kind) {
         None => Ok(()),
-        Some(NodeErrorKind::Boolean(e)) => Err(e),
+        Some(NodeErrorKind::Boolean { error: e, .. }) => Err(e),
         Some(other) => panic!("the union refused, but not at the boolean door: {other:?}"),
     }
 }
@@ -1372,7 +1382,10 @@ fn patch_quadrature(body: &Body<f64>, order: usize) -> (f64, f64) {
     let planes: Vec<(Point3<f64>, Vec3<f64>)> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Plane { origin, normal, .. }) => Some((*origin, *normal)),
+            Ok(Surface::Plane { frame, .. }) => {
+                let (origin, normal) = (frame.origin(), frame.axis());
+                Some((origin, normal))
+            }
             _ => None,
         })
         .collect();
@@ -1396,11 +1409,11 @@ fn patch_quadrature(body: &Body<f64>, order: usize) -> (f64, f64) {
     let (mut flux, mut area) = (0.0, 0.0);
     for (fk, f) in body.faces() {
         let n = match body.face_surface(fk) {
-            Some(Surface::Plane { .. }) => continue,
-            Some(Surface::Nurbs(n)) => n,
+            Ok(Surface::Plane { .. }) => continue,
+            Ok(Surface::Nurbs(n)) => n,
             other => panic!("a quadrature over planes and NURBS, got {other:?}"),
         };
-        let sense = if f.sense { 1.0 } else { -1.0 };
+        let sense = f.sense.signed(1.0);
         let (bu, bv) = (
             breaks(n.knot_values_u().values()),
             breaks(n.knot_values_v().values()),
@@ -1468,6 +1481,161 @@ fn pot_area(d: f64) -> f64 {
 }
 
 // ---------------------------------------------------------------------
+// The handle's roots in the belly wall: closed forms in the plane the
+// handle's spine is bent in, about the belly sphere's centre. There the
+// spine's centre [`HANDLE_C`] stands `R` = [`R_BELLY`] out, and the
+// point a distance `ρ` across the tube from the spine point at angle `θ`
+// about that centre, at angle `φ` from the spine's outward normal, is
+// `|p|² = R² + s(θ) + 2ρ·cos φ·k(θ) + ρ²` with `k = R cos θ + r` and
+// `s = r² + 2Rr cos θ`, `r` = [`HANDLE_R`].
+// ---------------------------------------------------------------------
+
+/// `k(θ)` and `s(θ)` above.
+fn handle_ks(theta: f64) -> (f64, f64) {
+    let c = theta.cos();
+    (
+        R_BELLY.mul_add(c, HANDLE_R),
+        HANDLE_R.mul_add(HANDLE_R, 2.0 * R_BELLY * HANDLE_R * c),
+    )
+}
+
+/// **How the handle's roots sit in the belly wall**, from the spine and
+/// the two spheres alone: `(depth, clearance)`. `depth` is how far the
+/// root cap's outermost point stands inside the belly's outer sphere;
+/// `clearance` is how far the handle's deepest point stands outside the
+/// cavity's sphere. Both positive is a root set into the wall and
+/// stopping short of the tea. The handle is symmetric about the belly's
+/// equator, so one root is both.
+///
+/// Across the disc at `θ` the reach is extreme at `φ = 0` and `π`, so
+/// the cap's outermost point is `R² + s + 2t|k| + t²`, and the disc's
+/// deepest is `R² + s − 2ρ|k| + ρ²` at `ρ = min(|k|, t)`; the deepest
+/// over the root is taken on a fine grid of `θ` to the cap.
+fn handle_root_depths() -> (f64, f64) {
+    let (t, end) = (HANDLE_TUBE, FRAC_PI_2 + HANDLE_OVER);
+    let (k, s) = handle_ks(end);
+    let depth = R_BELLY - (R_BELLY * R_BELLY + s + 2.0 * t * k.abs() + t * t).sqrt();
+    let deepest = (0..=1024)
+        .map(|i| {
+            let (k, s) = handle_ks(end * f64::from(i) / 1024.0);
+            let rho = k.abs().min(t);
+            (R_BELLY * R_BELLY + s - 2.0 * rho * k.abs() + rho * rho).sqrt()
+        })
+        .fold(f64::INFINITY, f64::min);
+    (depth, deepest - (R_BELLY - WALL))
+}
+
+/// Tanh–sinh quadrature of `f` over `[a, b]` at step `h` on `±n` nodes:
+/// exact to rounding for an integrand analytic inside the interval,
+/// whatever its endpoint behaviour, which is what the overlap's square
+/// roots need.
+fn tanh_sinh(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
+    const H: f64 = 0.125;
+    const N: i32 = 40;
+    if b <= a {
+        return 0.0;
+    }
+    let (mid, half) = (0.5 * (a + b), 0.5 * (b - a));
+    (-N..=N)
+        .map(|j| {
+            let x = f64::from(j) * H;
+            let u = FRAC_PI_2 * x.sinh();
+            let y = mid + half * u.tanh();
+            if y <= a || y >= b {
+                return 0.0;
+            }
+            FRAC_PI_2 * x.cosh() / (u.cosh() * u.cosh()) * f(y)
+        })
+        .sum::<f64>()
+        * half
+        * H
+}
+
+/// **The volume the handle and the pot share**: the handle's material
+/// inside the belly's outer sphere, both roots. It is the overlap the
+/// joined body loses from the two operands' sum, since the roots stop
+/// short of the cavity ([`handle_root_depths`]).
+///
+/// The tube's volume element is `ρ (r + ρ cos φ) dρ dφ dθ`. At fixed
+/// `θ` and `ρ` the inside is `cos φ < c* = −(ρ² + s)/(2ρk)`, an arc of
+/// `φ` whose integral is closed — `2πr` past `c* = 1`, nothing below
+/// `−1`, `r(2π − 2α) − 2ρ sin α` with `α = acos c*` between — so what
+/// is left is `ρ` and `θ`, integrated by [`tanh_sinh`] between the
+/// points where that arc's ends reach `ρ = 0`, `ρ = t` or a full turn:
+/// in `ρ` the roots of `ρ² ± 2ρk + s`, and in `θ` where the root cap
+/// first touches the sphere, where the spine enters it and where the
+/// whole disc is in.
+fn handle_overlap_volume() -> f64 {
+    let (r, t, end) = (HANDLE_R, HANDLE_TUBE, FRAC_PI_2 + HANDLE_OVER);
+    let slice = |theta: f64| {
+        let (k, s) = handle_ks(theta);
+        let arc = |rho: f64| {
+            let cs = -(rho * rho + s) / (2.0 * rho * k);
+            if cs >= 1.0 {
+                TAU * r * rho
+            } else if cs <= -1.0 {
+                0.0
+            } else {
+                let a = cs.acos();
+                rho * r.mul_add(TAU - 2.0 * a, -2.0 * rho * a.sin())
+            }
+        };
+        let d = k * k - s;
+        if d <= 0.0 {
+            return 0.0;
+        }
+        let q = d.sqrt();
+        let mut cuts = vec![0.0, t];
+        cuts.extend(
+            [q - k, k - q, k + q]
+                .into_iter()
+                .filter(|&p| 0.0 < p && p < t),
+        );
+        cuts.sort_by(f64::total_cmp);
+        cuts.windows(2)
+            .map(|w| tanh_sinh(arc, w[0], w[1]))
+            .sum::<f64>()
+    };
+    // The θ the cap first touches, the spine enters, the disc is whole
+    // inside: each the one root on the window of a monotone function.
+    let root = |f: &dyn Fn(f64) -> f64| {
+        let (mut a, mut b) = (0.0, end);
+        if f(a).signum() == f(b).signum() {
+            return None;
+        }
+        for _ in 0..200 {
+            let m = 0.5 * (a + b);
+            if f(m).signum() == f(a).signum() {
+                a = m;
+            } else {
+                b = m;
+            }
+        }
+        Some(0.5 * (a + b))
+    };
+    let mut cuts: Vec<f64> = [
+        root(&|th| {
+            let (k, s) = handle_ks(th);
+            s - 2.0 * t * k + t * t
+        }),
+        root(&|th| handle_ks(th).1),
+        root(&|th| {
+            let (k, s) = handle_ks(th);
+            s + 2.0 * t * k + t * t
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    cuts.push(end);
+    cuts.sort_by(f64::total_cmp);
+    2.0 * cuts
+        .windows(2)
+        .map(|w| tanh_sinh(slice, w[0], w[1]))
+        .sum::<f64>()
+}
+
+// ---------------------------------------------------------------------
 // The scene
 // ---------------------------------------------------------------------
 
@@ -1487,9 +1655,9 @@ type Census = (usize, usize, usize);
 fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("teapot-lid-rims", tol);
     let lid = revolved(&mut doc, lid_meridian(), tol);
-    let rims: Vec<[StableName; 2]> = LID_RIMS
+    let rims: Vec<[StableName; 1]> = LID_RIMS
         .iter()
-        .map(|&(v, ..)| rim_arcs(lid, vertex_at(&doc, lid, v, tol)))
+        .map(|&(v, ..)| rim_names(lid, vertex_at(&doc, lid, v, tol)))
         .collect();
     let asked: Vec<(&'static str, RecipeNodeId)> = LID_RIMS
         .iter()
@@ -1528,10 +1696,17 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
         .collect()
 }
 
-/// **The teapot's two walls** — the handle union and the spout union,
-/// each ATTEMPTED for real on every pass and pinned by its own typed
-/// refusal, in the shape `lily::wall_probes` and `klein::wall_probes`
-/// carry theirs.
+/// **The teapot's walls** — the handle union, retired into the scene
+/// and asserted to compose, the spout union, ATTEMPTED for real on
+/// every pass and held to its outcome by ε, and the joined teapot the
+/// montage draws, in the shape `lily::wall_probes` and
+/// `klein::wall_probes` carry theirs.
+///
+/// Tier 3 of the drawn joined teapot is not asked here: the tour's
+/// `run_body` validates every body a stop draws, the joined teapot at
+/// tier 3′ against the union's own contact records (`SceneBody::seamed`),
+/// and this probe's suite test (`tests/teapot.rs`) does not draw. The
+/// tour's own runs hold it (`tests/eps_regression.rs`, each ε).
 ///
 /// It takes the scene's evaluation rather than building one of its
 /// own: each union is a NODE of the document and refuses at
@@ -1541,19 +1716,23 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
 /// this one takes an evaluation rather than a tolerance and operands of
 /// its own.
 pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
-    // WALL 2 — RETIRED: the handle joins the pot. The section value
-    // carries the vessel's sphere face meeting the handle's torus, the
-    // segment lays its loops, and the union builds and validates: its
-    // chorded sphere face and the handle's chorded torus face measure
-    // through the rotational lane. What is left is the scene's own
-    // retirement (`work/splice/curved-demo-joins-build.md`): re-cut the
-    // handle's overshoot, join it into the pot and re-state the caption.
+    // The handle JOINS the pot, and the joined pot MESHES. The section
+    // value carries the vessel's sphere face meeting the handle's torus,
+    // the segment lays its loops, and the union builds and validates:
+    // its chorded sphere face and the handle's chorded torus face measure
+    // through the rotational lane, and [`stops`] holds its volume to an
+    // independent reading. The section edge's image on either face is
+    // the projection of a spline, and the mesh's chord pass sizes it from
+    // that image's speed bound. This was wall 2; what is held here on
+    // every pass is that the drawing exists: closed, and wound outward.
     assert!(
         join_outcome(ev, r.handle_union).is_ok(),
-        "wall 2: the handle no longer joins the vessel: {:?}",
+        "the handle no longer joins the vessel: {:?}",
         join_outcome(ev, r.handle_union).err()
     );
-    println!("   wall 2 — RETIRED: the handle joins the vessel");
+    let tol = Tol::witness();
+    let potted = finished_at(ev, r.handle_union, tol);
+    joined_pot_meshes("the pot with its handle joined", &potted, tol);
 
     // WALL 3 — the spout joined to the pot, and it is a DIFFERENT RUNG
     // of the gate from wall 2 now that the spout is a canal.
@@ -1571,96 +1750,150 @@ pub fn wall_probes(ev: &Evaluation<f64>, r: &Recipe) {
     // boundary edge splits both edges, the spline seam at the parameter
     // the meeting read it at. The spout's walls read the belly's pierce
     // point off their trims, the join reads the section of the belly's
-    // sphere and the spout's outer wall and certifies its chords, and
-    // the union stops at the inside/outside test, which cannot cross a
-    // spline face
-    // (`work/inside/point-containments-ray-test-has-no-spline-arm`).
-    //
-    // The predicate resolves the face the refusal names and pins it by
-    // geometry ([`wall3_pinned`]), not by the key's value: an arena key
-    // moves whenever the model is re-authored.
-    crate::walls::wall(
-        "teapot",
-        3,
+    // sphere and the spout's outer wall and certifies its chords, the
+    // section loop reads its sides by the spout walls' normals at its
+    // chords, the inside/outside test crosses the spout's walls, and the
+    // result validates, its volume included: the spout's cut walls are
+    // rational spline faces the trimmed quadrature lane's rational arm
+    // measures. The joined pot meshes, closed and wound, its section
+    // edge's projected spline image on the sphere chorded from that
+    // image's speed bound, as the handle's is ([`wall3_probe`]).
+    wall3_probe(
         "join the CANAL to the vessel (union; the root disc wholly inside the belly)",
-        join_outcome(ev, r.spout_union),
-        |e| {
-            let tol = Tol::witness();
-            wall3_pinned(e, &body_at(ev, r.spout, tol), tol)
-        },
-        "make the teapot ONE solid: union the handle and the spout into the vessel, drop \
-         walls 2 and 3, re-state the montage caption (which currently says four solids), \
-         and RE-CUT THE HANDLE'S OVERSHOOT FIRST — at 0.5 rad its roots stand 11.2 mm \
-         inside the cavity, which is fine for a refused request and wrong for a joined one",
+        ev,
+        r.spout_union,
+        Tol::witness(),
     );
+
+    // The teapot JOINED: the vessel, its spout and its handle in one
+    // `Node::Union`, the body the montage draws.
+    let what = "join the vessel, its spout and its handle (one union)";
+    if let Err(e) = join_outcome(ev, r.joined) {
+        panic!("{what}: the joined teapot refuses: {e:?}");
+    }
+    let joined = finished_at(ev, r.joined, tol);
+    assert_eq!(
+        (joined.solids().count(), joined.shells().count()),
+        (1, 1),
+        "{what}: the vessel, the spout and the handle are ONE solid with one boundary"
+    );
+    // The handle is the one loop: the spout's bore, plugged by the
+    // belly wall, makes none.
+    assert_eq!(
+        euler_counts(&joined).h(),
+        Ok(1),
+        "{what}: genus 1, the handle's loop"
+    );
+    joined_pot_meshes(what, &joined, tol);
 }
 
-/// The far corner of the spout's outer wall that wall 3 asks about, at
-/// its chart's `(1, 1)`, on the symmetry plane `z = 0`: measured off the
-/// loft, which interpolates its stations.
-const SPOUT_OUTER_TIP: [f64; 3] = [-0.081_711_418_8, 0.153_348_328_1, 0.0];
-
-/// **Wall 3's pinned refusal**, by ε.
-///
-/// At the default ε and at ε = 1e-6 the join completes and the union
-/// stops at the inside/outside test, which cannot cross a spline face:
-/// `Containment(KindUnsupported { kind: Nurbs })`, its face the spout's
-/// outer wall, from `SPOUT_R0` above the root to [`SPOUT_OUTER_TIP`]
-/// (`work/inside/point-containments-ray-test-has-no-spline-arm`). The
-/// face is resolved in the spout's own body and matched by its geometry.
-/// The match is absolute, at a nanometre: the corners are the authored
-/// stations and the loft's own evaluation of them, not readings of the
-/// run's band, so they do not move with ε, and the faces they tell apart
-/// stand millimetres apart.
-///
-/// At ε = 1e-12 the union stops in the join instead: a chord of the
-/// belly's sphere on a spout wall escalates at its at-rest certificate,
-/// whose image of the arc on the wall misses by 1.01e-12 m
-/// (`Escalated { check: PlaneNurbsHullValue }`;
-/// `work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
+/// **Wall 3's probe**: the union builds and validates, and the joined
+/// pot MESHES, closed and wound ([`joined_pot_meshes`]), at every ε.
 ///
 /// # Panics
 ///
-/// At an ε the wall was not measured at.
-pub fn wall3_pinned(e: &BooleanError, spout: &Body<f64>, tol: Tol) -> bool {
-    use pncad::geom_brep::{CertCheck, CertifyError};
-    use pncad::topo::{EulerOpError, JoinError, PointInSolidError};
-    let near = |p: Point3<f64>, q: [f64; 3]| (p - Point3::new(q[0], q[1], q[2])).norm() < 1e-9;
-    let eps = tol.eps();
-    if eps == 1e-12 {
-        let BooleanError::Join(join) = e else {
-            return false;
-        };
-        return matches!(
-            join.error(),
-            JoinError::Euler(EulerOpError::Certification {
-                error: CertifyError::Escalated {
-                    check: CertCheck::PlaneNurbsHullValue,
-                    ..
-                },
-            })
+/// Where the union refuses, or its mesh is refused, open or unwound.
+fn wall3_probe(what: &str, ev: &Evaluation<f64>, union: RecipeNodeId, tol: Tol) {
+    if let Err(e) = join_outcome(ev, union) {
+        panic!(
+            "wall 3 ({what}) refuses at ε = {:e} ({e:?}), where it built when last measured",
+            tol.eps()
         );
     }
-    assert!(
-        eps == 1e-9 || eps == 1e-6,
-        "wall 3 was measured at ε = 1e-6, 1e-9 and 1e-12, not at {eps:e}"
+    joined_pot_meshes(what, &finished_at(ev, union, tol), tol);
+}
+
+/// **A joined pot's drawing exists**: its mesh at the scene's δ, closed
+/// and with every triangle's winding resolved. The handle's and the
+/// spout's section edges bound the belly's sphere (and the handle's
+/// torus) by the projected image of a spline.
+///
+/// # Panics
+///
+/// Where the mesh is refused, open, or holds an unresolved triangle.
+fn joined_pot_meshes(what: &str, joined: &AtRestBody<f64>, tol: Tol) {
+    let mesh = pncad::mesh::tessellate(joined, DELTA, tol).unwrap_or_else(|e| {
+        panic!("{what}: the joined pot no longer meshes at δ {DELTA:e}: {e:?}")
+    });
+    pncad::mesh::validate::check_mesh(&mesh)
+        .unwrap_or_else(|e| panic!("{what}: the joined pot's mesh is not closed: {e:?}"));
+    pncad::mesh::validate::check_winding(&mesh).unwrap_or_else(|e| {
+        panic!("{what}: the joined pot's mesh has an unresolved triangle: {e:?}")
+    });
+}
+
+/// **Wall 3 with its union's members the other way round**: the spout,
+/// then the cup, as a second document request. The section loop's
+/// chords are read from the other operand's seat, and the union builds
+/// and meshes as wall 3 does ([`wall3_probe`]).
+///
+/// # Panics
+///
+/// As [`wall3_probe`] does.
+pub fn wall3_reversed_probe(tol: Tol) {
+    let mut r = build_doc(tol);
+    let reversed = insert(
+        &mut r.doc,
+        Node::Union {
+            members: Bodies::spelled(vec![r.spout.into(), r.cup.into()]),
+        },
+        tol,
     );
-    let BooleanError::Containment(PointInSolidError::KindUnsupported {
-        face,
-        kind: SurfaceKind::Nurbs,
-    }) = e
-    else {
-        return false;
+    let ev = evaluate::<f64>(
+        &r.doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    wall3_probe(
+        "join the vessel to the CANAL (union, the spout first)",
+        &ev,
+        reversed,
+        tol,
+    );
+}
+
+/// **The spout's union, measured** at `1024·ε` beside its two operands:
+/// `(union, cup, spout)` volumes.
+///
+/// # Panics
+///
+/// Where the union refuses ([`wall3_probe`]), or a body does not
+/// measure at `1024·ε`. At ε = 1e-6
+/// the printed 1.024e-6 m is three orders finer than the run's ε, and
+/// the union's trimmed faces escalate there (a piece's monotone margin,
+/// which shrinks with the round, enters the ambiguity band).
+pub fn spout_union_volumes(tol: Tol) -> [f64; 3] {
+    let (r, ev) = evaluated(tol);
+    if let Err(e) = join_outcome(&ev, r.spout_union) {
+        panic!("the spout's union refuses: {e:?}");
+    }
+    let volume = |id: RecipeNodeId, what: &str| {
+        let body = body_at(&ev, id, tol);
+        let resolution = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(
+            1024.0 * tol.eps(),
+        ))
+        .within(crate::BUDGET);
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, resolution)
+            .unwrap_or_else(|e| panic!("{what} measures: {e}"))
+            .met()
+            .unwrap_or_else(|e| panic!("{what} meets 1024·ε: {e}"))
+            .volume
     };
-    spout.face_surface(*face).is_some_and(|s| match s {
-        Surface::Nurbs(n) => {
-            let (u0, u1) = n.knot_values_u().domain();
-            let (v0, v1) = n.knot_values_v().domain();
-            near(n.eval(u0, v0), [SPOUT_ROOT.x, SPOUT_ROOT.y, SPOUT_R0])
-                && near(n.eval(u1, v1), SPOUT_OUTER_TIP)
-        }
-        _ => false,
-    })
+    [
+        volume(r.spout_union, "the spout's union"),
+        volume(r.cup, "the cup"),
+        volume(r.spout, "the spout"),
+    ]
+}
+
+/// **The spout's union**, in its space; `None` where it refuses, as
+/// [`spout_union_volumes`] reads it.
+pub fn spout_union_body(tol: Tol) -> Option<Body<f64>> {
+    let (r, ev) = evaluated(tol);
+    join_outcome(&ev, r.spout_union).ok()?;
+    Some(body_at(&ev, r.spout_union, tol))
 }
 
 /// The scene's recipe, built and evaluated. Both the render walk and
@@ -1690,11 +1923,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             bellied.edges().count(),
             bellied.faces().count(),
         ),
-        (6, 10, 6),
+        (3, 5, 4),
         "four revolved meridian segments (the fifth is the axis and sweeps nothing): \
-         the two curved walls each cut at the two seam meridians into a pair of \
-         half-walls, the two planar discs swept whole — one arc where the squared pot \
-         spent three segments on shoulder, belly, shoulder"
+         the two curved walls each one face across its one seam meridian, the two \
+         planar discs swept whole — one arc where the squared pot spent three \
+         segments on shoulder, belly, shoulder"
     );
     // The mouth disc's segment index is read off the PROGRAM rather
     // than transcribed: it is the segment whose meridian step lands on
@@ -1738,7 +1971,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .faces()
         .filter(|(fk, _)| {
             matches!(bellied.face_surface(*fk),
-                Some(Surface::Plane { origin, .. }) if (origin.y - Y_MOUTH).abs() < 1e-12)
+                Ok(Surface::Plane { frame, .. }) if (frame.origin().y - Y_MOUTH).abs() < 1e-12)
         })
         .count();
     assert_eq!(
@@ -1762,8 +1995,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let planes: Vec<(f64, f64)> = bellied
         .faces()
         .filter_map(|(fk, f)| match bellied.face_surface(fk) {
-            Some(Surface::Plane { origin, normal, .. }) => {
-                let outward = pncad::geom_brep::OutwardNormal::from_chart(*normal, f.sense);
+            Ok(Surface::Plane { frame, .. }) => {
+                let (origin, normal) = (frame.origin(), frame.axis());
+                let outward = pncad::geom_brep::OutwardNormal::from_chart(normal, f.sense);
                 Some((origin.y, outward.vec().y))
             }
             _ => None,
@@ -1774,7 +2008,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             .faces()
             .filter(|(fk, _)| {
                 matches!(bellied.face_surface(*fk),
-                    Some(Surface::Plane { normal, .. }) if normal.y < 0.0)
+                    Ok(Surface::Plane { frame, .. }) if frame.axis().y < 0.0)
             })
             .count();
     // Not merely reported: EVERY planar face of this pot stores `+y`,
@@ -1810,7 +2044,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let reach = bellied
         .faces()
         .filter_map(|(fk, _)| match bellied.face_surface(fk) {
-            Some(Surface::Cylinder { radius, .. }) => Some(*radius - WALL),
+            Ok(Surface::Cylinder { radius, .. }) => Some(radius.get() - WALL),
             _ => None,
         })
         .fold(f64::INFINITY, f64::min);
@@ -1820,7 +2054,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
 
     // ---- the sealed hollow: the document's own value ----
-    let pot = body_at(&ev, r.pot, tol);
+    let pot = finished_at(&ev, r.pot, tol);
+    let crate::StepRoundTrip {
+        voids: sealed_voids,
+        volume: sealed_volume,
+    } = crate::read_back(
+        "teapot_sealed",
+        &crate::node_step("teapot_sealed", &ev, r.pot, tol),
+        &pot,
+        tol,
+    );
     let (pv, pe, pf) = (
         pot.vertices().count(),
         pot.edges().count(),
@@ -1828,8 +2071,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     assert_eq!(
         (pv, pe, pf),
-        (12, 20, 12),
-        "the operand's 6/10/6, twice: the cavity is the same boundary offset inward, \
+        (6, 10, 8),
+        "the operand's 3/5/4, twice: the cavity is the same boundary offset inward, \
          inserted whole through the shared void door"
     );
     assert_eq!(
@@ -1838,7 +2081,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the outer boundary and the cavity, in ONE solid"
     );
     assert_eq!(
-        euler_counts(&pot).genus(),
+        euler_counts(&pot).h(),
         Ok(0),
         "two sphere-like shells, no handles"
     );
@@ -1894,11 +2137,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let capacity_l = v_cav * 1000.0;
 
-    // ---- the opened hollow: the body the scene SHIPS ----
+    // ---- the opened hollow: the vessel the joined teapot is made of ----
     //
     // The SEALED census above is the sealed arm's own evidence and
     // stays: it is where the two-shell insertion, the decided Void
-    // role and the capacity are read. What the montage draws is the
+    // role and the capacity are read. What the teapot is made of is the
     // OPENED pot, because a teapot has a mouth. Both hollows are the
     // SAME operand and the SAME wall through the same node kind; what
     // separates them is the open list, which is empty for one and the
@@ -1913,10 +2156,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             plain_lid.edges().count(),
             plain_lid.faces().count(),
         ),
-        (8, 14, 8),
-        "an axis-touching profile mints half-walls: the two discs whole, the cone, sphere \
-         and cylinder as two faces each; four latitude rims of two half-arcs each, and two \
-         meridians per curved wall"
+        (4, 7, 5),
+        "an axis-touching profile mints each wall as one face: the two discs, the cone, \
+         sphere and cylinder; four latitude rims of one closed edge each, and one seam \
+         meridian per curved wall"
     );
     // THE THREE RIMS, BY NAME — and the name checked against the
     // DESCRIPTION a scan would have matched on, which is the station
@@ -1940,28 +2183,26 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // Each band's own census delta is asserted here, one rim at a
     // time, so the one-request total below is the sum of THESE deltas
     // and not a mix that happens to reach it. A band adds a face, two
-    // trimline feet and their edges; on a whole planar disc the foot the
-    // slit does not reach has valence two, so the blend's closing join
-    // takes it (+1, +2, +1). On a half-wall every foot sits on a seam
-    // meridian and stays (+2, +3, +1).
+    // trimline feet and their edges; each rim is one closed edge crossed
+    // once at its seam, so a band adds (+1, +2, +1).
     for ((what, answer, census), want) in
         per_rim_answers(tol)
             .into_iter()
-            .zip([(9, 16, 9), (10, 17, 9), (9, 16, 9)])
+            .zip([(5, 9, 6), (5, 9, 6), (5, 9, 6)])
     {
         println!("   {what}: {answer}");
         assert_eq!(
             census,
             Some(want),
-            "{what}, rolled alone, is one band over its two half-arcs on the sharp 8/14/8"
+            "{what}, rolled alone, is one band over its one-edge rim on the sharp 4/7/5"
         );
     }
     // THREE rims, THREE DIFFERENT coaxial arms. The lid is
     // the tour's carrier of the curved-support fillet family now that
     // `bud` is off the sheet: the flange rim is cone × plane(⊥), the
     // dome's foot is sphere × cone, and the knob's top is
-    // cylinder × plane. Each is a latitude circle of two half-arcs, and
-    // each band carves over both.
+    // cylinder × plane. Each is a latitude circle of one closed edge, and
+    // each band carves it whole.
     //
     // The radius is per REQUEST rather than per edge, and each later
     // rim's seam-piece identities are re-read against the
@@ -1973,8 +2214,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             rolled.edges().count(),
             rolled.faces().count(),
         ),
-        (12, 21, 11),
-        "three bands, each over a rim's two half-arcs, each the delta it adds alone"
+        (7, 13, 8),
+        "three bands, each over a rim's one closed edge, each the delta it adds alone"
     );
     let bands = band_faces(&ev, r.lid);
     assert_eq!(bands.len(), 3, "three rims, three bands");
@@ -1998,27 +2239,27 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let lid_band = |y: f64| -> (f64, f64) {
         let mut hit = None;
         for (fk, f) in rolled.faces() {
-            let Some(Surface::Torus {
-                major_radius,
-                minor_radius,
-                center,
+            let Ok(Surface::Torus {
+                frame,
+                ring: torus_ring,
                 ..
             }) = rolled.face_surface(fk)
             else {
                 continue;
             };
+            let center = frame.origin();
             assert!(
                 center.x.abs() < 1e-12 && center.z.abs() < 1e-12,
                 "a coaxial band's spine circle is centred ON the axis: got {center:?}"
             );
             if (center.y - y).abs() < 1e-12 {
                 assert!(hit.is_none(), "two bands share the spine station {y}");
-                hit = Some((*major_radius, *minor_radius));
+                hit = Some((torus_ring.major_radius(), torus_ring.minor_radius()));
             }
             assert!(
                 f.rings.is_empty(),
-                "a band is ring-free: one cycle over its two half-arcs' trims and the \
-                 meridians between them"
+                "a band is ring-free: one cycle over its trims and the seam meridian \
+                 between them"
             );
         }
         hit.unwrap_or_else(|| panic!("no band has its spine at {y}"))
@@ -2449,6 +2690,67 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "handle A = {} vs the closed form {a_handle}",
         handle_props.enclosure.surface_area
     );
+    // Its roots are SET INTO the wall: each cap wholly inside the
+    // belly's outer sphere, and every point of the handle outside the
+    // cavity's.
+    let (root_depth, root_clearance) = handle_root_depths();
+    assert!(
+        root_depth > 0.0 && root_clearance > 0.0,
+        "each handle root ends inside the wall: its cap {root_depth} m under the outer \
+         sphere, its deepest point {root_clearance} m clear of the cavity"
+    );
+
+    // ---- the handle JOINED to the pot, its volume held ----
+    //
+    // The union is the document's own node, the vessel's chorded sphere
+    // face against the handle's chorded torus face through the section
+    // value, and its volume is held to an independent reading: the two
+    // operands' less what they share, the handle's material inside the
+    // belly's outer sphere, integrated off the spine and the sphere
+    // ([`handle_overlap_volume`]) rather than read off either body.
+    let potted = body_at(&ev, r.handle_union, tol);
+    assert_eq!(
+        pncad::topo::validate_geometric(&potted, tol),
+        Ok(()),
+        "the pot with its handle joined: tier 3"
+    );
+    assert_eq!(
+        (potted.solids().count(), potted.shells().count()),
+        (1, 1),
+        "the handle and the pot are ONE solid with one boundary"
+    );
+    let potted_props = pncad::topo::mass_properties(
+        &crate::booleans::at_rest(&potted, tol),
+        tol,
+        crate::printed(),
+    )
+    .expect("the joined pot's props");
+    let shared = handle_overlap_volume();
+    let cup_volume =
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&cup, tol), tol, crate::printed())
+            .expect("the cup's props")
+            .enclosure
+            .volume;
+    let potted_want = cup_volume + v_handle - shared;
+    let potted_miss = (potted_props.enclosure.volume - potted_want) / potted_want;
+    // The kernel's reading of the joined body's curved faces is a
+    // quadrature chased to a target that scales with ε, so the reading is
+    // held to its own pad, and to rounding past it.
+    let potted_slack = potted_props.enclosure.volume_pad + 1e-12 * potted_want;
+    assert!(
+        (potted_props.enclosure.volume - potted_want).abs() <= potted_slack,
+        "joined V = {} vs the cup's and the handle's less their overlap {potted_want} \
+         (overlap {shared}): off by {potted_miss:e} of it, past the reading's pad {}",
+        potted_props.enclosure.volume,
+        potted_props.enclosure.volume_pad
+    );
+    println!(
+        "   the handle joins the pot: V = {:.12} m³ against the operands' less their \
+         {shared:.6e} m³ overlap, off by {potted_miss:.1e} of it; each root {root_depth:.6} m \
+         inside the outer sphere and {root_clearance:.6} m clear of the cavity \
+         (the reading's pad {:.1e} m³)",
+        potted_props.enclosure.volume, potted_props.enclosure.volume_pad
+    );
 
     // ---- the walls ----
     //
@@ -2498,8 +2800,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // was wall 2: `shell_open` returned a body that passed tiers 1-3
     // while each designated half-disc carried its cavity counterpart's
     // own boundary as a ring, and the CDT refused it (#1082). It is
-    // measured here rather than cited, because the pot the montage
-    // ships is now this body.
+    // measured here rather than cited, because the joined teapot is
+    // made of this body.
     assert_eq!(
         pncad::topo::validate_geometric(&cup, tol),
         Ok(()),
@@ -2507,7 +2809,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let cup_counts = euler_counts(&cup);
     assert_eq!(
-        (cup_counts.r, cup_counts.genus(), cup_counts.s),
+        (cup_counts.r, cup_counts.h(), cup_counts.s),
         (1, Ok(0), 1),
         "ONE rim annulus carrying ONE ring, genus 0 as `topo::shell`'s docs promise a \
          cup is, and the cavity fused into the boundary"
@@ -2517,9 +2819,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         1,
         "the mouth disc comes back as ONE rim face"
     );
+    let cup_at_rest = crate::booleans::at_rest(&cup, tol);
     let cup_props =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&cup, tol), tol, crate::printed())
-            .expect("the cup's props");
+        pncad::topo::mass_properties(&cup_at_rest, tol, crate::printed()).expect("the cup's props");
     // The cup is the sealed wall LESS the disc of wall the mouth cap
     // was: opening lifts the cavity's cap from the mouth plane's own
     // station minus a wall, up to the plane.
@@ -2541,43 +2843,50 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "cup V = {} vs the wall's closed form less the lifted mouth disc {cup_want}",
         cup_props.enclosure.volume
     );
-    let cup_mesh = pncad::mesh::tessellate(&cup, DELTA, tol)
+    let cup_mesh = pncad::mesh::tessellate(&cup_at_rest, DELTA, tol)
         .unwrap_or_else(|e| panic!("the opened pot must triangulate, got {e:?}"));
     let cup_triangles: usize = cup_mesh.patches.iter().map(|q| q.triangles.len()).sum();
     assert!(cup_triangles > 0, "a mesh with no triangles is not a mesh");
 
-    // The two unions, attempted for real. Both refusals are read off
-    // THIS evaluation — the one the probes are run against below and
-    // the one the note quotes — so the caption and the pin are one
+    // The spout's union, attempted for real. Its refusal is read off
+    // THIS evaluation — the one the probe is run against below and the
+    // one the note quotes — so the caption and the pin are one
     // measurement.
-    let handle_refusal = describe_join(&ev, r.handle_union);
     let spout_refusal = describe_join(&ev, r.spout_union);
     wall_probes(&ev, &r);
+    let joined = body_at(&ev, r.joined, tol);
+    let joined_reading = format!(
+        "built: tier 3 clean, ONE solid of {} faces, and meshed closed and wound at \
+         δ = {DELTA} — the body the montage draws and exports",
+        joined.faces().count()
+    );
+    let caption = "THE TEAPOT (TWO solids drawn: the pot, its spout and its handle JOINED in \
+                   one union, and the lid lifted)";
 
     vec![TourStop {
         name: "teapot",
-        caption: "THE TEAPOT (FOUR solids: the opened pot, the lid lifted, and the \
-                  spout and handle it will not join)"
-            .to_string(),
+        caption: caption.to_string(),
         montage: true,
         story: "shell's designated demo, and ONE recipe document: every body below is a \
                 node's value. The pot is ONE revolved profile hollowed by \
                 `Node::Shell` and OPENED at its mouth: a cavity the size of the tea, inside a \
                 wall 7.8 mm thick, in one solid — drawn see-through, because a cavity \
-                cannot be read from an opaque render at any camera. The lid is a SECOND solid, rendered lifted: \
-                an exploded view, not a mate. The spout and the handle are two more, \
-                and their unions with the pot are attempted on every pass and REFUSE — \
-                so what the montage shows is four bodies sitting where a teapot's parts \
-                sit, not a teapot",
+                cannot be read from an opaque render at any camera. The handle is a \
+                `Node::Tube` whose roots are set into the wall; the spout is a lofted canal \
+                placed against the belly. ONE `Node::Union` joins the vessel, the handle \
+                and the spout, and it builds, validates and meshes: that joined pot is what \
+                the montage draws. The lid is a SECOND solid, rendered \
+                lifted: an exploded view, not a mate",
         ops: "ONE recipe document: Profile -> Revolve -> Node::Shell(t = 7.8125 mm, the \
               mouth disc BY NAME) for the vessel; Profile -> Revolve -> \
               ONE Node::Fillet over the flange rim, the dome foot and the knob top, \
-              each by its two half-arcs' names, for the lid; Profile(2 circle loops) x7 -> \
+              each by its one rim name, for the lid; Profile(2 circle loops) x7 -> \
               Node::Loft(v_degree 3, six stations) -> Place against the pot (its root cap \
               on a frame read off the pot) for the spout; \
               Node::Tube -> Place against the pot (its spine's axis on a frame read off \
-              the pot) for the handle. Two walls pinned: both unions, \
-              as Node::Union nodes that refuse at evaluate",
+              the pot) for the handle; Node::Union(vessel, spout, handle) for the teapot. \
+              Walls probed: the handle's union and the spout's, each a Node::Union with \
+              the vessel",
         delta: DELTA,
         note: Some(format!(
             "ONE RECIPE DOCUMENT, AND EVERY BODY HERE IS A NODE'S VALUE — the mouth and \
@@ -2586,7 +2895,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              same operand and the same wall through the same node kind twice, parted \
              only by the open list: EMPTY for the sealed hollow, the mouth disc's \
              name for the cup. Sealed it is {pv} vertices, {pe} edges, \
-             {pf} faces over TWO shells in one solid — the operand's 6/10/6 twice, \
+             {pf} faces over TWO shells in one solid — the operand's 3/5/4 twice, \
              since the cavity is that same boundary offset inward and inserted whole \
              through the shared void door. Genus 0. V = {:.9} m³ of WALL against the \
              difference of two closed-form SPHERICAL ZONES on a foot, and A = {:.9} m² \
@@ -2622,25 +2931,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              closed form less the lifted mouth disc, {cup_triangles} triangles at δ = \
              {DELTA}. On an ANNULAR mouth the same class needs two disjoint annuli — a \
              face SPLIT — and that is built too; `tests/verbs_teapot.rs` carries both \
-             shapes. THE OPENED POT NOW LEAVES AS STEP, which the sealed one could not: \
-             the writer refuses a void shell (VoidShellUnsupported: no \
-             BREP_WITH_VOIDS yet) — and a cup is ONE shell. That gate keeps three \
-             live probes (klein's wall 6, the `ring` scene's and `hollowtorus`'s); this \
-             scene is no longer one of them, because the body it ships no longer \
-             reaches it. THE LID, which is where the CURVED-SUPPORT fillet family \
+             shapes. THE OPENED POT LEAVES AS STEP as one shell; the sealed one \
+             leaves as one BREP_WITH_VOIDS and imports back as one solid with \
+             {sealed_voids} cavity, V = {sealed_volume:.6} m³. THE LID, which is where the CURVED-SUPPORT fillet family \
              lives on this tour. It is what a potter turns: a SOLID knob, no vent — \
-             the profile closes down the axis, so the revolve mints half-walls like \
-             the pot's: 8/14/8 sharp (two whole discs, the cone, sphere and cylinder \
-             as two faces each, four latitude rims of two half-arcs each), \
+             the profile closes down the axis, and the revolve mints each wall as one \
+             face: 4/7/5 sharp (two discs, the cone, sphere and cylinder, four \
+             latitude rims of one closed edge each), \
              V = 5369*pi/3 / 256^3 m^3 and A = (453 + 52*sqrt(10))*pi / 256^2 m^2 \
              by Archimedes' zone and the stack, both met to 1e-12. THREE rims roll \
-             in ONE request, each asked for WHOLE — both its half-arcs, BandRim and \
-             BandRimPi, minted by `band_rim` and `band_rim_pi` — and each band \
-             carves over both arcs: 12/21/11 rolled, the sum of the lone bands' \
-             deltas — (+2, +3, +1) each, less one vertex and one edge where the \
-             blend's closing join makes a trimline on a WHOLE disc (the base under \
-             the flange, the top under the knob) one closed circle; the dome's foot \
-             runs between two half-walled supports and keeps both. The flange's rim and the \
+             in ONE request, each asked for WHOLE — its one closed edge, BandRim, \
+             minted by `band_rim` — and each band carves it: 7/13/8 rolled, the sum \
+             of the lone bands' deltas, (+1, +2, +1) each. The flange's rim and the \
              dome's foot are the two ends of ONE meridian segment, so both bands slit \
              and cross THAT segment's meridians, and their names tell the two apart \
              by the band that made each. Their supports are three \
@@ -2674,8 +2976,23 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              is chased to a REPORTING target derived from eps; where a tight enough eps \
              refuses that target on budget, tier 3 still certifies the body on the \
              enclosure's SIGN, and the reading holds the skin's volume to the bracket the \
-             certificate keeps. The handle checks by \
-             Pappus on its own disc. The document says a placement in AXIS-ANGLE and the \
+             certificate keeps. THE HANDLE IS JOINED. It checks by \
+             Pappus on its own disc, and its roots are SET INTO the belly wall: the \
+             tube is half the wall thick and runs {HANDLE_OVER} rad past the \
+             semicircle, so each root cap stands {root_depth:.6} m inside the outer \
+             sphere and the handle's deepest point {root_clearance:.6} m clear of the \
+             cavity, both from the spine and the two spheres alone. handle ∪ vessel \
+             BUILDS through the document's own Node::Union: the vessel's chorded \
+             sphere face against the handle's chorded torus face, read through the \
+             section value and measured through the rotational lane, tier 3 clean, \
+             one solid. Its V = {:.12} m³ is held to {potted_miss:.1e} of an \
+             INDEPENDENT reading: the cup's volume and the handle's, less the \
+             {shared:.6e} m³ they share, which is integrated off the spine and the \
+             sphere (the inside arc of each tube section closed, the rest by \
+             tanh-sinh between the points where that arc changes shape) rather than \
+             read off either body. And it MESHES, closed and wound: the section edge's \
+             image on the sphere and on the torus is the projection of a spline, \
+             whose chords the mesh sizes from that image's speed bound. The document says a placement in AXIS-ANGLE and the \
              3-4-5 turn is not a binary-exact angle, so what that costs is MEASURED off \
              the PLACED BODY: the TIP cap, a whole spine-length off the turn's fixed \
              axis, stands {tip_residual:e} m from its own exact image and its normal \
@@ -2688,33 +3005,28 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              evidence is both caps', because a translation cannot rotate a normal. On THIS platform the \
              angle's cosine and sine come back as {cos_t} and {sin_t}, which are the \
              direction's components bit for bit; that is reported and not asserted, \
-             because a bitwise pin here would gate the scene on one libm's last ulp. Neither JOINS, and they refuse at TWO \
-             DIFFERENT DOORS. handle ∪ vessel: {handle_refusal} — the handle's torus \
-             is on the union's roster, so the join gets past the operand gate and stops \
-             at the maximal-faces precondition on the VESSEL, whose full revolve mints \
-             its planar walls split in two. spout ∪ vessel: {spout_refusal} — and THIS one moved when the spout became \
-             a canal. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
-             request now gets past it into the sweep, which meets the belly's revolve seam \
+             because a bitwise pin here would gate the scene on one libm's last ulp. THE SPOUT JOINS, AND MESHES JOINED. spout ∪ vessel: {spout_refusal}. A loft's walls are Nurbs and the pair rung HAS a Nurbs arm, so the \
+             request gets past it into the sweep, which meets the belly's revolve seam \
              (a meridian, where the spout leaves the belly) with one of the spout's NURBS walls, on that wall's seam, \
              splits both there, reads the section of the belly's sphere and the spout's outer wall, \
-             certifies its chords, and stops one layer later: the inside/outside test sends a ray \
-             through the spout and cannot cross a spline face. The shape a potter \
-             draws did not become joinable; the refusal moved off a pair nobody modelled, \
-             through the meeting itself, and onto what is inside a solid with a spline wall \
-             (at ε = 1e-12 it stops in the join, on a chord's own image of the arc). The schedule is \
-             the ray test's spline arm. BOTH REFUSALS NOW \
-             ARRIVE THROUGH THE DOCUMENT: each union is a `Node::Union` that lowers \
-             to the same kernel `union` and fails at `evaluate`, so what is quoted here \
-             is the evaluation's own carried refusal. NEITHER PROBE PINS AN ARENA KEY, which is \
-             why both survived a re-authoring that moved one — the mouth-rim annulus at \
-             y = 1/8 was FaceKey(1v1) off the plane scan and is FaceKey(2v1) off the \
-             document. Wall 2 matches on the operand; wall 3 matches the face it \
-             names by its geometry, never by the key's value. The lofted canal above \
-             is what a potter would draw and it IS authorable; what is not is a SWEPT \
-             spout said as a recipe (`wire_sweep` refuses unconditionally, U4/LQ3 \
-             banked — the library sweep itself turns a bend like this one, short of a U-turn) \
-             and, one level \
-             down, the SPINE ITSELF — the loft's placements are \
+             certifies its chords, sends the inside/outside test's rays through the spout's \
+             spline walls, and validates the result, its volume measured on the spout's cut \
+             walls, rational spline faces trimmed by General rows. And it MESHES, closed and wound, as \
+             the handle's joined pot does on the same sphere: the section edge's image on \
+             the belly is the projection of a spline, whose chords the mesh sizes from that \
+             image's speed bound. THE TEAPOT, JOINED: ONE Node::Union of the vessel, the \
+             spout and the handle, {joined_reading}. THE OUTCOME ARRIVES \
+             THROUGH THE DOCUMENT: the union is a `Node::Union` that lowers to the \
+             same kernel `union`, so what is quoted here is \
+             the evaluation's own carried outcome. THE PROBE PINS NO ARENA KEY, which \
+             is why it survives a re-authoring that moves one — the mouth-rim annulus \
+             at y = 1/8 was FaceKey(1v1) off the plane scan and is FaceKey(2v1) off \
+             the document. Wall 3 matches its refusal's typed variant and, for the mesh \
+             stop, the surface kinds either side of the edge it names and the note's \
+             text, never a key's value. The lofted canal above \
+             is what a potter would draw and it IS authorable; a path sweep (Node::Sweep \
+             along a Node::Path) carries its section rigidly, so it cannot taper or thin \
+             the spout. What is not in the document is the SPINE ITSELF — the loft's placements are \
              {SPOUT_STATIONS} literal frames this file derives, so the saved document carries no \
              arc and moving the bend re-derives all seven",
             props.enclosure.volume,
@@ -2723,9 +3035,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             2.0 * WALL,
             planes.len(),
             euler_counts(&cup)
-                .genus()
+                .h()
                 .unwrap_or_else(|refusal| panic!("{refusal}")),
             cup_props.enclosure.volume,
+            potted_props.enclosure.volume,
         )),
         // The pot's axis is +y and its spout, handle and lid knob all
         // lie in the world z = 0 plane, so a camera near -z sees the
@@ -2739,16 +3052,24 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -100.0,
             up: 'y',
         },
+        // See-through for the hollow ring's reason, on this verb's own
+        // shape: the subject is a CAVITY, and no camera reads one from an
+        // opaque render.
         bodies: vec![
-            // See-through for the hollow ring's reason, on this verb's
-            // own shape: the subject is a CAVITY, and no camera reads
-            // one from an opaque render.
-            SceneBody::plain("teapotvessel", [0.72, 0.70, 0.66], cup)
-                .transparent(45)
-                .named(&ev, r.cup),
-            SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled).named(&ev, r.lid),
-            SceneBody::plain("teapotspout", [0.72, 0.70, 0.66], spout).named(&ev, r.spout),
-            SceneBody::plain("teapothandle", [0.58, 0.64, 0.72], handle).named(&ev, r.handle),
+            // A union's result, so validated against its own contact
+            // records (tier 3′).
+            SceneBody::seamed(
+                "teapotvessel",
+                [0.72, 0.70, 0.66],
+                joined,
+                records_at(&ev, r.joined),
+            )
+            .transparent(45)
+            .named(&ev, r.joined)
+            .of_node(&ev, r.joined, tol),
+            SceneBody::plain("teapotlid", [0.58, 0.64, 0.72], rolled)
+                .named(&ev, r.lid)
+                .of_node(&ev, r.lid, tol),
         ],
     }]
 }

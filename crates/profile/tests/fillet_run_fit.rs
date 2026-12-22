@@ -32,7 +32,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 /// The predicate an in-band escalation names, or a panic naming what
 /// came instead.
 fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> &'static str {
-    match r {
+    match r.map_err(|e| e.refusal().clone()) {
         Err(PathError::Escalated { source, .. }) => source
             .predicate
             .unwrap_or_else(|| panic!("{what}: the escalation names its predicate")),
@@ -76,12 +76,16 @@ fn a_run_below_the_band_is_a_zero_fit() {
         for d in [0.0, -1e-6, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99, -0.5, -0.99].map(|k| k * eps()) {
             let what = format!("{before:?} d = {d:e}");
             let c = straight(before, 2.0, 0.5, 2.5 + d).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let end = c.loop_.as_loop().vertices()[1];
+            let end = c.loop_.clone().into_loop().vertices()[1];
             assert!(
                 end.x == 2.0 && end.y == 0.0,
                 "{what}: the leg keeps its end, got {end:?}"
             );
-            assert_eq!(c.loop_.as_loop().vertices().len(), 4, "{what}: no run");
+            assert_eq!(
+                c.loop_.clone().into_loop().vertices().len(),
+                4,
+                "{what}: no run"
+            );
             assert_eq!(
                 c.structure.fillets[0].fit_in,
                 geom_core::Sign::Zero,
@@ -114,7 +118,11 @@ fn a_run_in_the_band_escalates_at_the_fit_and_one_past_it_is_built() {
         for kd in [k() + 1.0, 2.0 * k(), 100.0] {
             let what = format!("{before:?} d = {kd}ε");
             let c = straight(before, 2.0, 0.5, 2.5 + kd * eps()).expect("builds");
-            assert_eq!(c.loop_.as_loop().vertices().len(), 5, "{what}: the run");
+            assert_eq!(
+                c.loop_.clone().into_loop().vertices().len(),
+                5,
+                "{what}: the run"
+            );
             validated(&c, &what);
         }
     }
@@ -127,7 +135,11 @@ fn a_decimal_corner_rounds_to_no_run() {
     for before in [Before::Nothing, Before::Tangent] {
         let what = format!("{before:?}");
         let c = straight(before, 1.0, 0.1, 1.1).unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert_eq!(c.loop_.as_loop().vertices().len(), 4, "{what}: no run");
+        assert_eq!(
+            c.loop_.clone().into_loop().vertices().len(),
+            4,
+            "{what}: no run"
+        );
         validated(&c, &what);
     }
 }
@@ -159,7 +171,11 @@ fn every_rounded_corner_of_the_grid_builds_without_a_run_and_validates() {
                 .and_then(|x| x.line_to(Point2::new(0.0, 1.0), t))
                 .and_then(|x| x.line_to(Start, t))
                 .unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(c.loop_.as_loop().vertices().len(), 5, "{what}: no run");
+            assert_eq!(
+                c.loop_.clone().into_loop().vertices().len(),
+                5,
+                "{what}: no run"
+            );
             validated(&c, &what);
         }
     }
@@ -220,7 +236,11 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
         for rf in [1.0, 1.0 - 1e-3 * eps(), 1.0 + 1e-3 * eps()] {
             let what = format!("a = {a}, rf = 1 {:+e}", rf - 1.0);
             let c = arc_extension_at_the_tip(a, rf).unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(c.loop_.as_loop().vertices().len(), want, "{what}: no run");
+            assert_eq!(
+                c.loop_.clone().into_loop().vertices().len(),
+                want,
+                "{what}: no run"
+            );
             let vp = validated(&c, &what);
             assert!(vp.loops()[0].decided_joints().is_empty(), "{what}");
         }
@@ -254,7 +274,11 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
     };
     let c = side(0.1 * eps()).expect("builds");
     assert_eq!(c.structure.fillets[0].fit_out, geom_core::Sign::Zero);
-    assert_eq!(c.loop_.as_loop().vertices().len(), 4, "no run out");
+    assert_eq!(
+        c.loop_.clone().into_loop().vertices().len(),
+        4,
+        "no run out"
+    );
     validated(&c, "a run out a tenth of ε long");
     assert_eq!(
         escalated_on(side(2.0 * eps()), "a run out 2ε long"),
@@ -265,18 +289,19 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
 /// The band's multiplier `K`: the band is `(ε, Kε)`.
 fn k() -> f64 {
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
-    band.escalate() / band.zero()
+    band.k()
 }
 
 /// **A run just past the band builds and then escalates a span check.**
 /// Pinned red on
-/// `work/round/a-fillet-run-just-past-the-band-builds-and-then-escalates-a-span.md`:
+/// `work/profile/a-fillet-run-just-past-the-band-builds-and-then-escalates-a-span.md`:
 /// at d = 1.05·Kε the fit decides the run Positive and builds it, and
 /// validation's `arc_span` on the leg and the fillet arc, which meet
 /// across that short run, escalates — bare and after `.tangent()`, at
 /// every ε row. The arc-tip extension's window moves with the row: at
-/// `rf = 1 − 14ε` it stops on `line_span` at 1e-9 and 1e-6 and on
-/// `carrier_line_circle` at 1e-12.
+/// `rf = 1 − 14ε` it stops on `line_span` at 1e-6 and on
+/// `carrier_line_circle` at 1e-12, and validates at 1e-9, where the
+/// fillet's straight leg runs along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     for before in [Before::Nothing, Before::Tangent] {
@@ -298,7 +323,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &[1e-6, 1e-12],
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),

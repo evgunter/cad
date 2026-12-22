@@ -14,6 +14,14 @@ use super::{LoopEdge, PropsError};
 /// Translation-invariant in exact arithmetic (`∮dp = 0`); `ref_point`
 /// conditions the floating evaluation (pass the face's anchor).
 ///
+/// A loop whose edges carry their vertices' stored points
+/// ([`LoopEdge::vertices`]) is read closed through them: each edge adds
+/// its carrier over its span, and each carrier end is joined to its
+/// vertex's stored point by a straight segment, levered at that vertex
+/// ([`closing_segments`]), so a segment of zero length adds exactly zero
+/// at a point scalar; at the interval scalar it adds an enclosure of
+/// zero. A loop with no stored points reads its carriers alone.
+///
 /// Per-edge closed forms (fixed association order, D9):
 ///
 /// - line `a → b`: `(1/2)·(a − ref)×(b − ref)`;
@@ -71,15 +79,16 @@ pub fn loop_vector_area<T: SpanLocate>(
                 let b = e.p1() - ref_point;
                 a.cross(b) * half
             }
-            Curve3::Circle(geom::Circle {
-                frame: geom::Frame { axis, .. },
-                radius,
-            }) => arc_vector_area(e, ref_point, axis, radius.powi(2)) * half,
-            Curve3::Ellipse(geom::Ellipse {
-                frame: geom::Frame { axis, .. },
-                semi_u,
-                semi_v,
-            }) => arc_vector_area(e, ref_point, axis, semi_u * semi_v) * half,
+            Curve3::Circle(circle) => {
+                let axis = circle.axis();
+                let radius = circle.radius();
+                arc_vector_area(e, ref_point, axis, radius.powi(2)) * half
+            }
+            Curve3::Ellipse(ellipse) => {
+                let axis = ellipse.axis();
+                let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
+                arc_vector_area(e, ref_point, axis, semi_u * semi_v) * half
+            }
             Curve3::Nurbs(ref payload) => nurbs_vector_area(payload, e.t0, e.t1, ref_point)?,
             // The spiric's sector integral `∫ P × P′ dv` carries
             // `√((R + r cos v)² − d²)` against `sin v` and `cos v` — an
@@ -95,8 +104,37 @@ pub fn loop_vector_area<T: SpanLocate>(
         } else {
             acc - contrib
         };
+        acc = acc + closing_segments(e, ref_point) * half;
     }
     Ok(acc)
+}
+
+/// **Twice the vector area of the segments that join an edge's carrier
+/// to its vertices** (`[geom-brep.face-anchored.closed]`): from the
+/// start vertex's stored point to the carrier's traversal start, and
+/// from its traversal end to the end vertex's point, each levered at its
+/// vertex, so a segment of no length adds an exact zero at a point scalar.
+/// The face across
+/// the edge reads the same two segments in the opposite sense, and,
+/// levered at the same vertex and differenced the other way round, its
+/// terms are these negated bit for bit: about one reference point, the
+/// two faces' segments cancel exactly. Zero where the loop states no
+/// vertex points.
+fn closing_segments<T: SpanLocate>(e: &LoopEdge<T>, ref_point: Point3<T>) -> Vec3<T> {
+    let Some([v_start, c_start, c_end, v_end]) = e.closure_path() else {
+        return Vec3::zero();
+    };
+    (v_start - ref_point).cross(c_start - v_start) + (v_end - ref_point).cross(v_end - c_end)
+}
+
+/// **The vector area of the segments that join an edge's carrier to its
+/// vertices** about `ref_point` ([`closing_segments`], halved): what a
+/// lane that reads an edge's carrier through a rule of its own (a spiric,
+/// a rational spline) adds so the face is read closed through its
+/// vertices as every other edge is. Zero where the loop states no vertex
+/// points.
+pub fn closure_vector_area<T: SpanLocate>(e: &LoopEdge<T>, ref_point: Point3<T>) -> Vec3<T> {
+    closing_segments(e, ref_point) * T::from_f64(0.5)
 }
 
 /// Twice an arc's vector area about `ref_point`, its areal rate
@@ -113,13 +151,15 @@ fn arc_vector_area<T: SpanLocate>(
     (p0 - ref_point).cross(e.p1() - p0) + arc_segment_term(axis, rate, e.t1 - e.t0)
 }
 
-/// **The bulge of an arc over its chord** — the one statement of it:
-/// `Δ − sin Δ` for the signed span `Δ`. Twice the area between a unit
-/// circle's arc and its chord; an arc of the conic `c + a·cos θ +
-/// b·sin θ` cuts off `(a × b)·(Δ − sin Δ)` of twice-area, for any
-/// signed `Δ` and any `a`, `b`.
+/// **The bulge of an arc over its chord**: `Δ − sin Δ` for the signed
+/// span `Δ`, read through its one statement, [`Real::less_sin`] (which
+/// `profile`'s loop orientation reads for its arcs too). Twice the area
+/// between a unit circle's arc and its chord; an arc of the conic
+/// `c + a·cos θ + b·sin θ` cuts off `(a × b)·(Δ − sin Δ)` of twice-area,
+/// for any signed `Δ` and any `a`, `b`. It reads no centre and no point
+/// of the conic, and a short arc's keeps its digits.
 pub fn chord_bulge<T: Real>(span: T) -> T {
-    span - span.sin()
+    span.less_sin()
 }
 
 /// **Twice the vector area between a conic arc and its chord**:
@@ -246,10 +286,14 @@ fn nurbs_vector_area<T: SpanLocate>(
         let half_len = ((hi - lo) * half).max(T::zero());
         let mid = (lo + hi) * half;
         for (x, w) in nodes.iter().zip(weights) {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
+            //   table held as f64): a Gauss node
             let t = mid + half_len * T::from_f64(*x);
             // `P × P′` at one parameter: one order-1 basis pass
             // answers both halves of the integrand.
             let (p, d) = span.ders1_in_span(t);
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
+            //   table held as f64): a Gauss weight
             acc = acc + (p - ref_point).cross(d) * (half_len * T::from_f64(*w));
         }
     }
@@ -323,7 +367,7 @@ pub fn closed_segment_term<T: SpanLocate>(
         Some(conic) => {
             let (a, b) = conic.semi_axes();
             let span = if forward { t1 - t0 } else { t0 - t1 };
-            arc_segment_term(conic.frame().axis, a * b, span)
+            arc_segment_term(conic.axis(), a * b, span)
         }
         None => spline_bulge(carrier, (t0, t1), forward)?,
     };
@@ -378,10 +422,10 @@ pub enum SegmentQ {
 
 impl SegmentQ {
     /// The edge on `carrier` over `(t0, t1)`, traversed `forward` or
-    /// against the parameter. `None` for a spline whose enclosure does
-    /// not build: its interval's ends or its knots are not exact
-    /// parameters, its decomposition refuses, or its length bound is
-    /// not certified.
+    /// against the parameter, a periodic cubic's on its clamped view over
+    /// the span. `None` for a spline whose enclosure does not build: its
+    /// interval's ends or its knots are not exact parameters, its view or
+    /// decomposition refuses, or its length bound is not certified.
     #[must_use]
     pub fn of(
         (carrier, (t0, t1)): (&Curve3<Interval>, (Interval, Interval)),
@@ -397,20 +441,20 @@ impl SegmentQ {
                 Self::Closed(closed_segment_term((carrier, (t0, t1)), forward))
             }
             Curve3::Spiric {
-                center,
-                axis,
-                u_ref,
-                major_radius,
-                minor_radius,
+                frame,
+                ring,
                 offset,
             } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let rv = |v: Vec3<Interval>| [v.x, v.y, v.z];
                 Self::Spiric(Box::new(super::spiric::SpiricEdgeQ {
-                    centre: rv(*center - carrier.eval(t0)),
-                    axis: rv(*axis),
-                    normal: rv(*u_ref),
-                    major: *major_radius,
-                    minor: *minor_radius,
+                    centre: rv(center - carrier.eval(t0)),
+                    axis: rv(axis),
+                    normal: rv(u_ref),
+                    major: major_radius,
+                    minor: minor_radius,
                     offset: *offset,
                     t0,
                     t1,
@@ -427,7 +471,17 @@ impl SegmentQ {
                         .ok()?;
                 Self::Spline(edge, length)
             }
-            Curve3::Periodic(_) => return None,
+            // A periodic cubic's span is read on its clamped view, a
+            // spline in the carrier's own parameter.
+            Curve3::Periodic(loop_) => {
+                let exact = super::bracket::exact_point;
+                let (a, b) = (exact(t0)?, exact(t1)?);
+                let view = loop_.clamped_view((a.min(b), a.max(b))).ok()?;
+                return Self::of(
+                    (&Curve3::Nurbs(std::sync::Arc::new(view)), (t0, t1)),
+                    forward,
+                );
+            }
         })
     }
 
@@ -484,7 +538,7 @@ mod tests {
             geom_core::spline::Knots::from(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
             )
-            .lift(geom_core::Real::from_f64),
+            .fixture_at(geom_core::Real::from_f64),
             vec![c(0.0, 0.0), c(1.0, 2.0), c(2.0, 0.0), c(3.0, 1.0)],
             vec![geom_core::Real::one(); 4],
         )
@@ -570,7 +624,7 @@ mod tests {
         use geom_core::interval::certification::Certification;
         let iv = super::super::bracket::pt;
         let lane = super::super::rational_rim::rational_edge_q(
-            &rational.map_scalar(iv),
+            &rational.fixture_at(iv),
             iv(0.1),
             iv(0.9),
             true,
@@ -608,12 +662,18 @@ mod tests {
             ))
         };
         let carriers = [
-            (Curve3::line(p(0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)), true),
+            (
+                Curve3::line(
+                    p(0.0, 0.0),
+                    geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+                ),
+                true,
+            ),
             (
                 Curve3::circle(
                     p(0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
-                    1.0,
+                    geom_core::Size::fixture(1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
                 true,
@@ -625,8 +685,8 @@ mod tests {
                         Vec3::new(0.0, 0.0, 1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    2.0,
-                    1.0,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
                 )),
                 true,
             ),
@@ -646,7 +706,14 @@ mod tests {
     fn line_edge(a: Point3<f64>, b: Point3<f64>, forward: bool) -> LoopEdge<f64> {
         let d = b - a;
         let len = d.norm();
-        LoopEdge::hand_built(Curve3::line(a, d * (1.0 / len)), 0.0, len, forward, 0, 0)
+        LoopEdge::hand_built(
+            Curve3::line(a, geom::stated_direction(d * (1.0 / len))),
+            0.0,
+            len,
+            forward,
+            0,
+            0,
+        )
     }
 
     #[test]
@@ -670,7 +737,7 @@ mod tests {
             Curve3::circle(
                 Point3::new(1.0, 2.0, 3.0),
                 Vec3::new(0.0, 0.0, 1.0),
-                r,
+                geom_core::Size::fixture(r),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             0.0,
@@ -702,11 +769,18 @@ mod tests {
     fn a_conic_arcs_length_term_is_its_own_stretchs() {
         let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let (r, span) = (2.5, (0.3, 1.7));
-        let SegmentTerm { length, .. } =
-            closed_segment_term((&Curve3::circle(o, z, r, x), span), true).unwrap();
+        let SegmentTerm { length, .. } = closed_segment_term(
+            (&Curve3::circle(o, z, geom_core::Size::fixture(r), x), span),
+            true,
+        )
+        .unwrap();
         assert_eq!(length.to_bits(), (r * (span.1 - span.0)).to_bits());
         let (a, b) = (100.0, 1.0);
-        let flat = Curve3::Ellipse(geom::Ellipse::new(geom::Frame::new(o, z, x), a, b));
+        let flat = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(o, z, x),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ));
         for ((t0, t1), slack) in [
             ((-0.01, 0.01), 1.1),
             ((3.1, 3.2), 1.1),

@@ -22,7 +22,13 @@
 //!   one rebuilt from the carrier;
 //! - two flush plates whose faces merge, the rod touching only the
 //!   second: the merged face is named after the first, so the record
-//!   cites the pass's row through lineage alone.
+//!   cites the pass's row through lineage alone;
+//! - one plate 300 long, no merge, the rod leaning up to ε/3.4: the
+//!   door reads the pair over the faces' meet and glues it;
+//! - a rod 300 long leaning ε/150 on a plate 4 wide or 300 long: the
+//!   door reads the touch where both faces are;
+//! - a disc 3e-5 thick on the plate, joined directly or through a fold
+//!   step: the census confirms the touch over the faces' meet.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on, failure, run};
@@ -137,7 +143,7 @@ fn touches(
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("{what}: not a boolean body");
     };
-    let contacts = &value.carry.contacts;
+    let contacts = &value.contacts();
     assert_eq!(body.body().solids().count(), solids, "{what}: solids");
     let v = topo::test_support::pinned_volume(
         "the measured body",
@@ -278,32 +284,17 @@ fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
         [-1.0, 2.0, 0.7],
         vec![(0.0, -1.0), (2.0, -1.0), (2.0, 1.5), (0.0, 1.5)],
     );
-    // The closed form is not simple; the orders that answer agree on it,
-    // within what the run's ε resolves.
-    let volume = 17.319_065_538_33;
-    let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
-    for (what, members, records) in [
-        ("plate, rod, slab", [plate, rod, slab], 2),
-        ("rod, slab, plate", [rod, slab, plate], 2),
-        ("slab, rod, plate", [slab, rod, plate], 2),
+    // 16 + π/4 + 1, less the slab's overlaps with the plate (2 · 0.215)
+    // and with the rod (0.036332617555440, by quadrature of its
+    // piecewise-quadratic cross-section).
+    let closed = 17.319_065_545_842;
+    for (what, members) in [
+        ("plate, rod, slab", [plate, rod, slab]),
+        ("rod, slab, plate", [rod, slab, plate]),
+        ("slab, rod, plate", [slab, rod, plate]),
     ] {
-        let (d, u) = union_over(doc.clone(), &members);
-        let ev = run(&d);
-        if let Some(e) = failure(&ev, u) {
-            panic!("{what}: refused: {e:?}");
-        }
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        assert!((v - volume).abs() < within, "{what}: volume {v}");
-        touches(&doc, what, &members, (plate, rod), 1, v, records);
+        let v = volume_holds(&doc, what, &members, closed);
+        touches(&doc, what, &members, (plate, rod), 1, v, 2);
     }
 }
 
@@ -390,23 +381,6 @@ fn far_origin_rod(
 /// pair's one record.
 #[test]
 fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line() {
-    // Pinned red: the body's volume escalates in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the far-off carrier",
-        &[
-            "back 900: plate, rod, block: refused",
-            "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
-        ],
-        a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row,
-    );
-}
-
-/// The row [`a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`] runs, under its pin.
-fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
     let eps = Tol::witness().eps();
     let lean = 0.1 * eps;
     // The far row stays in the session box, which admits no coordinate
@@ -423,9 +397,10 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
             ("rod, block, plate", [rod, apart, plate]),
             ("plate, block, rod", [plate, apart, rod]),
         ] {
+            let what = format!("back {back}: {order}");
             touches(
                 &doc,
-                &format!("back {back}: {order}"),
+                &what,
                 &members,
                 (plate, rod),
                 3,
@@ -471,33 +446,410 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
         [-3.0, 2.0, 0.7],
         vec![(0.0, -1.0), (6.0, -1.0), (6.0, 1.5), (0.0, 1.5)],
     );
-    let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
-    let mut volume = None;
+    // 16 + π/4 + 3, less the slab's overlaps with the plate (4 · 0.215)
+    // and with the rod (as the narrower slab's).
+    let closed = 18.889_065_545_842;
     for (what, members) in [
         ("plate, rod, slab", [plate, rod, slab]),
         ("rod, slab, plate", [rod, slab, plate]),
         ("slab, rod, plate", [slab, rod, plate]),
     ] {
-        let (d, u) = union_over(doc.clone(), &members);
-        let ev = run(&d);
+        let v = volume_holds(&doc, what, &members, closed);
+        touches(&doc, what, &members, (plate, rod), 1, v, 2);
+    }
+}
+
+/// **The union of `members` holds the volume `closed`**, asked as the
+/// comparison (`[tolerance.measure]`): a [`topo::Settle::Contains`] of
+/// `closed` within `2·K·ε` of boundary displacement over the body's
+/// area, the nearest claim the funnel decides, settled true. Answers
+/// the volume [`topo::test_support::pinned_volume`] reads, for
+/// [`touches`].
+fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: f64) -> f64 {
+    let (d, u) = union_over(doc.clone(), members);
+    let ev = run(&d);
+    if let Some(e) = failure(&ev, u) {
+        panic!("{what}: refused: {e:?}");
+    }
+    let body = topo::test_support::finished(
+        "the measured body",
+        topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
+        Tol::witness(),
+    );
+    let read = topo::test_support::pinned_volume("the measured body", &body, Tol::witness());
+    let within = 2.0 * Tol::witness().k() * Tol::witness().eps() * read.surface_area;
+    let near = topo::Settle::Contains {
+        lo: closed - within,
+        hi: closed + within,
+        name: "union_fold_slab_volume_near",
+    };
+    let asked = topo::mass_properties(
+        &body,
+        Tol::witness(),
+        near.within(topo::test_support::pinned_budget()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: the volume's nearness is not decided: {e}"));
+    assert_eq!(
+        asked.stop,
+        topo::Stop::Settled(topo::SettleVerdict::Holds(true)),
+        "{what}: the volume is not certified within {within:e} of {closed}: {asked:?}"
+    );
+    read.volume
+}
+
+/// **A document's cut refuses the cusp edges it does not build.** A
+/// pocket of radius 0.5 about (0, 1.5), half the plate's height, tangent
+/// to the plate's y = 2 face from inside: the crescents between the
+/// pocket's wall and that face are material, which owes two cusp edges
+/// and no record (D1 tier 3), and the node refuses on that one pair as
+/// missing them. Red where the cut hands the pair to its finish as a
+/// contact, or evaluates.
+#[test]
+fn a_cut_whose_crescent_is_material_refuses_its_missing_cusp_edges_at_the_node() {
+    let (doc, plate) = plate();
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::circle_split(0.0, 1.5, 0.5, 2, 0.0).expect("a finite circle")],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, pocket) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.5),
+        },
+    );
+    let (doc, pocket) = against(
+        doc,
+        plate,
+        pocket,
+        &axes_at([0.0, 0.0, 0.25], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    let (doc, cut) = insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: pocket.into(),
+        },
+    );
+    let ev = run(&doc);
+    let refused = failure(&ev, cut).expect("the cut refuses");
+    let text = format!("{refused:?}");
+    assert!(
+        text.contains("ResultInvalid")
+            && text.matches("CuspEdgesMissing").count() == 1
+            && !text.contains("ContactContradicted"),
+        "the cut refuses on its one pair missing its cusp edges: {text}"
+    );
+}
+
+/// **A tangency recorded over a merged face confirms where it lies,
+/// and the union names tier 3′** (`[topology.tiers]`). The leaning rod
+/// on the plate alone, and with the 298-long neighbour merged into the
+/// plate's face: the census reads the two carriers where both faces
+/// can meet, a ball about their covers' meet's box centre out to the
+/// nearer face's far point, which the neighbour does not lengthen, so the tangency it confirms over the pair's own extent
+/// it confirms over the merged face too. Red where the carriers are read
+/// across the merged face's whole length: there the rod's lean reads as
+/// a definite tilt and the record is contradicted.
+#[test]
+fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
+    let (doc, plate) = plate();
+    let (doc, rod) = leaning_rod(doc, plate, 0.1 * Tol::witness().eps());
+    let (doc, long) = block_on(doc, plate, (2.0, 300.0), (-2.0, 2.0), 0.0, 1.0);
+    for (what, members, bar) in [
+        ("plate, rod", vec![plate, rod], topo::Bar::Tier3Prime),
+        (
+            "plate, long, rod",
+            vec![plate, long, rod],
+            topo::Bar::Tier3Prime,
+        ),
+        (
+            "rod, plate, long",
+            vec![rod, plate, long],
+            topo::Bar::Tier3Prime,
+        ),
+    ] {
+        let (doc, u) = union_over(doc.clone(), &members);
+        let ev = run(&doc);
         if let Some(e) = failure(&ev, u) {
             panic!("{what}: refused: {e:?}");
         }
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let want = *volume.get_or_insert(v);
-        assert!(
-            (v - want).abs() < within,
-            "{what}: volume {v}, the first order's {want}"
+        let value = ev.value(u).expect("the union evaluated");
+        let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+            panic!("{what}: not a boolean body");
+        };
+        let finished = body
+            .holding()
+            .finished(Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+        assert_eq!(finished.bar(), bar, "{what}");
+    }
+}
+
+/// **The glue door reads a touch over the two faces' meet**
+/// (`crates/topo/README.md`, tier 3′): one plate 300 long along x, with
+/// no merge, and the rod leaning toward its y = 2 face. Across the ball
+/// holding both faces whole the lean is levered over the plate's length
+/// and reads a tilt from about ε/300; across what both faces share it
+/// is levered over the rod's own reach, so the door glues it, and the
+/// union mints the touch and confirms it at rest, through ε/3.4. Past
+/// that the rod's cap edges against the plate's, which no tangency
+/// verdict covers, are in band, and the union refuses typed. Red where
+/// the door reads the pair across the union: there ε/150 refuses.
+#[test]
+fn a_rod_leaning_on_one_long_plate_is_glued_over_the_faces_meet() {
+    let eps = Tol::witness().eps();
+    let long_plate = |lean: f64| {
+        let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
+        let (doc, plate) = block(doc, (-2.0, 298.0), (-2.0, 2.0), 1.0);
+        let (doc, rod) = leaning_rod(doc, plate, lean);
+        (doc, plate, rod)
+    };
+    for (what, lean) in [("ε/150", eps / 150.0), ("ε/3.4", eps / 3.4)] {
+        let (doc, plate, rod) = long_plate(lean);
+        touches(
+            &doc,
+            what,
+            &[plate, rod],
+            (plate, rod),
+            2,
+            1200.0 + PI / 4.0,
+            1,
         );
-        touches(&doc, what, &members, (plate, rod), 1, v, 2);
+        confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
+    }
+    let (doc, plate, rod) = long_plate(eps / 2.4);
+    let (doc, u) = union_over(doc, &[plate, rod]);
+    let ev = run(&doc);
+    let refused = failure(&ev, u);
+    assert!(
+        matches!(
+            refused,
+            Some(editor_core::NodeErrorKind::Boolean { error, .. })
+                if matches!(
+                    **error,
+                    topo::BooleanError::Escalated {
+                        decision: topo::BooleanDecision::Coincidence(
+                            topo::Coincide::VertexOnFace | topo::Coincide::EdgeOnPlane,
+                            _,
+                        ),
+                        ..
+                    }
+                )
+        ),
+        "ε/2.4: the cap edges in band refuse typed: {refused:?}"
+    );
+}
+
+/// The union of `members` is finished at `Bar::Tier3Prime`: the census
+/// read every record it holds and confirmed each.
+fn confirmed_at_tier_3_prime(doc: ProfileDoc, what: &str, members: &[RecipeNodeId]) {
+    let (doc, u) = union_over(doc, members);
+    let ev = run(&doc);
+    let value = ev.value(u).expect("the union evaluated");
+    let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+        panic!("{what}: not a boolean body");
+    };
+    let finished = body
+        .holding()
+        .finished(Tol::witness())
+        .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+    assert_eq!(finished.bar(), topo::Bar::Tier3Prime, "{what}");
+}
+
+/// A rod 300 long, radius 0.5, about (0, 2.5) from z = 0, turned by
+/// `lean` about x toward the plate's y = 2 face: [`leaning_rod`] three
+/// hundred times its length.
+fn tall_rod(doc: ProfileDoc, plate: RecipeNodeId, lean: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, body) = upright_rod(doc, 0.0, 300.0);
+    against(
+        doc,
+        plate,
+        body,
+        &axes_at(
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, lean.cos(), lean.sin()],
+        ),
+    )
+}
+
+/// **The touch is read over the meet however long either face runs**
+/// (`crates/topo/README.md`, tier 3′): a rod 300 long leaning ε/150 on a
+/// plate 4 wide, and on one 300 long, touching along the plate's height.
+/// The glue door's table reads the touch where both faces' extents along
+/// the line meet, not across the rod's whole length, where only the rod
+/// is: red there, refusing `Escalated(Coincidence(Contact))` on the gap
+/// 150 up the rod. The carriers are levered across the box both faces
+/// share, not out to the nearer face's far point, which two faces 300
+/// long reach at their length: red there, refusing on the tangent locus.
+#[test]
+fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
+    let eps = Tol::witness().eps();
+    let lean = eps / 150.0;
+    for (what, xs, plate_volume) in [
+        ("a plate 4 wide", (-2.0, 2.0), 16.0),
+        ("a plate 300 long", (-2.0, 298.0), 1200.0),
+    ] {
+        let doc = ProfileDoc::empty_derived("fold-ff", Tol::witness());
+        let (doc, plate) = block(doc, xs, (-2.0, 2.0), 1.0);
+        let (doc, rod) = tall_rod(doc, plate, lean);
+        touches(
+            &doc,
+            what,
+            &[plate, rod],
+            (plate, rod),
+            2,
+            plate_volume + 75.0 * PI,
+            1,
+        );
+        confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
+    }
+}
+
+/// **A record is confirmed at rest over the faces' meet, whatever route
+/// it took there** (`crates/topo/README.md`, tier 3′): a disc of radius
+/// 0.5 and height 3e-5 on the plate's y = 2 face, touching it along a
+/// ruling 3e-5 long, its seams off the ruling. The plane and the wall
+/// part across the half-metre both share, so the census reads the
+/// touch's second order over that meet, as the glue door decided it.
+/// Joined directly, and handed to a fold step past a block apart from
+/// both, the union mints the record and confirms it. Red where the
+/// census levers at the ruling's own length: there the second order is
+/// in band and the union refuses `Census(Touch)`.
+#[test]
+fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
+    let h = 3e-5;
+    let (doc, plate) = plate();
+    let (doc, disc) = upright_rod(doc, 0.0, h);
+    let (doc, disc) = against(
+        doc,
+        plate,
+        disc,
+        &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    let (doc, apart) = block_on(doc, plate, (10.0, 11.0), (10.0, 11.0), 0.0, 1.0);
+    for (what, members, solids, volume) in [
+        ("plate, disc", vec![plate, disc], 2, 16.0 + PI * 0.25 * h),
+        (
+            "plate, block, disc",
+            vec![plate, apart, disc],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+        (
+            "disc, block, plate",
+            vec![disc, apart, plate],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+    ] {
+        touches(&doc, what, &members, (plate, disc), solids, volume, 1);
+        confirmed_at_tier_3_prime(doc.clone(), what, &members);
+    }
+}
+
+/// **Two rods touching along a ruling build at every seam phase**
+/// (`crates/topo/README.md`, tier 3′;
+/// `work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
+/// Rods of radius 0.5 about (0, 2.5) and (1, 2.5), each profile split in
+/// two at its own phase, so its seams lie at that phase and half a turn
+/// on. At phase 0 every half-wall of either rod ends on the ruling at
+/// (0.5, 2.5), and the pair of half-walls on opposite sides of it meets
+/// only on the line: their shared run off it is Zero, so no second order
+/// is read and the pair holds its tangency on the first order. The pairs
+/// whose half-walls run beside each other lever the second order at that
+/// run, a quarter turn of either wall, wherever it is read: at the glue
+/// door, at rest and at the sectors. So the union is the two solids at
+/// every phase, as the pose is one exact external tangency, the second
+/// rod 1 tall or 3e-5, whose strip along the ruling is no arm of the
+/// sagitta across it. Each phase confirms at tier 3′ the face–face
+/// records its half-walls' runs make, at every ε row: at 1e-6 the 3e-5
+/// strip is thirty ε long.
+#[test]
+fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
+    use core::f64::consts::FRAC_PI_2;
+    let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
+    // `(h, phases, face–face records)`: a touch through both walls'
+    // interiors is a face–face record only where neither rod's seam lies
+    // on the ruling.
+    let cases = [
+        (1.0, (0.0, 0.0), 0),
+        (1.0, (0.0, FRAC_PI_2), 0),
+        (1.0, (FRAC_PI_2, FRAC_PI_2), 1),
+        (3e-5, (0.0, 0.0), 0),
+        (3e-5, (0.0, FRAC_PI_2), 0),
+        (3e-5, (FRAC_PI_2, 0.0), 0),
+        (3e-5, (FRAC_PI_2, FRAC_PI_2), 1),
+    ];
+    for (h, (pa, pb), records) in cases {
+        let what = format!("h {h}, seam phases ({pa}, {pb})");
+        let doc = ProfileDoc::empty_derived("seamed-rods", Tol::witness());
+        let rod_at = |doc: ProfileDoc, cx: f64, phase: f64, length: f64| {
+            let (doc, profile) = insert(
+                doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![
+                        LoopProgram::circle_split(cx, 2.5, 0.5, 2, phase).expect("a finite circle"),
+                    ],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(length),
+                },
+            )
+        };
+        let (doc, a) = rod_at(doc, 0.0, pa, 1.0);
+        let (doc, b) = rod_at(doc, 1.0, pb, h);
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        );
+        let (doc, u) = union_over(doc, &[a, b]);
+        let ev = run(&doc);
+        let eps = band.zero();
+        if let Some(e) = failure(&ev, u) {
+            panic!("{what}: at ε {eps} refused: {e:?}");
+        }
+        let value = ev
+            .value(u)
+            .unwrap_or_else(|| panic!("{what}: a member refused"));
+        let ff = value
+            .contacts()
+            .rows()
+            .iter()
+            .filter(|c| matches!(c.record.kind(), topo::ContactKind::FaceFace(..)))
+            .count();
+        assert_eq!(ff, records, "{what}: the face–face records");
+        let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
+            panic!("{what}: not a boolean body");
+        };
+        assert_eq!(body.body().solids().count(), 2, "{what}: two solids");
+        let bar = body
+            .holding()
+            .finished(Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: the union's body is finished: {e:?}"))
+            .bar();
+        assert_eq!(bar, topo::Bar::Tier3Prime, "{what}: the census confirms");
+        let finished = topo::test_support::finished(
+            "the rods' union",
+            topo::Body::clone(body.body()),
+            Tol::witness(),
+        );
+        let v =
+            topo::test_support::pinned_volume("the rods' union", &finished, Tol::witness()).volume;
+        let want = PI / 4.0 * (1.0 + h);
+        assert!((v - want).abs() < 1e-9, "{what}: volume {v}, want {want}");
     }
 }

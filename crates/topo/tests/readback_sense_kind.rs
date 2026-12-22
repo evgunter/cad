@@ -45,13 +45,13 @@ use topo::{Body, CurveKind, EdgeKey, EntityId, FaceKey, Surface, query};
 fn seed_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a live face takes a surface");
@@ -60,9 +60,11 @@ fn seed_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
 
 fn plane() -> Surface<f64> {
     Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 1.0),
-        normal: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
     }
 }
 
@@ -79,10 +81,15 @@ fn face_pose_reports_the_stored_sense_beside_an_uncorrected_axis() {
         .expect("the seed face is live");
     for (label, b, stored) in [("minted", &body, true), ("flipped", &flipped, false)] {
         let stored_flag = b.get_face(face).expect("live").sense;
-        assert_eq!(stored_flag, stored, "{label}: the fixture's own sense");
+        assert_eq!(
+            stored_flag,
+            geom_brep::FaceSense::of_same_sense(stored),
+            "{label}: the fixture's own sense"
+        );
         let pose = face_pose(b, face).expect("a planar carrier");
         assert_eq!(
-            pose.sense, stored,
+            pose.sense,
+            geom_brep::FaceSense::of_same_sense(stored),
             "{label}: the pose copies the stored flag out"
         );
         assert_eq!(
@@ -109,19 +116,23 @@ fn face_carrier_kind_copies_the_tag_out_for_every_kind() {
         (plane(), SurfaceKind::Plane),
         (
             Surface::Cylinder {
-                origin: Point3::new(0.0, 0.0, 0.0),
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                radius: 1.0,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Cylinder,
         ),
         (
             Surface::Sphere {
-                center: Point3::new(0.0, 0.0, 0.0),
-                radius: 1.0,
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
             SurfaceKind::Sphere,
         ),
@@ -137,10 +148,11 @@ fn face_carrier_kind_copies_the_tag_out_for_every_kind() {
     }
 }
 
-/// **The only refusal is a dangling key**, in the same vocabulary
-/// `face_pose` uses, so a caller maps the two doors' refusals alike.
+/// **The refusals are a dangling key and a pending face**, in the same
+/// vocabulary `face_pose` uses, so a caller maps the two doors'
+/// refusals alike.
 #[test]
-fn face_carrier_kind_refuses_dangling_and_nothing_else() {
+fn face_carrier_kind_refuses_dangling_and_pending_and_nothing_else() {
     let (body, face) = seed_face(plane());
     let empty = Body::<f64>::new();
     assert_eq!(
@@ -150,18 +162,20 @@ fn face_carrier_kind_refuses_dangling_and_nothing_else() {
         })
     );
     assert_eq!(face_carrier_kind(&body, face), Ok(SurfaceKind::Plane));
-    // The placeholder a seed face is minted with is a kind too (rule
-    // 1: the tag is stored data), where `face_pose` has no frame to
-    // report.
+    // A seed face is minted pending: it has no carrier, so no kind,
+    // and both doors refuse it alike.
     let mut bare = Body::<f64>::new();
     let seed = bare
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
-    assert!(matches!(
-        face_pose(&bare, seed.face),
-        Err(ReadbackError::NoCanonicalFrame { .. })
-    ));
-    assert!(face_carrier_kind(&bare, seed.face).is_ok());
+    assert_eq!(
+        face_pose(&bare, seed.face).err(),
+        Some(ReadbackError::PendingSurface { face: seed.face })
+    );
+    assert_eq!(
+        face_carrier_kind(&bare, seed.face),
+        Err(ReadbackError::PendingSurface { face: seed.face })
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -173,7 +187,7 @@ fn face_carrier_kind_refuses_dangling_and_nothing_else() {
 fn line_edge() -> (Body<f64>, EdgeKey) {
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let seg = body
         .mev_line(
@@ -192,7 +206,7 @@ fn circle() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -205,8 +219,8 @@ fn ellipse() -> Curve3<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        2.0,
-        1.0,
+        geom_core::Size::fixture(2.0),
+        geom_core::Size::fixture(1.0),
     ))
 }
 
@@ -216,18 +230,20 @@ fn conic_edge(carrier: Curve3<f64>) -> (Body<f64>, EdgeKey) {
     let half = core::f64::consts::PI;
     let mut body = Body::<f64>::new();
     let seed = body
-        .mvfs(carrier.eval(0.0), true)
+        .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let plane = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    normal: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -353,7 +369,7 @@ fn edge_carrier_kind_refuses_dangling_and_no_carrier_and_nothing_else() {
 
     let mut scaffold = Body::<f64>::new();
     let seed = scaffold
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("mvfs has no preconditions");
     let null = scaffold
         .mev_null(

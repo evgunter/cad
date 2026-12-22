@@ -182,19 +182,19 @@ fn long_thin_feature_transform_is_honest_either_way() {
     }
 }
 
-/// R1a escalation: at 1e9 coordinates the rotation rounding (~1e-7)
-/// exceeds the escalate threshold (1e-8). The map carries every
-/// certificate and refuses nothing, and the finished-body gate refuses
-/// the result by the session box, alone; any other finding is the
-/// falsifier.
+/// R1a escalation: at 1e9 coordinates the map's rounding (~1e-7)
+/// exceeds the escalate threshold (1e-8). A brick at the origin (one
+/// built at 1e9 m refuses at its first edge's certification, by the
+/// session box) is turned and carried to 1e9 m in one map. The map
+/// carries every certificate and refuses nothing, and the finished-body
+/// gate refuses the result by the session box, alone; any other finding
+/// is the falsifier.
 #[test]
 fn an_extreme_scale_image_is_the_session_boxs_to_refuse() {
-    let mut b = brick((1.0e9, 1.0e9 + 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+    let mut b = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
     describe_as_intersections(&mut b, Tol::witness());
-    let map = Affine3::from_parts(
-        Mat3::rotation_about(Vec3::new(0.0, 0.0, 1.0), FRAC_PI_3),
-        Vec3::zero(),
-    );
+    let turn = Mat3::rotation_about(Vec3::new(0.0, 0.0, 1.0), FRAC_PI_3);
+    let map = Affine3::from_parts(turn, turn * Vec3::new(1.0e9, 0.0, 0.0));
     match transform_rigid(&b, &geom_core::test_support::rigid(&map, Tol::witness())) {
         Ok(t) => {
             let errors = validate_geometric(&t, Tol::witness()).unwrap_err();
@@ -227,8 +227,9 @@ fn max_witness_residual(b: &Body<f64>) -> f64 {
         } = geom.description()
         {
             for sk in pair.keys() {
-                if let Some(Surface::Plane { origin, normal, .. }) = b.get_surface(sk) {
-                    let d = (*witness - *origin).dot(normal.normalize()).abs();
+                if let Ok(Surface::Plane { frame, .. }) = b.get_surface(sk) {
+                    let (origin, normal) = (frame.origin(), frame.axis());
+                    let d = (*witness - origin).dot(normal.normalize()).abs();
                     worst = worst.max(d);
                 }
             }
@@ -257,7 +258,7 @@ fn keys_and_topology_are_bit_stable_under_rotation() {
             bb.curves()
                 .map(|(k, _)| format!("{k:?}"))
                 .collect::<Vec<_>>(),
-            bb.surfaces()
+            bb.described_surfaces()
                 .map(|(k, _)| format!("{k:?}"))
                 .collect::<Vec<_>>(),
             bb.edges()
@@ -310,7 +311,7 @@ fn arena_dump(b: &Body<f64>) -> String {
     for (k, c) in b.curves() {
         let _ = writeln!(s, "C {k:?} {c:?}");
     }
-    for (k, sf) in b.surfaces() {
+    for (k, sf) in b.described_surfaces() {
         let _ = writeln!(s, "S {k:?} {sf:?}");
     }
     for (k, e) in b.edges() {

@@ -137,17 +137,17 @@ fn only_a_creation_can_be_labelled() {
     );
 }
 
-/// A labelled row leads with its label and mutes its kind and tag; an
-/// unlabelled one reads as the spoken node and its pose.
+/// A row leads with its node as the viewer names it — a labelled one
+/// by its label, never its kind beside it, an unlabelled one by its
+/// kind — and mutes which one of its kind it is.
 #[test]
-fn a_labelled_rows_headline_is_its_label_with_kind_and_tag_muted() {
+fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-headline", tol);
-    let t = tag(extrude.0.digest());
     assert_eq!(
         headline(&doc.spoken(extrude), None),
         Headline {
-            lead: format!("Extrude {t}"),
+            lead: "Extrude".to_owned(),
             muted: None,
         }
     );
@@ -156,7 +156,7 @@ fn a_labelled_rows_headline_is_its_label_with_kind_and_tag_muted() {
         headline(&doc.spoken(extrude), Some("unused pose")),
         Headline {
             lead: "base plate".to_owned(),
-            muted: Some(format!("Extrude {t}")),
+            muted: Some("— unused pose".to_owned()),
         }
     );
 }
@@ -307,7 +307,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], 0.0)],
+            loops: vec![common::unclosed_loop()],
         },
     ];
     for op in refused {
@@ -381,11 +381,102 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     );
 }
 
+/// **The creations sampled below**, by a match with no wildcard arm: a
+/// `SessionOp` variant added anywhere stops this file building, so the
+/// PR that adds it edits this file, which puts the slow row below on
+/// that PR's gate rather than leaving it to the nightly. A creating
+/// variant goes in the first arm and gets a sample in the row.
+fn sampled_creation(op: &SessionOp) -> bool {
+    match op {
+        SessionOp::AddProfile { .. }
+        | SessionOp::AddDatum { .. }
+        | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
+        | SessionOp::AddExtrude { .. }
+        | SessionOp::AddRevolve { .. }
+        | SessionOp::AddTube { .. }
+        | SessionOp::AddHollowTube { .. }
+        | SessionOp::AddLoft { .. }
+        | SessionOp::AddBoolean { .. }
+        | SessionOp::AddSplit { .. }
+        | SessionOp::AddMirror { .. }
+        | SessionOp::EachMember(_)
+        | SessionOp::AddAssertion { .. }
+        | SessionOp::AssertQuieting { .. }
+        | SessionOp::AssertSolids { .. }
+        | SessionOp::Place { .. }
+        | SessionOp::AddPattern { .. }
+        | SessionOp::AddFusedPattern { .. }
+        | SessionOp::AddFillet { .. }
+        | SessionOp::AddShell { .. }
+        | SessionOp::AddChamfer { .. }
+        | SessionOp::AddPart { .. }
+        | SessionOp::AddInstance { .. } => true,
+        SessionOp::AddMate { .. }
+        | SessionOp::SetBundle { .. }
+        | SessionOp::Select(_)
+        | SessionOp::Follow(_)
+        | SessionOp::Hover(_)
+        | SessionOp::DeleteNode { .. }
+        | SessionOp::RemoveConstraint { .. }
+        | SessionOp::IntoOwnSpace { .. }
+        | SessionOp::SetSlot { .. }
+        | SessionOp::SetSlotVariable { .. }
+        | SessionOp::DeclineOffer { .. }
+        | SessionOp::ProveRange { .. }
+        | SessionOp::SetSlotUnit { .. }
+        | SessionOp::SetSlotExpression { .. }
+        | SessionOp::SetVariable { .. }
+        | SessionOp::SetVariableUnit { .. }
+        | SessionOp::SetVariableText { .. }
+        | SessionOp::DeclareVar { .. }
+        | SessionOp::RenameVar { .. }
+        | SessionOp::DeleteVar { .. }
+        | SessionOp::BeginGesture { .. }
+        | SessionOp::BeginVariableGesture { .. }
+        | SessionOp::PreviewGesture { .. }
+        | SessionOp::CommitGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::CommitVariableGesture { .. }
+        | SessionOp::CancelGesture
+        | SessionOp::Undo
+        | SessionOp::Redo
+        | SessionOp::CancelEvaluation
+        | SessionOp::StopRange
+        | SessionOp::Reevaluate
+        | SessionOp::ReadFolder
+        | SessionOp::Open(_)
+        | SessionOp::Save(_)
+        | SessionOp::Overwrite(_)
+        | SessionOp::SaveAsNewDocument(_)
+        | SessionOp::SaveAnyway(..)
+        | SessionOp::SetBodyOn { .. }
+        | SessionOp::ShowBefore { .. }
+        | SessionOp::SetSpaceHidden { .. }
+        | SessionOp::BeginFreeMove { .. }
+        | SessionOp::PreviewFreeMove { .. }
+        | SessionOp::CommitFreeMove { .. }
+        | SessionOp::CancelFreeMove
+        | SessionOp::NewDocument { .. }
+        | SessionOp::EditProfile { .. }
+        | SessionOp::AcceptPartVersion { .. }
+        | SessionOp::SetLabel { .. }
+        | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
+        | SessionOp::Repick { .. }
+        | SessionOp::SetProduct { .. }
+        | SessionOp::AddToProduct { .. }
+        | SessionOp::RepointPlacements { .. }
+        | SessionOp::CreateLabelled { .. } => false,
+    }
+}
+
 /// **Every creating op, labelled, is one undo** — whichever commit door
 /// it takes, since every door stages its run through one recorder.
 /// The sample set is held to `SessionOp::creates_a_node` through the
 /// gesture table's every-op roster: a creation added there and not
-/// sampled here is red.
+/// sampled here is red, and [`sampled_creation`] makes the PR that adds
+/// it run this row.
 #[test]
 fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     use common::{ang, asm, len};
@@ -426,12 +517,12 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "turned",
     );
-    // The Transform tool on a body nothing places: Place, the creation,
+    // The Place tool on a body nothing places: Place, the creation,
     // then its slides typed in the editor, which creates nothing.
     let place_block = SessionOp::place_where_it_stands(session.committed_doc(), block.into())
         .expect("a body in a space");
     let moved = run(&mut session, place_block, "moved");
-    let op = common::transformed(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
+    let op = common::placed_with(&mut session, moved, &common::slides([0.005, 0.007, 0.003]));
     let edited = session.perform(op);
     assert!(edited.refusal.is_none(), "{:?}", edited.refusal);
     // Place places a body not yet placed.
@@ -457,24 +548,6 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         "halves",
     );
     session.pump();
-    run(
-        &mut session,
-        SessionOp::SketchOnFace {
-            face: FaceSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Face,
-                    node: block,
-                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-                },
-                node: block,
-                body: 0,
-            },
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.005, 0.005)],
-            distance: len(0.005),
-            spin: Formula::zero(Dimension::Angle),
-        },
-        "boss",
-    );
     // A footprint drawn in a cylinder's base, running onto its wall's
     // trace and along it.
     let disc = run(
@@ -510,8 +583,8 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     };
     run(
         &mut session,
-        SessionOp::AddDrawnProfile {
-            plane: pick(pncad::prelude::StableName {
+        SessionOp::DrawOnFace {
+            face: pick(pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: cylinder,
                 path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::Start)],
@@ -572,7 +645,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddMirror {
             body: block.into(),
-            plane: FaceSelection {
+            plane: viewer::session::ToolPlane::Face(FaceSelection {
                 name: pncad::prelude::StableName {
                     kind: pncad::prelude::EntityKind::Face,
                     node: block,
@@ -580,18 +653,93 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                 },
                 node: block,
                 body: 0,
-            },
+            }),
         },
         "image",
     );
+    // The mirror at a pattern, taken once per member.
     run(
         &mut session,
-        SessionOp::AddClearance {
-            a: viewer::session::ClearedSeat::Body(block.into()),
-            b: viewer::session::ClearedSeat::Body(block.into()),
-            bounds: pncad::document::ClearanceBounds::AtLeast(len(0.001)),
+        SessionOp::EachMember(viewer::session::EachMember::Mirror {
+            body: pattern.into(),
+            plane: viewer::session::ToolPlane::Face(FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: block,
+                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                },
+                node: block,
+                body: 0,
+            }),
+        }),
+        "images",
+    );
+    run(
+        &mut session,
+        SessionOp::AddAssertion {
+            a: viewer::session::AssertedSeat::Body(block.into()),
+            b: viewer::session::AssertedSeat::Body(block.into()),
+            claim: viewer::session::AssertedClaim::Clearance(
+                pncad::document::ClearanceBounds::AtLeast(len(0.001)),
+            ),
         },
         "gap",
+    );
+    // A value claim writes two nodes, the measure and the assertion, and
+    // the label lands on the assertion.
+    let cap = |end| FaceSelection {
+        name: pncad::prelude::StableName {
+            kind: pncad::prelude::EntityKind::Face,
+            node: block,
+            path: vec![pncad::prelude::RoleSeg::Cap(end)],
+        },
+        node: block,
+        body: 0,
+    };
+    run(
+        &mut session,
+        SessionOp::AddAssertion {
+            a: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::Start)),
+            b: viewer::session::AssertedSeat::Face(cap(pncad::prelude::CapEnd::End)),
+            claim: viewer::session::AssertedClaim::Value {
+                measure: pncad::document::PairMeasure::Gap,
+                relation: pncad::document::AssertionRelation::AtLeast,
+                bound: len(0.001),
+            },
+        },
+        "measured",
+    );
+    // An existence claim writes the count of solids and the assertion
+    // over it, and the label lands on the assertion.
+    run(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: viewer::session::AssertedSeat::Body(block.into()),
+            relation: pncad::document::AssertionRelation::AtLeast,
+            bound: pncad::document::Formula::count(1),
+        },
+        "exists",
+    );
+    // A finding's claim, authored from the value the kernel minted, on
+    // a scene of its own: two blocks side by side rest on each other.
+    let mut touching = crate::offers::blocks(tol, viewer::test_support::CLEARANCE_SIDE);
+    let quieting = touching
+        .checks()
+        .expect("the registry ran")
+        .findings
+        .iter()
+        .find_map(|f| match &f.evidence {
+            pncad::document::CheckEvidence::UnprovenCoincidence {
+                quieting: Some(quieting),
+                ..
+            } if f.quiet.is_none() => Some(quieting.clone()),
+            _ => None,
+        })
+        .expect("the blocks' rest carries its claim");
+    run(
+        &mut touching,
+        SessionOp::AssertQuieting { quieting },
+        "rests",
     );
     let edges = pncad::select::all_edges(session.evaluation().expect("landed"), block);
     run(
@@ -612,10 +760,72 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "bevelled",
     );
+    // The sealed hollow: a shell opening no face.
+    run(
+        &mut session,
+        SessionOp::AddShell {
+            target: block,
+            thickness: len(0.001),
+            open: Vec::new(),
+        },
+        "hollowed",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
         "third post",
+    );
+    // A datum is a bare frame placed into a space, here the world (D10
+    // `[placement.datums]`).
+    let plane = run(
+        &mut session,
+        SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        },
+        "plane",
+    );
+    // A profile drawn on it, which the profile editor then fills.
+    run(
+        &mut session,
+        SessionOp::DrawOnDatum { datum: plane },
+        "sketch on the plane",
+    );
+    // A tube, solid and hollow, reads no node: each lands unplaced in
+    // a space of its own.
+    run(
+        &mut session,
+        SessionOp::AddTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+        },
+        "ring",
+    );
+    run(
+        &mut session,
+        SessionOp::AddHollowTube {
+            major_radius: len(0.02),
+            window: pncad::document::TubeWindow::Full,
+            minor_radius: len(0.005),
+            wall: len(0.001),
+        },
+        "pipe",
+    );
+    // A loft through the profile and a copy of it slid up its z.
+    run(
+        &mut session,
+        SessionOp::AddLoft {
+            first: profile,
+            then: vec![(
+                profile,
+                vec![pncad::document::StationMove::Slide {
+                    along: pncad::document::Axis3::Z,
+                    by: len(0.01),
+                }],
+            )],
+            v_degree: Formula::count(1),
+        },
+        "skin",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
@@ -633,7 +843,14 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let roster: std::collections::BTreeSet<String> =
         crate::gesture_table::every_op(block, &dir.join("unused.pncad"))
             .iter()
-            .filter(|op| op.creates_a_node())
+            .filter(|op| {
+                assert_eq!(
+                    sampled_creation(op),
+                    op.creates_a_node(),
+                    "{op:?}: sampled_creation says whether it creates"
+                );
+                op.creates_a_node()
+            })
             .map(|op| format!("{:?}", std::mem::discriminant(op)))
             .collect();
     std::fs::remove_dir_all(&dir).expect("the roster directory is removable");
@@ -660,13 +877,13 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let failed = |rows: &[viewer::tree::TreeRow]| match common::status_of(rows, extrude) {
-        viewer::tree::RowStatus::Failed { message, .. } => message,
+        viewer::tree::RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("the extrude fails: {other:?}"),
     };
     let before = failed(&session.tree_rows());
     assert!(
         before.starts_with(&format!(
-            "Extrude \"pocket\" ({}) failed: ",
+            "\"pocket\" ({}) failed: ",
             tag(extrude.0.digest())
         )),
         "{before}"
@@ -717,7 +934,7 @@ fn batch_line(session: &mut DocSession, ops: &[SessionOp]) -> Option<viewer::fra
     let mut line = None;
     viewer::frame::apply(
         &mut line,
-        viewer::frame::frame_status(&[], ops, refusal.as_ref()),
+        viewer::frame::frame_status_untargeted(&[], ops, refusal.as_ref()),
     );
     line
 }
@@ -749,12 +966,9 @@ fn a_kept_refusal_speaks_its_node_and_a_rename_retires_it() {
             .map(|m| m.text().to_owned())
             .unwrap_or_default()
     };
-    let is_not_a_profile = |text: &str| {
-        format!(
-            "Extrude \"{text}\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )
-    };
+    // The line names the node by its label alone, its tag on hover
+    // (GUI-DESIGN G4).
+    let is_not_a_profile = |text: &str| format!("{text} is not a profile");
 
     let line = batch_line(&mut session, core::slice::from_ref(&refused));
     assert!(
@@ -773,7 +987,7 @@ fn a_kept_refusal_speaks_its_node_and_a_rename_retires_it() {
     let mut line = line;
     viewer::frame::apply(
         &mut line,
-        viewer::frame::frame_status(&[], &[rename("post")], None),
+        viewer::frame::frame_status_untargeted(&[], &[rename("post")], None),
     );
     assert!(session.perform(rename("post")).refusal.is_none());
     assert_eq!(
@@ -812,10 +1026,7 @@ fn an_edit_door_refusal_says_a_rename_later_in_its_batch() {
         ],
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.contains(&format!("Extrude \"slab\" ({})", tag(block.0.digest()))),
-        "{said}"
-    );
+    assert!(said.contains("slab has no slot"), "{said}");
     assert!(
         !said.contains("plate"),
         "and not the label from before the rename: {said}"
@@ -847,13 +1058,7 @@ fn a_node_deleted_later_in_the_batch_keeps_its_label_on_the_line() {
         "the batch deletes the node"
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.starts_with(&format!(
-            "Extrude \"plate\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )),
-        "{said}"
-    );
+    assert!(said.starts_with("plate is not a profile"), "{said}");
 }
 
 /// **A batch that replaces the document leaves its refusal as raised**:
@@ -879,13 +1084,7 @@ fn a_refusal_before_a_new_document_in_its_batch_keeps_the_label_it_was_raised_wi
         ],
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.starts_with(&format!(
-            "Extrude \"plate\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )),
-        "{said}"
-    );
+    assert!(said.starts_with("plate is not a profile"), "{said}");
 }
 
 /// **Within one document's history an id names one node**, the claim
@@ -934,13 +1133,7 @@ fn the_path_editors_refusal_speaks_its_node() {
     let (doc, extrude) = extruded("viewer-node-labels-held", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
     let refused = viewer::sketch::held_loops(&doc, extrude).expect_err("an extrude is no profile");
-    assert_eq!(
-        refused.to_string(),
-        format!(
-            "Extrude \"plate\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )
-    );
+    assert_eq!(refused.to_string(), "plate is not a profile");
 }
 
 /// **The gather's refusal speaks its nodes**, on the toolbar badge and
@@ -951,24 +1144,19 @@ fn the_gathers_refusal_speaks_its_nodes() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-product", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
-    let spoken = format!("Extrude \"plate\" ({})", tag(extrude.0.digest()));
+    let spoken = "plate";
     let lineage = pncad::document::ProductError::ContactLineage {
         node: extrude,
         what: "face",
     };
     let badge = viewer::frame::product_badge(Some(&lineage), &doc).expect("a lineage fault badges");
-    assert!(badge.label().contains(&spoken), "{}", badge.label());
+    assert!(badge.label().contains(spoken), "{}", badge.label());
 
     let (broken, failed, _) = common::broken_document(tol);
     let broken = relabelled(&broken, failed, "pocket", tol);
     let refused =
         viewer::scene::product_body(&broken, tol).expect_err("a failed placement gathers nothing");
-    assert!(
-        refused
-            .to_string()
-            .contains(&format!("Extrude \"pocket\" ({})", tag(failed.0.digest()))),
-        "{refused}"
-    );
+    assert!(refused.to_string().contains("pocket"), "{refused}");
 }
 
 /// **The Checks window speaks from the landed document.** The report
@@ -1006,18 +1194,17 @@ fn the_checks_window_speaks_from_the_landed_document() {
         (Some("big block"), Some("renamed")),
         "the rename has not landed: the two documents say two labels"
     );
-    let rows = viewer::frame::check_rows(report, landed);
+    let rows = viewer::frame::check_rows(report, landed, session.current());
     let row = rows
         .iter()
         .find(|row| row.select == viewer::Selection::Node(big))
         .expect("the two overlapping boxes are an interference finding about the big one");
-    let b = tag(big.0.digest());
-    assert_eq!(row.button, format!("Extrude \"big block\" ({b})"));
+    assert_eq!(row.button, "big block");
     // The finding is about the two copies, and names them by their
     // placements (A10).
     let copy = |body| tag(common::copy_of(landed, body).0.digest());
     assert!(
-        row.sentence.contains(&format!(
+        row.sentence.to_string().contains(&format!(
             "Place {} and Place {} overlap",
             copy(big),
             copy(small)
@@ -1026,7 +1213,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
         row.sentence
     );
     assert!(
-        !row.sentence.contains("renamed") && !row.button.contains("renamed"),
+        !row.sentence.to_string().contains("renamed") && !row.button.contains("renamed"),
         "and never the committed label: {row:?}"
     );
 }
@@ -1066,7 +1253,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     )
     .expect("the checks run");
-    let rows = viewer::frame::check_rows(&report, &doc);
+    let rows = viewer::frame::check_rows(&report, &doc, None);
     let selects: Vec<_> = rows.iter().map(|row| row.select.clone()).collect();
     assert_eq!(
         selects,
@@ -1080,6 +1267,7 @@ fn an_unused_variables_row_selects_the_variable() {
     assert!(
         rows[1]
             .sentence
+            .to_string()
             .contains("check unused: spare: used by nothing"),
         "{}",
         rows[1].sentence
@@ -1150,7 +1338,7 @@ fn a_degenerate_creation_still_mints_the_node_it_labels() {
         SessionOp::AddBoolean {
             spec: BooleanSpec::Subtract {
                 from: block.into(),
-                tool: block.into(),
+                tool: vec![block.into()],
             },
         },
     ];

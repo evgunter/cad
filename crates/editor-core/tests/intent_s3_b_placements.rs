@@ -250,14 +250,17 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
                   body: RecipeNodeId,
                   target: Operand,
                   orient: editor_core::Orientation| {
-        let mut mate = fixture::mate(
+        let mut mate = fixture::same(
             fixture::plane(fixture::head(fixture::fname(
                 body,
                 RoleSeg::Cap(CapEnd::Start),
             ))),
             fixture::plane(target),
         );
-        mate.orient = orient;
+        mate.sensed = Some(editor_core::Sensed {
+            sense: editor_core::MateSense::Same,
+            orient,
+        });
         fixture::write_bundle(doc, at, zeroed(mate)).0
     };
     let (doc, l2) = insert(doc, crate::fixture::stood(b));
@@ -350,9 +353,10 @@ fn a_place_copy_resting_on_the_world_asks_no_lever() {
         on: fixture::plane(fixture::head(fixture::fname(
             body,
             RoleSeg::Cap(CapEnd::Start),
-        ))),
-        to: fixture::flip(top),
-        orient: editor_core::Orientation::IDENTITY,
+        )))
+        .into(),
+        to: top.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let (doc, place) = step(
         doc,
@@ -440,7 +444,7 @@ fn the_world_is_undeletable_and_defines_nothing() {
     let read = fixture::insert_refused(
         &doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 body.into(),
                 BodyRead::plain(Operand::Node(RecipeNodeId::WORLD)),
             ]),
@@ -578,20 +582,18 @@ fn a_bundle_of_two_targets_refuses() {
             editor_core::EntityKind::Vertex,
             at,
             body,
-            RoleSeg::CapVertex(CapEnd::Start, corner),
+            RoleSeg::CapVertex(CapEnd::Start, corner.clone()),
         )))
     };
     let normal = |at| {
-        editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Flip {
-            pose: editor_core::pose::RoleRead::through(
-                fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
-                editor_core::pose::PoseRole::Normal,
-            ),
-        }))
+        editor_core::pose::RoleRead::through(
+            fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
+            editor_core::pose::PoseRole::Normal,
+        )
     };
     let bundle = [
         fixture::mate(point(c), point(a)),
-        fixture::mate(normal(c), normal(b)),
+        fixture::same(normal(c), normal(b)),
     ]
     .into_iter()
     .zip(1..)
@@ -637,16 +639,14 @@ fn a_slide_beside_a_ball_refuses_as_having_no_chart() {
             editor_core::EntityKind::Vertex,
             at,
             body,
-            RoleSeg::CapVertex(CapEnd::Start, corner),
+            RoleSeg::CapVertex(CapEnd::Start, corner.clone()),
         )))
     };
     let normal = |at| {
-        editor_core::Operand::Pose(Box::new(editor_core::pose::PoseDef::Flip {
-            pose: editor_core::pose::RoleRead::through(
-                fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
-                editor_core::pose::PoseRole::Normal,
-            ),
-        }))
+        editor_core::pose::RoleRead::through(
+            fixture::plane(fixture::head(face_in(at, body, RoleSeg::Cap(CapEnd::End)))),
+            editor_core::pose::PoseRole::Normal,
+        )
     };
     // The ball, the direction, and a slide on the direction mate,
     // written whole: the bundle's own refusal.
@@ -660,7 +660,7 @@ fn a_slide_beside_a_ball_refuses_as_having_no_chart() {
                 ),
                 editor_core::Constraint::of_mate(
                     editor_core::ConstraintId::placeholder(2),
-                    fixture::mate(normal(c), normal(a)),
+                    fixture::same(normal(c), normal(a)),
                 ),
                 editor_core::Constraint::of_value(
                     editor_core::ConstraintId::placeholder(3),
@@ -780,7 +780,7 @@ fn a_union_of_an_instances_copy_and_a_block_evaluates() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 fixture::copy(instance, part_body),
                 other.into(),
             ]),
@@ -923,7 +923,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
     let (doc, both) = insert(
         doc,
         Node::Assemble {
-            members: editor_core::Bodies::Spelled(vec![first.into(), second.into()]),
+            members: editor_core::Bodies::spelled(vec![first.into(), second.into()]),
         },
     );
     let (doc, place) = insert(doc, crate::fixture::stood(both));
@@ -934,7 +934,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 BodyRead::plain(Operand::pick(Operand::Node(place), vec![second_read])),
                 BodyRead::plain(Operand::pick(Operand::Node(place), vec![first_read])),
             ]),
@@ -950,7 +950,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
     let (doc, joined) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![first.into(), second.into()]),
+            members: editor_core::Bodies::spelled(vec![first.into(), second.into()]),
         },
     );
     let (doc, through) = insert(doc, crate::fixture::stood(joined));

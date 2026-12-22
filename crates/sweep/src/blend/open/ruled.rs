@@ -7,11 +7,11 @@
 //! straight spine whose two trimlines are lines along the ruling. It
 //! terminates where its supports do: at each end of the requested edge
 //! the two unrequested edges lie in one plane face — the CAP,
-//! classified `CornerConfig::EndFace` by the battery's predicate 6 —
+//! classified a cut-off by the battery's predicate 6 —
 //! and the band is cut off there ([`super::end_face`]) in the cap's
 //! section of it about the spine's crossing: an arc of the band's
 //! radius where the cap is perpendicular to the ruling, of an ellipse
-//! where it is oblique (`RunOutPolicy::CutOffAtEndFace`). Exact and
+//! where it is oblique. Exact and
 //! stored; no new surface kind.
 //!
 //! # The walk, per link
@@ -59,13 +59,13 @@
 //! The convex side has a boolean-built twin beside it — the rod with a
 //! flat, `rod ∖ box`, at
 //! `fillet_h7_transverse_cap::the_rod_with_a_flat_fillets_both_creases_at_the_prism_closed_form`.
-//! The boolean builds neither
-//! concave fixture — the parallel-cylinder union refuses at its
-//! curved-pierce door, the block ∪ cylinder at its join lane — which is
-//! the boolean's ground and not this walk's.
+//! The cylinder–cylinder arm carves on both sides of a parallel rod
+//! pair: the waist's concave creases and the lens's convex ones, each
+//! spelled as an extrude or as a boolean
+//! (`a_rod_pair_fillets_its_cylinder_cylinder_creases`).
 
 use geom::Surface;
-use geom_core::{Bounds, Decide, Real, Tol};
+use geom_core::{Band, Bounds, Decide, Real, Tol};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
@@ -73,11 +73,11 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
 use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
-use crate::blend::battery::EndSection;
+use crate::blend::band_end::EndSection;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
-    ContactCarrier, Described, SourceFaces, chord_site, disagrees, face_of_half, halves_of, op,
-    open_trimline, point_of, unbuilt_chain, unbuilt_geometry, unresolved,
+    ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
+    point_of, unbuilt_chain, unbuilt_geometry, unresolved,
 };
 use geom_brep::EdgeCurveSpec;
 
@@ -91,6 +91,8 @@ pub(in crate::blend) struct RuledPlan<'a, T: Real> {
     ends: [EndCut<T>; 2],
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     /// Plan one ruled link's carve.
     ///
@@ -101,7 +103,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     /// nor a circle ([`EndCut::plan`]);
     /// [`BlendError::UnsupportedChain`]
     /// when a curved support carries a ring, or when a cap rim is itself
-    /// requested; [`BlendError::UnsupportedRunOut`] when a foot lands
+    /// requested; [`BlendError::UnbuiltEnd`] when a foot lands
     /// off its rim; [`BlendError::BodyNotIntact`] when the crease's
     /// halves do not lie in the supports the verdict names, an end is
     /// not among the verdict's end faces, or its incidence is not the
@@ -111,15 +113,17 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         link: AdmittedOpen<'a, T>,
         opens: &[AdmittedOpen<'_, T>],
         end_faces: &[(VertexKey, EndSection<T>)],
+        band: Band,
     ) -> Result<Self, BlendError> {
         let l = link.link();
-        let edge = l.edge;
-        let Surface::Cylinder { axis: tau, .. } = l.blend.surface else {
+        let edge = l.edge();
+        let Surface::Cylinder { frame, .. } = l.blend.surface else {
             return Err(unbuilt_geometry(
                 EntityId::Edge(edge),
                 "a ruled link's band is not a cylinder about its ruling",
             ));
         };
+        let tau = frame.axis();
         let (q_a, q_b) = (
             open_trimline(l, l.face_a)?.origin,
             open_trimline(l, l.face_b)?.origin,
@@ -141,13 +145,13 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
             let fd = body
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
-            if face_of_half(body, half) != Some(face) {
+            if body.face_of_half_edge(half) != Some(face) {
                 return Err(disagrees(
                     EntityId::Edge(edge),
                     "a ruled link's half-edges do not lie in the faces the verdict names",
                 ));
             }
-            let planar = matches!(body.face_surface(face), Some(Surface::Plane { .. }));
+            let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
             if !planar && !fd.rings.is_empty() {
                 return Err(unbuilt_chain(
                     edge,
@@ -158,7 +162,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         }
 
         let mut ends = Vec::with_capacity(2);
-        for v in [l.start, l.end] {
+        for v in [l.start(), l.end()] {
             // The battery's classification, read rather than re-made:
             // predicate 6 tagged this end `EndFace` and the verdict
             // carries it.
@@ -186,7 +190,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
                 (q_a, q_b),
                 tau,
                 section.clone(),
-                &l.blend.surface,
+                (&l.blend.surface, band),
             )?);
         }
         let Ok(ends) = <[EndCut<T>; 2]>::try_from(ends) else {
@@ -219,9 +223,11 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
 /// # Errors
 ///
 /// [`BlendError::Op`] when an Euler operator refuses;
-/// [`BlendError::UnsupportedRunOut`] / [`BlendError::UnsupportedGeometry`]
+/// [`BlendError::UnbuiltEnd`] / [`BlendError::UnsupportedGeometry`]
 /// from a cut-off ([`cut_off`]); [`BlendError::BodyNotIntact`] where a
 /// cycle read disagrees with the plan.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the ruled
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,
@@ -230,7 +236,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
-    let crease = l.edge;
+    let crease = l.edge();
     let mut described: Described<T> = Vec::new();
 
     // ---- (1) Per cap: the cut-off ([`cut_off`]) — both rims split at
@@ -278,7 +284,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         described.push((
             created.edge,
             ContactCarrier::TrimLine(open_trimline(l, face)?),
-            crease,
+            crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
         trims.push(created.edge);
@@ -307,7 +313,7 @@ fn band_face<T: Decide>(
 ) -> Result<FaceKey, BlendError> {
     let (hp, hm) = halves_of(body, trim)
         .ok_or_else(|| unresolved(EntityId::Edge(trim), "a trimline this carve minted"))?;
-    match (face_of_half(body, hp), face_of_half(body, hm)) {
+    match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
         (Some(f1), Some(f2)) if f1 == support => Ok(f2),
         (Some(f1), Some(_)) => Ok(f1),
         _ => Err(unresolved(

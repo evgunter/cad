@@ -3,8 +3,8 @@
 //!
 //! The behaviour of Open was never the defect. `docio::open` and
 //! `SessionOp::Open` are exercised in `doc_io.rs` and always were; the
-//! typed door works, the resolver rebinds, the log replays, the round
-//! trip is byte-stable. What went untested was what opening a document
+//! typed door works, the resolver rebinds, the round trip is
+//! byte-stable. What went untested was what opening a document
 //! COSTS: a request the budget does not bind must be drawn as asked,
 //! and one it binds must be coarsened to a picture near the budget
 //! rather than left to make Open wait on millions of triangles.
@@ -57,34 +57,11 @@ fn gallery_ring(tol: Tol) -> DocSession {
 /// The same fixture as a document, for the rows that open every
 /// document the same way.
 fn gallery_ring_doc(tol: Tol) -> ProfileDoc {
-    let text = crate::common::GALLERY_RING;
     // The fixture is stamped at the ε it was born at; `doc_io.rs` owns
-    // the re-stamp and the proof that ε is its only ε-dependent byte.
-    // Here the document only has to LOAD, so the born-at ε is fine and
-    // the row runs at whatever the draw gave it.
-    let loaded = match pncad::document::load(text, tol) {
-        Ok(loaded) => loaded,
-        Err(_) => {
-            // A different ε row: re-stamp exactly as `doc_io` does.
-            let probe: pncad::document::Doc<pncad::document::ProfileProgram> =
-                pncad::document::Doc::empty_derived("budget-epsilon-probe", tol);
-            let probe_text =
-                pncad::document::save(&probe, &[], tol).expect("an empty document saves");
-            let is_epsilon = |line: &str| line.trim_start().starts_with("\"epsilon\":");
-            let wanted = probe_text
-                .lines()
-                .find(|line| is_epsilon(line))
-                .expect("a saved document records its ε");
-            let mut restamped: String = text
-                .lines()
-                .map(|line| if is_epsilon(line) { wanted } else { line })
-                .collect::<Vec<&str>>()
-                .join("\n");
-            restamped.push('\n');
-            pncad::document::load(&restamped, tol).expect("the re-stamped fixture loads")
-        }
-    };
-    loaded.snapshot
+    // the proof that ε is its only ε-dependent byte. Here the document
+    // only has to LOAD, at whatever ε the draw gave the row.
+    pncad::document::load(&crate::common::gallery_ring_at(tol), tol)
+        .expect("the re-stamped fixture loads")
 }
 
 fn delta(value: f64) -> DisplayTolerance {
@@ -121,13 +98,14 @@ fn the_gallery_ring_at_the_starting_delta_is_inside_the_budget() {
 /// The other side of the same rule: a document the budget does not
 /// bind is drawn at exactly the δ it was asked for, and says nothing.
 ///
-/// The startup plate is the application's own first picture, so if the
-/// budget ever started moving δ here, every session would open on a
-/// coarsened picture with a status line explaining itself.
+/// The plate fixture is a small part of the kind a session opens on,
+/// so if the budget ever started moving δ here, every such session
+/// would open on a coarsened picture with a status line explaining
+/// itself.
 #[test]
 fn a_document_inside_the_budget_is_drawn_as_asked() {
     let tol = Tol::witness();
-    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the startup document");
+    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the plate fixture");
     let mut session = crate::common::inline_without_door(doc, tol);
     session.pump();
     let body = session.landed_body().expect("the plate gathers");
@@ -193,45 +171,47 @@ fn a_coarsened_picture_says_so_in_both_numbers() {
 const COARSEST_DELTA: f64 = f64::MAX * 1.0e-3;
 
 /// **The property, over one δ the door accepts**: the render reads back
-/// through the millimetre conversion the δ field commits with, and
-/// lands on a δ the door accepts within the render's own stated
-/// accuracy.
+/// through the millimetre unit's text door
+/// (`quantity::UnitDef::canonical`) as a δ the door accepts, within the
+/// render's own stated accuracy.
+///
+/// Read in metres, where the told rule's grid is: a told length is
+/// never finer than the spacing of the canonical floats at its value,
+/// so at a subnormal δ one float of metres is the whole of it (a
+/// thousand of the millimetre float's gaps), and at the coarsest δ the
+/// render is a number of millimetres no float holds, which the text door
+/// reads all the same.
 ///
 /// **The character bound is asserted separately**
 /// ([`fits_and_reads_back_as_a_delta`]), because it is not part of the
-/// property: from `1.7975e305` up the millimetre value is in the band
-/// `readout` spells exactly rather than in four figures (its
-/// `the_top_of_the_type_is_spelled_exactly`), and that spelling is
-/// twenty-two characters.
+/// property.
 fn reads_back_as_a_delta(d: DisplayTolerance) {
+    let (read, text) = reads_back_near(d);
+    assert!(
+        DisplayTolerance::new(read).is_ok(),
+        "δ {:e} m renders as {text} mm, which is not a δ this door accepts",
+        d.get()
+    );
+}
+
+/// [`reads_back_as_a_delta`]'s nearness half alone: the render read back
+/// through the text door, in metres, and the render itself.
+fn reads_back_near(d: DisplayTolerance) -> (f64, String) {
     let text = d.render_in(MM);
-    // The millimetre value is formed here by a DIFFERENT operation from
-    // the render's, so the check does not agree with it by
-    // construction: the render divides by the `mm` row's factor
-    // (`props::written`), and this multiplies by a thousand. The two
-    // roundings part by at most two ulps (the factor's own rounding and
-    // each operation's), so the text must read back, within the
-    // render's own grid, as one of the five values that close to the
-    // product. A render in any other unit misses by a factor.
-    let mm = d.get() * 1.0e3;
-    let read: f64 = text.parse().unwrap_or_else(|error| {
-        panic!("δ {mm} mm renders as {text}, which is not a number at all: {error}")
-    });
+    let delta = d.get();
+    let read = pncad::quantity::Decimal::parse(&text)
+        .map(|number| MM.def().canonical(&number))
+        .unwrap_or_else(|| panic!("δ {delta:e} m renders as {text} mm, which is not a number"));
+    // Four figures, and half of a tenth of ε (1e-10 m) where that is
+    // finer; never finer than half the decade step above the floats'
+    // gap at δ, and a float of slack for the text door's rounding.
+    let gap = delta.next_up() - delta;
+    let grid = ((0.5e-10_f64).min(delta * 5.0e-4) * (1.0 + 1.0e-9)).max(5.0 * gap);
     assert!(
-        DisplayTolerance::new(read * 1.0e-3).is_ok(),
-        "δ {mm} mm renders as {text}, which is not a δ this door accepts"
+        (read - delta).abs() <= grid + gap,
+        "δ {delta:e} m renders as {text} mm, further from it than the render's own grid"
     );
-    let near = [
-        mm.next_down().next_down(),
-        mm.next_down(),
-        mm,
-        mm.next_up(),
-        mm.next_up().next_up(),
-    ];
-    assert!(
-        near.iter().any(|&value| readout::reads_back(&text, value)),
-        "δ {mm} mm renders as {text}, further from it than the render's own grid"
-    );
+    (read, text)
 }
 
 /// [`reads_back_as_a_delta`], and inside the character bound — which is
@@ -259,8 +239,8 @@ fn fits_and_reads_back_as_a_delta(d: DisplayTolerance) {
 /// **The population is every δ the door accepts, and the row reaches
 /// both ends of it.** A geometric grid carries the millimetre and metre
 /// magnitudes a user types; the ends it cannot reach are named, and they
-/// now include the TOP — [`COARSEST_DELTA`], the band below it where the
-/// millimetre value is spelled exactly, and the last δ under that band.
+/// now include the TOP — [`COARSEST_DELTA`], the band below it where
+/// four figures round out of the format, and the last δ under that band.
 /// The row used to stop at a kilometre, three hundred decades short,
 /// and so stated a universal it never tested at the end where the
 /// millimetre conversion is what gives way.
@@ -309,9 +289,19 @@ fn no_delta_renders_as_a_number_a_delta_cannot_be() {
     // is, and — one `f64` below the band — the last δ four figures
     // still carry, which is nine characters again.
     const BAND_LOW: f64 = 1.7975e305;
-    for end in [BAND_LOW, COARSEST_DELTA] {
-        reads_back_as_a_delta(delta(end));
-    }
+    reads_back_as_a_delta(delta(BAND_LOW));
+    // The coarsest δ is told on the nearest grid point, and that is one
+    // float above it, a δ the door refuses: a told δ rounds to nearest
+    // rather than to the side a δ can be
+    // (`work/vgeom/a-told-delta-at-the-top-of-the-type-reads-back-as-one-the-door-refuses.md`).
+    // The δ field's own text is exact and is not this render
+    // (`DisplayTolerance::field_text_in`).
+    let (read, _) = reads_back_near(delta(COARSEST_DELTA));
+    assert!(
+        DisplayTolerance::new(read).is_err(),
+        "the coarsest δ's render reads back as a δ the door accepts: the row \
+         above is closed and this case rejoins the band"
+    );
     fits_and_reads_back_as_a_delta(delta(f64::from_bits(BAND_LOW.to_bits() - 1)));
     // And PAST the bound, where the door's own answer decides: a δ it
     // accepts owes this property like any other, and a δ it refuses is
@@ -406,10 +396,10 @@ fn the_two_deltas_the_fixed_three_decimal_render_lied_about() {
 /// **What the render does to a budget δ's seventeen significant
 /// figures: it shows the ones the grid asks for.** `fit_delta` solves
 /// `constant / budget`, so a δ the budget chose is a quotient with no
-/// short spelling at all. The render's grid is capped a decade below ε,
-/// so the figures it keeps here are the ones that tell this δ from the
-/// next one the kernel could distinguish — seven, not four and not
-/// seventeen — and this text is still a render and never a commit path.
+/// short spelling at all. The render's grid is four figures, and a
+/// tenth of ε where that is finer; a tenth of ε is 1e-7 mm, coarser
+/// than this δ's fourth figure, so four are kept, and this text is
+/// still a render and never a commit path.
 #[test]
 fn a_budget_delta_renders_to_the_grid_rather_than_to_its_figures() {
     // A constant in triangle·metres, exactly as `fit_delta` forms it.
@@ -421,11 +411,7 @@ fn a_budget_delta_renders_to_the_grid_rather_than_to_its_figures() {
     let exact = format!("{mm}");
     assert_eq!(exact, "0.0003746123456789012", "seventeen figures");
     let rendered = d.render_in(MM);
-    assert_eq!(rendered, "0.0003746123", "and the render keeps seven");
-    assert!(
-        readout::reads_back(&rendered, mm),
-        "which is the whole claim: {rendered} names {mm} on the render's grid"
-    );
+    assert_eq!(rendered, "0.0003746", "and the render keeps four");
     assert!(
         exact.chars().count() > rendered.chars().count(),
         "a δ the budget chose has no spelling this short that is exact"
@@ -455,7 +441,7 @@ struct Answer {
     document: &'static str,
     requested: f64,
     delta: f64,
-    requested_cost: Option<usize>,
+    requested_cost: Option<f64>,
     largest_probe: usize,
     probe_triangles: usize,
     stop: ProbeStop,
@@ -612,7 +598,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 152,
-        probe_triangles: 320,
+        probe_triangles: 312,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -621,7 +607,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 544,
-        probe_triangles: 712,
+        probe_triangles: 704,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -647,8 +633,8 @@ const ANSWERS: &[Answer] = &[
         requested: 0.0001,
         delta: 0.0001,
         requested_cost: None,
-        largest_probe: 4520,
-        probe_triangles: 7816,
+        largest_probe: 456,
+        probe_triangles: 512,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -656,8 +642,8 @@ const ANSWERS: &[Answer] = &[
         requested: 5e-6,
         delta: 5e-6,
         requested_cost: None,
-        largest_probe: 81208,
-        probe_triangles: 84504,
+        largest_probe: 2056,
+        probe_triangles: 2584,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -846,7 +832,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1790,
-        probe_triangles: 2628,
+        probe_triangles: 2618,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -854,8 +840,8 @@ const ANSWERS: &[Answer] = &[
         requested: 5e-6,
         delta: 5e-6,
         requested_cost: None,
-        largest_probe: 28022,
-        probe_triangles: 28860,
+        largest_probe: 27980,
+        probe_triangles: 28808,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -863,17 +849,18 @@ const ANSWERS: &[Answer] = &[
         requested: 0.0001,
         delta: 0.0001,
         requested_cost: None,
-        largest_probe: 15296,
-        probe_triangles: 18484,
+        largest_probe: 15254,
+        probe_triangles: 18400,
         stop: ProbeStop::AtTheRequest,
     },
+    // The one-band die's cost, exact as the fit computes it.
     Answer {
         document: "die_composed_tour",
         requested: 5e-6,
-        delta: 1.1491461478031494e-5,
-        requested_cost: Some(2298292),
-        largest_probe: 118466,
-        probe_triangles: 164824,
+        delta: 1.1248938565032009e-5,
+        requested_cost: Some(2249787.7130064014),
+        largest_probe: 113006,
+        probe_triangles: 161590,
         stop: ProbeStop::Converged,
     },
     Answer {
@@ -925,7 +912,7 @@ const ANSWERS: &[Answer] = &[
         document: "tube_ring",
         requested: 5e-6,
         delta: 3.2195327962043786e-5,
-        requested_cost: Some(6439065),
+        requested_cost: Some(6439065.592408757),
         largest_probe: 122840,
         probe_triangles: 127448,
         stop: ProbeStop::Converged,
@@ -943,7 +930,7 @@ const ANSWERS: &[Answer] = &[
         document: "tube_arc",
         requested: 5e-6,
         delta: 5.1423363626906294e-6,
-        requested_cost: Some(1028467),
+        requested_cost: Some(1028467.2725381259),
         largest_probe: 121948,
         probe_triangles: 127196,
         stop: ProbeStop::Converged,
@@ -961,7 +948,7 @@ const ANSWERS: &[Answer] = &[
         document: "hollow_tube_elbow",
         requested: 5e-6,
         delta: 1.4101095536214232e-5,
-        requested_cost: Some(2820219),
+        requested_cost: Some(2820219.107242846),
         largest_probe: 118284,
         probe_triangles: 123772,
         stop: ProbeStop::Converged,
@@ -979,7 +966,7 @@ const ANSWERS: &[Answer] = &[
         document: "hollow_tube_ring",
         requested: 5e-6,
         delta: 5.856286274679293e-5,
-        requested_cost: Some(11712572),
+        requested_cost: Some(11712572.549358586),
         largest_probe: 115860,
         probe_triangles: 120436,
         stop: ProbeStop::Converged,
@@ -990,7 +977,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 100,
-        probe_triangles: 236,
+        probe_triangles: 136,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1008,7 +995,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1608,
-        probe_triangles: 2376,
+        probe_triangles: 2368,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1016,8 +1003,8 @@ const ANSWERS: &[Answer] = &[
         requested: 5e-6,
         delta: 5e-6,
         requested_cost: None,
-        largest_probe: 7160,
-        probe_triangles: 7928,
+        largest_probe: 7148,
+        probe_triangles: 7908,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1026,7 +1013,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1162,
-        probe_triangles: 1802,
+        probe_triangles: 1798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1035,7 +1022,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 5162,
-        probe_triangles: 5802,
+        probe_triangles: 5798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1075,6 +1062,24 @@ const ANSWERS: &[Answer] = &[
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
+        document: "path_sweeps",
+        requested: 0.0001,
+        delta: 0.0001,
+        requested_cost: None,
+        largest_probe: 868,
+        probe_triangles: 1260,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
+        document: "path_sweeps",
+        requested: 5e-6,
+        delta: 5e-6,
+        requested_cost: None,
+        largest_probe: 3688,
+        probe_triangles: 4080,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
         document: "gallery_ring",
         requested: 0.0001,
         delta: 0.0001,
@@ -1087,7 +1092,7 @@ const ANSWERS: &[Answer] = &[
         document: "gallery_ring",
         requested: 5e-6,
         delta: 8.236822876478181e-6,
-        requested_cost: Some(1647364),
+        requested_cost: Some(1647364.575295636),
         largest_probe: 122340,
         probe_triangles: 126488,
         stop: ProbeStop::Converged,
@@ -1284,7 +1289,7 @@ fn gallery_documents(tol: Tol) -> Vec<(&'static str, ProfileDoc)> {
 }
 
 /// What a body tessellates to at one δ, in triangles.
-fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
+fn triangles_at(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> usize {
     let mesh = pncad::mesh::tessellate(body, delta, tol)
         .unwrap_or_else(|error| panic!("a body tessellates at δ = {delta}: {error:?}"));
     mesh.patches.iter().map(|patch| patch.triangles.len()).sum()
@@ -1292,7 +1297,7 @@ fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
 
 /// The mesh's own extent — the diagonal of its points' bounding box,
 /// the way `scene::fit_delta` reads it off the scale probe.
-fn extent_of(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> f64 {
+fn extent_of(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> f64 {
     let mesh = pncad::mesh::tessellate(body, delta, tol).expect("a body tessellates");
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in &mesh.positions {

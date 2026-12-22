@@ -56,6 +56,7 @@ pub mod bud;
 pub mod chain;
 pub mod chaintol;
 pub mod checks;
+pub mod clevis;
 mod crosslap;
 mod curvedcut;
 mod cutaway;
@@ -93,11 +94,12 @@ mod uvdump;
 pub mod walls;
 mod world;
 
+use pncad::document::ProfileDoc;
 use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 use pncad::prelude::{Evaluation, RecipeNodeId};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{Body, ContactRecords, EulerCounts, MassMeasurement, Settle};
+use pncad::topo::{AtRestBody, Body, Budget, ContactRecords, EulerCounts, Question, Settle};
 
 /// One body of a tour scene: its own STL/STEP exports, its own
 /// validation posture. `contacts` is `Some` exactly when the body is a
@@ -119,10 +121,6 @@ pub struct SceneBody {
     /// shape whose point is what happens INSIDE it (a neck entering a
     /// body wall) cannot be read from an opaque render at any camera.
     transparency: u8,
-    /// `Some(pin)` when the SCENE declares this body to be past the
-    /// STEP writer's named subset frontier. See
-    /// [`SceneBody::step_at_frontier`].
-    step_frontier: Option<StepFrontierPin>,
     /// The durable name of every face of this body, where the scene
     /// built it from an evaluated document and could hand one over.
     /// See [`SceneBody::named`].
@@ -130,6 +128,9 @@ pub struct SceneBody {
     /// `Some(δ)` when the scene asks this body for a finer chordal
     /// deviation than its own [`TourStop::delta`]. See [`SceneBody::finer`].
     delta: Option<f64>,
+    /// The STEP file the body's document wrote, where it came out of
+    /// one; `None` writes the body itself. See [`SceneBody::of_node`].
+    step: Option<String>,
 }
 
 impl SceneBody {
@@ -144,9 +145,9 @@ impl SceneBody {
             at_rest: false,
             color,
             transparency: 0,
-            step_frontier: None,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -191,37 +192,15 @@ impl SceneBody {
         }
     }
 
-    /// **The scene DECLARES this body past the STEP writer's named
-    /// subset frontier**, and takes on the obligation that goes with
-    /// saying so.
-    ///
-    /// The STEP arm below refuses to drop a body from the manifest on
-    /// a frontier refusal, on the grounds that a scene which
-    /// legitimately enters that class has to say so where it is built.
-    /// This is that door, and it is a PROBE in the `walls` sense, not
-    /// a suppression: the export still runs on every pass, and
-    /// `pinned` — an EXACT variant test the scene supplies, exactly as
-    /// a wall probe supplies one — is the only outcome that passes
-    /// quietly. A different refusal fails the tour even when it is a
-    /// neighbouring variant of the same frontier CLASS, because a
-    /// probe that accepts the class cannot notice the frontier moving
-    /// inside it. SUCCESS fails it too, and `retire` then says what to
-    /// do with the scene.
-    ///
-    /// Its manifest entry carries a null `step`. That is a legitimate
-    /// value of the format (`demos/manifest.py`), and the readers that
-    /// take it are named there: the kernel lane never reads the field,
-    /// and the FreeCAD lane — whose whole subject is OCC re-tessellating
-    /// OUR STEP — has nothing to import for such a body and says so
-    /// rather than drawing it from the mesh, because a cell drawn from
-    /// the STL in that lane would look like OCC evidence and be none.
-    fn step_at_frontier(
-        mut self,
-        pinned: fn(&pncad::step_export::StepExportError) -> bool,
-        retire: &'static str,
+    /// A door's finished RESULT, validated as [`Self::seamed`] against
+    /// the contact records it holds.
+    fn finished(
+        name: impl Into<String>,
+        color: [f64; 3],
+        body: pncad::topo::AtRestBody<f64>,
     ) -> Self {
-        self.step_frontier = Some(StepFrontierPin { pinned, retire });
-        self
+        let contacts = body.records().clone();
+        Self::seamed(name, color, body.into_body(), contacts)
     }
 
     /// A boolean RESULT: validated at tier 3′ against the op's own
@@ -243,9 +222,9 @@ impl SceneBody {
             at_rest: false,
             color,
             transparency: 0,
-            step_frontier: None,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -280,9 +259,9 @@ impl SceneBody {
             at_rest: true,
             color,
             transparency: 0,
-            step_frontier: None,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -300,6 +279,56 @@ impl SceneBody {
         self.face_names = Some(face_names(ev, node, &self.body));
         self
     }
+
+    /// **This body is `node`'s value in `ev`**, so its STEP file leaves
+    /// through the document's own door ([`node_step`]) rather than the
+    /// body writer.
+    fn of_node(mut self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
+        self.step = Some(node_step(&self.name, ev, node, tol));
+        self
+    }
+
+    /// **This body is `doc`'s product in `ev`**, so its STEP file is
+    /// the whole document's ([`product_step`]).
+    fn of_product(mut self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
+        self.step = Some(product_step(&self.name, doc, ev, tol));
+        self
+    }
+}
+
+/// The STEP options every tour export writes under: the body's name as
+/// its product name.
+fn step_options(name: &str) -> pncad::step_export::StepOptions {
+    pncad::step_export::StepOptions {
+        product_name: name.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// **`node`'s value in `ev` as a STEP file named `name`**, through the
+/// document's export door ([`pncad::export::step_for_node`]).
+///
+/// # Panics
+///
+/// If the door refuses.
+pub fn node_step(name: &str, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> String {
+    pncad::export::step_for_node(ev, node, &step_options(name), tol)
+        .unwrap_or_else(|e| panic!("{name}: the document's STEP door refused: {e}"))
+}
+
+/// **`doc`'s product in `ev` as a STEP file named `name`**, through the
+/// whole document's export door ([`pncad::export::export_document_step`]).
+///
+/// # Panics
+///
+/// If the door refuses.
+pub fn product_step(name: &str, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> String {
+    pncad::export::export_document_step(ev, doc, &step_options(name), tol).unwrap_or_else(|e| {
+        panic!(
+            "{name}: the document's STEP door refused: {}",
+            e.spoken(doc)
+        )
+    })
 }
 
 /// Every face of `body` named through the façade's own door
@@ -354,7 +383,7 @@ pub struct View {
 /// `TourStop`, not `Stop`, so it is never read as the measurement's
 /// [`pncad::topo::Stop`], which this file also matches on.
 pub struct TourStop {
-    name: &'static str,
+    pub name: &'static str,
     /// Montage caption (defaults to `name` when empty).
     caption: String,
     /// Whether the scene is a montage panel (aux proof renders — the
@@ -372,37 +401,16 @@ pub struct TourStop {
 
 /// A body entry for the scene manifest: file stems + render color.
 ///
-/// The STL stem is unconditional: every tour body tessellates and
-/// exports one, and [`run_body`] fails the tour on any refusal rather
-/// than emitting a body without it. The STEP stem is not, and there
-/// are two ways a null gets here — kept distinct because they say
-/// different things. The wild-corpus generator writes one for every
-/// cell, because its STEP is an input FIXTURE rather than something it
-/// exported; a tour body writes one only when its scene DECLARED the
-/// writer's named subset frontier ([`SceneBody::step_at_frontier`]),
-/// which is a probed refusal, not a skipped export.
-/// `demos/manifest.py` is where the field's nullability is stated for
-/// both readers.
+/// Both stems are unconditional: every tour body tessellates and
+/// exports both files, and [`run_body`] fails the tour on any refusal
+/// rather than emitting a body without one. The format's `step` is
+/// nullable for the wild-corpus generator, whose STEP is an input
+/// fixture rather than something it exported (`demos/manifest.py`).
 struct ManifestBody {
     stl: String,
-    /// `None` for a body whose scene declared the writer's frontier
-    /// (`SceneBody::step_at_frontier`) — serialized as a null.
-    step: Option<String>,
+    step: String,
     color: [f64; 3],
     transparency: u8,
-}
-
-/// A scene's declaration that one of its bodies is past the STEP
-/// writer's named subset frontier: the EXACT refusal it pins, and what
-/// to do when that stops being true.
-struct StepFrontierPin {
-    /// An exact-variant test, supplied by the scene. `walls::wall`'s
-    /// `pinned` argument is the same idea in the same words: a probe
-    /// that accepts a whole refusal CLASS cannot notice the frontier
-    /// moving inside it.
-    pinned: fn(&pncad::step_export::StepExportError) -> bool,
-    /// What to do with the scene when the export stops refusing.
-    retire: &'static str,
 }
 
 /// Whether a boolean result declares no contacts, which is how its
@@ -415,17 +423,84 @@ fn declares_no_contacts(contacts: &ContactRecords) -> bool {
     contacts.cell_pairs().next().is_none()
 }
 
-/// The writer's named subset frontier, as one list. Refusals in this
-/// class say a tour SCENE grew past the writer; everything else says
-/// the writer broke. Only the UNDECLARED arm asks this question — a
-/// declaring scene pins its own variant, which is narrower.
-fn named_subset_frontier(e: &pncad::step_export::StepExportError) -> bool {
-    matches!(
-        e,
-        pncad::step_export::StepExportError::UnsupportedSurface { .. }
-            | pncad::step_export::StepExportError::UnsupportedCurve { .. }
-            | pncad::step_export::StepExportError::VoidShellUnsupported { .. }
-    )
+/// What a user sees taking a hollow body through STEP: the export, and
+/// the re-import, which ships one solid with the same shell roles.
+pub struct StepRoundTrip {
+    /// The re-imported solid's `Void` shells.
+    pub voids: usize,
+    /// The re-imported body's certified volume (m³).
+    pub volume: f64,
+}
+
+/// Exports `body` and imports the text back through the public doors,
+/// panicking, named by `label`, on a refusal at either. The re-import
+/// is one solid of one `Outer` shell with as many cavities as the body
+/// has, whose certified volume overlaps the body's own (both enclosures
+/// of one true volume, plus a fold-order slop of `1e-12·|V|`)
+/// ([`StepRoundTrip`]).
+pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip {
+    let finished = pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
+        .unwrap_or_else(|e| panic!("{label}: the at-rest gate refused: {e:?}"));
+    let text = pncad::step_export::step_string(&finished, &step_options(label), tol)
+        .unwrap_or_else(|e| panic!("{label}: STEP export refused: {e:?}"));
+    read_back(label, &text, &finished, tol)
+}
+
+/// **The re-import of `text`**, a STEP file written for `exported`,
+/// held to the same claims as [`step_round_trip`]. For a file that a
+/// document door wrote.
+pub fn read_back(label: &str, text: &str, exported: &AtRestBody<f64>, tol: Tol) -> StepRoundTrip {
+    let back = match pncad::step_import::import_step(text, &Default::default(), tol) {
+        Ok(pncad::step_import::StepImport::Solid { body, .. }) => body,
+        Ok(_) => panic!("{label}: the STEP re-import is not a solid"),
+        Err(e) => panic!("{label}: STEP re-import refused: {e:?}"),
+    };
+    let roles = |body: &pncad::topo::AtRestBody<f64>, which: &str| {
+        let rows = pncad::topo::classify_shells(body, tol)
+            .unwrap_or_else(|e| panic!("{label}: the {which} shells classify: {e:?}"));
+        let count = |role| rows.iter().filter(|row| row.role == role).count();
+        (
+            count(pncad::topo::ShellRole::Outer),
+            count(pncad::topo::ShellRole::Void),
+        )
+    };
+    let (outers, voids) = roles(&back, "re-imported");
+    assert_eq!(
+        back.solids().count(),
+        1,
+        "{label}: re-imported as one solid"
+    );
+    assert_eq!(
+        outers, 1,
+        "{label}: the re-imported solid has one outer shell"
+    );
+    assert_eq!(
+        voids,
+        roles(exported, "exported").1,
+        "{label}: the re-import keeps the exported body's cavities"
+    );
+    let measured = |body: &pncad::topo::AtRestBody<f64>, which: &str| {
+        pncad::topo::mass_properties(body, tol, printed())
+            .unwrap_or_else(|e| panic!("{label}: the {which} body measures: {e:?}"))
+            .enclosure
+    };
+    let (built, read) = (
+        measured(exported, "exported"),
+        measured(&back, "re-imported"),
+    );
+    assert!(
+        (read.volume - built.volume).abs()
+            <= read.volume_pad + built.volume_pad + 1e-12 * built.volume.abs(),
+        "{label}: re-imported volume {} ± {} against the exported {} ± {}",
+        read.volume,
+        read.volume_pad,
+        built.volume,
+        built.volume_pad
+    );
+    StepRoundTrip {
+        voids,
+        volume: read.volume,
+    }
 }
 
 /// The mesh's own surface area: the sum over its triangles, written
@@ -448,72 +523,42 @@ fn mesh_area(mesh: &pncad::mesh::Mesh) -> f64 {
     area
 }
 
+/// **What the tour may spend on a measurement**: 2^16 readings of the
+/// measured surface, which buys a one-span rational face the round the
+/// kernel's own questions were calibrated on.
+pub const BUDGET: Budget = Budget::readings(65536.0);
+
 /// **The tour's stated precision**: every number it prints is read to
-/// 1.024 µm of mean boundary displacement, a fixed length whatever ε a
-/// run is at. A row whose own claim needs a finer width states that one.
-pub fn printed<T: pncad::geom_core::Real>() -> Settle<T> {
-    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6))
+/// 1.024 µm of mean boundary displacement over the measured surface, a
+/// fixed length whatever ε a run is at, within [`BUDGET`]. A row whose
+/// own claim needs a finer width states that one.
+pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
+    Settle::Resolution(pncad::quantity::Length::from_meters(1.024e-6)).within(BUDGET)
 }
 
-/// The measurement door at the printed precision, for the one arm that
-/// still has to ask it.
-fn reported(label: &str, body: &Body<f64>, tol: Tol) -> MassMeasurement<f64> {
-    pncad::topo::mass_properties(&crate::booleans::at_rest(body, tol), tol, printed())
-        .unwrap_or_else(|e| panic!("{label}: mass properties failed: {e:?}"))
-}
-
-/// A gate's certificate, measured on at the printed precision.
-///
-/// Both gates run a certified quadrature (tier 3's check 7 and 3′'s
-/// are the same check), so every body here is measured by the gate it
-/// was already going to pass through and by nothing else. A body whose
-/// faces stop short of the precision is VALID, and what the tour reports
-/// for it is the bracket its measurement reached; a refusal is a body
-/// with no volume at all, and stays fail-loud.
-fn continued<T: Gated>(
-    label: &str,
-    certificate: pncad::topo::SignCertificate<'_, T>,
-) -> MassMeasurement<T> {
-    certificate
-        .measure(printed())
-        .unwrap_or_else(|refusal| panic!("{label}: mass properties failed: {refusal}"))
-}
-
-/// The scalars a body is gated and measured at: the tour's `f64`, and
-/// the K sweep's recording `Probe` (`probe.rs`).
-trait Gated:
-    pncad::geom_core::Decide + pncad::geom_core::CertifiedBounds + pncad::topo::AtRestPolicy
-{
-}
-
-impl<T> Gated for T where
-    T: pncad::geom_core::Decide + pncad::geom_core::CertifiedBounds + pncad::topo::AtRestPolicy
-{
-}
-
-/// The tier-3 or tier-3′ gate a body that is not at rest passes — 3′
-/// with the op's contact records for a boolean result, plain tier 3
-/// otherwise (on contact-free bodies the two agree) — continued to the
-/// number where the quadrature can reach it. One home for the tour and
-/// the K sweep, so both measure a body through the same door.
-fn gated<T: Gated>(
-    label: &str,
-    body: &Body<T>,
-    contacts: Option<&ContactRecords>,
-    tol: Tol,
-) -> MassMeasurement<T> {
-    match contacts {
-        Some(contacts) => continued(
-            label,
-            pncad::topo::validate_pseudomanifold_certificate(body, contacts, tol).unwrap_or_else(
-                |e| panic!("{label}: tier-3' (contact-record) validation failed: {e:?}"),
-            ),
-        ),
-        None => continued(
-            label,
-            pncad::topo::validate_geometric_certificate(body, tol)
-                .unwrap_or_else(|e| panic!("{label}: tier-3 geometric validation failed: {e:?}")),
-        ),
+/// **The body a scene body finishes as**, the one body the tour and
+/// the budget sweep measure and mesh: finished with the contacts it
+/// declares. Where an at-rest body does not finish with its census's
+/// records, it is finished as its solids alone, as the measurement door
+/// reads it, that refusal is narrated as its one 3′ line, and the flag
+/// is set; any other refusal is fail-loud.
+pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (AtRestBody<f64>, bool) {
+    let label = &sb.name;
+    let built = pncad::topo::Built::of(sb.body.clone());
+    let built = match &sb.contacts {
+        Some(contacts) => built.recording(contacts.clone()),
+        None => built,
+    };
+    match pncad::topo::finish(built, tol) {
+        Ok(finished) => (finished, false),
+        Err(e) if sb.at_rest => {
+            println!(
+                "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
+                 finished as its solids alone"
+            );
+            (crate::booleans::at_rest(&sb.body, tol), true)
+        }
+        Err(e) => panic!("{label}: tier-3 validation failed: {e}"),
     }
 }
 
@@ -532,44 +577,45 @@ fn run_body(
     pncad::topo::validate_closed(&sb.body)
         .unwrap_or_else(|e| panic!("{label}: tier-2 closed-solid validation failed: {e:?}"));
 
-    // Tier 3 / 3′: boolean results validate AS THEY ARE, with the
-    // op's contact records (3′); everything else through the plain
-    // geometric gate (on contact-free bodies the two gates agree).
+    // Tier 3 / 3′, once: the body finishes ([`finished`]), and that
+    // finished body is what the tour measures and meshes. A boolean
+    // result's records are then held to 3′ (`validate_pseudomanifold`,
+    // the census from the finish's kept verdict); everything else stands
+    // on the plain geometric gate (on contact-free bodies the two
+    // agree). The measurement continues the finish's own certificate
+    // (`AtRestBody::measure`), so a body is measured by the gate it
+    // passed and not a second time after it
+    // (`work/perf/gate-then-measure-pays-two-quadratures.md`).
     //
-    // Every arm takes the gate door that HANDS ITS MEASUREMENT BACK,
-    // so a body is measured by the gate it passes and not a second
-    // time after it
-    // (`work/perf/gate-then-measure-pays-two-quadratures.md`). Both
-    // doors stop at the same level — the sign, and a continuation to
-    // the number — so every arm continues the certificate the same way.
-    let measured = match &sb.contacts {
-        Some(contacts) if sb.at_rest => {
-            match pncad::topo::validate_pseudomanifold_certificate(&sb.body, contacts, tol) {
-                Ok(certificate) => {
-                    println!("   [{label}] tier-3' at rest: every declaration certified");
-                    continued(label, certificate)
-                }
-                // The at-rest arm TOLERATES its refusal — the scene
-                // asserts the verdict, so the tour narrates it and
-                // carries on — and a refused gate has no certificate
-                // to hand back, so this is the one body in the walk
-                // that still pays the reporting door separately.
-                Err(e) => {
-                    println!(
-                        "   [{label}] tier-3' at rest: {} finding(s), attributed at the assembly \
-                         door (the scene asserts the verdict)",
-                        e.len()
-                    );
-                    reported(label, &sb.body, tol)
-                }
-            }
-        }
-        contacts => gated(label, &sb.body, contacts.as_ref(), tol),
-    };
+    // The at-rest arm TOLERATES a 3′ refusal: the scene asserts the
+    // verdict at the assembly door, so the tour narrates it and carries
+    // on.
+    let (finished, solids_alone) = finished(sb, tol);
+    match &sb.contacts {
+        // The refusal above is the at-rest verdict, narrated once.
+        Some(_) if solids_alone => {}
+        Some(contacts) if sb.at_rest => match finished.validate_pseudomanifold(contacts, tol) {
+            Ok(()) => println!("   [{label}] tier-3' at rest: every declaration certified"),
+            Err(e) => println!(
+                "   [{label}] tier-3' at rest: {} finding(s), attributed at the assembly \
+                 door (the scene asserts the verdict)",
+                e.len()
+            ),
+        },
+        Some(contacts) => finished
+            .validate_pseudomanifold(contacts, tol)
+            .unwrap_or_else(|e| {
+                panic!("{label}: tier-3' (contact-record) validation failed: {e:?}")
+            }),
+        None => {}
+    }
+    let measured = finished
+        .measure(printed())
+        .unwrap_or_else(|refusal| panic!("{label}: mass properties failed: {refusal}"));
 
     let counts = euler_counts(&sb.body);
     let genus = counts
-        .genus()
+        .h()
         .unwrap_or_else(|refusal| panic!("{label}: {refusal}"));
     let EulerCounts { v, e, f, r, s } = counts;
     println!(
@@ -582,12 +628,12 @@ fn run_body(
         }
     );
 
-    // Tessellate, self-check the mesh, and compare its signed volume
-    // against the exact one as an end-to-end sanity ribbon.
-    let mesh = pncad::mesh::tessellate(&sb.body, delta, tol).expect("tessellate");
+    // Tessellate the finished body, self-check the mesh, and compare
+    // its signed volume against the exact one as an end-to-end sanity
+    // ribbon.
+    let mesh = pncad::mesh::tessellate(&finished, delta, tol).expect("tessellate");
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: check_mesh failed: {e:?}"));
     let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{label}: mesh signed volume must be positive");
     match measured.stop {
         // The number: volume, area and their pads. Curved-CUT faces
         // contribute certified quadrature enclosures, so `volume` is a
@@ -674,89 +720,52 @@ fn run_body(
     };
     let stl_name = format!("{label}.stl");
     let stl_path = format!("{outdir}/{stl_name}");
+    let bounds = pncad::mesh::read_bounds(&mesh)
+        .unwrap_or_else(|e| panic!("{label}: the mesh is not written: {e}"));
     let mut stl_buf = Vec::new();
-    pncad::stl::write_binary(&mesh, &stl_options, &mut stl_buf)
+    pncad::stl::write_binary(&bounds, &stl_options, &mut stl_buf)
         .unwrap_or_else(|e| panic!("{label}: STL write failed: {e:?}"));
     std::fs::write(&stl_path, &stl_buf).expect("write stl");
     let stl = stl_name.clone();
 
-    // The STEP lane (#88): AP214 export beside every STL. Since M5
-    // PR 13 the writer's analytic subset is the whole elementary-
-    // surface vocabulary (plane/cylinder/cone/sphere/torus) with
-    // line/circle/ellipse/NURBS carriers, all as EXACT native AP214
-    // entities, so a refusal on an ORDINARY body is a regression. It
-    // is not the only outcome: the writer refuses a void shell (it does
-    // not write BREP_WITH_VOIDS), and a scene carrying a hollow body
-    // declares it
-    // ([`SceneBody::step_at_frontier`]), which turns the refusal into
-    // a pinned probe rather than a failure. Undeclared, it still fails
-    // the tour.
-    let step_name = format!("{label}.step");
-    let finished = pncad::topo::finish(sb.body.clone(), tol)
+    // The STEP lane (#88): AP214 export beside every STL. The writer's
+    // analytic subset is the whole elementary-surface vocabulary
+    // (plane/cylinder/cone/sphere/torus) with line/circle/ellipse/NURBS
+    // carriers, all as EXACT native AP214 entities, and a solid with
+    // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
+    // A body that came out of a document leaves through the document's
+    // door, and the body writer, handed the same body, must write the
+    // same file.
+    let step = format!("{label}.step");
+    let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
         .unwrap_or_else(|e| panic!("{label}: the STEP lane's at-rest gate refused: {e:?}"));
-    let step_result = pncad::step_export::step_string(
-        &finished,
-        &pncad::step_export::StepOptions {
-            product_name: label.clone(),
-            ..Default::default()
-        },
-        tol,
-    );
-    let step = match (step_result, &sb.step_frontier) {
-        // The ordinary body: exported, and its stem goes in the
-        // manifest.
-        (Ok(doc), None) => {
-            std::fs::write(format!("{outdir}/{step_name}"), doc).expect("write step");
-            println!("   [{label}] exported {stl} + {step_name}");
-            Some(step_name)
+    let written = pncad::step_export::step_string(&finished, &step_options(label), tol)
+        .unwrap_or_else(|e| panic!("{label}: STEP export failed: {e:?}"));
+    let doc = match &sb.step {
+        None => written,
+        Some(document) => {
+            if *document != written {
+                let first = document
+                    .lines()
+                    .zip(written.lines())
+                    .enumerate()
+                    .find(|(_, (d, w))| d != w)
+                    .map_or_else(
+                        || "one file is the other's prefix".to_owned(),
+                        |(n, (d, w))| format!("line {}: door `{d}`, writer `{w}`", n + 1),
+                    );
+                panic!(
+                    "{label}: the document's STEP door and the body writer write different \
+                     files for the same body ({} and {} bytes; {first})",
+                    document.len(),
+                    written.len()
+                );
+            }
+            document.clone()
         }
-        // A DECLARED frontier body whose export succeeded: the writer
-        // grew the arm this declaration was waiting on, so the
-        // declaration is now a lie about the kernel. Same posture as a
-        // wall probe that stops refusing.
-        (Ok(_), Some(d)) => panic!(
-            "{label}: STEP export NO LONGER REFUSES — the writer covers this body \
-             now. Retire the scene's `step_at_frontier` declaration and {}",
-            d.retire
-        ),
-        // The declared refusal, reached: narrate it and carry a null
-        // `step`. The refusal is the evidence, so it is printed like
-        // an export rather than swallowed. `pinned` is an EXACT
-        // variant test supplied by the scene (klein's wall probes are
-        // the template), so this arm cannot absorb a neighbouring
-        // frontier variant the declaration did not mean.
-        (Err(e), Some(d)) if (d.pinned)(&e) => {
-            println!(
-                "   [{label}] exported {stl}; STEP REFUSED TYPED, exactly as the scene \
-                 pinned it ({e:?}) — manifest step = null"
-            );
-            None
-        }
-        // A declared body refusing for a DIFFERENT reason — including
-        // a different variant of the frontier class itself.
-        (Err(other), Some(_)) => panic!(
-            "{label}: the scene pinned a STEP refusal, but the export refused with a \
-             DIFFERENT one ({other:?}) — the frontier moved under the declaration. \
-             Re-derive the scene's `step_at_frontier` pin before trusting either."
-        ),
-        // Every OTHER tour body is inside the writer's analytic
-        // subset, so any refusal here fails the tour. The named subset
-        // frontier is still spelled out as its own arm because it says
-        // something different: reaching it undeclared means a tour
-        // SCENE grew past the writer, not that the writer broke.
-        // Either way the body does not go silently into the manifest
-        // without its STEP.
-        (Err(e), None) if named_subset_frontier(&e) => panic!(
-            "{label}: STEP refused typed at the writer's named subset \
-             frontier ({e:?}). A scene that legitimately enters that class says so \
-             where it is built — `SceneBody::step_at_frontier` — rather than having \
-             a body dropped from the manifest here"
-        ),
-        (Err(other), None) => panic!(
-            "{label}: STEP export failed OUTSIDE the analytic-subset \
-             refusal class: {other:?}"
-        ),
     };
+    std::fs::write(format!("{outdir}/{step}"), doc).expect("write step");
+    println!("   [{label}] exported {stl} + {step}");
 
     // The UV lane (`demos/render-uv.sh`): every face's chart domain as
     // its own SVG. Runs beside the exports rather than in a separate
@@ -832,20 +841,9 @@ fn scene_json(stop: &TourStop, bodies: &[ManifestBody]) -> String {
         .iter()
         .map(|b| {
             format!(
-                "{{\"stl\": \"{}\", \"step\": {}, \"color\": [{}, {}, {}], \
+                "{{\"stl\": \"{}\", \"step\": \"{}\", \"color\": [{}, {}, {}], \
                  \"transparency\": {}}}",
-                b.stl,
-                // A null, not the string "null": the frontier bodies'
-                // entry is the format's own nullable `step`, which
-                // `demos/manifest.py` reads without a default.
-                match &b.step {
-                    Some(stem) => format!("\"{stem}\""),
-                    None => "null".to_string(),
-                },
-                b.color[0],
-                b.color[1],
-                b.color[2],
-                b.transparency
+                b.stl, b.step, b.color[0], b.color[1], b.color[2], b.transparency
             )
         })
         .collect();
@@ -883,7 +881,7 @@ fn scene_json(stop: &TourStop, bodies: &[ManifestBody]) -> String {
 /// other documents, and the seam it crosses is a workspace on disk —
 /// so the contract grew a path. Recorded rather than hidden: the tour
 /// harness assumed single-document scenes.
-fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: Tol) {
+pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: Tol) {
     for stop in bodies::stops(tol) {
         visit(&stop);
     }
@@ -908,15 +906,10 @@ fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: Tol)
     println!(
         "\n-- the fairy lantern (Calochortus pulchellus): a plant, at the kernel's frontier --"
     );
-    match lily::stem_frontier(tol) {
-        None => {
-            for stop in lily::stops(tol) {
-                visit(&stop);
-            }
-            lily::wall_probes::<f64>(tol);
-        }
-        Some(frontier) => println!("   {frontier}"),
+    for stop in lily::stops(tol) {
+        visit(&stop);
     }
+    lily::wall_probes::<f64>(tol);
 
     println!(
         "\n-- the same bud, rounded (VERBS-ARMS-2: three CURVED support pairs in one \
@@ -1039,6 +1032,12 @@ fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: Tol)
     }
 
     println!(
+        "\n-- the clevis (the recipe layer's mirror: half a part authored, Node::Mirror \
+         across its own mid-plane face for the rest) --"
+    );
+    visit(&clevis::stop(tol));
+
+    println!(
         "\n-- the checks door (DISCIPLINES DS6: run_checks over an evaluated document; \
          a cavity is not a component) --"
     );
@@ -1087,22 +1086,18 @@ pub fn cli() {
         gallery::run(std::env::args().nth(2), tol);
         return;
     }
-    // The composed die's own document and nothing else — what
-    // `crates/editor-core/tests/corpus/tour/die_composed_tour.pncad` is
-    // regenerated from, and the reason the kernel's model corpus can
-    // register this scene's die without a second transcription of it
-    // (`diefillet::corpus_text`). The DOCUMENT is `gallery`'s with the
-    // blank kept — the composed die placed and the blank left unplaced,
-    // which holds for a corpus too — and the FILE differs: the gallery saves a snapshot, which
-    // records its ε and refuses to load at any other, while the corpus
-    // replays at every CI ε row, so this door writes the empty
-    // document plus the whole model as an edit log (the derivation and
-    // its exactness assert live at `corpus_text`).
     // The certified cells ([`certified_cells`]) and nothing else.
     if outdir == "certified" {
         certified_cells(tol);
         return;
     }
+    // The composed die's own document and nothing else — what
+    // `crates/editor-core/tests/corpus/tour/die_composed_tour.pncad` is
+    // regenerated from, and the reason the kernel's model corpus can
+    // register this scene's die without a second transcription of it
+    // (`diefillet::corpus_text`). The document is `gallery`'s with the
+    // blank kept: the composed die placed and the blank left unplaced,
+    // which holds for a corpus too.
     if outdir == "die-corpus" {
         let path = std::env::args()
             .nth(2)

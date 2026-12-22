@@ -165,10 +165,10 @@ pub fn measure(
     let mut area = 0.0;
     for (_, face) in body.faces() {
         let (_, surface) = body
-            .surfaces()
+            .described_surfaces()
             .find(|(k, _)| *k == face.surface)
             .expect("a face's surface is in its body");
-        let sense = if face.sense { 1.0 } else { -1.0 };
+        let sense = face.sense.signed(1.0);
         match surface {
             Surface::Nurbs(net) => {
                 let (flux, a) = integrals(net, q, cs);
@@ -177,7 +177,8 @@ pub fn measure(
                 }
                 area += a;
             }
-            Surface::Plane { origin, normal, .. } => {
+            Surface::Plane { frame, .. } => {
+                let (origin, normal) = (frame.origin(), frame.axis());
                 let (o, n) = (
                     [origin.x, origin.y, origin.z],
                     [normal.x, normal.y, normal.z],

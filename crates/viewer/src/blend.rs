@@ -64,6 +64,7 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use pncad::document::say;
 use std::collections::BTreeSet;
 
 use pncad::document::{
@@ -77,6 +78,7 @@ use editor_core::resolve::RimNameFault;
 
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{EdgeNamesRefused, PickIndex};
+use crate::seats::{EdgeRole, SeatError};
 use crate::session::{EdgeSelection, SessionOp};
 use crate::tree::{DrawnBody, PickedName};
 use crate::vocab::vocabulary;
@@ -119,21 +121,29 @@ vocabulary! {
     pub const ALL;
 }
 
-/// **The size a blend is inserted at**: a millimetre, written in
-/// `unit` at one significant figure, so the node's size row reads a
-/// round number in the unit the person works in (`1 mm`, `0.1 cm`,
-/// `0.04 in`). It is a constant and not a measure of the picked edges:
-/// how large a blend the body takes is bounded by the faces beside the
-/// edges, not by the edges' lengths, so no cheap measure of the picks
-/// is a size the body is sure to take. A size it cannot take is the
-/// node's refusal, on its badge.
+/// **The size a blend is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the shortest edge
+/// of the body it blends (`shortest`, metres), written in `unit` at one
+/// figure rounded down, so the node's size row reads a round number in
+/// the unit the person works in and sits well inside the body's
+/// smallest feature. Where no edge is to hand (the body still
+/// evaluating), a millimetre, at its nearest figure. How large a blend the body takes is
+/// bounded by the faces beside the edges, which no cheap measure is
+/// sure of; a size it cannot take is the node's refusal, on its badge.
 ///
 /// # Errors
 ///
-/// A unit whose millimetre is not finite.
-pub fn default_size(unit: LengthUnit) -> Result<Formula, DimensionError> {
+/// A size whose figure is not finite in `unit`.
+pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
-    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+    use crate::props::{Rounding, one_figure_length};
+    match shortest
+        .map(|edge| crate::sketch::SCALED_SHARE * edge)
+        .filter(|size| size.is_finite() && *size > 0.0)
+    {
+        Some(size) => one_figure_length(size, unit, Rounding::Down),
+        None => one_figure_length(MILLIMETRE, unit, Rounding::Nearest),
+    }
 }
 
 /// A typed tool event the chrome renders — every state change, or
@@ -171,7 +181,7 @@ pub enum BlendEvent {
     TargetHasNoValue {
         /// The body that was asked.
         target: DrawnBody,
-        /// Its node's standing, as the feature tree draws it
+        /// Its node's standing, as its row draws it
         /// ([`crate::tree::standing_as_drawn`]).
         ///
         /// Its `through` may be a mate, which is not the DAG ancestor
@@ -239,24 +249,26 @@ pub enum BlendEvent {
 }
 
 impl Say for BlendEvent {
-    fn say(&self, f: &mut core::fmt::Formatter<'_>, by: Speaker<'_>) -> core::fmt::Result {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::OtherTarget { held, picked } => write!(
+            Self::OtherTarget { held, picked } => say!(
                 f,
-                "the held edges are on {}, so {} was not taken; cancel to start on another body",
+                "the held edges are on ",
                 Said(held, by),
-                Said(&PickedName::edge(picked), by)
+                ", so ",
+                Said(&PickedName::edge(picked), by),
+                " was not taken; cancel to start on another body"
             ),
             Self::NoEdgesOnTarget { target } => {
-                write!(f, "{} has no edges to select", Said(target, by))
+                say!(f, Said(target, by), " has no edges to select")
             }
             Self::EdgesUnnamed { refused } => {
-                write!(f, "the tool loaded no edges: {}", Said(refused, by))
+                say!(f, "the tool loaded no edges: ", Said(refused, by))
             }
-            Self::TargetHasNoValue { target, standing } => write!(
+            Self::TargetHasNoValue { target, standing } => say!(
                 f,
-                "{} has no edges to select: {}",
                 Said(target, by),
+                " has no edges to select: ",
                 Said(standing, by.about(target.node()))
             ),
             Self::TargetLost {
@@ -265,11 +277,13 @@ impl Say for BlendEvent {
                 edges,
             } => {
                 // The node is gone, so it is said as the tool kept it.
-                let kept: HeldNodes = [node.clone()].into_iter().collect();
-                write!(
+                let kept = HeldNodes::of_nodes(by.document(), [node.clone()]);
+                say!(
                     f,
-                    "{} is no longer in the document; the tool dropped all {edges} picked edges",
-                    Said(target, Speaker::held(&kept))
+                    Said(target, Speaker::held(&kept)),
+                    format_args!(
+                        " is no longer in the document; the tool dropped all {edges} picked edges"
+                    )
                 )
             }
             Self::EdgesLost {
@@ -277,18 +291,21 @@ impl Say for BlendEvent {
                 names: _,
                 picks,
                 kept,
-            } => write!(
+            } => say!(
                 f,
-                "an edit removed all or part of {picks} of the picked edges from {}; the tool \
-                 dropped what went and still holds {kept}",
-                Said(target, by)
+                format_args!("an edit removed all or part of {picks} of the picked edges from "),
+                Said(target, by),
+                format_args!(
+                    "; the tool \
+                 dropped what went and still holds {kept}"
+                )
             ),
             Self::Unindexed { picked, why } => {
-                write!(
+                say!(
                     f,
-                    "{} was not taken: without a pick index the tool cannot tell a whole edge \
-                     from one arc of a circle; ",
-                    Said(&PickedName::edge(picked), by)
+                    Said(&PickedName::edge(picked), by),
+                    " was not taken: without a pick index the tool cannot tell a whole edge \
+                     from one arc of a circle; "
                 )?;
                 match why {
                     NotIndexed::Building => {
@@ -306,16 +323,21 @@ impl Say for BlendEvent {
                 }
             }
             Self::RimUnanswered { fault } => {
-                write!(f, "the edge was not taken: {}", Said(fault, by))
+                say!(f, "the edge was not taken: ", Said(fault, by))
             }
         }
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for BlendEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.say(f, Speaker::TAG)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -348,7 +370,7 @@ impl core::fmt::Display for BlendEvent {
 /// start on any body; without that, un-picking down to zero left the
 /// tool latched to a body it was no longer holding anything on, and
 /// the cross-target refusal would have fired on a set of nothing.
-/// [`BlendTool::fillet_op`] reads the invariant rather than
+/// [`BlendTool::require_target`] reads the invariant rather than
 /// re-checking both halves: a tool holding nothing has no op.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BlendTool {
@@ -548,8 +570,8 @@ impl BlendTool {
     /// about a split it answers both halves, about a pattern every
     /// instance. Loading that unnarrowed broke this tool's own
     /// one-target rule from the inside — the panel counted 24 edges
-    /// where the picture drew 12, and no `denotes_body` gate applies
-    /// here because that gate is the COMMIT door's.
+    /// where the picture drew 12, and no body-seat gate applies here
+    /// because that gate (`crate::session::admits`) is the COMMIT door's.
     ///
     /// So the door's answer is intersected with the names the index
     /// draws for `(node, body)` — the same narrowing a single
@@ -578,7 +600,9 @@ impl BlendTool {
         eval: &Evaluation<f64>,
         index: &PickIndex,
     ) -> Option<BlendEvent> {
-        if let Err(standing) = eval.usable(target.node()) {
+        // A pattern target built, as its members did: its edges are named
+        // in its family's table (`Evaluation::built`).
+        if let Err(standing) = eval.built(target.node()) {
             return Some(BlendEvent::TargetHasNoValue {
                 target,
                 standing: crate::tree::standing_as_drawn(standing, eval),
@@ -702,15 +726,17 @@ impl BlendTool {
     ///
     /// **With nothing landed, (2) is not asked**, which is the honest
     /// answer: "we cannot tell" is not "it is gone", the same rule the
-    /// mate tool's survival step takes.
+    /// placement editor's survival step takes.
     ///
     /// The membership test is the target NODE's edge names
     /// (`all_edges`), not the drawn body's: a name that survived on
     /// another body of a multi-body node is therefore not flagged
-    /// here. That gap cannot reach a document — the commit door admits
-    /// only single-body targets (`crate::combine::denotes_body`) — and
-    /// closing it would need the pick index, which the survival step
-    /// runs before this frame's is built.
+    /// here. The commit door admits one such target: a pattern, a
+    /// family the body gate takes as a body (`crate::session::admits`),
+    /// whose name table covers every member
+    /// (`work/chrome/blend-reconcile-says-the-commit-door-admits-only-single-body-targets.md`).
+    /// Closing the gap would need the pick index, which the survival
+    /// step runs before this frame's is built.
     ///
     /// The id-reuse hazard it does not cover is the one
     /// [`crate::seats`] states for every tool holding a
@@ -741,7 +767,9 @@ impl BlendTool {
         // picks the moment an upstream slot went momentarily bad. Say
         // nothing and wait for a run that has an answer; the node's
         // badge carries its standing.
-        if eval.usable(target.node()).is_err() {
+        // standing-read: admitted — asks only `is_err()` and draws nothing; the node's row carries
+        // it
+        if eval.built(target.node()).is_err() {
             return Vec::new();
         }
         let live: BTreeSet<StableName> = pncad::select::all_edges(eval, target.node())
@@ -782,15 +810,17 @@ impl BlendTool {
     }
 
     /// **The one committed edit, as a fillet**: the session op that
-    /// inserts `Node::Fillet` through the ordinary commit door, or
-    /// `None` until an edge is held, when there is no body to blend and
-    /// so no edit to author. The op's refusals are the doors': the
-    /// target's kind and the selection's form at the session's insert,
-    /// and a stranded name or a radius the geometry cannot take at
-    /// evaluation, on the node's own badge.
-    pub fn fillet_op(&self, radius: Formula) -> Option<SessionOp> {
-        Some(SessionOp::AddFillet {
-            target: self.held_target()?,
+    /// inserts `Node::Fillet` through the ordinary commit door. The op's
+    /// refusals are the doors': the target's kind and the selection's
+    /// form at the session's insert, and a stranded name or a radius the
+    /// geometry cannot take at evaluation, on the node's own badge.
+    ///
+    /// # Errors
+    ///
+    /// [`BlendTool::require_target`]'s.
+    pub fn fillet_op(&self, radius: Formula) -> Result<SessionOp, SeatError> {
+        Ok(SessionOp::AddFillet {
+            target: self.require_target()?,
             radius,
             selection: self.selection(),
         })
@@ -800,25 +830,38 @@ impl BlendTool {
     /// twin, and the size means a setback along both supports rather
     /// than a radius.
     ///
-    /// `None` as [`BlendTool::fillet_op`].
-    pub fn chamfer_op(&self, distance: Formula) -> Option<SessionOp> {
-        Some(SessionOp::AddChamfer {
-            target: self.held_target()?,
+    /// # Errors
+    ///
+    /// [`BlendTool::require_target`]'s.
+    pub fn chamfer_op(&self, distance: Formula) -> Result<SessionOp, SeatError> {
+        Ok(SessionOp::AddChamfer {
+            target: self.require_target()?,
             distance,
             selection: self.selection(),
         })
     }
 
-    /// The node a commit blends, while an edge is held: the struct's
+    /// **The node a commit blends**, while an edge is held: the struct's
     /// invariant makes "no target" and "no edges" one state, so reading
-    /// the target alone is reading both.
-    fn held_target(&self) -> Option<RecipeNodeId> {
+    /// the target alone is reading both. What the tool's commit waits
+    /// for, read before the click as well as at it.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::NoEdges`] naming [`EdgeRole::Blended`] with no edge
+    /// held: there is no body to
+    /// blend and so no edit to author.
+    pub fn require_target(&self) -> Result<RecipeNodeId, SeatError> {
         debug_assert_eq!(
             self.target.is_some(),
             !self.edges.is_empty(),
             "a target is held exactly while an edge is"
         );
-        self.target().map(|target| target.node())
+        self.target()
+            .map(|target| target.node())
+            .ok_or(SeatError::NoEdges {
+                role: EdgeRole::Blended,
+            })
     }
 }
 
@@ -835,6 +878,35 @@ mod tests {
     use crate::pickindex::{EdgeId, EdgeNameFault, EdgeNamesRefused};
     use crate::session::EdgeSelection;
     use crate::test_support::plate_indexed;
+
+    /// **A blend's default is a quarter of the shortest edge, rounded
+    /// down to one figure, and a millimetre with no edge read** — a
+    /// quarter that float noise puts a hair under a round figure
+    /// (0.25 × 36 mm) still reads that figure.
+    #[test]
+    fn the_default_size_is_a_quarter_of_the_shortest_edge_rounded_down() {
+        use pncad::quantity::MM;
+        let at = |shortest| {
+            super::default_size(MM, shortest)
+                .expect("a finite size")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (shortest, want) in [
+            (None, 0.001),
+            (Some(0.036), 0.009),
+            (Some(0.039), 0.009),
+            (Some(0.02), 0.005),
+            (Some(0.002), 0.0005),
+            (Some(f64::NAN), 0.001),
+        ] {
+            let got = at(shortest);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{shortest:?} reads {got}, not {want}"
+            );
+        }
+    }
 
     /// **A target whose drawn edges the index cannot all name loads
     /// nothing, and says so in the index's words** — for one such edge
@@ -878,7 +950,9 @@ mod tests {
         assert!(
             said.contains(&refused.to_string())
                 && said.contains(
-                    &Said(&EdgeNameFault::Unnamed(first), Speaker::TAG.about(copy)).to_string()
+                    &Said(&EdgeNameFault::Unnamed(first), Speaker::TAG.about(copy))
+                        .sentence()
+                        .to_string()
                 ),
             "the index's own words, through its Display: {said}"
         );

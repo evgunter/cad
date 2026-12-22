@@ -4,6 +4,8 @@ kind: issue
 title: certify_rebased_run re-certifies an OnPair edge through a derived wall image where its mint and the validator read the stored one
 status: open
 opened: 2026-10-19
+priority: P3
+cost: M
 ---
 
 

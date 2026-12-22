@@ -76,7 +76,11 @@ fn every_operation_defines_its_signature_at_insert() {
     let placement = |of: RecipeNodeId| {
         crate::fixture::stood(editor_core::BodyRead::plain(editor_core::Operand::from(of)))
     };
-    let (doc, moved_copies) = insert(doc, placement(pattern));
+    // A placement of each member is written inside the pattern's binder.
+    let (doc, moved_copies) = insert(
+        doc.clone(),
+        crate::fixture::stood(crate::fixture::member_here(&doc, pattern.into())),
+    );
     let (doc, moved_body) = insert(doc, placement(extrude));
     let (doc, twice_moved) = insert(doc, placement(moved_copies));
     for (node, want) in [
@@ -98,8 +102,8 @@ fn every_operation_defines_its_signature_at_insert() {
     }
     assert_eq!(doc.output(revolve, 3), None, "a revolve has three ports");
     // A file holds them, and loads as written.
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
-    let loaded = load(&text, Tol::witness()).expect("loads").doc;
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let loaded = load(&text, Tol::witness()).expect("loads");
     assert!(loaded.bit_eq(&doc), "the outputs round-trip");
 }
 
@@ -229,7 +233,7 @@ fn an_output_is_no_analysis_axis_and_no_seed() {
         doc.free_vars().all(|(id, _)| id != body),
         "an output is not free"
     );
-    match editor_core::seed_env::<f64, _>(&doc, doc.var_env(), body) {
+    match editor_core::seed_env::<f64, _>(&doc, doc.var_env(), &editor_core::Seeding::one(body)) {
         Err(SeedError::SeedOnNonFreeVar { var }) => assert_eq!(var.id(), body),
         other => panic!("a seed on an output refuses SeedOnNonFreeVar, got {other:?}"),
     }
@@ -241,7 +245,7 @@ fn saved_block() -> (String, String, String) {
     let (doc, _, extrude) = block("s2a-load");
     let body = doc.output(extrude, 0).expect("an extrude defines its body");
     (
-        save(&doc, &[], Tol::witness()).expect("saves"),
+        save(&doc, Tol::witness()).expect("saves"),
         body.0.to_string(),
         extrude.0.to_string(),
     )
@@ -405,32 +409,6 @@ fn the_up_to_ids_comparator_holds_a_document_and_refuses_each_mutant() {
     *reads[1] = reads[0].clone();
     let err = up_to_ids::equal_up_to_ids(&swapped, &new).expect_err("an inconsistent renaming");
     assert!(err.contains("earlier"), "{err}");
-    // A document that is an edit log alone, which the walk compares
-    // edit by edit: itself, and not with one number of one edit moved.
-    let log = wire_body(include_str!("corpus/tour/die_composed_tour.pncad"));
-    assert!(
-        log["snapshot"]["nodes"]
-            .as_object()
-            .is_some_and(serde_json::Map::is_empty),
-        "the tour corpus is an edit log alone"
-    );
-    up_to_ids::equal_up_to_ids(&up_to_ids::without_outputs(&log), &log)
-        .expect("an edit log is itself up to ids");
-    let mut moved = log.clone();
-    let number = first_number(&mut moved["edits"]).expect("the log writes a number");
-    *number = (number.as_f64().unwrap() + 1.0).into();
-    let err = up_to_ids::equal_up_to_ids(&moved, &log).expect_err("a moved number in an edit");
-    assert!(err.contains("$.edits["), "{err}");
-}
-
-/// The first number in `value`, depth first.
-fn first_number(value: &mut serde_json::Value) -> Option<&mut serde_json::Value> {
-    match value {
-        serde_json::Value::Number(_) => Some(value),
-        serde_json::Value::Array(items) => items.iter_mut().find_map(first_number),
-        serde_json::Value::Object(map) => map.values_mut().find_map(first_number),
-        _ => None,
-    }
 }
 
 /// **Every re-blessed document is its pre-outputs self up to ids**: a
@@ -486,6 +464,7 @@ fn every_node_shape_states_its_signature() {
         .collect();
     let want = [
         "Profile -> [profile:Profile]",
+        "Path -> [path:Path]",
         "Extrude -> [body:Body, space:Space]",
         "Revolve -> [body:Body, axis:Axis, space:Space]",
         "Tube -> [body:Body, space:Space]",
@@ -504,6 +483,7 @@ fn every_node_shape_states_its_signature() {
         "Assemble -> [body:Body]",
         "Place -> [copy:placed]",
         "Place -> [copy:placed]",
+        "Datum -> [frame:Frame]",
         "World -> [space:Space]",
         "Space -> [space:Space]",
         "Place -> [copy:placed]",
@@ -535,6 +515,7 @@ fn a_pose_kind_names_its_subgroup_family() {
         (VarKind::Body, None),
         (VarKind::Bodies, None),
         (VarKind::Profile, None),
+        (VarKind::Path, None),
     ];
     for (kind, family) in want {
         assert_eq!(kind.symmetry(), family, "{kind:?}");
@@ -666,10 +647,8 @@ fn a_placer_on_a_deleted_operand_loads_and_refuses_its_read() {
     let (doc, moved) = xform(doc, extrude, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], 0.0);
     let read = doc.output(extrude, 0).expect("the extrude's body");
     let (doc, _) = fixture::step(doc, DocEdit::DeleteNode { id: extrude });
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
-    let loaded = load(&text, Tol::witness())
-        .expect("a stranded read loads")
-        .doc;
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let loaded = load(&text, Tol::witness()).expect("a stranded read loads");
     let ev = crate::corpus::eval::<f64>(&loaded);
     match ev.nodes.get(&moved) {
         Some(editor_core::NodeResult::Failed(error)) => assert!(

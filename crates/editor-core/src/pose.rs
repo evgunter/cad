@@ -13,6 +13,8 @@
 //! [`Subgroup`] the mates fold is the one a pose is known up to, read
 //! here once ([`crate::VarKind::symmetry`] names its family).
 
+use crate::Said;
+use crate::say;
 use geom_core::linalg::{Point3, RigidMotion, UnitVec3};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
 use geom_core::{Decide, Real};
@@ -78,10 +80,7 @@ impl<T: Real> AxisLine<T> {
     /// origin's foot on that line ([`geom::Line::foot`]).
     #[must_use]
     pub fn through(point: Point3<T>, dir: UnitVec3<T>) -> Self {
-        let line = geom::Line {
-            origin: point,
-            dir: dir.get(),
-        };
+        let line = geom::Line { origin: point, dir };
         Self {
             foot: line.foot(Point3::origin()),
             dir,
@@ -93,7 +92,7 @@ impl<T: Real> AxisLine<T> {
     pub fn line(&self) -> geom::Line<T> {
         geom::Line {
             origin: self.foot,
-            dir: self.dir.get(),
+            dir: self.dir,
         }
     }
 
@@ -126,6 +125,28 @@ impl<T: Real> AxisLine<T> {
 }
 
 impl<T: Real> PoseValue<T> {
+    /// **A direction, an axis or a plane with its sense reversed**: the
+    /// direction negated, the axis's line reversed, the plane's normal
+    /// and offset negated — the one spelling a `Flip` of such a pose and
+    /// a mate's `Opposed` sense ([`crate::mate::MateSense::mated`]) read.
+    /// A point, which has no sense, and a frame, whose flip is a
+    /// half-turn of its own, come back as they are, in `Err`.
+    ///
+    /// # Errors
+    ///
+    /// The pose itself, where it is a point or a frame.
+    pub fn sense_reversed(self) -> Result<Self, Self> {
+        match self {
+            Self::Direction { dir } => Ok(Self::Direction { dir: -dir }),
+            Self::Axis(line) => Ok(Self::Axis(line.reversed())),
+            Self::Plane { normal, offset } => Ok(Self::Plane {
+                normal: -normal,
+                offset: -offset,
+            }),
+            other @ (Self::Point { .. } | Self::Frame(_)) => Err(other),
+        }
+    }
+
     /// **The axis through `point` along `dir`** ([`AxisLine::through`]).
     #[must_use]
     pub fn axis_through(point: Point3<T>, dir: UnitVec3<T>) -> Self {
@@ -326,6 +347,33 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
         /// The pose flipped.
         pose: RoleRead<R>,
     },
+    /// **A face's chart** (D10 `[placement]`; `REFERENCES.md` DM1): the
+    /// frame a plane placement onto the face gives under the same
+    /// orientation, spin and slides, computed by that placement's own
+    /// code (`mate::value::FaceChart`). Its `z` is the face's outward
+    /// normal; its `x` and origin are the face's space's under `orient`,
+    /// carried onto the face by the least turn, then turned by `spin`
+    /// about the normal and moved by `slides`, along the two target axes
+    /// the orientation leaves ([`crate::mate::face_chart_slides`]).
+    ///
+    /// It stands in a profile's frame seat alone, read bare there
+    /// ([`PoseConstruction::FaceChartUnseated`] anywhere else), and decides
+    /// nothing there: what stands in it (the profile's loops, each sweep
+    /// of it, the faces it traces) is carried over its own reach, and
+    /// within the band about the least turn's pole that carriage refuses
+    /// typed, naming the orientation to write
+    /// ([`PoseConstruction::FaceChartBackwards`]).
+    FaceChart {
+        /// The face, a `Face` read of a planar face.
+        face: R,
+        /// Where the frame's axes lie among the space's.
+        orient: crate::Orientation,
+        /// The turn about the face's outward normal (Angle).
+        spin: S,
+        /// The slides along the two target axes the orientation leaves,
+        /// in `x`, `y`, `z` order (Length).
+        slides: [S; 2],
+    },
     /// **A pose of a copied shape as the copy carries it** (FORK-S3M):
     /// `pose`, read off a shape a placement copies, moved by the motion
     /// that placement's bundle solved to, keyed by the placement whose
@@ -421,6 +469,20 @@ impl PoseRole {
         }
     }
 
+    /// **The frame axis normal to this coordinate plane**: `z` for `xy`,
+    /// `x` for `yz`, `y` for `zx` — the axis a frame's coordinate plane
+    /// is read about ([`Self::read`]), and the one it stands off along.
+    /// `None` for a role that is no coordinate plane.
+    #[must_use]
+    pub fn normal_axis(self) -> Option<Self> {
+        match self {
+            Self::Xy => Some(Self::Z),
+            Self::Yz => Some(Self::X),
+            Self::Zx => Some(Self::Y),
+            Self::X | Self::Y | Self::Z | Self::Origin | Self::Normal | Self::Direction => None,
+        }
+    }
+
     /// **`value` read through this role**, `None` where its kind offers
     /// no such role (a read the door refuses).
     #[must_use]
@@ -432,17 +494,9 @@ impl PoseRole {
             (PoseValue::Frame(f), Self::Origin) => PoseValue::Point {
                 position: f.origin(),
             },
-            (PoseValue::Frame(f), Self::Xy | Self::Yz | Self::Zx) => PoseValue::plane_through(
-                f.origin(),
-                Self::frame_axis(
-                    f,
-                    match self {
-                        Self::Xy => Self::Z,
-                        Self::Yz => Self::X,
-                        _ => Self::Y,
-                    },
-                ),
-            ),
+            (PoseValue::Frame(f), Self::Xy | Self::Yz | Self::Zx) => {
+                PoseValue::plane_through(f.origin(), Self::frame_axis(f, self.normal_axis()?))
+            }
             (PoseValue::Plane { normal: dir, .. }, Self::Normal) => {
                 PoseValue::Direction { dir: *dir }
             }
@@ -498,6 +552,15 @@ impl<R> RoleRead<R> {
         }
     }
 
+    /// This read in another form by an infallible `f`, its role kept.
+    #[must_use]
+    pub fn map<R2>(&self, f: impl FnOnce(&R) -> R2) -> RoleRead<R2> {
+        RoleRead {
+            read: f(&self.read),
+            role: self.role,
+        }
+    }
+
     /// This read in another form, its role kept.
     ///
     /// # Errors
@@ -517,6 +580,48 @@ impl<R> RoleRead<R> {
     pub fn admits(&self, admits: crate::SlotKind) -> crate::SlotKind {
         self.role
             .map_or(admits, |role| crate::SlotKind::Is(role.of()))
+    }
+}
+
+impl<R> RoleRead<R> {
+    /// **Whether a flip of the pose read reverses what this read reads**
+    /// (D10 `[placement.mates]`): read plainly, or through a plane's
+    /// normal or an axis's direction, a flip reverses the pose. A
+    /// frame's flip is a half-turn about its own x, so it reverses the
+    /// frame's y and z axes and its xy and zx planes, and keeps its x
+    /// axis and yz plane. `None` for a frame's origin, a point with no
+    /// sense. The one rule [`crate::mate::flipped`], a sensed mate's side
+    /// ([`crate::mate::reversed_side`]) and the mate's equated poses read.
+    #[must_use]
+    pub fn flip_reverses(&self) -> Option<bool> {
+        match self.role {
+            None
+            | Some(
+                PoseRole::Normal
+                | PoseRole::Direction
+                | PoseRole::Y
+                | PoseRole::Z
+                | PoseRole::Xy
+                | PoseRole::Zx,
+            ) => Some(true),
+            Some(PoseRole::X | PoseRole::Yz) => Some(false),
+            Some(PoseRole::Origin) => None,
+        }
+    }
+
+    /// **The read of a kept pose seen through this one** (D10
+    /// `[placement.mates]`): where `self` reads a pose that keeps `kept`
+    /// (a slide, spin, flip or carriage of it), what `self` reads is
+    /// `kept`'s read through `kept`'s own role, or, where `kept` is read
+    /// plainly, through `self`'s. A role read of a role read is a plane's
+    /// normal or an axis's direction of a frame's plane or axis, whose
+    /// sense is that plane's or axis's.
+    #[must_use]
+    pub fn through_kept<S: Clone>(&self, kept: &RoleRead<S>) -> RoleRead<S> {
+        RoleRead {
+            read: kept.read.clone(),
+            role: kept.role.or(self.role),
+        }
     }
 }
 
@@ -700,7 +805,11 @@ pub enum PoseAdmits {
     Carrier,
     /// A face, an edge or a vertex: what a point is read off.
     Centre,
-    /// A direction, an axis, a plane or a frame: what has a sense.
+    /// A direction, an axis, a plane or a frame: what has a sense, so
+    /// what a flip reads. A frame's is the half-turn about its x; a
+    /// mate's sense ([`crate::mate::Sensed`]) is held by a plane, an axis
+    /// or a direction mate alone ([`crate::mate::holds_sense`]), a frame
+    /// turned over being a flip on its side.
     Sensed,
     /// A point, an axis, a plane or a frame: what has a position to
     /// slide.
@@ -801,8 +910,8 @@ impl PoseFault {
     }
 }
 
-impl core::fmt::Display for PoseFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for PoseFault {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::ReadKind {
                 read,
@@ -815,12 +924,12 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&found.to_string())
             ),
             Self::DoubleFlip => f.write_str("it flips a flip, which is the unflipped pose"),
-            Self::Unminted { var } => {
-                write!(
-                    f,
-                    "it reads {var}, which the document's mint log does not hold"
-                )
-            }
+            Self::Unminted { var } => crate::say!(
+                f,
+                "it reads ",
+                by.said_var(*var),
+                ", which the document's mint log does not hold"
+            ),
             Self::ScalarKind { slot, found } => write!(
                 f,
                 "its {} holds {} {found}, where {} {} is read",
@@ -836,9 +945,11 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&defined.to_string())
             ),
             Self::Cycle => f.write_str("it reaches itself through the poses it reads"),
-            Self::NotACopy { var } => write!(
+            Self::NotACopy { var } => crate::say!(
                 f,
-                "it carries its pose by {var}, which is no placement's copies"
+                "it carries its pose by ",
+                by.said_var(*var),
+                ", which is no placement's copies"
             ),
             Self::Role {
                 read,
@@ -872,6 +983,13 @@ impl core::fmt::Display for PoseFault {
     }
 }
 
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for PoseFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
 impl<R, S> PoseDef<R, S> {
     /// **The kind this definition defines**, `None` for a move, a flip
     /// and a carried pose, whose kind is their pose read's.
@@ -882,7 +1000,7 @@ impl<R, S> PoseDef<R, S> {
             Self::Plane { .. } => K::Plane,
             Self::Axis { .. } | Self::Meet { .. } => K::Axis,
             Self::Point { .. } => K::Point,
-            Self::Through { .. } => K::Frame,
+            Self::Through { .. } | Self::FaceChart { .. } => K::Frame,
             Self::Slide { .. } | Self::Spin { .. } | Self::Flip { .. } | Self::Carried { .. } => {
                 return None;
             }
@@ -902,7 +1020,8 @@ impl<R, S> PoseDef<R, S> {
             | Self::Axis { .. }
             | Self::Point { .. }
             | Self::Through { .. }
-            | Self::Meet { .. } => None,
+            | Self::Meet { .. }
+            | Self::FaceChart { .. } => None,
         }
     }
 
@@ -944,6 +1063,7 @@ impl<R, S> PoseDef<R, S> {
                 (PoseRead::Copy, copy, None, crate::SlotKind::Placeable),
                 at(PoseRead::Pose, pose, Pose(PoseAdmits::Any)),
             ],
+            Self::FaceChart { face, .. } => vec![(PoseRead::Face, face, None, Is(K::Face))],
         }
     }
 
@@ -953,6 +1073,15 @@ impl<R, S> PoseDef<R, S> {
         match self {
             Self::Slide { by, .. } => vec![(PoseSlot::Slide, by)],
             Self::Spin { by, .. } => vec![(PoseSlot::Spin, by)],
+            Self::FaceChart {
+                spin,
+                slides: [a, b],
+                ..
+            } => vec![
+                (PoseSlot::Spin, spin),
+                (PoseSlot::Slide, a),
+                (PoseSlot::Slide, b),
+            ],
             Self::Plane { .. }
             | Self::Axis { .. }
             | Self::Point { .. }
@@ -1017,6 +1146,17 @@ impl<R, S> PoseDef<R, S> {
             Self::Carried { copy, pose } => PoseDef::Carried {
                 copy: read(PoseRead::Copy, copy)?,
                 pose: at(read, PoseRead::Pose, pose)?,
+            },
+            Self::FaceChart {
+                face,
+                orient,
+                spin,
+                slides: [a, b],
+            } => PoseDef::FaceChart {
+                face: read(PoseRead::Face, face)?,
+                orient: *orient,
+                spin: scalar(PoseSlot::Spin, spin)?,
+                slides: [scalar(PoseSlot::Slide, a)?, scalar(PoseSlot::Slide, b)?],
             },
         })
     }
@@ -1134,7 +1274,7 @@ impl core::fmt::Display for PoseReadFault {
 
 /// **A construction that refuses its degenerate case**
 /// ([`crate::NodeErrorKind::PoseDegenerate`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PoseConstruction {
     /// [`PoseDef::Through`]: the point lies on the axis.
     Through,
@@ -1143,10 +1283,36 @@ pub enum PoseConstruction {
     /// A value's chart: a direction its least turn carries that the
     /// band cannot mint as a unit.
     Chart,
+    /// [`PoseDef::FaceChart`]: the orientation puts the frame's `z`
+    /// opposite the face's outward normal, within the band about the
+    /// least turn's pole.
+    FaceChartBackwards {
+        /// The orientation written.
+        orient: crate::Orientation,
+        /// The orientation nearest it that puts the frame's `z` nearest
+        /// the face's outward normal: the one to write.
+        write: crate::Orientation,
+    },
+    /// [`PoseDef::FaceChart`]: no lever is formed for what the chart
+    /// carries: its reach is not in hand
+    /// ([`crate::mate::LeverRefusal::Carried`]); it, the slides and the
+    /// face stand too far from the space's origin for the least turn to
+    /// be decided over them ([`crate::mate::LeverRefusal::OutOfRange`]),
+    /// or for its rounding under any orientation
+    /// ([`crate::mate::LeverRefusal::PastRoundingReach`]); or they are
+    /// smaller than the band can see
+    /// ([`crate::mate::LeverRefusal::BelowZeroBand`]).
+    FaceChartUnleverable {
+        /// Why.
+        refusal: Box<crate::mate::LeverRefusal>,
+    },
+    /// [`PoseDef::FaceChart`] read anywhere but bare in a profile's frame
+    /// seat, where nothing it carries is levered.
+    FaceChartUnseated,
 }
 
-impl core::fmt::Display for PoseConstruction {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for PoseConstruction {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         f.write_str(match self {
             Self::Through => {
                 "the frame through an axis and a point has no x direction: the point lies on \
@@ -1160,7 +1326,34 @@ impl core::fmt::Display for PoseConstruction {
                 "a value's chart cannot mint the direction its least turn carries as a unit. \
                  Recourse: read the mate's poses off geometry whose directions are unit"
             }
+            Self::FaceChartBackwards { orient, write } => {
+                return write!(
+                    f,
+                    "the face's chart's orientation ({orient}) puts the frame's z opposite the \
+                     face's outward normal, where no least turn is decided. Recourse: write the \
+                     orientation {write}"
+                );
+            }
+            Self::FaceChartUnleverable { refusal } => {
+                return say!(
+                    f,
+                    "the face's chart's turn cannot be levered over what it carries: ",
+                    Said(&refusal, by)
+                );
+            }
+            Self::FaceChartUnseated => {
+                "a face's chart stands in a profile's frame seat alone, where what is drawn on it \
+                 is carried over its own reach. Recourse: draw a profile on the chart itself, \
+                 writing its spin and slides there, or read the face as a plane"
+            }
         })
+    }
+}
+
+/// Its sentence, each node said by tag.
+impl core::fmt::Display for PoseConstruction {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 

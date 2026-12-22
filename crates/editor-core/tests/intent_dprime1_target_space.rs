@@ -42,7 +42,7 @@ fn block(doc: ProfileDoc, x: f64) -> (ProfileDoc, RecipeNodeId) {
 
 fn union(a: impl Into<Operand>, b: impl Into<Operand>) -> editor_core::AuthoredNode {
     Node::Union {
-        members: Bodies::Spelled(vec![a.into().into(), b.into().into()]),
+        members: Bodies::spelled(vec![a.into().into(), b.into().into()]),
     }
 }
 
@@ -126,8 +126,8 @@ fn a_re_target_strands_the_union_and_re_targeting_back_resolves_it() {
     let stranded = moved.doc;
     assert_eq!(stranded.space_fault(joined), Some((space_a, space_b)));
 
-    let text = save(&stranded, &[], Tol::witness()).expect("the stranded document saves");
-    let loaded = load(&text, Tol::witness()).expect("and loads").doc;
+    let text = save(&stranded, Tol::witness()).expect("the stranded document saves");
+    let loaded = load(&text, Tol::witness()).expect("and loads");
     assert!(loaded.bit_eq(&stranded), "as written");
     let ev = run(&loaded, &o);
     match ev.node_error(joined).map(|e| &e.kind) {
@@ -165,15 +165,15 @@ fn an_empty_bundle_and_a_plane_mate_with_one_value_refuse_unpinned() {
         "{empty:?}"
     );
 
-    let mate = fixture::mate(
+    let mate = fixture::opposed(
         fixture::plane(fixture::head(fixture::fname(
             a,
             RoleSeg::Cap(CapEnd::Start),
         ))),
-        fixture::flip(fixture::plane(fixture::head_at(
+        fixture::plane(fixture::head_at(
             target,
             fixture::fname(b, RoleSeg::Cap(CapEnd::End)),
-        ))),
+        )),
     );
     let one_value = editor_core::Placed {
         mates: vec![mate],
@@ -289,7 +289,7 @@ fn a_re_point_across_two_spaces_refuses_at_the_door() {
     refused(
         DocEdit::SetParam {
             node: cut,
-            slot: SlotId::Operand(OperandSlot::Cut),
+            slot: SlotId::Operand(OperandSlot::Cut(0)),
             value: SlotValue::Read(Operand::from(b)),
             fresh: Vec::new(),
         },
@@ -298,7 +298,7 @@ fn a_re_point_across_two_spaces_refuses_at_the_door() {
     refused(
         DocEdit::SetMembers {
             node: joined,
-            members: Bodies::Spelled(vec![Operand::from(a).into(), Operand::from(b).into()]),
+            members: Bodies::spelled(vec![Operand::from(a).into(), Operand::from(b).into()]),
         },
         joined,
     );
@@ -321,12 +321,12 @@ fn a_bundle_names_its_mate_in_any_order_and_a_rewrite_keeps_its_ids() {
     let (doc, target) = fixture::place(doc, b);
     // The target's top, read in its world copy.
     let top = fixture::fname(b, RoleSeg::Cap(CapEnd::End));
-    let mate = fixture::mate(
+    let mate = fixture::opposed(
         fixture::plane(fixture::head(fixture::fname(
             a,
             RoleSeg::Cap(CapEnd::Start),
         ))),
-        fixture::flip(fixture::plane(fixture::head_at(target, top))),
+        fixture::plane(fixture::head_at(target, top)),
     );
     // The values first, the mate last.
     let mut bundle = fixture::squared(&doc, mate, &[]).bundle();
@@ -386,7 +386,7 @@ fn a_placement_saved_without_a_target_refuses_unreadable() {
     let doc = ProfileDoc::empty(DocumentId::derive("dprime1-old-file"), Tol::witness());
     let (doc, a) = block(doc, 0.0);
     let (doc, _) = fixture::place(doc, a);
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
+    let text = save(&doc, Tol::witness()).expect("saves");
     let old: String = text
         .lines()
         .filter(|l| !l.trim_start().starts_with("\"target\""))

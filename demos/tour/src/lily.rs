@@ -59,7 +59,8 @@
 //!   its axis in SKETCH coordinates, so a tilted axis is spelled by
 //!   tilting the sketch frame, and a `Partial` sweep of a meridian
 //!   whose ends sit on that axis closes fine.
-//! - the two short **leaves** are keeled blades: a thin LANCEOLATE
+//! - the two short **leaves** are one keeled blade and its mirror
+//!   image across the stem ([`across_the_stem`]): a thin LANCEOLATE
 //!   section — two circular arcs meeting at two sharp margins, an
 //!   unequal ridge and keel across the chord — carried along a gently
 //!   arching circular spine by the general-path SWEEP. The blade
@@ -137,11 +138,12 @@
 //! rule: a stored `Point3<S>` becomes `f64` through `map(S::f)`, once,
 //! where narration begins.
 //!
-//! **The swept and lofted blades are the exception**: their frames
-//! and outlines are built from computed geometry (a spine, a curl), so
-//! they enter `S` as the computed values they are — the frame's inputs
-//! through `map(S::from_computed)` and minted at `S`, `lift_computed`
-//! on each loop.
+//! **The swept and lofted blades' frames are the exception**: they are
+//! built from computed geometry (a spine, a curl), so their inputs
+//! enter `S` as the computed values they are, through
+//! `map(S::from_computed)`, and the frame is minted at `S`. Their
+//! outlines are authored numbers and are drawn at `S` like every other
+//! sketch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -149,9 +151,7 @@ use core::f64::consts::PI;
 use pncad::sweep::ExtrudeSide;
 use pncad::topo::LeafBody as _;
 
-use pncad::geom_core::{
-    Affine3, Mat3, Point2, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3,
-};
+use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3};
 use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
@@ -160,8 +160,7 @@ use pncad::sweep::{
     revolve, revolved_caps, sweep_body, tube_along_arc,
 };
 use pncad::topo::{
-    AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, Operand, PairRefusalSite,
-    SectionUnbuilt,
+    AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, SectionUnbuilt,
 };
 
 use crate::booleans::{check, expect_seamed, finished, try_union};
@@ -269,6 +268,8 @@ fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
 /// traversed window is always `[0, |turn|]` from `u_ref`.
 fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
     let sense = if spec.turn >= 0.0 { -1.0 } else { 1.0 };
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let revolved = tube_along_arc(
         axis_frame(
             spec.center.map(S::from_f64),
@@ -278,6 +279,8 @@ fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFra
         ),
         S::from_f64(spec.ring),
         TubeWindow::Arc {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             t0: S::from_f64(0.0),
             t1: S::from_f64(spec.turn.abs()),
         },
@@ -410,6 +413,8 @@ fn lantern<S: Scalar>(
     // flower axis (into the flower), u the in-plane radial — the
     // flower axis turned a quarter turn in the plant's own plane,
     // i.e. crossed with ŷ.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let plane = sketch_frame::<S>(
         attach.map(S::from_computed),
         dir.cross(Vec3::unit_y()).map(S::from_computed),
@@ -458,7 +463,7 @@ fn lantern<S: Scalar>(
 /// A full revolve leaves each circle as TWO edges, its halves either
 /// side of the seam, and the roll takes both: one half alone ends its
 /// chain at the seam vertex, which the battery refuses
-/// (`UnsupportedCorner { SeamVertex }`), as a chain that stops partway
+/// (`UnbuiltEnd::Seam`), as a chain that stops partway
 /// round a circle should.
 fn roll_the_mouth<S: Scalar>(
     sharp: Body<S>,
@@ -468,7 +473,11 @@ fn roll_the_mouth<S: Scalar>(
     roll: f64,
     tol: Tol,
 ) -> Body<S> {
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let at = attach.map(S::from_computed);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let along = dir.map(S::from_computed);
     let depth = |e: EdgeKey| {
         let c = sharp
@@ -494,9 +503,11 @@ fn roll_the_mouth<S: Scalar>(
         .collect();
     assert_eq!(
         mouth.len(),
-        2,
-        "the lantern's mouth is one circle, two half-arcs either side of the seam"
+        1,
+        "the lantern's mouth is one circle, one closed edge"
     );
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("the sharp lantern", sharp.clone(), tol),
         &mouth,
@@ -580,6 +591,8 @@ fn corm<S: Scalar>(
 /// circle: a boolean operand's curved wall must be maximal-faced, and
 /// the split count is part of what the seam looks like.
 fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let rim = pncad::profile::circle_split(p2(0.0, 0.0), S::from_f64(r), 3, S::from_f64(0.0), tol)
         .expect("the foot's three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, z0));
@@ -587,6 +600,8 @@ fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
     extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(z1 - z0),
             side: ExtrudeSide::Along,
         },
@@ -755,7 +770,11 @@ fn bud<S: Scalar>(
         // is only perpendicular to the BUD's axis, not to this
         // segment's. All three share the ATTACHMENT: the tilt splays
         // their tips, not their bellies.
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let attach = attach.map(S::from_computed);
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let spine = axis_frame::<S>(
             attach,
             (dir * ct + l * st).map(S::from_computed),
@@ -773,6 +792,8 @@ fn bud<S: Scalar>(
                 ))
                 .expect("a turn of a finite frame is finite"),
         );
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         revolve(
             &validated(
                 plane,
@@ -823,21 +844,21 @@ impl Lance {
     /// The lens, wound counterclockwise in the sketch `(s, t)` frame
     /// from the `+s` margin: over the ridge to the `−s` margin, then
     /// under the keel back.
-    fn outline(self, tol: Tol) -> Vec<ConstructedLoop<f64>> {
+    fn outline<S: Scalar>(self, tol: Tol) -> Vec<ConstructedLoop<S>> {
         let half = 0.5 * self.width;
         let closed = Open
-            .at(Point2::new(half, 0.0))
+            .at(p2::<S>(half, 0.0))
             .arc_to(
                 Via {
-                    q: Point2::new(0.0, self.ridge),
-                    p: Point2::new(-half, 0.0),
+                    q: p2::<S>(0.0, self.ridge),
+                    p: p2::<S>(-half, 0.0),
                 },
                 tol,
             )
             .expect("the blade's ridge arc")
             .arc_to(
                 Via {
-                    q: Point2::new(0.0, -self.keel),
+                    q: p2::<S>(0.0, -self.keel),
                     p: Start,
                 },
                 tol,
@@ -884,7 +905,8 @@ impl SweptLeaf {
     }
 }
 
-/// `lily_leaf_b`, the longer swept leaf.
+/// `lily_leaf_b`, the short swept leaf; `lily_leaf_c` is its mirror
+/// image [`across_the_stem`].
 pub const LEAF_B: SweptLeaf = SweptLeaf {
     base: Point3::new(-0.03, -0.06, 0.06),
     dir: Vec3::new(-0.68, -0.55, 0.44),
@@ -897,18 +919,20 @@ pub const LEAF_B: SweptLeaf = SweptLeaf {
     curl: -0.40,
 };
 
-/// `lily_leaf_c`, the shorter swept leaf.
-pub const LEAF_C: SweptLeaf = SweptLeaf {
-    base: Point3::new(0.02, 0.01, 0.02),
-    dir: Vec3::new(0.62, 0.10, 0.78),
-    len: 0.95,
-    section: Lance {
-        width: 0.140,
-        ridge: 0.013,
-        keel: 0.006,
-    },
-    curl: -0.35,
-};
+/// **The plane the two short leaves are mirrored across**: upright,
+/// through the foot's axis, square to the plant's plane (the one the
+/// stem arches in), so `lily_leaf_c` stands opposite `lily_leaf_b`
+/// across the stem. The scene authors [`LEAF_B`] once and mirrors it
+/// (a finished body's `moved_by` under the reflection) rather than
+/// placing a second leaf by hand.
+///
+/// # Panics
+///
+/// Never: the normal is a unit axis.
+pub fn across_the_stem<S: Scalar>(tol: Tol) -> pncad::topo::Reflection<S> {
+    pncad::topo::Reflection::across(p3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0), tol)
+        .expect("the plane across the stem has a normal")
+}
 
 /// The long basal leaf's blade direction at its base, and its spine,
 /// named rather than inlined because
@@ -978,6 +1002,11 @@ pub fn leaf_a_plan() -> Plan {
 pub const LEAF_STATIONS: usize = 9;
 /// Every blade's skin fit degree along the path, swept and lofted alike.
 const BLADE_V_DEGREE: usize = 3;
+
+/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
+/// wall 8's union stops at its result's volume at ε 1e-12.
+const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
 /// Stations along the LOFTED long leaf. More than the swept blades
 /// use, because a loft's stations carry the taper and the roll as well
 /// as the spine: the skin interpolates the sections it is given and
@@ -1029,19 +1058,17 @@ fn leaf<S: Scalar>(
         })
         .collect();
     let path = pncad::geom::NurbsCurve3::interpolate(&pts, 3).expect("the leaf spine interpolates");
-    // The outline is built in `f64`, so it enters `S` as the computed
-    // values it is; the frame is minted at `S` from those values.
+    // The frame's inputs are computed in `f64`, so they enter `S` as
+    // the computed values they are, and the frame is minted at `S`.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = sketch_frame::<S>(
         base.map(S::from_computed),
         u.map(S::from_computed),
         v.map(S::from_computed),
         tol,
     );
-    let outline: Vec<_> = section
-        .outline(tol)
-        .iter()
-        .map(|lp| lp.lift_computed())
-        .collect();
+    let outline = section.outline::<S>(tol);
     sweep_body::<S>(&outline, place, &path, LEAF_STATIONS, BLADE_V_DEGREE, tol)
         .expect("the leaf sweeps along its spine")
         .body
@@ -1209,13 +1236,12 @@ fn blade_station<S: Scalar>(
     let (st, ct) = (roll.sin(), roll.cos());
     let uu = u * ct + vk * st;
     let vv = vk * ct - u * st;
-    // Built in `f64`, so they enter `S` as the computed values they are.
+    // The frame's inputs are computed in `f64`, so they enter `S` as
+    // the computed values they are.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     (
-        section
-            .outline(tol)
-            .iter()
-            .map(|lp| lp.lift_computed())
-            .collect(),
+        section.outline(tol),
         sketch_frame::<S>(
             p.map(S::from_computed),
             uu.map(S::from_computed),
@@ -1453,7 +1479,7 @@ pub const ARCH_R: f64 = 0.052;
 /// shoulder). Two reasons, and the first is a live refusal: the
 /// authoring algebra will not take a leg that departs along its
 /// predecessor's tangent when the departure is spelled in COORDINATES
-/// — `PathError::JunctionTangent`, one recourse named, the structural
+/// — `PathError::JunctionTurnWithinTolerance`, one recourse named, the structural
 /// `.tangent()` verb (pinned by
 /// `review_probes::the_globes_tangent_cone_neck_is_refused_by_the_junction_gate`).
 /// The second is the shape: 70° sits INSIDE the tangent cone, so the
@@ -1593,6 +1619,15 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         tol,
     );
     let rootstock = rootstock::<S>(tol);
+    let rootstock_contacts = rootstock.contacts().clone();
+    // The two short leaves: one authored, one its mirror image across
+    // the stem. A finished body mirrors through `moved_by`, which
+    // carries its certificates and derives the image's rows again.
+    let leaf_b: Body<S> = LEAF_B.build(tol);
+    let leaf_c = crate::booleans::finished("lily_leaf_b", leaf_b.clone(), tol)
+        .moved_by(&pncad::topo::Isometry::Improper(across_the_stem(tol)), tol)
+        .expect("the short leaf mirrors across the stem")
+        .into_body();
 
     let mut pieces = vec![
         Piece {
@@ -1600,7 +1635,7 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
             color: BROWN_ROOTSTOCK,
             body: rootstock.body.into_body(),
             caps: None,
-            contacts: Some(rootstock.contacts),
+            contacts: Some(rootstock_contacts),
         },
         Piece {
             name: "lily_stem",
@@ -1663,14 +1698,14 @@ pub fn plant<S: Scalar>(tol: Tol) -> Vec<Piece<S>> {
         Piece {
             name: "lily_leaf_b",
             color: GREEN_LEAF,
-            body: LEAF_B.build(tol),
+            body: leaf_b,
             caps: None,
             contacts: None,
         },
         Piece {
             name: "lily_leaf_c",
             color: GREEN_LEAF,
-            body: LEAF_C.build(tol),
+            body: leaf_c,
             caps: None,
             contacts: None,
         },
@@ -1722,57 +1757,6 @@ fn lower_stem() -> (ArcSpec, Turtle) {
 const STEM_RING: f64 = 5.0;
 const STEM_TUBE: f64 = 0.060;
 
-/// **The lily's declared frontier** (the tour's #795 posture: a scene
-/// may declare a frontier up front, and must fail loudly when it stops
-/// refusing). At ε = 1e-12 the lower stem's tube — a torus whose ring is
-/// about 83 times its pipe — refuses as limb 2's kernel approximation
-/// limit: its rim's certified distance bound from the torus lies far
-/// above the rim's own rounding, the thin-torus class fork row 203 rules
-/// a kernel limit at that row (R/r of 20 or more;
-/// `work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
-/// The stem is the plant's spine, so the lily's stop and its wall probes
-/// stand down at that row and say so. `Some(narration)` where the
-/// frontier holds; `None` where the plant builds.
-///
-/// # Panics
-///
-/// At ε = 1e-12, when the stem builds (the frontier retired: drop this
-/// declaration) or refuses other than as the kernel limit; at any other
-/// row, when it refuses at all.
-pub fn stem_frontier(tol: Tol) -> Option<String> {
-    let at_row = (tol.eps() / 1.0e-12 - 1.0).abs() < 1.0e-3;
-    let (lower, _) = lower_stem();
-    let sense = if lower.turn >= 0.0 { -1.0 } else { 1.0 };
-    let got = tube_along_arc(
-        axis_frame(lower.center, v3(0.0, sense, 0.0), lower.radial, tol),
-        lower.ring,
-        TubeWindow::Arc {
-            t0: 0.0,
-            t1: lower.turn.abs(),
-        },
-        STEM_TUBE,
-        tol,
-    );
-    match (at_row, got) {
-        (false, Ok(_)) => None,
-        (true, Err(e)) if format!("{e:?}").contains("AnalyticRung3(KernelLimit {") => {
-            Some(format!(
-                "DECLARED FRONTIER at eps = {:e}: the lower stem (a {STEM_RING} m ring at a \
-             {STEM_TUBE} m pipe, ring/pipe ~ 83) refuses as limb 2's kernel approximation \
-             limit — a thin torus, the class ruled a kernel limit at this row — so the \
-             plant, its stop and its wall probes stand down here: {}",
-                tol.eps(),
-                e.render(pncad::geom_brep::recourse::Reading::Build)
-            ))
-        }
-        (true, Ok(_)) => panic!(
-            "the lily's declared stem frontier RETIRED: the thin stem tube builds at eps = \
-             1e-12; drop `stem_frontier` and run the plant at every row"
-        ),
-        (_, Err(e)) => panic!("the lily's stem tube refused outside its declared frontier: {e:?}"),
-    }
-}
-
 /// The tour stop.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let pieces = plant::<f64>(tol);
@@ -1815,14 +1799,15 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 arching stem, a closed globular lantern with three spreading sepals tangent to the \
                 globe, a bud of three nested pre-tepals on a tripod of axes, \
                 one long tapering twisted basal leaf and two shorter \
-                untapered ones; torus/sphere/cylinder/cone/plane exact to the stored \
+                untapered ones, a pair mirrored across the stem; torus/sphere/cylinder/cone/plane exact to the stored \
                 parameter, blades skinned out of plane",
         ops: "revolve(Full) bored corm + extrude three-arc foot -> union (the \
               rootstock); Turtle-walked G1 arc chain -> tube_along_arc(world centre/axis/ \
               u_ref/radii, windowed) tubes; revolve(Full) sphere-zone \
               lantern and revolve(Partial) x3 on a tilted tripod for the \
               bud; sweep_body(lanceolate arc section, arched NURBS \
-              spine) for the two short leaves; loft_body(tapering lanceolate \
+              spine) for one short leaf -> moved_by its reflection across the stem \
+              for the other; loft_body(tapering lanceolate \
               sections on rolled placements) for the long leaf and the sepals",
         delta: 5e-3,
         note: Some(note),
@@ -1882,19 +1867,19 @@ fn cone_station_circles<S: Scalar>(
 ) -> Vec<(pncad::topo::FaceKey, Circle)> {
     let mut out = Vec::new();
     for (k, _) in body.faces() {
-        let Some(&pncad::geom::Surface::Cone {
-            apex,
-            axis,
+        let Ok(&pncad::geom::Surface::Cone {
+            frame: carrier_frame,
             half_angle,
             ..
         }) = body.face_surface(k)
         else {
             continue;
         };
+        let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
         // Read back at `f64` once, where the narration starts.
         let a = apex.map(S::f);
         let d = axis.map(S::f);
-        let off = rho / half_angle.f().tan();
+        let off = rho / half_angle.get().f().tan();
         for s in [1.0, -1.0] {
             out.push((
                 k,
@@ -1931,19 +1916,13 @@ struct TorusCarrier {
 /// one silently picks one. That row is the tie.
 fn torus_carrier<S: Scalar>(body: &Body<S>) -> TorusCarrier {
     for (fk, _) in body.faces() {
-        if let Some(&pncad::geom::Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            ..
-        }) = body.face_surface(fk)
-        {
+        if let Ok(&pncad::geom::Surface::Torus { frame, ring, .. }) = body.face_surface(fk) {
+            let (center, axis) = (frame.origin(), frame.axis());
             return TorusCarrier {
                 centre: center.map(S::f),
                 axis: axis.map(S::f),
-                big_r: major_radius.f(),
-                small_r: minor_radius.f(),
+                big_r: ring.major_radius().f(),
+                small_r: ring.minor_radius().f(),
             };
         }
     }
@@ -1990,9 +1969,9 @@ fn meridian_residuals(circle: Circle, torus: TorusCarrier) -> (f64, f64, f64) {
 /// than a transverse SSI curve nobody has a closed form for.
 ///
 /// Stated as a MEASUREMENT, not a search. The lantern's cones offer
-/// EIGHT station circles at the tube's minor radius — two conical
-/// WALLS, each halved at the full revolve's seam, each half-band
-/// offering both nappes; the best of them must satisfy the torus's
+/// FOUR station circles at the tube's minor radius — two conical
+/// WALLS, each one face offering both nappes; the best of them must
+/// satisfy the torus's
 /// meridian membership, the nearest DISTINCT one must miss by a
 /// distance no tolerance could confuse with zero, and the winner must
 /// sit on the tube's END — the frame `sweep::revolved_caps` reports —
@@ -2016,13 +1995,12 @@ pub fn weld_circle<S: Scalar>(
 ) -> (pncad::topo::FaceKey, Circle, (f64, f64, f64), f64) {
     let torus = torus_carrier(arch);
     let candidates = cone_station_circles(lantern, torus.small_r);
-    // Two conical WALLS, each halved at the full revolve's seam, each
-    // half-band offering its carrier's two nappes.
+    // Two conical WALLS, each one face offering its carrier's two
+    // nappes.
     assert!(
-        candidates.len() == 8,
-        "the lantern carries two cones — a neck and a pucker — halved at the \
-         revolve seam, so eight station circles at the tube's minor radius; \
-         got {}",
+        candidates.len() == 4,
+        "the lantern carries two cones — a neck and a pucker — each one \
+         face, so four station circles at the tube's minor radius; got {}",
         candidates.len()
     );
     let score = |c: &Circle| {
@@ -2055,9 +2033,8 @@ pub fn weld_circle<S: Scalar>(
          one at its END station — the flower is threaded on the tube, not \
          welded to its rim"
     );
-    // The neck's two half-bands offer the SAME circle, so the miss
-    // that matters is the nearest DISTINCT station circle — the neck's
-    // other nappe, or either of the pucker's.
+    // The miss that matters is the nearest DISTINCT station circle —
+    // the neck's other nappe, or either of the pucker's.
     let runner_up = ranked
         .iter()
         .filter(|(_, c)| (c.c - best.c).norm() > 1e-9)
@@ -2080,6 +2057,8 @@ pub fn weld_circle<S: Scalar>(
 /// axis — the shape a tepal seam would be carved with.
 pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
     // The xy plane turned a quarter turn about x̂: sketch `v` up ẑ.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let plane = SketchPlane::from_frame(RigidMotion::turned(
         c.map(S::from_f64),
         UnitVec3::exact_x(),
@@ -2141,11 +2120,14 @@ fn wall<T, E: core::fmt::Debug>(
 /// the same ball turned a third and two thirds of a turn about the
 /// lantern's axis through its zone sphere's centre, subtracted in turn.
 /// Each seam's section is a circle tilted against the zone's chart.
-pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, BooleanError> {
+pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, BooleanError> {
     let (zc, axis) = lantern
         .faces()
         .find_map(|(fk, _)| match lantern.face_surface(fk) {
-            Some(&pncad::topo::Surface::Sphere { center, axis, .. }) => Some((center, axis)),
+            Ok(&pncad::topo::Surface::Sphere { frame, .. }) => {
+                let (center, axis) = (frame.origin(), frame.axis());
+                Some((center, axis))
+            }
             _ => None,
         })
         .expect("the lantern's zone sphere");
@@ -2163,7 +2145,70 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, Boolean
             .body
             .clone();
     }
-    Ok(body.into_body())
+    Ok(body)
+}
+
+/// **Wall 8 where its union builds**, the tour's own scalar at ε 1e-9:
+/// the stem and the long leaf unioned as authored, and the union's
+/// volume read against its mesh. The mesh is the independent reading:
+/// its enclosed volume comes from triangles each certified within δ of
+/// the surface, with no quadrature in it, so it misses the body's by at
+/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). Measured:
+/// the certificate 0.0579238 ± 6.2e-7 m³ at the tour's question; the
+/// mesh 0.0576905 at δ 1e-3, 0.0578542 at 3e-4 and 0.0578998 at 1e-4,
+/// linear in δ and extrapolating to 0.057923 at δ = 0; the operands
+/// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
+/// by about 2.7e-4.
+///
+/// # Panics
+///
+/// Where the union refuses, comes back empty, or its volume misses its
+/// mesh's by more than the chordal deficit allows.
+fn wall8_measures(what: &str, tol: Tol) {
+    const DELTA: f64 = 3e-4;
+    let pieces = plant::<f64>(tol);
+    let operand = |name: &str| {
+        let body = pieces
+            .iter()
+            .find(|p| p.name == name)
+            .expect("named lily piece")
+            .body
+            .clone();
+        finished(name, body, tol)
+    };
+    let (stem, leaf) = (operand("lily_stem"), operand("lily_leaf_a"));
+    let rederive = || {
+        format!(
+            "re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s table \
+             row with it",
+            crate::walls::UMBRELLA
+        )
+    };
+    let joined = match try_union(&stem, &leaf, tol) {
+        Ok(pncad::topo::BooleanResult::Body(b)) => b.body,
+        Ok(pncad::topo::BooleanResult::Empty) => {
+            panic!("wall 8 ({what}) came back EMPTY at ε 1e-9 — {}", rederive())
+        }
+        Err(e) => panic!(
+            "wall 8 ({what}) built at ε 1e-9 when last measured, and refuses again \
+             ({e:?}) — {}",
+            rederive()
+        ),
+    };
+    let props = pncad::topo::mass_properties(&joined, tol, crate::printed())
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
+    let (volume, area) = (props.enclosure.volume, props.enclosure.surface_area);
+    let mesh = pncad::mesh::tessellate(&joined, DELTA, tol).unwrap_or_else(|e| {
+        panic!("wall 8 ({what}): the union does not mesh at δ {DELTA:e}: {e:?}")
+    });
+    pncad::mesh::validate::check_volume(&mesh, volume, area, DELTA)
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume misses its mesh's: {e:?}"));
+    println!(
+        "   wall 8 RETIRED at ε 1e-9 — {what}: the union builds, volume {volume:.7} ± \
+         {:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
+        props.enclosure.volume_pad,
+        pncad::mesh::validate::signed_volume(&mesh)
+    );
 }
 
 /// The lily's frontier, run live: every shape the plant WANTED and the
@@ -2233,44 +2278,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
     println!("   wall 1 — RETIRED: the stem's two arcs glue into one stem");
 
-    // 2. The flower grows OUT OF the pedicel, and it is now authored
-    //    so that it CAN: the neck cone's rim and the arch tube's
-    //    terminal meridian circle are one circle, asserted above off
-    //    both stored carriers. There is no transverse curve here to
-    //    have a closed form for.
-    //
-    //    The crossing layer passes the weld circle: the lantern's neck
-    //    rim lies on the arch's torus wall as its terminal meridian
-    //    circle, and the carrier ladder decides the neck cone distinct
-    //    from the torus, so the circle is an edge lying on the wall.
-    //    The planar pair the throat disk and the arch's cap form is
-    //    decided on its zero. What refuses is the interior-loop guard,
-    //    on the neck cone against the arch's torus wall: the section
-    //    certificate has no arm for a cone against a torus that is not
-    //    coaxial with it, so it cannot certify that the two walls meet
-    //    in no loop the join did not cut.
-    wall(
-        2,
-        "weld the lantern onto the arch (cone x the arch's end cap, \
-         meeting on one shared circle)",
-        pncad::topo::union(lant, arch, tol),
-        |e| {
-            // The pair refused is the neck cone against the arch's
-            // torus wall (`review_probes::the_weld_refuses_at_the_cone_torus_pair`).
-            matches!(
-                e,
-                BooleanError::CurvedPairUnsupported {
-                    site: PairRefusalSite::InteriorLoopGuard,
-                    operand: Operand::A,
-                    kind: SurfaceKind::Cone,
-                    other_kind: SurfaceKind::Torus,
-                    ..
-                }
-            )
-        },
-        "join flower to stem — the section certificate has no arm for the \
-         neck cone against the arch's torus wall",
+    // Wall 2 — RETIRED, kept live. The flower grows out of the pedicel:
+    //    the neck cone's rim and the arch tube's terminal meridian circle
+    //    are one circle, asserted above off both stored carriers. The
+    //    crossing layer passes it as an edge lying on the torus wall,
+    //    the throat disk and the arch's cap are decided on their zero,
+    //    and the interior-loop guard reads the neck cone against the
+    //    arch's torus wall through the section value's cone × torus
+    //    pose, marched, so the union builds. The scene still ships the
+    //    flower and the arch as two pieces; welding them is the scene's
+    //    own change to make.
+    let welded = pncad::topo::union(lant, arch, tol).expect("the lantern welds onto the arch");
+    assert_eq!(
+        welded.body().map(|b| b.body.shells().count()),
+        Some(1),
+        "the welded flower is one shell"
     );
+    println!("   wall 2 — RETIRED: the lantern welds onto the arch");
 
     // 3. The lily's leaves DO leave their own plane now — each blade
     //    is a lanceolate section swept along an arching spine. What is
@@ -2332,13 +2356,13 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // Wall 5 — RETIRED. A mirror is a construction now
     //    (`topo::mirror_body`): a leaf mirrored across the plant's plane
-    //    builds, and is a body at rest. The scene's three leaves are
-    //    still placed by hand; authoring one and mirroring it is the
-    //    scene's own change to make.
+    //    builds, and is a body at rest. The scene mirrors its short
+    //    swept leaf across the stem ([`across_the_stem`]); this keeps
+    //    the lofted leaf's mirror live beside it.
     let across = pncad::topo::Reflection::across(p3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), tol)
         .expect("the plant's plane has a normal");
-    let mirrored = pncad::topo::mirror_body(leaf_a, &across, tol)
-        .expect("a leaf mirrors across the plant's plane");
+    let mirrored =
+        pncad::topo::mirror_body(leaf_a, &across).expect("a leaf mirrors across the plant's plane");
     finished("lily_leaf_a mirrored", mirrored, tol);
     println!("   wall 5 — RETIRED: a leaf mirrored across the plant's plane builds at rest");
 
@@ -2348,13 +2372,13 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    of the lantern at once. A seam meridian, an edge with the same
     //    sphere on both sides, is a smooth seam the fillet leaves as it
     //    is, so that request rolls every rim; the rim itself, asked for
-    //    by both of its half-arcs, rolls too. The scene
+    //    by name, rolls too. The scene
     //    now rolls it ([`roll_the_mouth`], r = [`FLOWER_MOUTH_ROLL`]),
     //    and what stays live is that the lantern the scene ships carries
     //    the band: one torus face, coaxial with the flower.
     let bands = lant
         .faces()
-        .filter(|(fk, _)| lant.face_surface(*fk).map(|g| g.kind()) == Some(SurfaceKind::Torus))
+        .filter(|(fk, _)| lant.face_surface(*fk).map(|g| g.kind()) == Ok(SurfaceKind::Torus))
         .count();
     assert_eq!(bands, 1, "the lantern's rolled mouth is one torus band");
     println!(
@@ -2368,8 +2392,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    frustum (measured in this module's `verbs_gate_r1_probes`). The
     //    three seams are the same ball turned a third of a turn about the
     //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
-    //    round meets neither of the zone's seam meridians, so its section
-    //    is a ring of one half-band, and the trimmed lane meshes that
+    //    round misses the zone's seam meridian, so its section is a
+    //    ring of the zone's one face, and the chart lane meshes that
     //    face's outer loop less the ring. The scene's lanterns do not
     //    carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
@@ -2396,7 +2420,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     let drawn = pncad::mesh::tessellate(&seamed, 2e-3, tol).unwrap_or_else(|e| {
         panic!(
             "the lantern carved with its three tepal seams refuses {e:?} — wall 7 was \
-             retired when the trimmed lane read a ringed sphere face; re-derive it \
+             retired when the chart lane read a ringed sphere face; re-derive it \
              before trusting it"
         )
     });
@@ -2432,92 +2456,156 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    that pair's section is a torus × spline one, read whole over
     //    the wall's chart. The section hugs the leaf's lower cap rim,
     //    within a hundredth of the wall's chart of the root station
-    //    along the middle two thirds of the rim. The reading refuses at
-    //    its accounting, which exceeds the subdivision's 200000-cell
-    //    budget, and the section value hands that on as `Unaccounted`.
-    //    The cells go to the wall's corner at the margin of the root,
-    //    more than a centimetre outside the tube: the accounting clears a
-    //    cell by the torus's canonical quartic over the cell's box, and
-    //    on a torus this thin (ring/pipe ~83) that bound is far wider
-    //    than the form's own variation over the cell, so a cell there
-    //    clears only once it is under half a millimetre across
-    //    (`work/ssiarith/the-chart-accounting-clears-a-thin-torus-only-in-sub-millimetre-cells.md`).
-    //    It refuses the same way at 1e-9 and 1e-6.
+    //    along the middle two thirds of the rim. The reading marches it
+    //    and accounts the rest of the chart, each cell cleared by the
+    //    torus's quartic over the cell's box, read as the meet of its
+    //    expanded and its factored forms.
     //
-    //    Past the germ mint, the join frames the torus wall against the
-    //    leaf's lower cap, the cap the tube crosses in two chords. That
-    //    plane is tilted against the torus's axis, so it cuts a general
-    //    spiric quartic whose loops wind round the tube, and C5 routes
-    //    that section to its unbuilt general rung
-    //    (`work/secttorus/c5-plane-torus-cone-cylinder-arms`). At 1e-12
-    //    the lower stem's declared frontier stands the lily walls down
-    //    before this one.
-    wall(
-        8,
-        "grow the long leaf out of the stem (its NURBS walls through the \
-         lower stem's torus wall)",
-        crate::booleans::try_union(stem, leaf_a, tol),
-        |e| {
-            // The leaf's ridge wall: of its two NURBS walls, the one
-            // whose control points about the root stand on the ridge
-            // side of the root's chord, `+v` of the sheath's frame.
-            let (root, (_, sheath_up, _), _, _) = leaf_a_spine(tol);
-            let ridge_wall = |f| match leaf_a.face_surface(f) {
-                Some(pncad::topo::Surface::Nurbs(n)) => {
-                    let lean: f64 = n
-                        .control()
-                        .iter()
-                        .map(|c| Point3::new(c.x.f(), c.y.f(), c.z.f()))
-                        .filter(|c| (*c - root).norm() < 0.1)
-                        .map(|c| (c - root).dot(sheath_up))
-                        .sum();
-                    lean > 0.0
-                }
-                _ => false,
-            };
-            let scalar = <S as pncad::geom_core::Real>::NAME;
-            let marches = scalar == <f64 as pncad::geom_core::Real>::NAME;
-            // The lower stem's tube: the torus on its ring.
-            let (lower, _) = lower_stem();
-            let lower_tube = |f| match stem.face_surface(f) {
-                Some(pncad::topo::Surface::Torus {
-                    center,
-                    major_radius,
-                    ..
-                }) => {
-                    let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
-                    (c - lower.center).norm() < 1e-9 && (major_radius.f() - lower.ring).abs() < 1e-9
-                }
-                _ => false,
-            };
-            matches!(
-                e,
-                BooleanError::GermSectionUnbuilt {
-                    a_face,
-                    a_kind: SurfaceKind::Torus,
-                    b_face,
-                    b_kind: SurfaceKind::Nurbs,
-                    why: SectionUnbuilt::Refused(why),
-                } if lower_tube(*a_face) && ridge_wall(*b_face) && match why {
-                    // At the tour's own scalar the torus × spline section
-                    // marches, and runs to its cell budget.
-                    pncad::geom_brep::SectionError::Unaccounted { cause } => {
-                        marches && cause.contains("cell budget")
+    //    The pierce pass then asks the faces of the leaf whether they
+    //    hold the point where one of its vertices pierces the tube. Each
+    //    of the leaf's two NURBS walls carries a ring of one null edge at
+    //    the point where an edge of the tube, in `y = 0`, crosses it, at
+    //    (−0.061, 0, 0.105) and (−0.060, 0, 0.058). The ring is a point and
+    //    bounds no area, so each wall's trim reads its outer loop alone.
+    //
+    //    The slit pass then asks one of the leaf's circle rim arcs, a
+    //    planar cap's edge, whether it lies in the leaf's other NURBS
+    //    wall, which holds both the arc's vertices. The curve × face
+    //    table's spline-face arm reads the arc meeting that wall's chart
+    //    at its ends alone, so it lies in no piece of the wall, and the
+    //    union is built. At 1e-9 its result gate measures it, the two
+    //    lofted walls by the trimmed lane's composite inner rule (their
+    //    profile arc's middle weight is interpolated along the loft, so
+    //    their weights vary both ways), and the union stands
+    //    ([`wall8_measures`]).
+    //    At 1e-6 it stops in the join instead. The minted torus × spline
+    //    section edge's chart tube reads a transversality enclosure that
+    //    holds zero on four of its 28 windows at every rung, and escalates
+    //    (`Escalated { check: TransversalityTube }`,
+    //    `ssi_tube_transversality_straddle`): each window is a whole span
+    //    of the section's pcurve, which a rung's narrower pad never
+    //    narrows
+    //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
+    //
+    //    At 1e-12 the torus × spline section marches, the join mints its
+    //    edge and certifies it on the leaf wall's image of the arc, and
+    //    the union is built. Its result gate then stops at the volume: a
+    //    leaf wall's face lies under a trim image of more knot spans than
+    //    the trimmed lane measures a face under (`TRIM_IMAGE_SPANS`,
+    //    `VolumeUncomputable { QuadratureUnsupported }`), since a face's
+    //    first round runs whatever it costs
+    //    (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
+    let wall8 = "grow the long leaf out of the stem (its NURBS walls through the \
+                 lower stem's torus wall)";
+    if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
+        && tol.eps() == 1e-9
+    {
+        wall8_measures(wall8, tol);
+    } else {
+        crate::walls::join_wall(
+            "lily",
+            8,
+            wall8,
+            crate::booleans::try_union(stem, leaf_a, tol),
+            |e| {
+                // Which of the leaf's two NURBS walls a face is: `Some(true)`
+                // for the ridge wall, whose control points about the root
+                // stand on the ridge side of the root's chord (`+v` of the
+                // sheath's frame), `Some(false)` for the other, `None` off
+                // both.
+                let (root, (_, sheath_up, _), _, _) = leaf_a_spine(tol);
+                let ridge_side = |f| match leaf_a.face_surface(f) {
+                    Ok(pncad::topo::Surface::Nurbs(n)) => {
+                        let lean: f64 = n
+                            .control()
+                            .iter()
+                            .map(|c| Point3::new(c.x.f(), c.y.f(), c.z.f()))
+                            .filter(|c| (*c - root).norm() < 0.1)
+                            .map(|c| (c - root).dot(sheath_up))
+                            .sum();
+                        Some(lean > 0.0)
                     }
-                    // PINNED, not wanted: a scalar handed no march lane
-                    // (the K sweep's) reads this wall one refusal short
-                    // of the tour, and the refusal names that scalar. It
-                    // waits on
+                    _ => None,
+                };
+                let scalar = <S as pncad::geom_core::Real>::NAME;
+                let marches = scalar == <f64 as pncad::geom_core::Real>::NAME;
+                // The lower stem's tube: the torus on its ring.
+                let (lower, _) = lower_stem();
+                let lower_tube = |f| match stem.face_surface(f) {
+                    Ok(pncad::topo::Surface::Torus {
+                        frame,
+                        ring: torus_ring,
+                        ..
+                    }) => {
+                        let major_radius = torus_ring.major_radius();
+                        let center = frame.origin();
+                        let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
+                        (c - lower.center).norm() < 1e-9
+                            && (major_radius.f() - lower.ring).abs() < 1e-9
+                    }
+                    _ => false,
+                };
+                match e {
+                    // At 1e-12, the result's volume, on a leaf wall's face
+                    // under a trim image past the trimmed lane's span
+                    // limit.
+                    BooleanError::ResultInvalid { findings } => {
+                        use pncad::geom_brep::PropsError;
+                        use pncad::topo::{MassPropsError, ValidationError};
+                        marches
+                            && tol.eps() <= 1e-12
+                            && findings.as_slice().iter().all(|finding| {
+                                matches!(
+                                    finding,
+                                    ValidationError::VolumeUncomputable {
+                                        source: MassPropsError::Face {
+                                            source: PropsError::QuadratureUnsupported { what },
+                                            ..
+                                        },
+                                        ..
+                                    } if what.contains(SPAN_LIMIT)
+                                )
+                            })
+                    }
+                    // At 1e-6, the minted section edge's chart tube.
+                    BooleanError::Join(join) => {
+                        use pncad::geom_brep::{CertCheck, CertifyError};
+                        use pncad::topo::{EulerOpError, JoinError};
+                        let JoinError::Euler(EulerOpError::DescriptionUncertified {
+                            error: CertifyError::Escalated { check, .. },
+                            ..
+                        }) = join.error()
+                        else {
+                            return false;
+                        };
+                        marches && tol.eps() == 1e-6 && *check == CertCheck::TransversalityTube
+                    }
+                    // PINNED, not wanted: a scalar handed no march lane (the
+                    // K sweep's) reads the ridge wall's section one refusal
+                    // short of the tour, and the refusal names that scalar.
+                    // It waits on
                     // `work/sectarms/the-torus-spline-germ-section-has-no-march-lane-at-the-recording-scalar.md`.
-                    pncad::geom_brep::SectionError::NoMarch { scalar: unmarched } => {
-                        !marches && *unmarched == scalar
+                    BooleanError::GermSectionUnbuilt {
+                        a_face,
+                        a_kind: SurfaceKind::Torus,
+                        b_face,
+                        b_kind: SurfaceKind::Nurbs,
+                        why:
+                            SectionUnbuilt::Refused(pncad::geom_brep::SectionError::NoMarch {
+                                scalar: unmarched,
+                            }),
+                    } => {
+                        !marches
+                            && *unmarched == scalar
+                            && lower_tube(*a_face)
+                            && ridge_side(*b_face) == Some(true)
                     }
                     _ => false,
                 }
-            )
-        },
-        "join the long leaf to the stem it grows from",
-    );
+            },
+            "join the long leaf to the stem it grows from",
+        );
+    }
 
     // 13 — RETIRED. It pinned the merge door SHUT on a full revolve's
     //      axis-touching caps: two half-faces on one plane key. #1031's

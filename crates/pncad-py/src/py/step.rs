@@ -9,8 +9,9 @@
 //! (`profile::RoleList::ALL`) is installed at module load, and each
 //! answers only on a handle whose verb's list holds it, so a handle
 //! answers exactly the roles its verb draws: `.leg` on a leg,
-//! `.run_in`, `.arc` and `.run_out` on a fillet or a fused verb,
-//! `.piece(k)` on a carrier form, and nothing on a binder.
+//! `.run_in` and `.arc` on a fillet, `.run_out` too on a fused verb
+//! that authors its arrival arc, `.piece(k)` on a carrier form, and
+//! nothing on a binder.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -97,7 +98,8 @@ impl Role {
         Self(pf::PieceRole::Arc)
     }
 
-    /// The run out of a fillet.
+    /// The run out of a fused verb that authors its arrival arc: that
+    /// arc.
     #[classattr]
     #[allow(non_snake_case, reason = "a class attribute spelled as its variant")]
     fn RunOut() -> Self {
@@ -147,13 +149,25 @@ impl Piece {
         pncad::select::ProfileEdgeRef::Piece {
             step: self.step,
             role: self.role,
+            member: Vec::new(),
         }
     }
 
     /// The piece a kernel locator names.
     pub(crate) fn of_edge(edge: &pncad::select::ProfileEdgeRef) -> PyResult<Self> {
-        match *edge {
-            pncad::select::ProfileEdgeRef::Piece { step, role } => Ok(Self { step, role }),
+        match edge {
+            pncad::select::ProfileEdgeRef::Piece { step, role, member } if member.is_empty() => {
+                Ok(Self {
+                    step: *step,
+                    role: *role,
+                })
+            }
+            pncad::select::ProfileEdgeRef::Piece { .. } => {
+                Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "{} is a piece one member of a block drew, which a Piece does not name",
+                    super::doc::piece_text(edge)?
+                )))
+            }
             pncad::select::ProfileEdgeRef::Section { .. } => {
                 Err(pyo3::exceptions::PyValueError::new_err(format!(
                     "{} is a kernel-built section's piece, which no authored step drew",
@@ -384,6 +398,7 @@ pub(crate) fn handle_err(py: Python<'_>, refusal: &d::StepHandleRefusal) -> PyEr
             Ok(role) => (None, None, role.into_any()),
             Err(failed) => return failed,
         },
+        d::StepHandleRefusal::Repeated { loop_, .. } => (Some(*loop_), None, py.None()),
         d::StepHandleRefusal::Unminted | d::StepHandleRefusal::StepIds(_) => {
             (None, None, py.None())
         }

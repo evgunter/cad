@@ -87,7 +87,7 @@ pub fn acceptance_bodies() -> Vec<(&'static str, Body<f64>, f64)> {
 
 /// M5 shape (i): a cylinder split by a tilted plane through the
 /// mid-height axis point (exact `Ellipse` section carriers; the walls
-/// tessellate through the PR 11 trimmed lane).
+/// tessellate through the PR 11 chart lane).
 pub fn tiltedcut() -> (Body<f64>, Body<f64>) {
     use topo::splitting::{SplitPart, split};
     let lp = bulge_loop(vec![

@@ -112,6 +112,25 @@ impl Dimension {
     /// one home for that rule.
     pub const ALL: [Self; 4] = [Self::Length, Self::Angle, Self::Count, Self::Scalar];
 
+    /// **The quantity of the unit table a value of this dimension is
+    /// written in** — `None` for a `Count`, which is an integer and
+    /// names no notation.
+    ///
+    /// The one home of the dimension/quantity relation, read in both
+    /// directions: [`UnitSym::measures`] is it read backwards, and
+    /// [`UnitSym::canonical_for`] is it read through the canonical
+    /// notation. A downstream crate that needs to know which units
+    /// write a dimension, or which unit a notation gives it, asks here
+    /// rather than laddering over `Dimension` itself.
+    pub const fn quantity(self) -> Option<quantity::UnitQuantity> {
+        match self {
+            Self::Length => Some(quantity::UnitQuantity::Length),
+            Self::Angle => Some(quantity::UnitQuantity::Angle),
+            Self::Scalar => Some(quantity::UnitQuantity::Scalar),
+            Self::Count => None,
+        }
+    }
+
     /// The indefinite article agreeing with the `Display` noun, for
     /// the sentence positions that need one. **The value decides it**
     /// — a sentence that hard-codes "a" is wrong for every value whose
@@ -120,7 +139,7 @@ impl Dimension {
     /// and the value supplies both halves. This is the crate's one
     /// idiom for a rendered kind's article; `EntityKind::article` is
     /// its twin, and covers a whole `StableName` phrase as well.
-    pub(crate) fn article(self) -> &'static str {
+    pub const fn article(self) -> &'static str {
         match self {
             Self::Length | Self::Count | Self::Scalar => "a",
             Self::Angle => "an",
@@ -185,6 +204,10 @@ pub enum DimensionError {
     /// into recipe data would smuggle poison past every downstream
     /// check).
     NonFiniteLiteral,
+    /// A finite number offered as a count that no `i64` holds: a count
+    /// is exact, so an unrepresentable one is refused rather than
+    /// rounded to the nearest end of the range.
+    CountOutOfRange,
     /// A written quantity's display unit measures a different quantity
     /// than its dimension (`mm` can only suffix a `Length`; `deg` only
     /// an `Angle`; a `Scalar` takes no unit). LIB-SWITCH §4g: the
@@ -274,6 +297,10 @@ impl core::fmt::Display for DimensionError {
                 f.write_str("a count literal must be an integer (use Formula::count)")
             }
             Self::NonFiniteLiteral => f.write_str("a literal value must be finite"),
+            Self::CountOutOfRange => f.write_str(
+                "the count does not fit a 64-bit integer: counts are exact, so an \
+                 unrepresentable one is refused rather than rounded",
+            ),
             Self::DisplayUnitMismatch { unit, literal } => write!(
                 f,
                 "the display unit measures {unit} but the literal is {literal}"
@@ -287,7 +314,11 @@ impl core::fmt::Display for DimensionError {
                 write!(f, "the constant {num}/{den} is not in lowest terms")
             }
             Self::UnknownDisplayUnit { symbol } => {
-                write!(f, "unknown display unit {symbol:?}")
+                write!(
+                    f,
+                    "unknown display unit {symbol}",
+                    symbol = geom_core::prose::Quoted(symbol)
+                )
             }
             Self::NestedTooDeep { bound } => write!(
                 f,
@@ -608,7 +639,7 @@ impl LeafSet for AuthoredLeaf {
     fn value<T: Real>(&self, dim: Dimension) -> Result<T, EvalError> {
         match unlowered(self, dim) {
             Ok(fault) => Err(EvalError::Unlowered(fault)),
-            Err(q) => Ok(T::from_f64(q.value)),
+            Err(q) => Ok(authored(q.value)),
         }
     }
     fn count(&self, dim: Dimension) -> Result<i64, EvalError> {
@@ -829,17 +860,22 @@ impl UnitSym {
     /// same thing from the same unit to check the two against each
     /// other.
     ///
-    /// Total: the table's quantity column has three rows and
-    /// [`Dimension`] has a variant for each. `Count` is not among them
-    /// — a count is an integer and names no notation — which is why a
-    /// `Count` parameter has no unit door rather than a unit that
-    /// measures counts.
+    /// [`Dimension::quantity`] read backwards. Total: the table's
+    /// quantity column has three rows and [`Dimension`] has a variant
+    /// for each. `Count` is not among them — a count is an integer and
+    /// names no notation — which is why a `Count` parameter has no unit
+    /// door rather than a unit that measures counts.
     pub fn measures(self) -> Dimension {
-        match self.def().quantity() {
-            quantity::UnitQuantity::Length => Dimension::Length,
-            quantity::UnitQuantity::Angle => Dimension::Angle,
-            quantity::UnitQuantity::Scalar => Dimension::Scalar,
-        }
+        let measured = self.def().quantity();
+        Dimension::ALL
+            .into_iter()
+            .find(|dim| dim.quantity() == Some(measured))
+            .unwrap_or_else(|| {
+                unreachable!(
+                    "no dimension is written in {measured:?}, yet `Dimension::quantity` \
+                     names every quantity of the unit table"
+                )
+            })
     }
 
     /// The unit a value of `dim` is written in when nothing else was
@@ -860,11 +896,9 @@ impl UnitSym {
     /// nothing ever renders it (a count is an integer), and the
     /// refusal still happens where it always did.
     pub fn canonical_for(dim: Dimension) -> Self {
-        let row = match dim {
-            Dimension::Length => quantity::M.def(),
-            Dimension::Angle => quantity::RAD.def(),
-            Dimension::Scalar | Dimension::Count => quantity::ONE.def(),
-        };
+        let row = dim.quantity().map_or(quantity::ONE.def(), |measured| {
+            quantity::Notation::CANONICAL.unit_of(measured)
+        });
         Self::from_def(&row)
     }
 
@@ -1799,6 +1833,31 @@ pub struct ExprPath {
     pub path: Vec<u8>,
 }
 
+/// **The document's parameter door** (`geom-core`'s README, DL5.2): a
+/// number the document's author wrote, at the scalar a run evaluates
+/// at. The one step by which an authored `f64` (a free variable's
+/// nominal, a quantity literal of an expression) becomes a `T`; the
+/// count and the ratio an author writes are integers and enter as
+/// counts.
+///
+/// It takes an `f64` and checks nothing: a caller that names it states
+/// that the number it hands over is authored.
+///
+/// What it is at each scalar: the number at `f64`; its point at an
+/// enclosure scalar; a literal at [`geom_core::Sym`], the nominal as
+/// written, the same at every valuation; a zero tangent at a dual.
+/// What varies about an authored variable is not the nominal: it is the
+/// axis the parameter box adds beside it
+/// ([`crate::analysis::AxisScalar::axis_of`]), an enclosure at an
+/// interval and the variable's own symbol at `Sym`, and the seed a
+/// tangent run places. A variable on no axis is held at its nominal,
+/// and a symbolic identity over it is about the document as authored.
+pub(crate) fn authored<T: Real>(value: f64) -> T {
+    // from_f64: door — the document's parameter door: an authored nominal, a quantity literal, a
+    //   stated option
+    T::from_f64(value)
+}
+
 /// A document-parameter value bound for evaluation (spec D4). The
 /// scalar type is generic: the document stores exact `f64`/`i64`;
 /// [`crate::Doc::var_env`] embeds them into any [`Real`].
@@ -1978,30 +2037,58 @@ pub enum EvalError {
 // enum stays the machine contract; composing layers (the evaluation
 // service's `Expr` slot arm) FORWARD this rendering rather than
 // re-stating it.
-impl core::fmt::Display for EvalError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::spoken::Say for EvalError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
+        // Each variable as `<noun> <name>`, or `<noun> <id>` as one run
+        // ([`crate::Speaker::var_as`]).
+        let named = |f: &mut crate::Sentence, noun: &'static str, var: VarId| {
+            f.append(by.var_as(noun, var));
+            Ok::<(), core::fmt::Error>(())
+        };
         match self {
-            Self::UnresolvedVar { var } => write!(
-                f,
-                "variable {var} has no binding in the evaluation environment — it was \
-                 deleted, or never declared here. {}",
-                Recourse("point the reader at a live variable")
-            ),
-            Self::OutputRead { var } => write!(
-                f,
-                "variable {var} is an operation's output, a value the built geometry gives, and \
-                 a construction reads only what was written. {}",
-                Recourse("read a written variable here")
-            ),
-            Self::DefinitionRefused { var, source } => {
-                write!(f, "the definition of variable {var} refused: {source}")
+            Self::UnresolvedVar { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " has no binding in the evaluation environment — it was deleted, or never \
+                     declared here. {}",
+                    Recourse("point the reader at a live variable")
+                )
             }
-            Self::VarKindMismatch { var, bound, read } => write!(
-                f,
-                "variable {var} is read as {read} but bound as {bound}. {}",
-                Recourse(format_args!("read {} {read} variable here", read.article()))
-            ),
+            Self::OutputRead { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " is an operation's output, a value the built geometry gives, and a \
+                     construction reads only what was written. {}",
+                    Recourse("read a written variable here")
+                )
+            }
+            Self::DefinitionRefused {
+                var: defined,
+                source,
+            } => {
+                f.write_str("the definition of ")?;
+                named(f, "variable", *defined)?;
+                f.write_str(" refused: ")?;
+                // The nested refusal composed as a sentence, its variables
+                // mentions said by the same speaker: never its `Display`.
+                f.append(crate::spoken::Said(&**source, by).sentence());
+                Ok(())
+            }
+            Self::VarKindMismatch {
+                var: held,
+                bound,
+                read,
+            } => {
+                named(f, "variable", *held)?;
+                write!(
+                    f,
+                    " is read as {read} but bound as {bound}. {}",
+                    Recourse(format_args!("read {} {read} variable here", read.article()))
+                )
+            }
             Self::CountExprInContinuousEval => write!(
                 f,
                 "a count expression does not evaluate continuously. {}",
@@ -2025,12 +2112,15 @@ impl core::fmt::Display for EvalError {
                  count must fit i32 so its f64 embedding is exact. {}",
                 Recourse("promote only a count within a 32-bit integer")
             ),
-            Self::IndexOutsideMember { var } => write!(
-                f,
-                "index {var} has a value only in one member's evaluation, and it was read \
-                 outside one. {}",
-                Recourse("read the index where its reader is evaluated once per value")
-            ),
+            Self::IndexOutsideMember { var: index } => {
+                named(f, "index", *index)?;
+                write!(
+                    f,
+                    " has a value only in one member's evaluation, and it was read outside \
+                     one. {}",
+                    Recourse("read the index where its reader is evaluated once per value")
+                )
+            }
             Self::ModByNonPositive(by) => write!(
                 f,
                 "a mod's divisor evaluated to {by}, and a remainder is taken by a positive \
@@ -2049,6 +2139,17 @@ impl core::fmt::Display for EvalError {
                 Recourse("evaluate the formula as the document lowers it")
             ),
         }
+    }
+}
+
+/// Its sentence said by tag, as text: each variable its id. A sentence
+/// that nests one composes it as a sentence (`Said`), never through
+/// this.
+impl core::fmt::Display for EvalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut said = crate::Sentence::new();
+        crate::spoken::Say::say(self, &mut said, crate::spoken::Speaker::TAG)?;
+        f.write_str(&said.key())
     }
 }
 
@@ -2077,6 +2178,19 @@ pub fn eval<T: Decide>(expr: &ExprTree<impl LeafSet>, params: &VarEnv<T>) -> Res
 /// [`eval`]'s, of that reader.
 pub fn eval_var<T: Decide>(var: VarId, dim: Dimension, params: &VarEnv<T>) -> Result<T, EvalError> {
     eval(&Expr::var(var, dim), params)
+}
+
+/// **A count promoted to a scalar**, as `count_to_scalar` promotes it
+/// (spec D4): exactly, for every count an `i32` holds.
+///
+/// # Errors
+///
+/// [`EvalError::CountToScalarOutOfRange`] for a count past `i32`.
+pub(crate) fn count_to_scalar<T: geom_core::Real>(n: i64) -> Result<T, EvalError> {
+    // i32::try_from is total on i64 (no abs, no panic — i64::MIN is a
+    // typed refusal); f64::from(i32) is exact.
+    let small = i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
+    Ok(T::integer(small))
 }
 
 /// **A structural slot's variable evaluated**: [`eval_count`] of a lone
@@ -2174,14 +2288,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                     }
                 },
                 K::Leaf(own) => Visit::Value(own.value(expr.dim)?),
-                K::CountToScalar(a) => {
-                    let n = eval_count(a, params)?;
-                    // i32::try_from is total on i64 (no abs, no panic —
-                    // i64::MIN is a typed refusal); f64::from(i32) is exact.
-                    let small =
-                        i32::try_from(n).map_err(|_| EvalError::CountToScalarOutOfRange(n))?;
-                    Visit::Value(T::from_f64(f64::from(small)))
-                }
+                K::CountToScalar(a) => Visit::Value(count_to_scalar(eval_count(a, params)?)?),
                 binary_kind!(a, b) => Visit::Two(a, b),
                 K::Neg(a) | K::Sin(a) | K::Cos(a) | K::Tan(a) => Visit::One(a),
             })
@@ -2196,6 +2303,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                 (K::Sub(..), O::Two(a, b)) => a - b,
                 (K::Mul(..), O::Two(a, b)) => a * b,
                 (K::Div(..), O::Two(a, b)) => a / b,
+                // atan2: user — an angle the user states or reads
                 (K::Atan2(..), O::Two(y, x)) => y.atan2(x),
                 (K::Min(..), O::Two(a, b)) => a.min(b),
                 (K::Max(..), O::Two(a, b)) => a.max(b),
@@ -2334,9 +2442,8 @@ fn precedence<L: LeafSet>(expr: &ExprTree<L>) -> u8 {
 /// A written quantity is written in the display unit it REMEMBERS
 /// ([`crate::Formula::display_unit`]) — through
 /// [`quantity::fmt_length`]/[`quantity::fmt_angle`], whose own pin is
-/// that the digits multiply back to the exact bits, and which fall back
-/// to the canonical unit for the values that have no preimage in the
-/// asked-for one. A `Scalar` one takes no unit and is written with a
+/// that the digits read back through the unit's one door to the exact
+/// bits, in the unit asked for. A `Scalar` one takes no unit and is written with a
 /// decimal point or an exponent, because a BARE integer is this
 /// grammar's spelling of a `Count`. The text has no spelling of a
 /// written dimensionless value inside a formula, so there its digits
@@ -2365,12 +2472,50 @@ pub fn unparse<'n, L: LeafSet>(
     out
 }
 
+/// [`unparse`] into `out`, each reader handed to it with its name.
+pub(crate) fn unparse_into<'n, L: LeafSet>(
+    expr: &ExprTree<L>,
+    names: &impl Fn(VarId) -> Option<&'n VarName>,
+    out: &mut dyn Unparsed,
+) {
+    write_expr(expr, names, out);
+}
+
+/// **Where an unparsed formula is written**: its text, and each reader
+/// with the name it is written as ([`unparse`]'s contract).
+pub(crate) trait Unparsed {
+    fn push(&mut self, ch: char);
+    fn push_str(&mut self, text: &str);
+    /// The reader `var`, under `name` where the names gave one.
+    fn reader(&mut self, var: VarId, name: Option<&VarName>);
+}
+
+impl Unparsed for String {
+    fn push(&mut self, ch: char) {
+        String::push(self, ch);
+    }
+    fn push_str(&mut self, text: &str) {
+        String::push_str(self, text);
+    }
+    fn reader(&mut self, var: VarId, name: Option<&VarName>) {
+        match name {
+            Some(name) => String::push_str(self, name.as_str()),
+            None => String::push_str(self, &var.to_string()),
+        }
+    }
+}
+
 /// The names a rendering reads its readers' text from.
 type Names<'a, 'n> = &'a dyn Fn(VarId) -> Option<&'n VarName>;
 
 /// `expr`, wrapped in parentheses unless it already binds at least as
 /// tightly as `needs`.
-fn write_nested<L: LeafSet>(expr: &ExprTree<L>, needs: u8, names: Names<'_, '_>, out: &mut String) {
+fn write_nested<L: LeafSet>(
+    expr: &ExprTree<L>,
+    needs: u8,
+    names: Names<'_, '_>,
+    out: &mut dyn Unparsed,
+) {
     if precedence(expr) < needs {
         out.push('(');
         write_expr(expr, names, out);
@@ -2393,7 +2538,7 @@ fn write_infix<L: LeafSet>(
     right: &ExprTree<L>,
     level: u8,
     names: Names<'_, '_>,
-    out: &mut String,
+    out: &mut dyn Unparsed,
 ) {
     write_nested(left, level, names, out);
     out.push(' ');
@@ -2408,7 +2553,7 @@ fn write_call<L: LeafSet>(
     name: &str,
     args: &[&ExprTree<L>],
     names: Names<'_, '_>,
-    out: &mut String,
+    out: &mut dyn Unparsed,
 ) {
     out.push_str(name);
     out.push('(');
@@ -2422,21 +2567,22 @@ fn write_call<L: LeafSet>(
 }
 
 /// The rendering proper (see [`unparse`] for the contract).
-fn write_expr<L: LeafSet>(expr: &ExprTree<L>, names: Names<'_, '_>, out: &mut String) {
+fn write_expr<L: LeafSet>(expr: &ExprTree<L>, names: Names<'_, '_>, out: &mut dyn Unparsed) {
     use ExprKind as K;
     match &expr.kind {
         K::Ratio(r) => out.push_str(&r.to_string()),
         K::Integer(n) => out.push_str(&n.to_string()),
         K::Turn => out.push_str("turn"),
         K::Zero => out.push('0'),
-        K::Leaf(own) => own.write(expr.dim, out),
+        K::Leaf(own) => {
+            let mut text = String::new();
+            own.write(expr.dim, &mut text);
+            out.push_str(&text);
+        }
         // A reader the names cannot speak — an anonymous variable, or
         // one the document no longer holds — writes its full id, which
         // the parser does not read: such text names no variable.
-        K::Var(var) => match names(*var) {
-            Some(name) => out.push_str(name.as_str()),
-            None => out.push_str(&var.to_string()),
-        },
+        K::Var(var) => out.reader(*var, names(*var)),
         K::Add(a, b) => write_infix(a, "+", b, PREC_SUM, names, out),
         K::Sub(a, b) => write_infix(a, "-", b, PREC_SUM, names, out),
         K::Mul(a, b) => write_infix(a, "*", b, PREC_PRODUCT, names, out),
@@ -2542,6 +2688,23 @@ mod tests {
     use super::*;
 
     use crate::tree::raw_chain;
+
+    /// The document's parameter door at each scalar: the nominal at
+    /// `f64`, its point at an interval, one literal at `Sym` (an opaque
+    /// unknown is a different node), no tangent at a dual.
+    #[test]
+    fn an_authored_nominal_is_a_literal_at_sym_and_carries_no_tangent() {
+        use geom_core::{Bounds, Dual64, Interval, Sym};
+        let nominal = 12.5_f64;
+        assert_eq!(authored::<f64>(nominal).to_bits(), nominal.to_bits());
+        let i = authored::<Interval>(nominal);
+        assert_eq!((Bounds::lo(i), Bounds::hi(i)), (nominal, nominal));
+        let d = authored::<Dual64>(nominal);
+        assert_eq!((d.value, d.deriv), (nominal, 0.0));
+        let s = authored::<Sym<f64>>(nominal);
+        assert_eq!(s.node(), <Sym<f64> as Real>::from_f64(nominal).node());
+        assert_ne!(s.node(), <Sym<f64> as Real>::from_computed(nominal).node());
+    }
 
     /// **The final check refuses an unbounded enclosure.** `[MAX, ∞]`,
     /// `[0, ∞]` and `[−∞, ∞]` each refuse as a non-finite result, where

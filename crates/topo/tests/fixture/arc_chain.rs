@@ -17,18 +17,15 @@ use geom_core::spline::{Knots, SpanLocate};
 
 /// The chain of the `circle` arc over `[f0, f1]` (radians), at `T`.
 pub fn chain<T: SpanLocate>(circle: &Curve3<T>, f0: f64, f1: f64) -> NurbsCurve3<T> {
-    let &Curve3::Circle(geom::Circle {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        radius,
-    }) = circle
-    else {
+    let &Curve3::Circle(conic_k) = circle else {
         panic!("the arc chain is a circle's");
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let radius = conic_k.radius();
     let span = f1 - f0;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let n = (span / core::f64::consts::FRAC_PI_2).ceil().max(1.0) as usize;
@@ -66,7 +63,7 @@ pub fn chain<T: SpanLocate>(circle: &Curve3<T>, f0: f64, f1: f64) -> NurbsCurve3
     let kv = KnotVector::clamped(knots, 2).expect("the chain's knots");
     let weights = weights.into_iter().map(T::from_f64).collect();
     NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         weights,
     )
@@ -105,7 +102,7 @@ pub fn image(chain: &NurbsCurve3<f64>, radius: f64, f0: f64, f1: f64) -> NurbsCu
     let kv =
         KnotVector::clamped(knots, fit.knots_f64_interim().degree()).expect("affine knot rescale");
     NurbsCurve2::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         fit.control().to_vec(),
         fit.weights().to_vec(),
     )

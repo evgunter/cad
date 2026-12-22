@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-26
 priority: P2
 cost: M
-refs: [an-intersect-of-an-intersect-names-a-three-way-coincident-face-apart-in-one-member-order, borders-records-a-join-twice-and-reads-lineage-three-ways]
+refs: [borders-records-a-join-twice-and-reads-lineage-three-ways]
 ---
 
 
@@ -70,3 +70,24 @@ live edge key names its own span, not its parent's), or key
 `split_from` by the recording step and read only the hops newer than
 the seam. Then add `(true, true)` to the silhouette pin's orders, and
 check that the six naming suites and `name_invariance` still agree.
+
+## A sibling through a join (2026-12-21, `borders/stepped-plate-every-order`)
+
+`Discard::meets` reads the same shortcut, that "descends from" means
+"lies along". It does so through an output stage's join, not through a
+split older than the seam:
+
+- A join lengthens its kept edge and keeps that edge's lineage.
+- In the 5-member stepped plate of
+  `a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early`,
+  order (m1, plate, t, m2, dia), the diamond's corner splits such an
+  edge.
+- That edge's lineage climbs to a live sibling piece of `m1`'s seam.
+  The sibling is in `m1`'s discard's `whole`.
+- So the diamond is linked to `m1`'s obstacle and cited.
+
+Stopping the walk at a live ancestor, this row's suggested fix, would
+also end that walk. In the near shape, though, the walk is what gives
+that order the right answer. So whether the fix lands alone is that
+row's design question to decide.
+

@@ -25,8 +25,12 @@ const DELTA: f64 = 1e-2;
 /// (tessellation wall-clock, triangle count) column.
 fn tess_column(label: &str, body: &Body<f64>) -> (f64, usize) {
     let t0 = Instant::now();
-    let mesh = mesh::tessellate(body, DELTA, Tol::witness())
-        .unwrap_or_else(|e| panic!("{label}: tessellates at delta {DELTA}: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        DELTA,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates at delta {DELTA}: {e:?}"));
     let dt = t0.elapsed().as_secs_f64() * 1e3;
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: watertight: {e:?}"));
     assert!(signed_volume(&mesh) > 0.0, "{label}: outward orientation");

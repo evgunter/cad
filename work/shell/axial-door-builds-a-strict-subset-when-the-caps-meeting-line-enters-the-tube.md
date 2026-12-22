@@ -2,9 +2,13 @@
 id: axial-door-builds-a-strict-subset-when-the-caps-meeting-line-enters-the-tube
 kind: issue
 title: offset_charts_together returns Ok with a strict-subset body when an outward offset carries the caps' meeting line into the tube
-status: open
+status: closed
 opened: 2026-10-06
 priority: P1
+closed: 2026-12-06
+pr: 8525
+branch: shell/axial-meeting-line
+cost: M
 ---
 
 
@@ -60,3 +64,15 @@ doc ("What this door does not do") states the window and cites this
 item.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-06, PR 8525)
+
+Ruled by the SHELL orchestrator: the door refuses, typed, where the offset changes the body's global topology this way. Building the new topology is not done here.
+
+How the refusal works:
+- `offset_axial::meeting_lines_hold` reads every transversal axis-parallel cap pair's meeting line that is no operand edge's image.
+- It reads that line's region against every coaxial cylinder, sphere and torus chart in both poses (`Reach`: cylinder inside/outside; sphere and torus hole/tube/beyond).
+- A changed region, or a boundary in band, refuses `ReplaceFaceError::TogetherAxialMeetingLine { caps, wall, clearance }`.
+- A third plane cuts a line away only where it is proven to support the operand.
+
+The review's MAJOR is fixed: a torus's hole and the space beyond its tube are now distinct regions, so a line crossing the whole tube is refused. The rows are in `crates/sweep/tests/axial_meeting_line.rs`, including a monotonicity sweep. The blind spots are on `offset-doors-read-no-global-topology-change-beyond-the-axial-caps-meeting-line` (P2).

@@ -11,7 +11,7 @@
 //! - **The surface boundary** ([`surface_cycles`]) drops every such edge:
 //!   what remains is the cycles of edges that have another face on their
 //!   far side, the face's boundary on its surface. Region and point
-//!   placement read it: `boolean::region::boundary` reads its cycles, and
+//!   placement read it: `region::boundary` reads its cycles, and
 //!   tier 3's region arm (`crate::one_region`) reads each cycle against
 //!   the others, a torus's by their windings
 //!   ([`surface_cycle_windings`]). A face every edge of which it lies on
@@ -38,11 +38,12 @@
 //! side keep them as the datum of that side: tier 3's check 6
 //! (`geom_brep::props::boundary_material_sign_holding`), the closed-form
 //! lane's cross-check of the bit (`geom_brep::props::curved_face_holding`)
-//! and the mass-property doors' seam refusals (`props::face_tips`). Two
-//! readers of a sphere face do not: a boolean's sphere window, which
-//! reads a face holding a pole as the whole ball's box, and the seam
-//! region's reader, which refuses a region holding a tip
-//! (`work/nearpoint/a-seam-region-holding-a-wrap-tip-is-never-read`).
+//! the mass-property doors' seam refusals (`props::face_tips`) and a
+//! sphere face's cover window (`cover::sphere_window`, through
+//! `props::image_with_tips`), which reads a wrap-tip cap as its
+//! latitude zone and not the whole ball. One reader of a sphere face
+//! does not: the seam region's reader, which refuses a region holding a
+//! tip (`work/nearpoint/a-seam-region-holding-a-wrap-tip-is-never-read`).
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -296,7 +297,9 @@ mod tests {
     #[test]
     fn a_lone_strut_is_both_sides_and_a_spur() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let strut = body
             .mev_line(
                 MevSite::Lone {
@@ -337,7 +340,9 @@ mod tests {
     #[test]
     fn a_split_spur_comes_out_inner_reversal_first() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {

@@ -67,14 +67,13 @@
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
-//! | `Nurbs` (mvfs placeholder) | — | refuses (see below) |
 //! | `Approx` | — | refuses (see below) |
 //!
 //! | kernel `Curve3` | AP214 entity | exact? |
 //! |---|---|---|
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
-//! | `Ellipse` | `ELLIPSE` | yes, identity |
+//! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
 //! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
@@ -96,17 +95,17 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! both through [`StepExportError::UnsupportedSurface`]: the mvfs "no
-//! description yet" NURBS placeholder — a mid-surgery fact, never
-//! exportable — and an approximating surface (`Surface::Approx`),
+//! both through [`StepExportError::UnsupportedSurface`]: a face whose
+//! surface is still pending — a mid-surgery fact, never exportable —
+//! and an approximating surface (`Surface::Approx`),
 //! which refuses rather than printing its fit as though it were the
 //! described geometry (AP214 cannot carry "this B-spline stands in
 //! for an offset, to within ε", so the certificate that makes the fit
 //! honest would be lost; `OFFSET_SURFACE` is its own conversation).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
-//! rational complex instance for weighted nets), and a described
-//! NURBS carrier as `B_SPLINE_CURVE_WITH_KNOTS` (the loft seams).
+//! rational complex instance for weighted nets), and a NURBS carrier
+//! as `B_SPLINE_CURVE_WITH_KNOTS` (the loft seams).
 //!
 //! # Export only — reading is `step-import`'s
 //!
@@ -126,20 +125,19 @@
 //!   ratification, restated in `geom_brep::enters`). STEP has a field
 //!   that means exactly this, so the mapping is an identity and not a
 //!   conversion: `ADVANCED_FACE`'s `same_sense` is `Face::sense`,
-//!   emitted `.T.`/`.F.`. The surface's `AXIS2_PLACEMENT_3D` axis
+//!   emitted `.T.`/`.F.` — negated only on a face of a void's shell,
+//!   which is written reversed on purpose (below). The surface's
+//!   `AXIS2_PLACEMENT_3D` axis
 //!   stays the stored **chart** normal (with `ref_direction` the
 //!   stored `u_ref`, ⊥ normal by the same convention) — correct
 //!   precisely *because* `same_sense` carries the flip: the reversal
 //!   is stated once, in the field the schema provides for it, and the
-//!   exported surface stays the true surface. Since M5 S11 the sweep
-//!   constructors mint `sense: false` on walls whose material lies
-//!   against the chart normal — concave extrude walls, revolve's
+//!   exported surface stays the true surface. The sweep constructors
+//!   mint `sense: false` on walls whose material lies against the
+//!   chart normal — concave extrude walls, revolve's
 //!   bore/cone/sphere/torus bands, and the under-side annulus that
-//!   rides with them. Every such wall is curved or rides on a curved
-//!   body, so before M5 PR 13 no `.F.` could reach the emitter; with
-//!   the curved arms landed it does, and the planar goldens are
-//!   nevertheless byte-unchanged (no planar-only body at rest mints a
-//!   reversed face).
+//!   rides with them — and a boolean keeps a face on its operand's
+//!   plane record wherever that record's chart faces out of the result.
 //! - An edge's certified carrier parameter runs `start(he_plus) →
 //!   end(he_plus)` (the M2 forward contract on `Edge::he_plus`), so
 //!   every `EDGE_CURVE` has `same_sense = .T.` with its vertices taken
@@ -149,25 +147,48 @@
 //!   normal and rings clockwise (interior-left), which is precisely
 //!   STEP's convention for `FACE_OUTER_BOUND`/`FACE_BOUND` with
 //!   orientation `.T.` — the stored direction is emitted unchanged.
-//!   This holds for either face sense and the flag is never flipped:
-//!   the schema *composes* a bound's orientation with the owning
+//!   This holds for either face sense and the flag does not follow
+//!   it: the schema *composes* a bound's orientation with the owning
 //!   face's `same_sense`, so with the sense already emitted above, a
-//!   second flip here would double-count it.
+//!   second flip here would double-count it. The flag is `.F.` only on
+//!   a void's shell, every face of which is written reversed (below).
 //!
 //! # Solids, shells, and voids
 //!
-//! Each solid exports as one `CLOSED_SHELL` under its own
-//! `MANIFOLD_SOLID_BREP`. A solid at rest holds one `Outer` shell and
-//! any number of `Void`s (tier 3, check 10), so a solid with more than
-//! one shell holds a cavity: the writer reads its shells' roles off
-//! `topo::classify_shells_of`, the kernel's one shell-role reader, and
-//! **refuses** the first void with
-//! [`StepExportError::VoidShellUnsupported`] — `BREP_WITH_VOIDS` needs
-//! a void-to-containing-shell association the kernel does not yet
-//! record, and guessing it would be a silent lie. A shell whose volume
-//! the door cannot measure at its reporting target refuses as
-//! [`StepExportError::ShellUnclassified`]. Single-shell solids are
-//! never classified: the at-rest gate owns a lone shell's orientation.
+//! A solid at rest is one piece of material: one `Outer` shell and the
+//! `Void` shells of its cavities (tier 3, check 10). So the solid
+//! itself is the association ISO 10303-42's `brep_with_voids` states
+//! between a void and its outer shell, and each solid exports as one
+//! representation item:
+//!
+//! - a one-shell solid as a `MANIFOLD_SOLID_BREP` over its
+//!   `CLOSED_SHELL`;
+//! - a solid with cavities as `BREP_WITH_VOIDS(name, #outer, (voids…))`,
+//!   its `Outer` shell as the outer `CLOSED_SHELL` and each `Void`, in
+//!   stored order, as an `ORIENTED_CLOSED_SHELL('', *, #shell, .F.)`.
+//!
+//! **The void's orientation.** An `oriented_closed_shell` with
+//! orientation `.F.` *is* its `closed_shell_element` with every face
+//! reversed (Part 42, `oriented_closed_shell.cfs_faces`), and
+//! `brep_with_voids` takes its voids with orientation `.F.`: the
+//! element is written as a closed shell in its own right, its faces
+//! pointing out of the cavity it encloses (into the material), and the
+//! `.F.` turns them to face away from the material, the way every face
+//! of a solid does. A kernel `Void` shell already points its faces into
+//! its cavity, away from the material, so the element is that shell
+//! with every face reversed — `same_sense` negated and each bound
+//! `.F.` — and the `.F.` reverses it back. Open CASCADE writes and
+//! reads a void the same way (its writer reverses the void shell and
+//! states `.F.`; its reader reverses a `.F.` void back), so a foreign
+//! reader sees the cavity's material on the side the kernel does.
+//!
+//! The roles are read off `topo::classify_shells_of`, the kernel's one
+//! shell-role reader, for every multi-shell solid before anything is
+//! emitted; a shell whose volume the door cannot measure at its
+//! reporting target refuses as [`StepExportError::ShellUnclassified`].
+//! Single-shell solids are never classified: the at-rest gate owns a
+//! lone shell's orientation, and their records are the ones a
+//! `MANIFOLD_SOLID_BREP` always carried.
 //!
 //! # Determinism (D9)
 //!
@@ -199,10 +220,11 @@
 //! headless FreeCAD/OCC import over the committed fixtures in
 //! `tests/fixtures/` and asserts validity, entity counts, and volume.
 
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 use std::collections::HashMap;
 
 use geom_core::Tol;
-use topo::{AtRestBody, EdgeKey, FaceKey, LoopKey, ShellKey};
+use topo::{AtRestBody, EdgeKey, FaceKey, LoopKey};
 
 mod real;
 mod writer;
@@ -239,8 +261,8 @@ pub enum StepExportError {
     /// A face's surface has no printer. Since M5 PR 13 every
     /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
     /// torus) and since M6-3 described NURBS surfaces print as
-    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the one live case is the
-    /// mvfs "no description yet" NURBS placeholder — joined by the
+    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are a face
+    /// whose surface is still pending (`kind` "pending") and the
     /// approximating surface, which refuses rather than print its fit
     /// as though it were the described geometry (the file has no place
     /// to carry the certificate that makes the fit honest). Typed
@@ -251,22 +273,20 @@ pub enum StepExportError {
         /// The surface variant's name.
         kind: &'static str,
     },
-    /// An edge's certified carrier has no printer. Since M5 PR 13
-    /// every `Curve3` kind prints (line, circle, ellipse, NURBS), so
-    /// the one live case is the "no description yet" NURBS carrier
-    /// placeholder — the curve-side twin of the surface placeholder,
-    /// a mid-surgery fact rather than a subset boundary.
+    /// An edge's certified carrier cannot be printed: a spiric whose
+    /// export-only interpolant refuses or misses the run's tolerance
+    /// under the node cap, or a periodic cubic read whole rather than
+    /// through an edge's clamped view.
     UnsupportedCurve {
         /// The edge whose carrier is out of subset.
         edge: EdgeKey,
         /// The carrier variant's name.
         kind: &'static str,
     },
-    /// An edge is M3 null-edge scaffolding (no carrier by type): the
-    /// body is mid-surgery — tier 2 refuses such bodies at rest, and
-    /// so does export.
-    NullScaffoldEdge {
-        /// The scaffolding edge.
+    /// An edge has no carrier (by type): the body is mid-surgery —
+    /// tier 2 refuses such bodies at rest, and so does export.
+    NoCarrierEdge {
+        /// The carrier-less edge.
         edge: EdgeKey,
     },
     /// A loop is the empty-loop degenerate state (a lone vertex, no
@@ -281,19 +301,6 @@ pub enum StepExportError {
     /// with no shells) — an empty DATA section would be a conformance
     /// defect, so the writer refuses.
     NothingToExport,
-    /// A multi-shell solid contains a void shell (a cavity wall,
-    /// `topo::ShellRole::Void`). `BREP_WITH_VOIDS` needs the kernel's
-    /// void-to-outer-shell designation, which does not exist yet;
-    /// exporting the void as a solid would be silently wrong, so the
-    /// writer refuses.
-    VoidShellUnsupported {
-        /// The void shell.
-        shell: ShellKey,
-        /// The low end of its signed-volume enclosure (m³).
-        volume_lo: f64,
-        /// The high end of its signed-volume enclosure (m³).
-        volume_hi: f64,
-    },
     /// `topo::classify_shells_of` refused a shell of a multi-shell
     /// solid. On a body at rest its role reading is check 10's and
     /// cannot refuse here, so the refusal is the door's measurement of
@@ -340,48 +347,39 @@ impl StepExportError {
             ),
             Self::UnsupportedSurface { face, kind } => write!(
                 f,
-                "step export: face {face:?}'s surface ({kind}) has no printer in the \
+                "step export: face {face}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
-                 is the no-description-yet placeholder, which is a mid-surgery fact, \
+                 is a face whose surface is still pending, a mid-surgery fact, \
                  and an approximating surface, which refuses rather than printing \
                  its fit as though it were the described geometry)"
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,
-                "step export: edge {edge:?}'s carrier ({kind}) has no printer in the \
-                 analytic subset (every described carrier prints; a placeholder does not)"
+                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
+                 analytic subset"
             ),
-            Self::NullScaffoldEdge { edge } => write!(
+            Self::NoCarrierEdge { edge } => write!(
                 f,
-                "step export: edge {edge:?} is null-edge scaffolding — the body is \
-                 mid-surgery (tier 2 refuses null entities at rest)"
+                "step export: edge {edge} has no carrier — the body is \
+                 mid-surgery (tier 2 refuses carrier-less edges at rest)"
             ),
             Self::EmptyLoop { loop_ } => write!(
                 f,
-                "step export: loop {loop_:?} is an empty loop (lone vertex) — not part \
+                "step export: loop {loop_} is an empty loop (lone vertex) — not part \
                  of any finished solid's boundary"
             ),
             Self::NothingToExport => {
                 f.write_str("step export: the body contains no exportable shell")
             }
-            Self::VoidShellUnsupported {
-                shell,
-                volume_lo,
-                volume_hi,
-            } => write!(
-                f,
-                "step export: shell {shell:?} of a multi-shell solid is a void cavity \
-                 (signed volume in [{volume_lo}, {volume_hi}] m\u{b3}); BREP_WITH_VOIDS export needs the \
-                 kernel's void-shell designation (future work), refusing rather than \
-                 exporting a void as material"
-            ),
             Self::ShellUnclassified { source } => write!(
                 f,
                 "step export: a shell of a multi-shell solid cannot be classified \
                  outer or void: {}",
                 // The shell door's own reading, at a build, whichever door
                 // reads the export.
+                // reads-at: build — the shell door's own reading, at a build, whichever door reads
+                // the export
                 geom_brep::recourse::read_at(source.as_ref(), geom_brep::recourse::at_build(at))
             ),
             Self::InvalidUncertainty { value } => write!(
@@ -457,7 +455,7 @@ impl Default for StepOptions {
 /// # Errors
 ///
 /// [`StepExportError`] — out-of-subset geometry, mid-surgery bodies,
-/// non-finite values, void shells, corrupt structure. Finished planar
+/// non-finite values, corrupt structure. Finished planar
 /// bodies from the public construction APIs export cleanly.
 pub fn step_string(
     body: &AtRestBody<f64>,
@@ -522,11 +520,14 @@ fn quoted(s: &str, context: &'static str) -> Result<String, StepExportError> {
     Ok(out)
 }
 
-/// Lookup-only id caches for entities shared across the walk (vertices
-/// and edges are referenced by every adjacent face). Hash maps are
+/// Lookup-only id caches for entities shared across the walk: vertices
+/// and edges are referenced by every adjacent face, and a surface by
+/// every face that wears it, so one surface entity is written per
+/// surface key (`[import]`, "Records follow the file"). Hash maps are
 /// never iterated — output order is the traversal's (D9).
 #[derive(Default)]
 struct SharedIds {
     vertex_points: HashMap<topo::VertexKey, u64>,
     edge_curves: HashMap<EdgeKey, u64>,
+    surfaces: HashMap<topo::SurfaceKey, u64>,
 }

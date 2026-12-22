@@ -10,13 +10,13 @@
 //! clear of an ellipse by the whole ellipse lying to one side of it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::bores::halves_at_rest;
+use crate::common::bores::finished_halves;
 use core::f64::consts::PI;
 use geom_core::RigidMotion;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::test_support::{finished, prism_at, prism_on, sketch_from_axes};
-use topo::{Body, BooleanResult, ContactRecords, LoopBoundary, subtract, union};
+use topo::{Body, BooleanResult, LoopBoundary, subtract, union};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -112,7 +112,7 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
             Vec3::new(0.0, 0.0, up),
             tol(),
         );
-        let [below, above] = halves_at_rest(&what, &body, &plane);
+        let [below, above] = finished_halves(&what, &body, &plane);
         let (walls, floor) = if up > 0.0 {
             (above, below)
         } else {
@@ -122,16 +122,11 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
             let what = format!("{what}, the {side} side");
             assert_eq!(topo::validate_closed(b), Ok(()), "{what}: tier 2");
             assert_eq!(
-                topo::validate_pseudomanifold(b, &ContactRecords::default(), tol()),
+                topo::validate_pseudomanifold(b, b.records(), tol()),
                 Ok(()),
                 "{what}: tier 3′"
             );
-            let got = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
-                tol(),
-            )
-            .volume;
+            let got = topo::test_support::pinned_volume("the measured body", b, tol()).volume;
             assert!(
                 (got - volume).abs() < 1e-9 * volume,
                 "{what}: volume {got}, closed form {volume}"
@@ -175,12 +170,11 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
 /// post `[1, 3]² × [−0.8, 1.2]` put back inside it, less the trench,
 /// whose keel lies on the post. The section at `z = 0` is the ellipse
 /// with the pocket's square as a hole and the post's square as an
-/// island in it. Tilted, the nesting rule leaves the square hole on a
-/// face of its own (no segment is decided clear of an ellipse), and the
-/// ring goes to the island, the innermost outline holding it that no
-/// hole takes it out of. Each side passes tiers 1, 2 and 3 and holds its
-/// closed-form volume; tier 3′ passes untilted, and tilted refuses, as it
-/// refuses the same split without the trench, a filed finding.
+/// island in it. The square hole nests as a ring of the ellipse's face,
+/// tilted or not, and the ring goes to the island, the innermost
+/// outline holding it that no ring takes it out of. Each side passes
+/// tiers 1, 2, 3 and 3′ with no records and holds its closed-form
+/// volume, as each side of the same split without the trench does.
 ///
 /// Above the plane: the half cylinder, `13.5π`, less the pocket under
 /// the cap, `3 · 3 · 1.5 / c`, plus the post, `2 · 2 · 1.2`, less the
@@ -215,15 +209,14 @@ fn a_keel_ring_on_an_island_in_a_hole_nests_on_the_island() {
                 Vec3::new(0.0, 0.0, up),
                 tol(),
             );
-            for (side, half) in halves_at_rest(&what, &posted, &plane).iter().enumerate() {
-                let pseudo = topo::validate_pseudomanifold(half, &ContactRecords::default(), tol());
+            for (side, half) in finished_halves(&what, &posted, &plane).iter().enumerate() {
                 assert_eq!(
-                    pseudo.is_ok(),
-                    tilt == 0.0,
-                    "{what}, no trench, side {side}: tier 3′ {pseudo:?}"
+                    topo::validate_pseudomanifold(half, half.records(), tol()),
+                    Ok(()),
+                    "{what}, no trench, side {side}: tier 3′"
                 );
             }
-            let [below, above] = halves_at_rest(&what, &body, &plane);
+            let [below, above] = finished_halves(&what, &body, &plane);
             let (walls, floor) = if up > 0.0 {
                 (above, below)
             } else {
@@ -235,17 +228,12 @@ fn a_keel_ring_on_an_island_in_a_hole_nests_on_the_island() {
             ] {
                 let what = format!("{what}, the {side} side");
                 assert_eq!(topo::validate_closed(b), Ok(()), "{what}: tier 2");
-                // Tilted, the square hole keeps a face of its own over the
-                // ellipse's, and tier 3′ refuses each side, trench or no
-                // trench (`work/heldrecords/a-hole-in-an-elliptic-section-keeps-a-face-of-its-own-that-tier-3-prime-refuses.md`).
-                let pseudo = topo::validate_pseudomanifold(b, &ContactRecords::default(), tol());
-                assert_eq!(pseudo.is_ok(), tilt == 0.0, "{what}: tier 3′ {pseudo:?}");
-                let got = topo::test_support::pinned_volume(
-                    "the measured body",
-                    &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
-                    tol(),
-                )
-                .volume;
+                assert_eq!(
+                    topo::validate_pseudomanifold(b, b.records(), tol()),
+                    Ok(()),
+                    "{what}: tier 3′"
+                );
+                let got = topo::test_support::pinned_volume("the measured body", b, tol()).volume;
                 assert!(
                     (got - volume).abs() < 1e-9 * volume,
                     "{what}: volume {got}, closed form {volume}"

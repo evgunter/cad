@@ -2,12 +2,14 @@
 id: a-verb-stores-a-radius-as-a-magnitude-and-the-symbolic-tier-cannot-use-the-sign-its-gate-decided
 kind: issue
 title: A verb stores a radius as its magnitude, and the symbolic tier cannot use the sign the verb's gate decided, so an arc read through its recorded radial misses its own description by |r| − r over a box
-status: dispatched
+status: closed
 opened: 2026-11-15
 priority: P0
 cost: H
 branch: boxfinish/signed-radius
 refs: [a-radial-distance-and-a-rulings-azimuth-recover-the-radius-through-a-root]
+closed: 2026-11-29
+pr: 7686
 ---
 
 
@@ -135,3 +137,65 @@ which the construction takes the decisions it took here") it states.
 3. Afterwards, small: a source gate against the raw `norm() − radius`
    spelling outside the one function, with a sweep of the readers the
    designers listed.
+
+## The wrong-side row's premise, measured (the doors' lane, 2026-11-16)
+
+On the doors' branch with every arc's `u_ref` still the start radial
+over its own length, no curved body finishes over a box through a
+sweep door, so the wrong-side row is this row's: `sweep`
+`an_aimed_ray_over_boxed_door_bodies` at ε = 1e-9 prints, for every box
+it draws (±1e-6 to ±2e-1):
+- the disc of boxed depth (two-arc caps, literal radius): refused at
+  `Certification { Escalated { check: MappedSource, sample: 6 } }`,
+  margin `[0, 2·half-width]`;
+- the filleted prism: `EndpointStart`, sample 0, `[0, 2·half-width]`;
+- the cylinders of boxed height and of boxed radius, and the frustum
+  of boxed top radius: `EndpointEnd`, sample 8, `[0, 2·half-width]`.
+
+The disc's refusal is the one this row's change should be read
+against first: its radius is a literal, so `|r| − r` is not what holds
+it. `topo`'s curved edge arm now lives in `crates/topo/src/solid_contain.rs`
+(`reaches_root_in_band`).
+
+## Closed
+
+PR 7686 (2026-11-29). Every arc verb stores its radius as the literal
+its construction decided, and a validated arc's readers take the sign
+from what they hold: the turn is one two-valued type
+(`geom_core::ArcSweep`) at the seven sites that read it, a bulge whose
+sign does not read as a literal refuses at the path door
+(`path_arc_bulge`, an escalation over any box that holds zero), a
+table's non-positive radius is refused under its own check
+(`ArcCheck::Radius`) ahead of every gap, and the gap `norm − radius`
+has one generic spelling at one home, `geom_core::radius_gap`,
+`(n − r)·(n + r)/(n + r)`. The cut plate evaluates over its study box
+with no node refusing
+(`tolerance::the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing`).
+
+**The two registrations the weighed design retired are kept, by
+ruling** (the pair's first round): `Arc2::register_radials` and
+`register_placed_carrier_ends` state root-free identities that hold at
+either sign of the radius, on the premise that a recorded radial is a
+unit. That premise is a comment until the recorded direction is a type:
+`a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers`.
+
+**What it cost, each with a row:** the bracket document reads 19
+theorems fewer and 321 more forms frozen, traced by a reviewer's switch
+to the fillet's arcs storing the carrier radius as written, which is
+also the pad's gain
+(`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`);
+the gap is wider than the difference at a wide `Interval` box by
+`(1+ρ)/(1−ρ)` (`no-one-spelling-of-the-radius-gap-is-tight-at-every-scalar`);
+the D-tab loses four theorems; the plate's largest form grows from 38
+to 111 terms.
+
+**Left open, each a row:** the fillet's two signs read off numbers
+(`the-fillet-reads-two-signs-off-numbers-into-what-it-stores`); a
+validated arc's `turn` is still a three-valued `Sign`
+(`a-validated-arcs-turn-is-a-sign-that-admits-zero`, cheap now that the
+two-valued type exists); the fixture door stores a poisoned radius on a
+tie (evidence on `a-constructed-loop-keeps-its-directions-beside-its-segments`);
+a reversed loop's line directors hold `−0.0`
+(`work/profile/a-reversed-loops-line-directors-hold-a-negative-zero.md`).
+
+The experiment row is `docs/model-compare-log/rows/PR-7686.md`.

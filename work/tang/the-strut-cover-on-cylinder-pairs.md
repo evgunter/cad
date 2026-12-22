@@ -2,8 +2,9 @@
 id: the-strut-cover-on-cylinder-pairs
 kind: issue
 title: The strut source of the one-sided cover admits plane x cylinder only; the cylinder x cylinder row has a measured witness and waits on INTENT stage 4, and sphere x cylinder stops at later doors
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-11-30
 priority: P1
 cost: M
 ---
@@ -162,3 +163,63 @@ deferred faces, and it is now removed. The fallback runs with no null
 pair, and the side certificate rests on that alone
 (`OnDeferred::answered` gives the argument). `the_arc_joint_stacks_build_every_op`
 still passes, with the same answers.
+
+## 2026-11-30 — closed: the strut source is retired (`tang/strut-cover-cylinders`)
+
+**Which read covers the stacks.** It is the glue door's tangency along
+a line: `verify_glued_contacts` records a `Tangent` whose locus is a
+line from the witness lane (`TangentCert { line: true }`), and
+`GluedPairs::index` admits both directions from it. That is the
+witness lane's separation contract (`geom_brep::tangent_locus`,
+parallel cylinders along a ruling). I instrumented the strut loop in
+`GluedPairs::build` on `two_cylinders_tangent_along_a_ruling_cover_the_stack`.
+All 18 cylinder × cylinder strut candidates found both directions
+already in the cover, each from that line `Tangent`. None came from a
+one-carrier pair or a junction. So the strut column is not the
+certificate the read stands on, and admitting cylinder × cylinder
+would add nothing.
+
+**Nothing needs the strut source.** I ran a probe over `topo` and
+`sweep` (release profile, fast and slow sets, 8,688 tests, with a
+180 s cap per test) that panics wherever the strut loop would add a
+cover entry nothing else gave, for any kind pair the rim table admits:
+
+- plane × cylinder, in `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound`,
+  `reach_continuation::a_tangency_in_the_middle_of_an_edge_builds_in_either_operand_order`
+  and `rest_zip_admission::the_tangent_site_keeps_building_pure_contacts`.
+  A second probe panics when `GluedPairs::cover` reads such an entry.
+  It never fired in these tests. With the column dropped, all three
+  pass.
+- plane × torus (`germ_torus_doors`, `germ_coplanar_conic`) and
+  sphere × cylinder (the capsule, `shell_general_door`'s spline-capped
+  box). The strut column never admitted these.
+
+The strut column widened to every kind pair the rim table admits is read
+on the capsule alone. There it moves the rods' refusals from the
+crossing layer to the join's `CurvedBooleanUnsupported`, and builds
+nothing, so it has no witness. That gap is filed as
+`a-rod-reaching-past-a-capsules-joint-has-no-circle-cover`, whose
+source is the glue door. The blind spot is the 28 tests the cap
+stopped, all ball, cone, torus or spline-wall fixtures, and 7 tests
+that failed on their own assertions before reaching the probe. Two of
+those 7 are filed main reds in `work/green/`.
+
+**Retired**: `TangencySource`, the strut loop in `GluedPairs::build`
+and `tangent_struts`. The pins' file is now
+`crates/sweep/tests/tangent_cover_on_cylinder_pairs.rs`, and
+`reach_continuation`'s
+`a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch` guards
+the claim the retirement rests on: wherever a face across a tangent
+edge meets a fillet glued one carrier with the other operand, the
+glue door glues its line touch. The table reads one kind pair, and
+`crates/topo/README.md`'s sources and "Which tangencies count" say so.
+
+**The point probes** (`the_covered_stack_meets_its_point_probes`) pass
+now. The stack's tessellation no longer refuses, so the row is no
+longer ignored.
+
+**The capsule table** is as the pin
+`the_capsules_joint_refuses_at_the_crossing_layer` states. The rod
+ending on the joint builds in both orders at its closed form. Past the
+joint, the capsule-first order escalates `ArcCylinderRoots` and the
+rod-first order refuses `CurvedPierceUnsupported`.

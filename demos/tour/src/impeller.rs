@@ -163,7 +163,6 @@ pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
         &[pncad::document::Operand::Node(placed.placement)],
         tol,
     )
-    .doc
 }
 
 fn build_doc(tol: Tol) -> Recipe {
@@ -300,9 +299,10 @@ fn build_doc(tol: Tol) -> Recipe {
     // `scalar(k)·turn/scalar(blades)` about it and slid `BLADE_Z0` up
     // it, so its base sinks into the hub's slab.
     let space = doc.node_space(hub_e).expect("the hub is in a space");
-    let ring = pncad::pattern::circular_pattern(
+    let ring = pncad::pattern::bolt_circle(
         &doc,
         &k,
+        pe("blades"),
         pncad::document::BodyRead::plain(Operand::Node(blade_e)),
         Operand::Var(space),
         pncad::pattern::RingAxis::Mated {
@@ -310,14 +310,29 @@ fn build_doc(tol: Tol) -> Recipe {
             to: axis,
             slide: len(BLADE_Z0),
         },
-        pncad::pattern::RingStep::Full(pe("blades")),
     )
     .expect("a count and a length");
     let group = insert(&mut doc, Box::new(ring));
+    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // the yield and the splice are written by hand until the pattern
+    // writers write the binder whole.
+    // The blades are the binder's yield: what the union outside
+    // `{k in 0..blades: …}` reads whole.
+    let blades = doc.var_named("k").expect("the blade index");
+    doc = apply(
+        &doc,
+        &pncad::pattern::yields_edit(blades, &doc.outputs(group)),
+        tol,
+    )
+    .expect("the blades yield")
+    .doc;
     let solid = insert(
         &mut doc,
         Box::new(Node::Union {
-            members: Bodies::Spelled(vec![hub_e.into(), group.into()]),
+            members: Bodies::Spelled(vec![
+                pncad::document::Spell::One(hub_e.into()),
+                pncad::document::Spell::All(group.into()),
+            ]),
         }),
     );
     Recipe { doc, group, solid }
@@ -489,7 +504,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                         refused to union; that pose builds now, and the faceted hub is \
                         what the scene was authored as",
                 ops: "Profile(24-gon) -> Extrude; Profile(blade) -> Extrude; \
-                      k = index(blades); circular_pattern(blade into the hub's space, \
+                      k = index(blades); bolt_circle(blades, blade into the hub's space, \
                       Axis mate of its axis on the hub's, spin = scalar(k) * turn / \
                       scalar(blades), slid BLADE_Z0 up it) -> Union with the hub; then \
                       DocEdit::SetVarValue",
@@ -513,7 +528,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     azim: -55.0,
                     up: 'z',
                 },
-                bodies: vec![SceneBody::plain(name, [0.66, 0.58, 0.44], body)],
+                bodies: vec![
+                    SceneBody::plain(name, [0.66, 0.58, 0.44], body).of_node(ev, r.solid, tol),
+                ],
             }
         })
         .collect()

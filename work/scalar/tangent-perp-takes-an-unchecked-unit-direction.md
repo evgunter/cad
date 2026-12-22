@@ -2,10 +2,13 @@
 id: tangent-perp-takes-an-unchecked-unit-direction
 kind: issue
 title: geom-brep tangent.rs perp takes a unit direction it does not check — carrier-derived, so no caller holds the witness yet
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
 cost: E
+pr: 8856
+branch: scalar/tangent-perp-unit
+closed: 2026-12-13
 ---
 
 ## Where this came from
@@ -42,3 +45,28 @@ open program's `paths` (`scripts/work.py territory` names no owner);
 it goes to whichever program takes the geom-brep seam.
 
 Moved from `work/issues/` to `work/scalar/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Re-measured and parked (2026-11-19, SCALAR orchestrator)
+
+Read against main `00a5903654`. `perp` is unchanged
+(`x - a * x.dot(a)`), and its only callers are inside
+`circle_span_bounds`, each passing an axis destructured from a stored
+`Surface::Cylinder`, `Torus` or `Cone`. No caller holds a witness, and
+a cone's axis is one tier-3 check 1 does not certify.
+
+The row waits "on either a decision at the read … or the carrier rule
+changing", and the carrier rule changed: Fork 274 (PR 7006, decided
+2026-11-16), built by ONEHOME's
+`carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes`
+(P1 H). When `Surface::*.axis` is a `UnitVec3`, `perp` takes it and
+this row is one signature. Minting inside `circle_span_bounds` now
+would hand that function a band and a site name it has no other use
+for. Parked on that row.
+
+## Opened (2026-12-02)
+
+Its trigger fired: `carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes` closed with the carrier-frames work (PRs 7131 through 8010). The carriers now hold their directions and frames as `UnitVec3` / `RigidMotion`, so a carrier-derived direction reaches this site as a witness to hold. Nothing else gates it.
+
+## Closed (2026-12-13)
+
+By PR 8856 (merged 2026-12-10, `36c659a284`): `tangent.rs` `perp` takes its axis as a `UnitVec3`. The row sat in `review` after the merge; closed by the SCALAR orchestrator at the next sitting.

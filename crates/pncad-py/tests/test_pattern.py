@@ -1,12 +1,13 @@
-"""Patterns are index variables, from Python (D10 `[repetition]`).
+"""Patterns are binders, from Python (D10 `[repetition]`).
 
-`k = index(N)` is a variable (`VarDecl.index`); a placement whose values
-read it is evaluated once per value of `k`, so its copy is a family of
-`N` members. The pattern writers (`Node.linear_pattern`, `Node.grid`,
-`Node.circular_pattern`, `Node.bolt_circle`) author that placement and
-nothing else; one member is read `row[i]` (`row[i, j]` for a grid), the
-family whole is `Node.union(row)`, and `Doc.recognise` reads a placement
-back as the row or ring it is.
+A binder `{k in 0..N: …}` declares the index `k` and yields what reads
+it, each yield a family of `N` members. The pattern writers
+(`Node.linear_pattern`, `Node.grid`, `Node.circular_pattern`,
+`Node.bolt_circle`) author the placement inside one, and the presets on
+`Doc` (`Doc.linear_pattern` and its kin) write the whole binder; one
+member is read `row[i]` (`row[i, j]` for a grid), the family whole is
+`Node.union(row)`, and `Doc.recognise` reads a placement back as the row
+or ring it is.
 
 The Python mirror of `crates/editor-core/tests/lib_placedunion.rs` and
 the member rows of `crates/editor-core/tests/docm2_part.rs`, asserted
@@ -48,19 +49,23 @@ COUNT = 3
 PITCH = 3.0
 
 
-def index(doc, name, count, within=None):
+def index(doc, name, count, after=None):
     """`name = index(count)`, declared in `doc`; answers its name."""
     k = VarName(name)
-    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, within)))
+    doc.apply(DocEdit.declare_var(k, VarDecl.index(count, after)))
     return k
 
 
 def row_of(doc, prototype, count=COUNT, pitch=PITCH, name="k"):
     """`count` copies of `prototype` in its own space, member `k` slid
-    `k` pitches along x."""
-    k = index(doc, name, count)
-    return doc.insert(
-        Node.linear_pattern(k, prototype, doc.space(prototype), [("x", Formula.length_in(pitch, m))])
+    `k` pitches along x: the binder `{k in 0..count: place(…)}`
+    `Doc.linear_pattern` writes."""
+    return doc.linear_pattern(
+        count,
+        prototype,
+        doc.space(prototype),
+        [("x", Formula.length_in(pitch, m))],
+        name=VarName(name),
     )
 
 
@@ -119,7 +124,7 @@ class TestTheRowIsAFamily(unittest.TestCase):
         family = row_of(doc, box(doc))
         middle = still(doc, family[1])
         ev = evaluate(doc)
-        self.assertEqual(ev.value(family).kind, "instances")
+        self.assertEqual(ev.value(family).kind, "family")
         self.assertEqual(len(ev.value(family).bodies()), COUNT)
         self.assertEqual(
             [at for at, _ in ev.value(family).members()], [[i] for i in range(COUNT)]
@@ -127,15 +132,15 @@ class TestTheRowIsAFamily(unittest.TestCase):
         self.assertEqual(len(ev.value(middle).bodies()), 1)
 
     def test_a_family_with_an_empty_member_lists_its_bodies(self):
-        """`row[k] - row[1]`: member 1 cuts itself away. The family is
+        """`{k: row[k] - row[1]}`: member 1 cuts itself away. The family is
         still a family of bodies, and `bodies()` is each present
         member's body, the empty member's place denoting none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        cut = doc.insert(Node.subtract(family, family[1]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
         ev = evaluate(doc)
         value = ev.value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(
             [len(member.bodies()) for _, member in value.members()], [1, 0, 1]
         )
@@ -145,13 +150,13 @@ class TestTheRowIsAFamily(unittest.TestCase):
             self.assertEqual(pinned(body).volume, 2.0 * 2.0 * 1.0)
 
     def test_a_family_every_member_of_which_is_empty_lists_no_body(self):
-        """`row[k] - row[k]`: every member cuts itself away. The family
+        """`{k: row[k] - row[k]}`: every member cuts itself away. The family
         is still a family of bodies, holding none."""
         doc = Doc()
         family = row_of(doc, box(doc))
-        cut = doc.insert(Node.subtract(family, family))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[k])))
         value = evaluate(doc).value(cut)
-        self.assertEqual(value.kind, "instances")
+        self.assertEqual(value.kind, "family")
         self.assertEqual(len(value.members()), COUNT)
         self.assertEqual(value.bodies(), [])
 
@@ -311,14 +316,23 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
         self.assertTrue(evaluate(doc).succeeded(family), "the row is Ok at two")
         self.assertEqual(refusal(self, doc, live), "member_out_of_range")
 
-    def test_an_index_is_declared_as_a_count_within_an_index(self):
+    def test_an_index_says_the_index_it_comes_after(self):
+        """`VarDecl.index(n, after=…)` reads back as it is written: its
+        `after` is the outer index read as a count, its repr spells the
+        keyword, and a binder's first index comes after none."""
+        inner = VarDecl.index(3, after=VarName("k"))
+        self.assertEqual(str(inner.after), 'Formula("k", count)', "the outer index read as a count")
+        self.assertIn("after=k", repr(inner))
+        self.assertIsNone(VarDecl.index(3).after)
+
+    def test_an_index_is_declared_as_a_count_after_an_index(self):
         """`declare_var` refuses an index whose count is no count, or
-        which is declared within a variable that is no index."""
+        which is declared after a variable that is no index."""
         doc = Doc()
         doc.apply(DocEdit.declare_var(VarName("n"), FreeVar.count(2)))
         for decl, inner, found in (
             (VarDecl.index(Formula.length_in(2, m)), "count_not_count", "length"),
-            (VarDecl.index(2, within=VarName("n")), "within_no_index", None),
+            (VarDecl.index(2, after=VarName("n")), "after_no_index", None),
         ):
             with self.subTest(case=inner):
                 with self.assertRaises(EditError) as caught:
@@ -328,7 +342,7 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
                 self.assertEqual(caught.exception.param, "q")
                 self.assertEqual(caught.exception.found, found)
 
-    def test_two_unrelated_indices_meet_in_no_reader(self):
+    def test_one_reader_of_two_binders_is_refused(self):
         doc = Doc()
         cube = box(doc)
         k, j = index(doc, "k", 2), index(doc, "j", 2)
@@ -341,7 +355,7 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
                     doc.space(cube),
                 )
             )
-        self.assertEqual(caught.exception.variant, "indices_unrelated")
+        self.assertEqual(caught.exception.variant, "two_binders")
 
     def test_a_pitch_is_a_length(self):
         doc = Doc()
@@ -401,7 +415,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),
@@ -410,6 +424,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
                 doc.space(cube),
             )
         )
+        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         corner = still(doc, grid[1, 2])
         ev = evaluate(doc)
         self.assertEqual(
@@ -429,6 +444,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
                 doc, k, block, doc.space(block), (axis, axis), step=Formula.angle_in(90, deg)
             )
         )
+        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         group = doc.insert(Node.union(ring))
         self.assertEqual(mass_of(evaluate(doc), group).volume, 4.0)
 
@@ -438,6 +454,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
         axis = z_axis(doc, block)
         k = index(doc, "k", 4)
         ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
+        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
@@ -451,6 +468,7 @@ class TestTheGridAndTheRing(unittest.TestCase):
         axis = z_axis(doc, block)
         k = index(doc, "k", 4)
         ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), axis))
+        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         group = doc.insert(Node.union(ring))
         ev = evaluate(doc)
         self.assertEqual(len(ev.value(ring).bodies()), 4)
@@ -503,6 +521,7 @@ class TestTheReadSide(unittest.TestCase):
                 across=["y", "z"],
             )
         )
+        doc.apply(DocEdit.set_yields(k, [doc.output(row)]))
         group = doc.insert(Node.union(row))
         self.assertEqual(mass_of(evaluate(doc), group).volume, float(COUNT))
         seen = doc.recognise(row)
@@ -517,6 +536,7 @@ class TestTheReadSide(unittest.TestCase):
         axis = z_axis(doc, block)
         k = index(doc, "k", 4)
         ring = doc.insert(Node.bolt_circle(doc, k, 4, block, doc.space(block), (axis, axis)))
+        doc.apply(DocEdit.set_yields(k, [doc.output(ring)]))
         seen = doc.recognise(ring)
         self.assertEqual(seen.kind, "circular")
         self.assertEqual(seen.steps, [])
@@ -526,7 +546,7 @@ class TestTheReadSide(unittest.TestCase):
         doc = Doc()
         cube = box(doc)
         i = index(doc, "i", 2)
-        j = index(doc, "j", 3, within=i)
+        j = index(doc, "j", 3, after=i)
         grid = doc.insert(
             Node.grid(
                 (i, "x", Formula.length_in(PITCH, m)),
@@ -535,6 +555,7 @@ class TestTheReadSide(unittest.TestCase):
                 doc.space(cube),
             )
         )
+        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         seen = doc.recognise(grid)
         self.assertEqual(seen.kind, "grid")
         self.assertEqual(doc.var_name(seen.index), VarName("i"))

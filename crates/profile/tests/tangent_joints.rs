@@ -260,7 +260,9 @@ fn fillet_computes_exact_tangent_points_and_constructs_its_joints() {
     assert_eq!(lp.vertices()[4].x.to_bits(), 1.0f64.to_bits());
     assert_eq!(lp.vertices()[4].y.to_bits(), 1.5f64.to_bits());
     // The arc's sweep reads as the bulge tan(-pi/8) to rounding.
-    assert!((crate::common::quarter_tan(&lp.segments()[3]) + quarter_bulge()).abs() < 1e-15);
+    assert!(
+        (crate::common::quarter_tan(&lp.segments()[3].segment()) + quarter_bulge()).abs() < 1e-15
+    );
     // Constructs its two joints, and validation verifies them.
     assert_eq!(lp.constructed_joints(), &[3, 4]);
     let vp = constructed(vec![lp]).expect("fillet-authored bracket validates");
@@ -442,19 +444,26 @@ fn doubled_back_fillet_corner_refuses_with_its_turn_within_tolerance() {
         .expect("the arrival side runs back along it")
         .to(Point2::new(1.0, 0.0), Tol::witness())
         .expect_err("doubled-back corner must refuse")
+        .refusal()
+        .clone()
     {
         PathError::NoCornerForFillet {
             reason:
                 profile::path::PathNoCornerReason::TurnWithinTolerance {
-                    sin_turn,
-                    align,
-                    lever,
-                    lever_of: profile::path::TurnLever::AnchorSeparation,
+                    turn:
+                        profile::LeveredTurn {
+                            sin_turn,
+                            align,
+                            lever,
+                            lever_of: profile::path::TurnLever::AnchorSeparation,
+                        },
                     corner,
                 },
             radius,
         } => {
-            assert_eq!(radius, 0.5);
+            let [sin_turn, align, lever] =
+                [sin_turn, align, lever].map(|x| crate::common::told(&x));
+            assert_eq!(radius.as_given(), Some(0.5));
             assert!(
                 corner.is_none(),
                 "the straight pair places no corner: {corner:?}"
@@ -491,18 +500,22 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
     let PathError::NoCornerForFillet {
         reason:
             profile::path::PathNoCornerReason::TurnWithinTolerance {
-                sin_turn,
-                align,
-                lever,
-                lever_of,
+                turn:
+                    profile::LeveredTurn {
+                        sin_turn,
+                        align,
+                        lever,
+                        lever_of,
+                    },
                 ..
             },
         ..
-    } = err
+    } = err.refusal()
     else {
         panic!("expected TurnWithinTolerance, got {err:?}")
     };
-    assert_eq!(lever_of, profile::path::TurnLever::AnchorSeparation);
+    assert_eq!(*lever_of, profile::path::TurnLever::AnchorSeparation);
+    let [sin_turn, align, lever] = [sin_turn, align, lever].map(crate::common::told);
     // A counter-clockwise turn: the sine is positive, the turn side.
     assert!((sin_turn - phi.sin()).abs() < 1e-12, "sin φ {sin_turn}");
     assert!((align - phi.cos()).abs() < 1e-12, "cos φ {align}");
@@ -515,6 +528,8 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
         shown.contains("if the angle is real, move both anchors away from the corner"),
         "the straight pair's recourse names the corner's distance from both anchors: {shown}"
     );
+    // Each is told to four figures: the lever is far below the length
+    // at which the tolerance's grid is the finer one.
     for (label, want) in [
         ("sin φ = ", sin_turn),
         ("(cos φ = ", align),
@@ -522,7 +537,7 @@ fn a_real_corner_on_a_short_anchor_separation_names_its_lever() {
     ] {
         let got = rendered_after(&shown, label);
         assert!(
-            (got - want).abs() <= 1e-8 * want.abs(),
+            (got - want).abs() <= 5e-4 * want.abs(),
             "{label:?} renders {got:e}, the payload holds {want:e}: {shown}"
         );
     }
@@ -714,19 +729,20 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
 #[test]
 fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
     let kinds = |lp: &ConstructedLoop<f64>| -> Vec<bool> {
-        lp.as_loop()
+        lp.clone()
+            .into_loop()
             .segments()
             .iter()
             .map(|s| matches!(s, profile::Segment::Arc(_)))
             .collect()
     };
     let same = boss(1.5);
-    let vs = same.as_loop().vertices();
+    let vs = same.vertices();
     let tip = vs
         .iter()
         .position(|v| v.x.to_bits() == 8.5f64.to_bits() && v.y.to_bits() == 0.0f64.to_bits())
         .unwrap_or_else(|| panic!("the tip (8.5, 0) is a vertex: {vs:?}"));
-    let segs = same.as_loop().segments();
+    let segs: Vec<_> = same.segments().iter().map(|s| s.segment()).collect();
     let (profile::Segment::Arc(before), profile::Segment::Arc(after)) =
         (&segs[tip - 1], &segs[tip])
     else {
@@ -778,7 +794,7 @@ fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
         kinds(&same),
         "an in-band r keeps the segments"
     );
-    let segs = inband.as_loop().segments().len();
+    let segs = inband.segments().len();
     match constructed(vec![inband]) {
         Err(ProfileError::Escalated {
             site: profile::EscalationSite::SegmentPair(a, b),

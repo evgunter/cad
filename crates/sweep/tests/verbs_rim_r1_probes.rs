@@ -14,8 +14,8 @@
 //! - **The #554 pair at randomized geometry**: full and partial
 //!   revolves of one profile DECIDE the same dihedral — red if the
 //!   closed form regresses to a zero wedge. Past that decision the
-//!   closed rim's band is built and the open arc reaches its
-//!   unimplemented seam-meridian corner.
+//!   closed rim's band is built and the open arc reaches its unbuilt
+//!   end, an open chain's curved link (`UnsupportedChain`).
 //! - **The detector differential**: a co-surface seam meridian still
 //!   reads Zero at margin exactly 0.0 — red if the fix removed the
 //!   detector rather than the false positive.
@@ -59,7 +59,8 @@ use sweep::Revolution;
 use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, ChainClosure, Convexity};
-use sweep::test_support::{cube, revolved_about_y};
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::{RevolvedBody, cube, keyed, revolved_about_y};
 use test_utils::fuzz;
 use topo::query::{self, SurfaceKindSet};
 use topo::{Body, EdgeKey};
@@ -130,21 +131,22 @@ fn neck_flare(a: f64, rev: Revolution<f64>) -> Body<f64> {
 /// annular. Its equator rim is ONE closed plane–sphere edge of radius
 /// `r`, and the battery PASSES it (Convex) — the fixture that reads
 /// `Link::arm_len` back out of a verdict.
-fn dome(r: f64) -> Body<f64> {
-    sweep::test_support::dome(r, tol())
+fn dome(r: f64) -> RevolvedBody<f64> {
+    keyed::dome(r, tol())
 }
 
 /// A spherical boss of radius `r` rising out of a plate's top face —
 /// the concave closed-rim fixture (plate top y = r/2 cuts the sphere
 /// at rim radius r·√3/2; bored on-axis so the profile stays annular).
-fn boss(r: f64) -> Body<f64> {
+/// Its root ring is [`BOSS_ROOT`]'s rim.
+fn boss(r: f64) -> RevolvedBody<f64> {
     let c = 0.5 * r;
     let rim_r = r * (3.0f64).sqrt() / 2.0;
     let b = 0.2 * r;
     let bore_y = (r * r - b * b).sqrt();
     let sweep = (0.2f64).acos() - core::f64::consts::FRAC_PI_6;
     let bulge = (sweep / 4.0).tan();
-    revolved(
+    keyed::revolved_about_y(
         vec![
             (Point2::new(b, 0.0), 0.0),
             (Point2::new(2.0 * r, 0.0), 0.0),
@@ -153,8 +155,13 @@ fn boss(r: f64) -> Body<f64> {
             (Point2::new(b, bore_y), 0.0),
         ],
         Revolution::Full,
+        tol(),
     )
 }
+
+/// [`boss`]'s profile vertex `(r·√3/2, r/2)`, where the plate meets
+/// the sphere.
+const BOSS_ROOT: usize = 3;
 
 fn just(kind: SurfaceKind) -> SurfaceKindSet {
     SurfaceKindSet::just(kind)
@@ -177,20 +184,21 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         assert_eq!(edges.len(), 12, "a box has twelve edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
-            size: 0.1 * l,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
+            size: geom_core::Size::fixture(0.1 * l),
         };
         let verdict = run_battery(&req, band())
             .unwrap_or_else(|e| panic!("a box passes the battery, got {e:?}; {}", fuzz::replay()));
         for chain in &verdict.chains {
             for link in chain.links() {
-                let chord = endpoint_chord(&body, link.edge);
+                let chord = endpoint_chord(&body, link.edge());
                 assert_eq!(
                     link.arm_len.length().to_bits(),
                     chord.to_bits(),
                     "straight edge {:?} at l = {l}: arm {} != endpoint chord {} at the bit \
                      level; {}",
-                    link.edge,
+                    link.edge(),
                     link.arm_len.length(),
                     chord,
                     fuzz::replay()
@@ -212,20 +220,21 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
     let mut rng = fuzz::start("rim-r1 closed-rim honesty");
     for _ in 0..fuzz::scaled(4) {
         let r = rng.range(0.7, 1.6);
-        for (body, expect_convexity, rim_r, rim_y) in [
-            (dome(r), Convexity::Convex, r, 0.0),
+        for (body, expect_convexity, rim_v, rim_r) in [
+            (dome(r), Convexity::Convex, EQUATOR, r),
             (
                 boss(r),
                 Convexity::Concave,
+                BOSS_ROOT,
                 r * (3.0f64).sqrt() / 2.0,
-                0.5 * r,
             ),
         ] {
-            let rim = sweep::test_support::one_edge_rim_at(&body, rim_r, rim_y);
+            let rim = body.one_edge_rim(0, rim_v);
             let req = BlendRequest {
                 body: &body,
-                edges: vec![rim],
-                size: 0.05 * r,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
+                size: geom_core::Size::fixture(0.05 * r),
             };
             let verdict = run_battery(&req, band()).unwrap_or_else(|e| {
                 panic!(
@@ -258,8 +267,8 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
 /// regresses to the false `KnifeEdge`.
 ///
 /// Past that decision the forms part: the closed rim's band is built by
-/// the cylinder×cone arm, the open arc terminates at the revolve's
-/// seam-meridian vertices, whose corner configuration is unimplemented.
+/// the cylinder×cone arm, the open arc ends at the revolve's cut faces,
+/// where an open chain's curved link has no built end (`UnsupportedChain`).
 #[test]
 fn the_554_pair_decides_its_dihedral_at_any_neck_radius() {
     let mut rng = fuzz::start("rim-r1 #554 pair");
@@ -301,12 +310,12 @@ fn the_554_pair_decides_its_dihedral_at_any_neck_radius() {
             let expected = if closed {
                 v.is_ok()
             } else {
-                matches!(v, Err(BlendError::UnsupportedCorner { .. }))
+                matches!(v, Err(BlendError::UnsupportedChain { edge, .. }) if edge == rims[0])
             };
             assert!(
                 expected,
                 "neck {a}, closed = {closed}: a closed rim builds its band and an open \
-                 arc reaches the unimplemented seam-meridian corner, got {v:?}; {}",
+                 arc reaches its unbuilt end, got {v:?}; {}",
                 fuzz::replay()
             );
         }
@@ -355,11 +364,12 @@ fn a_co_surface_seam_reads_smooth_at_exactly_zero_margin() {
 #[test]
 fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
     let body = dome(1.0);
-    let rim = sweep::test_support::one_edge_rim_at(&body, 1.0, 0.0);
+    let rim = body.one_edge_rim(0, EQUATOR);
     let req = BlendRequest {
         body: &body,
-        edges: vec![rim],
-        size: 0.05,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the dome rim resolves");
     assert_eq!(verdict.chains.len(), 1);
@@ -386,9 +396,9 @@ fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
 #[test]
 fn a_passing_closed_rim_reaches_the_surgery_and_builds_its_annulus_band() {
     let body = dome(1.0);
-    let rims = [sweep::test_support::one_edge_rim_at(&body, 1.0, 0.0)];
+    let rims = [body.one_edge_rim(0, EQUATOR)];
     let out = fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
+        &sweep::test_support::at_rest(&body.body, tol()),
         &rims[..1],
         0.05,
         tol(),
@@ -406,8 +416,8 @@ fn a_passing_closed_rim_reaches_the_surgery_and_builds_its_annulus_band() {
 /// leaves the corner rim an OPEN arc whose endpoint chord is
 /// ~0.0032·a — the collapsed old lever — while the honest lever
 /// meters ~the rim's diameter; the dihedral decides, and the refusal
-/// that follows is the OPEN arc's own — its seam-meridian
-/// terminations, whose corner configuration is unimplemented — on an
+/// that follows is the OPEN arc's own — an open chain's curved link,
+/// which has no built end (`UnsupportedChain`) — on an
 /// arc the endpoint chord would have starved before either door.
 ///
 /// The fixture's kink is the same healthy 30° as the #554 pair, ON
@@ -454,7 +464,7 @@ fn a_near_full_period_open_arc_decides_its_sign_at_the_honest_lever() {
         "the dihedral must decide at the honest lever, not starve: {v:?}"
     );
     assert!(
-        matches!(v, Err(BlendError::UnsupportedCorner { .. })),
-        "expected the decided corner refusal at the honest lever, got {v:?}"
+        matches!(v, Err(BlendError::UnsupportedChain { edge, .. }) if edge == corner[0]),
+        "expected the open arc's end refused once its sign decided, got {v:?}"
     );
 }

@@ -41,3 +41,14 @@ not this row. `bisector_nodes::at_1e_12_the_slanted_bores_refuse_every_cell_and_
 asserts the six cells. Whether the probe ray still exhausts behind the
 volume refusal cannot be read until that refusal goes. Whether this row
 closes is TANG's call.
+
+## The 3° pose builds at 1e-12 (TESSLIE, PR 8835, 2026-12-13)
+
+With PR 8835's narrower `trig_at`, the volume refusal goes, and
+`slanted_bores_build_every_operation_one_difference_pinched_to_itself`
+passes at ε 1e-12 with its pin lifted: every pose's every cell builds,
+B ∖ A included, so no probe ray exhausts behind it. This row's "done
+when" reads as met. Whether it closes is TANG's call. The six-cell probe
+named above is renamed
+`at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders`
+and holds only the glued rod.

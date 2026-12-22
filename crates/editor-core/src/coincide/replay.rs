@@ -12,7 +12,8 @@
 //!   no reduction of its own.
 //! - **The deciding margin's identity** ([`Rung::MarginIdentity`]): the
 //!   same decision, read in the replay, zero as a polynomial in the
-//!   symbols.
+//!   symbols; for a traced sweep the first rung left at its heading,
+//!   first that heading along the traced face's axis ([`swept_along`]).
 //!
 //! The replay is a deferring session ([`deferred`]): it takes every
 //! decision as the numeric channel takes it, so its branches are the
@@ -27,10 +28,9 @@
 //! the kernel re-enters as a constant (`T::from_f64` of a computed
 //! `f64`) is a different function of the variables than the one it came
 //! from, so a proof whose expression crosses such a site can be false.
-//! The sites are listed with the rows that owe their fix
-//! (`scripts/gates/from-f64-sites.tsv`'s `launders(…)` and
-//! `stored-carrier-data(…)` classes name the open ones), and the
-//! re-valuation row (`editor-core/tests/revalue_corpus.rs`) is what
+//! Each site is marked with the row that owes its fix (a
+//! `// from_f64: owed(…)` marker, `scripts/gates/from-f64-allowlist.sh`),
+//! and the re-valuation row (`editor-core/tests/revalue_corpus.rs`) is what
 //! catches one.
 //!
 //! A row of the replay is the f64 row's when it was decided at the same
@@ -48,7 +48,9 @@ use geom_core::sym::deferred;
 use geom_core::{Band, BandError, Sym, SymBudget, SymRules, Tol};
 use topo::FaceKey;
 
-use super::{Canceled, Component, NamedCell, NamedCoincidence, Recourse, Rung, Unreplayed};
+use super::{
+    Canceled, Component, Heading, NamedCell, NamedCoincidence, Recourse, Rung, Unreplayed,
+};
 use crate::eval::{EvalOptions, EvalOutcome, Evaluation};
 use crate::names::{EntityKey, EntityRef, Entry};
 use crate::node::RecipeNodeId;
@@ -56,13 +58,22 @@ use crate::program::ProfileProgram;
 
 /// **The door's one strength**: the tier's budget, with the drive's
 /// retry ladder. A margin whose form outgrows it is not proved, and
-/// fails fast. Measured in release: a filleted disc's two coaxial
-/// supports prove here and its two joints only from 1024 terms; a
-/// filleted box's eight mitres prove at no budget
-/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), and cost
-/// 0.9 s here against 172 s at 1024 terms.
+/// fails fast. Derived from the filleted box's eight mitre rows
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), the
+/// largest form the door has to hold: in lowest terms their feet
+/// distance reaches zero with no held half past 395 terms (78 below
+/// the line) and no product past 30 810 term pairs, and at 448 terms
+/// and above every row proves; at 384 and below every row freezes.
+/// 512 is that size with headroom for a corner the box does not
+/// exercise. Measured per row through both walks at the CI test profile
+/// (opt-level 1), before the arithmetic's costs were cut: 0.58–1.07 s
+/// at 512 against 0.35–0.45 s for a row that freezes at 256; the door
+/// now proves each in 0.12–0.18 s. A filleted disc's supports and
+/// joints prove here in 13 ms each. Over the corpus the door at 512 takes 109 s at that
+/// profile against 61 s for the door at 256 before lowest terms (the
+/// item's paired census).
 const BUDGET: SymBudget = SymBudget {
-    max_terms: 256,
+    max_terms: 512,
     max_degree: crate::drive::DEFAULT_SYM_MAX_DEGREE,
 };
 
@@ -78,12 +89,15 @@ const BUDGET: SymBudget = SymBudget {
 /// its own degenerate boxes) — so the instrument reads exactly what
 /// the door replays.
 ///
-/// Deferring is what keeps it tractable: a guided profile at `Sym` is a
-/// polynomial in the atoms it mints, and an eager session builds every
-/// definite margin's form for its contradiction check. Measured on
-/// `plate_param`: eager at 4096 terms past 4.9 GB and not done at
-/// 120 s, here 136 MB in 1.07 s
-/// (`work/inlane/the-sym-profile-lowering-exhausts-memory-under-the-revalue-instrument.md`).
+/// Deferring is what makes the replay's branches the build's (the
+/// module docs): an in-band margin is taken as the numeric channel takes
+/// it and discharged when a rung asks, where an eager session would
+/// answer it at the decision. The memory reading that also argued for
+/// it (`plate_param` eager at 4096 terms past 4.9 GB and not done at
+/// 120 s, here 136 MB in 1.07 s,
+/// `work/inlane/the-sym-profile-lowering-exhausts-memory-under-the-revalue-instrument.md`)
+/// was taken while an eager session walked every definite margin's form
+/// as well, which no session does now; it is not re-taken.
 pub fn with_replay_session<R>(
     base: EvalOptions,
     f: impl FnOnce(&EvalOptions) -> R,
@@ -103,6 +117,9 @@ type Lane = Sym<f64>;
 /// Why a row is left unproven, and what would prove it.
 type Left = (Unreplayed, Recourse);
 
+/// One value per row, in the shape of the nodes handed to [`rungs`].
+type PerRow<T> = [Vec<T>];
+
 /// A rung that proved a row, or why the replay could not and, for two
 /// cells with an axis, the first component of one axis, one radius and
 /// one sense it did not establish.
@@ -110,7 +127,8 @@ type Proved = Result<Rung, (Left, Option<Component>)>;
 
 /// **The symbolic rungs for each row the first rung left**
 /// (`left`, in the shape of `nodes`), each row's two axes read as the
-/// mates state them where `axes_one` holds: in the order given, a rung that
+/// mates state them where `axes_one` holds, and a traced sweep's heading
+/// read where `headings` names one ([`swept_along`]): in the order given, a rung that
 /// proved the row or why the replay could not, and `None` for a row
 /// the first rung proved. `nodes` holds each deciding node with its
 /// rows in decision order, which is what a row's ordinal is counted in.
@@ -125,7 +143,7 @@ type Proved = Result<Rung, (Left, Option<Component>)>;
 pub(super) fn rungs(
     doc: &crate::doc::Doc<ProfileProgram>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
-    (left, axes_one): (&[Vec<bool>], &[Vec<bool>]),
+    (left, axes_one, headings): (&PerRow<bool>, &PerRow<bool>, &PerRow<Option<Heading>>),
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: Tol,
     stop: &crate::Stop,
@@ -182,10 +200,14 @@ pub(super) fn rungs(
         let mut ev: Option<Evaluation<Lane>> = None;
         let band = Band::linear(tol);
         let mut out = Vec::with_capacity(nodes.len());
-        for ((&(node, rows), asks), axes_one) in nodes.iter().zip(asks).zip(axes_one) {
+        for (((&(node, rows), asks), axes_one), headings) in
+            nodes.iter().zip(asks).zip(axes_one).zip(headings)
+        {
             let mut ordinals = BTreeMap::new();
             let mut answers = Vec::with_capacity(rows.len());
-            for ((row, ask), &stated) in rows.iter().zip(asks).zip(axes_one) {
+            for (((row, ask), &stated), &heading) in
+                rows.iter().zip(asks).zip(axes_one).zip(headings)
+            {
                 let ordinal = ordinals.entry(row.site).or_insert(0usize);
                 let at = core::mem::replace(ordinal, *ordinal + 1);
                 answers.push(match ask {
@@ -203,7 +225,13 @@ pub(super) fn rungs(
                                 &*ev.insert(replayed)
                             }
                         };
-                        Some(prove_row(ev, (node, row, at), stated, (band, tol), cancel)?)
+                        Some(prove_row(
+                            (doc, ev),
+                            (node, row, at),
+                            (stated, heading),
+                            (band, tol),
+                            cancel,
+                        )?)
                     }
                 });
             }
@@ -249,13 +277,14 @@ fn stands_on_a_part(doc: &crate::doc::Doc<ProfileProgram>, node: RecipeNodeId) -
 
 /// The two symbolic rungs for one row, `at` its ordinal among its
 /// node's rows at its site, its two axes read as the mates state them
-/// where `stated` ([`carrier_verdict`]); an at-rest row is read off the
-/// copies by the carrier verdict alone (the census is not re-run).
-/// Canceled before it discharges a margin.
+/// where `stated` ([`carrier_verdict`]); a traced sweep's row whose
+/// heading is `heading` is first read for that heading ([`swept_along`]);
+/// an at-rest row is read off the copies by the carrier verdict alone
+/// (the census is not re-run). Canceled before it discharges a margin.
 fn prove_row(
-    ev: &Evaluation<Lane>,
+    (doc, ev): (&crate::doc::Doc<ProfileProgram>, &Evaluation<Lane>),
     (node, row, at): (RecipeNodeId, &NamedCoincidence, usize),
-    stated: bool,
+    (stated, heading): (bool, Option<Heading>),
     (band, tol): (Result<Band, BandError>, Tol),
     cancel: &crate::CancelToken,
 ) -> Result<Proved, Canceled> {
@@ -280,9 +309,9 @@ fn prove_row(
         let Ok(band) = band else {
             return left(Unreplayed::Refused);
         };
-        return Ok(match carrier_verdict(ev, row, band, tol, stated) {
+        return Ok(match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => Ok(Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why))) => Err((numeric(why), None)),
+            Some(Err(CarrierFail::Undischarged(why, _))) => Err((numeric(why), None)),
             Some(Err(CarrierFail::Left(component, why))) => {
                 Err((unestablished(why), Some(component)))
             }
@@ -290,11 +319,15 @@ fn prove_row(
             None => Err(((Unreplayed::OtherDecisions, Recourse::Assert), None)),
         });
     }
-    let Some(value) = ev.value(node) else {
+    // A family's rows are its members', in member order, as a value's
+    // are its own.
+    let Some(coincidences) = ev
+        .result(node)
+        .and_then(crate::eval::NodeResult::coincidences)
+    else {
         return left(why_no_value(ev, node));
     };
-    let Some(replayed) = value
-        .coincidences
+    let Some(replayed) = coincidences
         .iter()
         .filter(|r| r.site == row.site)
         .nth(at)
@@ -302,13 +335,20 @@ fn prove_row(
     else {
         return left(Unreplayed::OtherDecisions);
     };
-    let mut component = None;
+    if let (Some(heading), Ok(band)) = (heading, band)
+        && let Some(arm) = pair_arm(ev, row, band)
+        && swept_along(doc, ev, heading, arm, band, tol)
+    {
+        return Ok(Ok(Rung::MarginIdentity));
+    }
+    let (mut component, mut residual) = (None, replayed.margin);
     if let Ok(band) = band {
-        match carrier_verdict(ev, row, band, tol, stated) {
+        match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => return Ok(Ok(Rung::CarrierVerdict)),
             Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
             Some(Err(CarrierFail::Left(left, _))) => component = Some(left),
-            Some(Err(CarrierFail::Undischarged(_))) | None => {}
+            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = ball,
+            Some(Err(CarrierFail::Undischarged(_, None))) | None => {}
         }
     }
     if cancel.is_canceled() {
@@ -316,18 +356,160 @@ fn prove_row(
     }
     Ok(deferred::discharge_or_why(replayed.margin)
         .map(|()| Rung::MarginIdentity)
-        .map_err(|why| (numeric(why), component)))
+        .map_err(|why| {
+            let (replay, recourse) = numeric(why);
+            // Where a carrier component is left, its own words give the
+            // whole edit (a revolved wall's two ends among them), and the
+            // deciding margin is not the row's whole residual.
+            let recourse = match (recourse, component) {
+                (Recourse::OneConstruction, None) => {
+                    one_variable(doc, residual).unwrap_or(recourse)
+                }
+                (recourse, _) => recourse,
+            };
+            ((replay, recourse), component)
+        }))
+}
+
+/// **The variable edit a deciding margin names**: where its form is a
+/// constant times the difference of two symbols
+/// ([`deferred::difference_of_two_symbols`]), each a free variable of
+/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind, the slot
+/// reading one reads the other: the named one where one of the two is
+/// named, else the one declared first. Their values are equal: each
+/// binds its value plus its symbol ([`crate::analysis::var_env_symbolic`]),
+/// so the two values cancelled in the form. `None` for any other margin.
+fn one_variable(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    margin: geom_core::MarginDiag,
+) -> Option<Recourse> {
+    let [a, b] = deferred::difference_of_two_symbols(margin)?;
+    let scope = crate::analysis::symbol_scope(doc.id(), None);
+    let var = |symbol| {
+        doc.free_vars()
+            .map(|(id, _)| id)
+            .find(|&id| crate::analysis::symbol_in(scope, id) == symbol)
+    };
+    let (a, b) = (var(a)?, var(b)?);
+    let kind = |v| doc.var(v).map(|held| held.kind());
+    if kind(a)? != kind(b)? {
+        return None;
+    }
+    let named = |v| doc.var_name(v).is_some();
+    // `VarId`s order by their mint ordinal: declaration order.
+    let (from, to) = match (named(a), named(b)) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ if a < b => (b, a),
+        _ => (a, b),
+    };
+    Some(Recourse::OneVariable {
+        from,
+        to,
+        to_named: named(to),
+    })
+}
+
+/// The name a traced sweep's heading off its traced face's axis is
+/// decided Zero under ([`swept_along`]).
+const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
+
+/// **Whether a traced sweep runs along the face its piece leaves**, the
+/// heading the trace statement leaves to the replay
+/// ([`super::Traced::HeadingUnread`]): the face, read as the profile
+/// reads it through its decided frame (`crate::eval::traced_faces_of`), on a cylinder whose axis,
+/// carried into the sketch's coordinates, has no component across the
+/// sketch's `z`, the heading every extrude of the profile sweeps along.
+/// Each component is decided Zero and discharged by the tier, so the
+/// heading is the axis as a polynomial identity in the symbols: a
+/// profile on a cap of the face's own extrude, whose normal and whose
+/// wall's generator are both that extrude's heading. Each component is
+/// a sine levered at `arm`, the reach of the two faces the row decided
+/// ([`pair_arm`]), which a tilt of the sweep turns its wall across. A
+/// face on any other carrier, or one the replay does not read, is not
+/// shown so.
+fn swept_along(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    ev: &Evaluation<Lane>,
+    heading: Heading,
+    arm: geom_core::Lever<Lane>,
+    band: Band,
+    tol: Tol,
+) -> bool {
+    let Some(Ok(faces)) = crate::eval::traced_faces_of(doc, ev, heading.profile, tol) else {
+        return false;
+    };
+    let Some(across) = faces.get(heading.face).and_then(axis_in_sketch) else {
+        return false;
+    };
+    // Unsourced lever: the pair's reach (`carrier_pair_arm`), entered as the
+    // power of two at or above it. A positive constant factor leaves a
+    // margin zero as a polynomial exactly where its sine is, so the tier
+    // proves the sine's identity: the reach's own form outgrows the door's
+    // budget, an opaque unknown keeps the product from discharging, and the
+    // reach's own `f64` swells every coefficient it multiplies.
+    // from_f64: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — a bound: the power of two
+    //   at or above a decided pair's reach, a lever's scale: a positive constant factor, so the
+    //   margin it levers is zero as a polynomial exactly where its sine is
+    let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
+        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+    )));
+    let zero = |component: Lane| {
+        geom_core::k_stats::decide_reported(
+            SWEPT_ALONG,
+            geom_core::Margin::levered(component, arm),
+            band,
+        )
+        .is_ok_and(|d| deferred::discharge(d.margin))
+    };
+    zero(across.x) && zero(across.y)
+}
+
+/// **The arm a row's angular datum is levered at**: the reach of the
+/// ball enclosing its two faces as the replay built them, read in the
+/// frame the row's verdict is decided in, the arm the kernel's ladder
+/// levers the pair's tilt at ([`topo::boolean::carrier_pair_arm`]).
+/// `None` where a cell is no face the replay built, or the pair's
+/// extent does not read.
+fn pair_arm(
+    ev: &Evaluation<Lane>,
+    row: &NamedCoincidence,
+    band: Band,
+) -> Option<geom_core::Lever<Lane>> {
+    let [a, b] = row.cells.as_slice() else {
+        return None;
+    };
+    let ((a, fa), (b, fb)) = (face_of(ev, a)?, face_of(ev, b)?);
+    let computing = crate::eval::Framed::computing_among([a, b])?;
+    let (a_at, b_at) = (computing.seat(a).ok()?, computing.seat(b).ok()?);
+    topo::boolean::carrier_pair_arm((a_at, fa), (b_at, fb), band).ok()
+}
+
+/// A traced face's axis, where it is on a cylinder, carried into the
+/// sketch's coordinates; `None` on any other carrier.
+fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane>> {
+    match &face.surface {
+        Ok(geom::Surface::Cylinder { frame, .. }) => {
+            Some(face.body_to_sketch.transform_vec(frame.axis()))
+        }
+        _ => None,
+    }
 }
 
 /// A form the tier read and did not discharge: a coincidence of values
 /// as far as the door can tell, its recourse one construction where the
 /// tier read the form whole, the budget where the form outgrew it, and
 /// the assertion where it keeps a value computed apart from the
-/// variables.
+/// variables, which no construction of them exposes. One that keeps a
+/// place, a number the code chose, was read at that choice: it is no
+/// coincidence to assert, and the advice is one construction, so that
+/// the residual can be read without going through a chosen number
+/// (advice, not a certificate that it will).
 fn numeric(why: deferred::Undischarged) -> Left {
     (
         Unreplayed::Numeric,
         match why {
+            deferred::Undischarged::KeepsAPlace => Recourse::OneConstruction,
             deferred::Undischarged::KeepsAnOpaqueAtom => Recourse::Assert,
             deferred::Undischarged::OverTheBudget => Recourse::Budget,
             deferred::Undischarged::Otherwise => Recourse::OneConstruction,
@@ -375,8 +557,11 @@ fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 
 /// Why a carrier verdict the replay reads is not proven.
 enum CarrierFail {
-    /// Its Zero is not discharged.
-    Undischarged(deferred::Undischarged),
+    /// Its Zero over the faces is not discharged, for this reason; and,
+    /// for two planes, the margin of their verdict over the ball
+    /// enclosing them ([`topo::boolean::seated_planes_over_ball`]),
+    /// itself not discharged.
+    Undischarged(deferred::Undischarged, Option<geom_core::MarginDiag>),
     /// One cell's body could not be read into the other's frame.
     Frame,
     /// Two cylinders, read as one axis, one radius and one sense
@@ -415,6 +600,11 @@ fn unestablished(why: Unestablished) -> Left {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
+/// Two planes whose verdict over their faces does not discharge are
+/// also read over the ball enclosing them
+/// ([`topo::boolean::seated_planes_over_ball`]), whose bound is
+/// `‖n₁ × n₂‖·R + |e|`; either reading proves the row.
+///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
 /// where `stated` (`[placement.placement]`: the door "reads by what its
@@ -424,7 +614,6 @@ fn carrier_verdict(
     ev: &Evaluation<Lane>,
     row: &NamedCoincidence,
     band: Band,
-    tol: Tol,
     stated: bool,
 ) -> Option<Result<(), CarrierFail>> {
     let wanted = match row.relation {
@@ -437,18 +626,30 @@ fn carrier_verdict(
     };
     let ((a, fa), (b, fb)) = (face_of(ev, a)?, face_of(ev, b)?);
     // Decided in the frame `[placement.frame]` conditions on (the cell
-    // in its space's coordinates, else the first), the other read in.
+    // in its space's coordinates, else the first), each face read off its
+    // own body and the other's data through their relative motion.
     let computing = crate::eval::Framed::computing_among([a, b])?;
-    let (Ok(a_in), Ok(b_in)) = (computing.read_in(a, tol), computing.read_in(b, tol)) else {
+    let (Ok(a_in), Ok(b_in)) = (computing.seat(a), computing.seat(b)) else {
         return Some(Err(CarrierFail::Frame));
     };
-    let kernel = || match topo::boolean::carrier_pair_decided(&a_in, fa, &b_in, fb, band) {
-        Ok(Ok(geom_brep::CarrierVerdict::One { relation, margin })) if relation == wanted => {
-            Some(deferred::discharge_or_why(margin).map_err(CarrierFail::Undischarged))
+    let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::One { relation, margin }))) if relation == wanted => {
+            Some(margin)
         }
         _ => None,
     };
-    match one_cylinder((&a_in, fa), (&b_in, fb), wanted, band, stated) {
+    // The faces' reason is the row's; the ball's margin is the residual
+    // a variable edit is read from.
+    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
+            deferred::discharge_or_why(verdict.margin()).or_else(|why| match over_ball() {
+                Some(ball) if deferred::discharge(ball) => Ok(()),
+                ball => Err(CarrierFail::Undischarged(why, ball)),
+            }),
+        ),
+        _ => None,
+    };
+    match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {
         None => kernel(),
         Some(Ok(())) => Some(Ok(())),
         Some(Err((component, why))) => match kernel() {
@@ -484,8 +685,8 @@ const ONE_CYLINDER_AXIS: &str = "replay_one_cylinder_axis";
 /// is read as it stands, with no extent. The rims and the sense are the
 /// replay's.
 fn one_cylinder(
-    (a, fa): (&topo::Body<Lane>, FaceKey),
-    (b, fb): (&topo::Body<Lane>, FaceKey),
+    (a, fa): (topo::Seat<'_, Lane>, FaceKey),
+    (b, fb): (topo::Seat<'_, Lane>, FaceKey),
     wanted: CarrierRelation,
     band: Band,
     stated: bool,
@@ -503,8 +704,8 @@ fn one_cylinder(
             ..
         }),
     ) = (
-        topo::face_normal::face_carrier_desc(a, fa),
-        topo::face_normal::face_carrier_desc(b, fb),
+        topo::face_normal::face_carrier_desc(a.body(), fa),
+        topo::face_normal::face_carrier_desc(b.body(), fb),
     )
     else {
         return None;
@@ -527,7 +728,7 @@ fn one_cylinder(
         let radii = if stated {
             geom_core::Margin::of(ra - rb)
         } else {
-            let data = match topo::boolean::cylinder_pair_data(a, fa, b, fb, band) {
+            let data = match topo::boolean::cylinder_pair_data((a, fa), (b, fb), band) {
                 Ok(Some(data)) => data,
                 Ok(None) => unreachable!("two faces on cylinders read a cylinder pair's data"),
                 Err(unread) => {
@@ -539,8 +740,8 @@ fn one_cylinder(
             data.radius
         };
         let radius = |why| (Component::Radius, why);
-        for ((body, face), r) in [((a, fa), &ra), ((b, fb), &rb)] {
-            let rims = rim_radii(body, face);
+        for ((seat, face), r) in [((a, fa), &ra), ((b, fb), &rb)] {
+            let rims = rim_radii(seat.body(), face);
             if rims.len() < 2 {
                 return Err(radius(Unestablished::Undischarged(
                     deferred::Undischarged::Otherwise,
@@ -575,12 +776,14 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
         .filter_map(|he| {
             let he = body.get_half_edge(he)?;
             match body
-                .get_edge(he.edge)
-                .and_then(|e| body.get_curve_geom(e.curve))
-                .and_then(topo::CurveGeom::certified)
+                .edge(he.edge)
+                .and_then(topo::EdgeView::certified)
                 .map(geom_brep::EdgeCurve::carrier)
             {
-                Some(geom::Curve3::Circle(geom::Circle { radius, .. })) => Some(*radius),
+                Some(geom::Curve3::Circle(circle)) => {
+                    let radius = circle.radius();
+                    Some(radius)
+                }
                 _ => None,
             }
         })
@@ -589,18 +792,12 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
 
 /// The face `cell` names, as the replay built it: the body of the read
 /// it came in through and its key there, read in that read's own table.
-/// A product `⊔`'s name of the read's entity, keyed by that read, is
-/// the read's own name there.
 fn face_of<'e>(
     ev: &'e Evaluation<Lane>,
     cell: &NamedCell,
 ) -> Option<(&'e crate::eval::Framed<Lane>, FaceKey)> {
     let NamedCell::Entity { input, name } = cell else {
         return None;
-    };
-    let name = match name.path.as_slice() {
-        [crate::names::RoleSeg::From { read, of }] if read == input => &**of,
-        _ => name,
     };
     let Some(Entry::Unique(EntityRef {
         body,
@@ -649,8 +846,8 @@ mod tests {
                     let mut b = topo::Body::<Lane>::new();
                     let fb = cyl_wall_sheet(&mut b, slid, u, v, tol);
                     one_cylinder(
-                        (&a, fa),
-                        (&b, fb),
+                        (topo::Seat::own(&a), fa),
+                        (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
                         false,
@@ -713,11 +910,15 @@ mod tests {
                     let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(radius), u, v, tol);
                     let mut b = topo::Body::<Lane>::new();
                     let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(radius, theta), u, v, tol);
-                    let arm = topo::boolean::carrier_pair_arm(&a, fa, &b, fb, band)
-                        .map(|arm| <Lane as geom_core::Bounds>::hi(arm.length()));
+                    let arm = topo::boolean::carrier_pair_arm(
+                        (topo::Seat::own(&a), fa),
+                        (topo::Seat::own(&b), fb),
+                        band,
+                    )
+                    .map(|arm| <Lane as geom_core::Bounds>::hi(arm.length()));
                     let read = one_cylinder(
-                        (&a, fa),
-                        (&b, fb),
+                        (topo::Seat::own(&a), fa),
+                        (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
                         false,

@@ -53,19 +53,26 @@ planning starts decided.
 optional `Distribution` (E2). The kernel and geometry lanes never
 see a probability. The analysis lane projects a distribution to
 exactly three consumables: (a) the **analyzed box** (E2) for
-interval/driver work, (b) **seed vectors** for dual passes, (c) a
+interval/driver work, (b) **seed vectors** for a dual build's
+derivative slots, (c) a
 **measure** pricing leaves and tail in reports. No `Real`
 instantiation carries probability; there is no `Distribution` scalar.
 
 **This completes the Real-trait vision; it does not depart from
 it.** `Real`'s original purpose was this feature, with Interval
 intuited as a quasi-stand-in for a uniform distribution (Ev,
-#110). That intuition is correct one level down: Interval turns out
-to be the **sound integration kernel for ANY input measure** — each
-leaf evaluates through the existing Interval `Real` (three-valued
-per-leaf answers via decorations) and the measure integrates over
-leaf verdicts; Dual rides the same way, per-leaf/per-chamber. The
-scalar channel does all propagation; only pricing lives above it.
+#110). That intuition is correct one level down: interval arithmetic
+turns out to be the **sound integration kernel for ANY input
+measure** — over a leaf each value is a function of the parameters,
+held as its expression (E12), and each leaf evaluates by enclosing
+those functions in interval arithmetic (three-valued per-leaf answers
+via decorations), and the measure integrates over leaf verdicts; Dual
+rides the same way, per-leaf/per-chamber. An interval alone encloses
+one real at a point, or a function over a box of its own coordinates;
+it is not the value of a quantity over a parameter box, because it
+keeps each quantity's range and forgets which quantities move
+together. The scalar channel does all propagation; only pricing lives
+above it.
 
 - Why measures cannot ride the scalar channel: dependency makes
   distribution arithmetic **wrong, not loose**. Interval dependency
@@ -244,14 +251,17 @@ content-key cached like everything.
   bound taken from its evaluated body through the same boundary walk
   (`mate/reach.rs`); no floor, no constant.
 
-## E4 — Sensitivity semantics: forward Dual<f64>, one seed per parameter, chamber-local and marked as such
+## E4 — Sensitivity semantics: forward duals, each parameter seeded in a derivative slot of a gated build, chamber-local and marked as such
 
-**Mechanism**: ∂m/∂pᵢ = evaluate the recipe at `Dual<f64>` with pᵢ
-seeded, others constant; n parameters ⇒ n independent passes (pure
-model; parallel under D9 idiom 1). The dual value channel is
-bit-identical to the f64 run (THE Dual contract), so every verdict
-— hence the topology — is the f64 build's: the sensitivity is of
-the as-built body, guaranteed.
+**Mechanism**: ∂m/∂pᵢ is read off a build of the recipe at a dual
+whose numbers carry a derivative slot per toleranced parameter, each
+parameter seeded in its own slot; a document with more parameters n
+than the largest compiled slot count K is built ⌈n/K⌉ times
+(DUAL-DESIGN DL3; pure model; parallel under D9 idiom 1). Every
+decision reads the value channel alone, and every verdict is the base
+scalar's, made in the same build on the base body each finish copies
+out, so the topology is that build's and the sensitivity is of the
+body that build gated.
 
 **Semantics honesty (the load-bearing clause)**: ∂m/∂pᵢ is the
 derivative of the *fixed-topology program* (per the ratified kink
@@ -267,16 +277,17 @@ the classic stackup lie is extrapolation across a topology change).
 E7's monotonicity pruning and E5's contribution bounds — never for
 refusal decisions (E9).
 
-**Not in v1**: reverse mode; vector-forward — n forward passes are
-O(n·build), trivially parallel; both are performance additives
-(E11.4).
+**Not in v1**: reverse mode, a performance additive (E11.4). Several
+derivative slots per number are adopted (DUAL-DESIGN DL3): one gated
+build carries up to K parameters, where one-slot builds would each
+run the gate.
 
 ## E5 — Stackup deliverable: a typed per-measurement report; certified worst-case gates, RSS is labeled advisory
 
 ```
 Stackup {
   measurement:  StableName of the Measure node,
-  nominal:      f64 value (the f64 build's),
+  nominal:      f64 value (the base value of the request's build),
   per_param:    [ { param, sensitivity (E4-marked), contribution } ], // advisory
   worst_case:   certified enclosure of m over the certified leaves, // gates
   rss:          Advisory<σ_m> | UnavailableBecause(Band params named),
@@ -310,32 +321,75 @@ The Q1-promised driver, built as an analysis-lane service on the
 drive(doc, box) -> ParamBoxVerdict {
   certified: [ Leaf { box, verdict_vector_key, results } ],
   refused:   [ Leaf { box, reason: SliverTerminal { predicate }
-               | FlipCrossing { flipped predicates }  // no-flips v1
+               | FlipCrossing { flipped predicates, never none }  // no-flips v1
+               | Parted { node, at }  // the vectors differ, no decision turned:
+                 // a kernel defect whose known cause is still open. `at` says
+                 // where the two built records part: in the choices or the
+                 // checks, at a query's mark, another step, or one's end;
+                 // or, both walks agreeing, at a check moved against the choices
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
-               | Budget { depth/work bound hit } } ],
+               | Budget { depth/work bound hit, the deciding node it stopped on }
+                 // no node only for a box refused before it was replayed
+               | ReadsNoVariable { node, undecided | failed } } ],
+                 // the deciding node reads no variable of the box
   measure_accounting: per-reason mass under the product measure,
                       + Unanalyzed = tail mass outside `box` (E2),
 }
 ```
 
-**Leaf protocol**: replay the recipe at `T = Interval` over the leaf
-box (parameters = intervals; witness data verbatim per E8).
+**Leaf protocol**: replay the recipe at `T = Sym<Interval>` over the
+leaf box (parameters = symbols over their intervals; witness data
+verbatim per E8); no leaf is certified at `Interval` alone.
 
 - Every predicate definite AND the verdict vector matching the
-  witness branch's → leaf **certified**; lineage-scoped key identity
-  (Q1 PR 8) means the leaf shares the nominal build's topology;
-  Measure enclosures are containment-true over the whole leaf.
+  witness branch's → leaf **certified**: the leaf takes the nominal
+  build's decisions, each answered alike, and only dimensions move;
+  Measure enclosures are containment-true over the whole leaf. Every
+  decision of a certified leaf holds of its margin's real value at
+  every member. The witness and a zero-width replay of it record
+  alike: a kernel rule, held by a test over the driven witnesses.
+- A leaf is **decided** when every question its build asked was
+  answered by a reading definite over the leaf. A reader that tries
+  sufficient readings in turn owns its attempts: an attempt, abandoned
+  or answering, leaves no step and no escalation on the node, and the
+  reader records its answer once. That is sound on two conditions: an
+  attempt answers only from readings definite over the leaf, each
+  asked as the question it is (DESIGN [verdicts]), so it is by itself
+  a proof of the answer at every member; and the recorded answer is
+  all the reader hands its caller, so what the build does next depends
+  on nothing an attempt read. The readings hold the first, and the
+  door checks it: an answering attempt's frame holds no escalation,
+  and one there is a kernel defect. The door's signature holds the
+  second. An escalation on a node's log means
+  a question ended unanswered, and the leaf bisects; an assertion's
+  undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
-  definite on a *different* verdict vector is **refused mass**
-  (`FlipCrossing`, flipped predicates named) — no branch
+  definite on a *different* verdict vector is **refused mass**.
+  Where a decision is answered with the other definite sign it is
+  `FlipCrossing`, that decision named, a node that fails on a decided
+  answer where the witness builds included. Where the vectors differ
+  and no decision turned, the kernel has a defect, found by a
+  load-bearing check: `unreachable!`, naming the node and what parted
+  (DESIGN [failure.taxonomy]). While a known cause of a parting is open the
+  leaf is refused at once as `Parted`, naming them: never a flip, not
+  bisected. No branch
   enumeration, no analysis of the far side. Topology change under
   tolerance is usually the reported defect itself; near a flip,
   subdivision only localizes the boundary to shrink refused mass.
   Branch enumeration = the recorded v2 door (with W3, E8).
 - Any `Indeterminate` → **bisect** and recurse. Split rule named,
-  deterministic (D9): max relative width, ties to lowest index.
-  Leaves are independent — parallel under D9 idiom 1, CPU/rayon per
-  the ratified GPU-boundary table.
+  deterministic (D9): of the variables the leaf's deciding node reads
+  (the first undecided node in evaluation order) that have depth
+  left, the one of greatest relative width, ties to lowest index. A
+  leaf whose deciding node reads no variable of the box is refused,
+  naming the node: no split changes it. A leaf's verdict is a function
+  of its box alone — leaves run in parallel under D9 idiom 1,
+  CPU/rayon per the ratified GPU-boundary table.
+- A node whose inputs a leaf leaves unchanged is served from an
+  earlier replay of the drive: result or refusal, and record, whole
+  (DESIGN [determinism]). A leaf's receipt counts what its result
+  rests on, served or built; the drive's total counts each distinct
+  node result once.
 - **Terminal sliver** (enclosure wholly inside (ε, Kε)) → refuse,
   never refine (ratified PR 7 semantics: a genuine semantic sliver).
 - **Budget exhaustion** (depth/work caps, run config like K) →
@@ -395,15 +449,29 @@ embedding. The proof covers M by the sweep's cells and calls two cells
 *touching* when they share a point of M. f is injective iff (1) on
 every touching pair, f is injective on their union, and (2) every
 non-touching pair has images at strictly positive distance. (2) is
-the interval distance test. (1) is a local certificate:
+the interval distance test, except between two faces that share an
+edge or a vertex: there distance only clears, and a pair of their cells it does
+not clear is read by a certificate of (1), which puts their images
+apart off the cells the faces share. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order at a declared wedge-0/2π edge.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
-R > r decided first. A pair that is neither certified nor separated
-refuses typed. A non-touching pair at distance 0 is a violation, with
-a witness. The clearance question between two scopes is metric only:
+R > r decided first. A pair is a violation, with a witness, in two
+ways: a non-touching pair at distance 0 whose faces share no edge or
+vertex (a *coincidence*: two points decided within ε), or a pair shown to cross
+by a change of side (a *side change*: a path in one cell from one side of
+the other face's carrier to the other, each side decided past the
+band, the path inside its face and every point where it can meet
+that carrier inside the other face; `[topology.tiers]`). A pair that is
+neither certified, separated nor shown to cross is split, and refuses
+typed at the walk's budgets; under the injectivity question two faces
+that share nothing are first read as one bracket of their least
+distance, refined against the band, which parts them past it, refuses
+typed, unsplit, at the band or at the bracket's own budget, and leaves
+them to the walk otherwise. The clearance question between two scopes is metric only:
 scopes that meet are at distance 0, with the witness named on the
 shared cell.
 
@@ -514,8 +582,8 @@ places (D10), so its verdict is a report.
 3. **No distributions on structural (Count) parameters** — typed
    refusal. "Hole count ~ Uniform{3..5}" is design-space
    exploration, not tolerance analysis (D8's explicit regime).
-4. **No reverse-mode AD, no vector-forward duals** (E4) —
-   performance additions, not semantic ones.
+4. **No reverse-mode AD** (E4) — a performance addition, not a
+   semantic one.
 5. **No GD&T semantics.** Stackups are parameter-space facts; ASME
    Y14.5 is a language layer that could later *compile to* Measure
    nodes + assertions — the MVP declines to speak it approximately.
@@ -542,7 +610,40 @@ any enclosure is consulted, at any box width. Those are the only
 values at which this body exists; a sign the construction never
 compared is not one of its decisions. Where the plain normal form is
 the zero polynomial, that is every parameter value. Everything else
-decides numerically as today.
+is read where it is consulted, and how it is read depends on whether
+the value moves over the box.
+
+**A value that moves is read through its expression.** A value moves
+over a box when its expression contains a parameter whose bracket in
+that box is wider than a point. This is a test of what the expression
+contains, not of whether the value varies: a value whose parameters
+cancel still moves in this sense. Every read of such a value goes
+through one door: a margin's sign, a value's validity, the choice of
+a selection's arm, the range a measure reports, and any bracket taken
+of the value. The door reads on the intersection of two enclosures:
+the value's own, and any certified enclosure of the value's
+expression over the box's brackets. Where the expression gives none,
+it reads on the value's own. It gives none where the expression
+contains a value found by iteration in a box of real width. A zero
+read this way is measured, not proven. Where the expression contains
+no value found by iteration, the interval computed operation by
+operation is the cheapest enclosure of the expression and has no
+other standing: it may settle a read, never leave one unsettled.
+Where it contains one, that interval is the only reading: it encloses
+the expression with the admitted number in place of the quantity, and
+a read of it concludes only what the admission states.
+
+**A value that does not move is read on its interval alone.** Every
+parameter its expression contains is bracketed at a point, and a
+replay at a point records what the build it replays recorded (E6).
+Such a value is one real. A value found by iteration in a box of
+real width is one number too, though the quantity it stands for moves
+with the parameters and has no expression in them: one number for the
+whole box, admitted by a check that every member's residual at that
+number reads within the band, with a bound beside it on how far
+another admissible number could lie (the geom-core README, DL5.2). It
+is not an enclosure of that quantity over the box, and a read of it
+concludes only what its admission states (the frontier, named below).
 
 **The defect it closes** (measured by M10-3, pinned by
 `m10_3_driver_interval::a_macroscopic_box_refuses_all_of_its_mass_as_budget_today`).
@@ -565,20 +666,52 @@ mass has no valid build" — is not sayable about any macroscopic box.
   driver's replay): the numeric value as today plus a DAG node id.
   Parameters are symbols; every `Real` op mints one hash-consed node
   (structural sharing is free and deterministic — D9). Float
-  literals are atoms keyed by their bits. Nothing in the kernel
-  changes: `Sym<T>` is one more scalar in the Real-generic pipeline,
-  and no funnel site is edited.
+  literals are atoms keyed by their bits. `Sym<T>` is one more scalar
+  in the Real-generic pipeline, and no funnel site is edited; a
+  construction asks one thing of its expression beyond arithmetic and
+  decisions, the structural question below.
 - **The identity test, on demand.** A `decide` site first asks the
   DAG whether the margin's expression is identically zero: the
-  node's POLYNOMIAL NORMAL FORM in the parameter symbols, with
-  EXACT rational coefficients, in which `sqrt`, the transcendentals
-  and every non-rational literal are OPAQUE ATOMS keyed by the normal
-  form of their argument. Normal forms are computed lazily and
+  node's NORMAL FORM, a quotient IN LOWEST TERMS of polynomials in
+  the parameter symbols and atoms, with EXACT rational coefficients.
+  `sqrt` and `abs` are ALGEBRAIC ATOMS whose squares the arithmetic
+  knows (`sqrt(X)² = X`, `abs(X)² = X²`), so no form carries one to
+  a power of two or more; the transcendentals and every non-rational
+  literal are OPAQUE ATOMS; every atom is keyed by the normal form of
+  its argument. Normal forms are computed lazily and
   memoized per node, so their cost is paid only for margins that
   reach a decide site (thousands per build), never per op. A form
   exceeding a stated term/degree budget is FROZEN into an atom —
   cancellation past that point is lost, soundness is not (an atom is
   an unknown function; the margin falls to the numeric path).
+- **The structural question.** A construction may ask the tier
+  whether a value is zero as a function of the document's variables,
+  to choose between two spellings of one real value: the exact axis
+  `(0, ±1)` for a hop `(W, 0) → (W, H)` where the general form is the
+  chord over its length, and for nothing else: a branch that changes
+  what is built is a decision. The answer is not a
+  decision: no count, no record, nothing deferred, and the same in an
+  eager and in a deferring session. It is the normal form and the
+  retry ladder with every rule that reads a value switched off (the
+  certified read at `min` / `max` / `select`, and the
+  registered-identity door, whose entries are witnessed against
+  values), under rules and a term budget that are kernel constants
+  and not the session's, so it is a function of the expression DAG
+  alone: one graph gets one answer, whatever the value channel reads
+  and in every symbolic lane, and the zero it proves holds at every
+  parameter value at which the build takes the decisions this replay
+  took. A numeric scalar carries no expression, so the question cannot
+  be put to it: the question is a method of the expression, and a
+  numeric scalar's `Real::Expression` is a type with no values (DESIGN
+  [unrepresentable], a signature is a claim). There the general
+  spelling is taken. A sign reading cannot stand in for the question:
+  a decision
+  reads the value first and asks the tier only where the value reads
+  no definite sign, so `(x + w) − w − x` is asked about where it
+  rounds to 0 and not where it rounds to `2.8e-17`. A `Sym<T>` run's
+  value channel is the plain `T` run's except where a construction
+  chose a closed spelling on this answer, or where a value was built
+  from a bracket the door answered for a value that moves.
 - **What "identically zero" buys.** `carrier.eval(t0) − start` with
   both built from the profile vertex P(p): the zero polynomial.
   `y₁ − y₂` with both `h`: zero. `|(Q − P) × d|` with `Q = P + t·d`:
@@ -590,12 +723,32 @@ mass has no valid build" — is not sayable about any macroscopic box.
   can.
 - **Soundness.** A symbolic `Zero` is a theorem about real
   arithmetic (exact coefficients, no rounding in the test), so the
-  identity holds at every real parameter point in the box; the leaf
-  replay's numeric channel is untouched for every non-identity
-  margin, so E6's containment claims are unchanged. The f64 witness
+  identity holds at every real parameter point in the box; every
+  other read takes the intersection of certified enclosures of one
+  real, which is one too, so E6's containment claims are unchanged
+  and hold of that real at every member of the leaf (an empty
+  intersection is a kernel bug, asserted in debug builds). The f64
+  witness
   pass still evaluates every residual numerically at a point, so a
   constructor that fails to build what it claims is still caught
   where widening cannot hide it.
+- **The two channels are checked where an answer is returned.** A
+  definite numeric sign is the answer, and the tier is asked nothing
+  about it. Where the value reads no definite sign over the box at an
+  exact witness, the margin's expression is enclosed once more with
+  each parameter at one fixed point of the box: an enclosure that
+  excludes 0 there proves the margin is no identity over the box, so
+  the ladder's remaining rungs are not climbed. Where
+  the tier answers `Zero` at an exact witness
+  (`Sym<Interval>`), a `debug_assert!` checks that the certified
+  enclosure contains 0 (DESIGN [failure.taxonomy] row 5: a kernel bug
+  only a re-derivation detects); it leaves out
+  `Decide::free_identity`, whose number is a measured bound and not
+  its expression's value. Whether the algebra or a registration would
+  have claimed `Zero` on a margin the numbers decided is a question
+  about the kernel, never about a document: a test instrument that no
+  shipped build contains asks it, and no receipt column counts it
+  (DESIGN [simple.checks]).
 - **The K instrument sees it.** A symbolic `Zero` is recorded in the
   k_stats funnel as its OWN outcome (`Symbolic`), never as a
   vanished sample — the driver population E6 promised K stays
@@ -634,7 +787,7 @@ number.
   arithmetic, exact for identities affine in the parameters but
   O(w²) for nonlinear ones — a ceiling at ~√ε, which is not the
   study's box. The symbolic tier subsumes it on every explicit
-  identity; plain intervals suffice for the real margins.
+  identity.
 - **Rejected — per-site re-association** of the 57 residuals: the
   sites receive VALUES, and the dependence was lost upstream when
   one parameter became two intervals; no algebra at the site can
@@ -653,10 +806,12 @@ number.
 
   **TAKEN (M10-9, 2026-09-06)**, on the family M10-7's census and
   M10-8's measurement showed: `geom_core::sym::Sym::register_equal`,
-  a session-level record that two DAG NODES denote one function of the
+  a record that two DAG NODES denote one function of the
   parameters — equal at every parameter value, not only where a
   decision of the registrant came out as it did — made by the site
-  that guarantees it. A fact that holds only past a decision is not
+  that guarantees it, and read by the decisions of the document node
+  that made it and of the nodes it feeds, to which it travels with
+  the node's value. A fact that holds only past a decision is not
   registered: the construction spells that decision as a literal sign
   (`4·atan(σ·b)`, a radius `σ·ρ`), and the fact is then an identity of
   the expressions it built. A zero through it
@@ -667,8 +822,10 @@ number.
   reads no value except its own witness and writes none — and the
   numeric channel runs FIRST at every decide site, so no registration
   can turn a margin the enclosure proved non-zero into a `Zero`; where
-  a registration WOULD have, the run counts the contradiction
-  (`SymCounts::registrations_contradicted`) instead of folding it away.
+  a registration would have, nothing is folded, and the tier's test
+  instrument (the two channels' bullet above) is where that is counted.
+  A registered zero that does decide is asserted against its exact
+  enclosure like any other.
 
   **What the witness is worth, stated exactly, because this clause's
   own wording ("verified at the f64 witness point") overstates it.** A
@@ -708,7 +865,7 @@ number.
   may assert on it and the swept and revolve registrants do.
 
   The "same-OBJECT" limit in this bullet is exactly what M10-9
-  measured, and it BINDS: the swept arc's rim and span identities
+  measured, and it BINDS: the swept arc's endpoint and span identities
   discharge because the registrant builds the very nodes the consumer
   asks about; the `Fillet` step's declared tangency does not, because
   the CENTRE the joint classifier asks about is re-derived inside the
@@ -731,13 +888,17 @@ number.
   dial (amendment A1), `atan2` of the zero form over a form
   non-negative BY SYNTAX is the zero form, and `sin`/`cos` at an exact
   half-multiple of π is its constant. All four of the plate's identity
-  residuals go: two as theorems, the scaffold residual through the door
-  at every sample (the rim identity the registrant states is what
-  closes it), and the chart's own phase — `atan2(0, r²/sqrt(r²))` from
-  the cylinder chart derivation, whose `u_ref` on the extrude's wall is
-  the start's own radial — folds as a fact about `atan2` on a syntactic
-  class (positive wherever the arc exists; the degenerate box is
-  clause 1's), with the rim identity closing the rest through the door.
+  residuals go: two as theorems, the scaffold residual at every sample,
+  and the chart's own phase — from the cylinder chart derivation, whose
+  `u_ref` on the extrude's wall is the start's own radial as the circle
+  verb recorded it: the radial offset over the stored radius,
+  `atan2(0, r/r)`, which the quotient rule reduces to `atan2(0, 1)` —
+  folds as a fact about `atan2` on a syntactic
+  class (a positive constant, the quotient being the arc's wherever it
+  exists; the degenerate box is clause 1's). A point's distance from
+  the wall is read as the gap `(‖w‖ − r)·(‖w‖ + r)/(‖w‖ + r)`, whose
+  numerator is the difference of squares, the zero form at a point
+  built at `c + r·x`, so no rim identity is registered.
   No sign was read. The plate's whole-certifying box is 0.2368, 0.2631
   and 0.2631 of its REAL study at ε = 1e-6, 1e-9, 1e-12 — the staged
   walk's own end, and the ceiling stopped scaling with ε. What bounds
@@ -772,7 +933,8 @@ certifier that can only certify boxes narrower than its own ε is
 correct and useless, and the honest state M10-3 pinned was never the
 deliverable. The symbolic tier is the minimal machinery that tracks
 the parameters fully for explicit geometry, touches no site, and
-leaves the numeric channel's soundness argument where it was.
+adds to the numeric channel's soundness argument one step only: the
+intersection of two certified enclosures of one real is one.
 
 ## Worked example: the two-hole plate
 
@@ -806,8 +968,9 @@ d's — tail mass 1 − 0.9973² ≈ 0.54%, carried additively throughout.
   blockers.
 - **Assertion gating of `build()`** (E10's flag): report-only vs. a
   refuses-while-violated mode — needs editor-core UX input.
-- **Vector-forward duals / reverse mode** — pure performance;
-  revisit when the Band 4 corpus prices n-pass sensitivity runs.
+- **Reverse mode** — pure performance; revisit if a request's
+  parameter count outgrows the compiled slot counts. Several
+  derivative slots per number are adopted (DUAL-DESIGN DL3).
 - **MC advisory lane concretes** (E11.1): sampler/PRNG choice,
   sample-count defaults, report presentation — PR-spec.
 - **Branch enumeration (v2)**: analyzing the far side of a flip;

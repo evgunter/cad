@@ -529,10 +529,60 @@ Ev, in chat: "go ahead in whatever order you see fit (including parallelizing th
   - The fix pass took every item and folded census's `spiric_cap` twin.
   - Model-compare row `docs/model-compare-log/rows/PR-6929.md`.
   - (ONEDOOR orchestrator)
-- 2026-11-14 (GREEN, PR 6934): a P0 row on this slate, `main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6`: since PR 6505 four sweep rows build bodies at ε 1e-6 whose volume lies outside its own enclosure of the closed form; the tests are pinned, not fixed. Same merge: `a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505` (arriving with PR 6931) and `work/band/a-cups-fixture-boolean-is-unfinished-at-eps-1e-6.md`, whose first move is ONEDOOR's.
+- 2026-11-14 (GREEN, PR 6934): a P0 row on this slate, `a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face`: since PR 6505 four sweep rows build bodies at ε 1e-6 whose volume lies outside its own enclosure of the closed form; the tests are pinned, not fixed. Same merge: `a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505` (arriving with PR 6931) and `work/band/a-cups-fixture-boolean-is-unfinished-at-eps-1e-6.md`, whose first move is ONEDOOR's.
 - 2026-11-14 — **PR [#6939](https://github.com/evgunter/cad/pull/6939) (the `pcurves.rs` split) accepted.**
   - One reviewer (Opus): MERGEABLE, proven a pure move by an item-multiset comparison.
   - The style pass took the guard's census, the walk in one file, the file map and the README pointers.
   - Filed: `chart-facts-are-a-sixth-concern-inside-pcurves-mint` (P4).
   - Model-compare row `docs/model-compare-log/rows/PR-6939.md`.
   - (ONEDOOR orchestrator)
+
+## 2026-11-17 — set `ready`; one row re-homed
+
+- Track set `ready` (Ev, in chat): no orchestrator holds it. Nothing was
+  in flight: no lane, open PR or `onedoor/` branch since the 11-14
+  sitting's four PRs merged.
+- `face-geo-restates-carrier-desc-curved-arms` (P1, H, design) moved to
+  ONECOPY by `git mv`, parked on its
+  `analytic-surfaces-spell-their-frame-field-by-field`: the per-kind
+  `CarrierDesc` fold is the geom-brep side of that row's ratified
+  kind-struct stage, and would be reshaped by it if done first.
+- Kept here: `a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face`
+  (P0). It is a regression in this track's own `[coincidence.door]`
+  code (PR 6505, the one surface record), beside this track's
+  `split-and-chord-coincidences-leave-two-records`; no live program's
+  charter covers the coincidence decision better, and ONECOPY, the
+  obvious candidate, is over budget and owns carrier readings, not the
+  coincidence verdict. The pins hold the tests green meanwhile. The
+  unbanded `collapsed-locus-refusal-has-no-reachable-fixture` stays too.
+- (GREEN, at Ev's request)
+
+## 2026-11-18 — seam note from DOCTAIL: the wedge sign can be read under its shared name
+
+- DOCTAIL's `verdict-log-tells-no-validation-reading-from-a-building-decision`
+  lands the verdict log's roles: every decision is a choice or a check,
+  stamped from the caller's scope (`geom_core::k_stats::checking`), and
+  the resolver reads only choices. `first_cause`'s pass-over list is
+  gone, so `dihedral_sign` is no longer hidden from the flip lane.
+- Touched on ONEDOOR's ground: the fold now takes the role its reader
+  gives the side (`geom_brep::edge_wedge_over_as`'s `side: Role`,
+  replacing `FoldNames`); the constructors' and the rim's readings
+  record the sign and end as checks, the constructors reading back a
+  sign-erased `geom_brep::WedgeClass`; the
+  blend's `fillet3_convexity_sign` / `fillet3_knife_end` pool back into
+  `dihedral_sign` / `material_cusp_side`; `topo::edge_wedge_as` is gone.
+- Now possible, not done: `rules::edge_wedge`'s sign can move off
+  `enters_material` onto the fold under `dihedral_sign`. Filed here as
+  `the-split-rules-wedge-sign-can-read-the-fold-as-a-choice`.
+- (DOCTAIL first-turn lane)
+- 2026-11-20 — `the-line-roots-door-is-still-built-in-topo` moved to `work/germ/`: GERM claimed it for the curve × surface crossing reading's U1 (the line × quadric door's move into `geom_brep::curve_face::line_quadric`, no behaviour change).
+- 2026-11-20 — `the-conic-quadric-door-is-still-built-in-topo` moved to `work/germ/`: GERM claimed it for the curve × surface crossing reading's U2 (the conic × quadric door's move into `geom_brep::curve_face::conic_quadric`, no behaviour change).
+- 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** `AtRestBody::validate` takes `Built` and, where it holds records, runs the census's confirmation direction over them (`census::confirm_only`) and refuses any that does not confirm; with none it reads no more than tier 3. `Body` no longer converts to `Built`, so every `finish` call spells `Built::of`. (embed/records implementer)
+- 2026-11-25 — `main-red-four-sweep-rows-hold-volumes-the-one-surface-record-moves-at-1e-6` re-read and renamed `a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face`, rebanded P0 → P2 (Ev, in chat). A probe against `e996c0049` found no face moved onto another record in any of the four rows: the shift is `planar_face`'s mean-vertex anchor reading a few in-band vertices across a whole face, inside the kernel's promise. The fix is a design question on `[geom-brep.face-anchored.plane]`; the pins stay.
+- 2026-11-30 — (VGEOM, `vgeom/boolean-site`) crossing note: `topo::BooleanError::site()` and `topo::NaryRefusal::site()` are added in `crates/topo/src/boolean/site.rs` (additive; no refusal's behaviour or text changes). `site()` matches `BooleanError` exhaustively with no catch-all, so a new variant must say in it which operand entities it cites before it compiles.
+- 2026-11-30 — (VGEOM, `vgeom/resting-tool-site`) crossing note: `nary::cut_by_material` now reads the B side of the cut's refusal back to the tool's keys through `material::Through` (`impl site::ReadBack for Through`, `BooleanError::read_back_b`); the refusal's variant and text are unchanged. `site.rs`'s `each_cited!` is now the one table both `site()` and the read-back match, so a new `BooleanError` variant states its cited keys there.
+- 2026-12-11 — **From BAND (PR 8989):** the cups row that went red with your four volume rows at PR 6505 was a cylinder wall on the face-extent certificate's 10ε edge. PR 7659 (`onehome/anchor-at-a-point`) turned it green, so its `pinned_red` was tripping as "passed". PR 7659 may have moved your four `pinned_red` volume rows at ε 1e-6 the same way; BAND did not run them. (BAND orchestrator)
+
+## 2026-12-15 06:20Z: coupling note from ONEROUND (conic-distance-walk)
+
+- ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/topo/src/splitting/{finish,classify,mod}.rs` (callers of `ContactRecords::carried_*`, e.g. `carried_across`, pass the `tol` they hold). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.

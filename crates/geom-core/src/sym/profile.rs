@@ -9,8 +9,8 @@
 //! CAUSE the ring or the budget refused for, noted at the refusal site
 //! itself ([`FreezeCause`]) rather than re-derived afterwards. Per walk
 //! ([`Walk`]) and per ORIGIN ([`Origin`] — the decision's own discharge,
-//! the contradiction check on a definite sign, or the shape
-//! report's rendering): how many forms each built and the wall time it
+//! the test instrument's walks after a build, or the shape report's
+//! rendering): how many forms each built and the wall time it
 //! took. For the coefficient ring: every `Rat` operation, every one
 //! that left the `i128` inline path, and the widest coefficient any
 //! form carried. Inside the early walk: the per-node rule A/B reduction
@@ -64,7 +64,8 @@ pub enum FreezeCause {
     Unnoted,
 }
 
-/// The normal-form walks (`plain_form`, `early_form`, `door_form`), and
+/// The normal-form walks (`plain_form`, `early_form`, and the door's,
+/// `walk` at `WalkKind::Door`), and
 /// the two a RETRY attempt runs in its own memos (`sym::SymRetry`).
 ///
 /// The retry buckets are SEPARATE and not summed into the first
@@ -116,23 +117,18 @@ impl Walk {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Origin {
     /// The decision's own discharge: the numeric channel could not
-    /// answer, and the form is what decides. The shipped release
-    /// check of a registered zero against a definite sign
-    /// (`door_zero`) counts here too — it is the decision path.
+    /// answer, and the form is what decides.
     Decision,
-    /// The contradiction CHECK on a definite sign: `Decide for Sym<T>`
-    /// runs `discharge` on every margin the numeric channel answered
-    /// definite, so those forms are built by the check and not by the
-    /// tier. At an EXACT witness the check is a `debug_assert!`, so it
-    /// runs under debug assertions only (dev, test, and this
-    /// workspace's release profile); at an INEXACT one it is the
-    /// dispute count (`SymCounts::theorems_disputed`) and runs in
-    /// every profile. Both are charged here, because what the column
-    /// measures is the walk and not the verdict.
-    Assertion,
+    /// The test instrument's walks over the margins a build decided
+    /// definite (`contradiction::check`), asked after the build.
+    Instrument,
     /// The shape report's rendering of a blocked residual
     /// (`report::render_node`), when the report is installed.
     Report,
+    /// The structural question (`crate::Expression::proves_zero`): a
+    /// construction asking whether an expression is zero, which is no
+    /// decision.
+    Question,
 }
 
 /// What one op kind did across every node of that kind.
@@ -160,8 +156,9 @@ pub struct OpProfile {
     /// The highest total degree any form built reached.
     pub max_degree_out: u32,
     /// Wall time building every node of this kind, frozen ones
-    /// included: `combine`, the per-node reduction, rule E and the
-    /// budget check, by `Instant` ([`NodeCost::time`] per node).
+    /// included: `combine` (the lowest-terms settle inside it), the
+    /// per-node reduction and the budget check, by `Instant`
+    /// ([`NodeCost::time`] per node).
     pub time: Duration,
 }
 
@@ -211,7 +208,7 @@ pub struct FreezeSite {
 pub struct WalkProfile {
     /// Calls to the walk — one per discharge asked of it, memo hits
     /// included, whether the discharge was the decision's, the
-    /// assertion's or the report's ([`Origin`]).
+    /// instrument's or the report's ([`Origin`]).
     pub calls: u64,
     /// Forms the walk put in its memo, frozen ones included.
     pub forms: u64,
@@ -270,7 +267,7 @@ pub struct Timed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionRecord {
     /// Why the walk was asked — the decision's own discharge, the
-    /// contradiction assertion, or the shape report.
+    /// test instrument, or the shape report.
     pub origin: Origin,
     /// The rung that answered and the ATTEMPT it answered on (0 the
     /// first, `k` the `k`th rung of the retry ladder); `None` where
@@ -375,20 +372,26 @@ pub struct SymProfile {
     /// **Each session's set of `Opaque` indeterminate ids**, in the
     /// order the sessions ended.
     ///
-    /// An `Opaque` id is the SEQUENCE NUMBER the leaf minted it at
-    /// (`OPAQUE_SEQ`) — the one part of a node id that is not a hash of
-    /// what the expression says. Two leaves that mint in different
-    /// orders therefore build different ids for the same subexpression,
-    /// and a drive-scoped plain memo MISSES on them. It does not answer
-    /// them wrongly: `sym::memo`'s header carries that argument once
-    /// (a plain form is a syntactic normal form of a syntactic id), and
-    /// this set is the instrument for the HIT RATE, not for soundness.
+    /// An `Opaque` id is the NAME the value was minted under
+    /// (`sym::mint`: its scope and its ordinal there) — the one part of
+    /// a node id that is not a hash of what the expression says. A
+    /// scope that mints in a different order in two leaves builds
+    /// different ids for the same subexpression, and a drive-scoped
+    /// plain memo MISSES on them. It does not answer them wrongly:
+    /// `sym::memo`'s header carries that argument once (a plain form is
+    /// a syntactic normal form of a syntactic id), and this set is the
+    /// instrument for the HIT RATE, not for soundness.
     ///
     /// A drive binds its axes through `axis_named`, never the unnamed
     /// `AxisScalar::axis`, so what fills a set is `Real::from_computed`:
     /// one opaque per numerical output a construction re-enters (a
     /// projection's sweep samples and Newton iterates, for one).
     pub opaque_ids: Vec<BTreeSet<u128>>,
+    /// **Each session's set of place indeterminate ids**
+    /// ([`super::Sym::place`]), in the order the sessions ran: a place's
+    /// id is its node's, so one place minted twice in a session is one
+    /// entry.
+    pub place_ids: Vec<BTreeSet<u128>>,
     /// **The decision read's cost** ([`ReadProfile`]).
     pub read: ReadProfile,
     /// **Rule G's own cost** ([`RootProfile`]).
@@ -627,6 +630,10 @@ thread_local! {
     /// The `Opaque` ids the session now installed has minted, flushed
     /// into [`SymProfile::opaque_ids`] when it ends.
     static OPAQUE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
+
+    /// The place ids the session now installed has minted, flushed into
+    /// [`SymProfile::place_ids`] when it ends.
+    static PLACE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
 
     /// **Which RETRY attempt is running** (`sym::SymRetry`) — 0 for the
     /// first, `k` inside the `k`th rung of the ladder. Read by
@@ -1064,6 +1071,7 @@ pub(super) fn trig_done(t0: Option<Instant>) {
 pub(super) fn session_start() {
     if active() {
         OPAQUE_LEAF.with(|s| s.borrow_mut().clear());
+        PLACE_LEAF.with(|s| s.borrow_mut().clear());
         SEEN.with(|s| s.borrow_mut().iter_mut().for_each(BTreeSet::clear));
     }
 }
@@ -1071,11 +1079,13 @@ pub(super) fn session_start() {
 /// One session ended, with this many nodes and atoms in its table.
 pub(super) fn session_done(nodes: usize, atoms: usize) {
     let opaque = OPAQUE_LEAF.with(|s| core::mem::take(&mut *s.borrow_mut()));
+    let places = PLACE_LEAF.with(|s| core::mem::take(&mut *s.borrow_mut()));
     with(|p| {
         p.sessions += 1;
         p.nodes += nodes as u64;
         p.atoms += atoms as u64;
         p.opaque_ids.push(opaque);
+        p.place_ids.push(places);
     });
 }
 
@@ -1186,6 +1196,15 @@ pub(super) fn record_plain_id(id: u128) {
     with(|p| {
         p.plain_ids.insert(id);
     });
+}
+
+/// One place indeterminate this session minted ([`super::Sym::place`]).
+pub(super) fn record_place(id: u128) {
+    if active() {
+        PLACE_LEAF.with(|s| {
+            s.borrow_mut().insert(id);
+        });
+    }
 }
 
 /// One `Opaque` indeterminate this session minted ([`super::Sym::opaque`]).
@@ -1769,16 +1788,27 @@ mod tests {
         assert_eq!((out.rat_ops, out.big_ops, out.widest_bits), (0, 0, 0));
     }
 
-    /// **A product past the term budget freezes for `Terms`**, on the
-    /// `Mul` that asked for it, with the kids' sizes at the freeze —
-    /// `(x + y)·(x − y)` has four candidate terms and a budget of three
-    /// refuses it before it is built. At `x = y` the margin is
-    /// numerically zero, so it is the DECISION that asks the form.
+    /// **A product past the work bound freezes for `Terms`**, on the
+    /// `Mul` that asked for it, with the kids' sizes at the freeze. Two
+    /// sums of 130 parameters each are held at a 130-term budget, and
+    /// their product's 16,900 term pairs pass its work bound
+    /// (`SymBudget::max_work`, 16,640), so it is refused before it is
+    /// built. The second sum is zero at the point, so it is the DECISION
+    /// that asks the form.
     #[test]
     fn a_term_budget_refusal_is_a_terms_freeze_on_the_product() {
-        let out = profiled(budget(3, 128), || {
-            let (x, y) = (p("x", 1.0), p("y", 1.0));
-            ask((x + y) * (x - y));
+        const N: usize = 130;
+        let b = budget(N, 128);
+        assert!(N * N > b.max_work(), "the product passes the work bound");
+        let out = profiled(b, || {
+            let sum = |name: &str, sign: &dyn Fn(usize) -> f64| {
+                (1..N).fold(p(&format!("{name}0"), sign(0)), |acc, i| {
+                    acc + p(&format!("{name}{i}"), sign(i))
+                })
+            };
+            let xs = sum("x", &|_| 1.0);
+            let ys = sum("y", &|i| if i < N / 2 { 1.0 } else { -1.0 });
+            ask(xs * ys);
         });
         assert_eq!(out.sessions, 1);
         assert_eq!(
@@ -1788,8 +1818,8 @@ mod tests {
             out.render()
         );
         let site = out.freezes[0];
-        assert_eq!(site.kids[0].unwrap().num, (2, 1), "x + y");
-        assert_eq!(site.kids[1].unwrap().num, (2, 1), "x − y");
+        assert_eq!(site.kids[0].unwrap().num, (N, 1), "the first sum");
+        assert_eq!(site.kids[1].unwrap().num, (N, 1), "the second sum");
         assert_eq!(out.ops[&SymOp::Mul.tag()].frozen, 2, "once per walk");
         assert_eq!(out.walk(Walk::Plain).frozen, 1);
         assert_eq!(out.walk(Walk::Early).frozen, 1);
@@ -1852,8 +1882,7 @@ mod tests {
     /// **The walks and the ring are counted, and a walk knows its
     /// origin**: a theorem asked of the plain form is one plain-walk
     /// call under `Decision` with its forms and no early walk; a
-    /// definite margin's forms are the ASSERTION's, under debug
-    /// assertions, and are charged to it.
+    /// definite margin walks nothing.
     #[test]
     fn the_walks_and_the_ring_are_counted_by_origin() {
         let out = profiled(budget(4096, 128), || {
@@ -1877,36 +1906,26 @@ mod tests {
         assert!(out.rat_ops > 0 && out.promotions == 0, "{}", out.render());
         assert_eq!(out.frozen(), 0);
 
-        // A definite sign: the decision path builds no form; the
-        // contradiction check does — here at `f64`, an INEXACT witness,
-        // where it is the dispute count and runs in every profile, so
-        // the `cfg!(debug_assertions)` guard below is looser than this
-        // arm needs (it is the EXACT arm that stops asking without
-        // them); kept so the row reads the same in every profile the
-        // workspace builds. The profile charges every walk it asks to
-        // `Assertion`.
+        // A definite sign asks the tier nothing: no walk, in any
+        // build, at either witness kind.
         let out = profiled(budget(4096, 128), || {
             let (x, y) = (p("x", 1.0), p("y", 2.0));
             ask(x * y + y * x);
         });
-        let decision = out.walks.keys().any(|(_, o)| *o == Origin::Decision);
-        assert!(!decision, "{}", out.render());
-        if cfg!(debug_assertions) {
-            assert_eq!(
-                out.walks[&(Walk::Plain, Origin::Assertion)].forms,
-                5,
-                "{}",
-                out.render()
-            );
-            assert_eq!(
-                out.walks[&(Walk::Early, Origin::Assertion)].calls,
-                1,
-                "{}",
-                out.render()
-            );
-        } else {
-            assert!(out.walks.is_empty(), "{}", out.render());
-        }
+        assert!(out.walks.is_empty(), "{}", out.render());
+        assert_eq!(out.frozen(), 0, "{}", out.render());
+        let out = profiled(budget(4096, 128), || {
+            let at = |name: &str, v: f64| {
+                Sym::param(
+                    ParamSymbol::new(test_utils::symbol_id(name)),
+                    crate::Interval::from_bounds(v, v),
+                )
+            };
+            let (x, y) = (at("x", 1.0), at("y", 2.0));
+            let band = crate::predicate::Band::linear(Tol::witness()).unwrap();
+            let _ = decide("sym_profile_test", Margin::of(x * y + y * x), band);
+        });
+        assert!(out.walks.is_empty(), "{}", out.render());
     }
 
     /// **A zero divisor is a noted cause**: the reciprocal of the zero
@@ -1924,29 +1943,33 @@ mod tests {
 
     /// **Rule G is clocked by branch and part**: `sqrt(x²) − |x|` asks
     /// the canonical root over a polynomial (`den = 1`, a perfect square
-    /// the search finds) and the `abs` node's door; `sqrt((x + 1)³ /
-    /// (x + 1)) − |x + 1|` asks the exact quotient. Both are zero only
-    /// through rule G, so the early walk asks it, and every entry here
-    /// is outermost: `own` is the canonical calls and the door's.
+    /// the search finds) and the `abs` node's door; `sqrt(x²/y²) −
+    /// |x|/|y|` asks the split, `y²` manifestly non-negative. Both are
+    /// zero only through rule G, so the early walk asks it, and every
+    /// entry here is outermost: `own` is the canonical calls and the
+    /// door's. The exact quotient is asked and finds no division: a
+    /// form in lowest terms carries no denominator that divides its
+    /// numerator (`rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`).
     #[test]
     fn rule_g_is_clocked_by_branch_and_part() {
         let out = profiled(budget(4096, 128), || {
             let x = p("x", -3.0);
             ask((x * x).sqrt() - x.abs());
-            let one = Sym::<f64>::from_f64(1.0);
-            let c = (x + one) * (x + one) * (x + one);
-            ask((c / (x + one)).sqrt() - (x + one).abs());
+            let y = p("y", 2.0);
+            ask(((x * x) / (y * y)).sqrt() - x.abs() / y.abs());
         });
         let r = &out.root;
         let branch = |b: &str| r.branches.get(b).map_or(0, |t| t.calls);
         assert!(branch("den = 1") >= 1, "{}", r.render());
-        assert!(branch("exact quotient") >= 1, "{}", r.render());
+        assert!(branch("split: D manifestly >= 0") >= 1, "{}", r.render());
+        assert_eq!(branch("exact quotient"), 0, "{}", r.render());
         let canonical: u64 = r.branches.values().map(|t| t.calls).sum();
         assert_eq!(r.own.calls, canonical + r.abs_door.calls, "{}", r.render());
         assert!(r.abs_door.calls >= 2, "{}", r.render());
         let (search, found) = r.parts["poly_sqrt"];
-        assert!(found >= 2 && search.calls >= found, "{}", r.render());
-        assert!(r.parts["div_exact"].1 >= 1, "{}", r.render());
+        assert!(found >= 3 && search.calls >= found, "{}", r.render());
+        let (division, divided) = r.parts["div_exact"];
+        assert!(division.calls >= 1 && divided == 0, "{}", r.render());
         assert!(r.answered >= 2, "{}", r.render());
 
         // The node join of a profile against itself aligns every node

@@ -31,7 +31,7 @@ fn family(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 fn subtract(from: BodyRead<Formula>, xs: RecipeNodeId) -> editor_core::AuthoredNode {
     Node::Subtract {
         from,
-        tool: member(xs, 0),
+        tool: member(xs, 0).into(),
     }
 }
 
@@ -103,7 +103,7 @@ fn a_union_of_a_family_and_of_its_members_spelled_name_and_build_alike() {
     let (doc, spelled) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
+            members: Bodies::spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
         },
     );
     let ev = eval(&doc);
@@ -150,7 +150,7 @@ fn an_indexed_read_at_a_body_seat_reads_that_member() {
     let (doc, lower) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 editor_core::Operand::output(split, editor_core::SplitHalf::Below.port()).into(),
             ]),
         },
@@ -159,7 +159,7 @@ fn an_indexed_read_at_a_body_seat_reads_that_member() {
         doc,
         Node::Subtract {
             from: member(xs, 1),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let ev = eval(&doc);
@@ -194,7 +194,7 @@ fn an_index_out_of_range_refuses_typed_and_an_index_edit_restores_it() {
         doc,
         Node::Subtract {
             from: member(xs, 5),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let ev = eval(&doc);
@@ -240,7 +240,7 @@ fn the_index_variable_is_an_input_of_its_reader() {
     let (doc, one) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![BodyRead::indexed(
+            members: Bodies::spelled(vec![BodyRead::indexed(
                 xs,
                 vec![Formula::named(k, editor_core::Dimension::Count)],
             )]),
@@ -277,31 +277,10 @@ fn a_document_of_plain_reads_saves_to_its_own_bytes() {
     let text = std::fs::read_to_string(path).expect("the fixture reads");
     // The file records the ε it was blessed at; the swept rows load it
     // at their own, so its one ε line is re-stamped to the process's.
-    let is_epsilon = |line: &str| line.trim_start().starts_with("\"epsilon\":");
-    let probe = editor_core::persist::save(
-        &editor_core::ProfileDoc::empty_derived("dm3-epsilon-probe", Tol::witness()),
-        &[],
-        Tol::witness(),
-    )
-    .expect("an empty document saves");
-    let wanted = probe
-        .lines()
-        .find(|l| is_epsilon(l))
-        .expect("a save records its ε");
-    let restamped: String = text
-        .lines()
-        .map(|l| if is_epsilon(l) { wanted } else { l })
-        .map(|l| format!("{l}\n"))
-        .collect();
+    let restamped = editor_core::test_support::restamped_at(&text, Tol::witness());
     let loaded = editor_core::persist::load(&restamped, Tol::witness()).expect("the fixture loads");
-    let saved = editor_core::persist::save(&loaded.snapshot, &loaded.edits, Tol::witness())
-        .expect("the document saves");
-    let sans_epsilon = |t: &str| -> Vec<String> {
-        t.lines()
-            .filter(|l| !l.contains("\"epsilon\""))
-            .map(str::to_owned)
-            .collect()
-    };
+    let saved = editor_core::persist::save(&loaded, Tol::witness()).expect("the document saves");
+    let sans_epsilon = editor_core::test_support::sans_epsilon;
     assert_eq!(sans_epsilon(&saved), sans_epsilon(&text));
 }
 
@@ -312,24 +291,19 @@ fn an_indexed_read_round_trips_persistence() {
         doc,
         Node::Subtract {
             from: member(xs, 2),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("the document saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
     assert!(
         text.contains("\"at\""),
         "an indexed read is written with its indices"
     );
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("the document loads");
-    assert_eq!(
-        loaded.doc.node(cut),
-        doc.node(cut),
-        "the node loads as saved"
-    );
-    let again =
-        editor_core::persist::save(&loaded.doc, &[], Tol::witness()).expect("it saves again");
+    assert_eq!(loaded.node(cut), doc.node(cut), "the node loads as saved");
+    let again = editor_core::persist::save(&loaded, Tol::witness()).expect("it saves again");
     assert_eq!(again, text, "a load and a save are the identity");
-    let ev = eval(&loaded.doc);
+    let ev = eval(&loaded);
     assert!((least_x(&ev, cut) - 4.0).abs() < 1e-12);
 }
 
@@ -386,30 +360,62 @@ fn the_doors_refuse_an_index_where_no_family_is_read() {
         ),
         "only a family is indexed"
     );
-    // A family read plainly at a body seat makes its reader a family
-    // under the same index: the subtract is evaluated once per member.
-    let (per_member, cut) = fixture::insert(doc.clone(), subtract(BodyRead::plain(xs), xs));
-    assert_eq!(
-        per_member.node_reach(cut).chain(),
-        doc.node_reach(xs).chain(),
-        "a plain read of a family carries its index to the reader"
-    );
-    // A family argument carries no index.
+    // A family read plainly at a body seat refuses by kind: "each
+    // member" is written, `{k in xs: xs[k] − xs[0]}`.
     assert!(
         matches!(
-            insert_refused(
-                &doc,
-                Node::Union {
-                    members: Bodies::Family(member(xs, 0)),
-                },
-            ),
-            EditError::IndexedRead {
-                fault: editor_core::InputFault::IndexedFamily,
+            insert_refused(&doc, subtract(BodyRead::plain(xs), xs)),
+            EditError::SlotVarKind {
+                slot: SlotId::Operand(OperandSlot::From),
+                found: editor_core::VarKind::Bodies,
                 ..
             }
         ),
-        "a family argument reads every member"
+        "a family at a seat for one body"
     );
+    // The member at the binder's own key is read inside the binder: the
+    // subtract is evaluated once per member.
+    let (per_member, cut) = fixture::insert(
+        doc.clone(),
+        subtract(fixture::member_here(&doc, xs.into()), xs),
+    );
+    assert_eq!(
+        per_member.node_reach(cut).chain(),
+        doc.node_reach(xs).chain(),
+        "the member read at its binder's key carries its index to the reader"
+    );
+    // A family argument carries no index, at every list seat alike.
+    for (seat, node) in [
+        (
+            "union",
+            Node::Union {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+        (
+            "intersect",
+            Node::Intersect {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+        (
+            "assemble",
+            Node::Assemble {
+                members: Bodies::Family(member(xs, 0)),
+            },
+        ),
+    ] {
+        assert!(
+            matches!(
+                insert_refused(&doc, node),
+                EditError::IndexedRead {
+                    fault: editor_core::InputFault::IndexedFamily,
+                    ..
+                }
+            ),
+            "{seat}: a family argument reads every member"
+        );
+    }
     // A family is read by one value per index it is keyed by.
     let two = BodyRead::indexed(xs, vec![Formula::count(0), Formula::count(1)]);
     assert!(
@@ -417,7 +423,7 @@ fn the_doors_refuse_an_index_where_no_family_is_read() {
             insert_refused(
                 &doc,
                 Node::Union {
-                    members: Bodies::Spelled(vec![two]),
+                    members: Bodies::spelled(vec![two]),
                 },
             ),
             EditError::IndexedRead {
@@ -439,14 +445,14 @@ fn set_members_writes_indexed_members() {
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
+            members: Bodies::spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
         },
     );
     let (doc, _) = step(
         doc,
         DocEdit::SetMembers {
             node: union,
-            members: Bodies::Spelled(vec![member(xs, 0), member(xs, 2)]),
+            members: Bodies::spelled(vec![member(xs, 0), member(xs, 2)]),
         },
     );
     let ev = eval(&doc);
@@ -489,14 +495,14 @@ fn a_subtract_of_two_overlapping_members_of_one_family_builds_as_two_parts_do() 
         doc,
         Node::Subtract {
             from: member(xs, 1),
-            tool: member(xs, 0),
+            tool: member(xs, 0).into(),
         },
     );
     let (doc, reversed) = insert(
         doc,
         Node::Subtract {
             from: member(xs, 0),
-            tool: member(xs, 1),
+            tool: member(xs, 1).into(),
         },
     );
     let ev = eval(&doc);
@@ -547,7 +553,7 @@ fn an_overlapping_family_names_alike_read_whole_and_spelled() {
     let (doc, spelled) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
+            members: Bodies::spelled(vec![member(xs, 0), member(xs, 1), member(xs, 2)]),
         },
     );
     let ev = eval(&doc);

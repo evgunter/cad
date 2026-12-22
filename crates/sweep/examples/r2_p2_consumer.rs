@@ -41,7 +41,7 @@ fn recharted(
     surface: Surface<f64>,
     tol: Tol,
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
-    let charts = vec![Rechart::new(surface, face, true)];
+    let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
     for (edge, spec) in &mut specs {
         let e = body.get_edge(*edge).unwrap();
@@ -82,12 +82,12 @@ fn prism(scale: f64) -> Body<f64> {
 }
 
 fn is_flat(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().all(|p| p.y == -scale))
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().all(|p| p.y == -scale))
 }
 fn is_bowed(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().any(|p| p.y != -scale)
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().any(|p| p.y != -scale)
             && n.control().iter().any(|p| p.x.abs() == scale))
 }
 
@@ -125,20 +125,9 @@ fn main() {
     let (edge, flat, bowed, he_bowed) = {
         let mut found = None;
         for (ek, edge) in body.edges() {
-            let (Some(hp), Some(hm)) = (
-                body.get_half_edge(edge.he_plus),
-                body.get_half_edge(edge.he_minus),
-            ) else {
-                continue;
-            };
-            let sp = body
-                .get_face(body.get_loop(hp.parent_loop).unwrap().face)
-                .unwrap()
-                .surface;
-            let sm = body
-                .get_face(body.get_loop(hm.parent_loop).unwrap().face)
-                .unwrap()
-                .surface;
+            let (sp, sm) = topo::readback::edge_sides(&body, ek)
+                .expect("a live edge reads its two sides")
+                .surfaces();
             let spline = matches!(
                 body.get_curve_geom(edge.curve),
                 Some(topo::CurveGeom::Certified(c)) if matches!(c.carrier(), geom::Curve3::Nurbs(_))
@@ -171,7 +160,7 @@ fn main() {
     // the flat wall's chart and so moves with neither; the minting pass
     // restates the wall's rows in the widened chart.
     let old_chart = match body.get_surface(bowed) {
-        Some(Surface::Nurbs(n)) => n.as_ref().clone(),
+        Ok(Surface::Nurbs(n)) => n.as_ref().clone(),
         _ => panic!(),
     };
     let widened = widened_u_chart(&old_chart);
@@ -182,9 +171,11 @@ fn main() {
         &mut body,
         flat_face,
         Surface::Plane {
-            origin: Point3::new(0.0, -SCALE, 0.0),
-            normal: Vec3::new(0.0, -1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, -SCALE, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         },
         tol,
     )
@@ -206,7 +197,7 @@ fn main() {
     body.detach_pcurve(he_bowed);
 
     let chart = match body.get_surface(new_key) {
-        Some(Surface::Nurbs(n)) => n.as_ref().clone(),
+        Ok(Surface::Nurbs(n)) => n.as_ref().clone(),
         _ => panic!(),
     };
     println!(
@@ -238,10 +229,9 @@ fn main() {
                 (c.carrier().clone(), a, b)
             };
             let surf = Surface::Nurbs(Arc::new(chart.clone()));
-            let got = PcurveCache::certify_general(
-                Arc::clone(image),
-                ct0,
-                ct1,
+            let got = PcurveCache::certify_stated_image(
+                &geom_brep::Pcurve::General(Arc::clone(image)),
+                (ct0, ct1),
                 &cc,
                 &surf,
                 band,
@@ -297,7 +287,10 @@ fn main() {
         let d = topo::pcurve_of(&cleared, he, band);
         let kind = match &d {
             Ok(Pcurve::General(_)) => "General".to_string(),
-            Ok(Pcurve::IsoLine { p0, pl, .. }) => format!("IsoLine p0={p0:?} pl={pl:?}"),
+            Ok(p @ Pcurve::IsoLine { .. }) => {
+                let (p0, pl) = p.iso_line_form().expect("an IsoLine has a line form");
+                format!("IsoLine p0={p0:?} pl={pl:?}")
+            }
             Ok(p) => format!("{p:?}"),
             Err(e) => format!("REFUSED {e:?}"),
         };
@@ -319,10 +312,9 @@ fn main() {
             };
             let cc = c.carrier().clone();
             let r = match p {
-                Pcurve::General(img) => PcurveCache::certify_general(
-                    Arc::clone(img),
-                    *a,
-                    *b,
+                Pcurve::General(img) => PcurveCache::certify_stated_image(
+                    &geom_brep::Pcurve::General(Arc::clone(img)),
+                    (*a, *b),
                     &cc,
                     &surf,
                     band,
@@ -360,10 +352,9 @@ fn main() {
             let (label, r) = match p {
                 Pcurve::General(img) => (
                     "General",
-                    PcurveCache::certify_general(
-                        Arc::clone(img),
-                        *a,
-                        *b,
+                    PcurveCache::certify_stated_image(
+                        &geom_brep::Pcurve::General(Arc::clone(img)),
+                        (*a, *b),
                         &cc,
                         &surf,
                         band,

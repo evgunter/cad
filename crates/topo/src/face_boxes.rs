@@ -16,7 +16,7 @@
 //! a region can reach are not confined to the shell its own faces lie in.
 
 use bvh::{Aabb, Bvh};
-use geom_core::{Band, Bounds, Decide};
+use geom_core::{Band, Bounds};
 
 use crate::body::Body;
 use crate::boxes::{face_box, sweep_pad};
@@ -44,13 +44,15 @@ impl FaceBoxes {
     /// # Panics
     ///
     /// As [`crate::face_cover`], on a torn body.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment
     #[must_use]
-    pub fn of<T: Decide + Bounds>(body: &Body<T>, band: Band) -> Self {
+    pub fn of<T: geom_brep::ScalarLanes + Bounds>(body: &Body<T>, band: Band) -> Self {
         let pad = sweep_pad(band);
         let mut faces = Vec::new();
         let mut boxes = Vec::new();
         for (face, _) in body.faces() {
             faces.push(face);
+            // cover-reader: prunes — every face's box in one tree for the blend's reach meter: loose only adds candidates and cells until the per-face cell budget refuses as uncertified
             boxes.push(face_box(body, face, pad, band));
         }
         let tree = Bvh::build(&boxes);
@@ -64,10 +66,22 @@ impl FaceBoxes {
         sweep_pad(band)
     }
 
-    /// The faces whose box meets the closed box `[lo, hi]`, each with its
-    /// own box, in arena order. A poison query box meets every face.
+    /// [`FaceBoxes::pad`] as the width a scalar enters it by.
     #[must_use]
-    pub fn meeting(&self, lo: [f64; 3], hi: [f64; 3]) -> Vec<(FaceKey, FaceBox)> {
+    pub fn pad_width(band: Band) -> geom_core::BandWidth {
+        crate::boxes::sweep_pad_width(band)
+    }
+
+    /// The faces whose box meets the closed box `[lo, hi]`, each with its
+    /// own box, in arena order, its candidates marked under the caller's
+    /// `site`. A poison query box meets every face.
+    #[must_use]
+    pub fn meeting(
+        &self,
+        site: geom_core::k_stats::QuerySite,
+        lo: [f64; 3],
+        hi: [f64; 3],
+    ) -> Vec<(FaceKey, FaceBox)> {
         let query = Aabb {
             min_x: lo[0],
             min_y: lo[1],
@@ -76,7 +90,7 @@ impl FaceBoxes {
             max_y: hi[1],
             max_z: hi[2],
         };
-        let hits = self.tree.overlapping(&query);
+        let hits = self.tree.overlapping(site, &query);
         hits.into_iter()
             .map(|i| {
                 let b = &self.boxes[i];
@@ -93,6 +107,9 @@ impl FaceBoxes {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+
+    const SITE: geom_core::k_stats::QuerySite =
+        geom_core::k_stats::QuerySite::new("face_boxes_test", "the test's query");
     use geom_core::Tol;
 
     /// A query near one face of a brick meets that face and the four
@@ -104,19 +121,19 @@ mod tests {
         let body: Body<f64> = crate::test_support::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let band = Band::linear(tol).expect("the witness band");
         let boxes = FaceBoxes::of(&body, band);
-        let near_top = boxes.meeting([0.4, 0.4, 0.9], [0.6, 0.6, 1.1]);
+        let near_top = boxes.meeting(SITE, [0.4, 0.4, 0.9], [0.6, 0.6, 1.1]);
         assert_eq!(
             near_top.len(),
             1,
             "only the top face reaches the top's middle"
         );
-        let top_edge = boxes.meeting([0.4, -0.1, 0.9], [0.6, 0.1, 1.1]);
+        let top_edge = boxes.meeting(SITE, [0.4, -0.1, 0.9], [0.6, 0.1, 1.1]);
         assert_eq!(
             top_edge.len(),
             2,
             "the top and the front meet along their edge"
         );
-        let all = boxes.meeting([f64::NAN; 3], [f64::NAN; 3]);
+        let all = boxes.meeting(SITE, [f64::NAN; 3], [f64::NAN; 3]);
         assert_eq!(all.len(), 6, "a poison query prunes nothing");
     }
 }

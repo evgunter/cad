@@ -130,10 +130,6 @@ fn dump_corpus_k_samples() {
             ));
         }
     }
-    assert_eq!(
-        unnamed, 0,
-        "<unnamed> must be unreachable from shipped decide paths"
-    );
     eprintln!("k_probe(corpus): eps={eps:e}, {total} samples");
     match std::env::var("CAD_K_REPORT_OUT") {
         Ok(path) => {
@@ -143,6 +139,21 @@ fn dump_corpus_k_samples() {
         }
         Err(_) => print!("{csv}"),
     }
+    // Pinned red at every row, after the dump is written: the
+    // pair-section placement reads its listing signs unnamed
+    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
+    test_utils::pinned_red::row(
+        eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the corpus dump's unnamed samples",
+        &["<unnamed> must be unreachable from shipped decide paths"],
+        move || {
+            assert_eq!(
+                unnamed, 0,
+                "<unnamed> must be unreachable from shipped decide paths"
+            );
+        },
+    );
 }
 
 /// The whole corpus evaluates green at `Probe` — one-sided, and that is
@@ -201,7 +212,9 @@ impl ValueChannelBits for Probe {
 fn arm<T: topo::AtRestPolicy + geom_core::Decide>(r: Option<&NodeResult<T>>) -> &'static str {
     match r {
         None => "absent",
-        Some(NodeResult::Ok(_)) => "ok",
+        // A family evaluated once per member is `ok`, as its `Family`
+        // value was.
+        Some(NodeResult::Ok(_) | NodeResult::Members(_)) => "ok",
         Some(NodeResult::Failed(_)) => "failed",
         Some(NodeResult::Poisoned { .. }) => "poisoned",
     }
@@ -338,6 +351,23 @@ fn lane_pass_nodes(
 #[test]
 #[ignore = "swept at every eps row beside the dump; one process per eps (see module docs)"]
 fn probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys() {
+    // Pinned red at every row: `axis_projection`'s node 44 logs pcurve
+    // chart verdicts at f64 that the Probe lane does not
+    // (`work/tally/probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().get().eps,
+        &test_utils::pinned_red::EVERY_ROW,
+        "the Probe-vs-f64 differential",
+        &[
+            "axis_projection: node RecipeNodeId(MintId { ordinal: 44,",
+            "verdict log — the two lanes decided differently",
+        ],
+        probe_agrees_with_f64_row,
+    );
+}
+
+/// The row [`probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys`] runs.
+fn probe_agrees_with_f64_row() {
     let eps = Tol::witness().get().eps;
     let docs = documents();
     assert!(
@@ -405,6 +435,29 @@ fn probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys() {
                     Some(NodeResult::Poisoned { through: tf }),
                     Some(NodeResult::Poisoned { through: tp }),
                 ) => assert_eq!(tf, tp, "{}: node {id:?}: poisoned through", d.name),
+                // A family that is no one value: its keys and its members'
+                // logs, as its `Family` value's were compared.
+                (Some(NodeResult::Members(ff)), Some(NodeResult::Members(fp))) => {
+                    if lane_pass.contains(&id) {
+                        lane_splits.push((d.name, id.0.ordinal()));
+                    }
+                    if ff.content_key != fp.content_key {
+                        content_splits.push((d.name, id.0.ordinal()));
+                    }
+                    if ff.naming_key != fp.naming_key {
+                        naming_splits.push((d.name, id.0.ordinal()));
+                    }
+                    assert_eq!(
+                        ff.verdicts, fp.verdicts,
+                        "{}: node {id:?}: the members' verdict logs",
+                        d.name
+                    );
+                    assert_eq!(
+                        ff.escalations, fp.escalations,
+                        "{}: node {id:?}: the members' escalation logs",
+                        d.name
+                    );
+                }
                 (Some(NodeResult::Ok(vf)), Some(NodeResult::Ok(vp))) => {
                     if lane_pass.contains(&id) {
                         lane_splits.push((d.name, id.0.ordinal()));
@@ -443,7 +496,7 @@ fn probe_agrees_with_f64_bit_for_bit_save_the_lane_pass_keys() {
                     // The value's contact records: a boolean's surviving
                     // contacts, and an instance's declared ones, which
                     // this registry has none of.
-                    let (cf, cp) = (&vf.carry.contacts, &vp.carry.contacts);
+                    let (cf, cp) = (&vf.contacts(), &vp.contacts());
                     assert!(
                         cf == cp,
                         "{}: node {id:?}: contact records ({} vv / {} v-on-f / {} e-f / {} f-f \

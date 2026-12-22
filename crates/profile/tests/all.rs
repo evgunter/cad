@@ -53,6 +53,22 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "a_boxed_rectangle_validates.rs"]
+mod a_boxed_rectangle_validates;
+#[path = "a_far_arcs_lens_reads_its_own_width.rs"]
+mod a_far_arcs_lens_reads_its_own_width;
+#[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]
+mod a_filleted_rectangle_along_its_axes_validates_over_a_box;
+#[path = "a_fillets_run_in_reaches_its_end.rs"]
+mod a_fillets_run_in_reaches_its_end;
+#[path = "a_lifted_direction_encloses_a_unit.rs"]
+mod a_lifted_direction_encloses_a_unit;
+#[path = "a_line_records_its_stride.rs"]
+mod a_line_records_its_stride;
+#[path = "a_radius_is_decided_before_it_is_read.rs"]
+mod a_radius_is_decided_before_it_is_read;
+#[path = "a_stored_line_reaches_its_end.rs"]
+mod a_stored_line_reaches_its_end;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
@@ -67,6 +83,12 @@ mod arc_spec_census;
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]
 mod bool11_probes;
+#[path = "chain_shape_pieces.rs"]
+mod chain_shape_pieces;
+#[path = "chain_shape_random.rs"]
+mod chain_shape_random;
+#[path = "deferred_refusal_step.rs"]
+mod deferred_refusal_step;
 #[path = "fillet_constructions.rs"]
 mod fillet_constructions;
 #[path = "fillet_decided_tangency.rs"]
@@ -88,6 +110,8 @@ mod bool12_probes;
 #[path = "bool12_r1_probes.rs"]
 mod bool12_r1_probes;
 
+#[path = "a_reversed_constructed_loop_keeps_its_joints.rs"]
+mod a_reversed_constructed_loop_keeps_its_joints;
 #[path = "bool12r2_probes.rs"]
 mod bool12r2_probes;
 #[path = "bool8_r1_probes.rs"]
@@ -106,6 +130,8 @@ mod cert4r2_e2e;
 mod cusp_joints;
 #[path = "enclose_refusal_r2_probes.rs"]
 mod enclose_refusal_r2_probes;
+#[path = "fillet_centre.rs"]
+mod fillet_centre;
 #[path = "fillet_overrun_nearest_fit.rs"]
 mod fillet_overrun_nearest_fit;
 #[path = "fillet_recourse_followability.rs"]
@@ -122,12 +148,16 @@ mod guided_replay;
 mod hairpin_fillet_radius;
 #[path = "interval_lane.rs"]
 mod interval_lane;
+#[path = "junction_turn_lever.rs"]
+mod junction_turn_lever;
 #[path = "lift_census.rs"]
 mod lift_census;
 #[path = "onarc_probe.rs"]
 mod onarc_probe;
 #[path = "one_segment_loop.rs"]
 mod one_segment_loop;
+#[path = "open_path.rs"]
+mod open_path;
 #[path = "path_differential.rs"]
 mod path_differential;
 #[path = "path_program.rs"]
@@ -136,6 +166,8 @@ mod path_program;
 mod path_property;
 #[path = "pen.rs"]
 mod pen;
+#[path = "prefix_emission.rs"]
+mod prefix_emission;
 #[path = "r1_bool11_review_probes.rs"]
 mod r1_bool11_review_probes;
 #[path = "r2_bool11_review_probes.rs"]
@@ -214,3 +246,10 @@ mod cusp_fillet_keeps_its_leg;
 mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
+
+#[path = "a_one_circle_loop_is_read_as_its_disc_only_when_simple.rs"]
+mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
+#[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
+mod a_recorded_radial_points_at_its_own_vertex;
+#[path = "circle_disc_containment_review.rs"]
+mod circle_disc_containment_review;

@@ -2,11 +2,14 @@
 id: a-place-rows-value-constraints-each-take-a-tree-line
 kind: issue
 title: viewer: a Place row in the model tree draws one line per value constraint under it; it should read on one line like every other row
-status: open
+status: closed
 opened: 2026-11-01
 priority: P1
 cost: E
 refs: [the-tree-view-nests-a-nodes-inputs-under-its-consumer]
+closed: 2026-12-04
+pr: 8181
+branch: chrome/place-one-line
 ---
 Reported by Ev (chat, 2026-11-01). Filed P1 at Ev's request. In the
 model tree a `Place` node draws its row, then one indented line per

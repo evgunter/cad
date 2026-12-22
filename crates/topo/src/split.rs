@@ -25,17 +25,17 @@
 //! Serves ch. 14 `splitgenerate` edge splitting and ch. 15's edge×face
 //! reduction sweep (M3 PRs 2 and 4).
 
+use geom_brep::EdgeCurveSpec;
 use geom_brep::recourse::{Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
-use geom_brep::{CertifyError, EdgeCurveSpec};
 use geom_core::{Band, Decide, Point3, Tol};
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, GeomRef, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 #[cfg(debug_assertions)]
 use crate::euler::ArenaDelta;
-use crate::euler::EulerOpError;
+use crate::euler::{EdgeSubject, EulerOpError};
 use crate::geometry::{CurveKey, PointKey};
-use crate::live::{Arg, dangling_link, link, lookup};
+use crate::live::{Arg, link, lookup};
 use crate::provenance::Provenance;
 
 /// The lever a split of a smooth edge (a tangency or a pair) has where the must-carry rule
@@ -64,8 +64,9 @@ pub(crate) fn split_param_ending(
     SPLIT_PARAM_INTERIOR.recourse(arm, at)
 }
 
-/// Every key minted (and the one possibly killed) by one
-/// [`Body::split_edge`](crate::construction::Construct::split_edge) call.
+/// Every key minted (the point, unless the split landed on a held
+/// vertex's key, [`Body::split_edge_onto`]) and the one possibly killed
+/// by one [`Body::split_edge`](crate::construction::Construct::split_edge) call.
 ///
 /// Direction conventions: the parent edge survives as the **first
 /// child** (`start(he_plus)` → the new vertex, carrier interval
@@ -79,7 +80,9 @@ pub struct SplitEdgeCreated {
     /// The new interior vertex (`emanating` = `he_plus`, the second
     /// child's plus half).
     pub vertex: VertexKey,
-    /// The new point: the carrier evaluated at the split parameter.
+    /// The new vertex's point: minted at the carrier's point at the
+    /// split parameter, or at the bits the caller gave, or the key of
+    /// the vertex the split landed on.
     pub point: PointKey,
     /// The new (second-child) edge, new vertex → old end.
     pub new_edge: EdgeKey,
@@ -99,9 +102,24 @@ pub struct SplitEdgeCreated {
     pub killed_curve: Option<CurveKey>,
 }
 
+/// Where a split's new vertex sits.
+enum Landing<T: geom_core::Real> {
+    /// A key of its own at the carrier's point at the split parameter.
+    Carrier,
+    /// A key of its own holding these bits.
+    Bits(Point3<T>),
+    /// The point key of this vertex.
+    Held(VertexKey),
+}
+
 impl<T: Decide> Body<T> {
     /// The door [`Construct::split_edge`](crate::construction::Construct::split_edge) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — restricts each parent half-edge's row to the two children's
+    // sub-intervals and re-certifies both before it mutates (`split_cache`), so no row it could
+    // have staled survives; a `Fitted`/`General` row is the one lane it leaves as found
+    // tier1: survives — sugar over an asserting operator: calls `split_edge_landing` with the
+    // carrier's own point — same body, same assertion
     pub(crate) fn split_edge(
         &mut self,
         edge: EdgeKey,
@@ -111,15 +129,16 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, None, tol)
+        self.split_edge_landing(edge, t, Landing::Carrier, tol)
     }
 
     /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex holding `at`'s own
-    /// bits rather than `carrier(t)`'s: the split lands on a point the
-    /// caller already holds (another vertex's), and the two must read
-    /// one point. Both children certify against `at`, so a point off
-    /// the carrier past the band refuses as any endpoint would.
-    pub(crate) fn split_edge_onto(
+    /// bits rather than `carrier(t)`'s, on a point key of its own: `at`
+    /// is a point the op read and this body holds on no key (the other
+    /// operand's vertex, or a crossing it computed). Both children
+    /// certify against `at`, so a point off the carrier past the band
+    /// refuses as any endpoint would.
+    pub(crate) fn split_edge_at(
         &mut self,
         edge: EdgeKey,
         t: T,
@@ -129,7 +148,29 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.split_edge_minting(edge, t, Some(at), tol)
+        self.split_edge_landing(edge, t, Landing::Bits(at), tol)
+    }
+
+    /// [`Self::split_edge`](crate::construction::Construct::split_edge), with the new vertex on `onto`'s point
+    /// key: the split lands on a point this body already holds, so the
+    /// two vertices are one point by structure (`crates/topo/README.md`
+    /// tier 3′, vertices an op knows to be one point share one point
+    /// key), and no key is minted. Both children certify against
+    /// `onto`'s point, so a point off the carrier past the band refuses
+    /// as any endpoint would. `onto` resolves right after `edge`, before
+    /// any reading of the parameter, so a stale `onto` refuses
+    /// [`BadArgument::Stale`](crate::BadArgument::Stale) first.
+    pub(crate) fn split_edge_onto(
+        &mut self,
+        edge: EdgeKey,
+        t: T,
+        onto: VertexKey,
+        tol: Tol,
+    ) -> Result<SplitEdgeCreated, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        self.split_edge_landing(edge, t, Landing::Held(onto), tol)
     }
 
     /// What a child of a split edge describes. The restriction
@@ -154,14 +195,13 @@ impl<T: Decide> Body<T> {
         edge: EdgeKey,
         spec: EdgeCurveSpec<T>,
         band: Band,
-    ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
+    ) -> Result<EdgeCurveSpec<T>, EulerOpError>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         let surface = |k| {
-            self.get_surface(k).unwrap_or_else(|| {
-                dangling_link(
-                    EntityId::Edge(edge),
-                    "curve's description",
-                    GeomRef::Surface(k),
-                )
+            self.get_surface(k).unwrap_or_else(|miss| {
+                crate::live::described_link(EntityId::Edge(edge), "curve's description", k, miss)
             })
         };
         // The rule's escalation by the order that raised it: the bend, or
@@ -175,6 +215,7 @@ impl<T: Decide> Body<T> {
                 geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                     EulerOpError::SplitSmoothEscalated { edge, diag }
                 }
+                geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned { edge, diag },
             }
         };
         let refused = |refusal| match refusal {
@@ -242,7 +283,9 @@ impl<T: Decide> Body<T> {
                     crate::edge_faces(self, edge),
                     &spec.carrier,
                     (spec.param_start, spec.param_end),
-                ),
+                    band,
+                )
+                .bounds(),
                 witness,
             },
             band,
@@ -256,11 +299,11 @@ impl<T: Decide> Body<T> {
         })
     }
 
-    fn split_edge_minting(
+    fn split_edge_landing(
         &mut self,
         edge: EdgeKey,
         t: T,
-        at: Option<Point3<T>>,
+        landing: Landing<T>,
         tol: Tol,
     ) -> Result<SplitEdgeCreated, EulerOpError>
     where
@@ -271,6 +314,16 @@ impl<T: Decide> Body<T> {
 
         // ---- Preconditions: no mutation until every check passes. ----
         let edge_data = lookup(&self.edges, edge, EntityId::Edge, Arg("edge"))?.clone();
+        // The bits the new vertex holds where they are not the carrier's,
+        // and the key it lands on where it is held.
+        let (bits, held) = match landing {
+            Landing::Carrier => (None, None),
+            Landing::Bits(at) => (Some(at), None),
+            Landing::Held(onto) => (
+                Some(self.resolve_vertex_point(onto, Arg("onto"))?),
+                Some(self.vertices[onto].point),
+            ),
+        };
         let (hp, hm) = (edge_data.he_plus, edge_data.he_minus);
         let (hp, hp_data) = self.resolve_half_edge_live(hp, link(EntityId::Edge(edge), "he_plus"));
         let (hm, hm_data) = self.resolve_half_edge_live(hm, link(EntityId::Edge(edge), "he_minus"));
@@ -284,9 +337,7 @@ impl<T: Decide> Body<T> {
         let hm_prev = self.require_live(hm_data.prev, link(EntityId::HalfEdge(hm.key()), "prev"));
         let curve = self.stored_curve(edge)?.clone();
         let (t0, t1) = curve.params();
-        let band = Band::linear(tol).map_err(|e| EulerOpError::Certification {
-            error: CertifyError::Band(e),
-        })?;
+        let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         // Interiority (trilean, Q1): the span's own reading of the
         // parameter (`geom_brep::curve_pair::Span::place_param_read`): the
         // split point within the band of an end's point, by their chord,
@@ -311,7 +362,7 @@ impl<T: Decide> Body<T> {
         let (u, v) = (hp_data.start, hm_data.start);
         let p_u = self.linked_vertex_point(u, EntityId::HalfEdge(hp.key()), "start");
         let p_v = self.linked_vertex_point(v, EntityId::HalfEdge(hm.key()), "start");
-        let p_new = at.unwrap_or_else(|| curve.carrier().eval(t));
+        let p_new = bits.unwrap_or_else(|| curve.carrier().eval(t));
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
@@ -320,11 +371,23 @@ impl<T: Decide> Body<T> {
         let faces = crate::edge_faces(self, edge);
         let origin =
             crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::SplitChild);
-        let child = |spec, start, end| {
-            self.certify_edge_spec(origin, Some(edge), spec, start, end, faces, tol)
+        // The first child keeps the parent's key and the second is
+        // minted; both read the parent's stored image and certificate.
+        let child = |subject, spec, start, end| {
+            self.certify_edge_spec(
+                origin,
+                subject,
+                Some(edge),
+                None,
+                spec,
+                start,
+                end,
+                faces,
+                tol,
+            )
         };
-        let cert1 = child(spec1, p_u, p_new)?;
-        let cert2 = child(spec2, p_new, p_v)?;
+        let cert1 = child(EdgeSubject::Keyed(edge), spec1, p_u, p_new)?;
+        let cert2 = child(EdgeSubject::Minted, spec2, p_new, p_v)?;
         // ---- Pcurve gate (still no mutation): each parent half-edge's
         // stored chart row, stated over the two children's sub-intervals
         // (placed again where it is closed-form or projected) and
@@ -349,10 +412,13 @@ impl<T: Decide> Body<T> {
             )?;
 
         // ---- Mutation (infallible from here on). ----
-        // Minting order (documented above): point, curve1, curve2,
-        // vertex, edge, he_plus, he_minus.
+        // Minting order (documented above): point (none on a held key),
+        // curve1, curve2, vertex, edge, he_plus, he_minus.
+        // The record names `edge`, minted before the key it is written
+        // on, so the records only ever point to older keys and never
+        // cycle (`Provenance::SplitEdge`).
         let provenance = Provenance::SplitEdge { edge };
-        let point = self.add_point(p_new);
+        let point = held.unwrap_or_else(|| self.add_point(p_new));
         let first_curve = self.add_curve(cert1);
         let second_curve = self.add_curve(cert2);
         let w = self.add_vertex(
@@ -557,7 +623,9 @@ mod tests {
     #[test]
     fn split_arc_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
                 MappedSource::PlacedSegment {
@@ -576,7 +644,7 @@ mod tests {
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,
@@ -608,7 +676,7 @@ mod tests {
         // The children share the parent's carrier bitwise.
         assert!(matches!(
             c2.carrier(),
-            Curve3::Circle(geom::Circle { radius, .. }) if *radius == 1.0
+            Curve3::Circle(circle) if circle.radius() == 1.0
         ));
         // The restricted description is still a placed arc.
         assert!(matches!(
@@ -623,13 +691,15 @@ mod tests {
         ));
     }
 
-    /// A full-period self-loop (scaffolding circle, revolved-point
+    /// A full-period self-loop (a stated unit circle, revolved-point
     /// description): splitting at π yields a two-edge digon loop —
     /// the coincidence-heavy splice cases land correctly.
     #[test]
     fn split_self_loop_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -639,21 +709,23 @@ mod tests {
                 Tol::witness(),
             )
             .unwrap();
-        // One-edge circular face at the far vertex (self-loop edge with
-        // the canonical scaffolding circle).
+        // One-edge circular face at the far vertex p: a self-loop edge on
+        // the unit circle about p + x̂ (u_ref = −x̂).
+        let p_far = Point3::new(1.0, 0.0, 0.0);
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Chords {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
+                crate::test_support_fixtures::unit_circle_from(p_far),
+                crate::euler::FaceSurface::Inherit,
                 Tol::witness(),
             )
             .unwrap();
         let created = body.split_edge(circ.edge, PI, Tol::witness()).unwrap();
         assert_eq!(validate(&body), Ok(()));
-        // The split vertex sits diametrically across the unit
-        // scaffolding circle (center p + x̂, u_ref = −x̂).
+        // The split vertex sits diametrically across that circle.
         let p = body.get_point(created.point).unwrap();
         assert!((p.x - 3.0).abs() < 1e-12 && p.y.abs() < 1e-12);
         // The circular face's loop is now the two-edge digon.
@@ -742,7 +814,7 @@ mod tests {
             )
             .unwrap();
         let err = body.split_edge(null.edge, 0.5, Tol::witness()).unwrap_err();
-        assert_eq!(err, EulerOpError::NullScaffoldCurve { curve: null.curve });
+        assert_eq!(err, EulerOpError::NoCarrierCurve { curve: null.curve });
     }
 
     /// Determinism (D9): identical histories (including the split) are
@@ -759,5 +831,89 @@ mod tests {
             body
         };
         assert_eq!(deep_snapshot(&build()), deep_snapshot(&build()));
+    }
+
+    /// **A split onto a held vertex lands on its point key** and mints
+    /// none: a cube and a brick whose corner rests on the cube's edge
+    /// `(0,0,0)–(1,0,0)` at `(0.5, 0, 0)`, grafted into one body. The
+    /// edge split onto that corner holds the corner's key, both children
+    /// certified against its point; a vertex that does not resolve
+    /// refuses typed, and a corner off the carrier past the band refuses
+    /// at certification, each leaving the body untouched.
+    #[test]
+    fn a_split_onto_a_held_vertex_lands_on_its_key() {
+        let tol = Tol::witness();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let c =
+            crate::test_support_fixtures::brick::<f64>((0.0, 0.5), (-1.0, 0.0), (-1.0, 0.0), tol);
+        crate::graft_disjoint_all_keyed(&mut body, &c).unwrap();
+        let at = |body: &Body<f64>, p: [f64; 3]| -> Vec<VertexKey> {
+            body.vertices()
+                .filter(|(_, v)| {
+                    let r = body.points[v.point];
+                    [r.x, r.y, r.z] == p
+                })
+                .map(|(k, _)| k)
+                .collect()
+        };
+        let [tip] = at(&body, [0.5, 0.0, 0.0])[..] else {
+            panic!("the brick's one corner on the cube's edge")
+        };
+        let [far] = at(&body, [0.5, -1.0, -1.0])[..] else {
+            panic!("the brick's far corner")
+        };
+        let edge = body
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let mut ends = [u, v].map(|x| {
+                    let r = body.points[body.vertices[x].point];
+                    [r.x, r.y, r.z]
+                });
+                ends.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                ends == [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+            })
+            .expect("the cube's edge along x");
+        let before = deep_snapshot(&body);
+        let dead = VertexKey::default();
+        assert_eq!(
+            body.split_edge_onto(edge, 0.5, dead, tol),
+            Err(EulerOpError::Argument(crate::euler::BadArgument::Stale {
+                role: "onto",
+                key: crate::EntityId::Vertex(dead),
+            })),
+            "a vertex that does not resolve refuses typed"
+        );
+        assert_eq!(
+            deep_snapshot(&body),
+            before,
+            "body changed on a dead vertex"
+        );
+        let off = body.split_edge_onto(edge, 0.5, far, tol);
+        assert!(
+            matches!(
+                off,
+                Err(EulerOpError::DescriptionUncertified {
+                    edge: EdgeSubject::Keyed(e),
+                    error: geom_brep::CertifyError::ResidualExceeded {
+                        check: geom_brep::CertCheck::EndpointEnd,
+                        ..
+                    },
+                }) if e == edge
+            ),
+            "a corner a metre off the carrier refuses at the first child's end: {off:?}"
+        );
+        assert_eq!(deep_snapshot(&body), before, "body changed on a refusal");
+        let points = body.points().count();
+        let created = body.split_edge_onto(edge, 0.5, tip, tol).unwrap();
+        assert_eq!(
+            created.point, body.vertices[tip].point,
+            "lands on the corner's key"
+        );
+        assert_eq!(body.vertices[created.vertex].point, created.point);
+        assert_eq!(body.points().count(), points, "no point minted");
+        assert_eq!(validate(&body), Ok(()));
     }
 }

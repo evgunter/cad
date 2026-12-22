@@ -35,7 +35,7 @@
 //! declaration with a named field and no attribute takes the stray key
 //! and drops it — and this format does not carry the attribute
 //! everywhere its own rule needs one
-//! (`work/census/census-sees-an-inert-attribute-but-not-a-missing-one.md`
+//! (`work/bind/census-sees-an-inert-attribute-but-not-a-missing-one.md`
 //! is the class, and holds the question of what would detect the next
 //! one — a tracker path deleted at its program's close is recoverable
 //! in git history),
@@ -73,14 +73,13 @@
 //!
 //! A save is TEXT: an `id: <32 lowercase hex>` header line naming the
 //! document's identity (ASM-1 D-6 — the workspace scan reads it
-//! without parsing the body), then a JSON body
-//! `{ "snapshot": <Doc>, "edits": [<DocEdit>…] }` — the full document
-//! snapshot plus the edit log since that snapshot. (One known hatch,
-//! pinned rather than closed: serde's derived struct visitor also
-//! accepts the two fields POSITIONALLY, so a body spelled
-//! `[<snapshot>, <edits>]` loads. No writer produces it, the loaded
-//! document still walks every validator, and closing it would mean a
-//! hand-written visitor for a struct that exists only to be derived —
+//! without parsing the body), then a JSON body `{ "snapshot": <Doc> }`
+//! — the document's current state. (One known hatch, pinned rather
+//! than closed: serde's derived struct visitor also accepts the field
+//! POSITIONALLY, so a body spelled `[<snapshot>]` loads. No writer
+//! produces it, the loaded document still walks every validator, and
+//! closing it would mean a hand-written visitor for a struct that
+//! exists only to be derived —
 //! `tests/bool13_r1_probes.rs::a_positional_array_body_loads` is the
 //! pin.) JSON via
 //! `serde_json` is the ratified shape's PR-spec aesthetic choice
@@ -93,15 +92,17 @@
 //!
 //! # What persists (spec D3)
 //!
-//! The recipe IS the save: the document id, nodes, parameters,
+//! A save file holds the document's STATE (GQ3,
+//! `crates/viewer/GUI-DESIGN.md`): the document id, nodes, parameters,
 //! expressions, witness bytes (hex, bit-exact), the appearance store
-//! (records incl. D7 metadata), node labels, recorded ε, and the edit
-//! log.
+//! (records incl. D7 metadata), node labels and recorded ε. No edit
+//! history is in it: the folder's store keeps the document's history
+//! apart from its file (`crates/editor-core/ASSEMBLY.md` AQ1).
 //! Deliberately NOT persisted: evaluations, name tables,
 //! memo/content/naming keys, arena anything — and the profile
 //! programs' REPLAYED SEGMENTS (vertices/bulges/joints are replay
 //! products of the stored programs; V3: caches live in the evaluation
-//! memo, never on disk) — all of it re-derives on replay, and the
+//! memo, never on disk) — all of it re-derives on evaluation, and the
 //! save/load/replay-identity CI row pins that the re-derivation is
 //! bit-identical.
 //!
@@ -110,20 +111,19 @@
 //! Every direction-independent document check lives in ONE shared
 //! validator ([`check`]'s `validate_document`: non-finite floats
 //! ([`NonFiniteSite`]), profile-program structure faults
-//! ([`ProgramFault`]), the structural document invariants
+//! ([`PersistError::ProfileProgram`]), the structural document invariants
 //! ([`SnapshotError`])), invoked by BOTH doors — a document that
 //! would refuse to load cannot be saved, by construction rather than
 //! by mirrored sweeps.
 //!
-//! - Save runs the shared validator on the in-memory document, then
-//!   verifies the log replays — everything the LOAD side would
-//!   refuse, refused before a byte is written (never an unloadable
-//!   file); `-0.0` is data and round-trips.
+//! - Save runs the shared validator on the in-memory document —
+//!   everything the LOAD side would refuse, refused before a byte is
+//!   written (never an unloadable file); `-0.0` is data and
+//!   round-trips.
 //! - Load walks the header → typed deserialize (expression REBUILD
 //!   through the dimension-checking constructors and the wire-only
-//!   canonical-set rule, [`wire`]) → the shared validator → edit
-//!   replay through [`crate::edit::apply`]'s doors → ε reconciliation
-//!   (D4). No silent best-effort loads, ever. A rebuild refusal keeps
+//!   canonical-set rule, [`wire`]) → the shared validator → ε
+//!   reconciliation (D4). No silent best-effort loads, ever. A rebuild refusal keeps
 //!   its STRUCTURE across the deserializer, which gives it nowhere to
 //!   put one ([`refusal`]), and refuses as
 //!   [`PersistError::Dimension`] carrying the document layer's own
@@ -153,11 +153,12 @@ pub(crate) mod refusal;
 pub(crate) mod strict;
 pub(crate) mod wire;
 
+use crate::Said;
+use crate::say;
 use std::collections::BTreeMap;
 
 use geom_core::tolerance::{Tolerance, ToleranceError};
 
-use crate::edit::{DocEdit, EditError, EditRecord, apply_replayed};
 use crate::ident::DocumentId;
 use crate::node::{Node, RecipeNodeId};
 use crate::program::{ProfileDoc, ProfileProgram};
@@ -167,18 +168,16 @@ use geom_core::Tol;
 
 pub use canon::{canonical_bytes, content_pin};
 pub use check::{
-    NonFiniteSite, OutputFault, ProgramFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
+    IndexSeatFault, NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError,
 };
 
-/// The serialized body under the header: snapshot + edit log (D1).
+/// The serialized body under the header (D1).
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileBody {
     /// The document snapshot, as parsed: a [`ProfileDoc`] only once
     /// [`load`] has run the shared validator over it.
     snapshot: SnapshotWire,
-    /// The recorded edits since the snapshot, replayed on load.
-    edits: Vec<DocEdit<ProfileProgram>>,
 }
 
 /// **The reading half of [`crate::Doc`]'s wire**, and the one
@@ -248,35 +247,11 @@ impl SnapshotWire {
     }
 }
 
-/// A loaded document: the parsed snapshot, the parsed edit log, and
-/// the REPLAYED result (snapshot + edits through [`crate::edit::apply`]'s doors —
-/// the document's current state).
-///
-/// There is no column for the maintenance the replayed edits
-/// performed, by the load boundary: the loaded document IS the state,
-/// and each edit's [`crate::Applied::maintenance`] was that edit's
-/// report to the caller who applied it, its effect already in the
-/// document (a cleared offset; a stranded name the next evaluation
-/// reports typed). [`Doc::replay`](crate::Doc::replay) draws the same
-/// line, and DM7's round-trip row is the evidence the discard loses
-/// nothing.
-#[derive(Debug)]
-pub struct Loaded {
-    /// The snapshot as saved.
-    pub snapshot: ProfileDoc,
-    /// The edit log as saved.
-    pub edits: Vec<DocEdit<ProfileProgram>>,
-    /// The current document: snapshot with every edit replayed.
-    pub doc: ProfileDoc,
-    /// The replay's edit records (minted ids etc.), one per edit.
-    pub records: Vec<EditRecord>,
-}
-
 /// Typed persistence refusal (spec D2 — never a silent best-effort
 /// load, never a stringly error at the API).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PersistError {
-    /// A non-finite float in the document or edit log, naming the
+    /// A non-finite float in the document, naming the
     /// site (D2: the kernel never legitimately produces NaN/inf —
     /// this is a surfaced bug, not data). Shared-validator check; in
     /// practice a save-door refusal, since JSON's lack of non-finite
@@ -286,18 +261,28 @@ pub enum PersistError {
         site: NonFiniteSite,
     },
     /// A profile PROGRAM structure fault (LIB-SWITCH §4h; the retired
-    /// stored-joint refusal's successor): a wrong-dimension argument
-    /// role, or a lattice-violating step order caught by the replay
-    /// probe. The payload is `pub`, so an in-crate bug can build one
-    /// without passing an edit door, and a parsed file can carry the
-    /// same corruption. Shared-validator check: save refuses before a
-    /// byte is written, load refuses with the SAME diagnostics.
+    /// stored-joint refusal's successor): a step order wrong at every
+    /// value, which the edit door refuses too. The payload is `pub`, so
+    /// an in-crate bug can build one without passing an edit door, and
+    /// a parsed file can carry the same corruption. Shared-validator
+    /// check: save refuses before a byte is written, load refuses with
+    /// the SAME diagnostics.
+    ///
+    /// Geometry refusals, resolve failures and validate refusals (a
+    /// bowtie loop, even one drawn in literals) deliberately PASS this
+    /// door: they are V1 class 2, legal at rest, surfaced as typed node
+    /// errors at evaluation (the validate class as
+    /// [`crate::NodeErrorKind::Profile`]).
     ProfileProgram {
         /// The profile node carrying the fault, spoken from the
         /// document the validator judges.
         node: crate::SpokenNode,
-        /// The typed fault.
-        fault: check::ProgramFault,
+        /// The edit door's own refusal of it
+        /// ([`crate::ProfileProgram::lattice`]): a
+        /// [`crate::ProgramRefusal::Transition`],
+        /// [`crate::ProgramRefusal::Order`] or
+        /// [`crate::ProgramRefusal::Trace`].
+        refusal: Box<crate::ProgramRefusal>,
     },
     /// A document parameter's distribution breaks an E2 invariant
     /// (ERROR-DESIGN E2; finiteness is [`Self::NonFinite`]'s half).
@@ -437,25 +422,21 @@ pub enum PersistError {
         /// The document layer's own refusal.
         error: crate::expr::DimensionError,
     },
+    /// The body holds an index written before binders: `index(N)` with
+    /// no seat in a binder (D10 `[repetition]`). A free index outside a
+    /// binder retired with them, so the file is no document this build
+    /// reads, and regenerating it cannot help: its pattern is rewritten
+    /// as a binder that yields what reads the index.
+    IndexBeforeBinders {
+        /// Line within the body (serde_json's 1-based position).
+        line: usize,
+        /// Column within the line.
+        column: usize,
+    },
     /// The snapshot violates a document invariant — a parsed one on
     /// load, or an in-memory one at save (which would have written an
     /// unloadable file; shared-validator check).
     Snapshot(SnapshotError),
-    /// An edit in the log refused through the [`crate::edit::apply`] door — on
-    /// LOAD replay, or at SAVE by the symmetric log-verification pass
-    /// (a log that cannot replay would make an unloadable file; save
-    /// refuses first). A logged constraint the edit door refuses on the
-    /// recipe alone refuses here as [`EditError::MateRefused`], naming
-    /// the entry. The SNAPSHOT is a state, not an edit: its walk asks
-    /// each constraint the door's own admission, and a bundle the fold
-    /// refuses is the placement's refusal at evaluation.
-    EditReplay {
-        /// The refusing edit's index in the log.
-        index: usize,
-        /// The typed refusal, boxed so the load door's refusal stays a
-        /// small `Err`.
-        error: Box<EditError>,
-    },
     /// The document's recorded ε conflicts with the ε this process
     /// already committed (D4: one process = one ε; refuse loudly).
     ToleranceConflict {
@@ -492,23 +473,47 @@ impl core::fmt::Display for PersistError {
 impl Staged for PersistError {
     const STAGE: &'static str = "persist";
 
-    fn fmt_labelled(&self, f: &mut core::fmt::Formatter<'_>, _: Labels) -> core::fmt::Result {
+    fn say_labelled(
+        &self,
+        f: &mut crate::Sentence,
+        _: Labels,
+        by: crate::Speaker<'_>,
+    ) -> core::fmt::Result {
+        self.fmt_said(f, by)
+    }
+}
+
+/// The refusal under its stage word, each node it captured mentioned in
+/// the speaker's document.
+impl crate::Say for PersistError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        crate::sentence::Labelled::<Self>::open(f, Labels::Kept)?;
+        self.fmt_said(f, by)
+    }
+}
+
+impl PersistError {
+    /// The sentence after the stage word, each node mentioned by `by`.
+    fn fmt_said(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::NonFinite { site } => write!(f, "non-finite float at {site}"),
-            Self::ProfileProgram { node, fault } => {
-                write!(f, "{node}'s program: {fault}")
+            Self::NonFinite { site } => say!(f, "non-finite float at ", Said(&site, by)),
+            Self::ProfileProgram { node, refusal } => {
+                say!(f, by.mention(node), "'s program: ", Said(refusal, by))
             }
             Self::Distribution { var, fault } => {
-                write!(f, "{var}: {fault}")
+                say!(f, by.var(var), format_args!(": {fault}"))
             }
             Self::DisplayUnit {
                 var,
                 unit,
                 declared,
-            } => write!(
+            } => say!(
                 f,
-                "{var} is declared {declared} but its display \
+                by.var(var),
+                format_args!(
+                    " is declared {declared} but its display \
                  unit measures {unit}"
+                )
             ),
             Self::Serialize { message } => write!(f, "serializer failed: {message}"),
             Self::HeaderId { found } => {
@@ -546,22 +551,15 @@ impl Staged for PersistError {
                 "body line {line} column {column}: refused by the document \
                  layer's dimension checker: {error}"
             ),
-            Self::Snapshot(e) => write!(f, "invalid snapshot: {e}"),
-            // A log no current door wrote: its recourse is the file's,
-            // not the edit door's "name it".
-            Self::EditReplay { index, error }
-                if matches!(**error, EditError::SharedVarNeedsName { .. }) =>
-            {
-                write!(
-                    f,
-                    "edit {index} refused on replay: {}. {}",
-                    error.problem(),
-                    crate::sentence::Recourse(REGENERATE_RECOURSE)
+            Self::IndexBeforeBinders { line, column } => write!(
+                f,
+                "body line {line} column {column}: an index written before binders \
+                 (`index(N)` with no seat): a free index outside a binder is retired. {}",
+                crate::sentence::Recourse(
+                    "rewrite its pattern as a binder `{k in 0..N: …}` that yields what reads `k`"
                 )
-            }
-            Self::EditReplay { index, error } => {
-                write!(f, "edit {index} refused on replay: {error}")
-            }
+            ),
+            Self::Snapshot(e) => say!(f, "invalid snapshot: ", Said(&e, by)),
             Self::ToleranceConflict { process, document } => write!(
                 f,
                 "document ε {document:e} conflicts with the process ε {process:e} \
@@ -580,41 +578,20 @@ impl Staged for PersistError {
 
 impl core::error::Error for PersistError {}
 
-/// Serializes `snapshot` + `edits` into the current text format.
+/// Serializes `doc` into the current text format.
 ///
 /// # Errors
 ///
 /// Every arm of the shared validator (module docs — the same checks
 /// load runs): [`PersistError::NonFinite`] naming the site of any
-/// NaN/inf in the document or edit log (D2),
-/// [`PersistError::ProfileProgram`], and
+/// NaN/inf in the document (D2), [`PersistError::ProfileProgram`], and
 /// [`PersistError::Snapshot`] for a document whose structural
 /// invariants are broken (an unloadable file, refused before it
-/// exists). Plus [`PersistError::EditReplay`] for a log that cannot
-/// replay, and [`PersistError::Serialize`] if the JSON writer itself
+/// exists). Plus [`PersistError::Serialize`] if the JSON writer itself
 /// fails.
-pub fn save(
-    snapshot: &ProfileDoc,
-    edits: &[DocEdit<ProfileProgram>],
-    tol: Tol,
-) -> Result<String, PersistError> {
-    check::validate_document(snapshot, edits, tol)?;
-    // Save/load symmetry for the LOG: load replays the edits through
-    // apply's doors, so a log that refuses there must refuse HERE —
-    // never a file that saves clean and cannot load. (Pure and
-    // document-scale cheap; the replayed value is discarded.) The
-    // replay is load's — no reach, no solve — so a log that would need
-    // a store to load refuses at save too.
-    let mut replay = snapshot.clone();
-    for (index, edit) in edits.iter().enumerate() {
-        replay = apply_replayed(&replay, edit, tol)
-            .map_err(|error| PersistError::EditReplay {
-                index,
-                error: Box::new(error),
-            })?
-            .doc;
-    }
-    let body = SerBody { snapshot, edits };
+pub fn save(doc: &ProfileDoc, _tol: Tol) -> Result<String, PersistError> {
+    check::validate_document(doc)?;
+    let body = SerBody { snapshot: doc };
     // Written compact inside the writing door, so a stable name of any
     // depth writes one level at a time (`names::nest`), then laid out
     // as `to_string_pretty` lays it out, compact past the load door's
@@ -628,7 +605,7 @@ pub fn save(
     // The `id:` header line duplicates the snapshot's id (ASM-1 D-6)
     // so a workspace scan reads identity without parsing the body;
     // load verifies the two agree.
-    Ok(format!("id: {}\n{json}\n", snapshot.id()))
+    Ok(format!("id: {}\n{json}\n", doc.id()))
 }
 
 /// The body as save writes it, borrowing; [`FileBody`] is the body as
@@ -636,11 +613,10 @@ pub fn save(
 #[derive(serde::Serialize)]
 struct SerBody<'a> {
     snapshot: &'a ProfileDoc,
-    edits: &'a [DocEdit<ProfileProgram>],
 }
 
-/// Parses, validates, replays, and ε-reconciles a saved document. See
-/// the module docs for the door sequence; every failure is a typed
+/// Parses, validates and ε-reconciles a saved document. See the module
+/// docs for the door sequence; every failure is a typed
 /// [`PersistError`].
 ///
 /// # Errors
@@ -648,45 +624,49 @@ struct SerBody<'a> {
 /// Every arm of [`PersistError`] except `Serialize` (`NonFinite` is
 /// guarded by the shared validator but unreachable post-parse — JSON
 /// carries no non-finite tokens, so those bytes refuse as `Parse`).
-pub fn load(text: &str, tol: Tol) -> Result<Loaded, PersistError> {
+pub fn load(text: &str, _tol: Tol) -> Result<ProfileDoc, PersistError> {
     // The header carries the document's id (ASM-1 D-6); it is parsed
     // before the body so a malformed header refuses in header terms,
     // then verified against the snapshot below.
     let (header_id, body_text) = parse_id_line(text)?;
-    let FileBody { snapshot, edits } = parse_body(body_text)?;
-    let snapshot = snapshot.into_unchecked();
+    let doc = parse_body(body_text)?.snapshot.into_unchecked();
     // Header/snapshot id agreement (ASM-1 D-6): the save door writes
     // the snapshot's own id, so disagreement is tampering, refused.
-    if header_id != snapshot.id() {
+    if header_id != doc.id() {
         return Err(PersistError::IdMismatch {
             header: header_id,
-            snapshot: snapshot.id(),
+            snapshot: doc.id(),
         });
     }
     // The ONE shared validator — the same call the save door makes
     // (convention 2): a parsed document passes exactly the checks an
     // in-memory document must pass to be saved.
-    check::validate_document(&snapshot, &edits, tol)?;
-    // Replay through apply's doors: the loaded current state is the
-    // replayed state, never trusted bytes.
-    let mut doc = snapshot.clone();
-    let mut records = Vec::with_capacity(edits.len());
-    for (index, edit) in edits.iter().enumerate() {
-        let applied =
-            apply_replayed(&doc, edit, tol).map_err(|error| PersistError::EditReplay {
-                index,
-                error: Box::new(error),
-            })?;
-        doc = applied.doc;
-        records.push(applied.record);
-    }
+    check::validate_document(&doc)?;
     reconcile_epsilon(doc.epsilon())?;
-    Ok(Loaded {
-        snapshot,
-        edits,
-        doc,
-        records,
-    })
+    Ok(doc)
+}
+
+/// Loads a version from its canonical bytes ([`canonical_bytes`]) as
+/// document `id`: the bytes leave the id out, so whoever holds them
+/// says whose version they are. The same door sequence as [`load`],
+/// over the save text those bytes and that id spell.
+///
+/// The bytes are not checked against any pin here: a store that names
+/// a version by its pin checks that itself.
+///
+/// # Errors
+///
+/// [`load`]'s; bytes that are not a JSON object refuse as the body
+/// they spell does.
+pub fn load_canonical(bytes: &[u8], id: DocumentId, tol: Tol) -> Result<ProfileDoc, PersistError> {
+    let text = String::from_utf8_lossy(bytes);
+    // Canonical bytes are a compact object with its keys sorted and the
+    // `id` key removed; key order is no part of what a reader takes.
+    let fields = text.strip_prefix('{').unwrap_or(&text);
+    load(
+        &format!("id: {id}\n{{\"snapshot\":{{\"id\":\"{id}\",{fields}}}\n"),
+        tol,
+    )
 }
 
 /// The snapshot `text` spells, parsed and NOT validated — the test
@@ -750,6 +730,30 @@ fn parse_id_line(text: &str) -> Result<(DocumentId, &str), PersistError> {
 pub fn header_document_id(text: &str) -> Result<DocumentId, PersistError> {
     let (id, _body) = parse_id_line(text)?;
     Ok(id)
+}
+
+/// **A load refusal, said by the document the file spells**: `error`,
+/// which [`load`] answered for `text`, its nodes and variables named as
+/// the file's own snapshot holds them where the body parses, by their
+/// tags where it does not (a refusal of the header or of the body's
+/// syntax, which names none). The snapshot is read as written, unchecked:
+/// a speaker only looks its ids up, so a snapshot the validator refuses
+/// still names what it holds. Drawn at `labels`, as [`crate::Staged`]
+/// says.
+#[must_use]
+pub fn load_refusal_said(
+    text: &str,
+    error: &PersistError,
+    labels: crate::sentence::Labels,
+) -> crate::Sentence {
+    let spelled = parse_id_line(text)
+        .ok()
+        .and_then(|(_, body)| parse_body(body).ok())
+        .map(|body| body.snapshot.into_unchecked());
+    let by = spelled
+        .as_ref()
+        .map_or(crate::Speaker::TAG, crate::Speaker::of);
+    crate::sentence!(crate::sentence::LabelledBy(error, labels, by))
 }
 
 fn parse_body(body_text: &str) -> Result<FileBody, PersistError> {
@@ -832,7 +836,7 @@ fn parse_err(
     line: usize,
     column: usize,
     words: String,
-    refused: Option<crate::expr::DimensionError>,
+    refused: Option<refusal::Recorded>,
 ) -> PersistError {
     use serde_json::error::Category;
     // The reporter's words are rendered per arm rather than up front:
@@ -840,11 +844,14 @@ fn parse_err(
     // sentence, which is the whole point of it.
     match category {
         Category::Data => match refused {
-            Some(error) => PersistError::Dimension {
+            Some(refusal::Recorded::Dimension(error)) => PersistError::Dimension {
                 line,
                 column,
                 error,
             },
+            Some(refusal::Recorded::IndexBeforeBinders) => {
+                PersistError::IndexBeforeBinders { line, column }
+            }
             None => PersistError::Unreadable {
                 line,
                 column,

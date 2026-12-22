@@ -28,9 +28,8 @@ fn deg(d: f64) -> f64 {
 /// numbers: root at the origin heading +z (in the xz-plane), left turn
 /// of 22 degrees on a 5 m ring — so the ring centre is (-5, 0, 0), the
 /// start radial +x, the axis -y (`tube_arc`'s left-turn sense).
-/// The stem, or `None` at ε = 1e-12, where its torus wall is past limb
-/// 2's reach: the kernel's limit
-/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
+/// The stem: its torus wall's meridian and coaxial circles certify at
+/// every ε through the within-band reader's closed forms.
 pub(crate) fn stem() -> Option<AtRestBody<f64>> {
     let stem = tube_along_arc(
         tube_frame(
@@ -47,8 +46,7 @@ pub(crate) fn stem() -> Option<AtRestBody<f64>> {
         STEM_TUBE,
         Tol::witness(),
     );
-    let stem =
-        test_utils::kernel_limit::pinned(stem, Tol::witness().eps(), &[1e-12], "the stem")?.body;
+    let stem = test_utils::kernel_limit::pinned(stem, Tol::witness().eps(), &[], "the stem")?.body;
     Some(finished("the stem", stem, Tol::witness()))
 }
 
@@ -125,7 +123,10 @@ pub(crate) fn arch_joints() -> (Point3<f64>, Point3<f64>) {
 fn plane_faces(body: &Body<f64>) -> Vec<(FaceKey, Point3<f64>, Vec3<f64>)> {
     body.faces()
         .filter_map(|(k, _)| match body.face_surface(k) {
-            Some(&geom::Surface::Plane { origin, normal, .. }) => Some((k, origin, normal)),
+            Ok(&geom::Surface::Plane { frame, .. }) => {
+                let (origin, normal) = (frame.origin(), frame.axis());
+                Some((k, origin, normal))
+            }
             _ => None,
         })
         .collect()
@@ -316,8 +317,11 @@ fn p1_wall1_glues_the_stem_into_one_body() {
     // there are concentric. Sampled on both walls within 1° of the weld.
     let assert_minor = |body: &Body<f64>, want: f64| {
         for (fk, _) in body.faces() {
-            if let Some(&geom::Surface::Torus { minor_radius, .. }) = body.face_surface(fk) {
-                assert!((minor_radius - want).abs() < 1e-12, "minor radius {want}");
+            if let Ok(&geom::Surface::Torus { ring, .. }) = body.face_surface(fk) {
+                assert!(
+                    (ring.minor_radius() - want).abs() < 1e-12,
+                    "minor radius {want}"
+                );
             }
         }
     };
@@ -380,8 +384,7 @@ fn p1_wall1_glues_the_stem_into_one_body() {
 /// seams cross the arch's tube, so the pair carries events, and the
 /// reduction's germ mint, carrying the two tube walls' section to read a
 /// site's foot, refuses it (`GermSectionUnbuilt`, torus × torus: the
-/// march's own stop on the lily's tori, `CellBudget` at the compiled ε
-/// and the tube's straddle at 1e-6,
+/// march's own stop on the lily's tori, `CellBudget`,
 /// [`the_lilys_tori_exhaust_the_doors_cell_budget`]) before the
 /// interior-loop guard is asked. What this row pins is that refusal: it
 /// goes red when the op starts building this pair, or refuses it
@@ -415,25 +418,20 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         ("long ∪ arch", topo::union(&long, &a, Tol::witness())),
         ("arch ∪ long", topo::union(&a, &long, Tol::witness())),
     ] {
-        // The door's own stop on the pair: its cell budget at the
-        // compiled ε, its tube at 1e-6, as the door row below pins it.
-        let coarse = Tol::witness().eps() == 1e-6;
+        // The door's own stop on the pair, its cell budget, as the door
+        // row below pins it.
         assert!(
-            match &r {
+            matches!(
+                &r,
                 Err(BooleanError::GermSectionUnbuilt {
                     a_kind: geom::SurfaceKind::Torus,
                     b_kind: geom::SurfaceKind::Torus,
-                    why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(march)),
+                    why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
+                        geom_brep::SsiError::CellBudget { .. }
+                    )),
                     ..
-                }) => {
-                    if coarse {
-                        matches!(march, geom_brep::SsiError::TubeStraddles { .. })
-                    } else {
-                        matches!(march, geom_brep::SsiError::CellBudget { .. })
-                    }
-                }
-                _ => false,
-            },
+                })
+            ),
             "{what}: the two tube walls refuse at their germs: {:?}",
             r.err()
         );
@@ -492,10 +490,8 @@ fn an_arch_started_inside_the_stem_glues_to_the_same_volume() {
 /// but where the arch leaves the fork its core runs tangent to the
 /// stem's and its tube 8 mm inside the stem's, a near tube-circle
 /// tangency, and the accounting over the smaller torus's ball refuses
-/// `CellBudget` at the compiled ε, on the tube at 1e-6
-/// (`work/secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band.md`)
-/// and on the thin stem's limb 2 at 1e-12 (the kernel limit [`stem`]
-/// names),
+/// `CellBudget` at the compiled ε and at 1e-6, and at 1e-12 stops on
+/// the thin stem's torus,
 /// as a cylinder × sphere pose near its node does
 /// (`work/sect/a-cylinder-sphere-march-near-its-node-costs-seconds-and-refuses-by-budget.md`).
 /// This row pins that stop: it goes red the day the door carries the
@@ -504,16 +500,14 @@ fn an_arch_started_inside_the_stem_glues_to_the_same_volume() {
 fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let ring = |center, big, small| geom::Surface::Torus {
-        center,
-        axis: Vec3::new(0.0, -1.0, 0.0),
-        major_radius: big,
-        minor_radius: small,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(center, Vec3::new(0.0, -1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     };
     let stem = ring(Point3::new(-STEM_RING, 0.0, 0.0), STEM_RING, STEM_TUBE);
     let arch = ring(arch_frame().center, ARCH_RING, ARCH_TUBE);
     let geom_brep::SectionRead::Built(section) =
-        geom_brep::pair_section(&stem, &arch, None, None, band).expect("the pose decides")
+        geom_brep::pair_section(&stem, &arch, None, None::<geom_core::NoLane>, band)
+            .expect("the pose decides")
     else {
         panic!("the value builds two tori");
     };
@@ -525,9 +519,8 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let eps = Tol::witness().eps();
     assert!(
         match &got {
-            Err(geom_brep::SsiError::TubeStraddles { .. }) => eps == 1e-6,
             Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == 1e-12,
-            Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-6 && eps != 1e-12,
+            Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-12,
             _ => false,
         },
         "the door's stop on the lily's pair: {:?}",

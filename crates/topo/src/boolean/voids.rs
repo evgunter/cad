@@ -78,7 +78,7 @@
 //! a kernel bug, and the graft panics naming it (D2 row 4) inside its
 //! stage, before `dst` is written.
 
-use geom_core::{Decide, Sign};
+use geom_core::Sign;
 
 use super::combine::{GraftMap, graft_solids_disjoint};
 use crate::body::Body;
@@ -209,19 +209,19 @@ impl core::fmt::Display for VoidInsertError {
         match self {
             Self::MissingEvidence { shell } => write!(
                 f,
-                "cavity shell {shell:?} carries no containment \
+                "cavity shell {shell} carries no containment \
                  certificate — the door never derives containment; the caller \
                  must certify every cavity shell strictly inside the target"
             ),
             Self::NotStrictlyContained { shell } => write!(
                 f,
-                "cavity shell {shell:?}'s certificate is not a \
+                "cavity shell {shell}'s certificate is not a \
                  strict-inside claim — a cavity boundary must be strictly \
                  contained in the target's material"
             ),
             Self::ForeignShell { shell } => write!(
                 f,
-                "evidence names shell {shell:?}, which the \
+                "evidence names shell {shell}, which the \
                  cavity body does not hold (caller desync)"
             ),
             Self::HollowCavity { .. } => write!(
@@ -231,12 +231,12 @@ impl core::fmt::Display for VoidInsertError {
             ),
             Self::DuplicateEvidence { shell } => write!(
                 f,
-                "evidence certifies shell {shell:?} twice — the door \
+                "evidence certifies shell {shell} twice — the door \
                  never resolves conflicting certificates by list order (caller desync)"
             ),
             Self::StaleSolid { solid } => write!(
                 f,
-                "destination solid {solid:?} does not resolve in the destination body"
+                "destination solid {solid} does not resolve in the destination body"
             ),
             Self::SolidCount {
                 destinations,
@@ -304,7 +304,11 @@ impl VoidInserted {
 /// # Errors
 ///
 /// [`VoidInsertError`] — [`insert_voids`]'s, before any mutation.
-pub fn insert_void<T: Decide>(
+// pcurve-posture: Transfers — the void-insertion door — see `insert_voids`, which it calls with the
+// one destination as a slice
+// tier1: survives — sugar over an asserting operator: calls `insert_voids` with the one destination
+// as a slice — same body, same assertion
+pub fn insert_void<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solid: SolidKey,
     cavity: Body<T>,
@@ -347,7 +351,13 @@ pub fn insert_void<T: Decide>(
 /// Where a record of the cavity does not resolve, naming it (D2 row 4):
 /// a body no public door leaves. The graft is staged, so `dst` is
 /// unwritten when it fires.
-pub fn insert_voids<T: Decide>(
+// pcurve-posture: Transfers — the void-insertion door: reverts the cavity (`Body::revert` carries
+// every row key for key, the plane faces' rows mirrored with their frames — the module docs'
+// producer position) and grafts through `boolean::combine`, which remaps the transplanted rows onto
+// fresh keys
+// tier1: survives — sugar over an asserting operator: refuses a hollow cavity before any mutation,
+// then calls `insert_hollow_voids` — same body, same assertion
+pub fn insert_voids<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     cavity: Body<T>,
@@ -371,7 +381,7 @@ pub fn insert_voids<T: Decide>(
 /// # Errors
 ///
 /// As [`insert_voids`], less [`VoidInsertError::HollowCavity`].
-pub(crate) fn insert_hollow_voids<T: Decide>(
+pub(crate) fn insert_hollow_voids<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     cavity: Body<T>,

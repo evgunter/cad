@@ -12,7 +12,7 @@
 //! On each side, after the join and before the side's merges and joins,
 //! every section loop that passes a point at corners of two vertices is
 //! read through check 9's own reading
-//! ([`crate::validate::loop_point_groups`],
+//! ([`crate::loop_points::loop_corners`],
 //! [`crate::validate::point_corners`], the wedge about
 //! [`crate::validate::corner_normal`]). Where corner `i` holds another
 //! side of the loop at the point, and the wedge from `i`'s leaving side
@@ -29,7 +29,7 @@
 //! holding nothing), so the corners a point ends with, and the vertices
 //! they gather, do not depend on the order the fusions run in. Which of
 //! two fused keys survives does: the one standing for the smaller
-//! operand vertex ([`SplitNaming::original_of`]). Nothing reads that key alone: each fusion is a row of
+//! operand vertex (`SplitNaming::vertex_copies`' root). Nothing reads that key alone: each fusion is a row of
 //! [`SplitNaming::vertex_fusions`], and the split's lineage reads a
 //! dead vertex as the vertex that survives it, so a record or a name
 //! citing either cone lands on the one vertex.
@@ -43,8 +43,7 @@ use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};
 use crate::unresolved::Unresolved;
 use crate::validate::{
-    CornerSide, PointCorner, WedgeNames, corner_normal, loop_point_groups, point_corners,
-    wedge_holds_named,
+    CornerSide, PointCorner, WedgeNames, WedgeSide, corner_normal, point_corners, wedge_holds_named,
 };
 
 /// The split's cone-corner names ([`wedge_holds_named`]).
@@ -84,27 +83,12 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
             start(from).ok_or(desync(Unresolved::Record(EntityId::HalfEdge(from))))?,
             start(to).ok_or(desync(Unresolved::Record(EntityId::HalfEdge(to))))?,
         );
-        let keep = if naming.original_of(a) <= naming.original_of(b) {
+        let keep = if naming.vertex_copies.root(a) <= naming.vertex_copies.root(b) {
             a
         } else {
             b
         };
-        let point = body
-            .get_vertex(keep)
-            .ok_or(desync(Unresolved::Record(EntityId::Vertex(keep))))?
-            .point;
-        let p = body
-            .points
-            .get(point)
-            .copied()
-            .ok_or(desync(Unresolved::Geometry(EntityId::Vertex(keep))))?;
-        let fused = fuse(
-            body,
-            Joint::Chord { he1: from, he2: to },
-            (p, keep),
-            desync,
-            tol,
-        )?;
+        let fused = fuse(body, Joint::Chord { he1: from, he2: to }, keep, desync, tol)?;
         naming
             .vertex_fusions
             .push((fused.dead, fused.kept))
@@ -137,30 +121,28 @@ fn next_fusion<T: Decide>(
         if s != side {
             continue;
         }
-        let Some(f) = body.get_face(face) else {
+        let Some(f) = body.face(face) else {
             continue;
         };
-        for (cycle, at) in loop_point_groups(body, f) {
-            let vertex = |i: usize| body.get_half_edge(cycle[i]).map(|h| h.start);
-            let vertices = at
-                .iter()
-                .map(|&i| vertex(i).ok_or(desync(Unresolved::Record(EntityId::HalfEdge(cycle[i])))))
-                .collect::<Result<Vec<_>, _>>()?;
-            if vertices.iter().all(|&v| v == vertices[0]) {
-                continue;
-            }
-            let corners = point_corners(body, &cycle, &at);
-            if corners.len() < at.len() {
-                return Err(SplitFinishError::ConeCornerUnread {
-                    vertex: vertices[0],
-                });
-            }
-            if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
-                return Ok(Some(Fusion {
-                    face,
-                    from: corners[i].1[0].0,
-                    to: corners[j].1[0].0,
-                }));
+        // A lone loop has no corner.
+        for (lp, _) in f.cycle_loops() {
+            let loop_corners = crate::loop_points::loop_corners(lp);
+            for group in loop_corners.groups().iter().filter(|g| g.pinches()) {
+                let at = group.corners();
+                let corners = point_corners(body, loop_corners.cycle(), at);
+                if corners.len() < at.len() {
+                    return Err(SplitFinishError::ConeCornerUnread {
+                        vertex: group.vertices()[0],
+                    });
+                }
+                // question-mark: which — next_fusion names which section fuses.
+                if let Some((i, j)) = fusion_at(body, face, &corners, band)? {
+                    return Ok(Some(Fusion {
+                        face,
+                        from: corners[i].1[0].0,
+                        to: corners[j].1[0].0,
+                    }));
+                }
             }
         }
     }
@@ -200,8 +182,15 @@ fn fusion_at<T: Decide>(
                     continue;
                 }
                 let dep = d.2.ok_or_else(unread)?;
-                if wedge_holds_named(&CONE_CORNER, n, a, b, dep, band)
-                    .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
+                if wedge_holds_named(
+                    &CONE_CORNER,
+                    n,
+                    WedgeSide::of(&a),
+                    WedgeSide::of(&b),
+                    WedgeSide::of(&dep),
+                    band,
+                )
+                .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
                 {
                     return Ok(true);
                 }

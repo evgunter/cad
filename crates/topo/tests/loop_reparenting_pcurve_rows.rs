@@ -88,10 +88,8 @@ fn u_ref() -> Vec3<f64> {
 
 fn cylinder() -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: axis(),
-        radius: 1.0,
-        u_ref: u_ref(),
+        frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -99,10 +97,8 @@ fn cylinder() -> Surface<f64> {
 /// sheet is stated in.
 fn other_cylinder() -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: axis(),
-        radius: 2.0,
-        u_ref: u_ref(),
+        frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     }
 }
 
@@ -119,7 +115,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     let start = u_ref() * U1.cos() + w * U1.sin();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(Point3::origin() + axis() * v, -axis(), 1.0, start),
+        carrier: Curve3::circle(
+            Point3::origin() + axis() * v,
+            -axis(),
+            geom_core::Size::fixture(1.0),
+            start,
+        ),
         param_start: 0.0,
         param_end: U1 - U0,
     }
@@ -129,7 +130,12 @@ fn rim_back(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
 fn rim_fwd(v: f64, cyl: topo::SurfaceKey) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(cyl),
-        carrier: Curve3::circle(Point3::origin() + axis() * v, axis(), 1.0, u_ref()),
+        carrier: Curve3::circle(
+            Point3::origin() + axis() * v,
+            axis(),
+            geom_core::Size::fixture(1.0),
+            u_ref(),
+        ),
         param_start: U0,
         param_end: U1,
     }
@@ -159,13 +165,13 @@ fn sheet() -> Sheet {
         at(U0, VM),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -223,9 +229,7 @@ fn sheet() -> Sheet {
     // The back side: every vertex of the sheet lies on the plane
     // through the two meridian lines (module docs).
     let plane = Surface::Plane {
-        origin: a,
-        normal: (b - a).cross(axis()).normalize(),
-        u_ref: (b - a).normalize(),
+        frame: geom::Frame::new(a, (b - a).cross(axis()).normalize(), (b - a).normalize()),
     };
     // Lifts RechartUnvouched: the rim arcs bow off the plane, which is the fixture's chart that mints nothing.
     let closing = body
@@ -238,7 +242,7 @@ fn sheet() -> Sheet {
                 EdgeCurveSpec::line_between(f, a),
                 FaceSurface::New {
                     surface: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -256,7 +260,7 @@ fn sheet() -> Sheet {
             rim_back(VM, cyl),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -337,7 +341,9 @@ fn the_fixture_is_pcurve_complete_and_the_pcurve_pass_accepts_it() {
 /// there, before the stations further on read the faces meeting smoothly.
 /// `LoopRoleInverted` is the hand-set normal: the rim arcs' axis
 /// lies IN the plane, so the loop's winding about the normal is its
-/// chord hexagon's, and that winds clockwise. The pcurve pass and the structural battery ask different
+/// chord hexagon's, and that winds clockwise. `MergeUndecidedAtRest` is
+/// check 12's: the merge cannot say whether a pair of this body's faces
+/// is one face, on a body the battery refuses. The pcurve pass and the structural battery ask different
 /// questions of the same body and this suite asks only the first.
 #[test]
 fn the_fixture_is_not_a_structurally_valid_body() {
@@ -360,6 +366,7 @@ fn the_fixture_is_not_a_structurally_valid_body() {
         kinds,
         vec![
             "LoopRoleInverted".to_string(),
+            "MergeUndecidedAtRest".to_string(),
             "PlanarBoundaryResidual".to_string(),
             "ScaffoldAtRest".to_string(),
             "SliverDihedral".to_string(),
@@ -442,7 +449,11 @@ fn on_a_key_of_its_own(
     surface: Surface<f64>,
     sense: bool,
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
-    let charts = vec![topo::construction::Rechart::new(surface, face, sense)];
+    let charts = vec![topo::construction::Rechart::new(
+        surface,
+        face,
+        geom_brep::FaceSense::of_same_sense(sense),
+    )];
     let specs = body.carried_redescriptions(&charts)?;
     // Lifts RechartUnvouched: the edge between the panels names the lower panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     let keys = body.lifting_rechart_refusals_for_tests(|body| {
@@ -548,7 +559,7 @@ fn the_keys_only_doors_refuse_a_re_mint_they_owe_and_touch_nothing() {
                 ring,
                 FaceSurface::New {
                     surface: cylinder(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
         })
@@ -654,7 +665,7 @@ fn ring_move_between_faces_on_one_surface_carries_every_row() {
 }
 
 /// `mfkrh` is the third loop re-parenting, and its default sugar always
-/// changes chart: the placeholder surface is a fresh key, so the
+/// changes chart: the pending slot is a fresh key, so the
 /// promoted ring arrives rowless rather than carrying four cylinder
 /// rows onto a face that is not a described surface at all.
 #[test]
@@ -662,10 +673,10 @@ fn mfkrh_plug_drops_the_promoted_rings_rows() {
     let mut s = sheet();
     s.body.kfmrh(s.low, s.up).unwrap();
     let ring = ring_of(&s.body, s.low);
-    // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once on the placeholder, whose dropped rows are the row.
+    // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once on the pending slot, whose dropped rows are the row.
     let made = s
         .body
-        .lifting_rechart_refusals_for_tests(|b| b.mfkrh_plug(ring, true))
+        .lifting_rechart_refusals_for_tests(|b| b.mfkrh_plug(ring, geom_brep::FaceSense::ALONG))
         .unwrap();
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
     assert_eq!(rows_of(&s.body, s.low), (4, 0));
@@ -701,10 +712,8 @@ fn mfkrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
     s.body.kfmrh(s.low, s.up).unwrap();
     let ring = ring_of(&s.body, s.low);
     let other = Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: axis(),
-        radius: 2.0,
-        u_ref: u_ref(),
+        frame: geom::Frame::new(Point3::origin(), axis(), u_ref()),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once promoted, and a promotion onto a curved chart the ring is not on is the row's premise.
     let made = s
@@ -714,7 +723,7 @@ fn mfkrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
                 ring,
                 FaceSurface::New {
                     surface: other,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -1046,7 +1055,7 @@ fn mfkrh_onto_a_second_key_holding_one_surface_mints_the_promoted_face_in_its_ch
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1062,7 +1071,7 @@ fn mfkrh_onto_a_second_key_holding_one_surface_mints_the_promoted_face_in_its_ch
                 ring,
                 FaceSurface::Shared {
                     key: second,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -1098,7 +1107,7 @@ fn kfmrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1124,7 +1133,7 @@ fn ring_move_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1189,9 +1198,7 @@ fn an_empty_boundary_ring_moves_with_the_map_untouched() {
 /// A plane nothing on the sheet is stated in.
 fn flat() -> Surface<f64> {
     Surface::Plane {
-        origin: at(U0, V0),
-        normal: axis(),
-        u_ref: u_ref(),
+        frame: geom::Frame::new(at(U0, V0), axis(), u_ref()),
     }
 }
 
@@ -1320,7 +1327,7 @@ fn mef_onto_a_chart_that_mints_nothing_drops_the_moved_runs_rows() {
         &mut s,
         FaceSurface::New {
             surface: flat(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
@@ -1334,7 +1341,7 @@ fn mef_onto_a_chart_that_mints_nothing_drops_the_moved_runs_rows() {
 
 /// **Through this door.** Onto a rowless CURVED chart the moved rows
 /// are dropped and the new face stores no row at all, its minted half
-/// rowless with them: an unminted face is the closing mint's. At rest,
+/// rowless with them: an unminted face is the finish's to complete. At rest,
 /// tier 3 re-derives it and names the run's refusal in that chart. What the trade buys is the same as at the loop
 /// doors: the body no longer holds curves stated in a chart the face
 /// is not on.
@@ -1345,7 +1352,7 @@ fn mef_onto_a_rowless_curved_chart_drops_the_runs_rows_and_tier_3_names_why() {
         &mut s,
         FaceSurface::New {
             surface: other_cylinder(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
@@ -1374,7 +1381,7 @@ fn mef_inheriting_or_sharing_the_chart_carries_the_runs_rows_byte_for_byte() {
             "Shared(own key)",
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         ),
     ] {
@@ -1423,7 +1430,7 @@ fn mef_onto_a_second_key_holding_one_surface_mints_the_new_face_in_its_chart() {
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1433,7 +1440,7 @@ fn mef_onto_a_second_key_holding_one_surface_mints_the_new_face_in_its_chart() {
         &mut s,
         FaceSurface::Shared {
             key: second,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (4, 0));
@@ -1533,7 +1540,7 @@ fn kef_into_a_rowless_curved_face_drops_the_remnants_rows_and_tier_3_names_why()
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1585,7 +1592,7 @@ fn kef_into_a_second_key_holding_one_surface_drops_the_remnants_rows_until_the_p
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1608,10 +1615,12 @@ fn kef_into_a_second_key_holding_one_surface_drops_the_remnants_rows_until_the_p
 /// that is both minted and on another chart needs.
 fn rotated_cylinder() -> Surface<f64> {
     Surface::Cylinder {
-        origin: Point3::origin(),
-        axis: axis(),
-        radius: 1.0,
-        u_ref: Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0),
+        frame: geom::Frame::new(
+            Point3::origin(),
+            axis(),
+            Vec3::new((-0.3f64).cos(), (-0.3f64).sin(), 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -1677,7 +1686,7 @@ fn a_swap_onto_a_chart_that_mints_nothing_drops_the_faces_rows() {
             s.low,
             FaceSurface::New {
                 surface: flat(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1711,7 +1720,7 @@ fn a_swap_onto_another_minting_chart_drops_the_rows_and_tier_3_names_the_face() 
             s.low,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1755,7 +1764,7 @@ fn a_swap_drops_the_rows_of_every_loop_of_the_face() {
             s.low,
             FaceSurface::New {
                 surface: flat(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1792,7 +1801,7 @@ fn a_swap_onto_the_faces_own_key_keeps_every_row_byte_for_byte() {
             k.low,
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1817,13 +1826,17 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
     assert_ne!(second, cyl, "`New` mints a fresh key for an equal surface");
 
-    let charts = vec![topo::construction::Rechart::shared(second, s.low, true)];
+    let charts = vec![topo::construction::Rechart::shared(
+        second,
+        s.low,
+        geom_brep::FaceSense::ALONG,
+    )];
     let specs = s.body.carried_redescriptions(&charts).unwrap();
     // Lifts RechartUnvouched: the edge between the panels names the upper panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     s.body
@@ -2019,14 +2032,14 @@ fn arc_sheet(tied: bool) -> ArcSheet {
                     face,
                     FaceSurface::New {
                         surface: Surface::Nurbs(payload),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap(),
         );
     }
     let arc = |k| match s.body.get_surface(k) {
-        Some(Surface::Nurbs(x)) => x.clone(),
+        Ok(Surface::Nurbs(x)) => x.clone(),
         _ => panic!("every face was put on the patch"),
     };
     assert_eq!(
@@ -2062,7 +2075,7 @@ fn a_swap_orphaning_the_old_key_carries_every_row_across_one_payload() {
         let ArcSheet { mut s, keys } = arc_sheet(tied);
         let onto_up = FaceSurface::Shared {
             key: keys[1],
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         if tied {
             s.body.set_face_surface(s.low, onto_up).unwrap();
@@ -2080,7 +2093,7 @@ fn a_swap_orphaning_the_old_key_carries_every_row_across_one_payload() {
                 .unwrap();
         }
         assert!(
-            s.body.get_surface(keys[0]).is_none(),
+            s.body.get_surface(keys[0]).err() == Some(topo::SurfaceMiss::Stale),
             "the old key was reaped"
         );
         let want = if tied { (4, 0) } else { (0, 4) };
@@ -2104,7 +2117,7 @@ fn kef_reaping_the_dying_key_carries_the_remnant_across_one_payload() {
             .unwrap();
         assert_eq!(killed.killed_face, s.low);
         assert!(
-            s.body.get_surface(keys[0]).is_none(),
+            s.body.get_surface(keys[0]).err() == Some(topo::SurfaceMiss::Stale),
             "the dying key was reaped"
         );
         let want = if tied { (6, 0) } else { (3, 3) };
@@ -2246,7 +2259,11 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
         s.body
             .lifting_rechart_refusals_for_tests(|b| {
                 b.set_face_surfaces_describing(
-                    vec![topo::construction::Rechart::shared(keys[0], s.up, true)],
+                    vec![topo::construction::Rechart::shared(
+                        keys[0],
+                        s.up,
+                        geom_brep::FaceSense::ALONG,
+                    )],
                     &[],
                     tol(),
                 )
@@ -2270,7 +2287,11 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
         s.body
             .lifting_rechart_refusals_for_tests(|b| {
                 b.set_face_surfaces_describing(
-                    vec![topo::construction::Rechart::shared(keys[0], s.up, true)],
+                    vec![topo::construction::Rechart::shared(
+                        keys[0],
+                        s.up,
+                        geom_brep::FaceSense::ALONG,
+                    )],
                     &[],
                     tol(),
                 )
@@ -2283,7 +2304,7 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
                 ring,
                 FaceSurface::Shared {
                     key: keys[2],
-                    sense: false,
+                    sense: geom_brep::FaceSense::AGAINST,
                 },
             )
         })
@@ -2324,7 +2345,7 @@ fn mef_carries_the_runs_rows_across_one_payload() {
                     chord(),
                     FaceSurface::Shared {
                         key: keys[2],
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     tol(),
                 )
@@ -2348,7 +2369,7 @@ fn mef_carries_the_runs_rows_across_one_payload() {
                 chord(),
                 FaceSurface::Shared {
                     key: keys[2],
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -2365,13 +2386,13 @@ fn mef_carries_the_runs_rows_across_one_payload() {
 // ---------------------------------------------------------------
 
 fn sense_of(body: &Body<f64>, face: FaceKey) -> bool {
-    body.get_face(face).unwrap().sense
+    body.get_face(face).unwrap().sense.same_sense()
 }
 
 /// The payload `Arc` a patch-charted key holds.
 fn payload_of(body: &Body<f64>, key: topo::SurfaceKey) -> std::sync::Arc<geom::NurbsSurface<f64>> {
     match body.get_surface(key) {
-        Some(Surface::Nurbs(x)) => x.clone(),
+        Ok(Surface::Nurbs(x)) => x.clone(),
         _ => panic!("the key is on a patch"),
     }
 }
@@ -2401,15 +2422,21 @@ impl Spec {
     ) -> FaceSurface<f64> {
         match self {
             Spec::Inherit => FaceSurface::Inherit,
-            Spec::OwnKey(sense) => FaceSurface::Shared { key: own, sense },
-            Spec::SecondKey(sense) => FaceSurface::Shared { key: second, sense },
+            Spec::OwnKey(sense) => FaceSurface::Shared {
+                key: own,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+            Spec::SecondKey(sense) => FaceSurface::Shared {
+                key: second,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
             Spec::OwnPayload(sense) => FaceSurface::New {
                 surface: Surface::Nurbs(payload_of(body, own)),
-                sense,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
             },
             Spec::AnotherPatch(sense) => FaceSurface::New {
                 surface: Surface::Nurbs(patch()),
-                sense,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
             },
         }
     }
@@ -2486,7 +2513,9 @@ fn mef_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsewhere(
     for (tied, spec, want) in with_parent_rows() {
         let name = format!("mef {spec:?} tied {tied}");
         let ArcSheet { mut s, keys } = arc_sheet(tied);
-        s.body.set_face_sense(s.low, false).unwrap();
+        s.body
+            .set_face_sense(s.low, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         let (a, c) = (at(U0, V0), at(U1, VM));
         let (he1, he2) = (he_at(&s.body, s.low, a), he_at(&s.body, s.low, c));
         assert!(
@@ -2546,7 +2575,9 @@ fn set_face_surface_keeps_the_bit_on_the_faces_chart_and_writes_the_stated_one_e
     for (tied, spec, want) in with_parent_rows() {
         let name = format!("set_face_surface {spec:?} tied {tied}");
         let ArcSheet { mut s, keys } = arc_sheet(tied);
-        s.body.set_face_sense(s.low, false).unwrap();
+        s.body
+            .set_face_sense(s.low, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         let before = format!("{:?}", s.body);
         // Lifts RechartUnvouched: the row reads the door's writes off the panel's own chart.
         let got = s
@@ -2587,14 +2618,16 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
         let p = patch();
         let mut body = Body::<f64>::new();
         let origin = Point3::new(0.2, 0.3, 0.0);
-        let seed = body.mvfs(origin, true).unwrap();
-        let other = body.mvfs(Point3::new(0.7, 0.6, 0.0), true).unwrap();
+        let seed = body.mvfs(origin, geom_brep::FaceSense::ALONG).unwrap();
+        let other = body
+            .mvfs(Point3::new(0.7, 0.6, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let own = body
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: Surface::Nurbs(p.clone()),
-                    sense: false,
+                    sense: geom_brep::FaceSense::AGAINST,
                 },
             )
             .unwrap();
@@ -2608,7 +2641,7 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
                 other.face,
                 FaceSurface::New {
                     surface: Surface::Nurbs(second_payload),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -2617,7 +2650,7 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
             MefSite::Lone {
                 r#loop: seed.r#loop,
             },
-            EdgeCurveSpec::self_loop_circle_at(origin),
+            topo::test_support::unit_circle_from(origin),
             spec.build(&body, own, second),
             tol(),
         );
@@ -2656,7 +2689,7 @@ fn bored_block(centres: &[f64]) -> Body<f64> {
 /// Every ring of `body`, with its face and that face's bit.
 fn rings(body: &Body<f64>) -> Vec<(FaceKey, LoopKey, bool)> {
     body.faces()
-        .flat_map(|(k, f)| f.rings.iter().map(move |&r| (k, r, f.sense)))
+        .flat_map(|(k, f)| f.rings.iter().map(move |&r| (k, r, f.sense.same_sense())))
         .collect()
 }
 
@@ -2669,21 +2702,22 @@ fn caps_on_flipped_planes(mut body: Body<f64>) -> Body<f64> {
     let caps: Vec<FaceKey> = rings(&body).into_iter().map(|(f, _, _)| f).collect();
     for cap in caps {
         let key = body.get_face(cap).unwrap().surface;
-        let Some(Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+        let Ok(Surface::Plane {
+            frame: carrier_frame,
         }) = body.get_surface(key).cloned()
         else {
             panic!("a planar cap");
         };
+        let (origin, normal, u_ref) = (
+            carrier_frame.origin(),
+            carrier_frame.axis(),
+            carrier_frame.u_ref(),
+        );
         on_a_key_of_its_own(
             &mut body,
             cap,
             Surface::Plane {
-                origin,
-                normal: -normal,
-                u_ref,
+                frame: geom::Frame::new(origin, -normal, u_ref),
             },
             false,
         )
@@ -2739,21 +2773,28 @@ fn mfkrh_rows(base: &Body<f64>, found: Vec<(FaceKey, LoopKey, bool)>, failures: 
                 "Shared(own key) stating the derived bit",
                 FaceSurface::Shared {
                     key: own,
-                    sense: !p,
+                    sense: geom_brep::FaceSense::of_same_sense(!p),
                 },
                 Ok(!p),
             ),
             (
                 "Shared(own key) stating the parent's bit",
-                FaceSurface::Shared { key: own, sense: p },
+                FaceSurface::Shared {
+                    key: own,
+                    sense: geom_brep::FaceSense::of_same_sense(p),
+                },
                 Err(p),
             ),
             (
                 "New(an equal plane) stating false",
-                foreign(false),
+                foreign(geom_brep::FaceSense::AGAINST),
                 Ok(false),
             ),
-            ("New(an equal plane) stating true", foreign(true), Ok(true)),
+            (
+                "New(an equal plane) stating true",
+                foreign(geom_brep::FaceSense::ALONG),
+                Ok(true),
+            ),
         ];
         for (name, spec, want) in rows {
             let name = format!("mfkrh {name} on {parent:?} (sense {p})");
@@ -2810,7 +2851,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
         .map(|(f, _, _)| f)
         .filter(|&f| {
             let key = body.get_face(f).unwrap().surface;
-            matches!(body.get_surface(key), Some(Surface::Plane { normal, .. }) if normal.z > 0.5)
+            matches!(body.get_surface(key), Ok(Surface::Plane { frame, .. }) if frame.axis().z > 0.5)
         })
         .collect();
     let top = caps[0];
@@ -2837,7 +2878,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             top,
             FaceSurface::New {
                 surface: Surface::Nurbs(cap_patch.clone()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2849,7 +2890,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             holes[0],
             FaceSurface::New {
                 surface: Surface::Nurbs(cap_patch),
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
         )
         .unwrap();
@@ -2865,7 +2906,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
         holes[1],
         FaceSurface::Shared {
             key: first.surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     refused_untouched(
@@ -2882,7 +2923,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             holes[1],
             FaceSurface::Shared {
                 key: first.surface,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
         )
         .unwrap();
@@ -2897,7 +2938,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
     // on the face; the other bit is the control, and must draw
     // `LoopRoleInverted`. (Adopted from the first review of PR 3467.)
     assert!(
-        body.get_surface(plane_key).is_some(),
+        body.get_surface(plane_key).is_ok(),
         "the rims keep the cap's plane key live"
     );
     for f in [first.face, second.face] {
@@ -2908,7 +2949,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
                 f,
                 FaceSurface::Shared {
                     key: plane_key,
-                    sense: stated,
+                    sense: geom_brep::FaceSense::of_same_sense(stated),
                 },
             )
             .unwrap();

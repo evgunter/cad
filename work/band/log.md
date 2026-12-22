@@ -1324,5 +1324,342 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - From now on, every band unit draws before dispatch, on `analysis/model-compare/band-2026-11-12`, and implementer briefs carry the no-trailer line.
 - 2026-11-12 — PR 6865's fix pass: m2's false `RingClearance` on clear holes near a corner arc now refuses with the true sequential recourse (`level_clearance` `beside_rim`). The exact circle-against-arc-strip read is filed as P1 in the widened meter row. m1 is pinned (intersect construction, ladder first); m3's numbers are corrected; m4's row is raised to P1. CI timing reds on the main merges are not this PR's (both rows are slow on main, or IO-bound), and those rows are added to the slow set. PR 6873 (cut 1) is up: the bracket fillets all round and the bore-less bracket chamfers all round, both at the closed forms; the renders are checked; the dual review is dispatched. PR 6866 (`[ev]`, UnbuiltEnd payload): Ev asked for context, and a context section has been added.
 - 2026-11-12 — PR 6865 merged (ab54a84d4c). Dispatched `a-mixed-ring-inside-a-few-wide-arcs-refuses-at-the-support-meter`: letter H, tier dual (a certified meter read, soundness-critical). Implementer draw: byte 170 → Opus, on `analysis/model-compare/band-2026-11-12`. Lane `band-meter`, branch `band/meter-exact-circle-read`. Queued, waiting on disk: `a-chamfer-over-a-plane-cylinder-edge-has-no-arm` (P1), `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (P1), and bracket cut 2 once 6873's review is in.
+- 2026-11-13 — Ev approved `[ev]` PR 6866 ("this looks good!"), and it merged: the per-tag `UnbuiltEnd` payload is settled, so cut 3 has its vocabulary. PR 6883 merged.
+- **PR 6873** (cut 1): both reviews, Opus and Fable on frozen head 81ea1d1f28, came back APPROVE-WITH-FIXES with no MAJOR. Their probes confirmed every closed form at plan angles 30–150°, at Interval, rotated, and in a membership grid. The adjudicated union is all taken. Its main items:
+  - the chamfer over-refuses at short edges (margin exactly 0, demonstrated by both reviewers);
+  - the fillet over-refuses near r = 0.149 on the bracket;
+  - three guard rows for the ring arm (a) relaxation;
+  - the fillet odd-plus-one recourse wording;
+  - the battery's mixed verdict is read once.
+  
+  The original implementer agent was lost to a container restart, so the fix pass was re-dispatched on the same arm (Opus). The renders are committed to `docs/renders/band-2026-11/` for Ev.
+- **PR 6887** (the exact meter read): CI green, no blinding leak. Dual review: slot draw byte 28 → R1 Opus, R2 Fable, concurrent on frozen head 02a7a84ebf. Witnesses: the four corner holes and the 2- and 4-arc discs now build in one call, and the `beside_rim` fallback is retired.
+- 2026-11-13 — **PR 6887 merged** (4b3f0823cd): the exact meter read. The fix pass took the union of both reviews, including R2's demonstrated MAJOR (a touch escalating where it does not decide the read, now settled by `StripLevel::settle`). Blind coding: byte 123; 0 tallied on the loose reading, 1 (R2 → R1) on the strict one. Both readings are in the row. Filed by the fix pass: `the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately` (P2).
+- 2026-11-13 — Dispatched `a-chamfer-over-a-plane-cylinder-edge-has-no-arm`: letter M, tier single FULL (a new chamfer arm, the cone frustum). Implementer draw: byte 154 → Opus. Lane `band-borecham`. Scope: whole circular plane–cylinder rims. Arcs inside tangent chains are measured only.
+- 2026-11-13 — **PR 6873**'s fix pass is in (2c4c093b37). It filed `the-reach-meters-a-mixed-corner-as-a-uniform-one-and-refuses-short-edges` (P1), the traced cause of both reviewers' over-refusals. The renders are committed. `[ev]` is on the PR with the renders question at the top, and it is the only thing left. Blind coding: byte 229; 9 bilateral, no MAJOR, no tally. Row committed as the last commit (f4ac7359eb). Cut 2 (odd-plus-one chamfer) dispatches after 6873 merges.
+- 2026-11-16 — **PR 6873 merged** (2026-11-13), after Ev approved the renders ("these look great!"). Bracket step 3, cut 1 is done: the bracket fillets all round, and the bore-less bracket chamfers all round. The bore-chamfer lane (`band-borecham`) was stopped by the weekly usage limit with three commits pushed, and is resumed. Dispatched **cut 2**, the odd-plus-one chamfer: letter M, tier dual (sequential arm), because a face grows by a coplanar triangle at a mixed corner. Implementer draw: byte 240 → Opus. Lane `band-cut2`, branch `band/bracket-odd-plus-one`. Cut 3 (the vocabulary, payload settled on 6866) follows cut 2.
+2026-11-16 — **PR 6904** (the chamfer's plane–cylinder arm, a cone frustum) is up. Reviewer drawn: byte 135 → Fable, single FULL. The lane saw `verbs_germarms2` and `verbs_cylcyl_r1_review_probes` red at 1e-6 on its branch. Those are not known main reds, so the reviewer is checking them on main. **PR 7038** (cut 2: the odd edge plus one pair edge chamfers) is up, with CI green. First reviewer drawn: byte 97 → Fable, dual sequential. The cut 2 lane found that pair edges between s and 2s threw, failed to finish, or built wrong; it fixed this in `junction::feet_clear`.
+2026-11-16 — Both reviews came back APPROVE-WITH-FIXES with no MAJOR: 6904 (Fable) and 7038 (Fable first reviewer, so no second). The fix passes went to the implementers. A container restart lost both mid-pass. Under rule 3 they were re-dispatched on the same arm (Opus) to resume from the lane clones: 6904 had its fix commit 4a5f44e59c pushed; 7038 had uncommitted edits.
+2026-11-17 — **PR 6904 merged** at f0d422c2cc, with CI green on a10ba88a. Its fix pass took M1–M3 and S2/S3/S4/S6/S9. The model-compare row is the last commit. **PR 7038** is done with its fix pass (head fe6da33a01, row last) and is now `[ev]` for its renders, like cut 1. Cut 3 waits for 7038 to merge, because it touches the same gate and vocabulary.
+2026-11-17 — Dispatched `a-chamfer-over-an-arc-between-lines-has-no-strip-to-frustum-junction` (P1): letter H, tier dual concurrent. The lane is to stop and report if the plane–cone shared row needs a design decision. Implementer draw: byte 16 → Opus. Lane `band-stripfru`, branch `band/chamfer-strip-frustum-junction`. The cups row is waiting on ONEDOOR (see the row). The mixed-corner reach row (P1) and cut 3 wait for 7038, because they touch the same gate and reach.
+2026-11-17 — On 7038, Ev asked how the corner compares with other CAD kernels. A research lane (Opus, not drawn: research only) measured OCCT 8.0.1 on the same fixtures and searched vendor docs. Findings: OCCT's odd-plus-one chamfer is invalid at the flush right-angle corner and gouges the floor at 120°. Creo Elements/Direct and T-FLEX both document refusing this request. OCCT builds a pair edge alone (we refuse) and the odd-plus-one fillet at single corners. The comparison is posted on 7038 and the branch is `band/occt-compare-renders`. Its commit carries a Co-Authored-By trailer; it is not a reviewed lane, so blinding is unaffected.
+- 2026-11-17 — The strip-frustum lane opened PR 7050 (head 2d2380f2bc, CI green), with no design fork: the strip–frustum section is a generator that `analytic_shared_row` already certifies. The lane commits are clean of trailers. A slot-order draw (byte 47) put Fable in R1, so two concurrent reviews, one per model, are now running on the frozen head.
+- 2026-11-17 — Both reviews of 7050 approved with fixes, with no MAJOR between them. The blind coding found 3 bilateral findings and no tally candidates. The fix pass took everything but three style items and filed four P3 rows. Its head 64d87c9b35 is green. The row went on last (554b4797b1), and 7050 merges once CI is green. 7038 still waits for Ev's reply on the OCCT comparison.
+- 2026-11-13 — PR 6904 (`a-chamfer-over-a-plane-cylinder-edge-has-no-arm`, lane `band-borecham`): the chamfer gets the plane–cylinder arm, a cone frustum carved through the fillet's closed-rim walks. A bore's mouth, both rims of a through-bore, a post's top, a boss's foot and a counterbore's step build at the frustum ring's closed form, and with 6873 merged in, the bracket chamfers all round, its bore included, at its closed form. A rounded outline's arc keeps `ChamferArmUnsupported`, measured and filed as `a-chamfer-over-an-arc-between-lines-has-no-strip-to-frustum-junction` (P1, H).
+- 2026-11-17 — Merged 7050 at e25c78c0f0 after CI went green on the row commit (554b4797b1). The strip-frustum row is closed. Of the P0/P1 rows still open, cut 3 and the reach row wait on 7038, which waits on Ev; the cups row, the kiss row and the line-contact row are blocked on other programs. The stale open-mixed-chain row (6810 merged 11-12) is closed on this branch.
+- 2026-11-17 — 7038 conflicted with main once 7050 had merged (in `junction.rs` and one test file). A lane merged main into it (282e7a8c45) and kept both PRs' behaviour:
+  - `JUNCTION_FEET_CROSS` now combines both texts.
+  - The curved-link row now pins `ChainNotG1` for the curved link and the straight edge, because 7050 removed the gate.
+  - Its touched suites pass at all three ε. The resolution is unreviewed, and the row says so.
+  - The new head is 84f52cc745, with the row commit last.
+  - A small wart remains: the feet-cross refusal now gives its "smaller size" advice twice (7038's recourse plus 7050's detail suffix). Fold it in cut 3.
+- 2026-11-16 — Bracket step 3, cut 2 (lane `band-cut2`, PR 7038): a mixed corner's odd edge with one pair edge chamfers, as a turn whose overrun has the odd band the far one; admitted by the all-three corner's reading of `E`, so an oblique `E` and a curved link still refuse, and the fillet refuses for good. `junction::feet_clear` now reads a turn's stations: a pair edge between `s` and `2s` long built a wrong or unfinished body before. The row stays open for cut 3, the vocabulary.
+- 2026-11-17 — PR 7038's fix pass (first review approved with fixes, no MAJOR). The mixed corner's recourse now names what builds: the odd edge alone (a pair edge alone lands its foot inside a face), and the two that round alike only where `E` is square to the odd edge. A link too short for its feet gets its own recourse, which says the size is too large for the edge. A curved link refuses `ChamferArmUnsupported`, and the README now says so. The short-edge rows sit `100ε` either side of each boundary, and the reviewer's membership oracle is a permanent row. The oblique-`E` row now covers odd-plus-one, and the ε 1e-12 Interval escalation at inset 120° is filed (P3). Renders for Ev are under `docs/renders/band-2026-11/`.
 - 2026-11-13 — PR 6904 (`a-chamfer-over-a-plane-cylinder-edge-has-no-arm`, lane `band-borecham`): the chamfer gets the plane–cylinder arm, a cone frustum carved through the fillet's closed-rim walks. A bore's mouth, both rims of a through-bore, a post's top, a boss's foot and a counterbore's step build at the frustum ring's closed form, and with 6873 merged in, the bracket chamfers all round, its bore included, at its closed form. A rounded outline's arc keeps `ChamferArmUnsupported`, measured and filed as `a-chamfer-over-an-arc-between-lines-has-no-strip-to-frustum-junction` (P1, H).
 - 2026-11-17 — PR 7050 (`a-chamfer-over-an-arc-between-lines-has-no-strip-to-frustum-junction`, lane `band-stripfru`): a chamfer joins a strip to a frustum along the generator between their feet, a plane–cone shared row (no design fork: `analytic_shared_row` took it). Rounded outlines now chamfer all round, closed or open, at Pappus at both scalars, with names stable on replay and on a setback edit. A latent per-face sense bug (one sense per mixed rim, `true` for every open chamfer face) is fixed with it. At Interval at ε 1e-12 these chains refuse; evidence is added to that open row.
+- 2026-11-17 — Ev approved 7038 after seeing the OCCT and vendor comparison ("this seems fine, then"). It merged at 25fc8034a2, and [ev] is off the title. Filed two follow-up rows:
+  - `a-pair-edge-alone-at-a-mixed-corner-refuses-where-occt-ends-it-square` (P2);
+  - `the-odd-edge-with-one-pair-edge-fillet-refuses` (P3, design).
+
+  Next: draw and dispatch cut 3 (the vocabulary) and the reach row.
+- 2026-11-17 — Dispatched two lanes:
+  - **Cut 3, the vocabulary** (P0). Letter M, dual sequential. Implementer byte 102 → Opus. Lane `band-cut3`, branch `band/bracket-end-vocabulary`. In scope:
+    - `UnbuiltEnd` per the 6866 payload;
+    - `BandEnd` made private;
+    - the prelude retirements;
+    - the designers' invariant defects;
+    - the doubled feet-cross advice.
+  - **The mixed-corner reach row** (P1). Letter H, dual concurrent. Implementer byte 236 → Opus. Lane `band-reach`, branch `band/mixed-corner-reach`. It also takes `reach.rs`'s unitless `|n·τ|` item.
+
+  Both lanes are told to keep out of each other's files and to fold main in by merge.
+- 2026-11-17 — The cut 3 lane stopped at its measure step with a design fork, and has made no commits. Three `mixed_corner_square` refusals fit none of the eight ratified `UnbuiltEnd` tags:
+  - a curved odd link with all three edges requested;
+  - the fillet at a curved pair link;
+  - the chamfer where `E` is off square to the odd edge.
+
+  The other 26 sites map onto a tag or become an invariant. Draws: byte 84 → three designers, labels byte 211. They are weighing the fork concurrently and were given only the problem. Cut 3 resumes after Ev rules; the reach lane carries on.
+- 2026-11-17 — Three designers weighed the cut 3 fork (A Opus, B Fable, C Opus; first reports and every round are in `~/.local/share/cad-work/band-reviews/df-mixed/`). They reached a unanimous recommendation after five rounds:
+  - Curved-link mixed corners refuse `UnsupportedChain` on the arc, with the open-chain door's own sentence and the refreshed chain roster.
+  - A leaning `E` refuses a new `ObliqueMixedCorner` outside `UnbuiltEnd`. It covers both verbs, names the odd edge and gives the mixed-corner menu, and the oblique fillet moves off `SpineUnsupported`.
+  - There is no ninth tag.
+  - What decided it: all three designers ran every edge subset at the fixtures. The menu is false at the quarter-disc corner, half false at the bowed one, and true at the leaning one.
+
+  To Ev as `[ev]` PR 7058, with fork row 280's recommendation half. I settled the name `ObliqueMixedCorner` as naming. Cut 3 resumes on Ev's answer.
+
+  Off-question items for cut 3, from the designers:
+  - refresh `FILLET3_ASSEMBLY_RECOURSE` ("vertices of one convexity");
+  - mint the curved-link exit by calling the open-chain door's check, with an invariant if it finds none;
+  - the lone arc chamfered at a mixed vertex refuses corner-`Indeterminate` at a vertex that classified;
+  - `corner_at` passes the face count as the valence;
+  - `run_out_recourse` picks the recourse by matching the detail string;
+  - the dead `FILLET3_CORNER_RECOURSE` at the leaning corner's pair edges.
+- 2026-11-17 — Ev approved 7058: "sure, i have no strong opinions on the exact error strategy as long as they say correct, non-misleading stuff when it's not too burdensome to do so". Fork row 280's decision half and mapping are committed (bba8bab0b3), and the PR merges once CI is green. Cut 3 has resumed on the ruling, together with the designers' off-question items.
+- 2026-11-17 — Merged 7058 at 362cd72fd2. The fork row was renumbered 283, because main already had a 280. Ev asked for `[ev]` to come off, and it is off.
+- 2026-11-17 — Ev: Fable usage is running out. I chose to proceed on Opus only, outside the experiments, and Ev offered that option. Until Ev says Fable is back:
+  - no draws and no model-compare or design-fork rows;
+  - cut 3 and the reach row, drawn earlier, are dropped from the experiment, so they get no rows;
+  - reviews keep the tier's depth with Opus reviewers: two concurrent on the reach row, and a single review on cut 3 with a second only on a MAJOR;
+  - any design fork goes to two Opus designers and is flagged as single-model on its `[ev]` PR.
+- 2026-11-17 — Cut 3 opened PR 7072 (head 892c86881b, CI green; 33-row site table). It implements the 6866 and 7058 vocabulary: `UnbuiltEnd` with 8 tags, `ObliqueMixedCorner`, and the curved-link `UnsupportedChain` minted through a shared `admit::open_link`. The prelude retirements are done. It moved two things outside the brief, and both go to review:
+  - `FootInsideAFace` gets its own recourse;
+  - the open rim arcs of partial revolves now refuse `UnsupportedChain` instead of `Indeterminate`.
+
+  It has a single Opus review, with no experiment arm.
+- 2026-11-17 — 7072's first review (Opus) found one MAJOR, demonstrated. At a straight edge running tangentially into an arc, `RunOut { odd: None }` names the face-tangent seam rather than the edge the run continues into, so following `edge()` loops (`battery.rs:3149-3163`). Its pin cannot go red on this (`band_open_mixed_chain.rs:581-584`). It also found a MINOR: `PARTIAL_TANGENT_RUN` is false when the seam was requested.
+
+  Everything else held over a 5502-request differential: no lost or false build, and every text within budget. The ObliqueMixedCorner, curved-link and FeetCross recourses all build when followed.
+
+  A second Opus review is running on the frozen head, per the sequential arm. Disk fell to 0.9 GB with the reach lane building, so I freed about 19 GB of finished-lane targets and clones.
+- 2026-11-17 — 7072's second review (Opus) ran independently and found the same MAJOR (the tangent-run RunOut seam edge), so the MAJOR is bilateral. Its other findings:
+  - `FOOT_INSIDE_A_FACE_RECOURSE` follows to a build only where a smaller size helps;
+  - the reach site's `DependentNormals` recourse is false for `|n·τ|`;
+  - stale test prose, and the `UnbuiltEnd` texts spread over four homes.
+
+  The fix pass resumed the implementer with the union (`fix-cut3.md`). The reach lane was told about the reach-site text.
+- 2026-11-17 — The reach lane opened PR 7078 (head 2960690d8a, CI green):
+  - the mixed corner's own reach, sharing anchors with the plan through `mixed_corner_geometry`;
+  - `PatchEnd` link windows;
+  - the odd-plus-one turn's `MixedCut`;
+  - `|n·τ|` turned into an invariant deferring to predicate 6.
+
+  All seven witnesses build. It found and corrected the bracket's real limit, which is 1/4, not 1/6. The lane commits are clean of trailers. Two concurrent Opus reviews are running on the frozen head, with no experiment arm.
+- 2026-11-17 — Both 7078 reviews (Opus, run concurrently) came back APPROVE WITH FIXES with no MAJOR. Their randomized probes, about 3,100 between them, found no false clear, and both agree the containment argument holds.
+
+  Bilateral findings:
+  - "exactly the material the patch changes" over-claims air that stays air, so islands about 3% clear refuse;
+  - `cover-kind-match` was met by re-spelling the torus box rather than moving it to `Cover::torus`;
+  - a leftover probe test;
+  - CI never runs the new slow rows at 1e-6 or 1e-12.
+
+  Unilateral (B): the turned-body 3% false refusal is pinned as required, and `replaces` is not isolated by any test.
+
+  The fix pass resumed the implementer with the union (`fix-reach.md`).
+- 2026-11-17 — PR 7078, lane `band-reach` (`the-reach-meters-a-mixed-corner-as-a-uniform-one-and-refuses-short-edges`, P1): the reach meters a mixed corner by its own patch, the fillet's torus section and the chamfer's mitred strip, each holding the material the patch changes (and, as the fix pass found, the cut-back fill the result leaves as it was: filed P2). The odd-plus-one turn's pair strip now ends in the odd strip's plane, where a uniform turn's would end in its third face. Every witness builds at its closed form. A feature that enters a patch by `100ε` refuses, and one `100ε` clear of it builds, on the reflex side and beside the strips, for flush voids at 90°, 60° (chamfer) and 120°, and inset islands at 90°, 60° (chamfer) and 120°. The uniform reading had passed voids inside the fillet's patch, and the carve then failed to finish. The bracket builds to `0.249`: its real limit is `1/4`, not `1/6`. The reach's end-face check now defers to predicate 6's levered independence and is an invariant.
+- 2026-11-17 — PR 7078 fix pass (both reviews approved with fixes, no false clear in about 3,100 probes). The region holds the change plus the fill its patch cuts back. The prose now says so, a row pins it, and the P2 `a-mixed-corners-reach-holds-the-air-its-patch-leaves` is filed. The torus boxes are read through covers. The shared mixed geometry is one struct (pair feet, `E`'s normal, the pair's convexity). Inset islands are pinned at 60° and 120°. A fast row runs the inset fillet at every ε. Filed: P3 `a-turned-features-box-holds-the-reach-off-a-curved-patch`, P3 `a-corner-supports-replaced-region-is-not-isolated-by-a-row`, and on CIW's slate, evidence added to P2 `a-slow-rows-eps-pins-run-nowhere-on-the-pr-that-adds-them`.
+- 2026-11-17 — Bracket step 3, cut 3 (lane `band-cut3`, PR 7072), the end vocabulary as ratified on 6866 and 7058. `BlendError::UnbuiltEnd` (eight tags, each with its own site) replaces `UnsupportedCorner` and `UnsupportedRunOut`. `ObliqueMixedCorner { vertex, odd }` takes an oblique `E` for both verbs. A link at a mixed corner that is not between two planes refuses `UnsupportedChain` in the open-chain door's own words, because the battery calls `admit::open_link`. `CornerConfig`, `RunOutPolicy` and `MixedConvexity` leave the prelude, and `BandEnd` is the private per-end verdict. The designers' defects are made invariants or `disagrees`. Feet crossing has one tag and one recourse, and `FootInsideAFace` has its own recourse. The site table has 33 rows. Witnesses moved: the open rims of partial revolves (including klein wall 2) and the frustum at an open end now refuse in the door's words, where they used to refuse an indeterminate corner.
+- 2026-11-17 — Merged 7072 (cut 3) at 7f4d705e85. The fix head 3dee27218e had CI green; I meta-reviewed the run-out fix. With it the bracket row is closed (pr 7072), so the P0 is done.
+
+  What the fix pass did:
+  - the tangent run-out now names the vertex's third edge, pinned exactly, with a follow-`edge()` row that builds;
+  - `FOOT_INSIDE_A_FACE_RECOURSE` is followable, held by a followability row;
+  - `DependentNormals` has its own recourse with no size advice;
+  - the stale prose is swept, the tag texts have one home, and `corner_config` is deleted;
+  - it filed `band/a-chamfers-clearance-refusal-names-a-fillet3-predicate` (P3);
+  - it filed `topo/a-torn-body-fuzz-seed-panics-in-wedge-reach-naming-no-row-four-premise` (P1): a corrupt-input fuzz seed that panics on main, not caused by this PR.
+- 2026-11-18 — A container restart stopped the reach lane's agent. Its fix pass was already committed and pushed (9eaebfea72), but it was cut off midway through merging main, with a conflict in `.config/nextest.toml`. A fresh Opus agent is finishing the merge, adapting the branch to 7072's names, checking the fix-brief items and confirming CI.
+- 2026-11-18 — Merged 7078 (the mixed-corner reach) at 36c7cb2b66, CI green on 389238f26e. A fresh agent finished its fix pass after the restart: the main merge with 7072 kept the `|n·τ|` invariant. It filed P2 `a-mixed-corners-reach-holds-the-air-its-patch-leaves`, P3 `a-turned-features-box-holds-the-reach-off-a-curved-patch` and P3 `a-corner-supports-replaced-region-is-not-isolated-by-a-row`, and added evidence to CIW's slow-row ε P2. The reach row is closed.
+- 2026-11-18 — **Sitting ends; the track is handed back `ready`.** The P0 (the bracket filleted and chamfered all round) is done:
+  - 6873 all three edges;
+  - 7038 the odd edge plus one pair edge;
+  - 7072 the vocabulary;
+  - 7050 the strip-frustum junction;
+  - 7078 the reach.
+
+  No P1 row is dispatchable:
+  - the cups row waits on ONEDOOR;
+  - the line-contact unit is `blocked_on` HELDRECORDS;
+  - the kiss issue is its parent.
+
+  The P2/P3 tail is the next sitting's, including the two OCCT follow-ups and the rows filed this sitting. Since Fable usage ran out (Ev, 2026-11-17), work has run Opus-only, outside the experiments; a successor should check with Ev whether the draws resume.
+
+- 2026-11-18 — **Crossing from DOCTAIL (first-turn lane), on BAND's ground.** The blend's fold reads take the fold's shared names again: `BlendDecision::ConvexitySign` is `dihedral_sign` and `BlendDecision::KnifeEnd` is `material_cusp_side` (`geom_brep::FoldNames` retired; the blend reads `topo::edge_wedge`, which records the side as a choice). The verdict log records them as choices, so the resolver still names a blend convexity or knife turn. Two vanish rows now name `fillet3_ring_clearance`, the first choice that turns in decision order, where the old population reading named `fillet3_face_clearance` by name order (`edit_concave_bar`, `edit_ruled_carve`). K census note in `docs/K-REPORT.md` (2026-11-18).
+- 2026-11-20 — (tracker sweep) **BANDMETER merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 12 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From BANDMETER` sections of `program.md` and `plan.md` (`docs/doc-ledger/bandmeter-and-bandreach-merge-into-band.md`). (tracker sweep)
+- 2026-11-20 — (tracker sweep) **BANDREACH merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 10 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From BANDREACH` sections of `program.md` and `plan.md` (`docs/doc-ledger/bandmeter-and-bandreach-merge-into-band.md`). (tracker sweep)
+- 2026-11-22 — **Seam (HELDRECORDS's first unit, PR 7124, `embed/records`):** the blend's surgery takes the finished operand, carries its records through the blend's lineage and finishes with them (`crates/sweep/src/blend/surgery.rs`); a carry that refuses is `BlendError::Carry` (recourse `CarryRefusal::RECOURSE`), and `Blended::carry_contacts` is gone. (embed/records implementer)
+- 2026-11-25 — Note from the CONTACTHOLD close (`docs/doc-ledger/contacthold-leaves-the-tracker.md`): 1 row moved here by `git mv`, ids unchanged, each with a dated Moved note: `a-blends-shrunk-cap-and-end-faces-are-unnamed-so-a-touch-there-refuses-stale`. (tracker sweep)
+- 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) A crossing on your ground: `bounds_census` rosters `sweep/src/blend/reach.rs`'s `crossing` (`9eaebfea72`) as a Selection.
+- 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `unclaimed-half-edge-read-as-a-minus-half-in-band`. Not edited by unit 6.
+- 2026-12-09 — **From VERDICT:** claimed `dependent-normals-refusal-carries-no-margin-for-its-ending` into VERDICT (it rides with `blend-payloads-outside-the-margin-family`, the same class at `support_coaxiality`). VERDICT also dispatches `blend-size-gate-unmetered-under-epsilon` (meter the blend size against the band at the door, on shell's pattern); both touch `blend/build.rs`, `blend/mod.rs`, `battery.rs`. (VERDICT orchestrator)
+
+- 2026-12-11 — **Track picked up (`active`)** by the orchestrator who also holds ENCL, while ENCL's P1 waits for designers. The P1 slate: `a-blend-names-a-line-contact-as-its-site` (H unit, building Ev's PR 6807 rule) and its parent issue `a-fillet-leaves-the-kiss-of-two-touching-solids-as-it-is-with-no-refusal`; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (main red); `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster` (main red, E; PR 8086 may have rostered it already); `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms`; `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`. Fable is exhausted until 2026-12-13: low-risk single reviews run on Opus and the log says so, and anything else waits for the reset. (BAND orchestrator)
+- 2026-12-11 — **Triage of the P1 slate.**
+  - **Closed** `blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster`: PR 8086 already rosters `crossing`.
+  - **Parked** `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` on BYPIECE's `an-op-over-an-assembly-answers-only-for-what-it-made`, whose piece (D) is the findings channel Ev's rule needs.
+  - **Dispatchable now:**
+    - `a-blend-names-a-line-contact-as-its-site` (H): its prerequisite, HELDRECORDS' `a-finished-body-holds-its-contact-records-at-every-door`, closed on 11-30 at PR 7124.
+    - `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` (M).
+    - `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` (M): ONEDOOR has not answered in four weeks, so BAND measures which face fails itself rather than wait.
+  (BAND orchestrator)
+- 2026-12-11 — **Dispatched three lanes (Opus 5.5).**
+  - **`a-blend-names-a-line-contact-as-its-site`** runs on `band/line-contact-site` in its own cloud session (session_01VyvYnKtPqqj7vZwwMgBpZU), so its builds do not queue behind this container's mutex. **Tier: FULL review, on Fable after the 2026-12-13 reset.** It is a new kind of blend site that changes solid counts, so believing it takes more than reading it. Dual, if adjudication finds the lowering of a contact to a `Link` subtle.
+  - **`a-planar-turns-mitre-section-ball-is-built-from-the-links-arms`** runs on `band/mitre-ball`. **Orchestrator's ruling on its open choice:** the ball holds the region the section is consumed on, which is the edges' covers about the turn vertex widened by the blend radius, or the bands' own covers if they come as cheaply and still contain. Containment is the criterion. **Tier: single STYLE review, on Opus.** A sourced ball replaces an arm-length one, and a reader can check its containment argument. Low-risk, with Fable exhausted.
+  - **`a-cups-fixture-boolean-is-unfinished-at-eps-1e-6`** runs on `band/cups-1e-6`. It measures which face fails at 1e-6 and why. It scales the fixture's hair if the face really is ε-wide; if the certificate under-reads a wide face, it hands the row to ONEDOOR. **Tier set at adjudication**, because what the lane changes is unknown until it has measured.
+  (BAND orchestrator)
+- 2026-12-11 — **Ruling on the line-contact lane's fork** (orchestrator's call, recorded for Ev's retroactive review).
+  - **The fork.** The rule says a contact lowers to "one link" and that "every void crescent fills". Every pinned contact has two crescents, but a `Link` carries one band.
+  - **Ruled: one `Link` per crescent**, with the crescent index internal to the lowering and absent from any public request. Two alternatives were rejected:
+    - a band pair in `Link`, which would reshape every arm, against "no parallel pipeline";
+    - mirroring one band into the other crescent, which is wrong for transverse notches.
+  - **What the rule keeps.** The face pair still names no side to the user, the request is the one key enum (Ev, PR 6807), and each link joins no other. The PR states the deviation from the letter.
+  - **Also ruled:**
+    - The public doors take the key enum, with no second door.
+    - The contact payload is `topo::Contact`.
+    - A contact link's ends come from its END records (measured: the face–face form has no vertex on the line).
+- 2026-12-11 — **Merged PR 8989; `a-cups-fixture-boolean-is-unfinished-at-eps-1e-6` closes.**
+  - **Cause.** The stop was never ONEDOOR's planar term. The boss's 1e-5-tall cylinder wall sat exactly on the face-extent certificate's escalation edge (10ε at 1e-6), so any ulp-scale move decided it. PR 6505's anchor width tipped it red, and PR 7659 tipped it back green.
+  - **Fix.** The three cup depths are one `SHALLOW = 3e-5`, and the row stands down above ε 1.5e-6. The pin is off; it had become a latent red on main.
+  - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
+  - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
+  (BAND orchestrator)
+- 2026-12-11 — **Mitre-ball lane reported (PR 8995, gate green).**
+  - **It deviated from the orchestrator's ruling, rightly.** Edges widened by the radius under-state an acute turn's bands, whose setback `r·cot(θ/2)` exceeds r, and the extent home has no ungated widening door. It built the ball from a hull of the edge covers and the trimlines' covers instead, windowed over the run, the far end and the turn's end on each face, and argued containment station by station. No pins moved. `ExtentBall::unsourced` survives at SHELL's `replace_face::moved_region` (already filed there).
+  - **Review tier raised to a FULL review on Opus 5.5.** Containment is now a geometric argument to falsify, not a reading check. With Fable exhausted, the orchestrator judges it low-risk: no verdict moved, and the ball it replaces was a lever. The review is in flight.
+  (BAND orchestrator)
+- 2026-12-11 — **Line-contact lane: PR 8994 open.** Every CI job is green except lint's `bounds-allowlist.sh`. Its two new blend files and `contact_caps_square` write compound Decide/ScalarLanes + Bounds bounds, the shape the edge-blend battery's "M5 PR 12" ruling covers. The lane's harness refused its edit to the allowlist, as an oversight list, and the lane did not route around it. That edit has gone to the user. The PR body is to carry the necessity argument per bound. Review: FULL, on Fable after the 2026-12-13 reset.
+  - **Filed by the lane:** `a-contacts-band-clearance-is-a-box-screen-not-the-reach` (P2), `a-transverse-line-contact-and-an-oblique-contact-cap-refuse` (P3), and DOCTAIL's `the-document-has-no-request-for-a-line-contact-blend` (P3).
+  (BAND orchestrator)
+- 2026-12-11 — **PR 8994: allowlist question withdrawn; fix pass dispatched** on the same cloud session.
+  - **Why withdrawn.** The lane's own necessity argument found that most of its compound bounds read a bracket that DECIDES a branch, which `Bounds`' "brackets never decide" refuses. The answer is not an allowlist entry: each read becomes a Decide trilean or a structural reading.
+  - **Also fixed in this pass.** The `unreachable!` accessors on a contact `Link` give way to typed edge views. The lane missed that ruling's message until after it had built the PR.
+  (BAND orchestrator)
+- 2026-12-11 — **PR 8995 full review (Opus 5.5) delivered: no MAJOR.**
+  - **Containment held.** Rust probes over asymmetric overruns showed a stray ≤ 4.4e-16. An independent random-turn model over 588 turns showed ≤ 2.2e-15.
+  - **MINOR.**
+    - The PR's test passed on a poison ball, because `f64::max` drops NaN.
+    - The written containment proof assumed the mitre plane passes through `p`, which is false on asymmetric turns. So did `turn_plan`'s "plane of symmetry".
+  - **NIT.** The `unsourced` deletion pointer belongs on ONEROUND's `unsourced-levers-await-a-source`.
+  - **Style.** Two duplicated idioms, and `blend::reach`'s second model of the turn region.
+  - **Reviewer's test.** It turns red the two mutants the PR's test left green; it is adopted.
+  - **Fix pass** dispatched to the implementer: M1, M2, N2, the Q1 drive-bys, and P3 rows for the lever's possible over-statement and the duplicate region model.
+- 2026-12-11 — **Merged PR 8995; `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` closes.**
+  - **The ball.** The mitre section's ball is the hull of each link's edge cover and its two trimlines' covers, through `Turn::trim_end`. Containment is witnessed by the PR's test, now guarded against a poison ball, and by the reviewer's asymmetric-overrun test. Both docs state the invariant, not the false symmetric-tangent argument.
+  - **Drive-bys.** `Turn::trim_end` and `Link::far_end`.
+  - **Filed.** P3 `a-turns-mitre-region-holds-both-edges-runs-where-the-section-consumes-its-arc` and P3 `the-mitre-region-is-a-second-construction-of-a-bands-region-at-a-turn`.
+  - **Not deleted.** `ExtentBall::unsourced` keeps one caller, SHELL's `replace_face::moved_region` (ONEROUND's `unsourced-levers-await-a-source`).
+  - **Review.** A FULL review on Opus 5.5, with Fable exhausted and the orchestrator judging the unit low-risk. Merged on `gate ok` with `closure` still running.
+  (BAND orchestrator)
+- 2026-12-11 — **PR 8994 fix pass done** (head d9d5a7e59f, `gate ok` green, lint included).
+  - **No bracket decides.** The two new files spell no `Bounds`, and battery.rs stays at 20. Deciding reads are now:
+    - sense bits, record order, seam traversal and the carve's own record;
+    - a new Decide trilean `BlendDecision::ContactCapRing`;
+    - the exact reach, with the box screen removed.
+  - **Typed edge views.** `Link` is generic over its site (`EdgeSite` | `ContactSite`), and the edge accessors exist only on `EdgeSite`, so no `unreachable!` is left.
+  - **New pin.** A block floating in the crescent refuses at r 0.3 and builds at r 0.01.
+  - **Waits for its FULL review on Fable after the 2026-12-13 16:00 PST reset.** The lane is stopped.
+  (BAND orchestrator)
+
+## 2026-12-13 01:15 UTC: a row filed here by BOXFINISH
+
+(BOXFINISH orchestrator) Filed `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build` (P3, M) on this slate: the box certificate compares decisions and not marks, which is sound only if no test recorded as a mark alone changes what is built with every decision equal. The blend's marked thresholds (`sweep::blend::reach::sure`, `sure_below`, `fine`) are where it could fail; three designers read `surgery::strip_reading` and found no counterexample, and nobody has audited `settle` or the other `mark_outcome` sites. The row says what was read and what was not.
+
+## 2026-12-13: a row of this slate closed by CONIC
+
+(CONIC lane `conic/poly-sweep`) PR 9165 closes `an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis`. The end face's readers of a conic now ask the polynomial along it: `SectionFrame::outside` and `depth` read an edge in the section's scaled frame as a distance (`geom::Position::norm_over`), not as its centre's scaled radius less `major/minor`. So an elliptic cycle at a leaning cap is no longer charged its major semi-axis. The slow row `band_concave_bar::a_bar_a_hair_across_the_fills_boundary_crosses_and_one_inside_is_absorbed` pinned the old bound, and it is re-pinned to absorbed at every lean, with its `ΔV` oracle.
+
+- 2026-12-14 — **PR 8994 review tier fixed before the draw: DUAL, letter H** (`docs/SECOND-REVIEWER-PROTOCOL.md`, a concurrent pair). Reason: the unit sets architecture that would be hard to change later. The public blend doors now take a `Meet` key enum, `Link` is generic over its site, a contact lowers to one link per crescent, and the carve changes a result's solid count.
+  (BAND orchestrator)
+- 2026-12-14 — **PR 8994 review pair delivered; fix pass dispatched** to the implementer's cloud session.
+  - **Two MAJOR findings, both demonstrated:**
+    - a contact fillet consumes another contact's record on a shared plane support, depending on request order;
+    - whether a contact builds depends on where a circle's chart is split, against the rule's "an accident".
+  - **MINOR, all taken:**
+    - `ContactCapRing` decides an area through the metres door;
+    - two contacts in one request refuse with a defect class;
+    - `touch_line` and `end_point` decide undecided;
+    - narrowings left unscheduled, and a topo gap (a mixed-seam kiss records no line).
+  - **Style.** The style findings are taken where cheap.
+  - **The ruling.** Both reviewers read the one-link-per-crescent ruling as sound.
+  (BAND orchestrator)
+
+## 2026-12-14 — PR 8994 fix pass 2 in; confirming re-review dispatched
+
+The lane's fix pass 2 is at head cc4635bb4c. Its outcomes:
+- MAJOR 1 (record consumption) is fixed: the support's fate names every live piece, and a two-rods-one-plate pin covers both request orders.
+- MAJOR 2 (seam placement) is fixed rather than refused: the foot search crosses same-surface seams, and the annulus is a flood fill.
+- The MINORs are fixed or filed as rows.
+- Style is done, except that a contact's defect site still names a cell, because EntityId has no contact variant.
+
+CI at cc4635bb4c is red only on `test (kernel)`. Its three failures are exactly the main-red rows filed in work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md; I checked that against the job log.
+
+MAJOR 2 is new code, a flood fill, so I am running a confirming re-review on the fix head. It uses the same arms under SECOND-REVIEWER-PROTOCOL rule 3: R1 on the same model as round 1, and R2 on the same model as round 1. The briefs are identical and run off the round-1 union, kept privately at ~/.local/share/cad-work/band-8994-rereview/union.md.
+
+## 2026-12-14 — PR 8994 confirming re-review: NOT-MERGEABLE; fix pass 3 sent
+
+Both arms returned NOT-MERGEABLE on cc4635bb4c.
+- MAJOR B (seam placement) is only partly fixed. Both reviewers found this and agree on the cause: a rod in a bore still refuses for some seam placements. When neither foot reaches the line, the side that becomes the new face in the split falls back to an arbitrary choice. The same fallback lets a band face take a source cap's key; both reviewers found that too.
+- MAJOR A (record consumption) has a second route, found by one reviewer only: step 6's seam merge kills a seam edge, and any other contact's line record riding on it dies with it.
+- Seam at a foot: both reviewers found it fails as a defect-class operation error rather than a typed refusal.
+- The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
+
+Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
+
+## 2026-12-14 — PR 8994 fix pass 3 confirmed; one pre-existing MAJOR; fix pass 4 sent
+
+Both arms re-reviewed 9bd3450a7d. Every fix-pass-3 claim is confirmed: the record carry via `Fate::Substituted`, the structural side rule (`reaches_line` gone), keys, and the typed `Foot`. R1 returned NOT-MERGEABLE and R2 MERGEABLE-WITH-NITS.
+- **MAJOR (found by one reviewer, pre-existing since the first build).** The cap fuse kills a cap that holds a ring, which gives a defect-class `Op{FaceHasRings}`. Union operand order or an unrelated hole decides it, the same class as MAJOR B. I checked `kfmrh`'s ring-free precondition by inspection.
+- **`Held` deadlock (found by both reviewers).** Three bodies in a row with seams on both touch lines never build.
+
+Fix pass 4 was sent with the union. CI's only reds remain the three work/green rows.
+- 2026-12-14 — (CONIC orchestrator, PR 9222 `conic/axis-nearest`) Filed two P3 rows, cost E: `a-blend-station-at-an-edge-midpoint-on-a-trimline-circles-axis-has-no-row` and `a-blend-stations-torus-spine-refusal-on-its-axis-has-no-row`. sweep's stations now read `Curve3::nearest`'s `Every` arm on a circle's axis, and no row reaches either arm.
+- 2026-12-14 — **Re-review 4 of PR 8994 (same arms, on `e7e480d64c`): both MERGEABLE-WITH-NITS.** Both arms confirm the ring fix, the `fuse` helper. R1 tried up to five rings, rings on both caps, bridges crossing other rings and rings near the touch, in every union order. R2 mutated the fix two ways, and the PR's own pins went red. One new MINOR, R1's: a row of rods refuses `Caps` depending on the union's association (4 of 9).
+  - **Fix pass 5, the last** (`fc09703d0c`), which I read myself:
+    - The key check stays, and the refusal now says one stored plane is required. Lifting the check reached `DescriptionNotAdjacent` at finish, so the work is filed as P1 `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses`, and the nine associations are pinned.
+    - The touch split's record disagreement is back to defect-class.
+    - Multiple rings on both caps are pinned (seven rings through one fusion).
+    - Two touches each on a ring now refuse defect-class instead of falling back to `cap0`.
+    - `fuse` goes through `mekr_chord`, with its crossing-chord argument documented.
+    - One shared test-support module; the probe scaffolding is gone.
+- 2026-12-14 — **Merged PR 8994: a blend names a line contact as its site.**
+  - CI at the head was red only on five main reds, all filed under GREEN:
+    - the three sweep rows at ε 1e-12;
+    - the thin lemon's lune at 1e-12 on the runner;
+    - the prose census on `FootUnsettled`.
+  - **The second-reviewer row** `docs/second-reviewer-log/rows/PR-8994.md` landed as the last commit. Blind-coded tally: +0 R2 / +3 R1, or +0 / +2 if the two record-consumption findings fold. The reports, the coding and the A/B byte are on `analysis/second-reviewer/band-line-contact`.
+  - **Main merged in after the row.** GitHub refused the merge on four conflicts: the binding census, the prelude, `battery.rs` and `build.rs`. Main's size door and clearance payloads sit beside the contact meet. I resolved them, ran `nextest -p sweep -p pncad` (3151 passed), merged, and the row records it.
+  - **Open P1s the unit filed, now BAND's:**
+    - `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (M);
+    - `a-contact-between-pieces-of-unequal-length-refuses-its-ends` (H);
+    - `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` (H). It waits on a census lane for a cylinder edge along another's face, the same missing record as HELDRECORDS' `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+  - **Next, by sequencing:** the coplanar-caps row, the cheapest, which removes a union-order dependence the user can't see.
+  (BAND orchestrator)
+- 2026-12-14 — **Dispatched `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (P1)** to an Opus 5.5 implementer lane on `band/contact-caps-one-plane`. The lane decides the caps' plane geometrically and re-describes the dying cap's rims on the surviving surface. It chooses between `kfmrh_describing` and re-plating, and pins all nine associations plus a non-coplanar refusal. **Review tier: a single FULL review, on Fable.** This is topology surgery at the fuse, where a wrong description fails late. One reviewer can falsify it, but believing it takes more than reading. (BAND orchestrator)
+- 2026-12-14 — **PR 9275 (coplanar caps) is up, and its single FULL review returned MERGEABLE-WITH-NITS.** No wrong body was found. All nine associations build, the probes' L8 and L9 are clean, and final bodies agree across contact orders. `kfmrh_describing` certifies or refuses typed on two keys.
+  - **MINOR 1 is taken as required.** The dropped key check bounded the caps' coplanarity over their extent, and `contact_caps_square` decides it only at the band's arm. So caps tilted 1e-10 on a wide plate now refuse defect-class `Op{DescriptionUncertified}` where main refused typed `Caps`. The fix pass adds the geometric one-plane decision the row asked for, decided at the caps' extent, and fixes `end_point`'s far-vertex premise.
+  - **MINOR 2:** the new refusal row ran into the open P1 `Ends` and couldn't go red for this change. It is replaced by tilted-plate `Caps` rows.
+  - **Prose and style nits are taken.**
+  - **Off-target, to file:**
+    - `topo::union` panics on a rod tilted 1e-8;
+    - order-dependent results on long tilted rods;
+    - order-dependent results on plate ∪ rod tilted 1e-10.
+  - **After the fix pass,** the same reviewer re-reads the delta. It is a new decision, not a nit, so my own read isn't enough.
+  (BAND orchestrator)
+
+- 2026-12-14 — PR 9275 fix pass 1 landed at 076c087fa9: the one-plane decision `ContactCapsOnePlane` (cover-levered) refuses typed `Caps`; the refusal row is replaced by the tilted-wide-plate rows in both orders (red without the decision, per the implementer); three off-target rows filed (two SECT, one BAND). CI green on the head. Sent to the same reviewer for a delta re-read.
+
+- 2026-12-14 — PR 9275 re-review of fix pass 1: MERGEABLE-WITH-NITS, but two demonstrated findings I won't merge past. (1) The decision levers each cap at its own reach; `fuse` certifies the dying cap on the surviving plane, so a small tilted cap surviving beside a wide exact one still reaches the two-key backstop (`Op`, margin θ×half) — the first MINOR 1 with roles swapped, and the "unreachable" claim is false. (2) The new slow row's tilts are fixed, not ε-scaled, so it is red at both nightly ε rows — the very GREEN class the PR filed. Fix pass 2 sent: lever at the larger reach, rows for the swapped direction, ε-scaled tilts measured at both rows, plus the 2ε doc, distinguishable readings, and the no-cover cause. The reviewer re-reads again after: item 1 is a correctness change to a decision.
+
+- 2026-12-14 — PR 9275 fix pass 2 landed at fdb6dd19a0, CI green: one summed reading per end, levered at the larger cap reach, so either survivor certifies the other's rims; ε-scaled rows (green at 1e-9/1e-6/1e-12 per the implementer, red against 076c087); no-cover cap refuses `UnsupportedGeometry`. The wide-tilted plate-then-rod order is left out (the union refuses; filed row) — asked the reviewer to judge that. Sent to the same reviewer for a delta re-read.
+
+- 2026-12-14 — PR 9275 re-review of fix pass 2: MERGEABLE-WITH-NITS. Both round-2 MINORs demonstrated fixed (rv_p9 now `Caps` in both orders; the ε-scaled row green at all three ε, red against 076c087; dropping the turned-rod plate-then-rod order is legitimate). New MINOR, demonstrated: the summed reading double-counts one shared plane, so ~17 same-key probe cases that built before now escalate in-band, order-dependently. Not a wrong body, but a regression against main I won't merge. Fix pass 3 sent: the single term when the caps share a key (an exact one-plane statement, not the removed squareness-by-key check), a row red at fdb6dd19, plus four doc/gate nits. After it, the reviewer reruns its probe set only; the change is narrow enough that a rerun plus my read of the delta suffices.
+
+- 2026-12-14 — PR 9275 fix pass 3 at 29780fd732 (fix 00e546f3), CI green. My read of the decision delta: one stored surface reads the larger cap term, two read the sum. On one surface both terms measure the same plane from the same touch, so the max is the exact bound, and the key only picks the reading — sound. A face that can't be fetched compares None == None, but such a cap has already refused before this line. The rest of the diff is main merged in. The reviewer is rerunning its probe set and the line-contact set at 1e-6/1e-12 before merge.
+
+- 2026-12-14 — PR 9275 probe rerun on fix pass 3: 13 of the same-key cases that escalated at fdb6dd19 build again; no `Op`, no wrong body; the new row's caps are confirmed on one key in both orders at all three ε. Five same-key cases still escalate in band at 1.0005ε–1.37ε that 076c087 and (by inspection) main built: a plane genuinely about ε off square at the far reach. I accept that as typed, in-band, honest, and filed `same-key-contact-caps-escalate-at-a-tilt-main-built` (P3) for whether one surface needs the reach lever at all. The line-contact set's 1e-6/1e-12 reds are main's own (the GREEN row this PR filed). Merging.
+
+- 2026-12-14 — PR 9275 merged (6c86580aeb); state sync 9285 merged. Dispatched the unequal-length Ends P1 (`a-contact-between-pieces-of-unequal-length-refuses-its-ends`) to an Opus implementer on `band/contact-unequal-ends`. The brief has it stop and report if the second end form turns out to need a design choice. The cylinder-edge P1 still waits on its census lane.
+
+- 2026-12-14 — The Ends P1 implementer opened PR 9300 (head 51ea0f010f, CI green). It adds a one-cap end form: struts and a trim across the running wall, and a lens fused into the stopping cap. Seven rows, six red on main. The seam-runner refusal is filed as a new row. It made no design stop: the end form is the one the tracker row prescribes. It is new carve geometry, so it gets a FULL Fable review. The review is dispatched, with a brief that focuses on wrong bodies and on whether the one-cap one-plane lever covers what the trim and lens fusion certify. Freed ~44G of my finished lanes' build dirs (encl-frame, band-caps, my own sr target); the disk had filled.
+
+- 2026-12-14 — PR 9300 FULL review: NOT-MERGEABLE. No wrong body anywhere, but two reachable arrangements that main refuses typed now die at the finish gate (`NotFinished`, defect-class). M1: the both-ends form mints its wall feet with no seam guard, which the one-end form beside it has. M2: the trim takes the short arc, on a premise ("feet within a quarter turn") that fails once the foot angle passes 90°; at exactly 90° the orders disagree. Adjudicated: both must fix, M2 by choosing the arc through the touch side, or else a decided typed refusal. m3 (the one-cap lever is sound but conservative): the implementer may tighten it or word it as conservative. m4: the hair row doesn't discriminate at 1e-12. Plus the n5 comment, one spelling for "runs on", a distinguishable seam-runner refusal, a corrected issue row, and the off-target finding that two tubes with a seam on the touch line record no line contact, to be filed. Fix pass 1 sent; the same reviewer re-reads after.
+
+- 2026-12-14 — PR 9300 fix pass 1 at 879b5f582a, CI green:
+  - a seam guard for both forms, decided against the trim chord;
+  - the trim arc goes through the touch (a new `TransverseVia` carrier), with rows at 90–121°;
+  - m3 is kept as a conservative bound;
+  - one spelling for "runs on";
+  - a new public variant `ContactUnbuilt::RunsOnASeam`, so the seam-runner refusal is distinguishable.
+
+  I accept the variant without asking Ev: it is a refusal class within the existing enum's design, like `Caps` before it, not an API shape change. S9 is already tracked under HELDRECORDS. Sent to the same reviewer for a delta re-read, asking it to push on whether the chord is the right guard line and on plane walls split across the strip.
+
+- 2026-12-14 — PR 9300 re-review of fix pass 1: MERGEABLE-WITH-NITS. M1 and M2 are demonstrated closed across p1–p5, q1–q7 and new s1–s3 at three ε, with no defect-class refusal, no order disagreement and no wrong volume. The chord is the right guard line for a cylinder wall. A plane wall broken across the strip refuses typed at the reach (`FaceClearance`) before the carve. Arcs from 89° to 162° build exact. The remaining nits:
+  - N1, a stale step-6 header: I fixed it myself (a1e0f51f53).
+  - N2: a wall face wholly inside the crescent now refuses `Foot` where pass 0 built. This is typed and main refuses it too; accepted.
+  - N3: `Escalated` vs `Foot` near a foot depending on form. Typed and disclosed; accepted.
+
+  Merging once CI on a1e0f51f53 is green.
+
+- 2026-12-14 — PR 9300 merged (9230ceb206) after CI on a1e0f51f53. The unequal-length Ends P1 is closed by it. BAND's remaining P1s are both blocked outside BAND: `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` waits on a census lane confirming a cylinder edge tangent along another cylinder's face (the HELDRECORDS record), and `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` is parked on EMBEDGATE. So BAND is handed back: status `ready`. Residue from this stint: the same-key escalation P3, the seam-runner row (`RunsOnASeam`), and the off-target union rows filed under SECT.
+
+## 2026-12-15 06:20Z: coupling note from ONEROUND (conic-distance-walk)
+
+- ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/sweep/src/blend/naming.rs` (`carry_contacts`, pub(super), takes `tol` from `blend_surgery`). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.

@@ -31,11 +31,32 @@ use pncad::geom_core::Point3;
 use pncad::mesh::TessellateError;
 use test_utils::refusal::tagged;
 use viewer::camera::{Camera, CameraError, CameraOp, CameraOpError};
-use viewer::matetool::MateToolError;
 use viewer::pickindex::{
     EdgeNameFault, EdgeNamesRefused, IdMapError, PatchId, PickError, PickIndexError,
 };
+use viewer::placement::PlacementError;
 use viewer::scene::{SceneDocError, SceneError};
+
+/// **Whether `value`'s sentence names `node`**: as a mention, or as a
+/// node no document said, in words with its tag on hover (GUI-DESIGN
+/// G4) — the plain text names it in words only.
+fn names_node<T: pncad::document::Say + ?Sized>(value: &T, node: RecipeNodeId) -> bool {
+    use pncad::document::{ByTag, Run};
+    Said(value, Speaker::TAG)
+        .sentence()
+        .runs()
+        .iter()
+        .any(|run| match run {
+            Run::ByTag(ByTag::Absent(_, id)) => *id == node,
+            Run::Mention(mention) => mention.node().is_some_and(|said| said.id() == node),
+            Run::Words(_) | Run::Told(_) | Run::ByTag(_) => false,
+        })
+}
+
+/// `value`'s sentence as the viewer writes it as plain text.
+fn plain<T: pncad::document::Say + ?Sized>(value: &T) -> String {
+    viewer::tree::said(&Said(value, Speaker::TAG).sentence())
+}
 
 /// Whether a rendering looks like a derived `Debug` rather than prose:
 /// a struct-variant brace, or a variant identifier left standing.
@@ -284,9 +305,9 @@ fn scene_error_forwards_its_tessellation_arm() {
 /// A freedom whose number no value holds names the freedom, in the
 /// kernel's own words — never a variant name.
 #[test]
-fn mate_tool_error_names_the_freedom_it_cannot_write() {
+fn placement_error_names_the_freedom_it_cannot_write() {
     type Coord = pncad::document::Coord<pncad::document::Operand>;
-    let outer = MateToolError::Unwritable {
+    let outer = PlacementError::Unwritable {
         coord: Coord::SPIN,
         by: f64::INFINITY,
     }
@@ -302,15 +323,19 @@ fn scene_doc_error_renders_its_postcondition_arm() {
 
 #[test]
 fn id_map_error_names_the_patch_and_the_count() {
-    let duplicate = IdMapError::Duplicate {
+    let error = IdMapError::Duplicate {
         key: PatchId {
             node: RecipeNodeId::new(0, tagged(7)),
             body: 1,
             patch: 2,
         },
-    }
-    .to_string();
-    for value in ["7", "1", "2"] {
+    };
+    let duplicate = error.to_string();
+    assert!(
+        names_node(&error, RecipeNodeId::new(0, tagged(7))),
+        "{duplicate}"
+    );
+    for value in ["1", "2"] {
         assert!(duplicate.contains(value), "{duplicate} lacks {value}");
     }
     prose(&duplicate, "Duplicate");
@@ -333,12 +358,15 @@ fn pick_index_error_forwards_its_id_arm() {
 /// reader can act on.
 #[test]
 fn pick_index_error_names_the_body_drawn_twice() {
-    let drawn_twice = PickIndexError::DrawnTwice {
+    let error = PickIndexError::DrawnTwice {
         node: RecipeNodeId::new(0, tagged(7)),
         body: 2,
-    }
-    .to_string();
-    assert!(drawn_twice.contains('7'), "{drawn_twice}");
+    };
+    let drawn_twice = error.to_string();
+    assert!(
+        names_node(&error, RecipeNodeId::new(0, tagged(7))),
+        "{drawn_twice}"
+    );
     assert!(drawn_twice.contains('2'), "{drawn_twice}");
     prose(&drawn_twice, "DrawnTwice");
 }
@@ -351,6 +379,41 @@ fn pick_error_forwards_its_camera_arm() {
     prose(&outer, "UnusableBounds");
 }
 
+#[test]
+fn pick_error_forwards_its_projection_arm() {
+    let inner = CameraError::NotFinite {
+        what: "clip w",
+        value: f64::INFINITY,
+    };
+    let node = RecipeNodeId::new(0, tagged(9));
+    let error = PickError::Projection {
+        node,
+        body: Some(3),
+        error: inner,
+    };
+    let outer = error.to_string();
+    assert!(outer.contains(&inner.to_string()), "{outer}");
+    assert!(
+        names_node(&error, node) && outer.contains("body 3"),
+        "the refusal names whose point it is: {outer}"
+    );
+    let outline_error = PickError::Projection {
+        node,
+        body: None,
+        error: inner,
+    };
+    let outline = outline_error.to_string();
+    assert!(
+        outline.contains("outline") && names_node(&outline_error, node),
+        "an outline's point is said as the outline's: {outline}"
+    );
+    assert!(
+        !outer.contains("cursor"),
+        "a drawn point's refusal is not the cursor's: {outer}"
+    );
+    prose(&outer, "Projection");
+}
+
 /// The hit-test arm forwards `editor-core`'s words rather than
 /// composing a sentence about somebody else's refusal.
 #[test]
@@ -359,7 +422,7 @@ fn pick_error_forwards_its_hit_test_arm() {
         node: RecipeNodeId::new(0, tagged(4)),
     });
     let outer = PickError::HitTest(inner.clone()).to_string();
-    assert!(outer.contains(&inner.to_string()), "{outer}");
+    assert!(outer.contains(&plain(&inner)), "{outer}");
     prose(&outer, "NodeFailed");
 }
 
@@ -377,11 +440,11 @@ fn edge_name_fault_forwards_its_unnamed_arm() {
         },
     };
     let outer = EdgeNameFault::Unnamed(inner).to_string();
-    assert!(outer.contains(&inner.to_string()), "{outer}");
+    assert!(outer.contains(&plain(&inner)), "{outer}");
     assert!(!outer.contains("hit test"), "{outer}");
     prose(&outer, "Unnamed");
     let picked = PickError::EdgeName(EdgeNameFault::Unnamed(inner)).to_string();
-    assert!(picked.contains(&inner.to_string()), "{picked}");
+    assert!(picked.contains(&plain(&inner)), "{picked}");
     assert!(!picked.contains("hit test"), "{picked}");
 }
 
@@ -399,38 +462,89 @@ fn edge_names_refused_forwards_its_first_refusal() {
         refused: 1,
     }
     .to_string();
-    let fault = Said(
-        &EdgeNameFault::Unnamed(first),
-        Speaker::TAG.about(RecipeNodeId::new(0, tagged(4))),
-    )
-    .to_string();
+    let fault = viewer::tree::said(
+        &Said(
+            &EdgeNameFault::Unnamed(first),
+            Speaker::TAG.about(RecipeNodeId::new(0, tagged(4))),
+        )
+        .sentence(),
+    );
     assert_eq!(
         said,
         format!(
-            "the index names 11 of the 12 edges it draws on body 1 of node 000000000004; the first it cannot: {fault}"
+            "the index names 11 of the 12 edges it draws on body 1 of a node not in this document; the first it cannot: {fault}"
         )
     );
     prose(&said, "EdgeNamesRefused");
 }
 
-/// The indeterminate-resolution status line forwards the cause's own
-/// words and contributes only the noun it is talking about.
-#[cfg(feature = "app")]
+/// **A pick waiting on a node says which, and nothing of the kernel's
+/// pairing**: a failed or poisoned standing names the row carrying the
+/// cause, an unevaluated one says it has not run, and a node the
+/// document does not hold reads as not in it — never "not a node of the
+/// document this evaluation ran over".
 #[test]
-fn indeterminate_wording_forwards_the_causes_own_words() {
+fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
     use editor_core::ResolveIndeterminate;
-    use viewer::app::indeterminate_wording;
+    use pncad::select::Resolution;
+    use viewer::session::{FaceSelection, Standing};
 
-    let cause = ResolveIndeterminate {
-        standing: NodeStanding::Failed {
-            node: RecipeNodeId::new(0, tagged(6)),
+    let picked = RecipeNodeId::new(0, tagged(5));
+    let cause = RecipeNodeId::new(0, tagged(6));
+    let face = |standing| Standing::Face {
+        face: FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: picked,
+                path: Vec::new(),
+            },
+            node: picked,
+            body: 0,
         },
+        resolution: Some(Box::new(Resolution::Indeterminate(ResolveIndeterminate {
+            standing,
+        }))),
     };
-    let shown = indeterminate_wording("face", &cause, Speaker::TAG);
-    assert!(shown.contains("face"), "{shown}");
-    assert!(shown.contains(&cause.to_string()), "{shown}");
-    prose(&shown, "ResolveIndeterminate");
-    prose(&shown, "Failed");
+    let said = |standing| {
+        face(standing)
+            .said(None, Speaker::TAG)
+            .expect("a pick that does not resolve is said")
+            .to_string()
+    };
+    let named = format!("node {}", test_utils::refusal::tag(cause.0.digest()));
+    for (arm, standing, expected) in [
+        (
+            "failed",
+            NodeStanding::Failed { node: cause },
+            format!("this face waits on {named}, which failed"),
+        ),
+        (
+            "poisoned",
+            NodeStanding::Poisoned {
+                node: picked,
+                through: cause,
+            },
+            format!("this face waits on {named}, which failed"),
+        ),
+        (
+            "not evaluated",
+            NodeStanding::NotEvaluated { node: cause },
+            format!("this face waits on {named}, which has not evaluated yet"),
+        ),
+        (
+            "not in the document",
+            NodeStanding::NotInDocument { node: cause },
+            format!("this face was on {named}, which is not in this document"),
+        ),
+    ] {
+        let shown = said(standing);
+        assert_eq!(shown, expected, "the {arm} arm");
+        assert!(
+            !shown.contains("evaluation ran over"),
+            "the {arm} arm says no evaluation pairing: {shown}"
+        );
+        prose(&shown, "ResolveIndeterminate");
+    }
 }
 
 test_utils::loud_skip_marker!(
@@ -448,12 +562,6 @@ fn startup_error_forwards_every_payload_arm() {
     let outer = StartupError::Scene(SceneError::EmptyMesh).to_string();
     assert!(outer.contains(&scene.to_string()), "{outer}");
 
-    let doc = StartupError::Document(SceneDocError::NoNodeMinted).to_string();
-    assert!(
-        doc.contains(&SceneDocError::NoNodeMinted.to_string()),
-        "{doc}"
-    );
-
     let entropy = || pncad::workspace::WorkspaceError::RandomnessUnavailable {
         message: "the entropy source is closed".to_owned(),
     };
@@ -463,5 +571,30 @@ fn startup_error_forwards_every_payload_arm() {
     prose(
         &StartupError::NoWgpuRenderState.to_string(),
         "NoWgpuRenderState",
+    );
+}
+
+/// **A read said with no document reads as English**: `Speaker::read`
+/// with no document is a `ByTag::Read` run, which `tree::by_tag_text`
+/// words as an unnamed variable (the carry's `ByTag::Carry` keeps `a
+/// read`) — here a mate fault, as a refusal's `Display` (by
+/// `Speaker::TAG`) says it.
+#[test]
+fn a_read_said_with_no_document_reads_as_english() {
+    use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
+    let fault = MateFault::Reversed {
+        mate: MateRef::new(
+            RecipeNodeId::new(0, tagged(2)),
+            ConstraintId::placeholder(0),
+        ),
+        side: MateSide::On,
+        var: VarId::new(0, tagged(3)),
+        both: false,
+        write: MateSense::Opposed,
+    };
+    let said = plain(&fault);
+    assert!(
+        !said.contains("reads a read"),
+        "a read is a thing a side reads, not its own object: {said}"
     );
 }

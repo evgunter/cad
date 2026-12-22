@@ -110,7 +110,7 @@ fn on_the_axis(
     (by, spin): (Formula, Formula),
 ) -> RecipeNodeId {
     let placed = editor_core::Placed {
-        mates: vec![crate::fixture::mate(body.axis(), housing.axis())],
+        mates: vec![crate::fixture::same(body.axis(), housing.axis())],
         values: vec![(Coord::slide(TargetAxis::Y), by), (Coord::SPIN, spin)],
     };
     placed_in(r, &housing.body(), body.body(), placed)
@@ -337,7 +337,7 @@ fn scene(
         }
     };
     let whole = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(housing.body()),
             shaft_copy.into(),
             third_copy.into(),
@@ -348,7 +348,7 @@ fn scene(
     CorpusDoc {
         name,
         about,
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: None, // revolved: π-valued

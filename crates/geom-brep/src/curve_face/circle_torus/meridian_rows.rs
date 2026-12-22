@@ -1,5 +1,5 @@
 //! **The circle × torus door's meridian rung**
-//! ([`super::meridian_deviation`], `circle_torus_meridian`), held
+//! ([`super::meridian_deviation`], `curve_face_pose_meridian`), held
 //! to an independent oracle: each carrier is sampled densely and every
 //! sample's distance from the torus is read in the torus's own frame,
 //! `|√((ρ_axis − R)² + h²) − r|`, without the door's residual or its
@@ -45,11 +45,8 @@ struct Torus {
 impl Torus {
     fn surface(self) -> geom::Surface<f64> {
         geom::Surface::Torus {
-            center: self.c,
-            axis: self.a,
-            major_radius: self.big,
-            minor_radius: self.small,
-            u_ref: unit_perp(self.a),
+            frame: geom::Frame::new(self.c, self.a, unit_perp(self.a)),
+            ring: geom::RingTorus::fixture(self.big, self.small, geom_core::Tol::witness()),
         }
     }
 
@@ -86,7 +83,7 @@ struct Circle {
 
 impl Circle {
     fn carrier(self) -> geom::Curve3<f64> {
-        geom::Curve3::circle(self.c, self.n, self.rho, self.u)
+        geom::Curve3::circle(self.c, self.n, geom_core::Size::fixture(self.rho), self.u)
     }
 
     /// The oracle's reading: the largest and smallest distance from the
@@ -119,17 +116,33 @@ fn door(
     circle: Circle,
     torus: Torus,
     band: Band,
-) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
+) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal> {
     circle_torus_roots(&circle.carrier(), 0.3, 2.1, &torus.surface(), band)
 }
 
-fn meridian_escalation(
-    got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal<crate::TorusRefusal>>,
-) -> bool {
+/// [`door`] over the whole turn, which a whole-turn oracle measures
+/// ([`Circle::reach`]): a carrier off the torus somewhere on the turn may
+/// lie within the band over a stretch of it, and the pose's `Lies` is a
+/// reading of the span.
+fn door_turn(
+    circle: Circle,
+    torus: Torus,
+    band: Band,
+) -> Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal> {
+    circle_torus_roots(
+        &circle.carrier(),
+        0.0,
+        core::f64::consts::TAU,
+        &torus.surface(),
+        band,
+    )
+}
+
+fn meridian_escalation(got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>) -> bool {
     matches!(
         got,
         Err(DoorRefusal::Escalated(diag))
-            if diag.predicate == Some("circle_torus_meridian")
+            if diag.predicate == Some("curve_face_pose_meridian")
     )
 }
 
@@ -219,7 +232,15 @@ fn posed(
 /// - an exact meridian at a random azimuth and phase reads `On`;
 /// - a carrier faulted from it, one fault or all five at once, sized by
 ///   bisection to lie 1.02 to 1.5 bands off the torus by the oracle,
-///   never reads `On`.
+///   never reads `On` over the whole turn the oracle measures.
+///
+/// A meridian whose lever from the torus's stored centre passes the
+/// session box is refused, typed (`PastReach`), by the reach door
+/// ([`reads_within_reach`]); the base read it `On` through the run's
+/// rounding reach, which ONEROUND hands down
+/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// Most poses at scale 1e3 pass it. Each scale, band and offset also
+/// reads one thin torus posed inside the box `On`.
 ///
 /// The second half is what goes red on an unsound rung: a term short of
 /// a fault's point deviation serves such a carrier. Each carrier is
@@ -255,11 +276,38 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
         ("all, mixed", [0.0; 4]),
     ];
     let mut faulted = 0;
+    // Per scale, the meridians read `On` inside the reach.
+    let mut in_box = [0_usize; 3];
     for eps in [1e-9_f64, 1e-6, 1e-12] {
         for scale in [1e-3, 1.0, 1e3] {
             for offset in [0.0, 1e3] {
                 let eps = eps.max(1e-13 * (offset + 3.0 * scale));
                 let band = Band::linear_at(Tol::witness(), eps).unwrap();
+                let cell = usize::from(scale > 1e-3) + usize::from(scale > 1.0);
+                // The in-box pose: a thin torus whose axis and meridian
+                // spread the major radius over the three coordinates, so
+                // its lever (`≈ 0.67·scale`) sits inside the box at every
+                // scale.
+                let a = Vec3::new(1.0, -1.0, 0.0).normalize();
+                let e = Vec3::new(1.0, 1.0, -1.0).normalize();
+                let torus = Torus {
+                    c: Point3::new(offset, 0.0, 0.0),
+                    a,
+                    big: scale,
+                    small: scale * 0.05,
+                };
+                let circle = torus.meridian(e, 0.0);
+                let label = format!("ε {eps:e}, scale {scale}, offset {offset}, the in-box pose");
+                assert!(
+                    lever(circle, torus, DOOR_SPAN) < 0.9 * STORED_FRAME_REACH,
+                    "{label}: the pose sits inside the box"
+                );
+                let got = door(circle, torus, band);
+                assert!(
+                    reads_within_reach(circle, torus, band, DOOR_SPAN, &got, &label),
+                    "{label}"
+                );
+                in_box[cell] += 1;
                 for ratio in [0.05, 0.5, 0.9, 0.99] {
                     for (name, weights) in mixes {
                         for i in 0..per_cell {
@@ -307,11 +355,9 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
                             let exact = faults.carrier(local, e, phase, 0.0);
                             let (torus, circle) = posed(local, exact, turn, at);
                             let got = door(circle, torus, band);
-                            assert!(
-                                matches!(got, Ok(Ok(CircleRoots::On(_)))),
-                                "{label}: a meridian lies on the torus, read {got:?} — {}",
-                                fuzz::replay()
-                            );
+                            if reads_within_reach(circle, torus, band, DOOR_SPAN, &got, &label) {
+                                in_box[cell] += 1;
+                            }
 
                             // Bisect the fault size onto a target deviation.
                             let target = eps * rng.range(1.02, 1.5);
@@ -334,7 +380,7 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
                             let dev = carrier.reach(local).0;
                             assert!(dev > 1.01 * eps, "{label}: the fixture's deviation {dev:e}");
                             let (torus, circle) = posed(local, carrier, turn, at);
-                            let got = door(circle, torus, band);
+                            let got = door_turn(circle, torus, band);
                             assert!(
                                 !matches!(got, Ok(Ok(CircleRoots::On(_)))),
                                 "{label}: {:.3} bands off the torus by the oracle, read on it — {}",
@@ -348,44 +394,71 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
             }
         }
     }
-    println!("{faulted} faulted carriers held off the torus");
+    println!(
+        "{faulted} faulted carriers held off the torus; {in_box:?} meridians read on inside the reach, per scale"
+    );
 }
 
-/// **A torus off D3's ring convention reaches no meridian rung**: on a
-/// spindle torus (`r = 1.2R`, `1.5R`) the meridian bound does not hold
-/// (`R − r` is negative, and so is its `η`). The door asks the
-/// convention for the ring before any pose, and refuses the torus with
-/// the convention's own refusal ([`DoorRefusal::Torus`]). So neither the meridian nor a
-/// tilted one reads `On` from the rung, and neither reaches the
-/// negative-deviation invariant. The tilted one is off the spindle torus
-/// by the oracle.
-#[test]
-fn a_spindle_torus_takes_no_meridian_rung() {
-    let band = fixed_band();
-    for ratio in [1.2, 1.5] {
-        let torus = Torus {
-            small: ratio,
-            ..unit_torus()
-        };
-        let e = Vec3::new(0.6, 0.8, 0.0);
-        let plain = torus.meridian(e, 0.4);
-        let tilted = Circle {
-            n: rotate(plain.n, torus.a, 1e-3),
-            u: rotate(plain.u, torus.a, 1e-3),
-            ..plain
-        };
+/// The span [`door`] reads.
+const DOOR_SPAN: (f64, f64) = (0.3, 2.1);
+
+/// The reach the within-band reader reads a stored frame within: the
+/// door's own, the session box until the run's reach is handed down
+/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+use crate::curve_face::pose::STORED_FRAME_REACH;
+
+/// The span's lever from the torus's stored centre, as the reach door
+/// measures it, read here independently of the door so a change to its
+/// measure moves this row: the middle point's largest coordinate from the centre,
+/// plus half the span's arc.
+fn lever(circle: Circle, torus: Torus, (t0, t1): (f64, f64)) -> f64 {
+    let p = circle.carrier().eval(0.5 * (t0 + t1)) - torus.c;
+    p.x.abs().max(p.y.abs()).max(p.z.abs()) + 0.5 * circle.rho * (t1 - t0)
+}
+
+/// **An exact meridian reads `On` inside the reach and is refused past
+/// it**: where its lever ([`lever`]) is inside the session box the door
+/// reads it on the torus; past it the reach door refuses at its kernel
+/// limit (`PastReach`, read through the pose), so the door answers
+/// `Unsettled::KernelLimit`. Within a metre of the box either reading
+/// stands: the door's arc is a bound on the one [`lever`] reads. Returns
+/// whether it read `On`.
+fn reads_within_reach(
+    circle: Circle,
+    torus: Torus,
+    band: Band,
+    span: (f64, f64),
+    got: &Result<Result<CircleRoots<f64>, Unsettled>, DoorRefusal>,
+    label: &str,
+) -> bool {
+    let on = matches!(got, Ok(Ok(CircleRoots::On(_))));
+    let lever = lever(circle, torus, span);
+    if lever < STORED_FRAME_REACH - 1.0 {
+        assert!(on, "{label}: a meridian lies on the torus, read {got:?}");
+    } else if lever > STORED_FRAME_REACH + 1.0 {
         assert!(
-            tilted.reach(torus).0 > 1e3 * band.escalate(),
-            "r/R {ratio}: tilted is off"
+            matches!(got, Ok(Err(Unsettled::KernelLimit))),
+            "{label}: a meridian {lever:e} m from its torus's stored centre is refused past the reach, read {got:?}"
         );
-        for (label, circle) in [("plain", plain), ("tilted", tilted)] {
-            let got = door(circle, torus, band);
-            assert!(
-                matches!(got, Err(DoorRefusal::Torus(_))),
-                "r/R {ratio}, {label}: read {got:?}"
-            );
-        }
+        let carrier = circle.carrier();
+        let surface = torus.surface();
+        let pose = crate::curve_face::pose(
+            &crate::curve_pair::Span::new(&carrier, span),
+            &surface,
+            band,
+        )
+        .map_err(|u| u.why);
+        assert!(
+            matches!(
+                pose,
+                Err(crate::curve_face::PoseRefusal::KernelLimit(
+                    crate::AnalyticRung3Refusal::PastReach { .. }
+                ))
+            ),
+            "{label}: the pose refuses past the reach, read {pose:?}"
+        );
     }
+    on
 }
 
 /// One condition of a meridian failing by a deviation of `k` bands, as

@@ -130,7 +130,7 @@
 //! every merge with a certified member, one at a single point included
 //! ([`EulerOpError::MergeRebasesCarriers`], naming every one), or one
 //! that moves one end of a null edge
-//! ([`EulerOpError::RebasedNullEdge`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
+//! ([`EulerOpError::RebasedNoCarrier`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
 //! same kill with a band and the members' re-descriptions: a listed
 //! member is certified with its spec at the merged endpoints, an
 //! unlisted one passes the re-basing gate `mev`'s fan site passes, so
@@ -279,7 +279,7 @@
 //! # fn run() -> Result<(), topo::EulerOpError> {
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! let seg = body.mev_line(
 //!     MevSite::Lone { r#loop: seed.r#loop },
 //!     Point3::new(1.0, 0.0, 0.0),
@@ -316,11 +316,11 @@ use crate::entity::{
 };
 #[cfg(debug_assertions)]
 use crate::euler::ArenaDelta;
-use crate::euler::RechartDoor;
 use crate::euler::{
     Clearing, EulerOpError, FaceSurface, KillAnchor, KillInto, KillRun, ParentSide, ProvenMate,
     Records, RunExtent, shared_loop,
 };
+use crate::euler::{EdgeSubject, RechartDoor};
 use crate::geometry::{CurveKey, PointKey, SurfaceKey};
 use crate::joint::JointElement;
 use crate::live::{Arg, Live, dangling_link, link, linked, lookup, proven};
@@ -353,7 +353,9 @@ pub struct KvfsResult {
     /// The vertex's point (dead key), if killing the vertex orphaned it
     /// and it was removed; `None` if another vertex still references it
     /// (an op's copies of one vertex share its point, `Body::mev_null`;
-    /// so do two vertices a boolean recorded as one point, `Body::share_point`).
+    /// so do a split's vertex and the held vertex it landed on,
+    /// `Body::split_edge_onto`, and two vertices a boolean recorded as one
+    /// point, `Body::share_point`).
     pub killed_point: Option<PointKey>,
 }
 
@@ -420,7 +422,7 @@ pub struct MfkrhCreated {
     /// The new face (outer loop = the promoted ring; same shell as the
     /// ring's former face).
     pub face: FaceKey,
-    /// The new face's fresh placeholder surface (see the
+    /// The new face's fresh pending surface slot (see the
     /// [module docs](self) on why sharing cannot be restored).
     pub surface: SurfaceKey,
 }
@@ -670,6 +672,7 @@ const MFKRH_DELTA: ArenaDelta = ArenaDelta {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::kvfs`](crate::construction::Construct::kvfs) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — kill op
     pub(crate) fn kvfs(&mut self, solid: SolidKey) -> Result<KvfsResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -714,6 +717,9 @@ impl<T: Decide> Body<T> {
             EntityId::Face(face),
             "outer",
         );
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -790,6 +796,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kev`](crate::construction::Construct::kev) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — kill op: the joint it makes takes the sum of the elements it
+    // bridges; where it kills a null edge and the loop it releases would miss a row, it refuses
+    // `KeysOnly` before mutating
     pub(crate) fn kev(&mut self, he: HalfEdgeKey) -> Result<KevResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -804,6 +813,13 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kev_describing`](crate::construction::Construct::kev_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kill op, completing every face a listed member's halves are on: a
+    // NULL member's description is its first, and a CERTIFIED member's end moves with its carrier,
+    // so each such face is re-minted through `set_edge_curve`'s planner as the kill leaves it (the
+    // killed halves gone), every listed member's halves under the curve the kill installs, a
+    // certified member's face on a spline chart left as found; and `kev` with a band, minting what
+    // a loop a killed null edge releases misses on every other face it is on
+    // (`Body::plan_released_rows`)
     pub(crate) fn kev_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -821,9 +837,7 @@ impl<T: Decide> Body<T> {
         // whole: the band decides each one's turn, which a closed carrier
         // (two vertices at one point) has.
         if plan.unsplice == KevUnsplice::General && plan.turns == [None; 2] {
-            let band = geom_core::Band::linear(tol).map_err(|e| EulerOpError::Certification {
-                error: geom_brep::CertifyError::Band(e),
-            })?;
+            let band = geom_core::Band::linear(tol).map_err(EulerOpError::Band)?;
             for (slot, half) in [plan.he, plan.m].into_iter().enumerate() {
                 plan.turns[slot] =
                     crate::pcurves::turn_element(self, half, band).map_err(|diag| {
@@ -984,11 +998,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self
-            .edge_curve_linked(edge, edge_data)
-            .null_scaffold()
-            .is_some()
-        {
+        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1053,7 +1063,7 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NullScaffold(_)) => false,
+            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
             Some(crate::null::CurveGeom::Certified(_)) => true,
             None => dangling_link(
                 EntityId::Edge(plan.edge),
@@ -1227,22 +1237,17 @@ impl<T: Decide> Body<T> {
             listed.push(edge);
             self.check_description_adjacent(edge, &spec.description)?;
             let (p_start, p_end) = self.rebased_endpoints(edge, &plan.fan, survivor_point());
-            let curve = self
-                .certify_edge_spec(
-                    crate::policy_lane::Origin::Callers,
-                    Some(edge),
-                    spec.clone(),
-                    p_start,
-                    p_end,
-                    crate::edge_faces(self, edge),
-                    tol,
-                )
-                .map_err(|e| match e {
-                    EulerOpError::Certification { error } => {
-                        EulerOpError::RebasedCarrier { edge, error }
-                    }
-                    other => other,
-                })?;
+            let curve = self.certify_edge_spec(
+                crate::policy_lane::Origin::Callers,
+                EdgeSubject::Keyed(edge),
+                Some(edge),
+                None,
+                spec.clone(),
+                p_start,
+                p_end,
+                crate::edge_faces(self, edge),
+                tol,
+            )?;
             certified.push((edge, curve));
         }
         if self.kev_merge_moves(plan) && listed.len() < plan.members.len() {
@@ -1337,6 +1342,14 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef`](crate::construction::Construct::kef) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — kill op, and a run re-parenting: the dying loop's remnant keeps
+    // its rows where the surviving face is on the dying face's chart (`Body::same_chart`) and the
+    // same side of it (`Body::sides_agree`) and loses them where it is not (`Body::drop_rows`);
+    // where they do not stand and the surviving face's rows were complete on an analytic chart it
+    // refuses `KeysOnly` before mutating, and a spline chart keeps the drop; where they stand, each
+    // joint it makes takes the sum of the two elements it bridges, and where it kills a null edge
+    // and the loop it releases would miss a row it refuses `KeysOnly` too; the two killed halves'
+    // rows outlive their keys as every kill op's do
     pub(crate) fn kef(&mut self, he: HalfEdgeKey) -> Result<KefResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -1348,6 +1361,10 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef_minting`](crate::construction::Construct::kef_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kef` with a band: where `kef` refuses `KeysOnly`, the surviving
+    // loop is re-minted in the surviving face's chart (`Body::plan_moved_rows`), or, where the
+    // remnant's rows stand, what the loop a killed null edge releases misses is minted
+    // (`Body::plan_released_rows`)
     pub(crate) fn kef_minting(
         &mut self,
         he: HalfEdgeKey,
@@ -1363,6 +1380,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kef_describing`](crate::construction::Construct::kef_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kef_minting` with the moved edges' re-descriptions: a
+    // re-description keeps its edge's carrier and interval, so the rows `kef_minting` leaves stand
     pub(crate) fn kef_describing(
         &mut self,
         he: HalfEdgeKey,
@@ -1420,12 +1439,8 @@ impl<T: Decide> Body<T> {
         site: impl Fn(&Self, FaceKey) -> SiteFace<T>,
         tol: Option<Tol>,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
-        let edge_data = proven(&self.edges, edge, EntityId::Edge);
-        if self
-            .edge_curve_linked(edge, edge_data)
-            .null_scaffold()
-            .is_none()
-        {
+        let edge_data = self.proven_edge(edge);
+        if !edge_data.curve().has_no_carrier() {
             return Ok(Vec::new());
         }
         self.plan_site_mint_of(
@@ -1807,7 +1822,7 @@ impl<T: Decide> Body<T> {
         // the last reference — the issue #86 cascade); `f1_data`
         // resolved at entry, so a now-missing key means THIS call
         // removed it — report the kill through either door.
-        let cascade_took_surface = self.get_surface(f1_data.surface).is_none();
+        let cascade_took_surface = self.surface_slot(f1_data.surface).is_none();
         let killed_surface = (self.remove_surface_if_orphaned(f1_data.surface)
             || cascade_took_surface)
             .then_some(f1_data.surface);
@@ -1825,6 +1840,11 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh`](crate::construction::Construct::mfkrh) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a loop re-parenting: the promoted ring keeps
+    // its rows where the spec lands on the demoting face's chart (`Body::same_chart`) and the same
+    // side of it (`Body::sides_agree`) and loses them where it does not; where they do not stand
+    // and the demoting face's rows were complete on an analytic chart it refuses `KeysOnly` before
+    // mutating, and a spline chart keeps the drop
     pub(crate) fn mfkrh(
         &mut self,
         ring: LoopKey,
@@ -1841,6 +1861,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh_minting`](crate::construction::Construct::mfkrh_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `mfkrh` with a band: where `mfkrh` refuses `KeysOnly`, the new
+    // face is minted with the ring walked in its chart (`Body::plan_moved_rows`)
     pub(crate) fn mfkrh_minting(
         &mut self,
         ring: LoopKey,
@@ -1872,6 +1894,8 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s.
+    // pcurve-posture: Transfers — a ring promoted as its face's own region, keys only: same chart
+    // and same side (`Body::sides_agree`), so the ring's rows stand and nothing is decided
     pub(crate) fn mfkrh_piece(&mut self, ring: LoopKey) -> Result<MfkrhCreated, EulerOpError> {
         self.mfkrh_piece_with(ring, None, "mfkrh_piece")
     }
@@ -1883,6 +1907,8 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`Body::mfkrh_minting`](crate::construction::Construct::mfkrh_minting)'s.
+    // pcurve-posture: Transfers — `mfkrh_piece` with a band: a ring that stores no rows yet is
+    // minted in its chart (`Body::plan_moved_rows`)
     pub(crate) fn mfkrh_piece_minting(
         &mut self,
         ring: LoopKey,
@@ -2022,19 +2048,19 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mfkrh_plug`](crate::construction::Construct::mfkrh_plug) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `mfkrh` onto a PENDING surface slot — see `mfkrh`; a pending face
+    // has no surface, so it is not the chart any row was stated in and the promoted ring's rows
+    // always go, with no refusal. Decided by kind, not by the fresh key the sugar happens to mint
     pub(crate) fn mfkrh_plug(
         &mut self,
         ring: LoopKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MfkrhCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
         let created = self.mfkrh_with(
             ring,
-            FaceSurface::New {
-                surface: geom::Surface::nurbs_placeholder(),
-                sense,
-            },
+            FaceSurface::Pending { sense },
             ParentSide::Against,
             None,
             RechartDoor::MfkrhPlug,
@@ -2086,7 +2112,9 @@ mod tests {
     #[test]
     fn kvfs_inverts_mvfs_to_the_empty_body() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 2.0, 3.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 2.0, 3.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let result = body.kvfs(seed.solid).unwrap();
         assert_eq!(validate(&body), Ok(()));
 
@@ -2121,7 +2149,7 @@ mod tests {
         // canonical form.
         let (mut body, _, _) = segment();
         let before = canonical_form(&body);
-        let seed = body.mvfs(p(9.0), true).unwrap();
+        let seed = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         body.kvfs(seed.solid).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(canonical_form(&body), before);
@@ -2171,7 +2199,7 @@ mod tests {
         // Extra shell, raw-built: a legal multi-shell solid, which
         // `kvfs` still refuses because it unmakes the seed shell only.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let extra = body.add_shell(
             Shell {
                 faces: vec![],
@@ -2190,7 +2218,7 @@ mod tests {
         );
         // A ring on the single face (raw-built empty ring).
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let point = body.add_point(p(1.0));
         let vertex = body.add_vertex(
             Vertex {
@@ -2223,7 +2251,7 @@ mod tests {
         let (mut body, seed, seg) = segment();
         let skeletal = {
             let mut fresh = Body::<f64>::new();
-            fresh.mvfs(p(0.0), true).unwrap();
+            fresh.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
             canonical_form(&fresh)
         };
         let before = arena_snapshot(&body);
@@ -2346,7 +2374,7 @@ mod tests {
     /// `[a+, b+, c+, d+]`.
     fn four_spoke_star() -> (Body<f64>, MvfsCreated, [MevCreated; 4]) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {
@@ -2393,7 +2421,7 @@ mod tests {
         // to (`euler`'s re-basing gate). So the split runs through the
         // coincident door, and the body this row kills on carries a
         // NULL edge — tier-1 valid, and tier 2 refuses it at rest
-        // ([`crate::ValidationError::NullEdgeAtRest`]). The merge back
+        // ([`crate::ValidationError::NoCarrierAtRest`]). The merge back
         // is this test's subject, not the split.
         assert!(matches!(
             body.clone().mev_line(site, p(5.0), Tol::witness()),
@@ -2427,7 +2455,7 @@ mod tests {
         // vertex): he_plus and he_minus land in different loops; kev
         // must unsplice each from its own loop.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -2635,7 +2663,7 @@ mod tests {
                 assert_eq!(others, [null.edge], "{pose}: the edges the tip meets");
                 assert_eq!(
                     killed,
-                    Err(EulerOpError::RebasedNullEdge { edge: null.edge }),
+                    Err(EulerOpError::RebasedNoCarrier { edge: null.edge }),
                     "{pose}: the lever's condition fails, and so does the kill"
                 );
             }
@@ -2733,8 +2761,8 @@ mod tests {
         assert!(
             matches!(
                 err,
-                EulerOpError::RebasedCarrier {
-                    edge,
+                EulerOpError::DescriptionUncertified {
+                    edge: EdgeSubject::Keyed(edge),
                     error: geom_brep::CertifyError::ResidualExceeded { .. },
                 } if edge == seg.edge
             ),
@@ -2752,13 +2780,15 @@ mod tests {
         // is a live surface — another solid's face's — so what refuses
         // is whose it is, not that it does not resolve.
         let (mut body, seg, strut, _other) = two_member_merge();
-        let elsewhere = body.mvfs(Point3::new(9.0, 9.0, 9.0), true).unwrap();
+        let elsewhere = body
+            .mvfs(Point3::new(9.0, 9.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let own = body
             .get_face(body.face_of_half_edge(seg.he_plus).unwrap())
             .unwrap()
             .surface;
         assert_ne!(elsewhere.surface, own);
-        assert!(body.get_surface(elsewhere.surface).is_some());
+        assert!(body.surface_slot(elsewhere.surface).is_some());
         let before = deep_snapshot(&body);
         let mut spec = EdgeCurveSpec::line_between(p(0.0), p(2.0));
         spec.description = geom_brep::EdgeDescriptionSpec::chart(elsewhere.surface);
@@ -2766,7 +2796,7 @@ mod tests {
             body.kev_describing(strut.he_minus, &[(seg.edge, spec)], Tol::witness())
                 .map(|_| ()),
             Err(EulerOpError::DescriptionNotAdjacent {
-                edge: Some(seg.edge)
+                edge: EdgeSubject::Keyed(seg.edge)
             })
         );
         assert_eq!(deep_snapshot(&body), before);
@@ -3048,7 +3078,7 @@ mod tests {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
-                EdgeCurveSpec::self_loop_circle_at(p(1.0)),
+                crate::test_support_fixtures::unit_circle_from(p(1.0)),
                 crate::euler::FaceSurface::Inherit,
                 tol,
             )
@@ -3089,7 +3119,7 @@ mod tests {
                     he2: d.he_plus,
                 },
                 p(0.0),
-                EdgeCurveSpec::self_loop_circle_at(p(0.0)),
+                crate::test_support_fixtures::unit_circle_from(p(0.0)),
                 tol,
             )
             .unwrap();
@@ -3135,7 +3165,7 @@ mod tests {
                 point(e.he_plus),
                 point(e.he_minus),
                 |k| body.get_surface(k).cloned(),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).unwrap(),
                 geom_brep::NurbsLane::certified(),
             )
@@ -3145,7 +3175,7 @@ mod tests {
     #[test]
     fn kev_rejects_self_loops_and_stale_arguments() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circ = body
             .mef_chord(
                 MefSite::Lone {
@@ -3350,7 +3380,7 @@ mod tests {
     #[test]
     fn kef_lone_inverse_restores_the_empty_loop() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let before = canonical_form(&body);
         let before_counts = arena_snapshot(&body);
         let circ = body
@@ -3415,7 +3445,7 @@ mod tests {
             },
             prov(),
         );
-        let surface = body.add_surface(crate::fixtures::test_surface(p(0.0)));
+        let surface = body.add_pending_surface();
         let one_half_loop = |body: &mut Body<f64>| {
             let l = body.add_loop(
                 Loop {
@@ -3448,7 +3478,7 @@ mod tests {
         edge_data.he_minus = he2;
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![ring],
@@ -3571,7 +3601,9 @@ mod tests {
         // is an empty loop — and the body validates.
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before_counts = arena_snapshot(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
 
         // E–P vector (0, 0, +1, −1, −1, 0): +1 face, +1 surface, all
@@ -3617,7 +3649,9 @@ mod tests {
     fn mfkrh_then_kfmrh_roundtrips() {
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before = canonical_form(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let plug = body.kfmrh(split.face, created.face).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(plug.ring, kill.ring);
@@ -3635,12 +3669,14 @@ mod tests {
         let mut body = t.body;
         let before = canonical_form(&body);
         let bottom_face = t.box_mefs[0].face;
-        let created = body.mfkrh_plug(t.plug.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(t.plug.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
         // Euler–Poincaré at genus 0 with one ring left (the hole's top
         // rim): v − e + f − r = 16 − 24 + 11 − 1 = 2 = 2(1 − 0).
         let counts = euler_counts(&body);
-        assert_eq!((counts.r, counts.f, counts.genus()), (1, 11, Ok(0)));
+        assert_eq!((counts.r, counts.f, counts.h()), (1, 11, Ok(0)));
         let plug = body.kfmrh(bottom_face, created.face).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(plug.ring, t.plug.ring);
@@ -3657,7 +3693,10 @@ mod tests {
         assert_err_deep_unchanged(
             &mut body,
             &EulerOpError::RingIsOuter { r#loop: outer },
-            |b| b.mfkrh_plug(outer, true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(outer, geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
         assert_err_deep_unchanged(
             &mut body,
@@ -3665,16 +3704,17 @@ mod tests {
                 role: "ring",
                 key: EntityId::Loop(LoopKey::default()),
             }),
-            |b| b.mfkrh_plug(LoopKey::default(), true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(LoopKey::default(), geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
     }
 
     #[test]
     fn mfkrh_rejects_a_stale_shared_surface() {
-        // The M1 surface-anchor chain retired with the placeholder
-        // surfaces (M2 PR 3); the geometry precondition is now the
-        // FaceSurface::Shared key. A stale key must fail loudly and
-        // atomically.
+        // The geometry precondition is the FaceSurface::Shared key. A
+        // stale key must fail loudly and atomically.
         let (mut body, _split, kill) = pillow_with_empty_ring();
         let stale = crate::geometry::SurfaceKey::default();
         assert_err_deep_unchanged(
@@ -3688,7 +3728,7 @@ mod tests {
                     kill.ring,
                     crate::construction::FaceSurface::Shared {
                         key: stale,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap_err()
@@ -3776,7 +3816,7 @@ mod tests {
             // pillow → circular-edge body: the surviving edge closes
             // onto the seed vertex, so the kill re-describes it as the
             // circle there.
-            let circle = EdgeCurveSpec::self_loop_circle_at(p(0.0));
+            let circle = crate::test_support_fixtures::unit_circle_from(p(0.0));
             body.kev_describing(seg.he_plus, &[(split.edge, circle)], Tol::witness())
                 .unwrap();
             body
@@ -3997,7 +4037,9 @@ mod tests {
         // `x`. The `start(m)`-side write, `next(he)`, is last and wins.
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -4204,7 +4246,7 @@ mod tests {
         // circle's loop keeps the dead mate as its anchor.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -4214,7 +4256,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
@@ -4288,7 +4330,7 @@ mod tests {
         // emptying there, but `x` is already another loop's lone vertex.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -4298,7 +4340,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body.get_half_edge_mut(seg.he_plus).unwrap().start = other.vertex;
         let premise = format!("where loop {:?} is already empty", other.r#loop);
         let torn = [premise.as_str(), ROW_FOUR];
@@ -4314,7 +4356,7 @@ mod tests {
         // surviving loop at `x`, which leaves `v` held by no loop.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
@@ -4323,7 +4365,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         let (he, m) = (circle.he_plus, circle.he_minus);
         assert_eq!(body.mate(he), Some(m));
         body.get_half_edge_mut(m).unwrap().start = other.vertex;
@@ -4392,7 +4434,7 @@ mod tests {
     /// lone solid.
     fn segment_beside_a_lone_solid() -> (Body<f64>, HalfEdgeKey, MvfsCreated) {
         let (mut body, _, seg) = segment();
-        let lone = body.mvfs(p(5.0), true).unwrap();
+        let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         (body, seg.he_plus, lone)
     }
 

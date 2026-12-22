@@ -3,9 +3,8 @@
 //! predicate (§1's D4 ¶1 addendum obligation, on every arm including
 //! the definite ones).
 //!
-//! `UnsupportedCorner` has zero constructor surface: the run-out policy
-//! it carries is only NAMED, and the rows below are what keeps that
-//! vocabulary from being decorative.
+//! `UnbuiltEnd` names only ends that are not built, and the rows below
+//! are what keeps that vocabulary from being decorative.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,9 +14,10 @@ use geom_core::{Point2, Point3, Sign, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::blend::battery::{
-    BlendRequest, chain_g1, corner_config, face_clearance, run_battery, spine_regularity,
+    BlendRequest, chain_g1, corner_independence, face_clearance, run_battery, run_battery_for,
+    spine_regularity,
 };
-use sweep::blend::{BlendDecision, BlendError, BlendSite, CornerConfig, RunOutPolicy};
+use sweep::blend::{BlendDecision, BlendError, BlendKind, BlendSite, PairMiss, UnbuiltEnd};
 use sweep::test_support::cube;
 use sweep::test_support::disc_of_arcs;
 use sweep::{Extrusion, extrude};
@@ -53,36 +53,61 @@ fn keys(body: &Body<f64>) -> (FaceKey, VertexKey, EdgeKey) {
 }
 
 // ---------------------------------------------------------------------
-// §3 — every `CornerConfig` tag `corner_config` itself can reach, and
-// the run-out policy each names. The one tag that is NOT reachable here is
-// `SeamVertex`: it is recognized from the vertex's own structure before
-// any valence is read as a corner configuration, so it is pinned
-// through the front door instead (`verbs_arms3`).
+// §3 — `UnbuiltEnd` tags, each at its own site: the valence through the
+// battery, the independence decision at its own predicate. The others
+// are read from the end's request and shape, and pinned through the
+// front door.
 // ---------------------------------------------------------------------
 
-/// A valence-four vertex: no spherical triangle, so no octant patch.
-/// The policy named is stop-at-vertex — a general corner patch is
-/// exactly what such a vertex would need.
+/// A valence-four vertex: a chamfered cube's patch vertex, where a
+/// trimline of the chamfer ends. No spherical triangle, so no octant
+/// patch; the refusal carries the vertex and its valence.
 #[test]
-fn corner_tag_n_edge_vertex_names_stop_at_vertex() {
-    let body = cube(1.0, Tol::witness());
-    let (_, v, _) = keys(&body);
-    match corner_config(v, 4, 4, [Vec3::new(0.0, 0.0, 1.0); 3], 0.1, band()) {
-        Err(BlendError::UnsupportedCorner {
-            corner: CornerConfig::NEdgeVertex { valence },
-            policy,
-            ..
-        }) => {
+fn corner_tag_valence_carries_its_vertex_and_valence() {
+    let cube_body = cube::<f64>(1.0, Tol::witness());
+    let chamfered: Body<f64> = sweep::chamfer::chamfer_edges(
+        &sweep::test_support::at_rest(&cube_body, Tol::witness()),
+        &topo::query::all_edges(&cube_body),
+        0.1,
+        Tol::witness(),
+    )
+    .expect("the cube chamfers")
+    .body
+    .into_body();
+    let edge = topo::query::all_edges(&chamfered)
+        .into_iter()
+        .find(|&e| {
+            let he = chamfered.get_edge(e).expect("a live edge").he_plus;
+            let s = chamfered.get_half_edge(he).expect("a live half").start;
+            chamfered.edges_of_vertex(s).is_some_and(|es| es.len() == 4)
+        })
+        .expect("a valence-four vertex");
+    let req = BlendRequest {
+        body: &chamfered,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![edge]),
+        size: geom_core::Size::fixture(0.02),
+    };
+    match run_battery(&req, band()) {
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::Valence { vertex, valence })) => {
             assert_eq!(valence, 4);
-            assert_eq!(policy, Some(RunOutPolicy::RunOutStopAtVertex));
+            let (a, b) = chamfered.edge_vertices(edge).expect("the edge's ends");
+            assert!(
+                vertex == a || vertex == b,
+                "the refusal is at an end of the edge"
+            );
+            assert_eq!(
+                chamfered.edges_of_vertex(vertex).map(|es| es.len()),
+                Some(4)
+            );
         }
-        other => panic!("expected an N-edge corner refusal, got {other:?}"),
+        other => panic!("expected a valence refusal, got {other:?}"),
     }
 }
 
-/// Three convex edges but a DEPENDENT trihedron (two of the three
-/// normals parallel): the ball centre is not determined by the three
-/// distance conditions, so there is no corner ball to mint.
+/// A DEPENDENT trihedron (two of the three normals parallel): the ball
+/// centre is not determined by the three distance conditions, so there
+/// is no corner ball to mint.
 #[test]
 fn corner_tag_dependent_normals_refuses_definitely() {
     let body = cube(1.0, Tol::witness());
@@ -92,20 +117,28 @@ fn corner_tag_dependent_normals_refuses_definitely() {
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(1.0, 0.0, 0.0),
     ];
-    match corner_config(v, 3, 3, normals, 0.1, band()) {
-        Err(BlendError::UnsupportedCorner {
-            corner: CornerConfig::DependentNormals,
-            policy,
-            ..
-        }) => assert_eq!(policy, Some(RunOutPolicy::RunOutStopAtVertex)),
+    match corner_independence(v, normals, 0.1, band()) {
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals { vertex, margin })) => {
+            assert_eq!(vertex, v);
+            let margin = margin.expect("the decided refusal carries its margin");
+            assert_eq!(margin.predicate, "fillet3_corner_independence");
+            assert_eq!(margin.sign, Sign::Zero, "|det| = 0 decides Zero");
+            assert_eq!(
+                margin.reading,
+                geom_core::MarginDiag::value(0.0),
+                "|det(n)|·r is exactly 0"
+            );
+        }
         other => panic!("expected a dependent-normals refusal, got {other:?}"),
     }
 }
 
-/// Mixed convexity names no run-out policy: its own rule, the odd band
-/// cut off and the other two carried through, is none of them.
+/// **The classifier reads the CORNER, with no verb and no convexity in
+/// it**: a trivalent vertex with independent normals passes, which is
+/// what lets one predicate serve two bands on either side of the
+/// material.
 #[test]
-fn corner_tag_mixed_convexity_names_no_policy() {
+fn corner_independence_admits_an_independent_trihedron() {
     let body = cube(1.0, Tol::witness());
     let (_, v, _) = keys(&body);
     let normals = [
@@ -113,67 +146,7 @@ fn corner_tag_mixed_convexity_names_no_policy() {
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
     ];
-    match corner_config(v, 3, 1, normals, 0.1, band()) {
-        Err(BlendError::UnsupportedCorner {
-            corner: CornerConfig::MixedConvexity { convex },
-            policy,
-            ..
-        }) => {
-            assert_eq!(convex, 1);
-            assert_eq!(policy, None);
-        }
-        other => panic!("expected a mixed-convexity refusal, got {other:?}"),
-    }
-}
-
-/// **The classifier reads the CORNER, and a uniform trihedron is one
-/// configuration on either side of the material.** It admits both and
-/// refuses only the mixed signs, with no verb anywhere in it — which
-/// is what lets one predicate serve two bands, both of which now
-/// carve both uniform sides (the concave-chamfer and concave-fillet
-/// suites each carve the all-concave corner through their own front
-/// door).
-#[test]
-fn corner_config_admits_either_uniform_trihedron() {
-    let body = cube(1.0, Tol::witness());
-    let (_, v, _) = keys(&body);
-    let normals = [
-        Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(0.0, 1.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
-    ];
-    for convex in [0, 3] {
-        corner_config(v, 3, convex, normals, 0.1, band())
-            .unwrap_or_else(|e| panic!("a uniform trihedron is a configuration, got {e:?}"));
-    }
-    for convex in [1, 2] {
-        match corner_config(v, 3, convex, normals, 0.1, band()) {
-            Err(BlendError::UnsupportedCorner {
-                corner: CornerConfig::MixedConvexity { convex: got },
-                ..
-            }) => assert_eq!(got, convex),
-            other => panic!("a mixed trihedron has no corner patch, got {other:?}"),
-        }
-    }
-}
-
-/// The three-convex-edge trihedron with independent normals is the
-/// ONE configuration that passes for BOTH verbs — the convex tag that
-/// is not a refusal.
-#[test]
-fn corner_tag_three_convex_edges_is_the_one_that_passes() {
-    let body = cube(1.0, Tol::witness());
-    let (_, v, _) = keys(&body);
-    let normals = [
-        Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(0.0, 1.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
-    ];
-    corner_config(v, 3, 3, normals, 0.1, band()).expect("the octant corner is in scope");
-    assert_eq!(
-        format!("{}", CornerConfig::ThreeConvexEdges),
-        "three convex edges (the built corner configuration)"
-    );
+    corner_independence(v, normals, 0.1, band()).expect("the octant corner is in scope");
 }
 
 /// A **same-surface smooth split** (the cylinder's two wall faces meet
@@ -193,7 +166,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Cylinder { .. }))
             })
         })
@@ -201,8 +174,9 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
         .expect("a wall-to-wall seam on one cylinder");
     let req = BlendRequest {
         body: &body,
-        edges: vec![wall_edge],
-        size: 0.05,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![wall_edge]),
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a smooth seam is no refusal");
     let [(seam, margin)] = verdict.smooth[..] else {
@@ -237,7 +211,7 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
 /// where the TORUS wall's meridian arrives. Its end face is that wall,
 /// and the end face's SHAPE is read before the neighbours are resolved
 /// as links, so the refusal is the run-out the end owes — a curved end
-/// face — and not `CornerConfig::Indeterminate` for the neighbour no
+/// face — and not the indeterminate end for the neighbour no
 /// arm resolves, which this body used to witness (work item
 /// `corner-config-indeterminate-has-no-real-body-witness`).
 #[test]
@@ -249,7 +223,7 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
             [e.he_plus, e.he_minus].iter().all(|he| {
                 body.get_half_edge(*he)
                     .and_then(|h| body.get_loop(h.parent_loop))
-                    .and_then(|l| body.face_surface(l.face))
+                    .and_then(|l| body.face_surface(l.face).ok())
                     .is_some_and(|s| matches!(s, geom::Surface::Plane { .. }))
             })
         })
@@ -259,13 +233,12 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
     for k in planar {
         let req = BlendRequest {
             body: &body,
-            edges: vec![k],
-            size: 0.05,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![k]),
+            size: geom_core::Size::fixture(0.05),
         };
         match run_battery(&req, band()) {
-            Err(BlendError::UnsupportedRunOut { detail, .. }) => {
-                assert_eq!(detail, sweep::blend::battery::END_FACE_CURVED);
-            }
+            Err(BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })) => {}
             other => panic!("a planar cap edge ends at the torus wall, got {other:?}"),
         }
     }
@@ -286,7 +259,7 @@ fn spine_unsupported_names_the_canal_surface_unit() {
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
                     Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face)?,
+                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
                         geom::Surface::Torus { .. }
                     ))
                 })
@@ -297,8 +270,9 @@ fn spine_unsupported_names_the_canal_surface_unit() {
         .expect("a plane–torus rim edge");
     let req = BlendRequest {
         body: &body,
-        edges: vec![rim],
-        size: 0.05,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
+        size: geom_core::Size::fixture(0.05),
     };
     match run_battery(&req, band()) {
         Err(e @ BlendError::SpineUnsupported { .. }) => {
@@ -332,13 +306,16 @@ fn assert_same_recourse(definite: &BlendError, escalated: &BlendError, fragment:
 #[test]
 fn trio_spine_regularity() {
     let b = band();
-    // Definitely negative: r = 1, spine curvature 2 ⇒ 1 − 2 = −1.
-    let definite = spine_regularity(2.0, 1.0, b).unwrap_err();
-    // Exactly on: r·κ = 1 ⇒ margin exactly 0 — a refusal, not a pass.
-    let exact = spine_regularity(1.0, 1.0, b).unwrap_err();
+    let size = |x: f64| geom_core::Size::new(x).unwrap();
+    let spine = sweep::blend::arms::Spine::Circle;
+    let b = (sweep::blend::Meet::Edge(topo::EdgeKey::default()), b);
+    // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
+    let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
+    // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
+    let exact = spine_regularity(spine(1.0), size(1.0), b).unwrap_err();
     assert!(matches!(exact, BlendError::SpineIrregular { .. }));
-    // In band: margin = 5ε.
-    let escalated = spine_regularity((1.0 - in_band()) / 1.0, 1.0, b).unwrap_err();
+    // In band: margin about 5ε.
+    let escalated = spine_regularity(spine(1.0 / (1.0 - in_band())), size(1.0), b).unwrap_err();
     assert_same_recourse(
         &definite,
         &escalated,
@@ -362,8 +339,8 @@ fn trio_spine_regularity() {
 fn trio_hostless_annulus_ring_containment() {
     let phi = 11.25f64.to_radians();
     let refuse = |d: f64| -> BlendError {
-        let body = sweep::test_support::bored_cylinder(0.16, d, phi, tol());
-        let arcs = sweep::test_support::z_rim(&body, 1.0, 1.0, false);
+        let body = sweep::test_support::keyed::bored_cylinder(0.16, d, phi, tol());
+        let arcs = body.cap_rim(0, sweep::test_support::Cap::Top);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -419,10 +396,10 @@ fn trio_hostless_annulus_ring_containment() {
 #[test]
 fn trio_coaxial_ring_containment_is_answered_by_the_screen() {
     let refuse = |a: f64| -> BlendError {
-        let mut body = sweep::test_support::domed_boss(a, tol());
+        let mut body = sweep::test_support::keyed::domed_boss(a, tol());
         body.merge_coplanar_faces(tol())
             .expect("the pole-split caps repair");
-        let arcs = sweep::test_support::rim_arcs_at(&body, 1.0, 1.0);
+        let arcs = body.rim(0, sweep::test_support::boss_rims::TOP_OUTER);
         sweep::blend::build::fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &arcs,
@@ -508,9 +485,7 @@ fn plane(normal: Vec3<f64>) -> geom::Surface<f64> {
         Vec3::new(1.0, 0.0, 0.0)
     };
     geom::Surface::Plane {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        normal,
-        u_ref,
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), normal, u_ref),
     }
 }
 
@@ -518,19 +493,23 @@ fn plane(normal: Vec3<f64>) -> geom::Surface<f64> {
 /// sides' material on their normals' far side, walked along `+z`.
 fn plane_wedge(na: Vec3<f64>, nb: Vec3<f64>) -> geom_brep::WedgeVerdict {
     let (a, b) = (plane(na), plane(nb));
-    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let axis = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&a), side(&b), &axis, 0.0, 1.0);
-    geom_brep::edge_wedge_over(&walk, geom_core::test_support::fixture_lever(1.0), band())
+    geom_brep::edge_wedge_over(
+        &walk,
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+        band(),
+    )
 }
 
 /// **Predicate 5's trio**: the fold reads a definite corner by its sign,
 /// coplanar faces by their material, and a wedge too small to call
 /// escalates. A cube's edge resolves a convex link whose margin is the
-/// blend's `fillet3_convexity_sign`; the in-band corner refuses as the unsettled
+/// fold's `dihedral_sign`, read as a choice; the in-band corner refuses as the unsettled
 /// wedge, with the tangential sentence.
 #[test]
 fn trio_convexity_sign() {
@@ -540,34 +519,35 @@ fn trio_convexity_sign() {
     let (_, _, e) = keys(&body);
     let req = BlendRequest {
         body: &body,
-        edges: vec![e],
-        size: 0.1,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![e]),
+        size: geom_core::Size::fixture(0.1),
     };
     let bracket = geom_core::k_stats::Bracket::open();
     let verdict = run_battery(&req, band()).expect("a cube edge resolves");
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
     assert_eq!(link.convexity, Convexity::Convex);
-    assert_eq!(link.convexity_margin.predicate, "fillet3_convexity_sign");
+    assert_eq!(link.convexity_margin.predicate, geom_brep::DIHEDRAL_SIGN);
     assert_eq!(link.convexity_margin.sign, Sign::Positive);
-    // The sign decides which body the blend builds, so the fold records
-    // it under the blend's own name, which the flip lane reads, and not
-    // under the shape reading's, which it passes over.
-    let named = |name| {
+    // The sign decides which body the blend builds, so the blend records
+    // it as a choice, which the flip lane reads, and none of it as a
+    // check, which the lane does not.
+    let named = |role| {
         recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == name)
+            .filter(|v| v.predicate == geom_brep::DIHEDRAL_SIGN && v.role == role)
             .count()
     };
     assert!(
-        named("fillet3_convexity_sign") > 0,
-        "the blend's sign is on the verdict log under its own name"
+        named(geom_core::k_stats::Role::Choice) > 0,
+        "the blend's sign is on the verdict log as a choice"
     );
     assert_eq!(
-        named(geom_brep::DIHEDRAL_SIGN),
+        named(geom_core::k_stats::Role::Check),
         0,
-        "and not as a shape reading"
+        "and not as a check"
     );
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let sign = |v| match v {
@@ -600,10 +580,8 @@ fn trio_corner_independence() {
     let (_, v, _) = keys(&body);
     let b = band();
     // Definitely independent: the orthonormal trihedron.
-    corner_config(
+    corner_independence(
         v,
-        3,
-        3,
         [
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
@@ -614,10 +592,8 @@ fn trio_corner_independence() {
     )
     .expect("|det| · r = 1 m");
     // Exactly dependent.
-    let exact = corner_config(
+    let exact = corner_independence(
         v,
-        3,
-        3,
         [
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
@@ -629,17 +605,12 @@ fn trio_corner_independence() {
     .unwrap_err();
     assert!(matches!(
         exact,
-        BlendError::UnsupportedCorner {
-            corner: CornerConfig::DependentNormals,
-            ..
-        }
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals { .. })
     ));
     // In band: a trihedron that is nearly flat.
     let t = in_band();
-    let escalated = corner_config(
+    let escalated = corner_independence(
         v,
-        3,
-        3,
         [
             Vec3::new(1.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
@@ -655,7 +626,56 @@ fn trio_corner_independence() {
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
     }
-    assert_same_recourse(&exact, &escalated, "clearly not all parallel to one line");
+    // The whole lever, so a definite arm that names another one fails.
+    assert_same_recourse(
+        &exact,
+        &escalated,
+        sweep::blend::FILLET3_CORNER_INDEPENDENCE_RECOURSE,
+    );
+    // Decided Zero on a spread under ε: the refusal carries the reading,
+    // and ends on the tolerance that would decide it, as the in-band arm
+    // does. At a radius other than one, so the reading shows the lever.
+    let (spread, radius) = (0.1 * tol().eps(), 0.5);
+    let under = corner_independence(
+        v,
+        [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, spread, spread),
+        ],
+        radius,
+        b,
+    )
+    .unwrap_err();
+    let BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+        margin: Some(margin),
+        ..
+    }) = under
+    else {
+        panic!("a spread under ε is a decided dependent trihedron: {under:?}")
+    };
+    assert_eq!(margin.sign, Sign::Zero);
+    assert_eq!(
+        margin.reading,
+        geom_core::MarginDiag::value(spread * radius),
+        "|det(n)|·r, with |det(n)| = {spread:e} at r = {radius}"
+    );
+    let text = under.render(geom_brep::recourse::Reading::Build);
+    // Sized either way: the tolerance that decides it is offered, or,
+    // under the floor ε a run admits, named as out of reach.
+    let sized = |text: &str| {
+        text.contains("if this spread of the face normals is intended")
+            || text.contains("no tolerance a run admits decides this spread")
+    };
+    assert!(
+        text.contains(&margin.to_string()) && sized(&text),
+        "a decided Zero that shows a size ends on the tolerance that decides it: {text}"
+    );
+    let exact_text = exact.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        !sized(&exact_text),
+        "an exactly dependent trihedron shows no size to keep: {exact_text}"
+    );
 }
 
 /// A cylinder whose top cap sits on a plane tilted off the rim
@@ -713,10 +733,10 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .filter_map(|(k, e)| {
             let c = body.get_curve_geom(e.curve)?.certified()?;
             match c.carrier() {
-                geom::Curve3::Circle(geom::Circle {
-                    frame: geom::Frame { origin: center, .. },
-                    radius,
-                }) if center.z > 0.5 => Some((k, *radius)),
+                geom::Curve3::Circle(circle) if circle.frame().origin().z > 0.5 => {
+                    let _ = circle.frame().origin();
+                    Some((k, circle.radius()))
+                }
                 _ => None,
             }
         })
@@ -733,32 +753,37 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .find_map(|he| {
             let h = body.get_half_edge(he)?;
             let f = body.get_loop(h.parent_loop)?.face;
-            matches!(body.face_surface(f)?, geom::Surface::Plane { .. }).then_some(f)
+            matches!(body.face_surface(f).ok()?, geom::Surface::Plane { .. }).then_some(f)
         })
         .expect("the cap side of the rim");
     let geom::Surface::Plane {
-        origin,
-        normal,
-        u_ref,
+        frame: carrier_frame,
     } = *body.face_surface(cap).expect("the cap's plane")
     else {
         panic!("the cap side is a plane")
     };
+    let (origin, normal, u_ref) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     // A turn about the plane's own `u_ref` keeps the frame orthonormal
     // and right-handed, and parts the normal from the rim's axis by
     // exactly `departure` at the lever arm.
     let theta = (departure / lever).asin();
     let tilted = geom::Surface::Plane {
-        origin,
-        normal: normal * theta.cos() + u_ref.cross(normal) * theta.sin(),
-        u_ref,
+        frame: geom::Frame::new(
+            origin,
+            normal * theta.cos() + u_ref.cross(normal) * theta.sin(),
+            u_ref,
+        ),
     };
     // Lifts RechartStrandsDescriptions: the tilted cap plane is the coaxiality fixture.
     body.set_face_surface_unvouched_for_tests(
         cap,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a plane for a planar cap");
@@ -766,18 +791,45 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
 }
 
 /// The battery's verdict on the whole raised rim of [`tilted_rim`]'s
-/// body at one departure.
-fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+/// body at one departure, for one verb.
+fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendError> {
     let (body, arcs) = tilted_rim(departure);
-    run_battery(
+    run_battery_for(
         &BlendRequest {
             body: &body,
-            edges: arcs,
-            size: 0.05,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(arcs),
+            size: geom_core::Size::fixture(0.05),
         },
         band(),
+        kind,
     )
     .map(|_| ())
+}
+
+/// [`tilted_rim_verdict_for`] the fillet.
+fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+    tilted_rim_verdict_for(departure, BlendKind::Fillet)
+}
+
+/// The coaxiality a definite non-coaxial refusal carries, checked as
+/// the reading [`tilted_rim`] planted: `departure` at the rim's lever.
+fn assert_coaxiality_carried(miss: PairMiss, departure: f64, verb: &str) {
+    let PairMiss::NotCoaxial(margin) = miss else {
+        panic!("the {verb}'s decided refusal must carry its margin, got {miss:?}")
+    };
+    assert_eq!(margin.predicate, "fillet3_support_coaxiality", "{verb}");
+    assert_eq!(margin.sign, Sign::Positive, "{verb}: decided off the axis");
+    assert_eq!(margin.band, band(), "{verb}: judged against the run's band");
+    let reading = margin
+        .reading
+        .diagnostic_f64_for_error_text()
+        .value()
+        .expect("a point reading at f64");
+    assert!(
+        (reading - departure).abs() < 1e-9,
+        "{verb}: the margin is the planted departure {departure} m, got {reading} m"
+    );
 }
 
 #[test]
@@ -789,9 +841,19 @@ fn trio_support_coaxiality() {
     tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
     // Definitely parted: a millimetre off the axis at the rim's lever.
     let definite = tilted_rim_verdict(1e-3).unwrap_err();
+    let BlendError::SpineUnsupported { miss, .. } = definite else {
+        panic!("a definitely non-coaxial pair is refused, not escalated: {definite:?}")
+    };
+    assert_coaxiality_carried(miss, 1e-3, "fillet");
+    let chamfer = tilted_rim_verdict_for(1e-3, BlendKind::Chamfer).unwrap_err();
+    let BlendError::ChamferArmUnsupported { miss, .. } = chamfer else {
+        panic!("the chamfer refuses the same pair through its own table: {chamfer:?}")
+    };
+    assert_coaxiality_carried(miss, 1e-3, "chamfer");
+    let text = chamfer.render(geom_brep::recourse::Reading::Build);
     assert!(
-        matches!(definite, BlendError::SpineUnsupported { .. }),
-        "a definitely non-coaxial pair is refused, not escalated: {definite:?}"
+        text.contains("fillet3_support_coaxiality decided"),
+        "the chamfer's text quotes the margin: {text}"
     );
     // In band: a departure strictly inside (ε, K·ε).
     let escalated = tilted_rim_verdict(in_band()).unwrap_err();

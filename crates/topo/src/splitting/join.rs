@@ -63,6 +63,7 @@
 //! loop. Last, it writes the F9 record.
 
 use geom_core::NonzeroSign;
+use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
 
@@ -72,7 +73,7 @@ use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError, JoinLane, Leave,
     SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge, corrupt_face,
-    corrupt_he, corrupt_loop, he_face, lone_site_placeholder, wall_section,
+    corrupt_he, corrupt_loop, he_face, wall_section,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::null::{CurveGeom, NullFacePair};
@@ -103,7 +104,7 @@ pub(crate) enum SectionKind {
     /// `slit` is each loop's halves over the other's spurs
     /// ([`Sweep::strip_spurs`]), which lie inside the region.
     Area { slit: Vec<HalfEdgeKey> },
-    /// The trace of a tree of straight edges of the operand lying in the
+    /// The trace of a tree of edges of the operand lying in the
     /// plane, whose other side's material wraps round its every end.
     /// `strut` is the loop of the side that holds the tree, walking round
     /// it along each edge both ways, which bounds nothing on that side
@@ -119,7 +120,7 @@ pub(crate) enum SectionKind {
 /// The joining sweep (module docs). Mutates `red.body` in place;
 /// returns the completed section polygons in completion order, with
 /// the F9 `NullFacePair::Split` records set on the body, and the
-/// chord-mef fragment rows the core logged.
+/// fragment and copy rows the core logged ([`JoinRows`]).
 ///
 /// # Errors
 ///
@@ -129,7 +130,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut SplitReduction<T>,
     band: Band,
     tol: Tol,
-) -> Result<(Vec<CompletedSection>, FragmentRows), JoinError> {
+) -> Result<(Vec<CompletedSection>, JoinRows), JoinError> {
     let exact = order::exact_band().map_err(JoinError::Band)?;
 
     // The null edges' above ends (role resolution is key membership).
@@ -167,7 +168,6 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             origin: red.plane.origin,
             normal: red.plane.normal,
             plane_key: None,
-            branch: None,
         },
     };
 
@@ -198,29 +198,36 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 // A site at a cone's apex has no outward normal there: its
                 // section leaves along its germ, a ruling, which the chord
                 // between the two sites runs along.
-                let leave = match (red.apex_germs.get(end), red.apex_germs.get(half)) {
+                let germ_of = |he| {
+                    red.apex_germs
+                        .get(he)
+                        .map(|g| g.map(geom_core::Real::without_tangent))
+                };
+                let leave = match (germ_of(end), germ_of(half)) {
                     (None, None) => Leave {
                         at: [
                             (
                                 end,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, end)?,
+                                split_leave(&red.body, red.plane.normal, &st.above_set, end)?
+                                    .map(geom_core::Real::without_tangent),
                             ),
                             (
                                 half,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, half)?,
+                                split_leave(&red.body, red.plane.normal, &st.above_set, half)?
+                                    .map(geom_core::Real::without_tangent),
                             ),
                         ],
                         datum: Datum::Section,
                     },
-                    (Some(&g), None) => Leave {
+                    (Some(g), None) => Leave {
                         at: [(end, g), (half, -g)],
                         datum: Datum::Germ,
                     },
-                    (None, Some(&g)) => Leave {
+                    (None, Some(g)) => Leave {
                         at: [(end, -g), (half, g)],
                         datum: Datum::Germ,
                     },
-                    (Some(&g), Some(&h)) => Leave {
+                    (Some(g), Some(h)) => Leave {
                         at: [(end, g), (half, h)],
                         datum: Datum::Germ,
                     },
@@ -228,7 +235,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 let Sweep {
                     joiner, section, ..
                 } = &mut st;
-                joiner.place_pending(&mut red.body, (end, half))?;
+                joiner.place_pending(&mut red.body, (end, half), tol)?;
                 let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
                 let lane = JoinLane::Split(section);
                 if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
@@ -255,8 +262,30 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         });
     }
     st.joiner.finish(&red.body)?;
-    let fragments = st.joiner.take_fragments();
-    Ok((st.completed, fragments))
+    let rows = JoinRows {
+        fragments: st.joiner.take_fragments(),
+        absorbed: st.joiner.take_absorbed(),
+        copies: st.joiner.take_copies(),
+        chords: st.joiner.take_chords(),
+    };
+    Ok((st.completed, rows))
+}
+
+/// **What the split's join logged of what it minted**: each face its
+/// chords divided off another, each such face it killed again, each
+/// section chord with the face it divided, and each chord it minted as a copy of an
+/// edge lying in the plane ([`ChordJoiner`]'s rows).
+pub(in crate::splitting) struct JoinRows {
+    /// `(new face, divided-from face)`, in mint order.
+    pub(in crate::splitting) fragments: FragmentRows,
+    /// `(killed face, face holding its region)`: each fragment the join
+    /// unmade again.
+    pub(in crate::splitting) absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// `(copy, edge it copies)`, in mint order.
+    pub(in crate::splitting) copies: crate::lineage::EdgeCopies,
+    /// `(section chord, face it divided)` for every other chord, in mint
+    /// order.
+    pub(in crate::splitting) chords: crate::lineage::SectionChords,
 }
 
 /// The edge of a half-edge.
@@ -293,7 +322,7 @@ fn he_edge<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<EdgeKey, JoinEr
 /// mid-operation, where a face's surface is a link
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]), and a torn one is not
 /// curved.
-fn fixed_partners<T: Decide>(
+fn fixed_partners<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     band: Band,
@@ -325,7 +354,7 @@ fn fixed_partners<T: Decide>(
             continue;
         }
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
-        let wall = view.surface();
+        let wall = view.expect_described();
         let mut crossings = Vec::with_capacity(halves.len());
         for &h in &halves {
             let start = body.get_half_edge(h).ok_or_else(|| corrupt_he(h))?.start;
@@ -346,7 +375,10 @@ fn fixed_partners<T: Decide>(
             });
         }
         let pairs = match *wall {
-            geom::Surface::Plane { normal, .. } => line_pairs(red, face, normal, &crossings, band)?,
+            geom::Surface::Plane { frame, .. } => {
+                let normal = frame.axis();
+                line_pairs(red, face, normal, &crossings, band)?
+            }
             _ => {
                 let at = body
                     .get_half_edge(halves[0])
@@ -410,7 +442,7 @@ fn split_leave<T: Decide>(
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let face = he_face(body, half)?;
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
-    let wall = view.surface();
+    let wall = view.expect_described();
     leave_on(body, plane_normal, above_set, half, (wall, view.sense()))
 }
 
@@ -421,7 +453,7 @@ fn leave_on<T: Decide>(
     plane_normal: geom_core::UnitVec3<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     half: HalfEdgeKey,
-    (wall, sense): (&geom::Surface<T>, bool),
+    (wall, sense): (&geom::Surface<T>, geom_brep::FaceSense),
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let start = body
         .get_half_edge(half)
@@ -510,7 +542,7 @@ fn line_pairs<T: Decide>(
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
         origin: red.plane.origin,
-        dir: d.normalize(),
+        dir: UnitVec3::squared(d),
     };
     Ok(pair_along_line(face, &along, line, band)?.0)
 }
@@ -599,7 +631,7 @@ fn ruling_pairs<T: Decide>(
         };
         lines.push(geom::Line {
             origin,
-            dir: dir.normalize(),
+            dir: UnitVec3::squared(dir.get()),
         });
     }
     let off = |p: Point3<T>, line: geom::Line<T>| line.distance(p);
@@ -612,7 +644,7 @@ fn ruling_pairs<T: Decide>(
             Some(germ) => decide_nonzero(
                 "split_join_ruling_germ",
                 Margin::levered(
-                    germ.cross(lines[1].dir).norm() - germ.cross(lines[0].dir).norm(),
+                    germ.cross(lines[1].dir.get()).norm() - germ.cross(lines[0].dir.get()).norm(),
                     crossing_reach(crossings, c.point),
                 ),
                 band,
@@ -764,13 +796,15 @@ fn conic_pairs<T: Decide>(
         == Sign::Zero
     {
         // WHICH, not a search a later gap may answer past
-        // ([`geom_brep::ladder::Answering::First`]'s rule, several rungs may answer): the cut
+        // ([`geom_core::ladder::Answering::First`]'s rule, several rungs may answer): the cut
         // `k` rotates the walk, and the pairing below reads which crossings it put past the
         // seam, so a gap in band ahead of a later one decided apart may be the true cut, and
         // its escalation refuses.
         let mut cut = None;
         for k in 1..n {
             let step = gap(&walk, order[k], order[k - 1]);
+            // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
+            // the comment above the loop says so).
             if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
                 != Sign::Zero
             {
@@ -1026,19 +1060,14 @@ impl<T: Decide> Sweep<T> {
     /// certified next ([`Self::certify_section_area`]), whose trees are
     /// spurs ([`Self::strip_spurs`]).
     ///
-    /// A tree with an edge that is not a line refuses: its slit would be
-    /// two coincident curved edges, which no contact record backs and
-    /// tier 3′ refuses
-    /// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
-    ///
     /// # Errors
     ///
-    /// [`JoinError::CurvedSlitTrace`]; corruption on a torn loop.
+    /// Corruption on a torn loop; [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where the other loop is not the tree's slit, which the two
-    /// coincident loops of one trace cannot fail to be ([`Tree::slit`]).
+    /// Where the other loop runs over more than the tree's slit, which the
+    /// two coincident loops of one trace cannot.
     fn section_kind(
         &self,
         body: &Body<T>,
@@ -1052,12 +1081,9 @@ impl<T: Decide> Sweep<T> {
             (false, true) => (below_loop, below, above_loop),
             _ => return Ok(Shape::Area { above, below }),
         };
-        if tree.curved {
-            return Err(JoinError::CurvedSlitTrace { face });
-        }
-        let slit = tree.slit(body, face, slit_loop)?;
+        let slit = tree.slit(body, face, slit_loop, self.joiner.copies())?;
         let cycle = loop_halves(body, slit_loop)?;
-        if slit.len() != cycle.len() {
+        if 2 * slit.len() != cycle.len() {
             unreachable!(
                 "section polygon {face:?}: loop {strut:?} walks round the tree {:?}, and its \
                  coincident loop {slit_loop:?} runs along {cycle:?}, more than the tree's slit \
@@ -1075,11 +1101,11 @@ impl<T: Decide> Sweep<T> {
     ///
     /// **Conic boundary edges (M5 PR 5)**: the vertex shoelace below is
     /// exact for straight chords and stays BIT-IDENTICAL for all-planar
-    /// sections; each circle/ellipse section edge then adds its exact
-    /// closed-form segment excess
-    /// `[(c − O)×(B − A)]·n̂ + s_a·s_b·(axis·n̂)·Δt − [(A − O)×(B − O)]·n̂`
-    /// (the eccentric-anomaly parameterization's constant areal rate,
-    /// the fact `geom_brep::props::arc_segment_term` reads), and its
+    /// sections; each circle/ellipse section edge then adds the segment
+    /// between it and its chord, `s_a·s_b·(axis·n̂)·(Δt − sin Δt)`
+    /// (`geom_brep::props::arc_segment_term`: a reading of the semi-axes
+    /// and the span alone, so a centre far from the arc costs it
+    /// nothing), and its
     /// perimeter contribution is raised from the chord to the
     /// conservative arc-length bound `s_a·|Δt|` (a larger perimeter
     /// only shrinks the mean-width margin — refuses more, never less).
@@ -1107,6 +1133,7 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = body
             .get_loop(below_loop)
             .ok_or_else(|| corrupt_loop(below_loop))?
@@ -1126,19 +1153,14 @@ impl<T: Decide> Sweep<T> {
         let mut placeholders = 0;
         for &he in &hes {
             let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
-            let edge = body
-                .get_edge(he_data.edge)
-                .ok_or_else(|| corrupt_edge(he_data.edge))?;
-            let CurveGeom::Certified(curve) = body.edge_curve_linked(he_data.edge, edge) else {
+            let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
+            // An edge with no carrier bounds nothing; a loop of such
+            // edges alone is a point.
+            let CurveGeom::Certified(curve) = edge.curve() else {
+                placeholders += 1;
                 continue;
             };
             let end = body.half_edge_end(he).ok_or_else(|| corrupt_he(he))?;
-            // A placeholder bounds nothing, whatever plane its circle
-            // lies in; a loop of placeholders alone is a point.
-            if lone_site_placeholder(he_data.start, end, curve) {
-                placeholders += 1;
-                continue;
-            }
             let conic: &dyn geom::Conic<T> = match curve.carrier() {
                 // A chord: the shoelace is exact.
                 geom::Curve3::Line(_) => continue,
@@ -1155,25 +1177,19 @@ impl<T: Decide> Sweep<T> {
                     });
                 }
             };
-            let (c_e, axis_e) = (conic.frame().origin, conic.frame().axis);
             let ((sa, sb), reach) = (conic.semi_axes(), conic.speed_hi());
             let (t0, t1) = curve.params();
             let span = t1 - t0;
-            let forward = edge.he_plus == he;
+            let forward = edge.record().he_plus == he;
             let a_pt = body.resolve_vertex_point(he_data.start, crate::live::Proven);
             let b_pt = body.resolve_vertex_point(end, crate::live::Proven);
             let dt_signed = if forward { span } else { T::zero() - span };
-            let a = a_pt - origin;
-            let b = b_pt - origin;
-            let excess = (c_e - origin)
-                .cross(b_pt - a_pt)
-                .dot(self.plane.normal.get())
-                + sa * sb * axis_e.dot(self.plane.normal.get()) * dt_signed
-                - a.cross(b).dot(self.plane.normal.get());
+            let excess = geom_brep::props::arc_segment_term(conic.axis(), sa * sb, dt_signed)
+                .dot(self.plane.normal.get());
             twice_area = twice_area + excess;
             // The arc's length over-stated by its larger semi-axis
             // (`reach`), whichever is stored first.
-            perimeter = perimeter + (reach * span.abs() - (b - a).norm());
+            perimeter = perimeter + (reach * span.abs() - (b_pt - a_pt).norm());
         }
         // `twice_area` IS 2A (shoelace), so dividing by the full
         // perimeter yields the documented margin 2·|A|/P — the mean
@@ -1236,24 +1252,26 @@ impl<T: Decide> Sweep<T> {
     ///
     /// # Errors
     ///
-    /// The strut kill's refusal; corruption on a torn loop.
+    /// The strut kill's refusal; corruption on a torn loop;
+    /// [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where a tree has no slit on the other loop ([`Tree::slit`]), or a
-    /// tree edge left has no free end: a tree pruned from its free ends
-    /// ends at the loop's cycle.
+    /// Where a tree edge left has no free end: a tree pruned from its free
+    /// ends ends at the loop's cycle.
     fn strip_spurs(
         &self,
         body: &mut Body<T>,
         face: FaceKey,
         [above, below]: [(Tree, LoopKey); 2],
     ) -> Result<SectionKind, JoinError> {
-        let mut slit = above.0.slit(body, face, below.1)?;
-        slit.extend(below.0.slit(body, face, above.1)?);
+        let copies = self.joiner.copies();
+        let mut over = above.0.slit(body, face, below.1, copies)?;
+        over.extend(below.0.slit(body, face, above.1, copies)?);
+        let mut slit: Vec<HalfEdgeKey> = over.into_iter().flatten().collect();
         slit.extend(above.0.closed.iter().chain(&below.0.closed));
         let mut left: Vec<EdgeKey> = (above.0.edges.iter().chain(&below.0.edges))
-            .map(|&(edge, _)| edge)
+            .copied()
             .collect();
         while !left.is_empty() {
             let Some((i, toward)) = left
@@ -1297,17 +1315,13 @@ enum Shape {
 /// it, which the join passes through and the section query takes out of
 /// the outline (`closed`).
 struct Tree {
-    /// The tree's edges, each with its segment key
-    /// ([`crate::census::segment_key`]), in loop order.
-    edges: Vec<(EdgeKey, [crate::PointKey; 2])>,
+    /// The tree's edges, in loop order.
+    edges: Vec<EdgeKey>,
     /// The halves of each edge closed on one vertex that the loop runs
     /// out along and back.
     closed: Vec<HalfEdgeKey>,
     /// Whether the tree is the whole loop.
     whole: bool,
-    /// Whether some edge of the tree, or a closed edge the loop runs out
-    /// and back, is not a line.
-    curved: bool,
 }
 
 impl Tree {
@@ -1324,7 +1338,6 @@ impl Tree {
             edges: Vec::new(),
             closed: Vec::new(),
             whole: image.half_edges.is_empty() && !cycle.is_empty(),
-            curved: false,
         };
         for &he in &cycle {
             if image.half_edges.contains(&he) {
@@ -1333,62 +1346,59 @@ impl Tree {
             let (edge, key) = edge_ends(body, he)?;
             if key[0] == key[1] {
                 tree.closed.push(he);
-                tree.curved = true;
                 continue;
             }
-            if tree.edges.iter().any(|&(e, _)| e == edge) {
+            if tree.edges.contains(&edge) {
                 continue;
             }
-            let data = body.get_edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-            tree.curved |= !matches!(
-                body.edge_curve_linked(edge, data),
-                CurveGeom::Certified(c) if !c.carrier().is_curved()
-            );
-            tree.edges.push((edge, key));
+            tree.edges.push(edge);
         }
         Ok(tree)
     }
 
     /// **The tree's slit**: the halves of loop `l`, the polygon's other
-    /// loop, over this tree, two distinct edges on each tree edge's
-    /// segment by structure ([`crate::census::segment_key`]: copies of a
-    /// vertex share its point key), in the order of the tree's edges.
+    /// loop, over this tree, two distinct edges over each tree edge, each
+    /// a copy the join minted of it with the tree edge standing in for
+    /// its segment's other chord (`copies`, read through their roots, so
+    /// a copy of a copy is over its root's edges), in the order of the
+    /// tree's edges.
     ///
     /// # Errors
     ///
-    /// Corruption on a torn loop.
-    ///
-    /// # Panics
-    ///
-    /// Where `l` does not run over a tree edge in exactly two distinct
-    /// edges: the two coincident loops of one polygon trace one tree, the
-    /// side holding it in its edges and the other in its slit, and a
-    /// contact the plane only touches mints no null edge to trace one
-    /// without the other ([`Sweep::strip_spurs`]).
+    /// Corruption on a torn loop; [`JoinError::SectionInvariant`] where
+    /// the copy rows state other than two distinct copies of a tree edge
+    /// on `l` (fewer, more, or two halves on one edge): the two coincident loops of one polygon trace one tree, the
+    /// side holding it in its edges and the other in its slit, each slit
+    /// edge a chord whose segment the tree edge already lay on, so a
+    /// shortfall is a copy the join minted and did not state.
     fn slit<T: Decide>(
         &self,
         body: &Body<T>,
         face: FaceKey,
         l: LoopKey,
-    ) -> Result<Vec<HalfEdgeKey>, JoinError> {
+        copies: &crate::lineage::EdgeCopies,
+    ) -> Result<Vec<[HalfEdgeKey; 2]>, JoinError> {
         let mut halves = Vec::new();
         for he in loop_halves(body, l)? {
-            halves.push((he, edge_ends(body, he)?));
+            halves.push((he, he_edge(body, he)?));
         }
-        let mut slit = Vec::with_capacity(2 * self.edges.len());
-        for &(edge, key) in &self.edges {
-            let over: Vec<(HalfEdgeKey, (EdgeKey, [crate::PointKey; 2]))> = halves
+        let mut slit = Vec::with_capacity(self.edges.len());
+        for &edge in &self.edges {
+            let root = copies.root(edge);
+            let over: Vec<(HalfEdgeKey, EdgeKey)> = halves
                 .iter()
                 .copied()
-                .filter(|&(_, (_, k))| k == key)
+                .filter(|&(_, e)| e != edge && copies.root(e) == root)
                 .collect();
             match over.as_slice() {
-                [(a, (ea, _)), (b, (eb, _))] if ea != eb => slit.extend([*a, *b]),
-                _ => unreachable!(
-                    "section polygon {face:?}: tree edge {edge:?} on segment {key:?} has \
-                     {over:?} over it on the coincident loop {l:?}, not two distinct edges: \
-                     the two loops of one polygon trace one tree"
-                ),
+                [(a, ea), (b, eb)] if ea != eb => slit.push([*a, *b]),
+                _ => {
+                    return Err(JoinError::SectionInvariant {
+                        face,
+                        what: "a tree edge of a section loop has other than two distinct copies \
+                               of it stated over it on the coincident loop",
+                    });
+                }
             }
         }
         Ok(slit)
@@ -1443,6 +1453,7 @@ impl From<LoopStartsFault> for JoinError {
 fn loop_starts<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<VertexKey>, LoopStartsFault> {
     let record = |entity| LoopStartsFault::Unresolved(Unresolved::Record(entity));
     let loop_data = body.get_loop(l).ok_or(record(EntityId::Loop(l)))?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = loop_data.boundary else {
         return Err(LoopStartsFault::LoneVertex {
             face: loop_data.face,
@@ -1486,7 +1497,7 @@ mod tests {
     use geom_core::Tol;
 
     /// The refusal [`Body::face_of_half_edge`]'s docs reserve to a
-    /// caller's own walk: which key went stale, per hop.
+    /// caller's own walk: the stale key named as data, per hop.
     #[test]
     fn he_face_names_the_key_that_went_stale() {
         let mut t = pillow(Tol::witness());
@@ -1623,7 +1634,12 @@ mod torn_hop_rows {
                     on_vertices: Vec::new(),
                     null_edges: null_edges.clone(),
                     apex_germs: SecondaryMap::new(),
-                    coincidences: crate::splitting::ReducedRows(Vec::new()),
+                    coincidences: crate::splitting::ReducedRows {
+                        rows: Vec::new(),
+                        on_margins: SecondaryMap::new(),
+                        lies: std::collections::BTreeMap::new(),
+                        one_run: Vec::new(),
+                    },
                     edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),
                     ),
@@ -1681,7 +1697,6 @@ mod torn_hop_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1714,17 +1729,18 @@ mod placeholder_rows {
     use super::*;
     use geom_core::Vec3;
 
-    /// **A loop of lone-site placeholders bounds nothing in any plane.**
-    /// `mef`'s lone site certifies its edge as the unit circle about
-    /// `p + x̂` in the plane `z = 0`, so a section plane of normal `±ẑ`
-    /// would read it as `π` of area. The area check refuses the loop as
+    /// **A loop of lone-site self-loops bounds nothing in any plane.**
+    /// The chord sugar at a lone site mints a self-loop with no carrier,
+    /// so whatever the section plane, the area check refuses the loop as
     /// the point it is.
     #[test]
-    fn a_loop_of_placeholders_is_a_degenerate_section_in_every_plane() {
+    fn a_loop_of_carrierless_self_loops_is_a_degenerate_section_in_every_plane() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -1748,7 +1764,6 @@ mod placeholder_rows {
                     origin: plane.origin,
                     normal: plane.normal,
                     plane_key: None,
-                    branch: None,
                 },
             };
             for (face, lp) in [(seed.face, seed.r#loop), (lone.face, lone.r#loop)] {
@@ -1843,7 +1858,6 @@ mod curved_section_rows {
                 origin: red.plane.origin,
                 normal: red.plane.normal,
                 plane_key: None,
-                branch: None,
             },
         };
         let certify =
@@ -1873,5 +1887,215 @@ mod curved_section_rows {
             ),
             "a spline section edge refuses, naming the section and the edge: {got:?}"
         );
+    }
+
+    /// The arc of `carrier` (a circle) over `span` and its chord: one
+    /// face inside the two edges and one outside. The arc is stated as
+    /// its start point turned about the circle's axis, so no wall is
+    /// read to certify it.
+    fn lens(carrier: geom::Curve3<f64>, span: (f64, f64), tol: Tol) -> Body<f64> {
+        use geom_brep::EdgeCurveSpec;
+        let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
+        let arc = body
+            .mev(
+                crate::euler::MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                p1,
+                EdgeCurveSpec::arc_of_circle(carrier, span.0, span.1).unwrap(),
+                tol,
+            )
+            .unwrap();
+        body.mef(
+            crate::euler::MefSite::Chords {
+                he1: arc.he_minus,
+                he2: arc.he_plus,
+            },
+            EdgeCurveSpec::line_between(p1, p0),
+            crate::euler::FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+        body
+    }
+
+    /// The sweep of a section in `z = 0`, deciding at `band`.
+    fn sweep_in_z0(band: Band, tol: Tol) -> Sweep<f64> {
+        let plane =
+            crate::test_support_fixtures::split_plane(Point3::origin(), Vec3::unit_z(), tol);
+        Sweep {
+            ends: Vec::new(),
+            partner: SecondaryMap::new(),
+            joiner: ChordJoiner::new(band),
+            completed: Vec::new(),
+            above_set: SecondaryMap::new(),
+            plane,
+            band,
+            section: SectionCtx {
+                origin: plane.origin,
+                normal: plane.normal,
+                plane_key: None,
+            },
+        }
+    }
+
+    /// **A far-centred arc's sliver is read at its own size.** A lens in
+    /// `z = 0`: an arc of a circle of radius `far`, seamed at a point in
+    /// the session box with its centre `far` away, closed by its chord.
+    /// Its mean width `2A/P` is `far·Δ²/12` to a part in `Δ²` (the
+    /// bracket below, from `Δ³/6·(1 − Δ²/20) ≤ Δ − sin Δ ≤ Δ³/6` and
+    /// `Δ·(1 − Δ²/24) ≤ 2·sin(Δ/2) ≤ Δ`), so a lens a quarter of `ε` wide
+    /// is a degenerate section and one forty `ε` wide is an area, on both
+    /// of its loops. A reading that subtracts two areas of size
+    /// `far·chord` about the far centre certifies the degenerate one.
+    #[test]
+    fn a_far_centred_arcs_sliver_is_read_at_its_own_size() {
+        let tol = Tol::witness();
+        let (sweep, eps) = (sweep_in_z0(band(), tol), tol.eps());
+        // A far arc is an edge only where its points' spacing, about
+        // `u·far`, is under ε: past that its certification refuses it
+        // (`carrier_matches_mapped_source`), from `far = 1e4` at 1e-12.
+        let fars = if eps < 1.0e-9 {
+            [1.0e3, 2.0e3, 4.0e3]
+        } else {
+            [1.0e4, 1.0e5, 1.0e6]
+        };
+        for far in fars {
+            for (widths, area) in [(0.25, false), (40.0, true)] {
+                let turn = (12.0 * widths * eps / far).sqrt();
+                let span = (-turn / 3.0, 2.0 * turn / 3.0);
+                let carrier = geom::Curve3::circle(
+                    Point3::new(3.0, 2.0 - far, 0.0),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(far),
+                    Vec3::unit_y(),
+                );
+                let body = lens(carrier, span, tol);
+                let dt = span.1 - span.0;
+                let lead = far * dt * dt / 12.0;
+                let (lo, hi) = (lead * (1.0 - dt * dt / 20.0), lead / (1.0 - dt * dt / 48.0));
+                assert!(
+                    if area { lo >= 10.0 * eps } else { hi <= eps },
+                    "far {far:e}, {widths} ε: the lens's own width [{lo:e}, {hi:e}] is not \
+                     on the side of the band this row reads"
+                );
+                let mut loops = 0;
+                for (lp, data) in body.loops() {
+                    let got = sweep.certify_section_area(&body, data.face, lp);
+                    assert!(
+                        if area {
+                            got.is_ok()
+                        } else {
+                            matches!(got, Err(JoinError::DegenerateSection { .. }))
+                        },
+                        "far {far:e}, {widths} ε, loop {lp:?} of {:?}: a lens [{lo:e}, {hi:e}] \
+                         wide read {got:?}",
+                        data.face
+                    );
+                    loops += 1;
+                }
+                assert_eq!(
+                    loops, 2,
+                    "the lens has its cap's loop and the loop outside it"
+                );
+            }
+        }
+    }
+
+    /// A deterministic stream in `[0, 1)` (xorshift): the pose list of
+    /// the row below, an enumeration that is the same in every tree.
+    struct Poses(u64);
+    impl Poses {
+        fn next(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
+    /// **A far-centred arc's sliver reads its own width to a part in a
+    /// million.** Lenses of circles of radius `far`, their seams turned
+    /// every way, arcs at the seam and far from it, widths across the
+    /// band; each loop's margin is read through a band too wide to
+    /// decide, so the reading itself is compared. The oracle is the
+    /// two-term brackets of `Δ − sin Δ` and of the chord, which hold the
+    /// true `2A/P` to a part in `Δ²`. A reading about the far centre is
+    /// off by up to seven orders, and one that takes the difference
+    /// `Δ − sin Δ` as written by up to 60%.
+    #[test]
+    fn a_far_centred_arcs_sliver_reads_its_own_width_to_a_part_in_a_million() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let sweep = sweep_in_z0(Band::new(1.0e-300, 1.0e300).unwrap(), tol);
+        let mut poses = Poses(0x9e37_79b9_7f4a_7c15);
+        // Past these an arc's own certification refuses it
+        // (`carrier_matches_mapped_source`).
+        let fars: &[f64] = if eps < 1.0e-9 {
+            &[1.0e2, 3.0e2, 1.0e3]
+        } else {
+            &[1.0e2, 1.0e3, 1.0e4, 1.0e5, 1.0e6]
+        };
+        for &far in fars {
+            for i in 0..40 {
+                let width = eps * (0.1 + 11.9 * poses.next());
+                let psi = core::f64::consts::TAU * poses.next();
+                let t0 = [0.0, 1.7, -2.5, 3.0, 0.3][i % 5] + 0.01 * poses.next();
+                let frac = poses.next();
+                let turn = (12.0 * width / far).sqrt();
+                let (ta, tb) = if i % 5 == 0 {
+                    (t0 - frac * turn, t0 + (1.0 - frac) * turn)
+                } else {
+                    (t0, t0 + turn)
+                };
+                let q = Point3::new(10.0 * poses.next() - 5.0, 10.0 * poses.next() - 5.0, 0.0);
+                let u = Vec3::new(psi.cos(), psi.sin(), 0.0);
+                let v = Vec3::new(-psi.sin(), psi.cos(), 0.0);
+                let tm = 0.5 * (ta + tb);
+                let centre = q - (u * tm.cos() + v * tm.sin()) * far;
+                let carrier =
+                    geom::Curve3::circle(centre, Vec3::unit_z(), geom_core::Size::fixture(far), u);
+                let body = lens(carrier, (ta, tb), tol);
+                let dt = tb - ta;
+                let (d2, lead) = (dt * dt, far * far * dt * dt * dt / 6.0);
+                let (area_lo, area_hi) = (lead * (1.0 - d2 / 20.0), lead);
+                let (per_lo, per_hi) = (far * dt * (2.0 - d2 / 24.0), 2.0 * far * dt);
+                let (lo, hi) = (area_lo / per_hi, area_hi / per_lo);
+                for (lp, data) in body.loops() {
+                    let got = sweep.certify_section_area(&body, data.face, lp);
+                    let Err(JoinError::Escalated { diag, .. }) = got else {
+                        panic!(
+                            "far {far:e}, pose {i}: a band of 1e-300 to 1e300 decides \
+                             nothing, read {got:?}"
+                        );
+                    };
+                    let read = diag
+                        .margin
+                        .diagnostic_f64_for_error_text()
+                        .value()
+                        .expect("a point margin at f64");
+                    assert!(
+                        lo * (1.0 - 1.0e-6) <= read && read <= hi * (1.0 + 1.0e-6),
+                        "far {far:e}, pose {i}, span [{ta:e}, {tb:e}]: the lens's width is \
+                         in [{lo:e}, {hi:e}] and the site read {read:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The segment term re-values to its own bits.** A recording
+    /// scalar keeps `Δ − sin Δ` as the one function it is, so the DAG of
+    /// a curved area, re-valued at the point it was built at, is the
+    /// build's value ([`crate::revalue_pin`]).
+    #[test]
+    fn the_segment_term_revalues_to_the_builds_own_bits() {
+        let found = crate::revalue_pin::revalued([0.5, 0.5 + 1.0e-3], |_, p| {
+            let span = p * <crate::revalue_pin::S as geom_core::Real>::from_f64(1.0e-3);
+            vec![geom_brep::props::chord_bulge(span)]
+        });
+        assert_eq!(found.laundered, 0, "{found:?}");
     }
 }

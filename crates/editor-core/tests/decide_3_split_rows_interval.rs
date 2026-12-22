@@ -81,8 +81,9 @@ fn decide_3_no_predicate_loses_a_decision() {
             // `[symbolic, numeric]` on both sides, so any further drift
             // reds and says which. The link's lose no decision; they are
             // the ones this unit's dials MOVE, and a pin on both sides is
-            // what tells a re-baseline from a drift. The bracket's is the
-            // one trade, and its reason is beside it.
+            // what tells a re-baseline from a drift. The bracket's trade no
+            // longer shows (its pin, below), so no predicate is exempt from
+            // the lost-a-decision check.
             //
             // `carrier_on_surface_1`/`_2` is rule G's trade: the tangent
             // arc's quarter-tangent `2w / sqrt(4w²)`, which rule G
@@ -106,7 +107,7 @@ fn decide_3_no_predicate_loses_a_decision() {
             // registered / numeric). Both sides run one attempt per rung
             // (`split_at_the_nominal`, no ladder); what the ladder does
             // is pinned where the ladder is
-            // (`sym_9_retry_interval::sym_9_the_kept_atom_ladder_recovers_what_phase_1_measured`).
+            // (`sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt`).
             //
             // The link's placement reads a declared or toleranced
             // variable, so it runs its map at the nominal (C-5 narrowed,
@@ -124,29 +125,43 @@ fn decide_3_no_predicate_loses_a_decision() {
             // `carrier_matches_mapped_source` back on both sides
             // (`[132, 12] -> [96, 12]`, `[136, 8] -> [100, 8]`;
             // `[178, 20] -> [160, 20]`, `[182, 16] -> [164, 16]`).
+            // Then the link's tangent arcs stored their radius as the
+            // decided side's literal times the signed offset, a rational
+            // function of the half width where it was an `abs` atom the
+            // registered rim aliased: four of the shipped side's
+            // `carrier_matches_mapped_source` freeze at the coefficient
+            // budget and go back to `numeric` (`[164, 16] -> [160, 20]`),
+            // so rule G's trade on this row no longer shows at the
+            // nominal. With every arc verb's radius the literal its
+            // construction decided and the rim read as the rationalized
+            // gap, the `carrier_on_surface_*` slots read alike on both
+            // sides too (`[96, 12] -> [98, 10]`, `[100, 8] -> [98, 10]`):
+            // the two the canonical root took are theorems of the plain
+            // form with it shut, and two it took on the `abs` spelling
+            // are numeric with it on. With the normal form in lowest
+            // terms (the mitre item, `sym/lowterms`) every one of them is
+            // a theorem on both sides (`[160, 20] -> [180, 0]`).
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
+                // Lowest terms (`sym/lowterms`) takes the five left on
+                // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([96, 12], [100, 8]))
+                    Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", "carrier_matches_mapped_source") => Some(([160, 20], [164, 16])),
-                // **The one decision rule G trades, against rule H**: on
-                // the bracket rule H's angle sums take six of
-                // `carrier_matches_mapped_source` with rule G shut and two
-                // with it on (`[339, 12]` on both sides before rule H),
-                // the canonical root re-keying four of the roots the
-                // rewrite's sums would meet. One attempt per rung is what
-                // this row runs; the drive's kept-atom ladder, whose first
-                // attempt shuts rule G, takes them back and two more
-                // (`[347, 4]` under `editor_core::drive::DEFAULT_SYM_RETRY`).
-                // ONEHOME's moved copy, not re-certified after its
-                // transform, takes 18 back on both sides, the trade
-                // holding: `[345, 6] -> [327, 6]`, `[341, 10] -> [323, 10]`.
+                ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
+                // **The bracket's fillet margins**: every one of its
+                // `carrier_matches_mapped_source` and wall margins is a
+                // theorem with rule G and the decision read shut and with
+                // them on, so neither side trades any: the line×line
+                // fillet records the radials its tangent points are built
+                // by, and the normal form is in lowest terms. The trade
+                // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
+                // measured is not on this tree (its dated note).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
-                    Some(([327, 6], [323, 10]))
+                    Some(([333, 0], [333, 0]))
                 }
+                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
                 _ => None,
             };
-            let traded = (*name, *p) == ("r2_filleted_bracket", "carrier_matches_mapped_source");
             if let Some(expected) = pinned {
                 assert_eq!(
                     (*b, a),
@@ -154,7 +169,7 @@ fn decide_3_no_predicate_loses_a_decision() {
                     "{name}/{p}: the pinned predicate moved: re-measure it and say what"
                 );
             }
-            if a[0] < b[0] && !traded {
+            if a[0] < b[0] {
                 lost.push(format!("{name}/{p}: discharges fell {b:?} -> {a:?}"));
             }
         }

@@ -2,12 +2,12 @@
 //! relative to the operand's own chart.
 //!
 //! `ball_at` revolves an XY-plane profile about world Y, so the polar
-//! axis is **Y** and the seam great circle is the circle of radius `r`
-//! in the plane `z = c_z` (azimuth 0 = +X and its π copy). That single
-//! fact splits the configuration space in two, and the split is
+//! axis is **Y** and the seam is the meridian at azimuth 0 (+X), half
+//! the circle of radius `r` in the plane `z = c_z`. That single fact
+//! splits the configuration space in two, and the split is
 //! geometric, not tolerance-shaped:
 //!
-//! * **Offset along Z.** Every point of one ball's seam circle sits at
+//! * **Offset along Z.** Every point of one ball's seam sits at
 //!   the *same* distance `√(r² + Δz²)` from the other centre, so the
 //!   seam is wholly inside or wholly outside the other sphere and can
 //!   never cross it — at any depth and at any radius ratio. No crossing
@@ -15,7 +15,7 @@
 //!   scan re-charts each ball with its pole on the centre line, so the
 //!   re-entered pipeline finds the seams crossing the circle the
 //!   spheres meet in and joins it.
-//! * **Offset along X or Y.** The seam circle now meets the other
+//! * **Offset along X or Y.** The seam now meets the other
 //!   sphere, so a seam edge crosses a CURVED face and the circle ×
 //!   sphere roots pierce it. The pair reaches the join, which hands each
 //!   side the pair's radical plane. Offset along Y (the polar axis) the
@@ -24,7 +24,7 @@
 //!   paired germs leave along, and the union builds, because
 //!   both balls are revolved from the same seam — each seam meridian
 //!   pierces the other sphere ON the other's seam. Spin either ball
-//!   about Y and the pierce lands inside a half-band: the pierce-ring
+//!   about Y and the pierce lands inside the sphere face: the pierce-ring
 //!   door (`snowman.rs`).
 //!
 //! Nested balls answer, and must keep answering.
@@ -84,14 +84,14 @@ fn ball_at_tol(r: f64, centre: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
 fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
-    let k = band.escalate() / band.zero();
     const LEVER: &str = "Recourse: move the spheres so they clearly stand apart, or so one lies \
                          clearly inside the other";
-    let offer = |m: f64| {
-        format!(
-            "{LEVER}, or, if this clearance is intended, tighten the tolerance below {:e} m",
-            m / k
-        )
+    let k = band.k();
+    let offers = |text: &str, m: f64| {
+        text.contains(&format!(
+            "{LEVER}, or, if this clearance is intended, tighten the tolerance below "
+        )) && geom_core::test_support::offered_tolerance(text)
+            .is_some_and(|offered| geom_core::test_support::is_told_offer_of(offered, m / k))
     };
     let union = |d: f64| {
         topo::union(
@@ -114,7 +114,7 @@ fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
         let m = diag.margin.diagnostic_f64_for_error_text().value().unwrap();
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert_eq!(
-            text.ends_with(&offer(m)),
+            offers(&text, m),
             offered,
             "{d:e}: a tolerance only where a smaller one passes: {text}"
         );

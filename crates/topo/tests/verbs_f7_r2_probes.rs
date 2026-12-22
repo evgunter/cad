@@ -15,13 +15,10 @@
 use crate::common;
 use topo::construction::Construct;
 
-use common::{brick, finished, line, prism_z};
+use common::{line, prism_z};
 use geom_core::{Point3, Tol};
 use topo::construction::{FaceSurface, MefSite, MevSite};
-use topo::{
-    Body, BooleanError, BooleanOp, LoopBoundary, ValidationError, boolean_reduce, validate,
-    validate_closed,
-};
+use topo::{Body, BooleanError, LoopBoundary, ValidationError, validate, validate_closed};
 
 fn point_of(b: &Body<f64>, he: topo::HalfEdgeKey) -> Point3<f64> {
     *b.get_point(
@@ -32,12 +29,13 @@ fn point_of(b: &Body<f64>, he: topo::HalfEdgeKey) -> Point3<f64> {
     .unwrap()
 }
 
-/// `b`'s at-rest refusal is exactly one `ScaffoldAtRest` for each edge
+/// `b`'s at-rest refusal is one `ScaffoldAtRest` for each edge
 /// separating two faces on one surface key (the seams a split with an
-/// inherited surface leaves), `seams` of them in edge-arena order, and
-/// nothing else; with every seam at rest in the shared plane's chart
-/// it finishes, and the public union and the public reduction with a
-/// unit brick overlapping it refuse it `NonMaximalFaces` on a seam.
+/// inherited surface leaves), `seams` of them in edge-arena order, then
+/// check 12's `MergeableFacesAtRest` on each, and nothing else; with
+/// every seam at rest in the shared plane's chart, check 12's alone;
+/// and the boolean's operand gate refuses it `NonMaximalFaces` on a
+/// seam.
 fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
     let tol = Tol::witness();
     let face_of = |he| {
@@ -54,14 +52,6 @@ fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
         .map(|(edge, _)| ValidationError::ScaffoldAtRest { edge })
         .collect();
     assert_eq!(want.len(), seams, "{what}: seam-edge census");
-    let errors = topo::finish(b.clone(), Tol::witness())
-        .expect_err(&format!("{what}: a split body does not finish"));
-    println!("{what} => {errors:?}");
-    assert_eq!(
-        errors, want,
-        "{what}: refused on every seam edge, and on nothing else"
-    );
-    let mut rested = b.clone();
     let seam_edges: Vec<topo::EdgeKey> = want
         .iter()
         .map(|e| match e {
@@ -69,6 +59,21 @@ fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
             _ => unreachable!(),
         })
         .collect();
+    let one_plane: Vec<ValidationError> = seam_edges
+        .iter()
+        .map(|&edge| ValidationError::MergeableFacesAtRest {
+            edge,
+            faces: topo::edge_faces(b, edge),
+        })
+        .collect();
+    let errors = topo::finish(topo::Built::of(b.clone()), Tol::witness())
+        .expect_err(&format!("{what}: a split body does not finish"));
+    assert_eq!(
+        errors,
+        [want, one_plane.clone()].concat(),
+        "{what}: refused on every seam edge, and on nothing else"
+    );
+    let mut rested = b.clone();
     for &edge in &seam_edges {
         let e = rested.get_edge(edge).unwrap();
         let (p0, p1) = (point_of(&rested, e.he_plus), point_of(&rested, e.he_minus));
@@ -81,34 +86,21 @@ fn assert_refused_on_its_seams(b: &Body<f64>, seams: usize, what: &str) {
             )
             .unwrap_or_else(|e| panic!("{what}: the seam rests in its plane's chart: {e:?}"));
     }
-    let operand = finished(what, rested, tol);
-    let a = finished(
-        "the unit brick",
-        brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-        tol,
+    assert_eq!(
+        topo::finish(topo::Built::of(rested.clone()), tol)
+            .expect_err("a non-maximal body is not finished"),
+        one_plane,
+        "{what}: rested, check 12 refuses it on every seam, and on nothing else"
     );
-    for (door, err) in [
-        (
-            "union",
-            topo::union(&a, &operand, tol).map(|_| ()).unwrap_err(),
+    let err = topo::test_support::maximal_faces_gate(&rested, topo::Operand::B, tol).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            BooleanError::NonMaximalFaces { operand: topo::Operand::B, edge }
+                if seam_edges.contains(&edge)
         ),
-        (
-            "boolean_reduce",
-            boolean_reduce(BooleanOp::Union, &a, &operand, tol)
-                .map(|_| ())
-                .unwrap_err(),
-        ),
-    ] {
-        println!("{what} {door} => {err:?}");
-        assert!(
-            matches!(
-                err,
-                BooleanError::NonMaximalFaces { operand: topo::Operand::B, edge }
-                    if seam_edges.contains(&edge)
-            ),
-            "{what}, {door}: the gate refuses on a seam: {err:?}"
-        );
-    }
+        "{what}: the gate refuses on a seam: {err:?}"
+    );
 }
 
 /// CONTROL (the pinned pre-PR behaviour): the top face split by ONE

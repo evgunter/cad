@@ -453,9 +453,9 @@ jobs:
 
   # THE THREE RENDERER-FREE LANES, IN ONE JOB (merged 2026-08-22).
   #
-  # This was three jobs — `tour`, `uv`, `wild` — and the merge is worth two
-  # billed minutes with no artifact changed and no verdict merged. What each
-  # of the two folds actually collects:
+  # One job serves the `tour`, `uv` and `wild` lanes, with no artifact or
+  # verdict changed by sharing it: it pays one job's setup instead of three.
+  # What each of the two folds collects:
   #
   #   * `uv` -> here. That job existed to tile the tour's own per-face SVGs
   #     with Python's standard library: ~10 seconds of work behind a whole
@@ -536,7 +536,14 @@ jobs:
     # sheet, `wild` needs only the wild generator. The `*_WANTED` flags below
     # are what actually select, per step.
     if: ${{ needs.checkout-target.outputs.run_lanes == 'true' }}
-    timeout-minutes: 75
+    # The outer stop for a pathological run. The tour's teapot draws its
+    # pot, handle and spout as one union: its evaluation, tier 3 and export
+    # in the walk, the gallery document's evaluation and checks of it, and
+    # the gallery probe's evaluation of that document again. That took this
+    # job from about 70 minutes (run 47614673529) to 111 (run 47669448276),
+    # and a 130-minute stop cancelled it once (run 47645373908)
+    # (`work/splice/a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran`).
+    timeout-minutes: 200
     env:
       # WHICH HALVES THIS RUN WANTS. Written once here rather than repeated
       # in nine `if:` expressions — the previous arrangement had the same

@@ -46,3 +46,11 @@ So no scene found reads a wrong answer through the dropped refusal. Where the fa
 Making the drop fail loud would turn the inside-ball `Ok` into a refusal. That is an over-refusal of a correct answer, so the code was left as it is.
 
 What remains of this half of the row is evidence, not proof: no scene showed the "caught downstream" path failing. A scene that reached a wrong result through the drop would reopen it as a defect.
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`RadiusEscalated`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.

@@ -10,95 +10,31 @@
 //! `h = q·â` are FIRST harmonics in `θ` (with `e(θ) = û cos θ +
 //! v̂ sin θ`, the cross term `2ρ(C₀ − c)·e(θ)` is the only
 //! `θ`-dependence of `S`, since `|e(θ)| = 1`), so `F` is a
-//! trigonometric polynomial of degree TWO, and the shared half-angle
-//! ladder ([`crate::half_angle::half_angle_roots`]) solves it — Bézout's
-//! eight for a conic against a quartic surface loses four to the
-//! circular points at infinity, through which both the circle and the
-//! (bicircular) torus pass. At most four crossings per turn. The
-//! harmonics are read from the torus's one home along a conic
-//! ([`crate::ConicTorusHarmonics`], of degree four on an ellipse);
-//! on a circle its third and fourth harmonics are rounding, charged to
-//! the noise.
+//! trigonometric polynomial of degree TWO — Bézout's eight for a conic
+//! against a quartic surface loses four to the circular points at
+//! infinity, through which both the circle and the (bicircular) torus
+//! pass. At most four crossings per turn; on an ellipse `F` is of degree
+//! four.
 //!
-//! The door's rows are the special poses' (`circle_torus_coaxial_*`,
-//! the parallel arm's `circle_torus_contour_residual`,
+//! The door's rows are the special poses' (`curve_face_pose_torus_*`,
+//! the parallel arm's `curve_face_pose_contour_residual`,
 //! `_contour_side`, `_plane_height` and `_root_slack`, and
-//! `circle_torus_meridian`, below), then the ladder's:
-//! `circle_torus_pole`, `_pole_conditioning`, `_noise` and the
-//! quartic's `circle_torus_*`. An in-band classifying sign
-//! is [`DoorRefusal::Escalated`]; an in-band coaxial
-//! tilt or offset only routes the pose ([`circle_torus_roots`],
-//! "Errors"). The ladder's answer is the certified subdivision's
-//! (`circle_torus_sub_*`), each root metered for its slack
-//! (`circle_torus_sub_root_slack`, "The root slack" below).
+//! `curve_face_pose_meridian`, below), then the walk's
+//! (`circle_torus_sub_*`). An in-band classifying sign is
+//! [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated);
+//! an in-band coaxial tilt or offset only routes the pose
+//! (`circle_torus_roots`, the door rows' reader, "Errors").
 //!
-//! # The harmonics' noise, and the jet
+//! # The walk
 //!
-//! `F`'s harmonics are sums of terms as large as `(|C₀ − c|² + ρ²)²` —
-//! `ρ⁴` for a large circle — which cancel to the small values `F` takes
-//! where the carrier passes the tube. `F = 2r·res·Q` with `Q ≥ R² − r²`
-//! on a ring torus, so the floor on `|F|` per metre of residual is
-//! `2r(R² − r²)`. The door asks the convention for the ring before any
-//! pose, and refuses a torus outside it ([`DoorRefusal::Torus`]). The harmonics' rounding is a residual
-//! error past the band once `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from
-//! `ρ ≈ 50` at the default band against a torus `R = 1, r = 0.25`.
-//!
-//! So the subdivision does not read its Taylor terms from the harmonics.
-//! The jet ([`crate::conic_torus_jet`]) reads `F`, `F′`, `F″` and
-//! `F‴` at the carrier point, by the chain rule through `|q|²` and
-//! `q·â`: every term is at the point's own scale (`|q| ≤ R + 2r` near the
-//! tube, one power of the carrier's speed per derivative). Its point is
-//! formed as `(C₀ − c) + E`, the torus's offset first, so it rounds at
-//! its own scale rather than the frame's `|C₀|`: `C₀ − c` is exact
-//! wherever the two centres agree within a factor two per coordinate
-//! (Sterbenz), and `|E|` is at most the carrier's size.
-//! Nothing is truncated: Taylor's remainder takes the one global bound on
-//! `|F⁗|` the harmonics give, `Σ k⁴Aₖ` with their noise charged, which is
-//! rounded only relative to the amplitudes it bounds. What the walk's
-//! decisions carry then grows like `u·ρ`, not `u·ρ⁴`. The noise still
-//! meters the ladder, which reads the harmonics and only escalates
-//! ([`super::circle_roots`], "The half-angle ladder, and the subdivision
-//! that answers").
-//!
-//! What remains is the residual read at the point in [`geom::Conic`]'s
-//! own order, which the walk's piece ends and the root slack take: it
-//! rounds at `u·|C|`. At `ρ = 1000` a crossing as shallow as a `1.6e-8` m
-//! dip is placed that over its slope from the truth, past the default
-//! band, and its root slack refuses
-//! (`no_wrong_certified_answer_across_circle_radii`), as a graze of a
-//! torus at the box's edge does
-//! (`a_graze_in_a_far_frame_is_answered_truly_or_not_at_all`). The jet's
-//! own charge is pinned on thin tori inside the box
-//! (`a_thin_torus_is_answered_truly_or_not_at_all_inside_the_box`).
-//!
-//! # The lever
-//!
-//! The ladder's lever is the length its roots spread over in
-//! `τ = 2ρ·t`: the smaller of the carrier's own `2ρ` and the torus's
-//! extent `R + r`. A circle smaller than the torus has its roots spread
-//! over its own size (the torus's extent there made the margins scale
-//! like `ρ¹⁰/(R + r)¹¹`, and small generic circles escalated), and one
-//! larger than the torus meets it only where it passes through the
-//! torus's extent. The biquadratic arm's accuracy is metered by the same
-//! lever, and taking the smaller length keeps its dropped term within
-//! the band on the spread the roots actually have.
-//!
-//! # The root slack
-//!
-//! The subdivision bisects a root on the `f64` residual and checks that
-//! it reads ON the torus. At a shallow crossing `F`'s slope along the
-//! carrier is small, so the residual's rounding moves its sign change
-//! along the arc by that rounding over the slope, far past the band while
-//! the point still reads on the surface. Each certified root therefore
-//! carries its slack (`circle_torus_sub_root_slack`,
-//! [`crate::half_angle::RootSlack`]): `F` at the root, read in its
-//! factored form `((ρ − R)² + h² − r²)·((ρ + R)² + h² − r²)` with a
-//! running bound on its rounding ([`crate::conic_torus_implicit`]),
-//! bounds the true `|F|` there, so the true root lies within that over
-//! `F`'s least slope near it; at the top speed `ρ` that is an arc length,
-//! and a root whose arc the band does not read as zero is refused. The
-//! reading is `F` itself, so no ceiling on `|F|` per metre of residual
-//! enters.
+//! A carrier the pose leaves isolated is walked on its distance from the
+//! torus ([`crate::conic_distance`], through
+//! [`super::ellipse_torus`]'s `torus_walk`): the walk steps the torus's
+//! quartic `F` read at the conic's point from that distance, of degree
+//! two on a circle, its fourth derivative bounded by its harmonics, a
+//! cell that may reach the torus's axis decided on its value, and a root
+//! admitted on its monotone piece with no test of its steepness. Its
+//! signs and its bisection read the torus's residual at the point.
 //!
 //! # The special poses
 //!
@@ -106,18 +42,18 @@
 //!   the torus axis): `S` and `h` are constant, so `F` is constant and
 //!   the quartic is `F·(1 + t²)²` — a repeated complex pair the ladder
 //!   cannot answer. It is decided FIRST, geometrically
-//!   (`circle_torus_coaxial_tilt`, `_offset`, both metres), and the
+//!   (`curve_face_pose_torus_tilt`, `_offset`, both metres), and the
 //!   constant residual then decides it, its spread from the in-band
-//!   offset and tilt charged (`circle_torus_coaxial_residual`,
+//!   offset and tilt charged (`curve_face_pose_torus_constant`,
 //!   [`super::circle_roots`], "A constant residual"): zero is
-//!   [`Roots::On`] (a rim circle of the torus), and
+//!   [`Roots::On`](crate::roots::Roots::On) (a rim circle of the torus), and
 //!   definite a [`CircleRoots::Miss`].
 //! - **Parallel axes** (the circle's plane perpendicular to `â`, off
 //!   the axis — the lily's pose): `h` is constant, the plane meets the
 //!   tube in two contour circles, and the crossings are circle ×
 //!   contour intersections in closed form, decided on the surface's
 //!   RESIDUAL at the carrier's two extremes, with the band's residual
-//!   tilt charged ([`parallel_axes_roots`]). The quartic does not degenerate here,
+//!   tilt charged ([`parallel_roots`]). The quartic does not degenerate here,
 //!   but its discriminant is the wrong instrument: it also measures the
 //!   separation of the COMPLEX roots, so a carrier passing a few
 //!   millimetres clear of a contour reads as a tangency at a coarse
@@ -128,280 +64,264 @@
 //!   0`, so the pole is on the torus at every anchor and the ladder
 //!   cannot answer. It is decided before the ladder, on one margin
 //!   bounding every carrier point's distance from the torus
-//!   (`circle_torus_meridian`, [`meridian_deviation`]): Zero is
-//!   [`Roots::On`], in band an escalation, and a definite
+//!   (`curve_face_pose_meridian`, [`meridian_deviation`]): Zero is
+//!   [`Roots::On`](crate::roots::Roots::On), in band an escalation, and a definite
 //!   deviation takes the ladder. The reduction records an
 //!   `On` arc only under `reduce::lying_on`'s certificates.
-//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the ladder
-//!   answers it `Unsettled`, so no arm records it as lying on the
-//!   carrier. The reduction still reads an `Unsettled` refusal span through
-//!   `carrier_touch::off_face`, which can place every touch off the
-//!   face.
+//! - **A Villarceau circle** also has `F ≡ 0` and no rung: the walk
+//!   refuses it, every cut reading on the surface, so no arm records it
+//!   as lying on the carrier. The reduction still reads an `Unsettled` window through
+//!   the face reading (`face_reading::window_off_face`), which can place
+//!   every touch off the face.
 //! - **A tangency** — the carrier grazing the tube, a double root — is a
 //!   contour-reach margin in band on the parallel arm, and on the
 //!   general arm a piece neither clear nor monotone down to the band's
 //!   width, refused `Unsettled` (module docs of [`super::circle_roots`],
 //!   "The half-angle ladder, and the subdivision that answers").
 
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
+use geom::Conic;
+use geom_core::UnitVec3;
+use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
-use super::circle_roots::{
-    CircleRoots, DoorRefusal, constant_residual_roots, door_half_angle_roots, door_refusal,
-};
-use crate::half_angle::{
-    DegreeTwo, HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame,
-};
-use crate::roots::{OnCarrier, RootRefusal, Roots, Unsettled};
+use super::circle_roots::CircleRoots;
+#[cfg(test)]
+use super::circle_roots::DoorRefusal;
+#[cfg(test)]
+use crate::roots::{OnCarrier, Roots};
+use crate::roots::{RootRefusal, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::rounding_charge;
 
 /// The circle × torus lane's ladder rows.
-const CIRCLE_TORUS_ROWS: HalfAngleRows = crate::rows::CIRCLE_TORUS;
+const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows = crate::rows::CIRCLE_TORUS;
 
-/// The general arm's root-slack row (module docs, "The root slack").
-const ROOT_SLACK: &str = "circle_torus_sub_root_slack";
+/// The refusal of a carrier or a surface of a kind the door does not
+/// read.
+const DESYNC: &str = "the circle × torus root door was handed a carrier that is not a circle \
+     or a surface that is not a torus";
 
-/// The certified crossings of the `carrier` circle with the `torus`,
-/// anchored so that the arc `[t0, t1]` avoids the substitution's pole
-/// (module docs).
+/// **The certified crossings of the `carrier` circle with the `torus`**,
+/// reported within `π` of the midpoint of `[t0, t1]`, in the root doors'
+/// shape: the door rows' reading, a test reader since the sweep reads
+/// [`super::cross()`]: the pose ([`super::pose()`]), then the method ([`torus_method`]), mapped
+/// back. `Lies` (a rim of a coaxial torus, a meridian) is
+/// [`CircleRoots::On`], `Apart` [`CircleRoots::Miss`], a pose rung read in
+/// the zero band where it needed a definite reading
+/// [`Unsettled::Tangency`].
 ///
 /// # Errors
 ///
-/// [`DoorRefusal::Invariant`] when `carrier` is not a
-/// circle or `torus` not a torus — the caller dispatched on those kinds.
-/// [`DoorRefusal::Torus`] for a torus outside the ring convention, asked
-/// before any pose. [`DoorRefusal::Escalated`] for an in-band
-/// classifying sign: a coaxial carrier's constant residual, a rung of the
-/// parallel arm, a meridian deviation, or one of the ladder's. An
-/// in-band sign at the coaxial tilt is not an error: the pose takes the
-/// ladder. A meridian deviation read negative is a
-/// [`DoorRefusal::Invariant`]. A count the door cannot
-/// certify is the inner [`Unsettled`].
-pub fn circle_torus_roots<T: Decide>(
+/// [`DoorRefusal::Invariant`] for a carrier or a surface of another kind;
+/// [`DoorRefusal::Escalated`] for a pose rung or a method sign in band.
+#[cfg(test)]
+pub fn circle_torus_roots<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     t0: T,
     t1: T,
     torus: &geom::Surface<T>,
     band: Band,
-) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
-    let (
-        &geom::Curve3::Circle(
-            circle @ geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        axis,
-                        u_ref,
-                    },
-                radius,
-            },
-        ),
-        &geom::Surface::Torus {
-            center: t_center,
-            axis: t_axis,
-            major_radius,
-            minor_radius,
-            ..
-        },
-    ) = (carrier, torus)
-    else {
-        return Err(DoorRefusal::Invariant(
-            "the circle × torus root door was handed a carrier that is not a circle \
-                   or a surface that is not a torus",
-        ));
-    };
-    // The door reads only a ring, asked of the convention before any pose:
-    // its harmonics take the witness, whose floor on `|F|` per metre and
-    // whose meridian bound lean on `R − r > 0`.
-    let ring = crate::TorusRefusal::require(major_radius, minor_radius, band)
-        .map_err(DoorRefusal::Torus)?;
-    let two = T::from_f64(2.0);
-    let v_ref = axis.cross(u_ref);
-    let point_at = |theta: T| {
-        let (s, c) = theta.sin_cos();
-        center + u_ref * (radius * c) + v_ref * (radius * s)
-    };
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+    if !matches!(
+        (carrier, torus),
+        (geom::Curve3::Circle(..), geom::Surface::Torus { .. })
+    ) {
+        return Err(DoorRefusal::Invariant(DESYNC));
+    }
+    torus_wrapper(carrier, (t0, t1), torus, band)
+}
 
-    // The parallel-axes poses, decided on the geometry in metres: the
-    // tilt of the carrier's axis times its radius is the amplitude of
-    // the carrier's height about the torus axis, and the carrier
-    // centre's distance from that axis separates coaxial from merely
-    // parallel.
-    let tilt = radius * axis.cross(t_axis).norm();
+/// [`circle_torus_roots`]' and `ellipse_torus_roots`' one test reader.
+#[cfg(test)]
+pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    torus: &geom::Surface<T>,
+    band: Band,
+) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+    use super::pose::{Pose, PoseRefusal};
+    let span = crate::curve_pair::Span::new(carrier, (t0, t1));
+    match super::pose::pose(&span, torus, band).map_err(|u| u.why) {
+        Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
+        Ok(Pose::Lies(_)) => Ok(Ok(Roots::On(OnCarrier))),
+        Ok(Pose::Apart) => Ok(Ok(Roots::Miss)),
+        Ok(Pose::Tangent(_)) => Ok(Err(Unsettled::Tangency)),
+        Ok(Pose::Through(_)) => Err(DoorRefusal::Invariant(
+            "a torus has no singular point a ring's pose reads",
+        )),
+        Ok(Pose::Isolated(form)) => torus_method(&span, torus, form.0, band)
+            .map_err(DoorRefusal::Invariant)
+            .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
+        Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
+        Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
+        // The reader's kernel limit: nothing decides whether the span
+        // lies on the surface.
+        Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
+        Err(PoseRefusal::Unbuilt(_)) => Err(DoorRefusal::Invariant(DESYNC)),
+    }
+}
+
+/// **The conic × torus method**: the roots of an isolated conic from
+/// what its pose computed. A circle parallel to the axis, its extremes
+/// placed: the contours it crosses, in closed form ([`parallel_roots`]);
+/// otherwise the walk on the conic's distance from the torus, of degree
+/// two on a circle and four on an ellipse, read past what it refuses
+/// ([`crate::conic_distance`], module docs, "The walk").
+///
+/// # Errors
+///
+/// A kernel fault's readings: a carrier, a surface or a form of another
+/// arm, or a walk's fault.
+pub(super) fn torus_method<T: Decide>(
+    span: &crate::curve_pair::Span<'_, T>,
+    torus: &geom::Surface<T>,
+    form: super::pose::Formed<T>,
+    band: Band,
+) -> Result<super::cross::Walked<T>, &'static str> {
+    use super::pose::Formed;
+    let (t_center, t_axis, major_radius, minor_radius) = torus_data(torus).ok_or(DESYNC)?;
+    let (t0, t1) = span.params();
+    match (span.carrier(), form) {
+        (&geom::Curve3::Circle(circle), Formed::TorusParallel { far, near }) => {
+            let axes = axes(&circle, (t_center, t_axis));
+            let contours = contours(&circle, (major_radius, minor_radius), &axes, (t0, t1));
+            super::cross::Walked::of_core(
+                (t0, t1),
+                parallel_roots(
+                    &circle,
+                    (major_radius, minor_radius),
+                    &axes,
+                    &contours,
+                    (far, near),
+                    band,
+                ),
+            )
+        }
+        (geom::Curve3::Circle(..), Formed::TorusWalk) => {
+            let conic = span.carrier().conic().ok_or(DESYNC)?;
+            super::ellipse_torus::torus_walk(
+                (&conic, torus),
+                (t_center, t_axis, major_radius, minor_radius),
+                (t0, t1),
+                (2, &CIRCLE_TORUS_ROWS),
+                band,
+            )
+        }
+        (geom::Curve3::Ellipse(..), Formed::TorusWalk) => {
+            let conic = span.carrier().conic().ok_or(DESYNC)?;
+            super::ellipse_torus::torus_walk(
+                (&conic, torus),
+                (t_center, t_axis, major_radius, minor_radius),
+                (t0, t1),
+                (4, &super::ellipse_torus::TORUS_ROWS),
+                band,
+            )
+        }
+        _ => Err("the conic × torus method was handed a form of another arm"),
+    }
+}
+
+/// A torus's centre, axis and radii, or `None` for another kind.
+fn torus_data<T: geom_core::Real>(
+    torus: &geom::Surface<T>,
+) -> Option<(Point3<T>, UnitVec3<T>, T, T)> {
+    match *torus {
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis) = (frame.origin(), frame.axis_unit());
+            Some((center, axis, major_radius, minor_radius))
+        }
+        _ => None,
+    }
+}
+
+/// **The circle's placement against the torus's axis**: the tilt of its
+/// axis times its radius (the amplitude of its height about the torus
+/// axis), its centre's height along that axis, and its centre's offset
+/// across it.
+pub(crate) struct Axes<T: geom_core::Real> {
+    pub(super) tilt: T,
+    pub(super) h0: T,
+    pub(super) w_perp: Vec3<T>,
+    pub(super) offset: T,
+}
+
+/// [`Axes`] of `circle` against the torus `(center, axis)`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+pub(super) fn axes<T: Decide>(
+    circle: &geom::Circle<T>,
+    (t_center, t_axis): (Point3<T>, UnitVec3<T>),
+) -> Axes<T> {
+    let tilt = circle.radius() * circle.axis().cross(t_axis.get()).norm();
     let (h0, w_perp) = geom::Line {
         origin: t_center,
         dir: t_axis,
     }
-    .param_and_offset(center);
-    let offset = w_perp.norm();
-    let parallel = matches!(
-        decide("circle_torus_coaxial_tilt", Margin::of(tilt), band),
-        Ok(Sign::Zero)
+    .param_and_offset(circle.frame().origin());
+    Axes {
+        tilt,
+        h0,
+        offset: w_perp.norm(),
+        w_perp,
+    }
+}
+
+/// **A coaxial carrier's constant residual and its spread** (module
+/// docs, "The special poses"): every carrier point lies within
+/// `δ = offset + √2·tilt` of the coaxial circle of the same radius (a
+/// translation by the offset, then a turn of at most a right angle, whose
+/// chord `2ρ·sin(α/2)` is at most `√2·ρ·sin α`), on which the residual is
+/// constant. The residual is `(g² − r²)/2r` in the distance `g` from the
+/// core circle, which is 1-Lipschitz, so between two points `d` apart
+/// with `g` at most `G` it moves at most `d·G/r`; every point in play has
+/// `g ≤ g₀ + 2δ`. The reading at `θ = 0` is within `δ·G/r` of the coaxial
+/// value and so is every carrier point: the spread is twice that.
+pub(super) fn coaxial<T: Decide>(
+    circle: &geom::Circle<T>,
+    torus: &geom::Surface<T>,
+    minor_radius: T,
+    axes: &Axes<T>,
+) -> (T, T) {
+    let two = T::from_f64(2.0);
+    let constant = crate::implicit_residual(torus, circle.point_at(T::zero()));
+    let delta = axes.offset + T::from_f64(core::f64::consts::SQRT_2) * axes.tilt;
+    let g0 = (minor_radius.powi(2) + two * minor_radius * constant)
+        .max(T::zero())
+        .sqrt();
+    (constant, two * delta * (g0 + two * delta) / minor_radius)
+}
+
+/// **The meridian rung's deviation** ([`meridian_deviation`]), with the
+/// centre term's rounding: `w₀` and its split along the axis are read off
+/// coordinates as large as `|C| + |c|`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+pub(super) fn meridian<T: Decide>(
+    circle: &geom::Circle<T>,
+    (t_center, t_axis, major_radius, minor_radius): (Point3<T>, Vec3<T>, T, T),
+    axes: &Axes<T>,
+) -> T {
+    let origin = Point3::new(T::zero(), T::zero(), T::zero());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let rounding = rounding_charge(
+        (circle.frame().origin() - origin).norm() + (t_center - origin).norm() + major_radius,
     );
-    if parallel {
-        return match decide("circle_torus_coaxial_offset", Margin::of(offset), band) {
-            // Coaxial: the residual is one value along the carrier, to
-            // within its spread about the reading at `θ = 0`. Every
-            // carrier point lies within `δ = offset + √2·tilt` of the
-            // coaxial circle of the same radius (a translation by the
-            // offset, then a turn of at most a right angle, whose chord
-            // `2ρ·sin(α/2)` is at most `√2·ρ·sin α`), on which the
-            // residual is constant. The residual is `(g² − r²)/2r` in
-            // the distance `g` from the core circle, which is
-            // 1-Lipschitz, so between two points `d` apart with `g` at
-            // most `G` it moves at most `d·G/r`; every point in play has
-            // `g ≤ g₀ + 2δ`. The reading is within `δ·G/r` of the
-            // coaxial value and so is every carrier point: the spread is
-            // twice that.
-            Ok(Sign::Zero) => {
-                let constant = crate::implicit_residual(torus, point_at(T::zero()));
-                let delta = offset + T::from_f64(core::f64::consts::SQRT_2) * tilt;
-                let g0 = (minor_radius.powi(2) + two * minor_radius * constant)
-                    .max(T::zero())
-                    .sqrt();
-                let spread = two * delta * (g0 + two * delta) / minor_radius;
-                Ok(door_refusal(constant_residual_roots(
-                    constant,
-                    spread,
-                    "circle_torus_coaxial_residual",
-                    band,
-                ))?
-                .map(Roots::widen))
-            }
-            Ok(Sign::Positive) => door_refusal(parallel_axes_roots(
-                &ParallelPose {
-                    circle,
-                    w_perp,
-                    offset,
-                    h0,
-                    tilt,
-                    t0,
-                    t1,
-                },
-                torus,
-                major_radius,
-                minor_radius,
-                band,
-            )),
-            // An in-band offset is a near-coaxial pose neither arm can
-            // stand behind.
-            Err(diag) => Err(DoorRefusal::Escalated(diag)),
-            Ok(Sign::Negative) => unreachable!("a norm reads no negative offset"),
-        };
-    }
-
-    // A meridian: `F ≡ 0`, which the ladder cannot answer, decided on
-    // its point deviation (module docs, "The special poses").
-    {
-        // The centre term's rounding: `w₀` and its split along the axis
-        // are read off coordinates as large as `|C| + |c|`.
-        let origin = Point3::new(T::zero(), T::zero(), T::zero());
-        let rounding =
-            rounding_charge((center - origin).norm() + (t_center - origin).norm() + major_radius);
-        let deviation = meridian_deviation(
-            axis,
-            radius,
-            w_perp,
-            offset,
-            h0,
-            t_axis,
-            major_radius,
-            minor_radius,
-        ) + rounding;
-        match decide("circle_torus_meridian", Margin::of(deviation), band) {
-            Ok(Sign::Zero) => return Ok(Ok(Roots::On(OnCarrier))),
-            Ok(Sign::Positive) => {}
-            Ok(Sign::Negative) => {
-                return Err(DoorRefusal::Invariant(
-                    "a meridian deviation, a sum of lengths, read negative",
-                ));
-            }
-            Err(diag) => return Err(DoorRefusal::Escalated(diag)),
-        }
-    }
-
-    // `F` along the carrier from the torus's one home along a conic
-    // ([`crate::ConicTorusHarmonics`]): of degree two on a circle, its
-    // third and fourth harmonics no more than the frame's rounding. The
-    // walk's bound on `|F⁗|` charges `2⁴·noise` (Bernstein at degree two),
-    // and theirs as computed is up to `4⁴·dropped`, so they are charged
-    // sixteen-fold. The rounding share covers the rest of the degree-four
-    // `F` the jet reads: the exact third and fourth harmonics against the
-    // computed ones, and the jet's exact `v̂ = n̂ × û` against the rounded
-    // `v_ref` the harmonics are built from.
-    let h = crate::conic_torus_harmonics(
-        &circle,
-        geom::Line {
-            origin: t_center,
-            dir: t_axis,
-        },
+    meridian_deviation(
+        circle.axis(),
+        circle.radius(),
+        axes.w_perp,
+        axes.offset,
+        axes.h0,
+        t_axis,
         major_radius,
         minor_radius,
-    );
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let dropped = hypot(h.cos[3], h.sin[3]) + hypot(h.cos[4], h.sin[4]);
-    let harmonics = DegreeTwo::new(h.cos[0], h.cos[1], h.sin[1], h.cos[2], h.sin[2]);
-    // The lever (module docs, "The lever").
-    let lever = (two * radius).min(major_radius + minor_radius);
-    // The walk's Taylor terms, read at the point (module docs, "The
-    // harmonics' noise, and the jet").
-    let jet = |theta| {
-        crate::conic_torus_jet(
-            &circle,
-            geom::Line {
-                origin: t_center,
-                dir: t_axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
-    };
-    let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
-    door_half_angle_roots(
-        &harmonics,
-        |theta| crate::implicit_residual(torus, point_at(theta)),
-        HalfAngleFrame {
-            walk: SubdivisionFrame {
-                t0,
-                t1,
-                speed_hi: radius,
-                noise,
-                f_per_metre: crate::ring_floor(ring),
-                // The clear margin is read through the torus's ceiling on
-                // `|F|` per metre, as the ellipse × torus door reads it:
-                // a lower bound on the residual, so a piece reads clear
-                // only past the band.
-                f_per_metre_hi: h.f_per_metre_surface,
-                residual_reach: Some(minor_radius / two),
-            },
-            jet: Some(Local {
-                at: &jet,
-                fourth: harmonics.poly().fourth_bound(noise),
-                degree: 2,
-            }),
-            speed_lo: radius,
-            lever,
-        },
-        &CIRCLE_TORUS_ROWS,
-        &RootSlack {
-            row: ROOT_SLACK,
-            residual: &|theta| {
-                crate::conic_torus_implicit(
-                    &circle,
-                    geom::Line {
-                        origin: t_center,
-                        dir: t_axis,
-                    },
-                    major_radius,
-                    minor_radius,
-                    theta,
-                )
-            },
-            f_per_metre_hi: T::one(),
-        },
-        band,
-    )
+    ) + rounding
 }
 
 /// **A bound on every carrier point's distance from the torus, read as
@@ -441,7 +361,7 @@ pub fn circle_torus_roots<T: Decide>(
 /// The sum is then no bound, but it is never Zero, because its centre
 /// term alone is at least `R/2`, which is past the band.
 #[allow(clippy::too_many_arguments)]
-fn meridian_deviation<T: geom_core::Real>(
+pub(super) fn meridian_deviation<T: geom_core::Real>(
     axis: Vec3<T>,
     radius: T,
     w_perp: Vec3<T>,
@@ -464,27 +384,10 @@ fn meridian_deviation<T: geom_core::Real>(
     off_centre + (radius - r).abs() + tilt
 }
 
-/// The parallel-axes pose's data ([`parallel_axes_roots`]).
-struct ParallelPose<T: geom_core::Real> {
-    /// The carrier.
-    circle: geom::Circle<T>,
-    /// The carrier centre's offset from the torus axis, perpendicular
-    /// to it, and its length.
-    w_perp: Vec3<T>,
-    offset: T,
-    /// The carrier centre's height along the torus axis.
-    h0: T,
-    /// The amplitude of the carrier's height about `h0` (in band here).
-    tilt: T,
-    /// The arc: roots are reported within `π` of its midpoint.
-    t0: T,
-    t1: T,
-}
-
 /// Where one extreme of the carrier's distance from the torus axis sits
 /// among the plane's contour circles `ρ− < ρ+`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Band3 {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Band3 {
     /// `ρ < ρ−`: in the hole.
     Hole,
     /// `ρ− < ρ < ρ+`: inside the tube.
@@ -509,121 +412,95 @@ enum Band3 {
 /// residual at the extreme point, `C(θ₀)` or `C(θ₀ + π)`. Near the top
 /// or bottom of the tube the surface is nearly parallel to the plane, so
 /// an in-plane reach of `x` past a contour is a normal distance of only
-/// `x·√(r² − h₀²)/r`: deciding on the reach certified crossings whose
+/// `x·√(r² − h₀²)/r`: deciding on the reach would certify crossings whose
 /// bump the band cannot see. Each extreme is therefore placed by its own
-/// residual (`circle_torus_contour_residual`), and a bump in band
-/// is refused `Unsettled`.
+/// residual, and the pose decides the class on those placements
+/// (`super::pose`).
 ///
 /// **The tilt the pose was admitted with is carried, not dropped.** The
 /// pose is parallel only to within the band: the carrier's height
 /// varies by up to `tilt` about `h₀`. The residual `((ρ−R)² + h² −
 /// r²)/2r` then differs from the untilted one by at most
-/// `tilt·(2|h₀| + tilt)/2r` in `h`, plus the in-plane shortening of a
-/// tilted circle, at most `tilt²/ρc` in `ρ` at a slope of at most
-/// `(ρmax + R)/r` — and every residual margin is charged that much.
-///
-/// The remaining decisions are the plane's depth into the tube,
-/// `(r² − h₀²)/2r` — the residual of the tube's centre circle at that
-/// height, negated (`circle_torus_plane_height`), a screen: definitely
-/// negative is a miss, and a graze (zero or in the gap) defers to the
-/// extremes — and which side of the tube's centre circle an extreme
-/// outside the tube lies (`circle_torus_contour_side`, `ρ − R`, which is
-/// at least `√(r² − h₀²)` from zero there). At a graze both extremes
-/// outside the tube on one side of the centre circle are a miss, since
-/// the residual grows away from the ring the plane touches; otherwise the
-/// graze's refusal stands.
-fn parallel_axes_roots<T: Decide>(
-    pose: &ParallelPose<T>,
-    torus: &geom::Surface<T>,
-    major_radius: T,
-    minor_radius: T,
-    band: Band,
-) -> Result<CircleRoots<T>, RootRefusal> {
-    let &ParallelPose {
-        circle:
-            geom::Circle {
-                frame:
-                    geom::Frame {
-                        origin: center,
-                        u_ref,
-                        ..
-                    },
-                radius,
-            },
+/// `tilt·(2|h₀| + tilt)/2r` in `h` (`charge_h`), plus the in-plane
+/// shortening of a tilted circle, at most `tilt²/ρc` in `ρ` at a slope of
+/// at most `(ρmax + R)/r` — and every residual margin is charged that
+/// much, doubled (`charge`): an interior point of the arc between the two
+/// extremes is moved by both the tilt of its own position and the tilt's
+/// shift of where the extremes fall.
+pub(super) struct Contours<T: geom_core::Real> {
+    /// The plane's depth into the tube, `(r² − h₀²)/2r`.
+    pub(super) depth: T,
+    /// The tilt's charge on the plane's height.
+    pub(super) charge_h: T,
+    /// The tilt's charge on every residual margin.
+    pub(super) charge: T,
+    /// The carrier's farthest point from the torus axis, along `+w⊥`,
+    /// within half a turn of the span's middle.
+    pub(super) theta0: T,
+    /// The carrier's least and greatest distance from the torus axis.
+    pub(super) rho: (T, T),
+    /// The span's middle, roots are reported within half a turn of.
+    pub(super) middle: T,
+}
+
+/// [`Contours`] of `circle` against the torus `(R, r)`.
+pub(super) fn contours<T: Decide>(
+    circle: &geom::Circle<T>,
+    (major_radius, minor_radius): (T, T),
+    axes: &Axes<T>,
+    (t0, t1): (T, T),
+) -> Contours<T> {
+    let radius = circle.radius();
+    let two = T::from_f64(2.0);
+    let Axes {
+        tilt,
+        h0,
         w_perp,
         offset,
-        h0,
-        tilt,
-        t0,
-        t1,
-    } = pose;
-    let v_ref = pose.circle.frame.v_ref();
-    let two = T::from_f64(2.0);
+    } = *axes;
     let charge_h = tilt * (two * h0.abs() + tilt) / (two * minor_radius);
-    let depth = (minor_radius.powi(2) - h0.powi(2)) / (two * minor_radius);
-    // A plane that grazes the tube meets it only about the ring of its
-    // top or bottom, of radius `R`: the depth is a screen, and the
-    // extremes' placements below say whether the carrier comes near that
-    // ring. The graze's own refusal stands only where it does.
-    let graze: Option<RootRefusal> =
-        match crate::roots::spread_signs("circle_torus_plane_height", depth, charge_h, band) {
-            Ok((Sign::Positive, _)) => None,
-            // Definitely past the top or bottom of the tube, even charged.
-            Ok((_, Sign::Negative)) => return Ok(CircleRoots::Miss),
-            Ok(_) => Some(Unsettled::Tangency.into()),
-            Err(gap) => Some(gap.into()),
-        };
     let rho_max = radius + offset;
-    let rho_min = (radius - offset).abs();
-    // Doubled: the bound above is for a point whose height and in-plane
-    // radius the tilt moves once; an interior point of the arc between
-    // the two extremes is moved by both the tilt of its own position and
-    // the tilt's shift of where the extremes fall, which the doubling
-    // covers.
-    let charge = two * (charge_h + tilt.powi(2) / radius * (rho_max + major_radius) / minor_radius);
-    // `θ₀`: the carrier's farthest point from the torus axis, along
-    // `+w_perp`, read within half a turn of the span's middle.
     let middle = geom::mid_param(t0, t1);
-    let theta0 = geom::Azimuth::of(w_perp.dot(v_ref), w_perp.dot(u_ref)).near(middle);
-    let place = |theta: T, rho: T| -> Result<Option<Band3>, Indeterminate> {
-        let (s, c) = theta.sin_cos();
-        let res =
-            crate::implicit_residual(torus, center + u_ref * (radius * c) + v_ref * (radius * s));
-        match crate::roots::spread_signs("circle_torus_contour_residual", res, charge, band)? {
-            (_, Sign::Negative) => return Ok(Some(Band3::Tube)),
-            (Sign::Positive, _) => {}
-            _ => return Ok(None),
-        }
-        Ok(
-            match decide(
-                "circle_torus_contour_side",
-                Margin::of(rho - major_radius),
-                band,
-            )? {
-                Sign::Positive => Some(Band3::Beyond),
-                Sign::Negative => Some(Band3::Hole),
-                Sign::Zero => None,
-            },
-        )
-    };
-    let (Some(far), Some(near)) = (place(theta0, rho_max)?, place(theta0 + T::pi(), rho_min)?)
-    else {
-        return Err(Unsettled::Tangency.into());
-    };
-    // At a graze both extremes outside the tube on one side of the ring
-    // keep the whole carrier there, where the residual grows away from
-    // the ring: no point of it meets the torus.
-    if let Some(refusal) = graze {
-        return if far == near && far != Band3::Tube {
-            Ok(CircleRoots::Miss)
-        } else {
-            Err(refusal)
-        };
+    let (u_ref, v_ref) = (circle.u_ref(), circle.v_ref());
+    Contours {
+        depth: (minor_radius.powi(2) - h0.powi(2)) / (two * minor_radius),
+        charge_h,
+        charge: two * (charge_h + tilt.powi(2) / radius * (rho_max + major_radius) / minor_radius),
+        theta0: geom::Azimuth::of(w_perp.dot(v_ref), w_perp.dot(u_ref)).near(middle),
+        rho: ((radius - offset).abs(), rho_max),
+        middle,
     }
+}
+
+/// **The parallel arm's roots** ([`Contours`]), its extremes placed by
+/// the pose, `far` at `θ₀` and `near` at `θ₀ + π`: contour `ρ−` lies
+/// between them iff the near one is in the hole and the far one is not,
+/// `ρ+` iff the far one is beyond and the near one is not.
+///
+/// **Where the roots are, not just that they are.** The roots are placed
+/// as if the carrier were untilted; the tilt moves the residual by up to
+/// `charge`, and the residual's slope along the carrier at a contour
+/// crossing is `(|ρ± − R|/r)·(ρc·d·sin spread/ρ±)` per radian, so the
+/// true roots lie within `charge/slope` radians of these, plus the `acos`
+/// argument's own rounding, `δc/sin spread`. That arc length must be
+/// inside the band (`circle_torus_root_slack`), or a caller's span and
+/// trim decisions are on the wrong point.
+///
+/// # Errors
+///
+/// [`Unsettled::Meter`] for a root slack not definitely inside the band.
+pub(super) fn parallel_roots<T: Decide>(
+    circle: &geom::Circle<T>,
+    (major_radius, minor_radius): (T, T),
+    axes: &Axes<T>,
+    contours: &Contours<T>,
+    (far, near): (Band3, Band3),
+    band: Band,
+) -> Result<CircleRoots<T>, RootRefusal> {
+    let radius = circle.radius();
+    let two = T::from_f64(2.0);
+    let (offset, h0) = (axes.offset, axes.h0);
     let half = ((minor_radius.powi(2) - h0.powi(2)).max(T::zero())).sqrt();
-    // Contour ρ− lies between the extremes iff the near one is in the
-    // hole and the far one is not; ρ+ iff the far one is beyond and the
-    // near one is not.
     let crossed = [
         (
             major_radius - half,
@@ -634,58 +511,40 @@ fn parallel_axes_roots<T: Decide>(
             far == Band3::Beyond && near != Band3::Beyond,
         ),
     ];
+    let middle = contours.middle;
     let mut thetas = [T::zero(); 2 * crate::half_angle::MAX_DEGREE];
     let mut count = 0usize;
     for (contour, hit) in crossed {
         if !hit {
             continue;
         }
-        // Inside `[-1, 1]` by the placements above; the clamp is the
-        // rounding guard, not a decision.
+        // Inside `[-1, 1]` by the placements; the clamp is the rounding
+        // guard, not a decision.
         let c = ((contour.powi(2) - offset.powi(2) - radius.powi(2)) / (two * radius * offset))
             .max(T::zero() - T::one())
             .min(T::one());
         let spread = c.acos();
-        // **Where the roots are, not just that they are.** The roots are
-        // placed as if the carrier were untilted; the tilt moves the
-        // residual by up to `charge`, and the residual's slope along the
-        // carrier at a contour crossing is
-        // `(|ρ± − R|/r)·(ρc·d·sin spread/ρ±)` per radian, so the true
-        // roots lie within `charge/slope` radians of these — plus the
-        // `acos` argument's own rounding, `δc/sin spread`. That arc
-        // length must be inside the band, or a caller's span and trim
-        // decisions are on the wrong point.
         let sin_spread = (T::one() - c.powi(2)).max(T::zero()).sqrt();
         let slope = half / minor_radius * radius * offset * sin_spread / contour;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let rounding = rounding_charge(contour.powi(2) + offset.powi(2) + radius.powi(2))
             / (two * radius * offset);
-        let slack = radius * (charge / slope + rounding / sin_spread);
+        let slack = radius * (contours.charge / slope + rounding / sin_spread);
         match decide("circle_torus_root_slack", Margin::of(slack), band) {
-            Ok(Sign::Positive) => {
-                return Err(Unsettled::Meter {
-                    row: "circle_torus_root_slack",
-                }
-                .into());
-            }
-            // A NaN slack (a zero slope, which the placements above have
+            // A NaN slack (a zero slope, which the placements have
             // already refused as a graze) is `Err` and refuses too.
             Ok(Sign::Zero | Sign::Negative) => {}
-            Err(_) => {
+            Ok(Sign::Positive) | Err(_) => {
                 return Err(Unsettled::Meter {
                     row: "circle_torus_root_slack",
                 }
                 .into());
             }
         }
-        // Each root within half a turn of the span's middle, by
-        // `Period::near`'s span argument. What a caller may assume: the
-        // root is a crossing's angle within half a turn of the middle, as
-        // an enclosure. On a whole-turn span a root at one end is the same
-        // crossing as a root at the other, and it lands on the upper end
-        // (`Period::near`'s tie), so a caller reads a root against the
-        // span's ends (or as the point it names), never as an identity
-        // between two calls.
-        for theta in [theta0 + spread, theta0 - spread] {
+        // Each root within half a turn of the span's middle. A caller reads a root against the span's
+        // ends (or as the point it names), never as an identity between
+        // two calls.
+        for theta in [contours.theta0 + spread, contours.theta0 - spread] {
             thetas[count] = geom_core::period::Period::angle().near(theta, middle);
             count += 1;
         }
@@ -697,6 +556,10 @@ fn parallel_axes_roots<T: Decide>(
 
 #[cfg(test)]
 mod meridian_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod in_band_sweep;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -715,9 +578,205 @@ mod tests {
     use crate::curve_face::circle_roots::door_answer;
     use geom_core::{Bounds, Interval, Real, Tol};
 
+    /// The first cut's middle of piece `k` of a whole turn about `θ = 0`,
+    /// where the walk reads its first jets (`half_angle`'s first cut:
+    /// sixteen pieces, each end at the share `0.472…` of its sixteenth).
+    fn first_middle(k: u32) -> f64 {
+        use core::f64::consts::PI;
+        -PI + (PI / 8.0) * (f64::from(k) + 0.472_135_954_999_579_4 + 0.5)
+    }
+
+    /// A circle of radius `a` centred `(a + gap, 0, cz)` in the plane with
+    /// normal `(0, cos φ, sin φ)`: it passes `gap` from the `z` axis at
+    /// the parameter `m`.
+    fn through_the_axis(a: f64, cz: f64, phi: f64, gap: f64, m: f64) -> geom::Curve3<f64> {
+        let n = Vec3::new(0.0, phi.cos(), phi.sin());
+        let toward = Vec3::new(-1.0, 0.0, 0.0);
+        let u = toward * m.cos() - n.cross(toward) * m.sin();
+        let u = (u - n * u.dot(n)).normalize();
+        geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::new(a + gap, 0.0, cz), n, u),
+            geom_core::Size::fixture(a),
+        ))
+    }
+
+    /// The door on `carrier` over the whole turn against the torus about
+    /// the origin, judged against the exact oracle: `Ok(true)` a certified
+    /// answer that holds the settled standard (a miss with no true root),
+    /// `Ok(false)` a typed refusal, and `Err` a kernel fault or a wrong
+    /// answer.
+    fn judged(carrier: &geom::Curve3<f64>, (big, r): (f64, f64), eps: f64) -> Result<bool, String> {
+        use core::f64::consts::PI;
+        let surface = crate::curve_face::conic_oracle::torus(
+            Point3::origin(),
+            Vec3::unit_z(),
+            big,
+            r,
+            Tol::witness(),
+        );
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let truth = crate::curve_face::conic_oracle::exact::truth(carrier, &surface);
+        match circle_torus_roots(carrier, -PI, PI, &surface, band) {
+            Ok(Ok(CircleRoots::Certified(found))) => {
+                crate::curve_face::conic_oracle::settled(found.roots(), &truth, (-PI, PI), eps)
+                    .map(|()| true)
+            }
+            Ok(Ok(CircleRoots::Miss)) if truth.roots.is_empty() => Ok(true),
+            Ok(Ok(other)) => Err(format!("{other:?} on {} true roots", truth.roots.len())),
+            Ok(Err(_)) | Err(DoorRefusal::Escalated(_)) => Ok(false),
+            Err(other) => Err(format!("{other:?}")),
+        }
+    }
+
+    /// **A circle passing within 1e-12 to 1e-11 m of the torus's axis at a
+    /// first-cut middle is answered truly or refused typed** (module docs
+    /// of `crate::conic_distance`, "The spine"). Ten poses a search found
+    /// where the jet read at the cell's middle, dividing by `ρ ≈ 1e-11`,
+    /// gave `F‴` as noise and the walk read a cell clear through a true
+    /// dip of a micrometre, ending in `RootFault::ImpossibleCount`; each
+    /// against ten tubes about the one it was found on, at four bands.
+    /// Main answered all 400 truly.
+    #[test]
+    fn a_circle_through_the_tori_axis_is_answered_truly_or_refused_typed() {
+        const POSES: [(f64, f64, f64, f64, u32, f64); 10] = [
+            (
+                1.650_859_930_465_806_7,
+                -0.408_787_143_530_725_76,
+                0.788_852_821_326_970_5,
+                1e-11,
+                1,
+                0.790_487_921_900_537_2,
+            ),
+            (
+                1.438_847_088_059_253_7,
+                0.681_301_313_989_600_9,
+                1.986_227_185_602_675_2,
+                1e-11,
+                2,
+                0.934_205_888_990_838_2,
+            ),
+            (
+                0.584_488_639_191_596,
+                -0.144_880_074_953_092_96,
+                2.597_537_357_800_134,
+                1e-12,
+                13,
+                0.941_110_112_527_969_1,
+            ),
+            (
+                0.911_620_754_165_703_9,
+                0.348_855_302_670_237_45,
+                1.183_988_349_508_811,
+                1e-12,
+                8,
+                0.880_655_517_939_322_3,
+            ),
+            (
+                0.908_652_193_265_119_7,
+                -0.256_624_917_566_215_86,
+                2.427_563_379_685_773_6,
+                1e-11,
+                6,
+                0.891_086_834_196_746,
+            ),
+            (
+                1.127_648_195_312_135_1,
+                0.547_999_593_086_498,
+                2.260_928_748_847_884_4,
+                1e-12,
+                8,
+                0.923_912_001_767_407_6,
+            ),
+            (
+                1.267_931_460_204_048_6,
+                -0.618_309_272_760_760_1,
+                0.954_066_133_390_636_3,
+                1e-12,
+                6,
+                0.927_716_697_747_535_3,
+            ),
+            (
+                2.605_211_558_891_150_4,
+                0.777_152_602_579_985_5,
+                2.134_233_889_496_350_4,
+                1e-11,
+                2,
+                0.760_053_315_775_353_1,
+            ),
+            (
+                1.309_765_650_118_900_6,
+                -0.440_242_568_490_378_13,
+                1.068_542_659_714_053,
+                1e-11,
+                14,
+                0.837_067_805_956_592_9,
+            ),
+            (
+                1.113_643_145_683_689,
+                0.402_017_352_485_390_5,
+                0.789_323_706_752_304_8,
+                1e-12,
+                2,
+                0.880_245_759_551_835_4,
+            ),
+        ];
+        let (mut answered, mut refused) = (0, 0);
+        for (i, &(a, cz, phi, gap, k, r)) in POSES.iter().enumerate() {
+            let carrier = through_the_axis(a, cz, phi, gap, first_middle(k));
+            for dr in [-3e-6, -1e-6, -3e-7, 0.0, 3e-7, 1e-6, 3e-6, 1e-5, 1e-4, 1e-3] {
+                for eps in [1e-6, 1e-8, 1e-9, 1e-12] {
+                    match judged(&carrier, (1.0, r + dr), eps) {
+                        Ok(true) => answered += 1,
+                        Ok(false) => refused += 1,
+                        Err(why) => panic!("pose {i}, dr {dr:e}, ε {eps:e}: {why}"),
+                    }
+                }
+            }
+        }
+        assert_eq!(answered + refused, 400);
+        assert_eq!(answered, 400, "{refused} refused");
+    }
+
+    /// **A circle through the torus's core circle is answered truly or
+    /// refused typed**: the core circle is no spine of the step's jet,
+    /// which never divides by the distance from it (module docs of
+    /// `crate::conic_distance`, "The spine"). Circles in the plane of a
+    /// meridian through the core point `(R, 0, 0)`, passing it at 0 to
+    /// 1e-6 m, on three tori at three bands.
+    #[test]
+    fn a_circle_through_the_core_circle_is_answered_truly_or_refused_typed() {
+        let mut answered = 0;
+        for (big, r) in [(1.0, 0.25), (100.0, 0.01), (10.0, 9.9999)] {
+            for gap in [0.0, 1e-12, 1e-9, 1e-6] {
+                for a in [0.5 * r, 1.5 * r, 3.0 * r] {
+                    for tilt in [0.0, 0.3] {
+                        let n = Vec3::new(tilt, 1.0, 0.0).normalize();
+                        let dir = Vec3::new(1.0, 0.0, 0.2).normalize();
+                        let dir = (dir - n * dir.dot(n)).normalize();
+                        let centre = Point3::new(big, 0.0, 0.0) + dir * (a + gap);
+                        let carrier = geom::Curve3::Circle(geom::Circle::new(
+                            geom::Frame::new(centre, n, dir),
+                            geom_core::Size::fixture(a),
+                        ));
+                        for eps in [1e-6, 1e-9, 1e-12] {
+                            match judged(&carrier, (big, r), eps) {
+                                Ok(true) => answered += 1,
+                                Ok(false) => {}
+                                Err(why) => panic!(
+                                    "R {big} / r {r}, gap {gap:e}, a {a}, tilt {tilt}, ε {eps:e}: {why}"
+                                ),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(answered >= 180, "{answered} of 216 answered, main 180");
+    }
+
     /// The door on a circle given by its parts.
     #[allow(clippy::too_many_arguments)]
-    fn roots_of<T: Decide>(
+    fn roots_of<T: crate::ScalarLanes>(
         center: Point3<T>,
         axis: Vec3<T>,
         radius: T,
@@ -726,15 +785,11 @@ mod tests {
         t1: T,
         torus: &geom::Surface<T>,
         band: Band,
-    ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal<crate::TorusRefusal>> {
-        let carrier = geom::Curve3::Circle(geom::Circle {
-            frame: geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-            radius,
-        });
+    ) -> Result<Result<CircleRoots<T>, Unsettled>, DoorRefusal> {
+        let carrier = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(center, axis, u_ref),
+            geom_core::Size::fixture(radius),
+        ));
         circle_torus_roots(&carrier, t0, t1, torus, band)
     }
 
@@ -755,11 +810,12 @@ mod tests {
 
     fn torus<T: geom_core::Real>() -> geom::Surface<T> {
         geom::Surface::Torus {
-            center: Point3::new(T::zero(), T::zero(), T::zero()),
-            axis: Vec3::new(T::zero(), T::zero(), T::one()),
-            major_radius: T::from_f64(R),
-            minor_radius: T::from_f64(RT),
-            u_ref: Vec3::new(T::one(), T::zero(), T::zero()),
+            frame: geom::Frame::new(
+                Point3::new(T::zero(), T::zero(), T::zero()),
+                Vec3::new(T::zero(), T::zero(), T::one()),
+                Vec3::new(T::one(), T::zero(), T::zero()),
+            ),
+            ring: geom::RingTorus::fixture_at(R, RT, geom_core::Tol::witness()),
         }
     }
 
@@ -1235,8 +1291,8 @@ mod tests {
                 matches!(
                     &got,
                     Ok(Err(_))
-                        | Err(DoorRefusal::Escalated(Indeterminate {
-                            predicate: Some("circle_torus_contour_residual"),
+                        | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
+                            predicate: Some("curve_face_pose_contour_residual"),
                             ..
                         },))
                 ),
@@ -1244,14 +1300,14 @@ mod tests {
             );
         }
     }
-    /// **Circles lying ON the torus, whatever their pose.** `F` is
-    /// identically zero along them, so its coefficients are rounding
+    /// **Circles lying ON the torus, whatever their pose, read `On`.** `F`
+    /// is identically zero along them, so its coefficients are rounding
     /// noise and the conditioning ratio can read anything. A meridian
-    /// circle, at several azimuths, is the meridian rung's
-    /// `On`; a Villarceau circle has no rung, and the pole's own
-    /// residual decision refuses it.
+    /// circle, at several azimuths, is the meridian rung's shape, which
+    /// the within-band reader's first stage reads; a Villarceau circle
+    /// has no closed form, and the reader's enclosure reads it.
     #[test]
-    fn circles_lying_on_the_torus_are_meridians_or_uncertain() {
+    fn circles_lying_on_the_torus_read_on_it() {
         let mut poses = Vec::new();
         let tilt = (RT / R).asin();
         for k in 0..24 {
@@ -1280,11 +1336,7 @@ mod tests {
                 let got = door(pose, t0, t1);
                 let want_meridian = i % 2 == 0;
                 assert!(
-                    if want_meridian {
-                        matches!(got, Ok(CircleRoots::On(_)))
-                    } else {
-                        got.is_err()
-                    },
+                    matches!(got, Ok(CircleRoots::On(_))),
                     "pose {i} (a {}), arc [{t0}, {t1}]: {got:?}",
                     if want_meridian {
                         "meridian"
@@ -1468,8 +1520,8 @@ mod tests {
             matches!(
                 &got,
                 Ok(Err(_))
-                    | Err(DoorRefusal::Escalated(Indeterminate {
-                        predicate: Some("circle_torus_contour_residual"),
+                    | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
+                        predicate: Some("curve_face_pose_contour_residual"),
                         ..
                     },))
             ),
@@ -1515,9 +1567,9 @@ mod tests {
     /// executed): `ρ = 100` dipping 9.8e-8 m into the tube at `θ = 0`.
     /// `F`'s coefficients are `~ρ⁴`, so its `f64` rounding is about
     /// `ρ⁴·u` — a residual noise near 1e-7 m, above the dip — and the
-    /// unmetered door certified `Miss`. Read at the point (module docs,
-    /// "The harmonics' noise, and the jet"), the walk answers the dip's
-    /// two roots or refuses, on both lanes.
+    /// unmetered door certified `Miss`. The walk reads the conic's distance
+    /// at the point (module docs, "The walk"; `crate::conic_distance`), and
+    /// answers the dip's two roots or refuses, on both lanes.
     #[test]
     fn a_large_circles_dip_below_its_own_noise_is_not_certified_away() {
         let pose = Pose {
@@ -1545,14 +1597,16 @@ mod tests {
             "the pose dips into the tube at θ = 0: {dip:?}"
         );
         // The dip is chosen against the default band, pinned: at a band
-        // wider than 9.8e-8 m it is a graze the band calls touching.
+        // wider than 9.8e-8 m it is a graze the band calls touching. The
+        // turn is read whole: on a shorter arc the dip is off it, and its
+        // refusal set aside.
         let got = roots_of(
             Point3::from_array(pose.c),
             v3(pose.n),
             pose.rho,
             v3(pose.u),
             0.5017,
-            3.7658,
+            0.5017 + core::f64::consts::TAU,
             &torus(),
             fixed_band(),
         )
@@ -1577,7 +1631,7 @@ mod tests {
             Interval::from_f64(pose.rho),
             v3(pose.u),
             Interval::from_f64(0.5017),
-            Interval::from_f64(3.7658),
+            Interval::from_f64(0.5017 + core::f64::consts::TAU),
             &torus(),
             fixed_band(),
         );
@@ -1608,11 +1662,13 @@ mod tests {
     }
 
     /// The door on [`grazing`] poses of radius `rho` at four azimuths and
-    /// each of `depths`, under `band`. Every answer must match the
-    /// direct-residual oracle on the arc — a dip's two roots, each within
-    /// `band`'s escalation threshold of the truth (span and trim decide
-    /// on it), or a clearance's none. Answers the number answered and
-    /// each refusal with its depth.
+    /// each of `depths`, under `band`. A miss must match the
+    /// direct-residual oracle on the arc, and a certified answer hold the
+    /// settled standard against the exact oracle
+    /// ([`super::super::conic_oracle::settled`]: the count, which root
+    /// each stands for, and its point's distance, not where along the arc
+    /// it stands). Answers the number answered and each refusal with its
+    /// depth.
     fn graze_answers(rho: f64, depths: &[f64], band: Band) -> (u32, Vec<(f64, Option<Unsettled>)>) {
         graze_answers_at([0.0; 3], rho, depths, band)
     }
@@ -1629,11 +1685,12 @@ mod tests {
     ) -> (u32, Vec<(f64, Option<Unsettled>)>) {
         let (mut answered, mut refused) = (0, Vec::new());
         let far_torus = geom::Surface::Torus {
-            center: Point3::from_array(far),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            major_radius: R,
-            minor_radius: RT,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::from_array(far),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(R, RT, geom_core::Tol::witness()),
         };
         for alpha in [0.3_f64, 1.9, 3.4, 5.1] {
             for &depth in depths {
@@ -1683,20 +1740,18 @@ mod tests {
                         answered += 1;
                     }
                     Ok(Ok(CircleRoots::Certified(found))) => {
-                        let (count, thetas) = (found.count(), found.roots());
-                        let mut got: Vec<f64> = thetas[..count]
-                            .iter()
-                            .copied()
-                            .filter(|t| (t0..=t1).contains(t))
-                            .collect();
-                        got.sort_by(f64::total_cmp);
-                        assert_eq!(got.len(), truth.len(), "{label}: {got:?} vs {truth:?}");
-                        for (a, b) in got.iter().zip(&truth) {
-                            assert!(
-                                (a - b).abs() * rho < band.escalate(),
-                                "{label}: root {a} vs {b}, {} m apart",
-                                (a - b).abs() * rho
-                            );
+                        let carrier = geom::Curve3::Circle(geom::Circle::new(
+                            geom::Frame::new(Point3::from_array(at_far), v3(pose.n), v3(pose.u)),
+                            geom_core::Size::fixture(pose.rho),
+                        ));
+                        let exact = super::super::conic_oracle::exact::truth(&carrier, &far_torus);
+                        if let Err(why) = super::super::conic_oracle::settled(
+                            found.roots(),
+                            &exact,
+                            (t0, t1),
+                            band.zero(),
+                        ) {
+                            panic!("{label}: {why}");
                         }
                         answered += 1;
                     }
@@ -1712,49 +1767,33 @@ mod tests {
     /// circles grazing the tube with an extremum depth of
     /// ±{1.6e-8, 1e-7, 1e-6, 1e-5} m, at radii 10 to 1000 m
     /// ([`graze_answers`]). The walk reads its Taylor terms at the point
-    /// (module docs, "The harmonics' noise, and the jet"):
-    /// through the harmonics' `ρ⁴` noise it refused every pose from
-    /// `ρ = 30`. At `ρ = 1000` the shallowest dip's crossings are too
-    /// shallow for the point's own rounding, `u·|C|`, to place within
-    /// the band, and its root slack refuses.
+    /// (module docs, "The walk"): read through the harmonics' `ρ⁴` noise,
+    /// an earlier walk refused every pose from `ρ = 30`. A root is admitted on its monotone piece with no test of
+    /// its steepness (`crate::conic_distance`), so the shallowest dip at
+    /// `ρ = 1000`, which a root-slack meter refused, is answered too.
     #[test]
     fn no_wrong_certified_answer_across_circle_radii() {
         let depths = [-1e-5, -1e-6, -1e-7, -1.6e-8, 1.6e-8, 1e-7, 1e-6, 1e-5];
         for rho in [10.0, 30.0, 100.0, 300.0, 1000.0] {
             let (answered, refused) = graze_answers(rho, &depths, fixed_band());
-            if rho < 1000.0 {
-                assert_eq!(answered, 32, "ρ {rho}: refused {refused:?}");
-            } else {
-                assert_eq!(answered, 28, "ρ {rho}: refused {refused:?}");
-                assert!(
-                    refused
-                        .iter()
-                        .all(|&(d, why)| d == -1.6e-8
-                            && matches!(why, Some(Unsettled::Meter { .. }))),
-                    "ρ {rho}: refused {refused:?}"
-                );
-            }
+            assert_eq!(answered, 32, "ρ {rho}: refused {refused:?}");
         }
     }
 
     /// **A graze at the box's edge** (D4: no coordinate past 1 km): the
     /// torus at `(800, −600, 450)`, circles grazing it by ±{2e-11, 5e-11,
-    /// 2e-10} m at `ε = 1e-12` are answered truly or refused
-    /// ([`graze_answers_at`]). The dips refuse on their root slack, read
-    /// at the point's `u·|C|`; the jet's charge is pinned by
-    /// [`JET_CHARGE_POSES`].
+    /// 2e-10} m at `ε = 1e-12`, at four azimuths, are all answered truly
+    /// ([`graze_answers_at`]): the walk admits a root on its monotone
+    /// piece, so none refuses (a root-slack meter refused the dips).
     #[test]
     fn a_graze_in_a_far_frame_is_answered_truly_or_not_at_all() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         let depths = [-2e-10, -5e-11, -2e-11, 2e-11, 5e-11, 2e-10];
         for rho in [1.0, 10.0, 100.0] {
             let (answered, refused) = graze_answers_at([800.0, -600.0, 450.0], rho, &depths, band);
-            assert_eq!(answered, 12, "ρ {rho}: refused {refused:?}");
             assert!(
-                refused
-                    .iter()
-                    .all(|&(d, why)| d < 0.0 && matches!(why, Some(Unsettled::Meter { .. }))),
-                "ρ {rho}: refused {refused:?}"
+                answered == 24 && refused.is_empty(),
+                "ρ {rho}: {answered} answered, refused {refused:?}"
             );
         }
     }
@@ -1848,13 +1887,20 @@ mod tests {
         ),
     ];
 
-    /// **The jet is read at the torus's offset, and charged**: on every
-    /// [`JET_CHARGE_POSES`] row the door's answer is the truth, each root
-    /// within `ε` of arc of one, or a refusal — and the far thin torus's
-    /// miss is answered. Formed at the frame's coordinates, the jet's
-    /// point charged `u·|C|` and that miss refused `Tangency`. With the
-    /// jet's charge cut to `0.07×` or less, the last row is a certified
-    /// miss; at `0.1×` none of the box's thin grazes found one.
+    /// Whether `t` lies on the arc `(t0, t1)`, at any turn of it.
+    fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
+        let (mid, half) = ((t0 + t1) / 2.0, (t1 - t0) / 2.0);
+        let turn = (mid - t).rem_euclid(core::f64::consts::TAU);
+        turn.min(core::f64::consts::TAU - turn) <= half
+    }
+
+    /// **A thin torus inside the box is answered truly or not at all**: on
+    /// every [`JET_CHARGE_POSES`] row the door's answer is the truth, each
+    /// root within `ε` of arc of one, or a refusal — and the far thin
+    /// torus's miss is answered. The poses were built against a walk that
+    /// charged its jet's rounding (a charge at the frame's coordinates
+    /// refused that miss `Tangency`); the walk now reads the conic's
+    /// distance at the point and charges nothing (`crate::conic_distance`).
     #[test]
     fn a_thin_torus_is_answered_truly_or_not_at_all_inside_the_box() {
         for (label, v, truth) in JET_CHARGE_POSES {
@@ -1862,15 +1908,17 @@ mod tests {
             let w = |i: usize| Vec3::new(v[i], v[i + 1], v[i + 2]);
             let (eps, rho) = (v[0], v[1]);
             let torus = geom::Surface::Torus {
-                center: p(11),
-                axis: w(14),
-                major_radius: v[17],
-                minor_radius: v[18],
-                u_ref: w(14).orthonormal_basis().0,
+                frame: geom::Frame::new(p(11), w(14), w(14).orthonormal_basis().0),
+                ring: geom::RingTorus::fixture(v[17], v[18], geom_core::Tol::witness()),
             };
             let band = Band::new(eps, 10.0 * eps).unwrap();
             match roots_of(p(2), w(5), rho, w(8), v[19], v[20], &torus, band) {
-                Ok(Ok(CircleRoots::Miss)) => assert!(truth.is_empty(), "{label}: a false miss"),
+                // A miss of the arc: off it, a refusal the walk set aside
+                // leaves its roots unread.
+                Ok(Ok(CircleRoots::Miss)) => assert!(
+                    truth.iter().all(|&t| !on_arc((v[19], v[20]), t)),
+                    "{label}: a false miss"
+                ),
                 Ok(Ok(CircleRoots::Certified(found))) => {
                     let mut got = found.roots()[..found.count()].to_vec();
                     got.sort_by(f64::total_cmp);
@@ -1905,8 +1953,10 @@ mod tests {
     /// The general arm's shallow crossings at `ε = 1e-12` that the `f64`
     /// lane once placed tens of bands from the truth, each as `[t0, t1 |
     /// centre | axis | ρ | u_ref | torus centre | torus axis | R, r]` with
-    /// its true crossings over the turn (mpmath at 70 digits on these
-    /// inputs' exact binary values, `v̂ = n̂ × û` exact).
+    /// its true crossings over the turn (mpmath at 70 digits on the polar
+    /// factor of the frames these inputs' exact binary values store,
+    /// decision 1 of PR 7131; read as reals, `v̂ = n̂ × û` exact, the
+    /// everyday pose's tangent pair moves 1.2e-10 rad).
     pub(super) const SHALLOW_POSES: [(&str, [f64; 20], &[f64]); 3] = [
         (
             "a near-parallel circle at the tube's top, its tilt in the gap",
@@ -1932,7 +1982,7 @@ mod tests {
                 1.0,
                 0.25,
             ],
-            &[2.685_922_411_422_998_5, 2.710_943_694_713_821_5],
+            &[2.685_922_411_422_938_5, 2.710_943_694_713_881],
         ),
         (
             "a ten-metre-scale torus",
@@ -1959,10 +2009,10 @@ mod tests {
                 0.302_517_561_644_429_8,
             ],
             &[
-                4.839_154_770_862_667_4e-5,
-                0.027_670_534_202_302_89,
+                4.839_154_727_764_309_6e-5,
+                0.027_670_534_202_314_266,
                 1.475_588_767_894_032_7,
-                6.283_137_001_569_704,
+                6.283_137_001_570_124,
             ],
         ),
         (
@@ -1990,35 +2040,59 @@ mod tests {
                 0.25,
             ],
             &[
-                3.126_822_588_620_022e-5,
-                0.589_305_912_820_224,
-                6.278_594_383_972_917_5,
-                6.283_153_825_613_722,
+                3.126_810_917_445_953e-5,
+                0.589_305_912_820_224_4,
+                6.278_594_383_971_298,
+                6.283_153_825_732_052,
             ],
         ),
     ];
 
+    /// A [`SHALLOW_POSES`] row's carrier and torus, on the frames the
+    /// oracle's pins are taken on (`shallow_sweep`'s `Pose`): the stated
+    /// bits admitted as they are, so the door reads the carrier the truth
+    /// was found on.
+    fn shallow_pose(v: &[f64; 20]) -> (geom::Curve3<f64>, geom::Surface<f64>) {
+        let p = |i: usize| Point3::new(v[i], v[i + 1], v[i + 2]);
+        let w = |i: usize| Vec3::new(v[i], v[i + 1], v[i + 2]);
+        let circle_frame = geom::Frame::admitted(p(2), w(5), w(9))
+            .unwrap_or_else(|| panic!("a pose's circle frame is rigid within rounding"));
+        let torus_frame = geom::Frame::admitted(p(12), w(15), w(15).orthonormal_basis().0)
+            .unwrap_or_else(|| panic!("a pose's torus frame is rigid within rounding"));
+        (
+            geom::Curve3::Circle(geom::Circle::new(
+                circle_frame,
+                geom_core::Size::fixture(v[8]),
+            )),
+            geom::Surface::Torus {
+                frame: torus_frame,
+                ring: geom::RingTorus::fixture(v[18], v[19], geom_core::Tol::witness()),
+            },
+        )
+    }
+
     /// The door on a [`SHALLOW_POSES`] row: its certified roots as
     /// `(lo, hi)` pairs (`pair` reads one), or what it answered instead.
-    fn shallow_door<T: Decide>(
+    fn shallow_door<T: crate::ScalarLanes>(
         v: &[f64; 20],
         band: Band,
         pair: fn(T) -> (f64, f64),
     ) -> Result<Vec<(f64, f64)>, String> {
         let at = T::from_f64;
-        let p = |i: usize| Point3::new(at(v[i]), at(v[i + 1]), at(v[i + 2]));
-        let w = |i: usize| Vec3::new(at(v[i]), at(v[i + 1]), at(v[i + 2]));
-        let torus = geom::Surface::Torus {
-            center: p(12),
-            axis: w(15),
-            major_radius: at(v[18]),
-            minor_radius: at(v[19]),
-            u_ref: {
-                let (e, _) = Vec3::new(v[15], v[16], v[17]).orthonormal_basis();
-                Vec3::new(at(e.x), at(e.y), at(e.z))
+        let (carrier, torus) = shallow_pose(v);
+        let carrier = carrier.fixture_at(geom_core::lift::Stated(T::from_f64));
+        let torus = match torus {
+            geom::Surface::Torus { frame, ring } => geom::Surface::Torus {
+                frame: frame.fixture_at(T::from_f64),
+                ring: geom::RingTorus::fixture(
+                    at(ring.major_radius()),
+                    at(ring.minor_radius()),
+                    geom_core::Tol::witness(),
+                ),
             },
+            _ => unreachable!("a shallow pose is on a torus"),
         };
-        match roots_of(p(2), w(5), at(v[8]), w(9), at(v[0]), at(v[1]), &torus, band) {
+        match circle_torus_roots(&carrier, at(v[0]), at(v[1]), &torus, band) {
             Ok(Ok(CircleRoots::Certified(found))) => {
                 Ok(found.roots().iter().map(|&t| pair(t)).collect())
             }
@@ -2028,26 +2102,22 @@ mod tests {
         }
     }
 
-    /// **A shallow crossing's root is placed within the band, or the door
-    /// refuses** (`circle_torus_sub_root_slack`). At these poses the
-    /// residual's slope along the carrier at a root is `1e-8`–`1e-6`, so
-    /// the `f64` residual's rounding moves its sign change by up to
-    /// 1.66e-9 m of arc, 166 bands at `ε = 1e-12`, while the root still
-    /// reads ON the torus. Each pose is outside the band (at least
-    /// 1.2 `Kε` deep); on both lanes a certified answer must hold every
-    /// true root and each of its roots within `Kε` of arc of one.
+    /// **A shallow crossing's root stands for its true root, or the door
+    /// refuses.** At these poses the residual's slope along the carrier at
+    /// a root is `1e-8`–`1e-6`, so the `f64` residual's rounding moves its
+    /// sign change by up to 1.66e-9 m of arc, 166 bands at `ε = 1e-12`,
+    /// while the root still reads ON the torus. Each pose is outside the
+    /// band (at least 1.2 `Kε` deep); on both lanes a certified answer
+    /// must hold the settled standard against the exact oracle
+    /// ([`super::super::conic_oracle::settled`]: the count, which root
+    /// each stands for, and its point's distance, not where along the arc
+    /// it stands), each end of an `Interval` root judged.
     #[test]
     fn a_shallow_crossings_root_is_within_the_band_or_refused() {
-        use core::f64::consts::TAU;
         let band = Band::new(1e-12, 1e-11).unwrap();
-        let reach = 1e-11;
-        for (label, v, truth) in SHALLOW_POSES {
-            let rho = v[8];
-            let off = |(lo, hi): (f64, f64), t: f64| {
-                let (mid, half) = ((lo + hi) / 2.0, (hi - lo) / 2.0);
-                let turn = (mid - t).rem_euclid(TAU);
-                (turn.min(TAU - turn) - half).max(0.0) * rho
-            };
+        for (label, v, _) in SHALLOW_POSES {
+            let (carrier, torus) = shallow_pose(&v);
+            let exact = super::super::conic_oracle::exact::truth(&carrier, &torus);
             for (lane, got) in [
                 ("f64", shallow_door(&v, band, |t: f64| (t, t))),
                 (
@@ -2064,32 +2134,13 @@ mod tests {
                         panic!("{label} ({lane}): a refusal or the true roots, got {what}")
                     }
                 };
-                assert_eq!(
-                    roots.len(),
-                    truth.len(),
-                    "{label} ({lane}): the certified count"
-                );
-                for &r in &roots {
-                    let near = truth
-                        .iter()
-                        .map(|&t| off(r, t))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(
-                        near <= reach,
-                        "{label} ({lane}): certified root {r:?} lies {near:.3e} m of arc from \
-                         every true root, past the band's {reach:e}"
-                    );
-                }
-                for &t in truth {
-                    let near = roots
-                        .iter()
-                        .map(|&r| off(r, t))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(
-                        near <= reach,
-                        "{label} ({lane}): the true root {t} lies {near:.3e} m of arc from every \
-                         certified root"
-                    );
+                for end in [|r: &(f64, f64)| r.0, |r: &(f64, f64)| r.1] {
+                    let at: Vec<f64> = roots.iter().map(end).collect();
+                    if let Err(why) =
+                        super::super::conic_oracle::settled(&at, &exact, (v[0], v[1]), band.zero())
+                    {
+                        panic!("{label} ({lane}): {why}");
+                    }
                 }
             }
         }

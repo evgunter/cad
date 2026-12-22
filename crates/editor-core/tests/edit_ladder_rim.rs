@@ -5,7 +5,7 @@
 //! [`RoleSeg::BandFace`] and [`RoleSeg::BandSlit`].
 //!
 //! **What is first here is the ARGUMENT, not the roles.** All four
-//! already reach `names::emit_fillet` from the registry — the corpus's
+//! already reach `names::emit_blend` from the registry — the corpus's
 //! `die_composed` and `die_composed_tour` carve LADDER rims at their pip
 //! cavities, and `blend5_rim_support` drives the ANNULUS arm — but no
 //! NAME's argument is read anywhere. What `emit_blend::name_blend`'s
@@ -341,7 +341,7 @@ fn host_support(doc: &ProfileDoc, block: RecipeNodeId, fillet: RecipeNodeId) -> 
 /// the circle that argument sits on.
 fn position_of(doc: &ProfileDoc, block: RecipeNodeId, n: &StableName) -> (u32, u32) {
     let v = match n.path.first() {
-        Some(RoleSeg::LateralEdge(v) | RoleSeg::CapVertex(_, v)) => *v,
+        Some(RoleSeg::LateralEdge(v) | RoleSeg::CapVertex(_, v)) => v.clone(),
         Some(RoleSeg::RimEdge(_, run)) => run.pieces()[0].start(),
         other => panic!("{other:?} is not anchored at a profile piece"),
     };
@@ -351,7 +351,7 @@ fn position_of(doc: &ProfileDoc, block: RecipeNodeId, n: &StableName) -> (u32, u
         .find_map(|l| {
             (0..)
                 .map_while(|k| pieces.vertex(l, k).map(|at| (k, at)))
-                .find(|&(_, at)| at == v)
+                .find(|(_, at)| *at == v)
                 .map(|(k, _)| (u32::try_from(l).unwrap(), u32::try_from(k).unwrap()))
         })
         .unwrap_or_else(|| panic!("{n:?} names no piece of the profile"))

@@ -32,7 +32,7 @@ The same keying meets a revolve's caps. A half-turn revolve now leaves
 its two coplanar caps on one record (`sweep::revolve`,
 `RevolvedKind::Partial::coplanar_caps`), split by the axis edge. The
 witness is `crates/sweep/tests/torax_axial.rs`
-`torax_the_half_turn_lune_refuses_at_its_axis_edge`.
+`torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap`.
 
 2026-11-04: `lune(0.3, π)` is three faces: the sphere wall on its own
 record, and the two caps on one plane record, both at sense `true`, so
@@ -60,3 +60,7 @@ coplanar caps on one record. Whether to make it a
 program's call. The arm's other `TogetherAxialCorner` refusals keep
 their witnesses (`crates/sweep/tests/shell_curved_mouth.rs`
 `opening_a_tangent_dome_refuses_two_equidistant_roots`, the tie).
+
+2026-11-30 (STRUT U2, tier 3 checks maximal faces): the half turn now ends with the merge that makes its two caps one face, so `lune(0.3, π)` has no axis edge. `shell` at `t = 0.05` still refuses `TogetherEdgeDisagreement`, now at an edge of the one cap, gap 0.050254481002604094; the witness is renamed `torax_the_half_turn_lune_refuses_at_an_edge_of_its_one_cap`.
+
+2026-12-02 (STRUT U2, PR 7941 review): the witness now pins the measurement. The refused edge is the half circle the one cap meets the sphere wall along, pole `(0, 0.3, 0)` to pole `(0, −0.3, 0)`, and its gap is 0.050254481002604094, asserted to 1e-12.

@@ -22,8 +22,6 @@ use crate::fixture;
 use crate::wire;
 use test_utils::refusal::tagged;
 
-use std::sync::Arc;
-
 use editor_core::mate::SurfaceKind;
 use editor_core::pose::{PoseDef, PoseReadFault};
 use editor_core::{
@@ -312,20 +310,16 @@ fn a1_the_mate_follows_the_edited_face() {
         could_look(&s.doc, &ev).err()
     );
 
-    // Nothing stored twice: the target is the face's plane, flipped —
+    // Nothing stored twice: the target is the face's plane, opposed —
     // a read of the face, with no number of where it was.
     let mate = fixture::constraint(&s.doc, s.mate);
-    let to = mate.to;
-    let flipped = match s.doc.var(to).map(editor_core::Var::def) {
-        Some(VarDef::Pose(PoseDef::Flip { pose })) => pose.read,
-        other => panic!("the target is the cap's plane, flipped: {other:?}"),
-    };
+    assert_eq!(mate.sense(), Some(editor_core::MateSense::Opposed));
     assert!(
         matches!(
-            s.doc.var(flipped).map(editor_core::Var::def),
+            s.doc.var(mate.to.read).map(editor_core::Var::def),
             Some(VarDef::Pose(PoseDef::Plane { .. }))
         ),
-        "the flipped pose is the face read as a plane"
+        "the target is the face read as a plane"
     );
 }
 
@@ -624,11 +618,11 @@ fn a_vanished_name_refuses_where_its_reader_evaluates_never_at_the_door_or_load(
 
     // The load: the document holding the seat on the vanished face
     // loads with no store; what it then evaluates to is its reader's.
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
+    let text = save(&doc, Tol::witness()).expect("saves");
     let loaded =
         load(&text, Tol::witness()).expect("a seat on a vanished face loads with no store");
-    assert!(loaded.doc.bit_eq(&doc), "the seat as saved");
-    let ev = run(&loaded.doc, &s.opts);
+    assert!(loaded.bit_eq(&doc), "the seat as saved");
+    let ev = run(&loaded, &s.opts);
     assert!(
         matches!(
             target_refusal(&ev, s.mate).kind(),
@@ -715,7 +709,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
         earlier.value(mate),
         later.value(mate),
     ) {
-        (Some(a), Some(b)) => Arc::ptr_eq(&a.carry.contacts, &b.carry.contacts),
+        (Some(a), Some(b)) => same_carry(a, b),
         _ => false,
     };
     let placed = move |doc: &ProfileDoc, opts: &EvalOptions| {
@@ -819,14 +813,14 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
 #[test]
 fn the_seat_round_trips_byte_for_byte() {
     let s = seat("msolve9-wire", 1.0);
-    let text = save(&s.doc, &[], Tol::witness()).expect("saves");
+    let text = save(&s.doc, Tol::witness()).expect("saves");
     let loaded = load(&text, Tol::witness()).expect("loads with no store");
     assert_eq!(
-        loaded.doc.node(s.block_i),
+        loaded.node(s.block_i),
         s.doc.node(s.block_i),
         "the seat as itself"
     );
-    let again = save(&loaded.doc, &[], Tol::witness()).expect("re-saves");
+    let again = save(&loaded, Tol::witness()).expect("re-saves");
     assert_eq!(again, text, "byte for byte");
 }
 
@@ -888,6 +882,18 @@ fn c5_every_tracked_document_loads_on_this_wire_and_re_saves_identically() {
                 );
                 continue;
             }
+            // The read loop an older edit door wrote, kept as evidence of
+            // the load door's refusal
+            // (`a_read_through_a_pick_reaches_its_copy_however_spelled`):
+            // this tree's door writes none, and no other file is passed
+            // over for a loop.
+            Err(PersistError::Snapshot(editor_core::SnapshotError::ReadCycle { .. }))
+                if path.ends_with(
+                    "crates/editor-core/tests/golden/a_read_loop_through_a_pick_of_a_pick.cad",
+                ) =>
+            {
+                continue;
+            }
             Err(e) => panic!("{}: loads with no store: {e}", path.display()),
         };
         // Every mate the file spells — the snapshot's and any the edit
@@ -899,25 +905,25 @@ fn c5_every_tracked_document_loads_on_this_wire_and_re_saves_identically() {
                 .map(|o| o.keys().cloned().collect())
                 .unwrap_or_default();
             assert!(
-                keys == ["on", "orient", "to"],
-                "{}: a mate is two poses and an orientation: {mate}",
+                keys == ["on", "sensed", "to"] || keys == ["on", "to"],
+                "{}: a mate is two poses, and for a plane, an axis or a direction \
+                 its sense and orientation: {mate}",
                 path.display()
             );
             seen += 1;
         });
         let mates: usize = loaded
-            .doc
             .placements()
             .into_iter()
             .map(|p| {
-                fixture::bundle(&loaded.doc, p)
+                fixture::bundle(&loaded, p)
                     .iter()
                     .filter(|c| c.mate().is_some())
                     .count()
             })
             .sum();
         assert!(seen >= mates, "{}: the walk met every mate", path.display());
-        let again = save(&loaded.snapshot, &loaded.edits, Tol::witness())
+        let again = save(&loaded, Tol::witness())
             .unwrap_or_else(|e| panic!("{}: re-saves: {e}", path.display()));
         assert_eq!(again, text, "{}: re-saves byte for byte", path.display());
     }
@@ -939,4 +945,10 @@ fn every_mate(value: &serde_json::Value, f: &mut dyn FnMut(&serde_json::Value)) 
         serde_json::Value::Array(items) => items.iter().for_each(|v| every_mate(v, f)),
         _ => {}
     }
+}
+
+/// Whether two values hold one carry, by the allocation of the inputs
+/// it cites: every op that runs mints its own.
+fn same_carry(a: &editor_core::NodeValue<f64>, b: &editor_core::NodeValue<f64>) -> bool {
+    std::sync::Arc::ptr_eq(&a.carry.cited_inputs, &b.carry.cited_inputs)
 }

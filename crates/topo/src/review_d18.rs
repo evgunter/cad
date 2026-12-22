@@ -39,7 +39,7 @@
 //!   kill-anchor rows below do, for their own proofs, and assert nothing
 //!   about row 4); the site tally and the grep it came from are on the
 //!   row that owns the gap,
-//!   `work/probe/review-d18-drives-no-mekr-though-it-reaches-link-half-edges`.
+//!   `work/topo/review-d18-drives-no-mekr-though-it-reaches-link-half-edges`.
 //!
 //!   **Calling is not reaching, and the row says which it did.** It
 //!   prints an exposure per operator and ASSERTS it, per operator
@@ -152,7 +152,7 @@ fn mate_halves(body: &Body<f64>, edge: crate::entity::EdgeKey) -> (HalfEdgeKey, 
 /// trip anchored on a shared vertex rebinds `start` anchors and would
 /// perturb the fixture this helper is meant to leave alone.
 fn recycled_dead_half_edge(body: &mut Body<f64>, tol: Tol) -> HalfEdgeKey {
-    let seed = body.mvfs(p(50.0), true).unwrap();
+    let seed = body.mvfs(p(50.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -394,7 +394,7 @@ fn split_edge_dangling_prev_of_he_minus_panics_before_any_write() {
 fn kef_dangling_prev_of_he_panics_before_any_write() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -505,7 +505,7 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
             PI,
             Box::new(move || {
                 let mut body = Body::<f64>::new();
-                let seed = body.mvfs(p(0.0), true).unwrap();
+                let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
                 let seg = body
                     .mev_line(
                         MevSite::Lone {
@@ -515,15 +515,15 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
                         tol,
                     )
                     .unwrap();
-                let circ = body
-                    .mef_chord(
-                        MefSite::Chords {
-                            he1: seg.he_minus,
-                            he2: seg.he_minus,
-                        },
-                        tol,
-                    )
-                    .unwrap();
+                let circ = crate::test_support_fixtures::mef_unit_circle(
+                    &mut body,
+                    MefSite::Chords {
+                        he1: seg.he_minus,
+                        he2: seg.he_minus,
+                    },
+                    p(1.0),
+                    tol,
+                );
                 (body, circ.edge)
             }),
         ),
@@ -532,7 +532,7 @@ fn split_edge_prev_check_covers_every_coincidence_shape() {
             0.5,
             Box::new(move || {
                 let mut body = Body::<f64>::new();
-                let seed = body.mvfs(p(0.0), true).unwrap();
+                let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
                 let seg = body
                     .mev_line(
                         MevSite::Lone {
@@ -1037,7 +1037,7 @@ fn plant_spine(body: &mut Body<f64>, tear: Tear, pick: &mut impl FnMut(usize) ->
 ///
 /// **Nor is it the whole class**: `mekr` reaches the arms and this pass
 /// does not drive it (module docs, and
-/// `work/probe/review-d18-drives-no-mekr-though-it-reaches-link-half-edges`).
+/// `work/topo/review-d18-drives-no-mekr-though-it-reaches-link-half-edges`).
 /// Adding it here without driving it would floor over a category that
 /// can never be nonzero.
 #[cfg(not(debug_assertions))]
@@ -1133,22 +1133,22 @@ pub(crate) type BuildFixture = fn(Tol) -> Body<f64>;
 const BESIDE_A_LONE_VERTEX: [(&str, BuildFixture); 2] = [
     ("segment beside a lone vertex", |tol| {
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone {
             r#loop: seed.r#loop,
         };
         body.mev_line(site, p(1.0), tol).unwrap();
-        body.mvfs(p(5.0), true).unwrap();
+        body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body
     }),
     ("circle beside a lone vertex", |tol| {
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MefSite::Lone {
             r#loop: seed.r#loop,
         };
         body.mef_chord(site, tol).unwrap();
-        body.mvfs(p(5.0), true).unwrap();
+        body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body
     }),
 ];
@@ -1357,7 +1357,9 @@ fn hammer(body: &Body<f64>, tol: Tol, capture: &PanicCapture) -> Exposure {
             b.mev_line(MevSite::Lone { r#loop: l }, p(43.0), tol)
                 .map(drop)
         });
-        drive("mfkrh_plug", &mut |b| b.mfkrh_plug(l, true).map(drop));
+        drive("mfkrh_plug", &mut |b| {
+            b.mfkrh_plug(l, geom_brep::FaceSense::ALONG).map(drop)
+        });
     }
     census.add(KEMR_CYCLE_RING, cycle_ring);
     census.add(KEMR_EMPTY_RING, empty_ring);
@@ -1607,10 +1609,15 @@ impl AnchorCall {
     }
 }
 
-/// The chord `mekr_chord` derives at `site`: the line between its two
-/// anchor vertices' points, or the scaffolding circle where both are one
-/// vertex. `None` where an anchor does not resolve.
-fn mekr_site_chord(body: &Body<f64>, site: MekrSite) -> Option<geom_brep::EdgeCurveSpec<f64>> {
+/// The line between `site`'s two anchor vertices' points, as
+/// `mekr_chord` derives it, or the unit circle stated from the anchor
+/// where both are one vertex
+/// ([`crate::test_support_fixtures::unit_circle_from`]). `None` where an
+/// anchor does not resolve.
+pub(crate) fn mekr_site_chord(
+    body: &Body<f64>,
+    site: MekrSite,
+) -> Option<geom_brep::EdgeCurveSpec<f64>> {
     let start = |he| body.get_half_edge(he).map(|h| h.start);
     let lone = |l| match body.get_loop(l)?.boundary {
         LoopBoundary::Empty { vertex } => Some(vertex),
@@ -1624,7 +1631,7 @@ fn mekr_site_chord(body: &Body<f64>, site: MekrSite) -> Option<geom_brep::EdgeCu
     };
     let point = |v| crate::readback::vertex_point(body, v).ok();
     Some(if u == w {
-        geom_brep::EdgeCurveSpec::self_loop_circle_at(point(u)?)
+        crate::test_support_fixtures::unit_circle_from(point(u)?)
     } else {
         geom_brep::EdgeCurveSpec::line_between(point(u)?, point(w)?)
     })
@@ -2032,7 +2039,7 @@ fn valid_fixtures_never_refuse_a_kill_anchor() {
             for &ring in &data.rings {
                 let named = usize::from(record.loops().contains(&ring));
                 let mut trial = body.clone();
-                if trial.mfkrh_plug(ring, true).is_ok() {
+                if trial.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).is_ok() {
                     null_records_maintained(&body, &trial, || {
                         format!("mfkrh({ring:?}) on {fixture}")
                     });
@@ -2953,7 +2960,7 @@ fn kef_panics_at_a_dying_face_or_loop_another_record_names() {
     }
 
     let (mut body, he, _, f1, _) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_shell_mut(other.shell).unwrap().faces.push(f1);
     let torn = dangling(EntityId::Shell(other.shell), EntityId::Face(f1));
     assert_kef_panics(&mut body, he, &premise(&[torn]));
@@ -2967,12 +2974,12 @@ fn segment_beside_a_lone_solid() -> (
     crate::euler::MvfsCreated,
 ) {
     let mut body = Body::new();
-    let seed = body.mvfs(p(0.0), true).unwrap();
+    let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
     body.mev_line(site, p(1.0), Tol::witness()).unwrap();
-    let lone = body.mvfs(p(5.0), true).unwrap();
+    let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
     (body, seed, lone)
 }
 
@@ -3047,7 +3054,7 @@ fn kvfs_panics_at_a_lone_record_another_record_names() {
             dangling(EntityId::Solid(seg.solid), EntityId::Shell(lone.shell))
         },
         |b, _, lone| {
-            let third = b.mvfs(p(9.0), true).unwrap();
+            let third = b.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
             b.get_loop_mut(third.r#loop).unwrap().boundary = LoopBoundary::Empty {
                 vertex: lone.vertex,
             };
@@ -3089,7 +3096,7 @@ fn mekr_panics_at_an_empty_ring_a_torn_half_edge_claims() {
             [target, _] => MekrSite::BothEmpty { target, ring },
             _ => unreachable!("{}: one or two empty loops", build.0),
         };
-        let seed = body.mvfs(p(7.0), true).unwrap();
+        let seed = body.mvfs(p(7.0), geom_brep::FaceSense::ALONG).unwrap();
         let lone = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -3173,7 +3180,7 @@ fn mekr_panics_at_a_ring_another_face_lists() {
     let tears: [Tear; 2] = [|f, ring| f.rings.push(ring), |f, ring| f.outer = ring];
     for tear in tears {
         for (mut body, site, ring) in every_mekr_site(tol) {
-            let bystander = body.mvfs(p(9.0), true).unwrap();
+            let bystander = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
             tear(body.get_face_mut(bystander.face).unwrap(), ring);
             let torn = dangling(EntityId::Face(bystander.face), EntityId::Loop(ring));
             assert_mekr_panics(&mut body, site, &premise(&[torn]));
@@ -3195,6 +3202,9 @@ fn far_loop(
     };
     body.loops()
         .find_map(|(l, data)| {
+            // loop-discard: audited — the discarded variant is a lone vertex — no half-edge to
+            // plant a namer on, and none a kill walks, so the far loop the witness tears must be a
+            // cycle
             let LoopBoundary::Cycle { first } = data.boundary else {
                 return None;
             };
@@ -3311,7 +3321,7 @@ fn kfmrh_panics_at_a_face_another_record_names() {
     assert_kfmrh_panics(&mut body, f1, f2, torn);
 
     let (mut body, f1, f2) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_shell_mut(other.shell).unwrap().faces.push(f2);
     let torn = dangling(EntityId::Shell(other.shell), EntityId::Face(f2));
     assert_kfmrh_panics(&mut body, f1, f2, torn);
@@ -3343,7 +3353,7 @@ fn kfmrh_panics_in_its_fusion_form_at_a_face_or_shell_another_record_names() {
     assert_kfmrh_panics(&mut body, fa[0], f2, torn);
 
     let (mut body, _, b, fa, f2) = build();
-    let other = body.mvfs(p(9.0), true).unwrap();
+    let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_solid_mut(other.solid).unwrap().shells.push(b);
     let torn = dangling(EntityId::Solid(other.solid), EntityId::Shell(b));
     assert_kfmrh_panics(&mut body, fa[0], f2, torn);
@@ -3359,7 +3369,7 @@ fn segment_beside_a_torn_empty_loop() -> (
     HalfEdgeKey,
 ) {
     let (mut body, seg, _) = segment_beside_a_lone_solid();
-    let third = body.mvfs(p(9.0), true).unwrap();
+    let third = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
     body.get_loop_mut(third.r#loop).unwrap().boundary = LoopBoundary::Empty { vertex: seg.vertex };
     let he = body
         .half_edges()
@@ -3510,17 +3520,7 @@ const READ_FIXTURES: [(&str, BuildFixture); 6] = [
         );
         prism.body
     }),
-    ("minted cylinder-wall sheet", |tol| {
-        let mut body = Body::new();
-        crate::test_support_fixtures::cyl_wall_sheet(
-            &mut body,
-            crate::test_support_fixtures::CylFrame::canonical(1.0),
-            (0.2, 1.4),
-            (0.0, 1.0),
-            tol,
-        );
-        body
-    }),
+    ("minted cylinder-wall sheet", |tol| minted_sheet(tol).0),
 ];
 
 /// One read off the torn `body`, judged as [`READ_DOORS`] says. `call`
@@ -3568,7 +3568,11 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         match answer {
             Ok(_) => Ok(true),
             Err(e @ ReadbackError::Dangling { .. }) => Err(e.to_string()),
-            Err(ReadbackError::NoCanonicalFrame { .. } | ReadbackError::NoCarrier) => Ok(false),
+            Err(
+                ReadbackError::NoCanonicalFrame { .. }
+                | ReadbackError::NoCarrier
+                | ReadbackError::PendingSurface { .. },
+            ) => Ok(false),
         }
     }
     let band = Band::linear(Tol::witness()).unwrap();
@@ -3624,10 +3628,13 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
             PairUnread, carrier_pair_decided, carrier_pair_relation, flush_pair_relation,
         };
         use crate::face_normal::face_carrier_desc;
+        // A pending slot is the face's own typed refusal, read off a key
+        // the sweep took from the body; only a stale surface key is the
+        // caller's.
         let outside = || match body.get_surface(data.surface) {
-            Some(_) => Ok(false),
-            None => Err(format!(
-                "{} reads as outside the inventory over a surface that does not resolve",
+            Ok(_) | Err(crate::SurfaceMiss::Pending) => Ok(false),
+            Err(miss @ crate::SurfaceMiss::Stale) => Err(format!(
+                "{} reads as outside the inventory over a surface it cannot read: {miss}",
                 crate::entity::EntityId::Face(face)
             )),
         };
@@ -3712,22 +3719,25 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     }
     let q = Point3::new(0.5, 0.5, 0.0);
     for (face, _) in body.faces() {
-        use crate::boolean::ContainError;
-        use crate::boolean::solid_contain::PointInSolidError as Solid;
+        use crate::contain::ContainError;
+        use crate::solid_contain::PointInSolidError as Solid;
         let contain = |answer: Result<bool, ContainError>| match answer {
             Err(e @ ContainError::StaleFace(_)) => Err(e.to_string()),
             Ok(_)
             | Err(
                 ContainError::Escalated { .. }
                 | ContainError::ArcEndClearOfCorners(_)
-                | ContainError::RayExhausted
+                | ContainError::RayExhausted(_)
                 | ContainError::EmptyLoop(_)
                 | ContainError::Uncrossable(_)
                 | ContainError::Curved(
                     Solid::Escalated { .. }
+                    | Solid::RegionRayExhausted { .. }
                     | Solid::PartialConeFace { .. }
                     | Solid::PartialTorusFace { .. }
-                    | Solid::WallOutlineUnsupported { .. },
+                    | Solid::PartialSplineFace { .. }
+                    | Solid::WallOutlineUnsupported { .. }
+                    | Solid::PendingFace { .. },
                 ),
             ) => Ok(answer.is_ok()),
             // A scaffold circle or a conic wound past a period is a loop
@@ -3737,10 +3747,10 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
             Err(e) => panic!("a torn read answered a refusal a sound face cannot give: {e}"),
         };
         judge_read(capture, &mut census, "contfp", || {
-            contain(crate::boolean::contfp(body, face, Vec3::unit_z(), q, band).map(|_| true))
+            contain(crate::contain::contfp(body, face, Vec3::unit_z(), q, band).map(|_| true))
         });
         judge_read(capture, &mut census, "curved_face_containment", || {
-            contain(crate::boolean::curved_face_containment(body, face, q, band).map(|_| true))
+            contain(crate::contain::curved_face_containment(body, face, q, band).map(|_| true))
         });
         // The window walk: the face is the caller's key; a record past
         // it that does not resolve had to panic.
@@ -3828,15 +3838,14 @@ fn revert_reads_whole(body: &Body<f64>) -> bool {
     });
     let charts = body
         .faces()
-        .all(|(_, f)| body.get_surface(f.surface).is_some())
+        .all(|(_, f)| body.get_surface(f.surface).err() != Some(crate::SurfaceMiss::Stale))
         && body.curves.values().all(|geom| {
             let crate::null::CurveGeom::Certified(curve) = geom else {
                 return true;
             };
-            curve
-                .description()
-                .chart()
-                .is_none_or(|chart| body.get_surface(chart.surface).is_some())
+            curve.description().chart().is_none_or(|chart| {
+                body.get_surface(chart.surface).err() != Some(crate::SurfaceMiss::Stale)
+            })
         });
     halves && anchors && rows && charts
 }
@@ -3966,6 +3975,122 @@ fn torn_bodies_fail_reads_only_on_a_row_four_premise() {
     );
 }
 
+/// The minted cylinder-wall sheet [`READ_FIXTURES`] reads, and its wall
+/// face, which the pinned read rows below tear by hand.
+#[cfg(not(debug_assertions))]
+fn minted_sheet(tol: Tol) -> (Body<f64>, FaceKey) {
+    let mut body = Body::new();
+    let wall = crate::test_support_fixtures::cyl_wall_sheet(
+        &mut body,
+        crate::test_support_fixtures::CylFrame::canonical(1.0),
+        (0.2, 1.4),
+        (0.0, 1.0),
+        tol,
+    );
+    (body, wall)
+}
+
+/// **A rim half whose loop is gone fails the neighborhood read on its
+/// premise**: the two tears
+/// [`torn_bodies_fail_reads_only_on_a_row_four_premise`] drew at seeds
+/// `0x74818d5bf00d4475` and `0x2dc7388623d34e51`, spelled on the sheet.
+/// A rim's bound reads `On` at its corner with both rulings on one
+/// side, so the read levers the rim's wedge ([`crate::edge_wedge_reach`]),
+/// which reaches the rim's two faces through both its halves
+/// ([`crate::edge_faces`]); the torn half is one the corner's own star
+/// never reads, and its `parent_loop` names a loop that does not
+/// resolve. Every read door the sweep drives reads each torn body
+/// ([`read_every_key`], judged as [`judge_read`] says), and the
+/// neighborhood read panics on its premise. The split it drives reaches
+/// the joint read of [`a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise`]
+/// on these bodies too, so a premise-less panic there reds this row
+/// first.
+///
+/// - the wall's top-rim half names a dead loop, and the wall half
+///   before it names the other face's loop (the first seed's `he_minus`);
+/// - the other face's rulings are re-pointed to the wall's loop and its
+///   loop dropped, leaving that face's rim halves naming it (the second
+///   seed's `he_plus`).
+#[test]
+#[cfg(not(debug_assertions))]
+fn a_rim_half_whose_loop_is_gone_fails_the_neighborhood_read_on_its_premise() {
+    let (sheet, wall) = minted_sheet(Tol::witness());
+    let capture = PanicCapture::install();
+    let wall_loop = sheet.faces[wall].outer;
+    let (other_loop, _) = sheet
+        .loops()
+        .find(|&(l, _)| l != wall_loop)
+        .expect("the sheet's other face holds a loop");
+    let dead = crate::entity::LoopKey::default();
+    let height = |he: HalfEdgeKey| sheet.points[sheet.vertices[sheet.half_edges[he].start].point].z;
+    let halves_of = |l| -> Vec<HalfEdgeKey> {
+        sheet
+            .half_edges()
+            .filter(|(_, h)| h.parent_loop == l)
+            .map(|(k, _)| k)
+            .collect()
+    };
+    let is_rim = |he: HalfEdgeKey| height(he) == height(sheet.half_edges[he].next);
+    let top_rim = halves_of(wall_loop)
+        .into_iter()
+        .find(|&he| is_rim(he) && height(he) == 1.0)
+        .expect("the wall's top rim");
+
+    let mut first = sheet.clone();
+    let before = first.half_edges[top_rim].prev;
+    first.half_edges[top_rim].parent_loop = dead;
+    first.half_edges[before].parent_loop = other_loop;
+
+    let mut second = sheet.clone();
+    for he in halves_of(other_loop).into_iter().filter(|&he| !is_rim(he)) {
+        second.half_edges[he].parent_loop = wall_loop;
+    }
+    second.loops.remove(other_loop);
+
+    for (label, body) in [
+        ("the wall's top-rim half on a dead loop", &first),
+        ("the other face's loop dropped past its rulings", &second),
+    ] {
+        read_every_key(body, &capture).require_each(
+            &[&format!("classify_neighborhood: {PREMISE}")],
+            1,
+            &format!("{label}: no neighborhood read met the torn rim half"),
+        );
+    }
+}
+
+/// **A claimant its loop's walk skips fails the split on its
+/// premise**: the counterexample
+/// [`torn_bodies_fail_reads_only_on_a_row_four_premise`] drew at seed
+/// `0x4310a53ea7cc9b3c` — a `next` that jumps one member of its loop,
+/// so the walk from the loop's anchor still closes and never reaches the
+/// half it jumped, which still claims the loop. The split reads each
+/// half's place in its loop's walk (`crate::pcurves::site`'s joints), and
+/// the miss panics naming [`crate::body::CYCLES_ARE_CLAIMANTS`]. Each
+/// half of the sheet jumps its successor in turn, every read door the
+/// sweep drives reads the result ([`read_every_key`]), and the split
+/// panics on its premise at least once.
+#[test]
+#[cfg(not(debug_assertions))]
+fn a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise() {
+    let (sheet, _) = minted_sheet(Tol::witness());
+    let capture = PanicCapture::install();
+    let mut census = Exposure::new("review_d18 jumped claimants");
+    for (he, _) in sheet.half_edges() {
+        let mut body = sheet.clone();
+        let past = body.half_edges[body.half_edges[he].next].next;
+        if past != he {
+            body.half_edges[he].next = past;
+            census.merge(&read_every_key(&body, &capture));
+        }
+    }
+    census.require_each(
+        &[&format!("split_reduce: {PREMISE}")],
+        1,
+        "no jumped claimant reached the split's premise panic",
+    );
+}
+
 /// **A caller's key that does not resolve answers typed** (D2 row 1):
 /// a face or vertex the body once held, freed so the body around it is
 /// sound, handed to the public read doors. `contfp` and
@@ -3974,7 +4099,7 @@ fn torn_bodies_fail_reads_only_on_a_row_four_premise() {
 /// record would panic instead.
 #[test]
 fn a_callers_key_that_does_not_resolve_answers_typed() {
-    use crate::boolean::ContainError;
+    use crate::contain::ContainError;
     use crate::splitting::SplitReduceError;
     use geom_core::{Band, Vec3};
     let band = Band::linear(Tol::witness()).unwrap();
@@ -3991,12 +4116,12 @@ fn a_callers_key_that_does_not_resolve_answers_typed() {
     );
     let q = Point3::new(0.5, 0.5, 0.0);
     assert_eq!(
-        crate::boolean::contfp(&body, face, Vec3::unit_z(), q, band),
+        crate::contain::contfp(&body, face, Vec3::unit_z(), q, band),
         Err(ContainError::StaleFace(face)),
         "contfp"
     );
     assert_eq!(
-        crate::boolean::curved_face_containment(&body, face, q, band),
+        crate::contain::curved_face_containment(&body, face, q, band),
         Err(ContainError::StaleFace(face)),
         "curved_face_containment"
     );

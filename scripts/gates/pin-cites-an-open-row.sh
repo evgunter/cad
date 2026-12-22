@@ -17,9 +17,10 @@
 #     red` — the `#[ignore = "…"]` reasons, the "Pinned red since PR N"
 #     comments, nightly.yml's pinned k-lint step — or, in a workflow
 #     only, `held out` (the filters that keep a test out of a row);
-#   - a pin line of a gate's `.counts` file (any line not led by `#`),
-#     which is how a pin a move retires names its move row
-#     (`engine-leaves.counts`);
+#   - a pin line of a gate's `.counts` file (any line not led by `#`);
+#   - an `engine-leaves: row …` or `engine-leaves: ambiguous NAME …`
+#     comment, which is how a reader's site a move retires, or a name a
+#     row retires the namesake of, names that row (`engine-leaves.sh`);
 #   - a comment between a pin call (`pinned_red::row(`,
 #     `kernel_limit::pinned(`, `_at`, `_row`, `_row_at`) and the `fn`
 #     line enclosing it, or in that fn's own doc and attribute block.
@@ -44,6 +45,7 @@ GATE_SCAN_NOUN="pin citation"
 PIN_PHRASE_RE='[Pp]inned red|[Dd]isabled red'
 WORKFLOW_PHRASE_RE="$PIN_PHRASE_RE|[Hh]eld out"
 PIN_CALL_RE='pinned_red::row\(|kernel_limit::pinned(_at|_row|_row_at)?\('
+MARK_RE='//.*engine-leaves: (row|ambiguous) '
 
 # Emits `FILE<TAB>LINE<TAB>work/<program>/<id>` for every pin citation in
 # the files named, one per (line, path). Rust and workflow files differ
@@ -55,9 +57,10 @@ function flush_block(   k) {
   }
   blk_n = 0; blk_hit = 0
 }
-function cites(file, n, s) {
+function cites(file, n, s,   how) {
+  how = (pins || s ~ ENVIRON["MARK_RE"]) ? "strict" : "pin"
   while (match(s, ENVIRON["CITE_ERE"])) {
-    print file "\t" n "\t" substr(s, RSTART, RLENGTH)
+    print file "\t" n "\t" substr(s, RSTART, RLENGTH) "\t" how
     s = substr(s, RSTART + RLENGTH)
   }
 }
@@ -79,6 +82,7 @@ FNR == 1 {
 pins { if ($0 !~ /^[[:space:]]*#/) cites(FILENAME, FNR, $0); next }
 {
   line[FNR] = $0
+  if (!wf && $0 ~ ENVIRON["MARK_RE"]) { flush_block(); cites(FILENAME, FNR, $0); next }
   if (is_comment($0)) {
     if (blk_n == 0) { blk_first = FNR; blk_file = FILENAME }
     blk[++blk_n] = $0
@@ -117,7 +121,7 @@ gate() {
   done
   local files=()
   mapfile -t files < <(gate_grep -rlE --include='*.rs' --exclude-dir=target \
-    "$PIN_PHRASE_RE|$PIN_CALL_RE" "${roots[@]}" | sort)
+    "$PIN_PHRASE_RE|$PIN_CALL_RE|$MARK_RE" "${roots[@]}" | sort)
   local workflows=(.github/workflows/*.yml)
   if [ -f "${workflows[0]}" ]; then
     mapfile -t -O "${#files[@]}" files < <(gate_grep -lE "$WORKFLOW_PHRASE_RE" \
@@ -132,7 +136,7 @@ gate() {
   if [ "${#files[@]}" -gt 0 ]; then
     cites=$(CITE_ERE="$GATE_ROW_CITATION_ERE" FN_RE='^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?((const|async|unsafe|extern)[[:space:]]+)*fn[[:space:]]' \
       PIN_PHRASE_RE="$PIN_PHRASE_RE" WORKFLOW_PHRASE_RE="$WORKFLOW_PHRASE_RE" \
-      PIN_CALL_RE="$PIN_CALL_RE" awk "$extract_awk" "${files[@]}" | sort -u -t$'\t' -k1,1 -k2,2n -k3,3) \
+      PIN_CALL_RE="$PIN_CALL_RE" MARK_RE="$MARK_RE" awk "$extract_awk" "${files[@]}" | sort -u -t$'\t' -k1,1 -k2,2n -k3,3) \
       || gate_reader_died_refusal "the pin-citation reader (awk)" "$?"
   fi
   GATE_SCAN_FILES=0
@@ -145,7 +149,7 @@ gate() {
       path = $3; sub(/\.md$/, "", path); row = path ".md"
       if (row in st) {
         if (st[row] == "closed") print $1 ":" $2 ": cites " $3 " — that row is closed; lift the pin or point it at the open row that owns the fix"
-        else if ($1 ~ /\.counts$/ && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); a pin rises only for a site an open item (open, spec, dispatched or review) retires, so cite that item"
+        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); a pin rises only for a site an open item (open, spec, dispatched or review) retires, so cite that item"
         next
       }
       n = split(row, p, "/"); id = p[n]; live = ""; dead = ""
@@ -260,6 +264,21 @@ plant_counts_deferred() { plant_counts_not_now "$1" deferred; }
 
 plant_no_rows() { rm -rf "$1/work"; }
 
+# An engine-leaves marker is held as strictly as a .counts pin line.
+plant_marker_closed() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'fn a() {}\n// engine-leaves: row work/done/gone\nfn b() { crate::boolean::union(); }\n' > "$1/crates/topo/src/m.rs"
+}
+plant_marker_program() {
+  printf -- '---\nid: program\nkind: program\ntitle: t\nstatus: active\nopened: 2026-10-30\n---\n' > "$1/work/live/program.md"
+  mkdir -p "$1/crates/topo/src"
+  printf 'pub struct Plane; // engine-leaves: ambiguous Plane work/live/program\n' > "$1/crates/topo/src/m.rs"
+}
+plant_marker_live() {
+  mkdir -p "$1/crates/topo/src"
+  printf 'fn b() { crate::boolean::union(); } // engine-leaves: row work/live/owner\n' > "$1/crates/topo/src/m.rs"
+}
+
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_without_tool grep "it is grep saying it could not search"
@@ -276,8 +295,11 @@ gate_selftest() {
     gate_selftest_case --also "x.counts:1:" "that is not an open item" "$p"
   done
   gate_selftest_passes "a .counts pin citing a live row, under a header naming a closed one" plant_counts_live
+  gate_selftest_case --also "m.rs:2:" "that row is closed" plant_marker_closed
+  gate_selftest_case --also "m.rs:1:" "that is not an open item" plant_marker_program
+  gate_selftest_passes "an engine-leaves marker citing a live row" plant_marker_live
   gate_selftest_passes "a closed row cited as history, behind another fn, or as a workflow reference" plant_near_misses
-  printf '%s selftest OK: passes a live citation (a .counts pin line among them) and closed rows cited outside any pin; fires, at file:line, on a pin citing a closed row (an #[ignore] reason, a pin call'"'"'s doc block and its body comment), a missing row, a moved row (live or closed at its new home), a workflow hold-out citing a missing row, a .counts pin line citing a closed row (its header not read) or a file that is no open item (plan.md, log.md, an active program.md, a parked or deferred row), and a tree with no work/ rows; and stays RED when grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a live citation (a .counts pin line and an engine-leaves marker among them) and closed rows cited outside any pin; fires, at file:line, on a pin citing a closed row (an #[ignore] reason, a pin call'"'"'s doc block and its body comment), a missing row, a moved row (live or closed at its new home), a workflow hold-out citing a missing row, a .counts pin line or an engine-leaves marker citing a closed row (a .counts header not read) or a file that is no open item (plan.md, log.md, an active program.md, a parked or deferred row), and a tree with no work/ rows; and stays RED when grep cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

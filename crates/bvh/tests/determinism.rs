@@ -19,9 +19,13 @@ test_utils::gated_to![
     "crates/geom-core/src/real.rs",
 ];
 
-use bvh::test_support::boxed;
+use bvh::test_support::{boxed, ray};
 use bvh::{Aabb, Bvh};
 use proptest::prelude::*;
+
+/// The query site every call in this file marks under.
+const SITE: geom_core::k_stats::QuerySite =
+    geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
 
 /// The idealized candidate set: brute-force filter, input order.
 fn brute(boxes: &[Aabb], query: &Aabb) -> Vec<usize> {
@@ -48,7 +52,7 @@ proptest! {
         query in arb_box(),
     ) {
         let tree = Bvh::build(&boxes);
-        prop_assert_eq!(tree.overlapping(&query), brute(&boxes, &query));
+        prop_assert_eq!(tree.overlapping(SITE, &query), brute(&boxes, &query));
     }
 
     /// Same input ⇒ bit-identical tree (Debug form pins arena layout,
@@ -65,7 +69,7 @@ proptest! {
 fn empty_tree_answers_empty() {
     let tree = Bvh::build(&[]);
     assert!(tree.is_empty());
-    assert_eq!(tree.overlapping(&Aabb::poison()), Vec::<usize>::new());
+    assert_eq!(tree.overlapping(SITE, &Aabb::poison()), Vec::<usize>::new());
 }
 
 #[test]
@@ -76,7 +80,7 @@ fn poison_item_is_never_pruned() {
     // A query far away from every real box still returns the poison
     // item: NaN can never witness disjointness.
     let far = boxed([500.0; 3], [501.0; 3]);
-    assert_eq!(tree.overlapping(&far), vec![7]);
+    assert_eq!(tree.overlapping(SITE, &far), vec![7]);
 }
 
 #[test]
@@ -84,7 +88,7 @@ fn poison_query_returns_everything() {
     let boxes = vec![boxed([0.0; 3], [1.0; 3]); 13];
     let tree = Bvh::build(&boxes);
     assert_eq!(
-        tree.overlapping(&Aabb::poison()),
+        tree.overlapping(SITE, &Aabb::poison()),
         (0..13).collect::<Vec<_>>()
     );
 }
@@ -97,7 +101,7 @@ fn touching_boxes_overlap_and_identical_centroids_split_by_index() {
     let tree = Bvh::build(&boxes);
     // Touching at a corner counts as overlap (closed boxes).
     let corner = boxed([1.0; 3], [2.0; 3]);
-    assert_eq!(tree.overlapping(&corner), (0..20).collect::<Vec<_>>());
+    assert_eq!(tree.overlapping(SITE, &corner), (0..20).collect::<Vec<_>>());
 }
 
 #[test]
@@ -110,6 +114,65 @@ fn padded_grows_strictly_and_never_shrinks() {
     let neg = b.padded(-0.1);
     assert!(neg.min_x.is_nan());
     assert!(neg.overlaps(&boxed([900.0; 3], [901.0; 3])));
+}
+
+/// **A NaN in one lane poisons the whole box.** The constructors spread
+/// it to every bound, and every query reads a box with any NaN bound as
+/// poison — overlapping, at separation zero, a ray candidate from
+/// `t = 0` — however far its finite lanes lie from the other box. A ray
+/// with a NaN component is poison the same way.
+#[test]
+fn a_nan_in_one_lane_poisons_the_whole_box() {
+    let all_nan = |b: &Aabb| {
+        [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z]
+            .iter()
+            .all(|v| v.is_nan())
+    };
+    let unit = boxed([0.0; 3], [1.0; 3]);
+    // Disjoint from every box below on its finite y lane alone.
+    let far = boxed([0.0, 100.0, 0.0], [1.0, 101.0, 1.0]);
+    let folded = Aabb::from_points([
+        geom_core::Point3::new(f64::NAN, 0.0, 0.0),
+        geom_core::Point3::new(f64::NAN, 1.0, 1.0),
+    ])
+    .unwrap();
+    assert!(all_nan(&folded), "from_points: {folded:?}");
+    let x_lane = boxed([f64::NAN, 0.0, 0.0], [f64::NAN, 1.0, 1.0]);
+    assert!(
+        all_nan(&unit.hull(&x_lane)),
+        "hull: {:?}",
+        unit.hull(&x_lane)
+    );
+    assert!(
+        all_nan(&x_lane.padded(0.1)),
+        "padded: {:?}",
+        x_lane.padded(0.1)
+    );
+    // Plain data, built past the constructors, is read the same way.
+    let one_bound = boxed([0.0, 0.0, 0.0], [1.0, 1.0, f64::NAN]);
+    let past_far = ray([0.5, 50.0, 0.5], [1.0, 0.0, 0.0]);
+    for b in [folded, x_lane, one_bound] {
+        assert!(b.overlaps(&far) && far.overlaps(&b), "overlaps: {b:?}");
+        assert_eq!(b.separation_lo(&far), 0.0, "separation_lo: {b:?}");
+        assert_eq!(far.separation_lo(&b), 0.0, "separation_lo, flipped: {b:?}");
+        assert_eq!(past_far.slab_enter(&b), Some(0.0), "slab_enter: {b:?}");
+        let tree = Bvh::build(&[unit, b]);
+        assert_eq!(tree.overlapping(SITE, &far), vec![1], "overlapping: {b:?}");
+        assert_eq!(tree.within(SITE, &far, 0.0), vec![1], "within: {b:?}");
+        let hit: Vec<usize> = tree.ray(SITE, &past_far).iter().map(|c| c.item).collect();
+        assert_eq!(hit, vec![1], "ray: {b:?}");
+    }
+    let nan_ray = ray([f64::NAN, 50.0, 0.5], [1.0, 0.0, 0.0]);
+    assert_eq!(nan_ray.slab_enter(&unit), Some(0.0), "a NaN ray component");
+    // A NaN DIRECTION component, on a ray whose y lane alone misses.
+    let nan_dir = ray([0.5, 50.0, 0.5], [f64::NAN, 0.0, 1.0]);
+    assert_eq!(nan_dir.slab_enter(&unit), Some(0.0), "a NaN direction");
+    let hit: Vec<usize> = Bvh::build(&[unit, far])
+        .ray(SITE, &nan_dir)
+        .iter()
+        .map(|c| c.item)
+        .collect();
+    assert_eq!(hit, vec![0, 1], "a NaN direction, through the tree");
 }
 
 /// **Two inputs the 80-item property rows do not reach**, both asserted
@@ -148,7 +211,7 @@ fn co_located_centroids_keep_the_whole_permutation() {
         ),
     ] {
         assert_eq!(
-            tree.overlapping(&query),
+            tree.overlapping(SITE, &query),
             brute(&boxes, &query),
             "the tree and brute force disagree on {query:?}"
         );
@@ -184,10 +247,10 @@ fn a_deep_tree_answers_the_brute_force_set_and_its_whole_permutation() {
         boxed([-1.0, -1.0, -1.0], [101.0, 61.0, 31.0]),
         boxed([500.0, 500.0, 500.0], [501.0, 501.0, 501.0]),
     ] {
-        assert_eq!(tree.overlapping(&query), brute(&boxes, &query));
+        assert_eq!(tree.overlapping(SITE, &query), brute(&boxes, &query));
     }
     let everything = boxed([-1.0, -1.0, -1.0], [101.0, 61.0, 31.0]);
-    assert_eq!(tree.overlapping(&everything).len(), boxes.len());
+    assert_eq!(tree.overlapping(SITE, &everything).len(), boxes.len());
 }
 
 /// `is_over` answers for the build input in its order and for nothing

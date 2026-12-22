@@ -6,8 +6,8 @@
 //! # The section in the plane
 //!
 //! Write the plane's unit normal `n`, the cone's unit axis `a`, apex `A`
-//! and half-angle `α`; `c = a·n`, `s = ‖a × n‖`, `δ = (A − q)·n` the apex
-//! gap, `D = sin α·s − cos α·|c|` and `M = sin α·s + cos α·|c|` the
+//! and half-angle `α`; `c = a·n`, `s = ‖a × n‖`, `δ` the apex's
+//! signed stand-off from the plane, `D = sin α·s − cos α·|c|` and `M = sin α·s + cos α·|c|` the
 //! conic-type discriminant and its partner, and `K = c² − sin²α = −D·M`
 //! ([`ConeTilt`], which the ellipse arm reads too). In the plane's frame
 //! `û = (a × n)/s × n`, `v̂ = n × û`, about the apex's foot
@@ -271,19 +271,19 @@ impl core::fmt::Display for ConicArcError {
 impl std::error::Error for ConicArcError {}
 
 impl<T: Real> OpenConicSection<T> {
-    /// The section of a plane `(q, n)` and a cone with apex `apex` at
-    /// `tilt`, whose conic-type discriminant has been decided zero
+    /// The section of the plane of unit normal `n` that stands `delta`
+    /// off the apex `apex` of a cone at `tilt` (`δ`, the module docs'),
+    /// whose conic-type discriminant has been decided zero
     /// (`conic` the parabola, `K` taken as zero) or positive (the
     /// hyperbola). `u` is the plane's in-plane axis direction
     /// ([`super::tilted_section_major`]).
     pub(super) fn new(
         conic: OpenConic,
-        (q, n): (Point3<T>, Vec3<T>),
+        (n, delta): (Vec3<T>, T),
         apex: Point3<T>,
         tilt: ConeTilt<T>,
         u: Vec3<T>,
     ) -> Self {
-        let delta = (apex - q).dot(n);
         let tilt = match conic {
             OpenConic::Parabola => ConeTilt {
                 k: T::zero(),
@@ -293,8 +293,27 @@ impl<T: Real> OpenConicSection<T> {
         };
         Self {
             conic,
-            frame: geom::Frame::new(apex - n * delta, n, u),
+            // `u` is the section's major direction, unit and square to
+            // `n` by its construction ([`super::tilted_section_major`]):
+            // squared about the normal, nothing decided.
+            frame: {
+                // The plane's normal as it is held, a frame's axis in a
+                // bare vector ([`super::SectionPlane`]), not squared again.
+                let normal = geom_core::UnitVec3::checked(n);
+                debug_assert!(
+                    geom_core::RigidMotion::square_to_rounding(normal, u),
+                    "the section's major direction lies in its plane"
+                );
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    apex - n * delta,
+                    normal,
+                    u,
+                ))
+            },
             delta,
+            // copysign-mint: asked — the apex gap signed by c (δσ), which only names the near
+            // vertex: the two are mirror images about the apex's foot at c = ±0, so either sign of
+            // a zero c serves the same pair of branches
             delta_sigma: delta * tilt.c.unit_sign(),
             tilt,
         }
@@ -304,6 +323,19 @@ impl<T: Real> OpenConicSection<T> {
     #[must_use]
     pub fn conic(&self) -> OpenConic {
         self.conic
+    }
+
+    /// **Each branch's vertex**, a point of the section on it: the near
+    /// branch's, then, on a hyperbola, the far one's. Each is the
+    /// branch's frame origin ([`ConicBranch`]), on the plane by its
+    /// construction and on the cone to the closed form's rounding.
+    #[must_use]
+    pub fn vertices(&self) -> Vec<Point3<T>> {
+        let mut out = vec![self.near().frame.origin()];
+        if self.conic == OpenConic::Hyperbola {
+            out.push(self.far().frame.origin());
+        }
+        out
     }
 
     /// The branch about the near vertex: the parabola's only one, and
@@ -328,11 +360,8 @@ impl<T: Real> OpenConicSection<T> {
         } = self.tilt;
         ConicBranch {
             conic: self.conic,
-            frame: geom::Frame::new(
-                self.frame.origin + self.frame.u_ref * xi,
-                self.frame.axis,
-                self.frame.u_ref,
-            ),
+            // The section's frame moved along its own `û`, its axes kept.
+            frame: self.frame.translated(self.frame.u_ref() * xi),
             l: side * self.delta_sigma * sin_a * cos_a * T::from_f64(2.0),
             k,
             cos2: cos_a.powi(2),
@@ -361,6 +390,8 @@ impl<T: Decide> OpenConicSection<T> {
         // through `Line::height`'s `/|û|`: one frame, one convention,
         // until the axis is a typed unit
         // (`an-axis-reads-its-direction-as-unit-by-convention-not-type`).
+        // copysign-mint: asked — the seed's side of the centre, signed by δσ and decided after the
+        // transfer: a δσ that straddles zero hulls the side and refuses rather than naming a branch
         let side = (self.frame.in_plane(seed).0 - centre) * self.delta_sigma.unit_sign();
         match decide("pn_conic_branch", Margin::of(side), band).map_err(ConicArcError::Escalated)? {
             Sign::Positive => Ok(self.near()),
@@ -380,15 +411,15 @@ impl<T: Real> ConicBranch<T> {
     /// The branch's vertex.
     #[must_use]
     pub fn vertex(&self) -> Point3<T> {
-        self.frame.origin
+        self.frame.origin()
     }
 
     /// The branch's point at slope `μ` from its vertex (module docs).
     #[must_use]
     pub fn point(&self, mu: T) -> Point3<T> {
         let d = self.k * mu.powi(2) + self.cos2;
-        self.frame.origin
-            + self.frame.u_ref * (self.l * mu.powi(2) / d)
+        self.frame.origin()
+            + self.frame.u_ref() * (self.l * mu.powi(2) / d)
             + self.frame.v_ref() * (self.l * mu / d)
     }
 
@@ -400,6 +431,8 @@ impl<T: Real> ConicBranch<T> {
     pub fn slope_of(&self, p: Point3<T>) -> T {
         let eta = self.frame.in_plane(p).1;
         let root = (self.l.powi(2) - T::from_f64(4.0) * self.k * eta.powi(2) * self.cos2).sqrt();
+        // copysign-mint: asked — the slope quadratic's stable root, signed by the branch's L, whose
+        // own vertex and frame were placed by the same δσ
         T::from_f64(2.0) * eta * self.cos2 / (self.l + root.copysign(self.l))
     }
 }
@@ -432,8 +465,8 @@ impl<T: Real> ConicBranch<T> {
     fn hyperbolic_point(&self, e: T) -> Point3<T> {
         let two = T::from_f64(2.0);
         let sh = (e - T::one() / e) / two;
-        self.frame.origin
-            + self.frame.u_ref * (T::zero() - self.l * sh.powi(2) / self.k)
+        self.frame.origin()
+            + self.frame.u_ref() * (T::zero() - self.l * sh.powi(2) / self.k)
             + self.frame.v_ref() * (self.conjugate() * (e.powi(2) - T::one() / e.powi(2)) / two)
     }
 
@@ -450,7 +483,7 @@ impl<T: Real> ConicBranch<T> {
         let eta = self.conjugate() * ((e0 * e1 - T::one() / (e0 * e1)) / two) / ch;
         Span {
             ends: (self.hyperbolic_point(e0), self.hyperbolic_point(e1)),
-            shoulder: self.frame.origin + self.frame.u_ref * x + self.frame.v_ref() * eta,
+            shoulder: self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta,
             weight: ch,
         }
     }
@@ -460,8 +493,8 @@ impl<T: Real> ConicBranch<T> {
     fn parabolic_span(&self, m0: T, m1: T) -> Span<T> {
         Span {
             ends: (self.point(m0), self.point(m1)),
-            shoulder: self.frame.origin
-                + self.frame.u_ref * (self.l * m0 * m1 / self.cos2)
+            shoulder: self.frame.origin()
+                + self.frame.u_ref() * (self.l * m0 * m1 / self.cos2)
                 + self.frame.v_ref() * (self.l * (m0 + m1) * T::from_f64(0.5) / self.cos2),
             weight: T::one(),
         }

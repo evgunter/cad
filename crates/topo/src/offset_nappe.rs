@@ -24,7 +24,7 @@
 //! them this lane's and none of them this module's to unify:
 //! `geom-brep/src/pcurve_cache.rs` (`pcurve_cone_chart_nappe`, per
 //! point), `geom-brep/src/props/curved.rs` (`props_cone_nappe`, over a
-//! window) and `topo/src/boolean/solid_contain.rs` (three predicates
+//! window) and `topo/src/solid_contain.rs` (three predicates
 //! over a slant window). That class is filed as
 //! `work/honeone/cone-nappe-is-decided-in-five-places.md`.
 //!
@@ -48,7 +48,7 @@
 //! ([`ReplaceFaceError::NappeStraddles`]), never guessed.
 
 use geom::Surface;
-use geom_brep::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
@@ -134,7 +134,10 @@ pub(crate) fn face_nappe_reading<T: Decide>(
     band: Band,
 ) -> Result<Nappe, NappeRefusal<T>> {
     let view = body.face(face).ok_or(NappeRefusal::Stale)?;
-    let (Surface::Cone { .. }, Some(axis)) = (view.surface(), view.surface().axis_line()) else {
+    let Ok(surface @ Surface::Cone { .. }) = view.surface() else {
+        return Ok(Nappe::Opening);
+    };
+    let Some(axis) = surface.axis_line() else {
         return Ok(Nappe::Opening);
     };
     let (station_min, station_max) = corner_stations(body, view, axis);
@@ -147,7 +150,7 @@ pub(crate) fn face_nappe_reading<T: Decide>(
     // station_max`; [`climb`], [`Answering::Any`]). Only where neither
     // does are both read together.
     //
-    // any-climb-pins: proof min-le-max — no reading answers past a kept
+    // The proof `min-le-max`: no reading answers past a kept
     // rung here. The min is read first: it answers only decided above,
     // and it is kept only in band. The max answers only decided below
     // (`max < −escalate`), and then `min ≤ max` decides the min below
@@ -157,6 +160,8 @@ pub(crate) fn face_nappe_reading<T: Decide>(
         (station_min, Sign::Positive, Nappe::Opening),
         (station_max, Sign::Negative, Nappe::Mirror),
     ];
+    // any-climb: proof — min-le-max: the proof stated above `signs` (a kept min is never followed
+    // by an answer).
     let alone = climb(
         Answering::Any,
         extremes.into_iter().enumerate(),
@@ -210,6 +215,7 @@ pub fn group_nappe<T: Decide>(
     // agree ([`climb_agreeing`]): a face read in band is kept, and
     // refuses only where no other face decides; one that does not resolve
     // or straddles the apex stops the read.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         faces,
         |&face| match face_nappe(body, face, band) {
@@ -231,8 +237,7 @@ pub fn group_nappe<T: Decide>(
                 Err(e) => return Err(e),
             };
             let view = body.proven_face(face);
-            let (Surface::Cone { .. }, Some(axis)) = (view.surface(), view.surface().axis_line())
-            else {
+            let Some(axis) = view.expect_described().axis_line() else {
                 unreachable!("{face:?} disagreed on a nappe, which only a cone face has")
             };
             let (station_min, station_max) = corner_stations(body, view, axis);
@@ -272,7 +277,7 @@ fn corner_stations<T: Decide>(
         origin: apex,
         dir: axis,
     } = axis;
-    let station = |p: Point3<T>| (p - apex).dot(axis);
+    let station = |p: Point3<T>| (p - apex).dot(axis.get());
     let stations: Vec<T> = data
         .boundary()
         .map(|member| {
@@ -303,7 +308,7 @@ mod torn_hop_rows {
     use super::*;
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
-    use geom_core::{Tol, Vec3};
+    use geom_core::Tol;
 
     #[test]
     fn the_corner_stations_panic_on_a_torn_ring_link() {
@@ -311,7 +316,7 @@ mod torn_hop_rows {
         let face = body.faces().next().unwrap().0;
         let axis = geom::Line {
             origin: Point3::new(0.0, 0.0, -1.0),
-            dir: Vec3::unit_z(),
+            dir: geom_core::UnitVec3::exact_z(),
         };
         let (lo, hi) = corner_stations(&body, body.proven_face(face), axis);
         assert!(lo <= hi, "ordered stations");

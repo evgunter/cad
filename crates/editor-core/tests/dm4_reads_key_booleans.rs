@@ -13,10 +13,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture;
+use crate::fixture::{self, is_empty};
 use editor_core::{
-    Bodies, BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand,
-    ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload, VarId, evaluate,
+    Bodies, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand, ProfileDoc,
+    RecipeNodeId, RoleSeg, StableName, VarId, evaluate,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;
@@ -76,15 +76,8 @@ fn volume(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
     .volume
 }
 
-fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
-    matches!(
-        ev.value(id).map(|v| &v.payload),
-        Some(ValuePayload::Boolean(BooleanValue::Empty))
-    )
-}
-
 fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::BodyRead<editor_core::Formula>> {
-    Bodies::Spelled(reads.iter().map(|&r| r.into()).collect())
+    Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 
 /// Every name in `at`'s table, sorted.
@@ -196,13 +189,13 @@ fn a_union_or_intersect_of_no_body_is_the_typed_empty_body() {
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(Vec::new()),
+            members: Bodies::spelled(Vec::new()),
         },
     );
     let (doc, i) = insert(
         doc,
         Node::Intersect {
-            members: Bodies::Spelled(Vec::new()),
+            members: Bodies::spelled(Vec::new()),
         },
     );
     let ev = run(&doc);
@@ -233,7 +226,7 @@ fn the_union_of_a_splits_two_halves_builds_the_block() {
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 Operand::output(split, 0).into(),
                 Operand::output(split, 1).into(),
             ]),
@@ -354,7 +347,7 @@ fn a_stored_name_carrying_a_read_the_document_never_minted_refuses_at_load() {
         })
         .expect("the union names a's edges through a's read");
     let (doc, fillet) = insert(doc, Node::fillet(union, len(0.1), vec![edge]));
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("the document saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
     assert!(
         editor_core::persist::load(&text, Tol::witness()).is_ok(),
         "the premise: the file as saved loads"

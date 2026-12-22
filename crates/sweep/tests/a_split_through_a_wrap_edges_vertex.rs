@@ -44,7 +44,7 @@
 //! from the vertex, and refuses typed with the margin it read in the
 //! band (D4); the two-arc form refuses those poses alike, but for one
 //! class that reads a sector's subdivision ray rather than the geometry
-//! (`work/honepose/a-wide-sectors-subdivision-ray-along-the-planes-trace-reads-in-the-band.md`).
+//! (`work/hone/a-wide-sectors-subdivision-ray-along-the-planes-trace-reads-in-the-band.md`).
 //! A near pose is held to the closed form wherever it builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -58,6 +58,8 @@ use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, BooleanError, JoinError};
+
+use crate::common::departure_floor::each_solid_is_embedded;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -234,12 +236,8 @@ fn is_wrap(body: &Body<f64>, edge: topo::EdgeKey) -> bool {
 /// edges between two of them or both of whose halves bound one. An
 /// edge whose wrap flag disagrees with its faces is an error.
 fn wall_census(body: &Body<f64>) -> Result<Wall, String> {
-    let on_wall = |face: topo::FaceKey| {
-        matches!(
-            body.face_surface(face),
-            Some(geom::Surface::Cylinder { .. })
-        )
-    };
+    let on_wall =
+        |face: topo::FaceKey| matches!(body.face_surface(face), Ok(geom::Surface::Cylinder { .. }));
     let walls = body.faces().filter(|&(f, _)| on_wall(f)).count();
     let (mut wraps, mut parted) = (0, 0);
     for (edge, _) in body.edges() {
@@ -718,14 +716,7 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
                     ),
                 ] {
                     runs += 1;
-                    let got = boolean_op_with(
-                        op,
-                        first,
-                        second,
-                        &topo::BooleanInputs::default(),
-                        SweepStrategy::Realized,
-                        tol(),
-                    );
+                    let got = boolean_op_with(op, first, second, SweepStrategy::Realized, tol());
                     let got = match got {
                         Ok(_) if single_site => Err("builds: the single-site row's pin".into()),
                         Ok(out) => check(
@@ -754,6 +745,71 @@ fn a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round() 
         }
     }
     report(&failures, runs);
+}
+
+/// One pose of
+/// [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]:
+/// the cylinder at `phase`, turning `sweep`, tilted about x by `t`,
+/// and the brick `z ≤ z₀` whose top passes `offset` above the turned
+/// bottom vertex.
+fn strut_pose(
+    phase: f64,
+    sweep: f64,
+    t: f64,
+    offset: f64,
+) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
+    let half = 5.0;
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), t);
+    let lift = |p: [f64; 3]| turn.transform_point(Point3::new(p[0], p[1], p[2])).z;
+    let z0 = lift([phase.cos(), phase.sin(), 0.0]) + offset;
+    let a = topo::test_support::finished(
+        "the tilted cylinder",
+        topo::transform_rigid(
+            &cylinder(phase, sweep),
+            &geom_core::test_support::rigid(&turn, tol()),
+        )
+        .unwrap(),
+        tol(),
+    );
+    let brick = sweep::test_support::brick::<f64>((-half, half), (-half, half), (-half, z0), tol());
+    (
+        a,
+        topo::test_support::finished("the half-space", brick, tol()),
+    )
+}
+
+/// **The strut's unions at phase 2 tilted toward −x are embedded through
+/// their seam vertex.** The gate's ask over each solid of A ∪ B at the
+/// poses [`a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round`]
+/// builds with its plane `0.6ε` or `0.9ε` off the vertex
+/// ([`each_solid_is_embedded`]). The cylinder's cell at the strut vertex
+/// and the brick top's cell beside it part along a direction `10°` off
+/// the top's normal, which none of the five fixed directions is
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`).
+/// The cells holding the vertex are then read at it: the section ellipse's
+/// point there lies `0.78ε` to `0.96ε` from the vertex on the wall's chart,
+/// along neither axis, which the vertex concession (`topo` `injective.rs`
+/// `on_vertex`) reads as one point by the gap's length. Red, `Uncertified`
+/// at the section edge on the departure arm, where that gap is levered
+/// axis by axis and summed (`1.02ε` to `1.12ε`).
+#[test]
+fn the_strut_unions_are_embedded_through_their_seam_vertex() {
+    let eps = tol().eps();
+    for (t, offset) in [
+        (-0.4, 0.9 * eps),
+        (-0.4, -0.9 * eps),
+        (-FRAC_PI_4, 0.6 * eps),
+        (-FRAC_PI_4, -0.6 * eps),
+        (-0.9, 0.6 * eps),
+        (-0.9, -0.6 * eps),
+    ] {
+        let (a, b) = strut_pose(2.0, TAU, t, offset);
+        each_solid_is_embedded(
+            &format!("tilt {t}, offset {offset:e}: A ∪ B"),
+            boolean_op_with(BooleanOp::Union, &a, &b, SweepStrategy::Realized, tol()),
+            tol(),
+        );
+    }
 }
 
 /// The held rows' refusal: the join's ring role order (`join.rs`
@@ -802,18 +858,11 @@ fn tangent_boolean(build: Build, sweep: f64, t: f64, held: bool, what: &str) -> 
         (BooleanOp::Union, "A ∪ B", slab + above),
     ] {
         let what = format!("{what}: {name}");
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let got = match got {
             Ok(_) if held => Err("builds: the held row's pin".into()),
             Ok(out) => match out.body() {
-                Some(r) => sound(&r.body, &r.contacts, closed, &what),
+                Some(r) => sound(&r.body, r.contacts(), closed, &what),
                 None => Err(format!("no body where {closed} is kept")),
             },
             Err(BooleanError::JoinDesync { what }) if held && what == RING_ROLE_DESYNC => Ok(()),
@@ -891,10 +940,13 @@ fn a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound() {
 /// `|A − B| + |A ∩ B| = |A|` and `|A ∪ B| + |A ∩ B| = |A| + |B|`.
 ///
 /// Held as it stands: the bottom rim's arc is tangent to the sphere at
-/// the vertex too, and the crossing layer refuses it
+/// the vertex too. The crossing layer reads that touch at the arc's own
+/// end as the vertex's meeting, and the join refuses the one-site
+/// section loop it leaves (`SingleSiteSectionLoop`), typed, all three ops
+/// alike; a crossing layer that reads it as the arc's tangency refuses it
 /// `CurvedPierceUnsupported` before the ring reads anything
-/// (`work/contacthold/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`),
-/// all three ops alike. Where it builds, every check above binds.
+/// (`work/tang/conic-ties-outside-the-vertex-on-face-pass-still-read-first-order.md`).
+/// Where it builds, every check above binds.
 #[test]
 fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
     let radius = 3.0;
@@ -928,14 +980,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
         (BooleanOp::Intersect, "A ∩ B"),
         (BooleanOp::Union, "A ∪ B"),
     ] {
-        let got = boolean_op_with(
-            op,
-            &a,
-            &b,
-            &topo::BooleanInputs::default(),
-            SweepStrategy::Realized,
-            tol(),
-        );
+        let got = boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol());
         let out = match got {
             Ok(out) => out,
             Err(BooleanError::CurvedPierceUnsupported {
@@ -946,6 +991,15 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
                 topo::readback::edge_carrier_kind(&a, edge),
                 Ok(geom::CurveKind::Circle)
             ) =>
+            {
+                held += 1;
+                continue;
+            }
+            // The rim's arc touches the sphere at its own end, the vertex:
+            // the crossing layer reads that end's meeting as the vertex's,
+            // and the join refuses the one-site section loop typed.
+            Err(BooleanError::Join(ref j))
+                if matches!(j.error(), JoinError::SingleSiteSectionLoop { .. }) =>
             {
                 held += 1;
                 continue;
@@ -967,7 +1021,7 @@ fn a_ball_tangent_to_a_two_arc_holes_rim_is_held_or_builds_sound() {
                 topo::validate_geometric(body, tol()).map_err(|e| format!("tier 3: {e:?}"))
             })
             .and_then(|()| {
-                topo::validate_pseudomanifold(body, &r.contacts, tol())
+                topo::validate_pseudomanifold(body, r.contacts(), tol())
                     .map_err(|e| format!("tier 3′: {e:?}"))
             });
         if let Err(e) = tiers {

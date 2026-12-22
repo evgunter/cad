@@ -13,7 +13,7 @@ use crate::common;
 use common::{
     annulus, arc_kisses_line, bowtie, lift, near_tangent_hole, profile, tangent_hole, tol,
 };
-use geom_core::{Dual, Dual64, Sign};
+use geom_core::{ArcSweep, Dual, Dual64};
 use profile::{LoopRole, SegmentKind, ValidatedProfile};
 
 /// The decision skeleton of a canonical form: roles, per-segment kind
@@ -37,7 +37,7 @@ fn skeleton_f64(vp: &ValidatedProfile<f64>) -> Skeleton {
                             v.y.to_bits(),
                             match s.kind {
                                 SegmentKind::Arc { arc, .. } => arc.sweep.to_bits(),
-                                SegmentKind::Line => 0,
+                                SegmentKind::Line { .. } => 0,
                             },
                             kind_code(&s.kind),
                         )
@@ -63,7 +63,7 @@ fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
                             v.y.value.to_bits(),
                             match s.kind {
                                 SegmentKind::Arc { arc, .. } => arc.sweep.value.to_bits(),
-                                SegmentKind::Line => 0,
+                                SegmentKind::Line { .. } => 0,
                             },
                             dual_kind_code(&s.kind),
                         )
@@ -74,24 +74,23 @@ fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
         .collect()
 }
 
-fn turn_code(turn: Sign) -> i8 {
+fn turn_code(turn: ArcSweep) -> i8 {
     match turn {
-        Sign::Positive => 1,
-        Sign::Negative => -1,
-        Sign::Zero => 0,
+        ArcSweep::Ccw => 1,
+        ArcSweep::Cw => -1,
     }
 }
 
 fn kind_code(k: &SegmentKind<f64>) -> i8 {
     match k {
-        SegmentKind::Line => 0,
+        SegmentKind::Line { .. } => 0,
         SegmentKind::Arc { turn, .. } => turn_code(*turn),
     }
 }
 
 fn dual_kind_code(k: &SegmentKind<Dual64>) -> i8 {
     match k {
-        SegmentKind::Line => 0,
+        SegmentKind::Line { .. } => 0,
         SegmentKind::Arc { turn, .. } => turn_code(*turn),
     }
 }
@@ -188,7 +187,7 @@ fn dual_with_seeded_derivatives_still_decides_by_value_only() {
         profile::SketchPlane::xy(),
         base.loops
             .iter()
-            .map(|lp| lp.map_scalar(|c| Dual::new(c, f64::NAN)))
+            .map(|lp| lp.fixture_at(|c| Dual::new(c, f64::NAN)))
             .collect(),
     );
     let f = base.validate(tol()).expect("annulus validates at f64");

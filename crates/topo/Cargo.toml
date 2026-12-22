@@ -64,6 +64,8 @@ probe = ["geom-core/probe", "geom-brep/probe"]
 door-tier3-meter = []
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # Optional: `test-support` above (the `Undecided` roster).
 strum = { version = "0.28", features = ["derive"], optional = true }
 # The boolean sweep's candidate generation (M5 PR 8): the tree prunes,
@@ -78,13 +80,16 @@ quantity = { path = "../quantity" }
 slotmap = { workspace = true }
 
 [dev-dependencies]
+# The agreement pin of a certificate read by its support (geom-brep's
+# `read-pins-testing`), on in this crate's tests only.
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # The symbolic tier's re-valuation instrument (`geom_core::sym::revalue`,
 # test-only), for the rows that pin a value kept in `T` rather than
 # re-entered as a constant (`chart_region`'s wrap band). `test-support`
 # for `geom_core::test_support::fixture_lever`, a row's stated arm.
 geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support"] }
 # Exact rationals for the gathered cone's oracle
-# (`link/cone_fuzz.rs`) and the fin crown's exact crossing
+# (`boolean/cone_fuzz.rs`) and the fin crown's exact crossing
 # test (`tests/the_fin_crown_winds_as_a_solid.rs`).
 num-bigint = { workspace = true }
 # The explicit-width pools the face walks' thread-count rows run under
@@ -112,13 +117,6 @@ strum = { version = "0.28", features = ["derive"] }
 # the feature into the lib artifact of that same invocation — an
 # explicit test-inclusive build, not a production one.)
 topo = { path = ".", features = ["sweep-testing", "test-support"] }
-# Downstream export/tessellation consumers, dev-only (M5 S1): the
-# glued-union acceptance rows pin watertight STL + STEP export of the
-# declared REST unions (dev-dependency cycles are cargo-legal and never
-# reach production dependents).
-mesh = { path = "../mesh" }
-stl = { path = "../stl" }
-step-export = { path = "../step-export" }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

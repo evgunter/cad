@@ -76,7 +76,7 @@ pub(crate) fn how(rules: SymRules, build: impl FnOnce() -> Sym<f64>) -> (String,
         let m = build();
         (
             geom_core::k_stats::decide("sym_rule_f_row", Margin::of(m), band()),
-            m.value,
+            m.value(),
         )
     });
     (label(out, counts), value)
@@ -92,7 +92,7 @@ pub(crate) fn how_counted(
         let m = build();
         (
             geom_core::k_stats::decide("sym_rule_f_row", Margin::of(m), band()),
-            m.value,
+            m.value(),
         )
     });
     (label(out, counts), value, counts)
@@ -119,7 +119,7 @@ pub(crate) fn sound(what: &str, (l, v): (String, f64)) -> String {
     l
 }
 
-/// `1/sqrt(1 + t²)` — an `Inv` of a `sqrt` atom whose argument is a
+/// `1/sqrt(1 + t²)` — the reciprocal of a `sqrt` atom whose argument is a
 /// positive constant plus a square: the shape a re-normalised stored
 /// unit vector's `z` component arrives in, and the one the predicate is
 /// written for.
@@ -263,7 +263,7 @@ fn the_shapes_the_manifest_sign_must_not_fold() {
 // `sym/8-review-r2`) are not merged; these are their rows.
 
 /// **THE EARLIER-TIER DIFFERENTIALS DO NOT CARRY RULE F (R2).**
-/// `without_the_algebra` and `without_rule_e` are documented as
+/// `without_the_algebra` and `without_rules_f_g_h_and_the_read` are documented as
 /// M10-9's and M10-10's tiers "bit for bit"; neither tier had rule F,
 /// and both are spelled `..Self::shipped()`, so each acquired
 /// `manifest_sign: true` the day rule F shipped and went on claiming
@@ -282,7 +282,10 @@ fn the_shapes_the_manifest_sign_must_not_fold() {
 fn the_earlier_tier_differentials_shut_rule_f() {
     for (what, r) in [
         ("without_the_algebra", SymRules::without_the_algebra()),
-        ("without_rule_e", SymRules::without_rule_e()),
+        (
+            "without_rules_f_g_h_and_the_read",
+            SymRules::without_rules_f_g_h_and_the_read(),
+        ),
     ] {
         println!("  {what}.manifest_sign = {}", r.manifest_sign);
         assert!(
@@ -291,10 +294,6 @@ fn the_earlier_tier_differentials_shut_rule_f() {
              against a tier that never existed"
         );
     }
-    assert!(
-        SymRules::without_rule_f().common_factor,
-        "the rule-F differential keeps rule E on: it is the pair's other half"
-    );
     assert!(
         SymRules::shipped_without_the_door().manifest_sign,
         "the DOOR differential shuts the door and nothing else: shutting a fold rule \
@@ -312,7 +311,7 @@ fn the_earlier_tier_differentials_shut_rule_f() {
 #[test]
 fn the_underflowed_positive_form_spells_its_zero_positive() {
     let x = || one() / (one() + p("t", 1.0e200).powi(2));
-    let v = x().value;
+    let v = x().value();
     println!(
         "  1/(1 + t²) at t = 1e200 = {v:e}, sign_negative {}",
         v.is_sign_negative()
@@ -337,7 +336,7 @@ fn the_underflowed_positive_form_spells_its_zero_positive() {
 #[test]
 fn the_underflowed_negative_form_spells_its_zero_negative() {
     let x = || -(one() / (one() + p("t", 1.0e200).powi(2)));
-    let v = x().value;
+    let v = x().value();
     println!(
         "  −1/(1 + t²) at t = 1e200 = {v:e}, sign_negative {}",
         v.is_sign_negative()
@@ -644,85 +643,4 @@ fn the_shapes_the_negative_arm_must_not_fold() {
         }),
     );
     assert_ne!(poisoned, "proven", "poison folds nothing, negated or not");
-}
-
-/// **THE `copysign` MINT SITES THE TREE HOLDS, counted by the source
-/// and not by prose.** `manifest.rs`'s header lists the sites outside
-/// the tier that mint a `copysign` atom; a list in a doc-comment is a
-/// claim, and SYM-12's own first cut of it was wrong twice (a site
-/// dropped, four never named). This row is the register: every
-/// `.copysign(` call, and every `.unit_sign(` call (`Real::unit_sign`,
-/// a `copysign` of one, mints the same atom), in the shipped sources
-/// of every crate under
-/// `crates/`, outside `geom-core/src/sym/` (the tier, where the atom is
-/// consumed) and outside the files that DEFINE `fn copysign(` (the
-/// scalar impls, which forward it), read over the gate's production
-/// view (`certified_endpoint_census`'s `production_sources` and
-/// `production`, `scripts/gates/lib.sh`'s reader in Rust): code only,
-/// so prose and literals do not count, less every test-only item and
-/// every file a test-only `mod` mounts, since a test's own `copysign`
-/// mints nothing shipped — and a `#[cfg(test)]` item above shipped
-/// code hides none of it. The expected
-/// table is per file with its count; a site that appears or goes reds
-/// here, and the fix is to re-ask the census on the measured
-/// documents and then move BOTH the table below and the header's
-/// list. The shape is `flagged_census`'s (the `decide_flagged` site
-/// register), which is this repo's precedent for a source census.
-///
-/// **What it cannot see.** (1) A file that defines `fn copysign(` is
-/// skipped whole, and that is not only the forwarding impls: `real.rs`,
-/// the trait's home, is one, so a provided method there that calls
-/// `.copysign(` or `.unit_sign(` (as `Real::unit_sign` itself does) is
-/// not counted where it is written, only where it is called. (2) A
-/// call spelled as a path is not matched: `Real::unit_sign(x)`,
-/// `T::copysign(x, s)`, and a method passed by name
-/// (`.map(T::unit_sign)`).
-#[test]
-fn the_copysign_mint_sites_the_tree_holds_are_these() {
-    let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
-    let mut found: std::collections::BTreeMap<String, usize> = Default::default();
-    for (rel, code) in crate::certified_endpoint_census::production_sources(&root) {
-        if rel.starts_with("crates/geom-core/src/sym/") || rel == "crates/geom-core/src/sym.rs" {
-            continue;
-        }
-        let shipped = crate::certified_endpoint_census::production(&code).join("\n");
-        if shipped.contains("fn copysign(") {
-            continue;
-        }
-        let n = shipped.matches(".copysign(").count() + shipped.matches(".unit_sign(").count();
-        if n > 0 {
-            found.insert(rel, n);
-        }
-    }
-    let expected: std::collections::BTreeMap<String, usize> = [
-        ("crates/geom-brep/src/implicit.rs", 1),
-        ("crates/geom-brep/src/intersect.rs", 1),
-        ("crates/geom-brep/src/intersect/conic_arc.rs", 3),
-        ("crates/geom-brep/src/pair_section/cylinders.rs", 1),
-        ("crates/geom-brep/src/props/curved.rs", 1),
-        ("crates/geom-brep/src/quartic.rs", 2),
-        ("crates/geom-brep/src/tangent.rs", 1),
-        ("crates/geom-core/src/linalg/svd.rs", 1),
-        ("crates/geom-core/src/linalg/vec.rs", 1),
-        ("crates/geom/src/chart_point.rs", 1),
-        ("crates/geom/src/curves/banded.rs", 1),
-        ("crates/geom/src/surfaces.rs", 1),
-        ("crates/mesh/src/walk.rs", 1),
-        ("crates/profile/src/sugar.rs", 1),
-        ("crates/sweep/src/blend/arms.rs", 3),
-        ("crates/sweep/src/revolve/axis.rs", 1),
-        ("crates/topo/src/sector_face.rs", 2),
-    ]
-    .into_iter()
-    .map(|(f, n)| (f.to_owned(), n))
-    .collect();
-    for (f, n) in &found {
-        println!("  {f}: {n}");
-    }
-    assert_eq!(
-        found, expected,
-        "the copysign mint sites moved: a site appeared or went. Re-ask the census \
-         (`m10_10_evidence_interval`'s `sym12_the_copysign_census_at_the_nominal`) on the \
-         measured documents, then move this table and `manifest.rs`'s header list together."
-    );
 }

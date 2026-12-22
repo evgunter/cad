@@ -41,21 +41,23 @@ fn cone_rim_row() -> Body<f64> {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, h),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: Surface::Cone {
-                apex: Point3::new(0.0, 0.0, 0.0),
-                axis: Vec3::new(0.0, 0.0, 1.0),
-                half_angle: core::f64::consts::FRAC_PI_4,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -99,11 +101,13 @@ fn the_unbounded_complement_is_caught_by_check_6() {
     let mut encoded: Vec<(FaceKey, bool, geom_brep::props::MaterialSign)> = Vec::new();
     for (k, f) in body.faces() {
         let surface = body.face_surface(k).expect("surface").clone();
-        let (outer, _hes) = topo::props::loop_edges(&body, f.outer).expect("loop edges");
+        let (outer, _hes) =
+            topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop"))
+                .expect("loop edges");
         let side = geom_brep::props::boundary_material_sign(&surface, &outer, band)
             .expect("the apex cap encodes a side");
-        println!("face {k:?}: sense={} side={side:?}", f.sense);
-        encoded.push((k, f.sense, side));
+        println!("face {k:?}: sense={:?} side={side:?}", f.sense);
+        encoded.push((k, f.sense.same_sense(), side));
     }
     assert_eq!(encoded.len(), 2, "one rim row, two faces");
 

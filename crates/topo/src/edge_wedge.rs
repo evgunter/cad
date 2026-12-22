@@ -1,7 +1,7 @@
 //! **An edge's wedge, read whole**: the one door from an edge to its
 //! wedge's faces and walk ([`edge_wedge_walk`]), and the one composition
 //! of its verdict ([`edge_wedge`]): the seam read by identity where the
-//! two sides are one surface record ([`one_surface_seam`]), else the
+//! two sides are one analytic surface record ([`one_surface_seam`]), else the
 //! whole-edge fold over the walk levered at its faces' extent. What the
 //! verdict demands the edge store is read off the same walk
 //! ([`edge_wedge_description`]). Tier 3's check 4 reads its edges
@@ -16,16 +16,39 @@ use crate::{Body, EdgeKey};
 /// face of its `he_plus` as the plus face and of its `he_minus` as the
 /// minus face, each with its `Face::sense` bit, and the interior stations
 /// of its certified curve, whose increasing parameter is the way
-/// `he_plus` walks it (`crate::entity`'s orientation section). The one
-/// door from an edge to its wedge's faces and walk, so no reader pairs a
-/// face order with a direction by hand (`geom_brep::Convexity`'s
-/// convention). `None` where a record on the way does not resolve, which
-/// tier 1 rules out.
-pub fn edge_wedge_walk<T: Decide>(
+/// `he_plus` walks it (`crate::entity`'s orientation section), with each
+/// spline face's stored image of that curve on its chart
+/// ([`geom_brep::WedgeWalk::on_charts`], [`Body::pcurve`]), where its
+/// jet is read, and how far its chart's normal turns bounded over each
+/// span through the scalar's lane ([`geom_brep::WedgeWalk::bounded_by`]). The one door from an edge to its wedge's faces
+/// and walk, so no reader pairs a face order with a direction by hand
+/// (`geom_brep::Convexity`'s convention). `None` where a record on the
+/// way does not resolve, which tier 1 rules out. A spline face that
+/// stores no row of the edge is walked on the pcurve derived for it at
+/// rest ([`crate::pcurve_of`] at `band`), as every door from an edge to
+/// its wedge walks it; one that derives none is walked with no image, and
+/// the fold escalates at the image (`geom_brep::WedgeRung::Image`).
+pub fn edge_wedge_walk<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
+    band: Band,
 ) -> Option<geom_brep::WedgeWalk<'_, T>> {
-    walk_of(body, edge).map(|read| read.walk)
+    walk_of(body, edge, band).map(|read| read.walk)
+}
+
+/// **A spline face's image of its half-edge's curve**, the one every
+/// reader of a wedge beside a spline face reads it on (check 4, the wedge
+/// doors here, the shared rim's `rim_image`): the stored pcurve row, else
+/// the one derived for the half-edge at rest ([`crate::pcurve_of`]), so
+/// two readers of one edge read one image. `None` where neither exists.
+pub(crate) fn spline_image<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: crate::HalfEdgeKey,
+    band: Band,
+) -> Option<geom_brep::Pcurve<T>> {
+    body.pcurve(half_edge)
+        .map(|row| row.pcurve().clone())
+        .or_else(|| crate::pcurve_of(body, half_edge, band).ok())
 }
 
 /// An edge's walk with the sides it was built from.
@@ -34,29 +57,33 @@ struct EdgeRead<'a, T: Decide> {
     sides: crate::readback::EdgeSides,
 }
 
-/// [`edge_wedge_walk`], keeping the sides.
-fn walk_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<EdgeRead<'_, T>> {
-    let e = body.get_edge(edge)?;
-    let curve = body
-        .curves
-        .get(e.curve)
-        .and_then(crate::CurveGeom::certified)?;
+/// [`edge_wedge_walk`], keeping the sides. A spline face's image is the
+/// edge's stored pcurve row on it, else the one derived for the half-edge
+/// at rest ([`spline_image`]).
+fn walk_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<EdgeRead<'_, T>> {
+    let curve = body.edge(edge)?.certified()?;
     let sides = crate::readback::edge_sides(body, edge).ok()?;
     let side = |side: crate::readback::EdgeSide| {
         Some(geom_brep::SideFace {
-            surface: body.surfaces.get(side.surface)?,
+            surface: body.get_surface(side.surface).ok()?,
             sense: body.get_face(side.face)?.sense,
         })
     };
+    let (plus, minus) = (side(sides.plus)?, side(sides.minus)?);
+    let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
+        face.surface.spline_chart()?;
+        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::of_edge)
+    };
+    let images = (image(plus, sides.plus), image(minus, sides.minus));
     let (t0, t1) = curve.params();
     Some(EdgeRead {
-        walk: geom_brep::WedgeWalk::along_edge(
-            side(sides.plus)?,
-            side(sides.minus)?,
-            curve.carrier(),
-            t0,
-            t1,
-        ),
+        walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
+            .on_charts(images.0, images.1)
+            .bounded_by(T::nurbs_lane()),
         sides,
     })
 }
@@ -71,13 +98,22 @@ fn walk_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<EdgeRead<'_, T>> 
 /// of one surface do not cancel, and the fold would read the zero as an
 /// enclosure `[0, w]` in band (ONEHOME fork 259: a cylinder leaf taken
 /// alone at `Sym`). `None` where the sides are two records or two
-/// senses: the fold reads them.
+/// senses: the fold reads them. `None` too where the record is a spline
+/// chart: a spline surface is smooth across its own domain only where its
+/// chart closes G1 there, which neither tier 3 nor a wrap edge's
+/// definition requires, so the fold reads that edge's two sides on the
+/// chart ([`geom_brep::WedgeWalk::on_charts`]) like any other spline
+/// edge, and a crease they agree on is a class only where the chart's
+/// normal bound carries it across the spans
+/// ([`geom_brep::WedgeWalk::bounded_by`]).
 fn one_surface_seam<T: geom_core::Real>(
     body: &Body<T>,
     sides: crate::readback::EdgeSides,
 ) -> Option<geom_brep::WedgeVerdict> {
     let sense = |face| body.get_face(face).map(|f| f.sense);
-    (sides.plus.surface == sides.minus.surface
+    let surface = body.get_surface(sides.plus.surface).ok()?;
+    (surface.spline_chart().is_none()
+        && sides.plus.surface == sides.minus.surface
         && sense(sides.plus.face)? == sense(sides.minus.face)?)
     .then_some(geom_brep::WedgeVerdict::Seam {
         bend: geom_brep::Bend::UnderDetermined,
@@ -85,63 +121,102 @@ fn one_surface_seam<T: geom_core::Real>(
     })
 }
 
+/// [`one_surface_seam`] of `edge`, its sides read off the body; `None`
+/// too where they do not resolve.
+pub(crate) fn one_surface_seam_of<T: geom_core::Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<geom_brep::WedgeVerdict> {
+    one_surface_seam(body, crate::readback::edge_sides(body, edge).ok()?)
+}
+
 /// The one composition of an edge's verdict over its walk, levered at
 /// `reach`.
 fn verdict_of<T: Decide>(
     body: &Body<T>,
     read: &EdgeRead<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-    names: geom_brep::FoldNames,
+    side: geom_core::k_stats::Role,
 ) -> geom_brep::WedgeVerdict {
-    one_surface_seam(body, read.sides)
-        .unwrap_or_else(|| geom_brep::edge_wedge_over_as(&read.walk, reach, band, names))
+    one_surface_seam(body, read.sides).unwrap_or_else(|| fold_of(read, reach, band, side))
+}
+
+/// The whole-edge fold of an edge's walk, levered at `reach`: the arm
+/// of [`verdict_of`] after the seam by identity.
+fn fold_of<T: Decide>(
+    read: &EdgeRead<'_, T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+    side: geom_core::k_stats::Role,
+) -> geom_brep::WedgeVerdict {
+    geom_brep::edge_wedge_over_as(&read.walk, reach, band, side)
+}
+
+/// An edge's walk and what `compose` reads over it, levered at its
+/// faces' extent ([`crate::edge_wedge_reach`]). `None` as
+/// [`edge_wedge`].
+fn levered<T: crate::props::AtRestPolicy, V>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    compose: impl FnOnce(&EdgeRead<'_, T>, geom_brep::ReachBounds<'_, T>) -> V,
+) -> Option<(EdgeRead<'_, T>, V)> {
+    let read = walk_of(body, edge, band)?;
+    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
+    let read_over = compose(&read, reach_read.bounds());
+    Some((read, read_over))
 }
 
 /// **An edge's wedge** (module docs), levered at its faces' extent
-/// ([`crate::edge_wedge_reach`]). `None` where the edge carries no
-/// certified curve or a record on the way does not resolve.
+/// ([`crate::edge_wedge_reach`]), read by a reader that reads its side
+/// (its sign and end recorded as choices). `None` where the edge carries no
+/// certified curve, a record on the way does not resolve, or a face of
+/// the edge has no surface yet.
 #[must_use]
-pub fn edge_wedge<T: Decide>(
+pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    edge_wedge_as(body, edge, band, geom_brep::FoldNames::SHAPE)
-}
-
-/// [`edge_wedge`], each corner's sign and each tangency's end decided
-/// under `names`: the door for a reader whose side decides which body it
-/// builds, which records those decisions under names of its own
-/// (`geom_brep::DIHEDRAL_SIGN`'s docs).
-#[must_use]
-pub fn edge_wedge_as<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    band: Band,
-    names: geom_brep::FoldNames,
-) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge)?;
-    let reach = crate::edge_wedge_reach(body, edge)?;
-    Some(verdict_of(body, &read, reach, band, names))
+    levered(body, edge, band, |read, reach| {
+        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Choice)
+    })
+    .map(|(_, verdict)| verdict)
 }
 
 /// [`edge_wedge`] levered at a `reach` the caller has read for the edge
 /// already (check 4 reads every edge's once).
-pub(crate) fn edge_wedge_at<T: Decide>(
+pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge)?;
+    let read = walk_of(body, edge, band)?;
     Some(verdict_of(
         body,
         &read,
         reach,
         band,
-        geom_brep::FoldNames::SHAPE,
+        geom_core::k_stats::Role::Choice,
     ))
+}
+
+/// The fold of [`edge_wedge`]'s composition alone, its class
+/// ([`geom_brep::WedgeClass`]) read with its sign and end recorded as
+/// checks: for a reader that has taken the seam by identity
+/// ([`one_surface_seam_of`]) and read what the edge stores before it
+/// falls back to the fold (a loop's joint, [`crate::face_loop_joints`]).
+pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::WedgeClass> {
+    levered(body, edge, band, |read, reach| {
+        geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::k_stats::Role::Check))
+    })
+    .map(|(_, class)| class)
 }
 
 /// **What an edge's wedge demands it store**
@@ -150,7 +225,7 @@ pub(crate) fn edge_wedge_at<T: Decide>(
 /// over. A constructor that wrote the edge restates it with this. `None`
 /// as [`edge_wedge`].
 #[must_use]
-pub fn edge_wedge_description<T: Decide>(
+pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
@@ -159,23 +234,109 @@ pub fn edge_wedge_description<T: Decide>(
 }
 
 /// [`edge_wedge`] with what it demands the edge store
-/// ([`edge_wedge_description`]), both off one walk.
-pub(crate) fn edge_wedge_read<T: Decide>(
+/// ([`edge_wedge_description`]), both off one walk. What an edge stores
+/// is its class's, the same for a crease of either turn and an end of
+/// either side, so this reader records its sign and end as checks and
+/// hands back the class alone ([`geom_brep::WedgeClass`]).
+pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<(
-    geom_brep::WedgeVerdict,
+    geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let read = walk_of(body, edge)?;
-    let verdict = verdict_of(
-        body,
-        &read,
-        crate::edge_wedge_reach(body, edge)?,
-        band,
-        geom_brep::FoldNames::SHAPE,
-    );
+    let (read, verdict) = levered(body, edge, band, |read, reach| {
+        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check)
+    })?;
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
-    Some((verdict, read.walk.description(verdict, pair)))
+    let class = geom_brep::WedgeClass::from(verdict);
+    Some((class, read.walk.description(class, pair)))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol};
+
+    use crate::Body;
+    use crate::euler::{FaceSurface, MevSite};
+
+    /// **A spline face's wrap edge is read by the fold, not by
+    /// identity.** A closed spline tube whose chart closes at a corner
+    /// (its `u` control polygon turns at `P0 = P3`) carries a wrap edge
+    /// up its closing column, both halves on the one face: one surface
+    /// record, one sense. The identity seam would read it a smooth
+    /// `Seam`; the fold reads its two sides on the chart, where they meet
+    /// at the corner the chart closes at, and the chart's normal bound
+    /// carries that crease over every span.
+    #[test]
+    fn a_spline_wrap_edge_reaches_the_fold() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        let (p0, p1) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ring = [(1.0, 0.0), (0.0, 1.5), (-1.5, 0.0), (1.0, 0.0)];
+        let control: Vec<_> = ring
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let tube = geom::NurbsSurface::new(ku, kv, control, weights).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
+        let wall = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(tube)),
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+        let edge = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                p1,
+                geom_brep::EdgeCurveSpec {
+                    // The closing column `u = 0`, stated: a wrap edge's
+                    // image is derived on analytic charts alone.
+                    description: geom_brep::EdgeDescriptionSpec::Chart {
+                        surface: wall,
+                        image: Some(geom_brep::Pcurve::IsoLine {
+                            line: geom_brep::ChartLine::column(0.0),
+                            at0: 0.0,
+                            rate: 1.0,
+                        }),
+                        wrap: true,
+                        declared: None,
+                    },
+                    carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+                    param_start: 0.0,
+                    param_end: 1.0,
+                },
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let sides = crate::readback::edge_sides(&body, edge).unwrap();
+        assert_eq!(
+            sides.plus.face, sides.minus.face,
+            "both halves bound the wall"
+        );
+        assert_eq!(
+            super::one_surface_seam(&body, sides),
+            None,
+            "no seam by identity"
+        );
+        let verdict = super::edge_wedge(&body, edge, band).expect("the edge is read");
+        assert!(
+            matches!(verdict, geom_brep::WedgeVerdict::Crease { .. }),
+            "the fold reads the wrap edge's corner: {verdict:?}"
+        );
+    }
 }

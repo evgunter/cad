@@ -48,9 +48,10 @@ skipped) and finds, per file, every site of these shapes:
   The doors are DERIVED: every free `fn` declared `pub` or `pub(…)` at
   the top level of `topo`'s `cover.rs` and `boxes.rs` (production code),
   less NOT_DOORS, so a new door is a new reader's subject the day it
-  lands. A door's own `fn` is not a reference. Readers are not pinned
-  but REGISTERED (`--readers`), each site with the direction it reads
-  looseness in.
+  lands. A door's own `fn` is not a reference. Readers are not held to
+  the base: each is written to `--reader-sites` for `site_markers.py`,
+  which finds the `// cover-reader: DIRECTION — ARGUMENT` marker that
+  states the direction the site reads looseness in.
 
 NAME RESOLUTION, per file. `Surface`, `Curve3` and `geom::`-qualified
 paths to them; every `… as NAME` alias of either; the variants a `use`
@@ -71,21 +72,16 @@ semi-axes, the control net, the cover's range readings). The enclosing
 `fn`'s name counts the same way, and also on the words a pivot, floor
 or lever of a region is named by (foot, floor, pivot, lever).
 
-    cover_kind_match.py BASELINE [--base BASE_BASELINE] [--renames FILE]
-                        [--readers REGISTRY] [--lines FILE]
+    cover_kind_match.py [--counts-only] [--reader-sites FILE] [--lines FILE]
 
-Prints `ROSE kind file: was -> now`, `FELL kind file: was -> now`,
-`RAISED kind file: base -> pin` against `--base`, `MALFORMED …`,
-`DUPLICATE …`; for the readers `UNARGUED file fn door: n`, `VANISHED
-file fn door`, `MOVED file fn door: was -> now`, `BADREASON …`; then `TOTAL …`. `--lines
-FILE` also prints `LINES kind FILE:LINE FN` for each of that file's sites.
-
-A PIN FOLLOWS A MOVE. `--renames` lists `old new` path pairs (the shell
-passes git's rename detection between the base and the tree), and a base
-pin is read under its new path. A file split in two keeps its base pin
-by citing it: a pin line ending `# from OLD_PATH` is held, summed with
-every other line citing OLD_PATH and OLD_PATH's own line, to OLD_PATH's
-base pin.
+Prints `COUNT kind n file` for each kind (arm, ball, whole) and file, held to the
+merge base's count by `census_ratchet.py` (the same counter run on the
+base's tree, `--counts-only`, which prints those lines alone); then
+`TOTAL …`. `--reader-sites FILE` writes each reader as a site record in
+`site_markers.py`'s SITES shape: the file, the reference's line, the
+door, the ordinal 1, the payload columns FN and DOOR, and the line's
+code. `--lines FILE` also prints `LINES kind FILE:LINE FN` for each of
+that file's sites.
 
 WHAT IT CANNOT SEE. A kind read through a method rather than a pattern
 (`carrier.conic()`, `surface.kind() == …`, a `SurfaceKind`/`CurveKind`
@@ -102,12 +98,13 @@ across statements (`let s = R; s + r`). A
 circle's `cover()`) is counted all the same, the safe direction.
 
 COUNTS ARE PER FILE TOTALS, so a site deleted and another added in the
-same file leaves the pin unmoved; a FELL forces the lowering in the same
-change, which keeps that slack from standing.
+same file leaves the count unmoved; the base is the change's own merge
+base, so no slack outlives the change that made it.
 """
 import bisect
 import re
 import sys
+
 
 COVER_HOMES = re.compile(r'^crates/(geom/src/cover\.rs|geom/src/cover/|topo/src/cover\.rs)')
 READER_HOMES = ('crates/topo/src/boxes.rs', 'crates/topo/src/cover.rs')
@@ -116,6 +113,8 @@ NOT_DOORS = {
     # The band's own tolerance a box is padded by: its reader reads the
     # box it pads, and that box's reader is the site.
     'sweep_pad',
+    # The same pad as the width a scalar enters it by.
+    'sweep_pad_width',
     # A direction's three brackets, the narrow phase's key for telling
     # two axes apart: no region.
     'axis_key',
@@ -123,12 +122,18 @@ NOT_DOORS = {
     # point of the region, not a bound on it.
     'edge_end_point',
 }
+# Region doors outside topo's homes whose readers are registered as
+# topo's are, each with its home, which is not a reader.
+EXTRA_DOORS = {
+    # An edge's reach from a point over a carrier's span, geom-brep's
+    # reading of the carrier's cover there (topo's own is
+    # `piece_reach_bounds`).
+    'span_reach_bounds': 'crates/geom-brep/src/extent.rs',
+}
 VARIANTS_FROM = {
     'Surface': 'crates/geom/src/surfaces.rs',
     'Curve3': 'crates/geom/src/curves.rs',
 }
-PINNED_KINDS = ('arm', 'ball', 'whole')
-DIRECTIONS = ('prunes', 'refuses', 'examines', 'two-sided', 'namesake')
 
 IDENT = re.compile(r'[A-Za-z_]\w*')
 REGION_WORDS = {'aabb', 'bbox', 'box', 'ball', 'reach', 'extent', 'support', 'hull',
@@ -649,8 +654,17 @@ def walk(seq, bound, out, flat, skip):
         i = max(j, i + 1)
 
 
+CALLED_DISTANCE = re.compile(r'(?<![A-Za-z0-9_])(?:norm|distance)(?![A-Za-z0-9_])')
+
+
 def balls(text):
     """Each ball's position: the start of the sum it is read in."""
+    # A ball pairs a `major` leaf with a `minor` one, or a `distance` leaf
+    # (a called `norm` or `distance`) with a radius; text spelling neither
+    # pair's first half has none, and the walk below is the gate's cost.
+    low = text.lower()
+    if not ('major' in low and 'minor' in low) and not CALLED_DISTANCE.search(text):
+        return []
     bound = set(re.findall(r'\blet\s+(?:mut\s+)?([a-z_]\w*)\s*=[^;=]*?(?:radius|speed_hi)\b[^;]*;', text))
     out = []
     walk(nest(tokens(text)), bound, out, set(), set())
@@ -670,7 +684,7 @@ def door_names(files):
             last = m.start()
             if depth == 0:
                 names.add(m.group(1))
-    return sorted(names - NOT_DOORS)
+    return sorted((names - NOT_DOORS) | set(EXTRA_DOORS))
 
 
 def sites(path, lines, variants, doors):
@@ -710,46 +724,6 @@ def sites(path, lines, variants, doors):
     return out
 
 
-def read_pins(path):
-    pins, origins, bad, dup = {}, {}, [], []
-    with open(path, encoding='utf-8') as fh:
-        for n, raw in enumerate(fh, 1):
-            code, _, note = raw.partition('#')
-            line = code.strip()
-            if not line:
-                continue
-            parts = line.split()
-            if len(parts) != 3 or parts[0] not in PINNED_KINDS or not parts[1].isdigit():
-                bad.append(f'{path}:{n}: {raw.rstrip()}')
-                continue
-            key = (parts[0], parts[2])
-            if key in pins:
-                dup.append(f'{path}:{n}: {raw.rstrip()}')
-            pins[key] = int(parts[1])
-            m = re.match(r'\s*from\s+(\S+)', note)
-            if m:
-                origins[key] = m.group(1)
-    return pins, origins, bad, dup
-
-
-def read_registry(path):
-    reg, bad = {}, []
-    with open(path, encoding='utf-8') as fh:
-        for n, raw in enumerate(fh, 1):
-            if not raw.strip() or raw.lstrip().startswith('#'):
-                continue
-            parts = raw.rstrip('\n').split('\t')
-            if (len(parts) != 6 or not parts[3].isdigit() or parts[4] not in DIRECTIONS
-                    or len(parts[5].split()) < 6):
-                bad.append(f'{path}:{n}: {raw.rstrip()}')
-                continue
-            key = tuple(parts[:3])
-            if key in reg:
-                bad.append(f'{path}:{n}: a second entry for {" ".join(key)}')
-            reg[key] = int(parts[3])
-    return reg, bad
-
-
 def option(args, name):
     if name in args:
         i = args.index(name)
@@ -759,17 +733,18 @@ def option(args, name):
     return None
 
 
+def option_flag(args, name):
+    if name in args:
+        args.remove(name)
+        return True
+    return False
+
+
 def main():
     args = sys.argv[1:]
-    base_file = option(args, '--base')
-    renames_file = option(args, '--renames')
-    registry = option(args, '--readers')
+    counts_only = option_flag(args, '--counts-only')
+    reader_sites = option(args, '--reader-sites')
     lines_for = option(args, '--lines')
-    pins, origins, bad, dup = read_pins(args[0])
-    for b in bad:
-        print(f'MALFORMED {b}')
-    for d in dup:
-        print(f'DUPLICATE {d}')
     files = {}
     for rec in sys.stdin:
         path, ln, code = rec.rstrip('\n').split(':', 2)
@@ -782,50 +757,25 @@ def main():
               file=sys.stderr)
         sys.exit(2)
     doors = door_names(files)
-    counts, readers = {}, {}
+    counts, readers = {}, []
     for path in sorted(files):
         for kind, n, fn in sites(path, files[path], variants, doors):
             if kind == 'reader':
-                key = (path, *fn)
-                readers[key] = readers.get(key, 0) + 1
+                code = ' '.join(files[path].get(n, '').split('\t'))
+                readers.append('\t'.join([path, str(n), fn[1], '1', fn[0], fn[1], code]))
                 fn = ' '.join(fn)
             else:
                 counts[(kind, path)] = counts.get((kind, path), 0) + 1
             if path == lines_for:
                 print(f'LINES {kind} {path}:{n} {fn}')
-    for key in sorted(set(counts) | set(pins), key=lambda k: (k[1], k[0])):
-        now, was = counts.get(key, 0), pins.get(key, 0)
-        if now > was:
-            print(f'ROSE {key[0]} {key[1]}: {was} -> {now}')
-        elif now < was:
-            print(f'FELL {key[0]} {key[1]}: {was} -> {now}')
-    if base_file is not None:
-        base, _, _, _ = read_pins(base_file)
-        if renames_file:
-            with open(renames_file, encoding='utf-8') as fh:
-                moved = dict(line.split()[:2] for line in fh if len(line.split()) >= 2)
-            base = {(k, moved.get(p, p)): n for (k, p), n in base.items()}
-        held = {}
-        for key, pin in pins.items():
-            target = (key[0], origins.get(key, key[1]))
-            held[target] = held.get(target, 0) + pin
-        for target, total in sorted(held.items(), key=lambda kv: (kv[0][1], kv[0][0])):
-            if total > base.get(target, 0):
-                print(f'RAISED {target[0]} {target[1]}: {base.get(target, 0)} -> {total}')
-    if registry is not None:
-        reg, bad_reg = read_registry(registry)
-        for b in bad_reg:
-            print(f'BADREASON {b}')
-        for key in sorted(set(reg) | set(readers)):
-            now, was = readers.get(key, 0), reg.get(key)
-            name = ' '.join(key)
-            if was is None:
-                print(f'UNARGUED {name}: {now}')
-            elif now == 0:
-                print(f'VANISHED {name}')
-            elif now != was:
-                print(f'MOVED {name}: {was} -> {now}')
-    print(f'TOTAL {sum(counts.values())} sites pinned; {sum(readers.values())} reads of {len(doors)} doors registered')
+    for (kind, path), n in sorted(counts.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        print(f'COUNT {kind} {n} {path}')
+    if counts_only:
+        return
+    if reader_sites is not None:
+        with open(reader_sites, 'w', encoding='utf-8') as fh:
+            fh.writelines(r + '\n' for r in readers)
+    print(f'TOTAL {sum(counts.values())} sites counted; {len(readers)} reads of {len(doors)} doors')
 
 
 if __name__ == '__main__':

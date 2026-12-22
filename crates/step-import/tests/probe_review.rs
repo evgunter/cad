@@ -3,7 +3,7 @@
 //! that failed deliberately there now assert the fix.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom_core::Tol;
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -103,7 +103,7 @@ fn a1_inside_out_torus_cannot_slip_through() {
         .expect_err("an inside-out torus must not import at all");
     let text = err.render();
     assert!(
-        text.contains("CurvedSenseInverted"),
+        text.contains("a curved face is inside-out"),
         "the refusal must name the inversion: {text}"
     );
 }
@@ -119,7 +119,7 @@ fn a1_reversed_bound_torus() {
     let err = import_step(&text, &ImportOptions::default(), Tol::witness())
         .expect_err("a reversed-bound torus is inside out and must not import");
     assert!(
-        err.render().contains("CurvedSenseInverted"),
+        err.render().contains("a curved face is inside-out"),
         "{err_at}",
         err_at = err.render()
     );
@@ -211,7 +211,7 @@ fn a1_double_flipped_torus() {
     let err = import_step(&text, &ImportOptions::default(), Tol::witness())
         .expect_err("the ring's complement is no solid to import");
     assert!(
-        err.render().contains("NegativeVolume"),
+        err.render().contains("a solid encloses negative volume"),
         "{err_at}",
         err_at = err.render()
     );
@@ -225,7 +225,7 @@ fn a1_flipped_torus_body_sense() {
     else {
         panic!("the stated torus imports")
     };
-    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
     println!("a1sense orig: senses={senses:?}");
     let flipped = fixture("torus").replace(
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",
@@ -372,9 +372,11 @@ fn a1_control_cylinder_sense_flip() {
 }
 
 /// A5, **resolved**: an edge whose carrier leaves the coincident plane
-/// no longer adopts through the conventional rung. The rung now gates
-/// on the CURVE as well as the surface pair, so `import_step` refuses
-/// typed instead of returning a body only tier 3 would catch.
+/// does not adopt. The arc lifts its face off the plane its neighbour
+/// `#88` stands on, so one-record keeps the two `PLANE` entities two
+/// records; two records of one locus meet in no line at the file's band,
+/// and the import refuses typed at interpretation, naming the edge
+/// between them, instead of returning a body only tier 3 would catch.
 #[test]
 fn a5_off_locus_arc_between_coincident_planes() {
     let text = fixture("fuse_boxes").replace(
@@ -389,8 +391,8 @@ fn a5_off_locus_arc_between_coincident_planes() {
         .expect_err("an off-locus carrier must not adopt as a conventional curve");
     let s = err.render();
     assert!(
-        s.contains("edge #206") && s.contains("no intensional description certifies"),
-        "expected the typed adoption refusal naming the edge: {s}"
+        matches!(err, StepImportError::Interpretation { id: 110, .. }),
+        "expected the typed interpretation refusal naming the edge: {s}"
     );
     println!("a5a refused: {}", &s[..s.len().min(200)]);
 }

@@ -54,7 +54,10 @@ whose result is stored:
   twin), whose report `mc.rs`'s module docs claim is bit-identical
   across rayon schedules;
 - `crates/editor-core/src/resolve/pick.rs`:
-  `spans.iter().map(|s| s.t_hi).fold(f64::INFINITY, f64::min)`.
+  `spans.iter().map(|s| s.t_hi).fold(f64::INFINITY, f64::min)` — gone
+  with `vgeom/pick-band`; its successor, `front_of`'s least `t`, is
+  only compared with `==`, never stored, so its zero's sign reaches
+  nothing.
 
 ## What a taker owes
 

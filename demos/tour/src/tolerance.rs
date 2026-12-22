@@ -102,15 +102,15 @@
 //! the mass went. Beside it the Monte-Carlo lane answers the same
 //! question advisorily, labeled, with its count and seed.
 //!
-//! **The plate with its holes cut is a wall.** The study's document
-//! reads the web off the hole extrudes and never subtracts them
-//! ([`crate::plate`]); [`crate::plate::cut_plate`] cuts them and reads
-//! the cut part's bore walls, and the drive certifies no box of it
-//! (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`;
-//! what refuses is not yet measured).
-//! [`cut_wall`] pins it at `1e-9` of the study, a box the study's own
-//! document certifies whole. The Monte-Carlo lane answers on the cut
-//! plate; only the certified lane, and the stackup over it, refuse.
+//! **The plate with its holes cut certifies a box its study does.**
+//! The study's document reads the web off the hole extrudes and never
+//! subtracts them ([`crate::plate`]); [`crate::plate::cut_plate`] cuts
+//! them and reads the cut part's bore walls. [`cut_wall`] pins that it
+//! certifies at `1e-9` of the study, a box the study's own document
+//! certifies whole, with the same web: it was a wall until a carrier's
+//! foot was admitted through one enclosure
+//! (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+//! The Monte-Carlo lane answers on the cut plate too.
 //!
 //! **Stop 2 is the MVP's reason to exist, at the scale where it
 //! works.** The same plate with every tolerance scaled to the box the
@@ -259,52 +259,42 @@ pub fn narration(tol: Tol) {
     cut_wall(tol);
 }
 
-/// **The wall: the plate with its holes cut certifies on no box.**
+/// **The plate with its holes cut certifies the box its study does.**
 ///
-/// [`crate::plate::cut_plate`] is the natural spelling — the holes
+/// [`crate::plate::cut_plate`] is the natural spelling: the holes
 /// subtracted from the blank, the web read off the cut part's bore
-/// walls. The probe is the whole box at `1e-9` of the study, one leaf:
-/// a box that narrow certifies whole on the study's own document.
+/// walls. Over the whole box at `1e-9` of the study, one leaf, it
+/// certifies, as the study's own document does. This was a wall, a
+/// typed refusal pinned until the frontier moved. What refused it was
+/// the gap at a carrier's foot (`curve_carrier_gap`, 24 of its 140 reads
+/// undecided over the leaf), read where the foot's Newton polish left it
+/// at its seed; the one admission of a carrier's foot (`geom::one_foot`)
+/// decides all 140
+/// (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+///
+/// It is held to the study, not only to having answered: the web read
+/// off the cut part's bores is the study's measurement, so the cut's
+/// certified worst case contains the `f64` web at the nominal and agrees
+/// with the uncut document's over the same box.
 fn cut_wall(tol: Tol) {
     let s = 1.0e-9;
     let whole = DriveConfig {
         max_leaves: 1,
         ..DriveConfig::default()
     };
-    let uncut = plate(SPACING_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
-    let uncut_box = analyzed_box(&uncut.doc, &AnalysisPolicy::default());
-    let receipt = drive(
-        &uncut.doc,
-        &uncut_box,
-        &whole,
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("the study's nominal builds")
-    .receipt();
-    assert_eq!(
-        receipt.certified, 1,
-        "the study's own document certifies this box whole, so the wall is the cut's: {receipt:?}"
-    );
-    let Plate { doc, web, .. } =
-        crate::plate::cut_plate(SPACING_HALF_WIDTH * s, RADIUS_SIGMA * s, WEB_BOUND, tol);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let verdict = drive(
-        &doc,
-        &analyzed,
-        &whole,
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("the cut plate's nominal builds");
-    crate::walls::wall(
-        "two-hole plate",
-        1,
-        "the holes cut from the blank, the web read off the cut part's bore walls, \
-         over 1e-9 of the study",
-        stackup(
-            &doc,
-            web,
+    let read = |p: &Plate| {
+        let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
+        let verdict = drive(
+            &p.doc,
+            &analyzed,
+            &whole,
+            &pncad::document::Stop::default(),
+            tol,
+        )
+        .expect("the plate's nominal builds");
+        let report = stackup(
+            &p.doc,
+            p.web,
             &analyzed,
             &verdict,
             None,
@@ -312,14 +302,61 @@ fn cut_wall(tol: Tol) {
             None,
             &pncad::document::Stop::default(),
             tol,
-        )
-        .map_err(|r| match r {
-            StackupRefusal::NothingCertified { receipt, .. } => Ok(receipt),
-            other => Err(Box::new(other)),
-        }),
-        |r| matches!(r, Ok(receipt) if receipt.certified == 0),
-        "re-author crate::plate::plate as the cut (work/tally/\
-         a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md)",
+        );
+        (verdict.receipt(), report)
+    };
+    let (uncut_receipt, uncut) = read(&plate(
+        SPACING_HALF_WIDTH * s,
+        RADIUS_SIGMA * s,
+        WEB_BOUND,
+        tol,
+    ));
+    assert_eq!(
+        uncut_receipt.certified, 1,
+        "the study's own document certifies this box whole: {uncut_receipt:?}"
+    );
+    let uncut = uncut.expect("the uncut stackup answers over a certified box");
+    let (cut_receipt, cut) = read(&crate::plate::cut_plate(
+        SPACING_HALF_WIDTH * s,
+        RADIUS_SIGMA * s,
+        WEB_BOUND,
+        tol,
+    ));
+    assert_eq!(
+        cut_receipt.certified, 1,
+        "the cut plate certifies the box its study does: {cut_receipt:?}"
+    );
+    let cut = cut.expect("the cut stackup answers over a certified box");
+    let (lo, hi) = (cut.worst_case.lo, cut.worst_case.hi);
+    assert!(
+        lo <= cut.nominal && cut.nominal <= hi,
+        "the cut's certified worst case [{lo:e}, {hi:e}] contains its f64 web at the nominal \
+         {:e}",
+        cut.nominal
+    );
+    assert!(
+        cut.nominal.to_bits() == uncut.nominal.to_bits(),
+        "the cut's f64 web at the nominal is the study's bit for bit: {:e} against {:e}",
+        cut.nominal,
+        uncut.nominal
+    );
+    // Agreement: the two enclosures overlap, and the cut's is no wider
+    // than twice the study's: the same measurement over the same box,
+    // read off other faces.
+    let (ulo, uhi) = (uncut.worst_case.lo, uncut.worst_case.hi);
+    assert!(
+        lo <= uhi && ulo <= hi && hi - lo <= 2.0 * (uhi - ulo),
+        "the cut's certified web [{lo:e}, {hi:e}] agrees with the study's [{ulo:e}, {uhi:e}]"
+    );
+    println!(
+        "   the holes cut from the blank, the web read off the cut part's bore walls, over \
+         1e-9 of the study: CERTIFIED, web [{:.12}, {:.12}] mm against the study's [{:.12}, \
+         {:.12}] mm, nominal {:.12} mm",
+        lo * 1e3,
+        hi * 1e3,
+        ulo * 1e3,
+        uhi * 1e3,
+        cut.nominal * 1e3
     );
     // The advisory lane is not walled: it samples the cut plate over
     // the real study, and the web it reads off the cut part's bores is
@@ -384,7 +421,7 @@ fn real_study(tol: Tol) {
         tol,
     )
     .expect("the nominal builds");
-    println!("{}", indent(&verdict.render(&doc, &analyzed)));
+    println!("{}", indent(&verdict.render(&doc, &analyzed).to_string()));
     // The verdict on the requirement, read off the ASSERTION NODE over
     // each certified leaf — stop 2's discipline, applied to the study
     // a user actually has.
@@ -402,7 +439,7 @@ fn real_study(tol: Tol) {
         tol,
     ) {
         Ok(report) => {
-            println!("{}", indent(&report.render(&doc, &analyzed)));
+            println!("{}", indent(&report.render(&doc, &analyzed).to_string()));
             // What the captions below claim, asserted here — the cell panics
             // when the kernel stops doing what it narrates, the posture every
             // tour cell keeps. (A stackup that answered implies a leaf
@@ -414,7 +451,7 @@ fn real_study(tol: Tol) {
                 verdict
                     .refused()
                     .iter()
-                    .all(|l| matches!(l.reason, RefusalReason::Budget(_))),
+                    .all(|l| matches!(l.reason, RefusalReason::Budget { .. })),
                 "the caption says every refusal is the leaf budget: {:?}",
                 verdict.receipt()
             );
@@ -499,7 +536,7 @@ fn real_study(tol: Tol) {
                  certified leaves [{:.4e}, {:.4e}] m (the web is affine in the parameters, \
                  so that range is exact): padding {:.2e} m below and {:.2e} m above — the \
                  interval lane's dependency widening, at rounding on these leaves \
-                 (work/stack/certified-hull-padding-is-the-leaf-width-not-the-lane)",
+                 (work/encl/certified-hull-padding-is-the-leaf-width-not-the-lane)",
                 report.worst_case.lo,
                 report.worst_case.hi,
                 slack.true_lo,
@@ -554,7 +591,7 @@ fn real_study(tol: Tol) {
                 // it. `render_sensitivity` was made public for this.
                 println!(
                     "     ∂web/∂{}: {}",
-                    doc.spoken_var(s.param),
+                    doc.spoken_value(s.param),
                     render_sensitivity(s, &doc)
                 );
             }
@@ -564,7 +601,11 @@ fn real_study(tol: Tol) {
             );
             println!(
                 "{}",
-                indent(&MassBudget::of(&coverage, &analyzed).render(&doc))
+                indent(
+                    &MassBudget::of(&coverage, &analyzed)
+                        .render(&doc)
+                        .to_string()
+                )
             );
             println!(
                 "     This is NOT the expected answer any more: under M10-10's tier this \
@@ -588,9 +629,9 @@ fn real_study(tol: Tol) {
         tol,
     )
     .expect("the nominal builds");
-    println!("{}", indent(&mc.render(&doc)));
+    println!("{}", indent(&mc.render(&doc).to_string()));
     assert!(
-        mc.render(&doc).contains("ADVISORY"),
+        mc.render(&doc).to_string().contains("ADVISORY"),
         "the advisory lane's label rides it"
     );
     assert_eq!(mc.samples, pncad::analysis::DEFAULT_SAMPLES);
@@ -647,7 +688,7 @@ fn certified_study(tol: Tol) {
         tol,
     )
     .expect("the nominal builds");
-    println!("{}", indent(&verdict.render(&doc, &analyzed)));
+    println!("{}", indent(&verdict.render(&doc, &analyzed).to_string()));
     // **The verdict the CI row gates on, read off the ASSERTION NODE**
     // — not off a comparison this cell makes for itself. That is the
     // whole correction R1 forced (see the module header's finding on
@@ -676,7 +717,7 @@ fn certified_study(tol: Tol) {
              regression, since this box is the one the cell exists to show certifying."
         ),
     };
-    println!("{}", indent(&report.render(&doc, &analyzed)));
+    println!("{}", indent(&report.render(&doc, &analyzed).to_string()));
     print_divergence(&report, bound, worst, &decided, tol);
     // The E11.6 datum: where each certified leaf's mass lands.
     let histogram = leaf_histogram(
@@ -688,7 +729,7 @@ fn certified_study(tol: Tol) {
         tol,
     )
     .expect("nothing stops the cell's run");
-    println!("{}", indent(&histogram.render(&doc)));
+    println!("{}", indent(&histogram.render(&doc).to_string()));
     println!(
         "   the assertion node {} is the recorded requirement, and THIS is what the CI \
          row gates on: {}",
@@ -742,7 +783,7 @@ fn certified_study(tol: Tol) {
         tol,
     )
     .expect("the nominal builds");
-    println!("{}", indent(&mc.render(&doc)));
+    println!("{}", indent(&mc.render(&doc).to_string()));
     assert_eq!(mc.samples, pncad::analysis::DEFAULT_SAMPLES);
     // The advisory lane's own number, READ OFF THE REPORT rather than
     // asserted in prose. The first pass printed "0%" as a literal, so

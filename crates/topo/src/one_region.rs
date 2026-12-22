@@ -2,7 +2,7 @@
 //! tier 3): a curved face's surface cycles
 //! ([`crate::surface_boundary::surface_cycles`]) each lie on the face's
 //! side of every other, read by the point-in-face doors with their
-//! boundary cut to the other cycles ([`crate::boolean::cycle_side`]).
+//! boundary cut to the other cycles ([`crate::contain::cycle_side`]).
 //!
 //! - **What each cycle is read against.** A cycle on a sphere, a cylinder
 //!   or a cone separates its surface, so each is read against each other
@@ -36,7 +36,7 @@
 //!   its side and which is reported once. A plane is check 9's nesting
 //!   arm. The vertices read are the body's own, which check 3 holds to
 //!   the face's carrier, so no carrier decision is read here
-//!   ([`crate::boolean::cycle_side`]).
+//!   ([`crate::contain::cycle_side`]).
 //!
 //! **An open surface's ends lie off the face** (the same clause) is
 //! decided by check 6: a planar face's loop windings against its outward
@@ -45,21 +45,21 @@
 //! loops enclose the surface's end rather than its own region reads
 //! inverted there, and this module skips it.
 
-use geom_brep::ladder::Kept;
+use geom_core::ladder::{Kept, Rung};
 use geom_core::{Band, Decide};
 
 use crate::body::Body;
-use crate::boolean::solid_contain::PointInSolidError;
-use crate::boolean::{ContainError, CurvedPlacement, FaceContainment};
+use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-use crate::loop_side::{EveryVertex, inside_at_every_vertex};
+use crate::loop_side::{EveryVertex, VertexPlaced, inside_at_every_vertex};
+use crate::solid_contain::PointInSolidError;
 use crate::surface_boundary::WoundCycle;
 use crate::validate::ValidationError;
 
 /// **Every region finding on `body`'s curved faces**, in face-arena
 /// order (module docs), past `inverted`, the faces check 6 refused for
 /// their orientation.
-pub(crate) fn region_errors<T: Decide>(
+pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     inverted: &[FaceKey],
@@ -69,8 +69,9 @@ pub(crate) fn region_errors<T: Decide>(
         if inverted.contains(&face) {
             continue;
         }
-        let Some(surface) = body.surfaces.get(f.surface) else {
-            continue; // unreachable on tier-1 input
+        // A dangling key is tier 1's; a pending face is check 1's.
+        let Some(surface) = body.get_surface(f.surface).ok() else {
+            continue;
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
@@ -173,7 +174,7 @@ enum Read {
 }
 
 /// **The face's door at `q`, its surface cycles `cut` kept**
-/// ([`crate::boolean::cycle_side`]): `Ok(Some(true))` on the face's side
+/// ([`crate::contain::cycle_side`]): `Ok(Some(true))` on the face's side
 /// of them, `Ok(Some(false))` off it, `Ok(None)` unplaced. The one mapping
 /// of the door's answer both of tier 3's region readings take: this
 /// module's cycles, and a chart singularity's side (`crate::validate`'s
@@ -192,14 +193,14 @@ enum Read {
 /// On an answer the cut reading does not give: an edge or a vertex (it
 /// reads the region alone, whose boundary reading answers `None`), a
 /// carrier, or a door refusal other than those above.
-pub(crate) fn door_side<T: Decide>(
+pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cut: &[usize],
     q: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, geom_core::Indeterminate> {
-    match crate::boolean::cycle_side(body, face, cut, q, band) {
+    match crate::contain::cycle_side(body, face, cut, q, band) {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(Some(true)),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(Some(false)),
         Ok(CurvedPlacement::Trim(None)) => Ok(None),
@@ -208,13 +209,11 @@ pub(crate) fn door_side<T: Decide>(
         ))) => unreachable!("a cut reading reads the region alone, which places no edge"),
         Ok(CurvedPlacement::OffCarrier) => unreachable!("a cut reading reads no carrier"),
         Err(ContainError::Escalated { diag, .. }) => Err(diag),
-        Err(
-            ContainError::RayExhausted
-            | ContainError::Curved(
-                PointInSolidError::EdgeCarrierUnsupported { .. }
-                | PointInSolidError::CorruptFace { .. },
-            ),
-        ) => Ok(None),
+        Err(ContainError::Curved(
+            PointInSolidError::RegionRayExhausted { .. }
+            | PointInSolidError::EdgeCarrierUnsupported { .. }
+            | PointInSolidError::CorruptFace { .. },
+        )) => Ok(None),
         Err(other) => unreachable!("the curved doors answer no {other:?}"),
     }
 }
@@ -225,10 +224,17 @@ pub(crate) fn door_side<T: Decide>(
 /// whether the cycle lies wholly off or crosses the cut. Nothing joins
 /// here: the cycles are the face's own, so a crossing is the
 /// validator's to find, and no vertex's reading is taken for the rest.
-/// A vertex on a cycle of the cut is set aside. An unplaced vertex is
-/// exempt and passes, so a cycle no vertex places is exempt unless one
-/// read in band.
-fn read_cycle<T: Decide>(
+///
+/// A cycle no vertex places is exempt unless one read in band. The door
+/// answers `None` both for a vertex on a kept cycle and for one it
+/// cannot read ([`door_side`]), so the two read alike here, and either
+/// way the cycle is exempt rather than a finding: two cycles of one
+/// face's surface boundary meet only at a pinch, one vertex per cone
+/// where the face's loop passes a point twice, and that point is check
+/// 9's corner arm's (`validate::pinch_corner_errors`), which reads each
+/// corner there as a slice of the face. A cycle on the cut at every
+/// vertex meets it only at such pinches.
+fn read_cycle<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cycle: &[HalfEdgeKey],
@@ -244,13 +250,18 @@ fn read_cycle<T: Decide>(
             .get_vertex(vertex)
             .and_then(|v| body.points.get(v.point))
         else {
-            return Ok(None);
+            return Rung::Passes;
         };
-        door_side(body, face, cut, *q, band).map_err(|diag| Kept::of(diag).map(|d| (vertex, d)))
+        match door_side(body, face, cut, *q, band) {
+            Ok(Some(true)) => Rung::Answers(Ok(VertexPlaced::<()>::Inside)),
+            Ok(Some(false)) => Rung::Answers(Ok(VertexPlaced::Outside)),
+            Ok(None) => Rung::Passes,
+            Err(diag) => Kept::of(diag).map(|d| (vertex, d)).into(),
+        }
     }) {
         EveryVertex::Inside => Read::Face,
         EveryVertex::Outside { at } => Read::Off(at),
-        EveryVertex::Unplaced => Read::Exempt,
+        EveryVertex::OnBoundary { .. } | EveryVertex::NoAnswer => Read::Exempt,
         EveryVertex::Undecided((at, diag)) => Read::InBand(at, diag),
     }
 }
@@ -297,8 +308,8 @@ mod tests {
                 geom_brep::EdgeCurveSpec::line_between(s, t),
                 s,
                 t,
-                |_| None,
-                geom_core::test_support::fixture_lever(1.0),
+                |_| Err(crate::SurfaceMiss::Stale),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).expect("the witness band"),
                 geom_brep::NurbsLane::certified(),
             )
@@ -374,7 +385,12 @@ mod tests {
             (0.0, 1.0),
             tol,
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary
@@ -579,18 +595,18 @@ mod tests {
         };
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::origin(), true).expect("the apex");
+        let seed = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .expect("the apex");
         let cone = body
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
                     surface: geom::Surface::Cone {
-                        apex: Point3::origin(),
-                        axis: Vec3::unit_z(),
-                        half_angle: alpha,
-                        u_ref: Vec3::unit_x(),
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("the cone");
@@ -604,9 +620,7 @@ mod tests {
             )
             .expect("the first generator");
         let plane = body.add_surface(geom::Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 1.0),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
         });
         let rim = geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::Intersection {
@@ -616,7 +630,7 @@ mod tests {
             carrier: geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                alpha.tan(),
+                geom_core::Size::fixture(alpha.tan()),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,
@@ -645,14 +659,19 @@ mod tests {
                 geom_brep::EdgeCurveSpec::line_between(at(quarter, 1.0), Point3::origin()),
                 FaceSurface::Shared {
                     key: cone,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
             .expect("the second generator")
             .face;
         let apex_point = body.get_vertex(seed.vertex).expect("the apex").point;
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary
@@ -760,7 +779,12 @@ mod tests {
             (0.0, 1.0),
             tol,
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary

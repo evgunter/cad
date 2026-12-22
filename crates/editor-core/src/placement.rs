@@ -34,9 +34,16 @@ impl AxisRefusal {
     }
 }
 
+impl crate::Say for AxisRefusal {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
+        self.0.say(f, by)
+    }
+}
+
+/// Its sentence, each node said by tag.
 impl core::fmt::Display for AxisRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.0.fmt(f)
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 
@@ -174,12 +181,37 @@ impl Frame {
             .map_err(|e| AxisRefusal(NodeRefusal::from(e)))?;
         // The value the fraction stands for; the rotation reads the
         // fraction itself.
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let radians = core::f64::consts::TAU * (turns.num() as f64) / (turns.den() as f64);
         Ok(Self {
             columns: Mat3::rotation_about_unit_by(dir, geom_core::Angle::of_turns(radians, turns))
                 .to_cols_array(),
             translation: v,
         })
+    }
+
+    /// **The frame at `eye` aimed at `target`**, its roll fixed by
+    /// `roll_reference` ([`geom_core::linalg::frame::point_at`]): local
+    /// `z` along the aim, the local origin on `eye`.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::FrameError`], as
+    /// [`geom_core::linalg::frame::point_at`] refuses.
+    pub fn point_at(
+        eye: [f64; 3],
+        target: [f64; 3],
+        roll_reference: [f64; 3],
+        tol: geom_core::Tol,
+    ) -> Result<Self, geom_core::FrameError> {
+        geom_core::linalg::frame::point_at::<f64>(
+            geom_core::Point3::from_array(eye),
+            geom_core::Point3::from_array(target),
+            Vec3::from_array(roll_reference),
+            tol,
+        )
+        .map(|motion| Self::from_affine(motion.to_affine()))
     }
 
     /// The frame denoting an affine map — the inverse of
@@ -658,5 +690,30 @@ mod tests {
                 "fixture {name} IS the identity"
             );
         }
+    }
+
+    /// [`Frame::point_at`]: the local origin lands on the eye, local
+    /// `z` along the aim, the frame rigid; an eye on its target has no
+    /// aim and refuses.
+    #[test]
+    fn point_at_stands_on_the_eye_and_looks_along_the_aim() {
+        let tol = geom_core::Tol::witness();
+        let frame = Frame::point_at([1.0, 2.0, 3.0], [1.0, 2.0, 8.0], [1.0, 0.0, 0.0], tol)
+            .expect("an eye off its target aims");
+        assert_eq!(frame.translation, [1.0, 2.0, 3.0], "the origin is the eye");
+        let z = frame.columns[2];
+        assert!(
+            (z[0].abs() + z[1].abs() + (z[2] - 1.0).abs()) < 1e-12,
+            "local z is the aim, +z: {z:?}"
+        );
+        assert!(
+            (frame.determinant() - 1.0).abs() < 1e-12,
+            "rigid: determinant {}",
+            frame.determinant()
+        );
+        assert!(
+            Frame::point_at([1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 0.0, 0.0], tol).is_err(),
+            "an eye on its target has no aim"
+        );
     }
 }

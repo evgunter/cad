@@ -87,9 +87,10 @@ fn the_asymmetric_fused_pocket_replays_hairline_at_interval() {
         .enumerate()
     {
         let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
-        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) =
-            (f.loop_.segments()[k], iv.loop_.segments()[k])
-        {
+        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) = (
+            f.loop_.segments()[k].segment(),
+            iv.loop_.segments()[k].segment(),
+        ) {
             channels.push(("sweep", e.sweep, i.sweep));
         }
         for (what, exact, enc) in channels {

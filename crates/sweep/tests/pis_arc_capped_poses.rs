@@ -272,7 +272,7 @@ fn probes(case: &Case) -> Vec<(Point3<f64>, bool)> {
 /// twenty per cell. Where they arise, as at ε = 1e-6 on the torus barrel
 /// at the (1,2,3) pose, it is an in-face ray passing within a band's
 /// width of tangent to the 3/64 m cap circle, on the plane door's
-/// `plane_crossing_belly_graze`. (The count measured there was taken on
+/// `curve_face_pose_belly_graze`. (The count measured there was taken on
 /// the unit-circle chord's margin, before the ray's crossing moved onto
 /// the door, so it is not restated.)
 #[test]
@@ -304,9 +304,7 @@ fn every_arc_capped_kind_reads_its_truth_at_every_pose() {
                     )),
                     Err(
                         PointInSolidError::Escalated { .. }
-                        | PointInSolidError::Loop(topo::splitting::PointInLoopError::Escalated {
-                            ..
-                        }),
+                        | PointInSolidError::Loop(topo::PointInLoopError::Escalated { .. }),
                     ) => refused += 1,
                     Err(e) => wrong.push(format!("{} | {pose} | {p:?}: refused {e:?}", case.name)),
                 }
@@ -346,8 +344,8 @@ fn plane_face(body: &Body<f64>, at: Point3<f64>, normal: Vec3<f64>) -> topo::Fac
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, normal: n, .. })
-                    if n.cross(normal).norm() < 1e-12 && (at - *origin).dot(*n).abs() < 1e-12
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().cross(normal).norm() < 1e-12 && (at - frame.origin()).dot(frame.axis()).abs() < 1e-12
             )
         })
         .map(|(k, _)| k)
@@ -565,9 +563,10 @@ fn a_spiric_bounded_face_answers_off_its_spiric_edge() {
         .map(|(k, _)| k)
         .expect("a planar face bounded by a spiric");
     let data = cavity.get_face(spiric_face).expect("face");
-    let Some(geom::Surface::Plane { normal, .. }) = body_surface(&cavity, data.surface) else {
+    let Some(geom::Surface::Plane { frame, .. }) = body_surface(&cavity, data.surface) else {
         unreachable!("selected as a plane");
     };
+    let normal = frame.axis();
     let vertex = loop_vertex(&cavity, data.outer);
     let across = normal.cross(Vec3::new(0.3, 0.5, 0.7)).normalize();
     let up = normal.cross(across);
@@ -613,15 +612,11 @@ fn a_spiric_bounded_face_answers_off_its_spiric_edge() {
         }
     }
     let (carrier, t0, t1) = spiric.expect("the face's spiric edge");
-    let geom::Curve3::Spiric {
-        major_radius: big,
-        minor_radius: r,
-        offset,
-        ..
-    } = carrier
-    else {
+    let geom::Curve3::Spiric { ring, offset, .. } = carrier else {
         unreachable!("selected as a spiric");
     };
+    let big = ring.major_radius();
+    let r = ring.minor_radius();
     // The ball the arc lies in: about its midpoint, its speed bound times
     // half its window.
     let centre = carrier.eval(0.5 * (t0 + t1));
@@ -707,7 +702,7 @@ fn a_spiric_bounded_face_answers_off_its_spiric_edge() {
 }
 
 pub(crate) fn body_surface(body: &Body<f64>, s: topo::SurfaceKey) -> Option<geom::Surface<f64>> {
-    body.get_surface(s).cloned()
+    body.get_surface(s).ok().cloned()
 }
 
 pub(crate) fn loop_half_edges(body: &Body<f64>, lk: topo::LoopKey) -> Vec<topo::HalfEdgeKey> {
@@ -839,7 +834,7 @@ fn the_cut_cylinders_ellipse_face_takes_nothing_away() {
 /// the section where it stands high, and a ray from just across the cut
 /// plane would count a hit there as a crossing and read `In`. The wall
 /// arm reads each wall's region from its boundary edges
-/// (`topo::boolean::ruled_region`), which is the face exactly.
+/// (`topo::ruled_region`), which is the face exactly.
 #[test]
 fn the_cut_cylinder_reads_its_truth() {
     let band = Band::linear(tol()).expect("the witness band");
@@ -1206,17 +1201,17 @@ fn every_tilted_cut_section_face_is_counter_clockwise() {
     for case in tilted_cut_cases() {
         let mut sections = 0;
         for (key, face) in case.body.faces() {
-            let Some(geom::Surface::Plane { origin, normal, .. }) = case.body.face_surface(key)
-            else {
+            let Ok(geom::Surface::Plane { frame, .. }) = case.body.face_surface(key) else {
                 continue;
             };
+            let (origin, normal) = (frame.origin(), frame.axis());
             let in_a_cut = case.cuts.iter().any(|c| {
                 normal.cross(c.normal).norm() < 1e-9
-                    && (*origin - c.point).dot(c.normal).abs() < 1e-9
+                    && (origin - c.point).dot(c.normal).abs() < 1e-9
             });
             if in_a_cut {
                 sections += 1;
-                if !face.sense {
+                if !face.sense.same_sense() {
                     problems.push(format!("{}: section face {key:?} is clockwise", case.name));
                 }
             }

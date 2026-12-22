@@ -5,8 +5,6 @@
 //! fragment (with N2 qualifiers), seam, section, or merged. Nothing
 //! is matched; unresolvable descent is a typed error.
 
-use core::convert::Infallible;
-use core::ops::ControlFlow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::decide;
@@ -16,7 +14,6 @@ use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 
 use super::borders::Obstacles;
 use super::canonical;
-use super::chase;
 use super::defer::{TieRows, Upstream, mint_candidates, put, upstream_name};
 use super::discriminate::{CHORD_ON_RIM, ON_MEMBER_EDGE, band};
 use super::emit::{
@@ -62,33 +59,30 @@ struct HalfNames {
 }
 
 /// Chases an edge through `SplitEdge` birth records
-/// (`Body::split_root`), STOPPING at the first key the operand's table
-/// names: the table is the identity boundary — records deeper than the
-/// operand's own entities belong to earlier ops (a union's rim fragment
-/// must not chase past its own union-level name into its grand-parent).
+/// (`topo::split_lineage_root`), STOPPING at the first key the operand's
+/// table names: the table is the identity boundary — records deeper than
+/// the operand's own entities belong to earlier ops (a union's rim
+/// fragment must not chase past its own union-level name into its
+/// grand-parent).
 ///
-/// Where the lineage stops at a key the table does not name and a kill
-/// took ([`KilledSplits`]), the walk steps to that key's parent and goes
-/// on: the boolean's kills drop birth records, and `killed` holds the
-/// hops they dropped.
-///
-/// # Errors
-///
-/// [`NamingError::SplitLineage`], carrying the edge, where
-/// `Body::split_root` refuses a cycling lineage.
+/// Where a key carries no split record (none, or a record of another
+/// kind) and a kill took it ([`KilledSplits`]), the walk steps to that
+/// key's parent and goes on: the boolean's kills drop birth records,
+/// and `killed` holds the hops they dropped.
 ///
 /// # Panics
 ///
-/// Where the kills' hops cycle ([`chase::to_root`]). `killed` copies
-/// `SplitEdge` records, and a copy cycles only where the records do
-/// (`topo::Provenance::SplitEdge`); the boolean that wrote them is the
-/// only source of the rows this emitter reads.
+/// Where the lineage cycles through the records or the kills' hops.
+/// The records point only to older keys, and `killed` copies records
+/// the boolean dropped, so the walk cycles only where the records do,
+/// which they never do (`topo::Provenance::SplitEdge`); the boolean that
+/// wrote them is the only source of the rows this emitter reads.
 fn chase_edge_to_table<T: Decide>(
     body: &Body<T>,
     table: &NameTable,
     killed: &BTreeMap<EdgeKey, EdgeKey>,
     e: EdgeKey,
-) -> Result<EdgeKey, NamingError> {
+) -> EdgeKey {
     chase_edge_until(
         body,
         killed,
@@ -108,19 +102,13 @@ fn chase_edge_until<T: geom_core::Real>(
     killed: &BTreeMap<EdgeKey, EdgeKey>,
     stop: impl Fn(EdgeKey) -> bool,
     e: EdgeKey,
-) -> Result<EdgeKey, NamingError> {
-    chase::to_root(
+) -> EdgeKey {
+    topo::split_lineage_root(
         e,
-        killed.len(),
-        "see `emit_topo::chase_edge_to_table`'s Panics",
-        |k| {
-            let k = body.split_root(k, &stop)?;
-            Ok(match killed.get(&k) {
-                Some(&up) if !stop(k) => ControlFlow::Continue(up),
-                _ => ControlFlow::Break(k),
-            })
-        },
+        |k| body.split_parent(k).or_else(|| killed.get(&k).copied()),
+        stop,
     )
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_edge_to_table`'s Panics"))
 }
 
 /// **The split hops a boolean's kills took out of the provenance**:
@@ -156,10 +144,7 @@ impl KilledSplits {
                 }
             }
         }
-        for (operand, carved) in [Operand::A, Operand::B]
-            .into_iter()
-            .zip(&naming.carved_lineage)
-        {
+        for (operand, carved) in Operand::BOTH.into_iter().zip(&naming.carved_lineage) {
             if let Some(hops) = out.space(naming, operand) {
                 hops.extend(carved);
             }
@@ -213,9 +198,9 @@ fn chase_split_edge_to_table<T: Decide>(
 ///
 /// # Panics
 ///
-/// Where the lineage cycles ([`chase::to_root`]): the halves' records
-/// are restrictions of one body's records, and `lineage` copies records
-/// its joins killed, so the walk cycles only where the records do
+/// Where the lineage cycles: the halves' records are restrictions of one
+/// body's records, and `lineage` copies records its joins killed, so the
+/// walk cycles only where the records do, which they never do
 /// (`topo::Provenance::SplitEdge`).
 fn chase_split_lineage<T: Decide>(
     sides: &[Side<'_, T>],
@@ -223,30 +208,23 @@ fn chase_split_lineage<T: Decide>(
     lineage: &BTreeMap<EdgeKey, EdgeKey>,
     e: EdgeKey,
 ) -> EdgeKey {
-    let bound: usize = sides.iter().map(|s| s.body.edges().count()).sum::<usize>() + lineage.len();
-    let Ok(root) = chase::to_root::<_, Infallible>(
+    topo::split_lineage_root(
         e,
-        bound,
-        "see `emit_topo::chase_split_lineage`'s Panics",
         |k| {
-            if table.name_of(&ent(0, EntityKey::Edge(k))).is_some() {
-                return Ok(ControlFlow::Break(k));
-            }
             let mut held = sides.iter().filter_map(|s| s.body.edge_provenance_of(k));
             let record = held.next();
             debug_assert!(
                 held.all(|other| Some(other) == record),
                 "split halves disagree on edge {k:?}'s birth record"
             );
-            Ok(match (record, lineage.get(&k)) {
-                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => {
-                    ControlFlow::Continue(*edge)
-                }
-                _ => ControlFlow::Break(k),
-            })
+            match (record, lineage.get(&k)) {
+                (Some(Provenance::SplitEdge { edge }), _) | (None, Some(edge)) => Some(*edge),
+                _ => None,
+            }
         },
-    );
-    root
+        |k| table.name_of(&ent(0, EntityKey::Edge(k))).is_some(),
+    )
+    .unwrap_or_else(|cycle| unreachable!("{cycle}: see `emit_topo::chase_split_lineage`'s Panics"))
 }
 
 /// Names both sides of a split (spec D2's split vocabulary + N2), each
@@ -345,7 +323,8 @@ pub(crate) fn name_split<T: Decide>(
     }
 
     for s in &sides {
-        super::emit::check_total(&halves[s.slot()].t, s.body, 0)?;
+        let h = &mut halves[s.slot()];
+        h.t = super::emit::finish(std::mem::take(&mut h.t), s.body, 0)?;
     }
     let [above, below] = halves;
     Ok([above, below].map(|h| Emitted::new(h.t, h.rec)))
@@ -1106,7 +1085,7 @@ fn name_split_edges_vertices<T: Decide>(
 ) -> Result<(), NamingError> {
     let (target_node, target_table) = (keeps.target_node, keeps.target_table);
     let copy_to_original: BTreeMap<VertexKey, VertexKey> =
-        naming.vertex_pairs.iter().copied().collect();
+        naming.vertex_copies.rows().iter().copied().collect();
     // (side, base, parents) → (from a tie, the side's edges under it).
     type GroupKey = (usize, StableName, ParentEntities<EntityKey>);
     let mut edge_groups: BTreeMap<GroupKey, (bool, Vec<EdgeKey>)> = BTreeMap::new();
@@ -1270,11 +1249,15 @@ fn name_split_edges_vertices<T: Decide>(
         }
         // Vertices. Pair membership FIRST: a vertex the tool plane
         // passed through exists as a coincident copy in BOTH halves
-        // (null-pair rows), so even an operand-named original takes
+        // (vertex copy rows), so even an operand-named original takes
         // `OnToolVertex`, never the bare pass-through (the bare name
         // would alias across the two halves).
-        let pair_originals: BTreeSet<VertexKey> =
-            naming.vertex_pairs.iter().map(|&(_, o)| o).collect();
+        let pair_originals: BTreeSet<VertexKey> = naming
+            .vertex_copies
+            .rows()
+            .iter()
+            .map(|&(_, o)| o)
+            .collect();
         // Each vertex a fusion kept → the vertices fused into it.
         let mut fused_into: BTreeMap<VertexKey, Vec<VertexKey>> = BTreeMap::new();
         for &(dead, _) in naming.vertex_fusions.rows() {
@@ -1307,19 +1290,22 @@ fn name_split_edges_vertices<T: Decide>(
             // those the target names least, whichever key survived.
             let src = fused_into
                 .get(&v)
-                .map_or(Ok(naming.original_of(v)), |dead| {
+                .map_or(Ok(naming.vertex_copies.root(v)), |dead| {
                     least_named(
                         core::iter::once(v)
                             .chain(dead.iter().copied())
-                            .map(|k| naming.original_of(k)),
+                            .map(|k| naming.vertex_copies.root(k)),
                         target_table,
                         target_node,
                     )
                 })?;
-            if target_table
-                .name_of(&ent(0, EntityKey::Vertex(src)))
-                .is_some()
-            {
+            let src_name = target_table.name_of(&ent(0, EntityKey::Vertex(src)));
+            // The plane through the target's conventional vertex crosses
+            // its closed edge's interior there, as a plane a hair away
+            // would: the vertex has no identity of its own.
+            let through_conventional =
+                super::emit::cut_through_conventional(target_body, src, src_name, body, v);
+            if src_name.is_some() && through_conventional.is_none() {
                 // The plane passed THROUGH an operand vertex: its
                 // copies in this half, named below. Its own birth
                 // record, if any, is the operation that made the
@@ -1339,20 +1325,22 @@ fn name_split_edges_vertices<T: Decide>(
             }
             // A vertex the split minted: the original's record lives in
             // whichever side kept it.
-            let parent_edge = sides
-                .iter()
-                .find_map(|sb| match sb.body.vertex_provenance_of(src) {
-                    Some(Provenance::SplitEdge { edge }) => {
-                        Some(chase_split_edge_to_table(sides, target_table, *edge))
-                    }
-                    _ => None,
-                });
+            let parent_edge = through_conventional.or_else(|| {
+                sides
+                    .iter()
+                    .find_map(|sb| match sb.body.vertex_provenance_of(src) {
+                        Some(Provenance::SplitEdge { edge }) => {
+                            Some(chase_split_edge_to_table(sides, target_table, *edge))
+                        }
+                        _ => None,
+                    })
+            });
             let Some(parent_edge) = parent_edge else {
                 unreachable!(
                     "split vertex {v:?} (standing for {src:?}) has neither a `SplitEdge` record \
                      nor an operand identity: a split mints a vertex only where the plane crosses \
                      an operand edge, recording the edge, or as a copy of an operand vertex in the \
-                     plane, recorded in `SplitNaming::vertex_pairs`"
+                     plane, recorded in `SplitNaming::vertex_copies`"
                 );
             };
             // Crossing vertex: minted where the plane crossed an operand
@@ -1693,82 +1681,6 @@ impl GraftInverse {
     }
 }
 
-/// **No name reads a cell a sphere re-chart turned**
-/// (`topo::BooleanNaming::recharted`): a live edge whose descent reaches
-/// one, chased as the edge pass chases it ([`chase_edge_to_table`],
-/// through the split hops the kills dropped), or a live vertex that is
-/// one, is a turned seam piece or pole, which descends from no cell of
-/// its operand. A re-charted face is not asked after: a kept piece of a
-/// turned sphere is a band or a cap about the turned axis, which a
-/// turned seam crosses or a turned pole lies in, so its edges or
-/// vertices refuse first. `reads` are the operands' reads, A's then
-/// B's, and `b_body` B's body, which a grafted B's descent is chased in.
-///
-/// # Errors
-///
-/// [`NamingError::UnsupportedTurnedCell`] for the first such edge, in
-/// arena order, else the first such vertex;
-/// [`NamingError::SplitLineage`] for a cycling lineage.
-pub(crate) fn refuse_turned_cells<T: geom_core::Real>(
-    body: &Body<T>,
-    naming: &topo::BooleanNaming,
-    inv: &GraftInverse,
-    reads: [crate::VarId; 2],
-    b_body: &Body<T>,
-) -> Result<(), NamingError> {
-    use topo::Operand;
-    let turned = |operand: Operand, cell: topo::Cell| {
-        naming.recharted[usize::from(operand == Operand::B)].contains(cell)
-    };
-    if naming
-        .recharted
-        .iter()
-        .all(topo::boolean::Recharts::is_empty)
-    {
-        return Ok(());
-    }
-    let refuse = |operand: Operand, cell| NamingError::UnsupportedTurnedCell {
-        read: reads[usize::from(operand == Operand::B)],
-        cell,
-    };
-    let killed = KilledSplits::of(naming);
-    for (e, _) in body.edges() {
-        let (root, space) = operand_key(naming, &inv.edges, e);
-        let (operand, root) = match (root, space) {
-            (OpSide::A(k), _) | (OpSide::B(k), KeySpace::Arena) => {
-                let operand = root.operand();
-                let at = |k| turned(operand, topo::Cell::Edge(k));
-                (operand, chase_edge_until(body, &killed.arena, at, k)?)
-            }
-            (OpSide::B(_), KeySpace::Graft) => {
-                let at_b = |k| turned(Operand::B, topo::Cell::Edge(k));
-                let root = body.split_root(e, |r| inv.lineage.get(&r).is_none_or(|&k| at_b(k)))?;
-                // A walk that leaves the graft rows is the edge pass's to
-                // refuse.
-                let Some(&kb) = inv.lineage.get(&root) else {
-                    continue;
-                };
-                (
-                    Operand::B,
-                    chase_edge_until(b_body, &killed.graft_b, at_b, kb)?,
-                )
-            }
-        };
-        let cell = topo::Cell::Edge(root);
-        if turned(operand, cell) {
-            return Err(refuse(operand, cell));
-        }
-    }
-    for (v, _) in body.vertices() {
-        let (operand, k, _) = naming.operand_of(&inv.vertices, v);
-        let cell = topo::Cell::Vertex(k);
-        if turned(operand, cell) {
-            return Err(refuse(operand, cell));
-        }
-    }
-    Ok(())
-}
-
 /// Names a boolean result (spec D2's boolean vocabulary; N2/N3).
 #[allow(clippy::too_many_arguments)] // the pair emitter's signature (`PairEmitter`)
 pub(crate) fn name_boolean<T: Decide>(
@@ -1793,7 +1705,6 @@ pub(crate) fn name_boolean<T: Decide>(
         naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
     let (inv_edges, lineage_inv, inv_vertices) = (&inv.edges, &inv.lineage, &inv.vertices);
-    refuse_turned_cells(body, naming, &inv, [a.read, b.read], b.body)?;
     let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
@@ -1962,7 +1873,7 @@ pub(crate) fn name_boolean<T: Decide>(
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
 
-    super::emit::check_total(&t, body, 0)?;
+    let t = super::emit::finish(t, body, 0)?;
     Ok(Emitted::new(t, rec))
 }
 
@@ -2530,7 +2441,7 @@ fn name_boolean_edges<T: Decide>(
             .get(&root)
             .copied()
             .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
-        chase_edge_to_table(b.body, b.table, &killed.graft_b, kb)
+        Ok(chase_edge_to_table(b.body, b.table, &killed.graft_b, kb))
     };
     let mut groups: BTreeMap<OpSide<EdgeKey>, Vec<EdgeKey>> = BTreeMap::new();
     for (e, _) in body.edges() {
@@ -2545,7 +2456,7 @@ fn name_boolean_edges<T: Decide>(
         let (side, space) = operand_key(naming, inv_edges, e);
         let (op, k) = side.of(a, b);
         let root_key = match space {
-            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k)?,
+            KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
             KeySpace::Graft => chase_b(e)?,
         };
         let root = side.with(root_key);
@@ -2561,11 +2472,6 @@ fn name_boolean_edges<T: Decide>(
             op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some() && !joined_faces.contains(&e);
         if resolves {
             groups.entry(root).or_default().push(e);
-        } else if naming.chart_cuts[usize::from(root.operand() == topo::Operand::B)].contains(&k) {
-            // The output stage glues a chart cut away with the two
-            // pieces of the face it divided; one left is a body the
-            // emitter cannot read.
-            return Err(bug("a chart cut survives in the result"));
         } else {
             match chord_kind(e)? {
                 ChordKind::Cross(fa, fb, one) => {
@@ -2891,16 +2797,25 @@ fn name_boolean_vertices<T: Decide>(
     // vertex fused into an A-side crossing key on a shared plane).
     let fused = Fused::of(naming);
     // An operand vertex's upstream name, if that operand's table names
-    // it. A key the table does not name (a vertex the reduction minted)
-    // yields nothing; a table that names a key and then fails to resolve
-    // it is corrupt, and says so.
-    let named_in = |side: OpSide<VertexKey>| -> Result<Option<Upstream>, NamingError> {
-        let (op, k) = side.of(a, b);
-        if op.table.name_of(&ent(0, EntityKey::Vertex(k))).is_none() {
-            return Ok(None);
-        }
-        upstream_name(op.table, op.node, ent(0, EntityKey::Vertex(k))).map(Some)
-    };
+    // it, for result vertex `v`. A key the table does not name (a vertex
+    // the reduction minted) yields nothing; a table that names a key and
+    // then fails to resolve it is corrupt, and says so. An operand's
+    // conventional vertex yields nothing at a result vertex that is no
+    // longer one: it has no identity of its own, so the vertex a cut
+    // leaves at its point is named as a point of its edge's interior, as
+    // one a hair away would be. Where the result vertex is still one, its
+    // edge names it (`emit::finish`).
+    let named_in_at =
+        |v: VertexKey, side: OpSide<VertexKey>| -> Result<Option<Upstream>, NamingError> {
+            let (op, k) = side.of(a, b);
+            let name = op.table.name_of(&ent(0, EntityKey::Vertex(k)));
+            if name.is_none()
+                || super::emit::cut_through_conventional(op.body, k, name, body, v).is_some()
+            {
+                return Ok(None);
+            }
+            upstream_name(op.table, op.node, ent(0, EntityKey::Vertex(k))).map(Some)
+        };
     // The vertex named as operand vertex `side`, its upstream `u`.
     let identity_of = |side: OpSide<VertexKey>, u: Upstream| {
         let parent = side.map(EntityKey::Vertex).parent();
@@ -2946,6 +2861,7 @@ fn name_boolean_vertices<T: Decide>(
             order.push(operand_key(naming, inv_vertices, fused.origin(k)).0);
         }
         order.extend(keys.iter().map(|&(o, k)| OpSide::on(o, k)));
+        let named_in = |side| named_in_at(v, side);
         for side in order {
             if let Some(u) = named_in(side)? {
                 identity = Some(identity_of(side, u));
@@ -3638,12 +3554,8 @@ fn senses_at<T: Decide>(
     // (side, edge) → (the sides of the vertex in the closed body,
     // before it and after it).
     let mut sides: BTreeMap<(topo::Operand, EdgeKey), [BTreeSet<bool>; 2]> = BTreeMap::new();
-    // A chart cut is no edge of its operand, so no line of a vertex.
-    let cut = |row: &topo::EdgePieceClass| {
-        naming.chart_cuts[usize::from(row.operand == topo::Operand::B)].contains(&row.edge)
-    };
     for row in &naming.edge_classes {
-        if keys.contains(&(row.operand, row.vertex)) && !cut(row) {
+        if keys.contains(&(row.operand, row.vertex)) {
             sides.entry((row.operand, row.edge)).or_default()[usize::from(row.starts)]
                 .insert(row.class != topo::SideCode::Out);
         }
@@ -3657,8 +3569,8 @@ fn senses_at<T: Decide>(
         let Some(name) = op.table.name_of(&ent(0, EntityKey::Edge(edge))) else {
             unreachable!(
                 "operand edge {edge:?} of {side:?}, classified at result vertex {v:?}, is not \
-                 named: `topo::EdgePieceClass` holds an operand's own edge key, chart cuts \
-                 aside, and an operand's table is total over its body"
+                 named: `topo::EdgePieceClass` holds an operand's own edge key, and an \
+                 operand's table is total over its body"
             )
         };
         let name = name.clone();
@@ -3847,7 +3759,7 @@ fn sense_of(
 /// vertex `vertex` with**, where no operand names any of its own keys
 /// `keys` ([`operand_vertex_keys`]): the other operand's vertex in
 /// every vertex-pair row (`ReductionContacts::vv`) that holds one of
-/// them. A vertex-on-face row (`a_on_b`, `b_on_a`) is not read: it
+/// them. A vertex-on-face row (`ReductionContacts::on`) is not read: it
 /// holds the resting vertex's own key and a face, no second vertex key
 /// at the point to pair with, so it can name a result vertex only
 /// through that key, which `keys` already reads.
@@ -3858,7 +3770,7 @@ fn contact_identity(
     named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
 ) -> Result<Option<(OpSide<VertexKey>, Upstream)>, NamingError> {
     let mut named = Vec::new();
-    for row in &contacts.vv {
+    for row in contacts.vv() {
         let partner = if keys.contains(&(topo::Operand::A, row.a)) {
             OpSide::B(row.b)
         } else if keys.contains(&(topo::Operand::B, row.b)) {
@@ -4214,6 +4126,8 @@ impl<T: Decide> Track<T> {
     ) -> Result<Self, NamingError> {
         let period = match carrier {
             geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) | geom::Curve3::Spiric { .. } => {
+                // period: owed — should read its carrier's or chart's period; filed in
+                // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
                 Some(T::from_f64(std::f64::consts::TAU))
             }
             _ => None,
@@ -4490,7 +4404,7 @@ fn places_points<T: Decide>(carrier: &geom::Curve3<T>) -> bool {
     carrier.param_near(origin, T::zero()).is_some()
 }
 
-/// Edge `e`'s certified curve in `body` ([`Body::stored_curve`]).
+/// Edge `e`'s certified curve in `body` ([`Body::edge`]).
 ///
 /// # Panics
 ///
@@ -4499,13 +4413,16 @@ fn places_points<T: Decide>(carrier: &geom::Curve3<T>) -> bool {
 /// a null edge at rest (`topo::validate`'s `ScaffoldAtRest`).
 #[track_caller]
 fn certified_curve<T: Decide>(body: &Body<T>, e: EdgeKey) -> &geom_brep::EdgeCurve<T> {
-    match body.stored_curve(e) {
-        Ok(curve) => curve,
-        Err(err) => unreachable!(
-            "edge {e:?} has no certified curve ({err:?}): its caller holds it live in a body at \
-             rest, where tier 2 refuses a null edge"
-        ),
-    }
+    let Some(edge) = body.edge(e) else {
+        unreachable!("edge {e:?} is stale: its caller holds it live in a body at rest")
+    };
+    let Some(curve) = edge.certified() else {
+        unreachable!(
+            "edge {e:?} is null scaffolding: its caller holds it in a body at rest, where tier 2 \
+             refuses a null edge"
+        )
+    };
+    curve
 }
 
 impl<T: Decide> Track<T> {
@@ -4894,10 +4811,12 @@ fn rim_holding<T: Decide>(
 /// Whether edge `e` of `body` is carried by a line
 /// ([`geom::Curve3::is_curved`]), the one straightness test the flush
 /// readings share. The flush tests are straight-segment tests, and a curved
-/// edge's chord is not its locus (a sphere's two meridians share both
-/// ends and both faces).
+/// edge's chord is not its locus (the two meridians between a sphere's
+/// lunes share both ends and both faces).
 pub(super) fn is_straight<T: Decide>(body: &Body<T>, e: EdgeKey) -> bool {
-    topo::readback::edge_carrier_ref(body, e).is_ok_and(|c| !c.is_curved())
+    body.edge(e)
+        .and_then(topo::EdgeView::certified)
+        .is_some_and(|c| !c.carrier().is_curved())
 }
 
 /// Whether edge `e` of `body` holds point `p`, its ends included,
@@ -5047,7 +4966,13 @@ pub(super) fn name_edge_pieces<T: geom_core::Real>(
         let (v0, v1) = edge_ends(body, e);
         let mut ends = Vec::with_capacity(2);
         for v in [v0, v1] {
-            let Some(end) = t.name_of(&ent(ix, EntityKey::Vertex(v))) else {
+            let end = t.name_of(&ent(ix, EntityKey::Vertex(v)));
+            // A closed edge's conventional vertex is named for the edge,
+            // so the edge's name cites none of it.
+            if super::emit::conventional_edge(body, v, end).is_some() {
+                continue;
+            }
+            let Some(end) = end else {
                 unreachable!(
                     "edge piece {e:?} under {base:?} ends at vertex {v:?}, which the table does \
                      not name: every caller (split, boolean, shell, union) names each vertex of \
@@ -5499,6 +5424,7 @@ mod tests {
                     super::super::role::ProfileVertexRef::Piece {
                         step: crate::node::StepId::new(0, 0),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     },
                 ),
             )),
@@ -5543,7 +5469,7 @@ mod tests {
     fn segment(p: [f64; 3], q: [f64; 3]) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
         let born = body
-            .mvfs(Point3::from_array(p), true)
+            .mvfs(Point3::from_array(p), geom_brep::FaceSense::ALONG)
             .expect("mvfs births a lone vertex");
         let edge = body
             .mev_line(
@@ -5959,12 +5885,12 @@ mod tests {
         let killed = KilledSplits::of(&naming);
         let none = std::collections::BTreeMap::new();
         assert_eq!(
-            chase_edge_to_table(&body, &table, &none, e2).unwrap(),
+            chase_edge_to_table(&body, &table, &none, e2),
             e1,
             "without the discard rows the walk stops at the killed piece"
         );
         assert_eq!(
-            chase_edge_to_table(&body, &table, &killed.arena, e2).unwrap(),
+            chase_edge_to_table(&body, &table, &killed.arena, e2),
             e0,
             "the discard rows carry the walk to the named lateral"
         );
@@ -5972,6 +5898,33 @@ mod tests {
             killed.graft_b.is_empty(),
             "an A row in an A-clone result is in arena keys"
         );
+    }
+
+    /// **A lineage that cycles through the kills' hops panics.** Two
+    /// edges of a cube carry no split record, so the walk reads each
+    /// one's parent from the hand-built hops, which name each other.
+    #[test]
+    #[should_panic(expected = "cycles")]
+    fn a_lineage_cycling_through_the_kills_hops_panics() {
+        let body = unit_cube().body.clone().into_body();
+        let mut edges = body.edges().map(|(k, _)| k);
+        let (x, y) = (edges.next().unwrap(), edges.next().unwrap());
+        let killed = std::collections::BTreeMap::from([(x, y), (y, x)]);
+        let _ = chase_edge_to_table(&body, &NameTable::default(), &killed, x);
+    }
+
+    /// **A split's lineage that cycles through its joins' copies
+    /// panics.** With no halves to hold a record, every hop is read
+    /// from the hand-built `joined_lineage`, whose two keys name each
+    /// other.
+    #[test]
+    #[should_panic(expected = "cycles")]
+    fn a_split_lineage_cycling_through_the_joined_copies_panics() {
+        let body = unit_cube().body.clone().into_body();
+        let mut edges = body.edges().map(|(k, _)| k);
+        let (x, y) = (edges.next().unwrap(), edges.next().unwrap());
+        let lineage = std::collections::BTreeMap::from([(x, y), (y, x)]);
+        let _ = chase_split_lineage::<f64>(&[], &NameTable::default(), &lineage, x);
     }
 
     /// **A B-lane lineage that leaves the graft rows refuses.** A
@@ -6714,7 +6667,7 @@ mod split_carries_candidates {
             doc,
             Node::Subtract {
                 from: a.into(),
-                tool: crate::BodyRead::plain(crate::Operand::output(cutter, 0)),
+                tool: crate::BodyRead::plain(crate::Operand::output(cutter, 0)).into(),
             },
         );
         let tool = plane_on(&doc, a, [0.0, y, 0.0], [0.0, ny, 0.0], Tol::witness());
@@ -6896,8 +6849,7 @@ mod split_edge_lineage {
                     s.half
                 );
                 let within =
-                    chase_edge_to_table(s.body, table, &std::collections::BTreeMap::new(), e)
-                        .expect("acyclic");
+                    chase_edge_to_table(s.body, table, &std::collections::BTreeMap::new(), e);
                 if !named(within) {
                     lost_within_its_half += 1;
                 }
@@ -6922,11 +6874,11 @@ mod wavy_loft {
     //! operand crosses them, the sector walk reads the spline walls
     //! around each crossing vertex, the spline walls' trims place the
     //! pierce points past the sweep's null edges, the join reads each
-    //! spline wall × plane pair on its section value, and the union
-    //! refuses where the carry cannot hold two arcs of the wall's section
-    //! apart
-    //! ([`a_union_across_a_nurbs_edge_refuses_where_two_arcs_pads_meet`],
-    //! which reds the day those pads narrow).
+    //! spline wall × plane pair on its section value, each arc carried,
+    //! and the union stops at the chord the join mints, whose image
+    //! misses it at rest
+    //! ([`a_union_across_a_nurbs_edge_stops_at_its_chords_image_at_rest`],
+    //! which reds the day that image holds).
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
@@ -7070,21 +7022,19 @@ mod wavy_loft {
     /// wall's trim lifted past the sweep's null edges
     /// (`topo::null::Scaffolding::Skipped`). The join reads the loft's
     /// side wall `y = −1` against the face `x = 1` on the pair's section
-    /// value, whose two arcs stand closer than the pads their points are
-    /// read within, so the carry refuses them (`GermSectionUnbuilt`,
-    /// `Nurbs` × `Plane`, `CarryRefusal::PadsMeet`;
-    /// `work/sectarms/a-rim-arcs-pad-is-its-widest-certifying-rung.md`).
-    /// Past it, the plane × NURBS lane's own image of a chord misses it at
-    /// rest
-    /// (`work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`).
+    /// value, whose two arcs, two and a half rungs apart, are each read
+    /// in their own cells and carried. The join mints a chord on them,
+    /// and the plane × NURBS lane's own image of it misses it at rest
+    /// (`DescriptionUncertified`, `PlaneNurbs`, `ImageMiss`;
+    /// `work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`).
     ///
-    /// It reds the day those pads narrow. The end-to-end row, the
+    /// It reds the day that image holds. The end-to-end row, the
     /// crossings named through the boolean (the first and third, of one
     /// sense, tie), is
     /// `work/splice/a-spline-wall-cannot-say-whether-it-holds-a-pierce-point.md`'s,
     /// carried on that stop's row.
     #[test]
-    fn a_union_across_a_nurbs_edge_refuses_where_two_arcs_pads_meet() {
+    fn a_union_across_a_nurbs_edge_stops_at_its_chords_image_at_rest() {
         let (doc, loft) = wavy_doc(0.3);
         let (doc, profile) = ins(
             doc,
@@ -7114,7 +7064,7 @@ mod wavy_loft {
         let (doc, union) = ins(
             doc,
             Node::Union {
-                members: crate::Bodies::Spelled(vec![
+                members: crate::Bodies::spelled(vec![
                     crate::BodyRead::plain(loft),
                     crate::BodyRead::plain(crate::Operand::output(copy, 0)),
                 ]),
@@ -7147,74 +7097,32 @@ mod wavy_loft {
                  {senses:?}"
             );
         }
-        let Some(crate::eval::NodeError {
-            kind:
-                crate::eval::NodeErrorKind::Boolean(topo::BooleanError::GermSectionUnbuilt {
-                    a_face: face,
-                    a_kind: geom::SurfaceKind::Nurbs,
-                    b_face: pierced,
-                    b_kind: geom::SurfaceKind::Plane,
-                    why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::PadsMeet { .. }),
-                }),
-            ..
-        }) = ev.node_error(union)
-        else {
-            panic!(
-                "the union refuses where the carry cannot hold two arcs of a spline wall of \
-                 the loft against the box's face apart, got {:?}",
-                ev.node_error(union).map(|e| &e.kind)
-            );
+        let refusal = ev.node_error(union).map(|e| &e.kind);
+        let chord = match refusal {
+            Some(crate::eval::NodeErrorKind::Boolean { error, .. }) => match &**error {
+                topo::BooleanError::Join(join) => match join.error() {
+                    topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
+                        error,
+                        ..
+                    }) => Some(error),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
         };
-        // The recipe mints both bodies fresh, so their keys collide: the
-        // A face is read in the loft, the first member, and the B face
-        // in the box.
-        assert!(
-            matches!(body.face_surface(*face), Some(geom::Surface::Nurbs(_))),
-            "the refusal names a spline wall of the loft"
-        );
-        let block = ev
-            .value(copy)
-            .expect("the box evaluates")
-            .payload
-            .output_body(0)
-            .expect("the placed box");
-        // Where the placed box stands: its body is its source's, in its
-        // own coordinates, under its frame (D10 `[placement.frame]`).
-        let plane = block.body().face_surface(*pierced);
         assert!(
             matches!(
-                plane,
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if (block.point_in_space(*origin).x - 1.0).abs() < 1e-9
-                        && block.vec_in_space(*normal).x.abs() > 1.0 - 1e-9
+                chord,
+                Some(geom_brep::CertifyError::PlaneNurbs(
+                    geom_brep::PlaneNurbsRefusal::Limb {
+                        limb: geom_brep::SsiLimb::ImageMiss,
+                        ..
+                    }
+                ))
             ),
-            "the pierced face is the box's face x = 1"
-        );
-        let walls: Vec<_> = near
-            .iter()
-            .filter_map(|&e| body.get_edge(e))
-            .flat_map(|e| [e.he_plus, e.he_minus])
-            .filter_map(|he| body.face_of_half_edge(he))
-            .collect();
-        assert!(
-            walls.contains(face),
-            "the refusal names a wall on a crossed corner: {face:?} of {walls:?}"
-        );
-        // Of those, the side wall `y = −1` the face `x = 1` cuts across:
-        // its corners stand at `x = ±1 ± a`, on both sides of `x = 1`.
-        let corners: Vec<_> = body
-            .half_edges()
-            .filter(|&(he, _)| body.face_of_half_edge(he) == Some(*face))
-            .filter_map(|(_, h)| body.get_vertex(h.start))
-            .filter_map(|v| body.get_point(v.point))
-            .collect();
-        assert!(
-            !corners.is_empty()
-                && corners.iter().all(|p| (p.y + 1.0).abs() < 1e-9)
-                && corners.iter().any(|p| p.x > 1.0)
-                && corners.iter().any(|p| p.x < 1.0),
-            "the refusal names the loft's side wall y = −1, which x = 1 cuts across: \
-             {corners:?}"
+            "the carry holds the two arcs of the loft's wall against the box's face apart, \
+             and the union stops at the chord's image at rest, got {refusal:?}"
         );
     }
 }
@@ -7295,7 +7203,7 @@ mod edge_pieces_of_one_line_tie {
             doc,
             Node::Subtract {
                 from: from.into(),
-                tool: crate::BodyRead::plain(crate::Operand::output(copy, 0)),
+                tool: crate::BodyRead::plain(crate::Operand::output(copy, 0)).into(),
             },
         )
     }
@@ -7433,7 +7341,7 @@ mod track_cover {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -7444,7 +7352,7 @@ mod track_cover {
         let tol = Tol::witness();
         let c = circle();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = if (t1 - t0 - TAU).abs() < 1e-12 {
             let made = body
@@ -7591,10 +7499,12 @@ mod touch_reread_rows {
         let piece = |k: usize| ProfileEdgeRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let mut t = NameTable::new();
         t.insert(
@@ -8271,7 +8181,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         )
     }
@@ -8373,7 +8283,7 @@ mod rim_holding_rows {
     /// parameter `t0` to `t1`, and that edge.
     fn arc_on(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(c.eval(t0), true).unwrap();
+        let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
         let spec = geom_brep::EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap();
         let e = body
             .mev(
@@ -8398,7 +8308,7 @@ mod rim_holding_rows {
     /// A body whose one edge is the segment from `p` to `q`.
     fn chord_line(p: Point3<f64>, q: Point3<f64>) -> (Body<f64>, EdgeKey) {
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(p, true).unwrap();
+        let born = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
         let e = body
             .mev_line(
                 topo::construction::MevSite::Lone {
@@ -8513,7 +8423,7 @@ mod rim_holding_rows {
         geom::Curve3::circle(
             Point3::new(center[0], center[1], 0.0),
             axis,
-            radius,
+            geom_core::Size::fixture(radius),
             Vec3::unit_x(),
         )
     }
@@ -8759,6 +8669,7 @@ mod a_pairs_flush_line {
         let at = |k: usize| ProfileVertexRef::Piece {
             step: StepId::new(0, k as u64),
             role: PieceRole::Leg,
+            member: Vec::new(),
         };
         let name = |k: usize| name1(EntityKind::Edge, node, RoleSeg::LateralEdge(at(k)));
         let keys: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
@@ -8781,6 +8692,7 @@ mod a_pairs_flush_line {
             let lateral = RoleSeg::Lateral(PieceRun::one(ProfileEdgeRef::Piece {
                 step: StepId::new(0, k as u64),
                 role: PieceRole::Leg,
+                member: Vec::new(),
             }));
             t.insert(
                 name1(EntityKind::Face, node, lateral),

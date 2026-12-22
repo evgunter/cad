@@ -1,7 +1,7 @@
-//! M2 PR 6 adversarial review — walk state machine and tie rules
-//! (assignments 4 and 5): wedge angles near π, axis-touching wedges,
+//! M2 PR 6 adversarial review — revolved shapes at the chart lane's
+//! poles and periods (assignments 4 and 5): wedge angles near π, axis-touching wedges,
 //! pole junctions on partial revolves, downward (mirror-nappe) cone
-//! walls, pole-to-pole band area-vector disambiguation, and the
+//! walls, pole-to-pole bands' branches off the loop's lift, and the
 //! outward-shell assumption through the public API.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -14,15 +14,13 @@ use mesh::validate::signed_volume;
 use profile::RawLoop;
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Revolution, revolve};
-use topo::Body;
 
 const PI: f64 = core::f64::consts::PI;
 
-fn rev(lp: ProfileLoop<f64>, r: Revolution<f64>) -> Body<f64> {
+fn rev(lp: ProfileLoop<f64>, r: Revolution<f64>) -> topo::AtRestBody<f64> {
     revolve(&validated(vec![lp]), axis_y(), r, Tol::witness())
         .unwrap()
         .body
-        .into_body()
 }
 
 fn washer_profile() -> ProfileLoop<f64> {
@@ -98,9 +96,9 @@ fn survives_axis_touching_wedge_angles() {
 
 #[test]
 fn survives_cone_wedges_apex_junctions_below_three_half_pi() {
-    // Apex-touching wedges: the apex junction's u assignment under
-    // partial angles either side of π (the unwrap_tie band edges) and
-    // up to the edge of the working window (θ ≤ 3π/2).
+    // Apex-touching wedges at partial angles either side of π and up to
+    // θ = 3π/2 − 0.01: the apex's chart `u` is the lift's at each of its
+    // traversals, on the walked cone.
     for theta in [0.3, PI - 0.01, PI + 0.01, 1.5 * PI - 0.01] {
         let body = rev(cone_profile(), Revolution::Partial(theta));
         for delta in [0.25, 0.04] {
@@ -168,7 +166,7 @@ fn survives_near_full_wedge_pole_junction_unwrap() {
 #[test]
 fn survives_sphere_wedges_pole_to_pole_bands() {
     // Sphere wedge bands: two profile-copy meridians + two poles, no
-    // rim — the area-vector azimuth-half rule under many angles.
+    // rim — the lift's branches under many angles.
     for theta in [0.2, PI / 2.0, PI - 0.02, PI, PI + 1.0, 2.0 * PI - 0.08] {
         let body = rev(half_disc(), Revolution::Partial(theta));
         for delta in [0.3, 0.05] {
@@ -220,7 +218,7 @@ fn survives_many_segment_dome_wedges() {
 
 #[test]
 fn survives_outward_shell_assumption_via_public_api() {
-    // The area-vector rule assumes outward-oriented shells. Feed the
+    // A band's branches are the face's side, read off its lift. Feed the
     // public API deliberately CW (inward-looking) profiles — the
     // profile layer canonicalizes, so every constructible body must
     // still mesh with positive signed volume.

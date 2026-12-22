@@ -2,8 +2,10 @@
 id: python-selection-builder-docs-call-the-profile-index-canonical
 kind: issue
 title: Python's selection-builder docs call seg/vertex a canonical chain index, which is false for a program loop
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-03
+pr: 8176
 priority: P4
 cost: E
 ---
@@ -49,3 +51,7 @@ is CHECKED rather than applied, with a disagreement asserting rather
 than refusing `StepSegmentsError::RecordsDisagree` (that variant is
 gone). The `gap: B-STEP-SEGMENTS` disposition itself is unaffected --
 it is on the TYPE, and the type still exists.
+
+## Closed
+
+Obsolete. The five name-text builders and their section comment are gone from `crates/pncad-py/src/py/select.rs`: 11f37736f7 ('profile pieces named by minted step ids') deleted the machinery, and a piece is now named by its minted step id. No `canonical chain` prose is left in `select.rs`. The remaining `canonical loop` prose (`Doc.pieces`) describes a positional reading that is canonical by design.

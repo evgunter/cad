@@ -5,13 +5,15 @@
 //! a boundary: a whole sphere is the volume checks' to read.
 //!
 //! A counterexample search (the PR 4573 flip review's harness, which
-//! found six of its 568 flips silent at one seed).
+//! found six of its 568 flips silent at one seed), and beside it a row on
+//! fixed fixtures: a split ball and a split double cover.
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 test_utils::gated_to![
     "crates/topo/src/validate.rs",
     "crates/topo/src/props.rs",
     "crates/geom-brep/src/props/curved.rs",
+    "crates/sweep/tests/common/",
     "crates/sweep/tests/seam_region_common/",
 ];
 
@@ -43,7 +45,7 @@ fn flips(label: &str, body: &Body<f64>, failures: &mut Vec<String>) -> usize {
     let tol = Tol::witness();
     let sphere: Vec<_> = body
         .faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Sphere { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
         .map(|(k, f)| (k, f.surface))
         .collect();
     let mut sets: Vec<Vec<FaceKey>> = sphere.iter().map(|(k, _)| vec![*k]).collect();
@@ -169,49 +171,6 @@ fn every_sphere_face_flip_is_refused_and_named() {
             }
         }
     }
-    // The double cover split until each face reads its own side, and the
-    // valid ball split so (review of PR 5516, R2's `p2`): the door reads
-    // their seam regions as tier 3 does, the bodies themselves included.
-    {
-        use crate::seam_region_common::{
-            split_faces_at_equator, split_meridians_at_equator, split_outside, v,
-        };
-        let ball = finished(
-            "ball",
-            ball_poled(1.0, v([0.0; 3]), v([0.0, 0.0, 1.0]), tol),
-            tol,
-        );
-        let mut control = Body::clone(&ball);
-        split_meridians_at_equator(&mut control, tol);
-        split_faces_at_equator(&mut control, tol);
-        let mut cover = Body::clone(&ball);
-        assert!(split_outside(&mut cover, v([0.0, 1.0, 0.0]), tol));
-        split_meridians_at_equator(&mut cover, tol);
-        split_faces_at_equator(&mut cover, tol);
-        for (name, body) in [("split ball", &control), ("split double cover", &cover)] {
-            total += flips(name, body, &mut failures) + 1;
-            let at_rest = topo::finish(topo::Body::clone(body), tol);
-            let tier3 = at_rest.is_ok();
-            let door = match &at_rest {
-                Ok(finished) => {
-                    topo::mass_properties(finished, tol, topo::test_support::pinned_resolution(tol))
-                        .is_ok()
-                }
-                // Raw door: the subject is the door's parity with tier 3, here over the double cover tier 3 refuses.
-                Err(_) => topo::test_support::measure_unvalidated(
-                    body,
-                    tol,
-                    topo::test_support::pinned_resolution(tol),
-                )
-                .is_ok(),
-            };
-            if tier3 != door {
-                failures.push(format!(
-                    "{name}: tier 3 passes = {tier3}, the door measures = {door}"
-                ));
-            }
-        }
-    }
     println!("{total} flips, {} failures", failures.len());
     assert!(
         failures.is_empty(),
@@ -219,5 +178,73 @@ fn every_sphere_face_flip_is_refused_and_named() {
         failures.len(),
         failures,
         fuzz::replay()
+    );
+}
+
+/// The double cover split until each face reads its own side, and the
+/// valid ball split so (review of PR 5516, R2's `p2`): the door reads
+/// their seam regions as tier 3 does, the bodies themselves included.
+/// Fixed fixtures, so a row of their own beside the search.
+///
+/// Tier 3 is read beside check 12
+/// ([`crate::common::latitude_seam::but_check_12`]): a split by hand
+/// leaves faces the merge glues, which tier 3 refuses at rest, and the
+/// split ball is valid at rest but for that.
+#[test]
+fn a_split_ball_and_a_split_double_cover_read_alike_at_tier_3_and_the_door() {
+    use crate::common::latitude_seam::but_check_12;
+    use crate::seam_region_common::{
+        split_faces_at_equator, split_meridians_at_equator, split_outside, v,
+    };
+    let tol = Tol::witness();
+    let mut failures = Vec::new();
+    let ball = finished(
+        "ball",
+        ball_poled(1.0, v([0.0; 3]), v([0.0, 0.0, 1.0]), tol),
+        tol,
+    );
+    let mut control = Body::clone(&ball);
+    split_meridians_at_equator(&mut control, tol);
+    split_faces_at_equator(&mut control, tol);
+    // The double cover needs a face a meridian passes outside: the
+    // ball's one face holds every meridian but its seam, so it is
+    // first cut into its two lunes.
+    let mut cover = Body::clone(&ball);
+    crate::seam_region_common::two_lunes(&mut cover, tol);
+    assert!(split_outside(&mut cover, v([0.0, 1.0, 0.0]), tol));
+    split_meridians_at_equator(&mut cover, tol);
+    split_faces_at_equator(&mut cover, tol);
+    for (name, body) in [("split ball", &control), ("split double cover", &cover)] {
+        flips(name, body, &mut failures);
+        let tier3 =
+            but_check_12(body, topo::test_support::validate_completed(body, tol)).is_empty();
+        if name == "split ball" && !tier3 {
+            failures.push(format!("{name}: refused at rest beyond check 12"));
+        }
+        let at_rest = topo::finish(topo::Built::of(topo::Body::clone(body)), tol);
+        let door = match &at_rest {
+            Ok(finished) => {
+                topo::mass_properties(finished, tol, topo::test_support::pinned_resolution(tol))
+                    .is_ok()
+            }
+            // Raw door: the subject is the door's parity with tier 3, over whichever body tier 3 refuses.
+            Err(_) => topo::test_support::measure_unvalidated(
+                body,
+                tol,
+                topo::test_support::pinned_resolution(tol),
+            )
+            .is_ok(),
+        };
+        if tier3 != door {
+            failures.push(format!(
+                "{name}: tier 3 passes = {tier3}, the door measures = {door}"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "the split ball and the split double cover: {} failures: {:#?}",
+        failures.len(),
+        failures
     );
 }

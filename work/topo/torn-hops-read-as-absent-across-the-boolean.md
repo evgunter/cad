@@ -40,12 +40,12 @@ halves' faces) that answers its miss as absent — `None`, `continue`,
   `edge_covers`, `on_declared_shared_carrier` (`face_of_half_edge` +
   `flatten`), `parents_distinct_from` (`all(is_some_and)`),
   `boundary_meets_circle_only_at` (a torn curve answers `Ok(false)`);
-- `boolean/rim_wedge.rs` `face_boundary_arcs` (loops, walk, halves,
+- `rim_wedge.rs` `face_boundary_arcs` (loops, walk, halves,
   edges: `continue`; a torn curve reads as null);
-- `boolean/solid_contain.rs` `wall_outline` (a torn curve refuses as a
+- `solid_contain.rs` `wall_outline` (a torn curve refuses as a
   capability), `torus_chart_windows`, `sphere_chart_trim` (`continue`),
   `point_in_face` (a torn outer loop answers `Ok(Some(false))`);
-- `boolean/surface_group.rs` `unmated_boundary` (a torn outer loop or
+- `surface_group.rs` `unmated_boundary` (a torn outer loop or
   curve answers `Ok(None)`);
 - `boolean/vtxfac.rs` `classify_vertex_on_face` (a torn surface gives no
   curvature lever), the sector/contact `surface` closure (tangent read
@@ -149,3 +149,10 @@ The hold no longer applies to the coincidence sites. Under E they read the glue 
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## 2026-11-30 — `tangent_struts` is gone (TANG, `tang/strut-cover-cylinders`)
+
+The strut source of the one-sided cover is retired, together with
+`tangent_struts`, so the sites above that cite it have one fewer
+member. Nothing replaces it. The cover reads the glue door's
+certificates alone (`work/tang/the-strut-cover-on-cylinder-pairs.md`).

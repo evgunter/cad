@@ -4,6 +4,8 @@ kind: issue
 title: topo: join matching, strut order, germ-line self-checks and the ray lane still end in the coincidence menu, which no face-pair declaration settles
 status: open
 opened: 2026-09-30
+priority: P3
+cost: M
 ---
 
 
@@ -48,7 +50,7 @@ still routed to `BooleanDecision::Coincidence`, so their refusals offer
 - two whole renders beside `Escalated`: `BooleanError::Join`
   (`crate::chord_join::UnderBoolean`, which adds the declaration back
   at the Boolean) and `PointInSolidError`'s escalated, ray-exhausted
-  and loop arms (`crates/topo/src/boolean/solid_contain.rs`, its
+  and loop arms (`crates/topo/src/solid_contain.rs`, its
   `Display`), which end in `COINCIDENCE_RECOURSE`. Whether a point lies
   inside a solid is not a face pair's question, and the ray lane's
   `line_wall_roots` rung is dropped at `cast_ray`.
@@ -144,3 +146,5 @@ Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority se
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `SelfCheck::ArcFacing` and `bool_join_arc_facing` are gone with `rotational_sense`; `self_check_rows` keeps `RingWinding`. A germ's heading along a conic edge is decided as a join coincidence (`bool_join_edge_heading`), as a carried germ's is (`bool_join_foot_heading`).

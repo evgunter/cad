@@ -21,10 +21,11 @@ row).
 an arc of the circle about `(17ε, 0)` of radius `1 − 17.5ε` out of it
 ON ROUND through 1.6 rad, closed by a line: a smooth tangent joint
 (wedge π), validated at every ε row. Extruded to depth 1, the strut's
-dihedral reads `Smooth` and extrude's step 4 descends through the
-must-carry rule (`crates/sweep/src/extrude.rs`, the
-`DihedralClass::Smooth` arm; the rule's home is
-`geom_brep::must_carry_description`, `crates/geom-brep/src/dihedral.rs`).
+wedge reads smooth and extrude's step 4 stores what the must-carry rule
+demands (`crates/sweep/src/extrude.rs`, `sweep_loop`'s two-surface arm
+through `swept::rest_by_wedge` and `topo::edge_wedge_description`; the
+rule's home is `geom_brep::must_carry_description`,
+`crates/geom-brep/src/dihedral.rs`).
 The walls' relative curvature `17ε` levered at the unit arm is 8.5ε,
 in band, so the rule's in-band arm refuses `ExtrudeError::SliverJoin`
 on `tangent_second_order`, at `f64` and `Interval`, at 1e-6, 1e-9 and

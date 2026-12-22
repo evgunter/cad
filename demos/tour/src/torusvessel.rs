@@ -22,11 +22,11 @@
 //!
 //! - **the sealed vessel** — `shell`, a wall and a cavity in one solid.
 //!   Drawn see-through, because a cavity cannot be read from an opaque
-//!   render at any camera (the hollow ring's founding reason). Its
-//!   remaining wall is STEP, declared at the body.
+//!   render at any camera (the hollow ring's founding reason). It
+//!   leaves as STEP — one `BREP_WITH_VOIDS` — and comes back
+//!   ([`crate::step_round_trip`]) as one solid with its cavity.
 //! - **the opened cup** — `shell_open` at the mouth chart. One shell,
-//!   one annular rim, genus 0, and it leaves as STEP, which the sealed
-//!   body cannot.
+//!   one annular rim, genus 0, and it leaves as STEP too.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -68,9 +68,9 @@
 //!    the revolve's seam cut every latitude annulus in half — and
 //!    `merge_coplanar_faces` repaired them, 25 → 19 faces. A full
 //!    revolve now sweeps a planar wall whole (BAND, one wall per run),
-//!    so the cup ARRIVES at the census the merge used to produce, and
-//!    the merge, still run, finds no coplanar pair to join: only its
-//!    six period-closure skips, the curved runs it declines by design.
+//!    and each curved wall is one face too (LATHE, one band), so the
+//!    cup arrives at 13 faces and the merge, still run, finds nothing
+//!    to join and no full-period run to decline.
 //! 4. **A SECTIONED vessel hollows, measures and meshes.** Revolve this
 //!    same meridian a quarter turn — a cutaway, the display model a
 //!    potter's catalogue wants — and the moved meridian cap cuts the
@@ -338,7 +338,7 @@ fn stored_minors(body: &Body<f64>) -> Vec<f64> {
     let mut out: Vec<f64> = body
         .faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { ring, .. }) => Some(ring.minor_radius()),
             _ => None,
         })
         .collect();
@@ -352,7 +352,7 @@ pub fn plane_chart_at(body: &Body<f64>, y: f64) -> Vec<FaceKey> {
     body.faces()
         .filter(|(fk, _)| {
             matches!(body.face_surface(*fk),
-                Some(Surface::Plane { origin, .. }) if (origin.y - y).abs() < 1e-12)
+                Ok(Surface::Plane { frame, .. }) if (frame.origin().y - y).abs() < 1e-12)
         })
         .map(|(k, _)| k)
         .collect()
@@ -394,7 +394,8 @@ pub fn sectioned(tol: Tol) -> Body<f64> {
         Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol,
     );
-    let quarter = pncad::topo::finish(quarter, tol).expect("the sectioned vessel is a valid body");
+    let quarter = pncad::topo::finish(pncad::topo::Built::of(quarter), tol)
+        .expect("the sectioned vessel is a valid body");
     pncad::topo::shell(&quarter, WALL, tol)
         .expect("the sectioned vessel hollows through tier 3")
         .body
@@ -405,9 +406,14 @@ pub fn sectioned(tol: Tol) -> Body<f64> {
 pub const SCENE_DELTA: f64 = DELTA;
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    let body = pncad::topo::finish(bellied(tol), tol).expect("the operand: tier 3");
-    assert_eq!(census(&body), (12, 18, 10), "the vessel's operand census");
-    assert_eq!(euler_counts(&body).genus(), Ok(0), "a vessel is a ball");
+    let body = pncad::topo::finish(pncad::topo::Built::of(bellied(tol)), tol)
+        .expect("the operand: tier 3");
+    assert_eq!(
+        census(&body),
+        (6, 9, 7),
+        "the vessel's operand census: each wall one face"
+    );
+    assert_eq!(euler_counts(&body).h(), Ok(0), "a vessel is a ball");
     let props =
         pncad::topo::mass_properties(&body, tol, crate::printed()).expect("the operand's props");
     let (v_out, a_out) = boundary(R_BELLIED, 0.0);
@@ -440,12 +446,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     assert_eq!(sealed.shells().count(), 2, "outer boundary + cavity");
     assert_eq!(
         census(&sealed),
-        (24, 36, 20),
-        "the operand's 12/18/10 twice — the cavity is that same boundary offset inward \
+        (12, 18, 14),
+        "the operand's 6/9/7 twice — the cavity is that same boundary offset inward \
          and inserted whole through the shared void door"
     );
     assert_eq!(
-        euler_counts(&sealed).genus(),
+        euler_counts(&sealed).h(),
         Ok(0),
         "a sealed hollow is genus 0"
     );
@@ -524,10 +530,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         voids[0].enclosure.volume
     );
     let litres = v_cav * 1000.0;
+    let trip = crate::step_round_trip("torusvessel", &sealed, tol);
 
     // ---- THE SENSE TWIN: the same stations, the other centre ----
-    let twin = pncad::topo::finish(waisted(tol), tol).expect("the twin is a finished body");
-    assert_eq!(census(&twin), (12, 18, 10), "the twin's operand census");
+    let twin = pncad::topo::finish(pncad::topo::Built::of(waisted(tol)), tol)
+        .expect("the twin is a finished body");
+    assert_eq!(
+        census(&twin),
+        (6, 9, 7),
+        "the twin's operand census: each wall one face"
+    );
     let twin_hollow = pncad::topo::shell(&twin, WALL, tol)
         .expect("the waisted twin hollows through the same arm")
         .body;
@@ -614,14 +626,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let counts = euler_counts(&cup);
     assert_eq!(
-        (counts.r, counts.genus(), counts.s),
+        (counts.r, counts.h(), counts.s),
         (5, Ok(0), 1),
         "the mouth's ONE rim annulus carrying ONE ring, beside the four latitude \
          annuli whole with their rings; genus 0 as `topo::shell`'s docs promise a cup \
          is, and the cavity fused into the boundary"
     );
     let cup_census = census(&cup);
-    assert_eq!(cup_census, (24, 36, 19), "the cup's census");
+    assert_eq!(cup_census, (12, 18, 13), "the cup's census");
     let props_c =
         pncad::topo::mass_properties(&crate::booleans::at_rest(&cup, tol), tol, crate::printed())
             .expect("the cup's props");
@@ -638,11 +650,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     // The coda, retired at its source. The revolve's seam used to cut
     // every latitude annulus in half, and `merge_coplanar_faces` put
-    // them back, 25 -> 19 faces. A full revolve sweeps a planar wall
-    // whole now, so the cup arrives at 19 and the merge, still run,
-    // joins nothing: what it reports is only the six period-closure
-    // skips — a curved run that would close its chart's full period is
-    // a seam the merge declines by design.
+    // them back, 25 -> 19 faces. A full revolve sweeps every wall
+    // whole now, so the cup arrives at 13 and the merge, still run,
+    // joins nothing, and each curved wall is one face, so no run that
+    // would close its chart's full period is left for it to decline.
     let merged = cup
         .clone()
         .into_body()
@@ -660,8 +671,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         .count();
     assert_eq!(
         (merged.groups.len(), closures),
-        (0, 6),
-        "no coplanar pair to join, six period-closure skips"
+        (0, 0),
+        "no coplanar pair to join, no period-closure skip"
     );
 
     let (sv, se, sf) = census(&sealed);
@@ -690,7 +701,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             delta: DELTA,
             note: Some(format!(
                 "{sv} vertices, {se} edges, {sf} faces over TWO shells in one solid — \
-                 the operand's 12/18/10 twice, since the cavity is that same boundary \
+                 the operand's 6/9/7 twice, since the cavity is that same boundary \
                  offset inward and inserted whole through the shared void door. Genus \
                  0, tier 3. THE BAND IS A REAL TORUS: R = {R_BELLIED} m, r = {R_TUBE} \
                  m, its arc the 3-4-5 twice over about ({R_BELLIED}, {H_TUBE}), so both \
@@ -726,7 +737,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  which a wall of half that consumes entirely. Bracketed on every pass. \
                  THE SECTIONED vessel meshes and has no panel yet: a quarter turn of \
                  this meridian, whose hollow's moved meridian cap cuts the torus band in \
-                 a SPIRIC, the cavity's torus wall meshed on the trimmed lane's torus \
+                 a SPIRIC, the cavity's torus wall meshed on the chart lane's torus \
                  row. The klein elbow's wall \
                  (`torax_the_klein_elbow_hollows_to_its_measured_volume`) mints the same \
                  carrier and measures the same way. The SPHERE half of the \
@@ -734,12 +745,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  the moved caps' off-centre sections, circles tilted against the \
                  sphere's chart — measures by Gauss–Bonnet over its arcs \
                  (`torax_the_sphere_lune_hollows_to_its_closed_form`). THE \
-                 SEALED BODY'S OWN WALL IS STEP: the writer reads the cavity as a void \
-                 and refuses it (VoidShellUnsupported: no BREP_WITH_VOIDS yet) — \
-                 declared at the body and \
-                 probed on every pass, the same standing gate klein's wall 6, the ring \
-                 scene and `hollowtorus` name. The cup panel next door is ONE shell and \
-                 exports",
+                 SEALED BODY LEAVES AS STEP — one BREP_WITH_VOIDS, the cavity its void — \
+                 and imports back as one solid with {} cavity and V = {:.9} m³",
                 props_s.enclosure.volume,
                 props_s.enclosure.surface_area,
                 voids[0].enclosure.volume,
@@ -747,6 +754,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 R_TUBE + WALL,
                 Y_FOOT + WALL,
                 Y_SHOULDER - WALL,
+                trip.voids,
+                trip.volume,
             )),
             // The vessel's axis is +y, and 24 degrees up is where the
             // TRANSPARENT read is best: the cavity's own neck and foot
@@ -768,20 +777,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             },
             bodies: vec![
                 SceneBody::plain("torusvessel", [0.76, 0.48, 0.36], sealed.into_body())
-                    .transparent(45)
-                    .step_at_frontier(
-                        |e| {
-                            matches!(
-                                e,
-                                pncad::step_export::StepExportError::VoidShellUnsupported { .. }
-                            )
-                        },
-                        "the writer writes BREP_WITH_VOIDS now. Say \
-                         so in klein's findings entry 7 and in docs/KERNEL-VERBS.md's \
-                         hollow-ring STEP row, and retire ALL FOUR probes of this one \
-                         gate together: klein's WALL 6, the `ring` scene's \
-                         `step_at_frontier`, `tubewall`'s `hollowtorus`, and this one",
-                    ),
+                    .transparent(45),
             ],
         },
         TourStop {
@@ -802,13 +798,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  the two shoulders and their cavity twins — each swept whole. THE 1031B \
                  CODA IS RETIRED AT ITS SOURCE: the revolve's seam used to cut every \
                  latitude annulus in half and `merge_coplanar_faces` put them back, \
-                 25 → 19 faces; a full revolve now sweeps a planar wall whole, so the cup \
-                 arrives at 19 and the merge, still run, joins nothing — it reports only \
-                 six PeriodClosure skips, the curved runs it declines by design. \
+                 25 → 19 faces; a full revolve now sweeps every wall whole, so the cup \
+                 arrives at 13 and the merge, still run, joins nothing and declines \
+                 nothing. \
                  V = {:.9} m³ against the sealed wall's closed form less the plug the \
                  lift opens (a cylinder of the cavity's neck radius, one wall tall). \
-                 A = {:.9} m². THE CUP LEAVES AS STEP, which the sealed panel next door \
-                 cannot: the writer refuses a void shell, and a cup is ONE shell",
+                 A = {:.9} m². The cup leaves as STEP like the sealed panel next door, as \
+                 one shell rather than a solid with a void",
                 props_c.enclosure.volume, props_c.enclosure.surface_area,
             )),
             // Ten degrees higher than the sealed panel and swung round

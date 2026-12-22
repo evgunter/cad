@@ -233,7 +233,7 @@ fn rested(
         },
     );
     let placed = Placed {
-        mates: vec![fixture::mate(bottom(block), bottom(wedge))],
+        mates: vec![fixture::same(bottom(block), bottom(wedge))],
         values: values(&doc, wedge),
     };
     let space = fixture::space(&doc, wedge);
@@ -310,9 +310,10 @@ fn a_read_slide_beside_a_rest_steps_its_value_in_the_plane() {
     }
 }
 
-/// **A read direction tilted out of the plane a rest leaves refuses
-/// typed**, decided at evaluation, never re-read along its shadow: the
-/// slanted normal turned 0.3 and 0.001 rad out of the floor.
+/// **A read slide whose stand-off off the plane a rest leaves is past
+/// the band refuses typed**, decided at evaluation: a slide of `0.3`
+/// along the slanted normal turned 0.3 and 0.001 rad out of the floor
+/// stands `0.3·sin τ/√2` off it, about `0.06` and `2e-4`, each past `ε`.
 #[test]
 fn a_read_slide_tilted_out_of_the_plane_refuses_typed() {
     for tilt in [0.3, 1e-3] {
@@ -344,7 +345,7 @@ fn the_mated_slide_refuses_beside_a_rest() {
         editor_core::RoleSeg::Cap(editor_core::CapEnd::End),
     )));
     let bundle = Placed {
-        mates: vec![fixture::mate(bottom(wedge), fixture::flip(top))],
+        mates: vec![fixture::opposed(bottom(wedge), top)],
         values: vec![
             (Coord::SLIDE, len(0.1)),
             (Coord::slide(TargetAxis::X), len(0.0)),
@@ -462,17 +463,15 @@ fn the_new_forms_persist() {
         ]),
     );
     at.expect("the bundle places");
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("the document saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("the document loads");
-    let again = editor_core::persist::save(&loaded.snapshot, &loaded.edits, Tol::witness())
-        .expect("it saves again");
+    let again = editor_core::persist::save(&loaded, Tol::witness()).expect("it saves again");
     assert_eq!(text, again, "the saved text round-trips");
     let coords: Vec<Coord> = loaded
-        .snapshot
         .placements()
         .into_iter()
         .filter_map(|p| {
-            loaded.snapshot.node(p).and_then(|n| match n {
+            loaded.node(p).and_then(|n| match n {
                 Node::Place { constraints, .. } => Some(constraints.clone()),
                 _ => None,
             })

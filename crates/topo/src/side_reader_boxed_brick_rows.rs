@@ -19,7 +19,7 @@ use super::*;
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::Surface;
-use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, Tol};
+use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules, Tol};
 
 type Boxed = Sym<Interval>;
 
@@ -46,9 +46,14 @@ fn brick_at(top: Boxed, right: Boxed, inside_out: bool, tol: Tol) -> Body<Boxed>
         tol,
     );
     for (face, _) in twin.faces() {
-        let Surface::Plane { normal, u_ref, .. } = *twin.proven_face(face).surface() else {
+        let Surface::Plane {
+            frame: carrier_frame,
+            ..
+        } = *twin.proven_face(face).expect_described()
+        else {
             panic!("a brick's face is planar");
         };
+        let (normal, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
         let corner = body.proven_face(face).edges()[0].ends[0];
         let origin = *body
             .get_vertex(corner)
@@ -58,11 +63,13 @@ fn brick_at(top: Boxed, right: Boxed, inside_out: bool, tol: Tol) -> Body<Boxed>
             face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin,
-                    normal: normal.map(|x| iv(if inside_out { -x } else { x })),
-                    u_ref: u_ref.map(iv),
+                    frame: geom::Frame::new(
+                        origin,
+                        normal.map(|x| iv(if inside_out { -x } else { x })),
+                        u_ref.map(iv),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face takes its plane");
@@ -78,6 +85,17 @@ fn over<R>(top: (f64, f64), right: (f64, f64), read: impl FnOnce(&Body<Boxed>, B
 
 /// [`over`], the brick inside out where asked.
 fn over_oriented<R>(
+    top: (f64, f64),
+    right: (f64, f64),
+    inside_out: bool,
+    read: impl FnOnce(&Body<Boxed>, Band) -> R,
+) -> R {
+    over_oriented_in(SymRules::shipped(), top, right, inside_out, read)
+}
+
+/// [`over_oriented`] in a session of `rules`.
+fn over_oriented_in<R>(
+    rules: SymRules,
     top: (f64, f64),
     right: (f64, f64),
     inside_out: bool,
@@ -101,7 +119,7 @@ fn over_oriented<R>(
             )
         }
     };
-    geom_core::sym::with_session(budget, || {
+    geom_core::sym::with_session_rules(budget, rules, || {
         let body = brick_at(
             axis("boxed_brick_top", top),
             axis("boxed_brick_right", right),
@@ -300,7 +318,7 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
     n[a] = 1.0;
     let nv = Vec3::new(n[0], n[1], n[2]);
     let (b1, b2) = nv.orthonormal_basis();
-    let (turn_sin, turn_cos) = aim_turn();
+    let (turn_sin, turn_cos) = (AIM_TURN.0.get(), AIM_TURN.1.get());
     let tangent = b1 * turn_cos + b2 * turn_sin;
     let (along, across) = AIM_INCIDENCE;
     let out = nv * along + tangent * across;
@@ -314,35 +332,45 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
 }
 
 /// **A ray beside a silhouette edge that moves with the box is set
-/// aside at that edge, and never read for the other side.** The brick's
-/// moving face (its top cap, or its far `x` wall) lies anywhere in
-/// `[0.05, 0.3]`. One fixed ray comes in at the aimed incidence beside
-/// one of the two edges of that face it drifts toward, 0.002 to 0.01
-/// short of the wall under the edge: for every member it enters the
-/// moving face clear of that edge and leaves through the face opposite,
-/// so every member reads one side (three members are read at `f64`
-/// beside the box, as the witness). Over the box the ray's gap from the
-/// edge is an enclosure from zero up, though no member's ray comes near
-/// it. Twenty-four rays: two moving faces, two edges each, three
+/// aside at that edge while the gap is read on its interval, and is
+/// never read for the other side.** The brick's moving face (its top
+/// cap, or its far `x` wall) lies anywhere in `[0.05, 0.3]`. One fixed
+/// ray comes in at the aimed incidence beside one of the two edges of
+/// that face it drifts toward, 0.002 to 0.01 short of the wall under
+/// the edge: for every member it enters the moving face clear of that
+/// edge and leaves through the face opposite, so every member reads one
+/// side (three members are read at `f64` beside the box, as the
+/// witness). Twenty-four rays: two moving faces, two edges each, three
 /// margins, the brick upright and with every normal negated.
 ///
-/// Each ray is asserted set aside on the edge's own row
-/// (`side_at_infinity_edge`), and to read no wrong side.
+/// With the read door shut (`read_door` off in `SymRules::shipped`) the
+/// ray's gap from the edge is an enclosure from zero up over the box,
+/// though no member's ray comes near it, and each ray is set aside on
+/// the edge's own row (`side_at_infinity_edge`). With the door open (the
+/// shipped session) the gap is read on its expression, where the box's
+/// parameter cancels as it does in every member, so the gap is decided
+/// and no ray is set aside at the edge. In both sessions no ray reads
+/// the wrong side.
 ///
 /// **Red, each of the twenty-four, under
 /// `.or(Ok(Magnitude::Zero))` on the gap's decision in
 /// `solid_contain::edge_meets`** (an undecided gap handed to the door
-/// as decided, so read as the edge met): the edge is then met and stands for its faces' crossings,
-/// and the ray is set aside further on, on another row; none reads the
-/// wrong side under that change alone. With that and the edge read off
-/// its two vertices (`census::line_passes` without `on_its_line`), the
-/// tree this was found on, eighteen read the wrong side (`In` upright,
-/// `Out` inside out) and the six beside the wall's edge along `z` graze.
+/// as decided, so read as the edge met): with the door shut the edge is
+/// then met and stands for its faces' crossings, and the ray is set
+/// aside further on, on another row; none reads the wrong side under
+/// that change alone. With that and the edge read off its two vertices
+/// (`census::line_passes` without `on_its_line`), the tree this was
+/// found on, eighteen read the wrong side (`In` upright, `Out` inside
+/// out) and the six beside the wall's edge along `z` graze. Red with
+/// the door shut in the shipped session: every ray is set aside at the
+/// edge.
 #[test]
 fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let (lo, hi) = (0.05, 0.3);
+    let mut shut = SymRules::shipped();
+    shut.read_door = false;
     for (a, edges) in [(2_usize, [0_usize, 1]), (0, [1, 2])] {
         for c in edges {
             for margin in [0.002, 0.004, 0.01] {
@@ -366,30 +394,248 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
                 } else {
                     ((1.0, 1.0), (lo, hi))
                 };
-                for (inside_out, wrong) in [(false, "Side(In)"), (true, "Side(Out)")] {
-                    let boxed = over_oriented(top, right, inside_out, |body, band| {
-                        let face = body.faces().next().expect("a brick has faces").0;
-                        let iv = Boxed::from_f64;
-                        ray_at_report(
-                            body,
-                            face,
-                            Point3::new(iv(aim[0]), iv(aim[1]), iv(aim[2])),
-                            Vec3::new(iv(n[0]), iv(n[1]), iv(n[2])),
-                            band,
-                        )
-                    });
-                    assert!(
-                        !boxed.contains(wrong),
-                        "{what}, inside out {inside_out}: the side no member has: {boxed}"
-                    );
-                    assert!(
-                        boxed.starts_with("Ok(SetAside(Crossing(")
-                            && boxed.contains("side_at_infinity_edge"),
-                        "{what}, inside out {inside_out}: set aside at the moving edge: {boxed}"
-                    );
+                for (door, rules) in [("open", SymRules::shipped()), ("shut", shut)] {
+                    for (inside_out, wrong) in [(false, "Side(In)"), (true, "Side(Out)")] {
+                        let boxed =
+                            over_oriented_in(rules, top, right, inside_out, |body, band| {
+                                let face = body.faces().next().expect("a brick has faces").0;
+                                let iv = Boxed::from_f64;
+                                ray_at_report(
+                                    body,
+                                    face,
+                                    Point3::new(iv(aim[0]), iv(aim[1]), iv(aim[2])),
+                                    Vec3::new(iv(n[0]), iv(n[1]), iv(n[2])),
+                                    band,
+                                )
+                            });
+                        let what = format!("{what}, door {door}, inside out {inside_out}");
+                        assert!(
+                            !boxed.contains(wrong),
+                            "{what}: the side no member has: {boxed}"
+                        );
+                        let at_the_edge = boxed.starts_with("Ok(SetAside(Crossing(")
+                            && boxed.contains("side_at_infinity_edge");
+                        assert_eq!(
+                            at_the_edge,
+                            door == "shut",
+                            "{what}: set aside at the moving edge only with the door shut: {boxed}"
+                        );
+                    }
                 }
             }
         }
+    }
+}
+
+/// [`brick_at`] upright over `[0, 1] × [0, 1] × [0, top]`, every edge's
+/// line stated as a sweep door states it: from the edge's own start
+/// along the unit brick's exact direction, as long as the edge is
+/// (`top` for an upright edge). [`brick_at`]'s own lines are minted from
+/// their two ends (`EdgeCurveSpec::line_between`), so a moving edge's
+/// direction there is as wide as its chord. This restates how a door
+/// states a line; nothing keeps it in step with the doors, and the
+/// door-built rows are `sweep`'s `an_aimed_ray_over_boxed_door_bodies`.
+fn lined_brick(top: Boxed, tol: Tol) -> Body<Boxed> {
+    let mut body = brick_at(top, Boxed::from_f64(1.0), false, tol);
+    let twin = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let mut stated = std::collections::BTreeSet::new();
+    for (face, _) in twin.faces() {
+        for e in twin.proven_face(face).edges() {
+            let plus = twin
+                .edges
+                .get(e.edge)
+                .and_then(|edge| edge.claim(e.half))
+                .expect("the twin's half claims its edge")
+                .plus;
+            if !plus || !stated.insert(e.edge) {
+                continue;
+            }
+            let at = |b: &Body<f64>, v| {
+                *b.get_point(b.get_vertex(v).expect("a vertex").point)
+                    .expect("a point")
+            };
+            let dir = at(&twin, e.ends[1]) - at(&twin, e.ends[0]);
+            let ends = e.ends.map(|v| {
+                *body
+                    .get_point(body.get_vertex(v).expect("the twin's keys").point)
+                    .expect("a point")
+            });
+            let mut spec = geom_brep::EdgeCurveSpec::line_between(ends[0], ends[1]);
+            spec.carrier = geom::Curve3::line(
+                ends[0],
+                // An axis direction of the unit brick: unit, exactly.
+                geom_core::UnitVec3::checked(dir.map(Boxed::from_f64)),
+            );
+            spec.param_end = if dir.z == 0.0 {
+                Boxed::from_f64(1.0)
+            } else {
+                top
+            };
+            body.set_edge_curve(e.edge, spec, tol)
+                .expect("the edge takes its line");
+        }
+    }
+    body
+}
+
+/// Runs `read` on [`lined_brick`] with its top cap over `1 ± half`.
+fn over_lined<R>(half: f64, read: impl FnOnce(&Body<Boxed>, Band) -> R) -> R {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    geom_core::sym::with_session(budget, || {
+        let top = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("lined_brick_top")),
+            Interval::from_bounds(1.0 - half, 1.0 + half),
+            1.0 - half,
+            1.0 + half,
+        );
+        read(&lined_brick(top, tol), band)
+    })
+    .0
+}
+
+/// The brick's top cap: the face whose stated normal runs up `z`, its
+/// `z` read as a number by `low` (the value at `f64`, an enclosure's
+/// lower end over a box).
+fn top_cap<T: Decide>(body: &Body<T>, low: impl Fn(T) -> f64) -> (FaceKey, Vec3<T>) {
+    body.faces()
+        .find_map(|(face, _)| {
+            let normal = crate::face_normal::face_plane(body, face)?.normal;
+            (low(normal.z) > 0.5).then_some((face, normal))
+        })
+        .expect("a brick has a top cap")
+}
+
+/// The upright `f64` brick whose top cap stands at `top`.
+fn member(top: f64) -> Body<f64> {
+    brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, top), Tol::witness())
+}
+
+/// Whether the enclosure of `x` holds `value` and is no wider than
+/// `width`, as the reason it does not.
+fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
+    let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+    if lo <= value && value <= hi && hi - lo <= width {
+        Ok(())
+    } else {
+        Err(format!(
+            "[{lo}, {hi}] (width {:e}) against the member's {value} and a width of {width:e}",
+            hi - lo
+        ))
+    }
+}
+
+/// The half-widths the moving cap's readings are held at: a twentieth,
+/// a quarter and nine twentieths of the brick's height.
+const HALVES: [f64; 3] = [0.05, 0.25, 0.45];
+
+/// **The turn of a moving cap's loop about a point of it is `2π` over
+/// the box, and about a point beside it `0`, each as narrow as at a
+/// member** (`solid_contain::loop_turn`). The cap's four vertices and
+/// the point each carry the cap's boxed height, and the turn holds none
+/// of it: every member's is `±2π` or `0` to rounding. Held within
+/// `1e-9` of the members' value at each of [`HALVES`].
+///
+/// **Red where the turn is read on all three components**
+/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+/// `u·w` then sums the height's width squared, and at a quarter of the
+/// height the turn about the inside point encloses `[−0.6, 13]`.
+#[test]
+fn a_moving_caps_turn_is_as_narrow_as_a_members() {
+    use crate::solid_contain::planar_turn;
+    let tau = core::f64::consts::TAU;
+    for (what, x, turns) in [("inside", 0.37, 1.0), ("beside", 1.5, 0.0)] {
+        for top in [0.55, 1.0, 1.45] {
+            let body = member(top);
+            let (face, normal) = top_cap(&body, |z| z);
+            let turn = planar_turn(&body, face, normal, Point3::new(x, 0.41, top))
+                .expect("a brick's cap is four lines");
+            assert!(
+                (turn - turns * tau).abs() < 1e-12,
+                "{what}, the member at {top}: its turn is {turn}"
+            );
+        }
+        for half in HALVES {
+            let turn = over_lined(half, |body, _| {
+                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                let height = crate::face_normal::face_plane(body, face)
+                    .expect("a cap is planar")
+                    .origin
+                    .z;
+                let p = Point3::new(Boxed::from_f64(x), Boxed::from_f64(0.41), height);
+                planar_turn(body, face, normal, p).expect("a brick's cap is four lines")
+            });
+            if let Err(why) = held(turn, turns * tau, 1e-9) {
+                panic!("{what}, top 1 ± {half}: the cap's turn is {why}");
+            }
+        }
+    }
+}
+
+/// **A moving cap's aim is stepped in by its members' step**
+/// (`side_reader::loop_aim`): across the cap it stands where every
+/// member's does, to `1e-12`, and along the normal it is as wide as the
+/// box. The step is half the least clearance of the cap's other edges,
+/// `0.19` at every height, read between points that each carry the
+/// cap's height.
+///
+/// **Red where the step reads `solid_contain::edge_clearance` with no
+/// normal** (`None` for `Some(normal)` in `loop_aim`): a clearance then
+/// carries the height's width along the normal, and at a twentieth of
+/// the height the aim's `x` is `[0.191, 0.216]`.
+#[test]
+fn a_moving_caps_aim_is_stepped_by_its_members_step() {
+    let at = |top: f64| {
+        let body = member(top);
+        let (face, normal) = top_cap(&body, |z| z);
+        loop_aim(&body, face, normal).expect("a brick's cap aims")
+    };
+    let (low, high) = (at(0.55), at(1.45));
+    assert!(
+        (low.x - high.x).abs() < 1e-15 && (low.y - high.y).abs() < 1e-15,
+        "the members' aims stand at one place across the cap: {low:?}, {high:?}"
+    );
+    for half in HALVES {
+        let aim = over_lined(half, |body, _| {
+            let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+            loop_aim(body, face, normal).expect("a brick's cap aims")
+        });
+        for (axis, got, want, width) in [
+            ("x", aim.x, low.x, 1e-12),
+            ("y", aim.y, low.y, 1e-12),
+            ("z", aim.z, 1.0, 2.0 * half + 1e-12),
+        ] {
+            if let Err(why) = held(got, want, width) {
+                panic!("top 1 ± {half}: the aim's {axis} is {why}");
+            }
+        }
+    }
+}
+
+/// **A brick whose lines are stated as a door states them reads its
+/// side by every face's own ray over a box half its height wide**
+/// ([`lined_brick`]): all six aims read `Out` at `1 ± 0.25`, the walls'
+/// included, whose aims hang a fixed step under their moving top edges.
+///
+/// **Red where the loops' turn is read on all three components**
+/// (`u.dot(w)` for the second reading of `solid_contain::planar_cross_dot`):
+/// neither cap's ray reads. **Red where the read door's first-order
+/// form's remainder is not bounded by its range** (the remainder a
+/// clamp grows outlives the clamp's sharp range): the walls' rays stop at
+/// the top cap's turn.
+#[test]
+fn a_lined_boxed_brick_reads_by_every_faces_own_ray() {
+    let own = over_lined(0.25, each_aim_report);
+    assert_eq!(own.len(), 6, "a brick offers six aims");
+    for read in &own {
+        assert!(
+            read.ends_with(": Ok(Side(Out))"),
+            "top 1 ± 0.25, every face's own aim: {read}"
+        );
     }
 }
 
@@ -403,6 +649,12 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
 /// the ray's origin (the second ray then reads nothing), and against a
 /// reading that takes the side from anything but the count (the upright
 /// brick's same two rays read `Out`).
+///
+/// The box is no wider because this brick's lines are minted from their
+/// two ends (`EdgeCurveSpec::line_between`): a top edge's direction is
+/// as wide as its chord, and past `± 0.04` a wall's ray is set aside on
+/// its own top edge. [`a_lined_boxed_brick_reads_by_every_faces_own_ray`]
+/// reads a brick whose lines are stated as a door states them.
 #[test]
 fn a_boxed_brick_reads_the_side_its_members_have() {
     let top = (0.975, 1.025);
@@ -487,3 +739,7 @@ fn no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has() {
         tally(&all)
     );
 }
+
+#[cfg(test)]
+#[path = "side_reader_tilted_cap_rows.rs"]
+mod tilted_cap_rows;

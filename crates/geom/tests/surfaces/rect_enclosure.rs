@@ -25,6 +25,7 @@ test_utils::gated_to![
 ];
 
 use geom::NurbsSurface;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz::{self, Rng};
@@ -82,7 +83,7 @@ fn patch(rng: &mut Rng) -> (NurbsSurface<Interval>, Vec<f64>, Vec<f64>) {
         })
         .collect();
     let net = NurbsSurface::new(ku, kv, control, weights).unwrap();
-    (net.map_scalar(Interval::from_f64), iu, iv)
+    (net.included::<geom_core::Interval>(), iu, iv)
 }
 
 /// A translation: none half the time, else up to `1e3` on each axis,
@@ -260,7 +261,7 @@ fn bilinear() -> NurbsSurface<Interval> {
         vec![1.0; 4],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .included::<geom_core::Interval>()
 }
 
 /// **A rectangle reaching past the knot domain is poison**: the patch
@@ -332,7 +333,7 @@ fn a_few_ulp_meet_past_a_full_multiplicity_knot_is_enclosed_tightly() {
         vec![1.0; 14],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .included::<geom_core::Interval>();
     let (u, v) = ((0.0, 1.0), (0.25, 0.5));
     let (_, sv, _) = net.rect_jet(u, v).expect("the cell is inside the domain");
     for (s, t) in [(0.0, 0.25), (0.5, 0.375), (1.0, k), (0.0, 0.5), (1.0, 0.5)] {
@@ -430,8 +431,9 @@ mod exact {
     use super::{translation, ulps};
     use crate::exact_q::Q;
     use geom::NurbsSurface;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
-    use geom_core::{Interval, Point3, Real};
+    use geom_core::{Interval, Point3};
     use test_utils::fuzz::Rng;
 
     pub(super) struct Net {
@@ -501,7 +503,7 @@ mod exact {
                 self.weights.clone(),
             )
             .unwrap()
-            .map_scalar(Interval::from_f64)
+            .included::<geom_core::Interval>()
         }
 
         /// A cell side on `axis`, `2⁻³` to `2⁻⁴⁰` wide: anywhere, ending
@@ -670,7 +672,7 @@ fn quarter_circle_wall(cx: f64, cy: f64) -> NurbsSurface<Interval> {
         vec![1.0, 1.0, s, s, 1.0, 1.0],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .included::<geom_core::Interval>()
 }
 
 /// The widest coordinate of each of `rect_jet`'s three partials.
@@ -724,9 +726,10 @@ fn a_rational_walls_jet_does_not_move_with_the_wall() {
 /// **A rational wall's jet is tight against the wall's own turning.**
 /// The quarter circle at `(3, 3)` on cells `2⁻²` to `2⁻³⁰` along `u`:
 /// `S_u`'s wider coordinate against the wider coordinate's spread over
-/// 33 sampled points of the cell, which is at most its true range. A jet read
-/// about a point far from the cell carries that distance times the
-/// weight's slope, which shrinks no faster than the cell's own range.
+/// 33 sampled points of the cell, which is at most its true range, holds
+/// within `1.05×` (it reads `1.0001×`). A jet read about a point far from
+/// the cell carries that distance times the weight's slope, which shrinks
+/// no faster than the cell's own range.
 #[test]
 fn a_rational_walls_jet_is_tight_against_its_own_range() {
     let net = quarter_circle_wall(3.0, 3.0);
@@ -758,7 +761,7 @@ fn a_rational_walls_jet_is_tight_against_its_own_range() {
             let width = (su.x.hi() - su.x.lo()).max(su.y.hi() - su.y.lo());
             worst = worst.max(width / spread.max(1e-300));
             assert!(
-                width <= 4.0 * spread + 1e-12,
+                width <= 1.05 * spread + 1e-12,
                 "S_u over u ∈ {u:?}: {width} wide against a sampled spread of {spread}"
             );
         }
@@ -893,7 +896,7 @@ fn rect_jet_refuses_a_piece_whose_middle_overflows() {
         vec![2.0; 4],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .included::<geom_core::Interval>();
     assert!(
         net.rect_jet((0.25, 0.5), (0.25, 0.5)).is_none(),
         "a poisoned middle claims no partial: {:?}",
@@ -922,7 +925,7 @@ fn rect_jet_refuses_a_weight_not_certified_positive() {
         vec![10.0, 10.0, 10.0, 0.5],
     )
     .unwrap()
-    .map_scalar(|x| {
+    .fixture_at(|x| {
         if x == 0.5 {
             Interval::from_bounds(-0.5, 1.5)
         } else {
@@ -1053,7 +1056,7 @@ fn knotted_wall() -> NurbsSurface<Interval> {
         vec![1.0, 1.0, 0.7, 0.7, 1.3, 1.3, 1.0, 1.0],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .included::<geom_core::Interval>()
 }
 
 /// **The memo tells apart readings a few ulps apart.** On a wall with an
@@ -1139,4 +1142,73 @@ fn a_memoised_chart_keeps_readings_an_ulp_apart_apart() {
         evals[1..].iter().all(|e| *e != evals[0]),
         "the fixture: the points one ulp from the first evaluate apart from it"
     );
+}
+
+/// **A swept circle's partials over a 45° cell are enclosed to within a
+/// quarter of their range.** The quarter of a torus, tube radius
+/// `0.025` about a centre circle of radius `0.14` (the tour spring's
+/// wire and coil), rational biquadratic in both directions and moved
+/// off the origin: each cell spans half the wire's quarter (about 45°
+/// of it) by a quarter of the coil's quarter. Every sampled `S_u` and `S_v`
+/// meets the enclosure, and each coordinate's enclosure is at most
+/// `1.25×` the range its samples span. Red if `S_d` were read as the
+/// quotient `(B_d·w − B·w_d)/w²` of separately hulled factors, which
+/// reads them `1.4×` to `15×` as wide (median `4.7×`).
+#[test]
+fn a_swept_circles_partials_over_a_45_degree_cell_are_enclosed_near_their_range() {
+    let s2 = std::f64::consts::FRAC_1_SQRT_2;
+    let (coil, wire) = (0.14, 0.025);
+    let section = [((wire, 0.0), 1.0), ((wire, wire), s2), ((0.0, wire), 1.0)];
+    let around = [((1.0, 0.0), 1.0), ((1.0, 1.0), s2), ((0.0, 1.0), 1.0)];
+    let off = [0.3, 0.2, 0.05];
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for ((x, z), a) in section {
+        for ((dx, dy), b) in around {
+            let r = coil + x;
+            control.push(Point3::new(off[0] + r * dx, off[1] + r * dy, off[2] + z));
+            weights.push(a * b);
+        }
+    }
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let net = NurbsSurface::new(k(), k(), control, weights)
+        .unwrap()
+        .included::<geom_core::Interval>();
+    let n = 4;
+    for (cu, cv) in (0..2).flat_map(|i| (0..4).map(move |j| (i, j))) {
+        let u = (f64::from(cu) / 2.0, f64::from(cu + 1) / 2.0);
+        let v = (f64::from(cv) / 4.0, f64::from(cv + 1) / 4.0);
+        let (eu, ev, _) = net.rect_jet(u, v).unwrap();
+        let mut range = [[(f64::INFINITY, f64::NEG_INFINITY); 3]; 2];
+        for (a, b) in (0..=n).flat_map(|a| (0..=n).map(move |b| (a, b))) {
+            let su = u.0 + (u.1 - u.0) * f64::from(a) / f64::from(n);
+            let sv = v.0 + (v.1 - v.0) * f64::from(b) / f64::from(n);
+            let j = net.ders(Interval::from_f64(su), Interval::from_f64(sv));
+            for (d, (got, enc)) in [(j.du, eu), (j.dv, ev)].into_iter().enumerate() {
+                let (got, enc) = ([got.x, got.y, got.z], [enc.x, enc.y, enc.z]);
+                for c in 0..3 {
+                    assert!(
+                        meets(got[c], enc[c]),
+                        "S_{} at ({su}, {sv}) = {got:?} misses the enclosure {enc:?} of \
+                         {u:?} × {v:?}",
+                        ["u", "v"][d]
+                    );
+                    let r = &mut range[d][c];
+                    *r = (r.0.min(got[c].lo()), r.1.max(got[c].hi()));
+                }
+            }
+        }
+        for (d, enc) in [eu, ev].into_iter().enumerate() {
+            for (c, e) in [enc.x, enc.y, enc.z].into_iter().enumerate() {
+                let (lo, hi) = range[d][c];
+                assert!(
+                    e.hi() - e.lo() <= 1.25 * (hi - lo) + 1e-12,
+                    "S_{} coordinate {c} over {u:?} × {v:?} is enclosed {} wide, against \
+                     a sampled range {} wide",
+                    ["u", "v"][d],
+                    e.hi() - e.lo(),
+                    hi - lo
+                );
+            }
+        }
+    }
 }

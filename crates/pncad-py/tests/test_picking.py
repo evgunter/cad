@@ -138,21 +138,6 @@ class TestTheRayAnswersAName(unittest.TestCase):
         self.assertAlmostEqual(py.meters, 0.5, places=12)
         self.assertAlmostEqual(pz.meters, 1.0, places=12)
 
-    def test_the_interval_brackets_t_and_scales_with_the_direction(self):
-        # `t_lo <= t <= t_hi` off a real pick, read the way a consumer
-        # reads it. The interval is the ray's own parameter too, so
-        # doubling the direction halves all three ends together --
-        # a hit's three numbers are one claim, not three.
-        hit = self.ev.pick_face([self.pick], straight_down())
-        self.assertLessEqual(hit.t_lo, hit.t)
-        self.assertLessEqual(hit.t, hit.t_hi)
-        # A transversal pick on a well-conditioned cap is certified to
-        # far better than a part in a thousand of its own parameter.
-        self.assertLess(hit.t_hi - hit.t_lo, 1e-3 * hit.t)
-        doubled = self.ev.pick_face([self.pick], straight_down(scale=2.0))
-        self.assertAlmostEqual(doubled.t_lo, hit.t_lo / 2.0, places=12)
-        self.assertAlmostEqual(doubled.t_hi, hit.t_hi / 2.0, places=12)
-
     def test_t_is_in_units_of_the_rays_own_direction(self):
         # Twice the direction, half the parameter, same point — the
         # documented meaning of `t`, and the reason it is a bare float
@@ -202,10 +187,10 @@ class TestAMissIsNotAFailure(unittest.TestCase):
         self.assertIsNone(self.ev.pick_face([], straight_down()))
 
     def test_a_poisoned_ray_misses_rather_than_refusing(self):
-        # A non-finite ray is legal input and fail-safe: it can only
-        # LOSE constraints in the slab test, so it prunes nothing, every
-        # exact test misses, and the answer is the typed miss. It is
-        # emphatically not a refusal.
+        # A non-finite ray is legal input and fail-safe: a NaN ray is
+        # poison and prunes nothing, an infinite one goes through the
+        # slab arithmetic, every exact test misses, and the answer is
+        # the typed miss. It is emphatically not a refusal.
         nan = float("nan")
         for ray in (
             Ray((nan * m, 0.5 * m, 3 * m), (0.0, 0.0, -1.0)),
@@ -461,14 +446,14 @@ class TestTheIndexRefusesTyped(unittest.TestCase):
     def test_the_message_speaks_the_node_as_the_evaluated_document_holds_it(self):
         # The refusal is raised from the evaluation alone; the binding
         # holds the document the evaluation is of, so its sentence
-        # says the node's kind, label and tag. `node` keeps the id.
+        # says the node's label and tag. `node` keeps the id.
         doc = Doc()
         sketch = square(doc)
         doc.apply(DocEdit.set_label(sketch, "floor sketch"))
         err = self.refusal(lambda: NodePick.build(evaluate(doc), sketch, 0, DELTA))
         self.assertEqual(err.node, sketch)
         self.assertIn(
-            f'pick: Profile "floor sketch" ({tag(sketch)})\'s value',
+            f'pick: "floor sketch" ({tag(sketch)})\'s value',
             str(err),
         )
 

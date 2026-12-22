@@ -3,18 +3,13 @@
 # in production code only on the evaluation service's record-bound path.
 # ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
-# THE SUBJECT. A dual's finished body is `topo::Replay`, tier 2 alone
-# (DUAL-DESIGN DL3), and topo's readers that lean on a tier-3 premise
-# hold it at a dual only because the evaluation service binds every
-# dual run to its base-scalar build of record
-# (`editor_core::evaluate_recorded`, `topo::Replay`'s "A tier-3 premise at
-# a dual"). A caller that instantiated topo's or sweep's doors at a dual
-# directly, with no record, would reach those readers on a body tier 3
-# never read, and they read wrong rather than refuse. This gate holds the
-# contract that no such caller exists: production code names a concrete
-# dual only in the HOMES below. It is a gate, not a type: the type-level
-# form is `work/onecopy/topos-doors-at-a-dual-take-no-tier-3-evidence-by-type.md`'s
-# option B, which waits on a ruling.
+# THE SUBJECT. A dual's finished body is the base scalar's finish of
+# the dual body's copy beside it (`topo::OverBase`, DUAL-DESIGN DL3),
+# and the sensitivity request still reads a dual run beside its
+# base-scalar build of record (`editor_core::evaluate_recorded`), which
+# refuses every node the record refused. This gate holds that no
+# production caller reaches topo's or sweep's doors at a dual another
+# way: production code names a concrete dual only in the HOMES below.
 #
 # WHAT IS READ AS AN INSTANTIATION, over `lib.sh`'s code-only statement
 # view of production code (`--skip-cfg-test`; comments and string
@@ -35,6 +30,13 @@
 #   - `editor-core/src/analysis.rs`: the lane environment's binding of a
 #     dual's tangent (`Dual::constant`, `Dual::variable`), read by an
 #     evaluation the service runs.
+#   - `geom-core/src/linalg/unit_vec2.rs`: the plane witness's crossing
+#     into `Dual<T>` (`PlaneUnitTarget`), a stored `f64` unit as a
+#     constant jet (`Dual::new(x, 0)`); a value a fixture door lifts,
+#     which reaches no topo door by itself.
+#   - `verbs/src/mono_anchors.rs`: the verb doors instantiated at
+#     `Dual<f64>` so that editor-core's record-bound callers link verbs'
+#     copy; a `#[used]` table of function pointers nothing calls.
 #
 # KNOWN GAPS, stated rather than hidden:
 #   1. TEST CODE IS NOT READ: `#[cfg(test)]` items, `crates/*/tests/`,
@@ -55,12 +57,14 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment'
+DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment, the plane witness crossing, the verb door anchor table'
 DUAL_HOMES=(
   crates/geom-core/src/dual.rs
   crates/geom-core/src/lib.rs
   crates/editor-core/src/stackup.rs
   crates/editor-core/src/analysis.rs
+  crates/geom-core/src/linalg/unit_vec2.rs
+  crates/verbs/src/mono_anchors.rs
 )
 
 DUAL_NEEDLE='(^|[^A-Za-z0-9_])(Dual64|DualInterval|DualProbe|Dual[[:space:]]*(::)?[[:space:]]*<[[:space:]]*[A-Za-z_][A-Za-z0-9_:]{1,}|Dual[[:space:]]*\{|Dual[[:space:]]*::[[:space:]]*[a-z_]|(Dual|Dual64|DualInterval)[[:space:]]+as[[:space:]])'
@@ -75,7 +79,7 @@ gate() {
     | gate_grep -vE "$(gate_record_anchor_any "${DUAL_HOMES[@]}")")
   if [ -n "$hits" ]; then
     echo "$hits"
-    gate_error "a dual scalar instantiated in production code off the record-bound path — a dual reaches topo's doors only through editor_core::evaluate_recorded (topo::Replay, \"A tier-3 premise at a dual\"); route it there, or add a home here with its reason"
+    gate_error "a dual scalar instantiated in production code off the record-bound path — a dual reaches topo's doors only through editor_core::evaluate_recorded; route it there, or add a home here with its reason"
     exit 1
   fi
   gate_ok "no dual scalar instantiated in production code outside the record-bound homes"

@@ -34,7 +34,7 @@
 //! `f64`-only and untrusted throughout — C6's selection lane.
 
 use geom::{NurbsSurface, Surface, SurfaceJet3};
-use geom_core::{Point2, Point3, Real, Vec3};
+use geom_core::{Point3, Real, Vec3};
 
 use super::SsiError;
 use super::jet::implicit_path_jet;
@@ -96,16 +96,6 @@ pub(crate) trait LocalSystem<const M: usize, const N: usize> {
 pub(crate) trait SectionSystem<const M: usize, const N: usize>:
     LocalSystem<M, N> + TransversalityData<N>
 {
-    /// The state's feet on the two operands' charts, `[a, b]`, each the
-    /// sample its fitted pcurve interpolates: `a` is `pcurve_a`'s chart
-    /// and `b` is `pcurve_b`'s, the order `super::ends::Operands` reads
-    /// them in. On the plane lane `a` is the plane's chart and `b` the
-    /// NURBS wall's; on the pair lane they are the first and second
-    /// operands' charts. A residual side has no chart and no foot
-    /// (`None`), and its branch no pcurve on it, as on the ℝ³ lane: on
-    /// the 1×2 lane `a` is the partner's, `None`, and `b` the wall's.
-    fn feet(&self, x: &[f64; N]) -> [Option<Point2<f64>>; 2];
-
     /// The refusal of a branch whose certified tube does not hold the
     /// settled seed `x` it was traced through.
     fn seed_outside_tube(&self, x: [f64; N]) -> SsiError;
@@ -273,13 +263,7 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
     }
 }
 
-/// The partner has no chart, so no foot and no pcurve; the wall's foot
-/// is the state.
 impl SectionSystem<1, 2> for ImplicitChartR2<'_> {
-    fn feet(&self, x: &[f64; 2]) -> [Option<Point2<f64>>; 2] {
-        [None, Some(Point2::new(x[0], x[1]))]
-    }
-
     fn seed_outside_tube(&self, x: [f64; 2]) -> SsiError {
         SsiError::SeedOutsideChartTube { state: x }
     }
@@ -480,13 +464,7 @@ impl TransversalityData<3> for ImplicitPairR3<'_> {
     }
 }
 
-/// The pcurves are the state's coordinate projections, `(u₁, v₁)` and
-/// `(u₂, v₂)`.
 impl SectionSystem<3, 4> for ParametricPairR4<'_> {
-    fn feet(&self, x: &[f64; 4]) -> [Option<Point2<f64>>; 2] {
-        [Some(Point2::new(x[0], x[1])), Some(Point2::new(x[2], x[3]))]
-    }
-
     fn seed_outside_tube(&self, x: [f64; 4]) -> SsiError {
         SsiError::SeedOutsideTube { state: x }
     }
@@ -519,19 +497,23 @@ mod tests {
 
     fn sphere() -> Surface<f64> {
         Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
-            radius: 1.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
     }
 
     fn cylinder() -> Surface<f64> {
         Surface::Cylinder {
-            origin: Point3::new(0.4, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            radius: 0.4,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.4, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
         }
     }
 
@@ -571,7 +553,7 @@ mod tests {
     #[test]
     fn r3_curvature_with_a_nurbs_operand_is_poison() {
         use super::super::march::TransversalityData;
-        let (s, n) = (sphere(), Surface::nurbs_placeholder());
+        let (s, n) = (sphere(), geom::test_support::unit_patch());
         let x = [0.8, 0.3, 0.2];
         for (a, b) in [(&s, &n), (&n, &s)] {
             let kappa = ImplicitPairR3 { a, b }.max_curvature(&x);
@@ -593,23 +575,28 @@ mod tests {
     fn r3_curvature_is_the_largest_principal_curvature() {
         use super::super::march::TransversalityData;
         let torus = Surface::Torus {
-            center: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            major_radius: 1.0,
-            minor_radius: 0.8,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.8, geom_core::Tol::witness()),
         };
         let alpha = std::f64::consts::FRAC_PI_6;
         let cone = Surface::Cone {
-            apex: Point3::new(0.0, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            half_angle: alpha,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         let plane = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 1.0, 0.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         };
         let inner = [0.2, 0.0, 0.0];
         assert_eq!(
@@ -802,9 +789,7 @@ mod tests {
             let cos = (1.0 - sin * sin).sqrt();
             let du = Vec3::new(-sin, cos, 0.0);
             let plane = Surface::Plane {
-                origin: p(0.0, 0.0, 0.0),
-                normal: du.cross(Vec3::new(0.0, 0.0, 1.0)),
-                u_ref: du,
+                frame: geom::Frame::new(p(0.0, 0.0, 0.0), du.cross(Vec3::new(0.0, 0.0, 1.0)), du),
             };
             let sys = ImplicitChartR2 {
                 partner: &plane,
@@ -943,17 +928,20 @@ mod tests {
         let partners = [
             sphere(),
             Surface::Cylinder {
-                origin: Point3::new(0.1, -0.2, 0.0),
-                axis: tilt,
-                u_ref: tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
-                radius: 0.7,
+                frame: geom::Frame::new(
+                    Point3::new(0.1, -0.2, 0.0),
+                    tilt,
+                    tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
+                ),
+                radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
             Surface::Torus {
-                center: Point3::new(0.0, 0.1, 0.3),
-                axis: tilt,
-                u_ref: tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
-                major_radius: 0.8,
-                minor_radius: 0.3,
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.1, 0.3),
+                    tilt,
+                    tilt.cross(Vec3::new(1.0, 0.0, 0.0)).normalize(),
+                ),
+                ring: geom::RingTorus::fixture(0.8, 0.3, geom_core::Tol::witness()),
             },
         ];
         let x = [0.41, 0.57];

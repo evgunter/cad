@@ -75,3 +75,7 @@ exact-zero sum it moves the bound from `5e-324` to `0.0`, and
 ## Re-homed from FLUX to SCALAR (2026-10-10)
 
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. SCALAR collects the scalar doors and the readers over them: the certified-door family, the margin and recourse readers, the unit-direction doors, and the box driver's readings. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
+
+## Read again, 2026-12-04: the door moves more than the zero
+
+Read, not run. `Certification::sqrt` (`crates/geom-core/src/interval/certification.rs`) steps each end one ulp outward "with no step where the root is provably exact (`√4 = 2`, `√0 = 0`)", and its row `sqrt_refuses_what_it_cannot_root_and_is_tight_where_exact` pins `√0.25` and `√2¹⁰⁰` exact too. So `sum_sq.sqrt().hi()` differs from `sum_sq.hi().sqrt().next_up()` by one ulp at every sum whose root is exact, not only at zero. The two readers are `step-export`'s `writer.rs` (a node count, under `committed_fixtures_are_byte_golden`) and `mesh/src/chords.rs` (a chord count), so the move wants a run of both, with any count that moves re-baselined.

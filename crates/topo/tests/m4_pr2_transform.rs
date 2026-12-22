@@ -219,16 +219,20 @@ fn the_m7_8_cubes_carriers_certify_at_rest_before_and_after_a_move() {
 #[test]
 fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {
             surface: geom::Surface::Plane {
-                origin: Point3::new(0.0, 0.0, 0.0),
-                normal: Vec3::new(0.0, 0.0, 1.0),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -245,7 +249,7 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
     )
     .unwrap_err();
     assert!(
-        matches!(err, topo::TransformError::NullScaffold { .. }),
+        matches!(err, topo::TransformError::NoCarrier { .. }),
         "{err:?}"
     );
     assert_eq!(
@@ -254,11 +258,11 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
          Recourse: finish that edit first",
         "a build"
     );
-    let topo::TransformError::NullScaffold { edge } = &err else {
+    let topo::TransformError::NoCarrier { edge } = &err else {
         unreachable!()
     };
     let stored = format!(
-        "edge {edge:?} carries a transient null-scaffold curve, which a body at rest never does. "
+        "edge {edge} carries a transient null-scaffold curve, which a body at rest never does. "
     );
     assert_eq!(
         err.render(geom_brep::recourse::Reading::AtRest),

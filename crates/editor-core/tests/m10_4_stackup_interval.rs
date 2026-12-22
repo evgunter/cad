@@ -28,9 +28,8 @@
 //! with `CAD_M10_10_CEILINGS`), so the `ε/8` rows certify in ONE leaf
 //! and the rows whose subject is a split (the band-totality row) are
 //! scaled to a real ±0.05 study. The no-third-state row drives its
-//! slab with the tier OFF (its subject is the refusal's shape, and
-//! since E12 that box certifies with the tier on), which the row says
-//! at the site.
+//! slab on a budget of no leaves (its subject is the refusal's shape,
+//! and since E12 that box certifies), which the row says at the site.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
@@ -39,7 +38,7 @@ use std::time::Instant;
 
 use editor_core::UnitSym;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{DriveConfig, SymbolicDials, drive};
+use editor_core::drive::{DriveConfig, drive};
 use editor_core::stackup::{
     BindingViolation, Chamber, DivergedAt, LiftRefusal, RecordReading, Rss, Sensitivity,
     SensitivityOutcome, SensitivityRefusal, StackupRefusal, Unavailable, sensitivities, stackup,
@@ -116,7 +115,7 @@ pub(crate) fn uniform(half: f64) -> Distribution {
     }
 }
 
-fn band(half: f64) -> Distribution {
+pub(crate) fn band(half: f64) -> Distribution {
     Distribution::Band {
         lo: -half,
         hi: half,
@@ -483,7 +482,7 @@ fn the_two_hole_plate_stackup() {
             name: Some(name("web")),
         },
     );
-    let rendered = report.render(&named, &analyzed);
+    let rendered = report.render(&named, &analyzed).to_string();
     assert_eq!(
         rendered.lines().next(),
         Some("stackup of web"),
@@ -520,11 +519,11 @@ fn the_two_hole_plate_stackup() {
     assert!(!golden.contains("hole_r"), "{golden}");
     // The human form SPEAKS the node: by its spoken name, where the
     // content-keyed goldening form above holds its identity.
-    let human = unliftable.render(&doc, &analyzed);
+    let human = unliftable.render(&doc, &analyzed).to_string();
     assert!(
         human.contains(&format!(
             "unliftable at {}: the guided elaboration could not re-confirm loop 0 step 1",
-            doc.spoken(distance)
+            editor_core::test_support::node_text(&doc.spoken(distance))
         )),
         "{human}"
     );
@@ -1005,7 +1004,7 @@ fn the_binding_is_red_capable_on_a_stale_build() {
     let seeded = record_with(
         &doc,
         EvalOptions {
-            seed: Some(hole_r),
+            seeding: editor_core::Seeding::one(hole_r),
             ..EvalOptions::default()
         },
     );
@@ -1194,19 +1193,16 @@ fn no_drive_or_a_refused_nominal_marks_local_only_and_gates_nothing() {
         }
         other => panic!("{other:?}"),
     }
-    // The tier OFF, deliberately: this row is about what a report says
-    // when the drive certified NOTHING, and since E12 this fixture's
-    // box certifies. `SymbolicDials::off()` is the honest way to ask
-    // for a drive that does not — the alternative would be tuning the
-    // fixture until the driver failed again, which is a worse pin on
-    // the same claim.
+    // A budget of ZERO leaves, deliberately: this row is about what a
+    // report says when the drive certified NOTHING, and this fixture's
+    // box certifies. A drive may not certify a leaf it was never
+    // allowed to open, so the whole box refuses unexamined and the
+    // receipt still balances — the same empty-certified state, from a
+    // configuration the driver runs.
     let verdict = drive(
         &doc,
         &analyzed,
-        &DriveConfig {
-            symbolic: SymbolicDials::off(),
-            ..config(32)
-        },
+        &config(0),
         &editor_core::Stop::default(),
         Tol::witness(),
     )
@@ -1253,7 +1249,7 @@ fn no_drive_or_a_refused_nominal_marks_local_only_and_gates_nothing() {
             assert_eq!(receipt, verdict.receipt());
             assert!(receipt.holds() && receipt.certified == 0);
         }
-        other => panic!("a macroscopic box certifies nothing today: {other:?}"),
+        other => panic!("a drive that opened no leaf certifies nothing: {other:?}"),
     }
     // The control: a box the drive certifies marks the same parameter
     // chamber-certified by a leaf holding the nominal.
@@ -1555,9 +1551,10 @@ fn a_stale_or_foreign_verdict_is_refused_by_content() {
                 Some("edited")
             );
             assert!(
-                refusal
-                    .to_string()
-                    .contains(&format!("a different content key at {spoken} — ")),
+                refusal.to_string().contains(&format!(
+                    "a different content key at {spoken} — ",
+                    spoken = editor_core::test_support::node_text(spoken)
+                )),
                 "{refusal}"
             );
             assert_ne!(recorded, replayed);
@@ -1742,7 +1739,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         None,
         &CancelToken::new(),
         &EvalOptions {
-            seed: Some(var(&doc, "r")),
+            seeding: editor_core::Seeding::one(var(&doc, "r")),
             ..EvalOptions::default()
         },
         Tol::witness(),

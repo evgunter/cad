@@ -212,9 +212,9 @@ proptest! {
         for (k, q) in pts.iter().enumerate() {
             prop_assert_eq!(algebra.vertices()[k].x.to_bits(), q.x.to_bits());
             prop_assert_eq!(algebra.vertices()[k].y.to_bits(), q.y.to_bits());
-            prop_assert!(matches!(algebra.segments()[k], profile::Segment::Line));
+            prop_assert!(matches!(algebra.clone().into_loop().segments()[k], profile::Segment::Line));
         }
-        validate_ok(&algebra);
+        validate_ok(&algebra.clone().into_loop());
     }
 
     /// P2 — a filleted axis-aligned box: the loop always validates
@@ -246,7 +246,7 @@ proptest! {
             .line_to(Point2::new(0.0, h), Tol::witness()).unwrap()
             .line_to(Start, Tol::witness()).unwrap();
         let algebra = pinned_constructed(algebra);
-        validate_ok(&algebra);
+        validate_ok(&algebra.clone().into_loop());
         // The anchor lies on the trimmed arrival side: the segment
         // from the fillet arc's end (vertex 2) to the side's end
         // (vertex 3).
@@ -276,7 +276,7 @@ proptest! {
         let margin = (dtheta.sin() * 2.0).abs();
         match leg.angle(dep, Tol::witness()) {
             Ok(_) => prop_assert!(margin > tol.eps, "accepted inside the ε band"),
-            Err(PathError::JunctionTangent { .. }) => {
+            Err(PathError::JunctionTurnWithinTolerance { .. }) => {
                 prop_assert!(!flip && margin <= tol.eps * tol.k);
             }
             Err(PathError::JunctionCusp { .. }) => {
@@ -311,14 +311,15 @@ fn turn_zero_refuses_toward_tangent() {
         .unwrap();
     assert!(matches!(
         leg.turn(0.0, Tol::witness()),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
 }
 
 /// The reverse class still refuses when it is AUTHORED rather than
 /// declared — a value within ε of the reverse is a coincidence, and
 /// the ladder never reads intent off a margin — but the refusal now
-/// names the door: `.cusp()`, which reverses the incoming ray exactly
+/// names the door: declaring a cusp (`.cusp()` on the builder, the
+/// `cusp` verb in a program), which reverses the incoming ray exactly
 /// and emits the declaration the kernel's wedge arm asks for.
 #[test]
 fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
@@ -332,8 +333,8 @@ fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
     // absent: a caller who means the cusp has somewhere to go.
     let text = err.to_string();
     assert!(
-        text.contains(".cusp()"),
-        "cusp refusal must name the verb: {text}"
+        text.contains("declare a cusp"),
+        "cusp refusal must name the declaration: {text}"
     );
     assert!(
         !text.contains("no declaration door"),
@@ -406,7 +407,9 @@ fn parallel_carriers_refuse_no_corner() {
         .at(Point2::new(4.0, 3.0), Tol::witness())
         .unwrap();
     assert!(matches!(
-        arrival.angle(std::f64::consts::FRAC_PI_2, Tol::witness()),
+        arrival
+            .angle(std::f64::consts::FRAC_PI_2, Tol::witness())
+            .map_err(|e| e.refusal().clone()),
         Err(PathError::NoCornerForFillet { .. })
     ));
 }
@@ -564,7 +567,10 @@ fn the_seam_tangent_close_refuses_always() {
         .line_to(Point2::new(-2.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness());
-    assert!(matches!(refused, Err(PathError::SeamTangent { .. })));
+    assert!(matches!(
+        refused,
+        Err(PathError::SeamTurnWithinTolerance { .. })
+    ));
 }
 
 #[test]
@@ -588,7 +594,7 @@ fn tangent_seam_closes_via_tangent_arc() {
         .tangent_arc_to(Start, Tol::witness())
         .unwrap();
     let loop_ = pinned_constructed(loop_);
-    validate_ok(&loop_);
+    validate_ok(&loop_.clone().into_loop());
     // The two `.tangent()` joints are declared; the junctions at
     // (4, 1) and at Start are definitely sharp; the verifier confirms
     // every flag.
@@ -668,7 +674,7 @@ fn nonpositive_fillet_radius_refuses_typed_r7() {
 fn circle_validates_and_refuses_nonpositive_radius() {
     let c = profile::circle(Point2::new(1.0, 2.0), 0.75, Tol::witness()).unwrap();
     let c = pinned_constructed(c);
-    validate_ok(&c);
+    validate_ok(&c.clone().into_loop());
     assert_eq!(c.vertices().len(), 2);
     assert_eq!(
         c.constructed_joints(),
@@ -709,10 +715,10 @@ fn circle_primitive_leaves_pq4_refusing_for_chains() {
         .tangent_arc_to(Start, Tol::witness());
     // The seam's own junction is UNDECLARED here, and that is what
     // still refuses: `Start` alone declares nothing, so a zero-turn
-    // seam is `SeamTangent`. Carrier identity is no longer a reason for
+    // seam is `SeamTurnWithinTolerance`. Carrier identity is no longer a reason for
     // anything (Ev, in-chat, 2026-09-02).
     assert!(
-        matches!(refused, Err(PathError::SeamTangent { .. })),
+        matches!(refused, Err(PathError::SeamTurnWithinTolerance { .. })),
         "an undeclared seam on one carrier still refuses: {refused:?}"
     );
 }
@@ -783,6 +789,10 @@ fn the_center_mode_refuses_a_definite_equidistance_mismatch() {
             tip_radius,
             end_radius,
         }) => {
+            let (tip_radius, end_radius) = (
+                crate::common::told(&tip_radius),
+                crate::common::told(&end_radius),
+            );
             assert!((tip_radius - 1.0).abs() < 1e-12);
             assert!((end_radius - 2.0).abs() < 1e-12);
         }
@@ -859,7 +869,7 @@ fn toward_runs_the_same_junction_check_as_angle() {
         .unwrap();
     assert!(matches!(
         leg.clone().toward(1.0, 0.0, Tol::witness()),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     assert!(matches!(
         leg.toward(-1.0, 0.0, Tol::witness()),
@@ -1193,10 +1203,9 @@ fn the_carrier_bound_lens_lowers_and_keeps_its_authored_point() {
 #[test]
 fn an_oversized_carrier_fillet_refuses_as_the_enclosing_class() {
     let err = lens(5.0).unwrap_err();
-    let PathError::NoCornerOfPair { radius, .. } = &err else {
+    let PathError::NoCornerOfPair { radius, .. } = err.refusal() else {
         panic!("expected a NoCornerOfPair envelope, got {err:?}")
     };
-    let radius = *radius;
     let Some((_, carrier_radius, offset_radius, largest_tangent_radius)) =
         crate::common::enclosing(&err)
     else {
@@ -1218,7 +1227,7 @@ fn an_oversized_carrier_fillet_refuses_as_the_enclosing_class() {
         (offset_radius + 4.0).abs() < 1e-12,
         "rho = R - sigma*tau*r = 1 - 5 = -4, got {offset_radius}"
     );
-    assert_eq!(radius, 5.0);
+    assert_eq!(radius.as_given(), Some(5.0));
     // **The endorsed radius BUILDS.** The message names the largest
     // circle tangent to both lobes at this corner — (R1 + R2 - d)/2 with
     // unit lobes 1 m apart, so 1/2 — and a radius below it rounds the
@@ -1234,7 +1243,7 @@ fn an_oversized_carrier_fillet_refuses_as_the_enclosing_class() {
         bound < carrier_radius,
         "the endorsed bound must sit below the class bound"
     );
-    lens(0.99 * bound).expect("the endorsed radius must build");
+    crate::common::below_the_bound(bound, lens).expect("the endorsed radius must build");
     assert!(
         lens(1.01 * bound).is_err(),
         "above the endorsed bound the lens must not round"
@@ -1896,7 +1905,7 @@ fn via_start_close_and_the_arc_incoming_seam() {
         .to(Start, Tol::witness())
         .map(pinned_constructed)
         .unwrap();
-    validate_ok(&seam);
+    validate_ok(&seam.clone().into_loop());
     // The seam arc closes the loop: joint 0 is declared.
     assert!(seam.constructed_joints().contains(&0));
 }
@@ -1938,7 +1947,7 @@ fn ray_extension_is_tangent_fillet_bitwise() {
         assert_eq!(format!("{a:?}"), format!("{b:?}"));
     }
     assert_eq!(extended.constructed_joints(), spelled.constructed_joints());
-    validate_ok(&extended);
+    validate_ok(&extended.clone().into_loop());
 }
 
 // ------------------------------------------------------------------
@@ -1981,7 +1990,7 @@ fn straight_continuation_subdivides_a_run_and_validates() {
         "the subdivision declares its own joint: {:?}",
         lp.constructed_joints()
     );
-    validate_ok(&lp);
+    validate_ok(&lp.clone().into_loop());
 }
 
 /// The inherited tangent is the incoming RAY itself, bit for bit. What
@@ -2053,7 +2062,7 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
         .unwrap()
         .line_to(Point2::new(4.0, 0.0), Tol::witness())
         .unwrap_err();
-    assert!(matches!(err, PathError::JunctionTangent { .. }));
+    assert!(matches!(err, PathError::JunctionTurnWithinTolerance { .. }));
     let text = err.to_string();
     assert!(
         text.contains("line(len)"),
@@ -2082,7 +2091,7 @@ fn curved_zero_turn_still_refuses() {
         .unwrap();
     assert!(matches!(
         arc_end.turn(0.0, Tol::witness()),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
 }
 
@@ -2115,7 +2124,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
     // called "undeclared" is constructed and the gate verifies it. The
     // door still cannot see the carrier — it does not need to.
     assert!(undeclared.constructed_joints().contains(&1));
-    validate_ok(&undeclared);
+    validate_ok(&undeclared.clone().into_loop());
     let declared = semicircle()
         .tangent()
         .line(1.0, Tol::witness())
@@ -2124,7 +2133,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
         .map(pinned_constructed)
         .unwrap();
     assert_eq!(declared.constructed_joints(), &[1]);
-    validate_ok(&declared);
+    validate_ok(&declared.clone().into_loop());
 }
 
 /// **Where the continuation stops — and where it no longer does.**
@@ -2140,7 +2149,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 /// - **Rotation 1 — seam at a CORNER.** The closer departs the run's
 ///   subdivision vertex, so the junction in band is the CLOSER'S OWN
 ///   departure. Undeclared, that still refuses
-///   (now an ordinary `JunctionTangent`): `line_to(Start)` computed
+///   (now an ordinary `JunctionTurnWithinTolerance`): `line_to(Start)` computed
 ///   a direction and found it collinear, and reading intent off that is
 ///   the inference the ladder refuses. DECLARED, it closes —
 ///   `continue_to(Start)` takes the departing point's own ray and
@@ -2149,7 +2158,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 ///   departs the corner asserted below, and the junction in band is the
 ///   SEAM'S. This half was the wall BOOL-11 left standing, and it is
 ///   over too: no spelling of the closing leg's DEPARTURE moves it —
-///   `line_to(Start)` still refuses `SeamTangent` and the declared
+///   `line_to(Start)` still refuses `SeamTurnWithinTolerance` and the declared
 ///   closer still does not apply, because the leg departs a CORNER and
 ///   `Start` is off its ray — but the declaration the seam wanted was
 ///   never on the departure. It is on the ARRIVAL, and
@@ -2162,8 +2171,8 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 /// what makes each rotation have exactly ONE in-band junction. The site
 /// The two mechanisms are separable at the REFUSAL rather than only
 /// through the fixture that provoked each — which was BOOL-8's ask —
-/// and they are separable by TYPE: `JunctionTangent` for a departure,
-/// `SeamTangent` for a seam. That is strictly better than the payload
+/// and they are separable by TYPE: `JunctionTurnWithinTolerance` for a departure,
+/// `SeamTurnWithinTolerance` for a seam. That is strictly better than the payload
 /// tag an earlier draft used. A tag has to be read and can be ignored
 /// by a `{ .. }` pattern; two types cannot be confused by a caller,
 /// cannot be matched by accident, and let each refusal carry only the
@@ -2223,7 +2232,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     };
     assert!(matches!(
         at_m3().line_to(Start, t),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     let closed = pinned_constructed(
         at_m3()
@@ -2233,7 +2242,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     assert_eq!(closed.vertices().len(), 8);
     // The subdivisions the run mints are constructed joints now.
     assert_eq!(closed.constructed_joints(), &[1, 3, 5, 7]);
-    validate_ok(&closed);
+    validate_ok(&closed.clone().into_loop());
     // Rotation 2 — seam at the subdivision vertex `mid(keel, right)`:
     // the closer departs the corner asserted above, and the SEAM
     // junction is the straight one. PQ4, unmoved by either spelling.
@@ -2248,7 +2257,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     let back_at_keel = || side(side(side(round(), right, ridge), ridge, left), left, keel);
     assert!(matches!(
         back_at_keel().line_to(Start, t),
-        Err(PathError::SeamTangent { .. })
+        Err(PathError::SeamTurnWithinTolerance { .. })
     ));
     // The declared closer does not even APPLY here, and that is the
     // sharper half: in this rotation the closing leg departs a corner,
@@ -2277,7 +2286,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // The seam is a constructed tangent joint (target) and so are the
     // run's subdivisions (the continuation verbs); the set is sorted.
     assert_eq!(closed.constructed_joints(), &[0, 2, 4, 6]);
-    validate_ok(&closed);
+    validate_ok(&closed.clone().into_loop());
 }
 // ==================================================================
 // R2 BOOL-8 probes (PR #1508, frozen head 6aa2684f2). APPENDED to
@@ -2290,7 +2299,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
 /// as a "continuation". Every director that could re-author the
 /// incoming direction — `.toward` with the exact same displacement,
 /// `.turn(0)`, `.angle(exact incoming angle)` — still refuses
-/// `JunctionTangent`, which is the probe's whole subject and is
+/// `JunctionTurnWithinTolerance`, which is the probe's whole subject and is
 /// unchanged. The DECLARED spelling used to refuse
 /// `SameCarrierJunction` and is legal since the Q1 sixth round (Ev,
 /// in-chat, 2026-09-02: every zero-turn joint is a constructed tangent
@@ -2310,18 +2319,18 @@ fn r2_probe_authored_spellings_cannot_sneak_the_continuation() {
     // .toward with the exact incoming displacement: authored, refuses.
     assert!(matches!(
         tip().toward(3.0, 7.0, t),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     // .turn(0) off a LINE end (the arc case has its own row): refuses.
     assert!(matches!(
         tip().turn(0.0, t),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     // .angle at the exact incoming angle: authored, refuses.
     let theta = 7.0f64.atan2(3.0);
     assert!(matches!(
         tip().angle(theta, t),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     // declared identity: LEGAL since 2026-09-02 — a declared zero-turn
     // joint is a tangent joint whatever the carriers do. The probe's
@@ -2360,7 +2369,7 @@ fn r2_probe_arc_continuations_never_pass_validate() {
     // unchanged; what moved is that it no longer has to, because the
     // construction travels with the verb.
     assert_eq!(undeclared.constructed_joints(), &[1, 2]);
-    validate_ok(&undeclared);
+    validate_ok(&undeclared.clone().into_loop());
 }
 
 /// PROBE 3 (claim 5): third-spelling search for the lily seam wall,
@@ -2446,7 +2455,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
         .unwrap();
     assert!(matches!(
         rev_at_last_mid.line_to(Start, t),
-        Err(PathError::JunctionTangent { .. })
+        Err(PathError::JunctionTurnWithinTolerance { .. })
     ));
     // (c) the continuation lands ON Start's coordinates but mints a
     // directed point, not a closure; the leftover closer is
@@ -2497,5 +2506,5 @@ fn r2_probe_bitwise_inheritance_is_transitive() {
          fixture's property, not the inheritance's"
     );
     assert_eq!(lp.constructed_joints(), &[1, 2]);
-    validate_ok(&lp);
+    validate_ok(&lp.clone().into_loop());
 }

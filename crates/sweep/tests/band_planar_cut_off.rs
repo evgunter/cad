@@ -18,11 +18,11 @@ use core::f64::consts::PI;
 
 use geom::{Curve3, Surface};
 use geom_core::RigidMotion;
-use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Real, Tol};
+use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Real, Tol};
 use profile::SketchPlane;
-use sweep::blend::battery::END_FACE_CURVED;
+use sweep::blend::END_FACE_CURVED;
 use sweep::blend::build::{Blended, fillet_edges};
-use sweep::blend::{BlendError, CornerConfig};
+use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{
     assert_naming_totality, block, cube, pocket_die, prism, prism_on, realized,
@@ -68,7 +68,7 @@ pub(crate) fn midpoint_tol() -> f64 {
 /// minted, the largest distance from either face's stored plane,
 /// cylinder or sphere, with the number of arcs read.
 pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     let (mut arcs, mut worst) = (0, 0.0f64);
     let minted = rec
         .arcs
@@ -95,17 +95,19 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
             let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in &surfaces {
                 let d = match *s {
-                    Surface::Plane { origin, normal, .. } => (p - origin).dot(normal).abs(),
-                    Surface::Cylinder {
-                        origin,
-                        axis,
-                        radius,
-                        ..
-                    } => {
-                        let d = p - origin;
-                        ((d - axis * d.dot(axis)).norm() - radius).abs()
+                    Surface::Plane { frame, .. } => {
+                        let (origin, normal) = (frame.origin(), frame.axis());
+                        (p - origin).dot(normal).abs()
                     }
-                    Surface::Sphere { center, radius, .. } => ((p - center).norm() - radius).abs(),
+                    Surface::Cylinder { frame, radius, .. } => {
+                        let (origin, axis) = (frame.origin(), frame.axis());
+                        let d = p - origin;
+                        ((d - axis * d.dot(axis)).norm() - radius.get()).abs()
+                    }
+                    Surface::Sphere { frame, radius, .. } => {
+                        let center = frame.origin();
+                        ((p - center).norm() - radius.get()).abs()
+                    }
                     ref other => panic!("an end arc joins a {other:?}"),
                 };
                 worst = worst.max(d);
@@ -120,17 +122,34 @@ pub(crate) fn arc_residual(out: &Blended<f64>) -> (usize, f64) {
 /// quadrature lane's pad (zero on a closed-form `f64` inventory, the
 /// lane's on a curved face trimmed by an ellipse: a fillet's band at an
 /// oblique end face).
+///
+/// **Measured at the resolution the rows' claims need.** A resolution is
+/// read over the whole surface (`[tolerance.measure]`), so its half-width
+/// is at most `len·A/2` for the body's area `A`; the rows claim a pad
+/// under [`pad_ceiling`] and a midpoint within [`midpoint_tol`], so the
+/// body is asked at the `len` that holds its half-width to a quarter of
+/// the tighter of the two, never finer than ε. The area is the pinned
+/// reading's.
 pub(crate) fn volume_enclosure<
-    T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    T: topo::CertifiedPolicy
+        + Bounds
+        + CertifiedBounds
+        + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 >(
     body: &Body<T>,
 ) -> (f64, f64) {
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+    let finished =
+        topo::test_support::finished("the measured body", topo::Body::clone(body), tol());
+    let pinned = topo::mass_properties(
+        &finished,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
+    let area = pinned.enclosure.surface_area.hi();
+    let len = (0.5 * midpoint_tol().min(pad_ceiling()) / area).max(tol().eps());
+    let p = topo::mass_properties(&finished, tol(), topo::test_support::resolution(len))
+        .expect("certified props");
     let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
     (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
 }
@@ -256,7 +275,7 @@ pub(crate) fn carve(
         .unwrap_or_else(|e| panic!("{what} ({verb:?}): tier 3, got {e:?}"));
     let c = topo::readback::euler_counts(&out.body);
     assert_eq!(
-        (c.s, c.genus()),
+        (c.s, c.h()),
         (1, Ok(0)),
         "{what} ({verb:?}): one closed genus-0 shell"
     );
@@ -296,7 +315,7 @@ fn one_edge_of_a_box_is_cut_off_at_both_end_faces() {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "one edge");
         assert_eq!(out.blend_faces.len(), 1, "one band");
         assert!(out.corner_faces.is_empty(), "no corner patch");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.arcs.len(), 2, "one end curve per end");
         assert_eq!(rec.feet.len(), 4, "two feet per end");
         assert_eq!(rec.dead.vertices.len(), 2, "both old vertices retired");
@@ -413,7 +432,7 @@ fn an_oblique_end_face_cuts_both_verbs_off_at_the_prism_closed_form() {
     let e = edge(&body, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = carve(&body, &[e], verb, verb.section() * 2.0, "oblique ends");
-        assert_eq!(out.naming.as_ref().expect("births").arcs.len(), 2);
+        assert_eq!(out.naming.arcs.len(), 2);
     }
 }
 
@@ -527,8 +546,8 @@ fn every_end_the_cut_off_does_not_build_refuses_typed() {
     let e = edge(&d_prism, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         match verb.run(&d_prism, &[e]) {
-            Err(BlendError::UnsupportedRunOut { detail, .. }) => {
-                assert_eq!(detail, END_FACE_CURVED, "{verb:?}");
+            Err(e @ BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })) => {
+                assert!(e.to_string().contains(END_FACE_CURVED), "{verb:?}");
             }
             other => panic!("{verb:?}: a curved end face refuses, got {other:?}"),
         }
@@ -548,10 +567,8 @@ fn every_end_the_cut_off_does_not_build_refuses_typed() {
     );
     let e = edge(&wedge, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     match Verb::Chamfer.run(&wedge, &[e]) {
-        Err(BlendError::UnsupportedRunOut { detail, .. }) => {
-            assert!(detail.contains("foot lands inside a face"), "{detail}");
-        }
-        other => panic!("a foot inside a face refuses as a run-out, got {other:?}"),
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. })) => {}
+        other => panic!("a foot inside a face refuses its tag, got {other:?}"),
     }
 
     // Valence four: a chamfered cube's patch vertex, which a trimline of
@@ -574,15 +591,15 @@ fn every_end_the_cut_off_does_not_build_refuses_typed() {
         })
         .expect("a valence-four vertex");
     match Verb::Chamfer.run(&chamfered, &[rec_edge]) {
-        Err(BlendError::UnsupportedCorner {
-            corner: CornerConfig::NEdgeVertex { valence: 4 },
-            ..
-        }) => {}
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::Valence { valence: 4, .. })) => {}
         other => panic!("a valence-four end refuses its configuration, got {other:?}"),
     }
 
     // Mixed convexity: an L prism's concave inner edge ends where two
-    // convex outline edges meet it.
+    // convex outline edges meet it. With one of them it chamfers
+    // (`band_mixed_corner_odd_plus_one`) and refuses the fillet; the
+    // chamfer refuses where the face the two share leans off square to
+    // the odd edge.
     let l_prism = prism(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -597,12 +614,29 @@ fn every_end_the_cut_off_does_not_build_refuses_typed() {
     );
     let inner = edge(&l_prism, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
     let top = edge(&l_prism, [1.0, 1.0, 1.0], [2.0, 1.0, 1.0]);
-    for verb in [Verb::Chamfer, Verb::Fillet] {
-        match verb.run(&l_prism, &[inner, top]) {
-            Err(BlendError::UnsupportedCorner {
-                corner: CornerConfig::MixedConvexity { .. },
-                ..
-            }) => {}
+    // Its top corner is a flush one at a right angle, the odd edge and
+    // the pair edge each 1 long: `ΔV = (s²/2)(1 − 1) + (2/3)s³`; the
+    // odd edge's foot and the pair edge's far end are cut off square.
+    let out = Verb::Chamfer
+        .run(&l_prism, &[inner, top])
+        .unwrap_or_else(|e| panic!("a square mixed end chamfers, got {e:?}"));
+    validate_geometric(&out.body, tol())
+        .unwrap_or_else(|e| panic!("a square mixed end's chamfer is tier 3, got {e:?}"));
+    let dv = volume(&out.body) - volume(&l_prism);
+    assert!(
+        (dv - 2.0 / 3.0 * D.powi(3)).abs() < 1e-12,
+        "a square mixed end's chamfer adds (2/3)s³, got {dv}"
+    );
+    let leaning = crate::band_mixed_corner::leaning();
+    let oblique = crate::band_mixed_corner::leaning_odd_and_one(&leaning);
+    for (verb, body, edges) in [
+        (Verb::Fillet, &l_prism, [inner, top]),
+        (Verb::Chamfer, &leaning, oblique),
+    ] {
+        match verb.run(body, &edges) {
+            Err(BlendError::UnbuiltEnd(UnbuiltEnd::RunOut { odd: Some(_), .. }))
+                if matches!(verb, Verb::Fillet) => {}
+            Err(BlendError::ObliqueMixedCorner { .. }) if matches!(verb, Verb::Chamfer) => {}
             other => panic!("{verb:?}: a mixed end refuses, got {other:?}"),
         }
     }
@@ -647,8 +681,9 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
     let request = sweep::blend::BlendRequest {
         body: &body,
-        edges: rim.clone(),
-        size: D,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(rim.clone()),
+        size: geom_core::Size::fixture(D),
     };
     let verdict = sweep::blend::run_battery(&request, band).expect("the verdict admits the turn");
     let [turn] = &verdict.turns[..] else {
@@ -665,7 +700,7 @@ fn a_closed_rim_with_one_turn_breaks_there_into_one_open_mixed_chain() {
         panic!("one chain, got {}", verdict.chains.len());
     };
     assert!(
-        matches!(chain.closure, sweep::blend::battery::ChainClosure::Open { head, tail }
+        matches!(chain.closure, sweep::blend::ChainClosure::Open { head, tail }
             if head == turn.vertex && tail == turn.vertex),
         "one open chain, both of whose ends are the turn"
     );

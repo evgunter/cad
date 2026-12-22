@@ -5,11 +5,13 @@
 //! are exactly the ones listed per ε.
 //!
 //! A body comes back as a bracket when its gate certified the sign and
-//! a face's quadrature lane stops (its floor or its work wall) short of
-//! the reporting target `1024·ε`. At 1e-9 and 1e-6 that is the long
-//! lofted leaf alone. At 1e-12 the lily records no volume: its stem
-//! stops at its limb-2 kernel limit, and that row is pinned red (its
-//! test says where it is filed).
+//! a face's quadrature lane stops (its floor or its budget) short of
+//! the reporting target `1024·ε`. At 1e-9 and 1e-6 no body is
+//! bracketed: the long lofted leaf `lily_leaf_a` was until PR 6092
+//! (QUAD's round-zero schedules per knot span), whose per-span cells
+//! narrow its enclosure (width 6.55e-6 to 2.26e-6 at 1e-9, nested in the
+//! old one) to meet the target. The 1e-12 row is pinned red (its test
+//! says where it is filed).
 //!
 //! The sweep writes one stderr record per body (`probe.rs`'s module
 //! doc): `k_probe(demo)\tvolume\t<scene>\t<label>\t<kind>\t<lo>\t<hi>`.
@@ -91,7 +93,8 @@ const FIT_REL: f64 = 2e-7;
 /// The swept leaves' Pappus volumes: a rigid lens carried along the
 /// spine's normal frame sweeps `A·(len + |curl|·rise)`, the lens being
 /// two circular segments on one chord (`lily.rs`'s `Lance::area` and
-/// `Lance::centroid_rise`). The numbers are `LEAF_B` and `LEAF_C`'s.
+/// `Lance::centroid_rise`). The numbers are `LEAF_B`'s, and
+/// `lily_leaf_c` is its mirror image, so it holds the same volume.
 fn pappus() -> [(&'static str, f64); 2] {
     let segment = |c: f64, h: f64| {
         let r = (0.25 * c * c + h * h) / (2.0 * h);
@@ -108,7 +111,7 @@ fn pappus() -> [(&'static str, f64); 2] {
     };
     [
         ("lily_leaf_b", leaf(0.170, 0.015, 0.007, 1.25, -0.40)),
-        ("lily_leaf_c", leaf(0.140, 0.013, 0.006, 0.95, -0.35)),
+        ("lily_leaf_c", leaf(0.170, 0.015, 0.007, 1.25, -0.40)),
     ]
 }
 
@@ -154,14 +157,14 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
 
 #[test]
 fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_eps_1e_12() {
-    // Pinned since PR 5728: the sweep's `lily` scene stops at 1e-12 on
-    // its stem tube's limb-2 kernel limit, so it records no lily volume
-    // (`work/shell/main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728.md`).
+    // Pinned red: at 1e-12 the lily brackets no body, its enclosures
+    // reading what they read at 1e-9
+    // (`work/quad/the-lilys-leaves-and-sepals-read-no-bracket-at-1e-12.md`).
     test_utils::pinned_red::row(
         1e-12,
         &[1e-12],
         "the lily's brackets at 1e-12",
-        &["eps 1e-12: no volume record for lily_leaf_b"],
+        &["bracketed bodies at eps 1e-12"],
         || {
             let readings = sweep("1e-12");
             check(
@@ -179,13 +182,13 @@ fn k_probe_brackets_the_lofted_leaf_and_the_sepals_at_eps_1e_12() {
 }
 
 #[test]
-fn k_probe_brackets_the_lofted_leaf_at_eps_1e_9() {
+fn k_probe_brackets_no_body_at_eps_1e_9() {
     let readings = sweep("1e-9");
-    check("1e-9", &readings, &["lily_leaf_a"]);
+    check("1e-9", &readings, &[]);
 }
 
 #[test]
-fn k_probe_brackets_the_lofted_leaf_at_eps_1e_6() {
+fn k_probe_brackets_no_body_at_eps_1e_6() {
     let readings = sweep("1e-6");
-    check("1e-6", &readings, &["lily_leaf_a"]);
+    check("1e-6", &readings, &[]);
 }

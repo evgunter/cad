@@ -3,6 +3,7 @@
 //! file — not for merge. Every row prints what LEAVES the door.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
+use geom_core::scalar_map::Included as _;
 use profile::SketchPlane;
 use std::sync::Arc;
 use topo::construction::Construct;
@@ -40,7 +41,7 @@ fn loft() -> Body<f64> {
 
 fn nurbs_wall(body: &Body<f64>) -> FaceKey {
     body.faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Nurbs(p)) if !p.is_placeholder()))
+        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Nurbs(_))))
         .map(|(k, _)| k)
         .expect("a loft has described NURBS walls")
 }
@@ -85,20 +86,20 @@ fn masqueraded(
 ) -> (Body<f64>, FaceKey, NurbsSurface<f64>) {
     let mut body = loft();
     let wall = nurbs_wall(&body);
-    let Some(Surface::Nurbs(payload)) = body.face_surface(wall).cloned() else {
+    let Ok(Surface::Nurbs(payload)) = body.face_surface(wall).cloned() else {
         unreachable!()
     };
     let masq = corrupt(&payload, f);
     assert!(
-        !masq.is_placeholder(),
-        "the masquerade reads described since PR 1558"
+        !masq.is_finite(),
+        "the masquerade is a net that is not finite"
     );
     // Lifts RechartStrandsDescriptions: the masquerade wall is the consumer's input, edges as they were.
     body.set_face_surface_unvouched_for_tests(
         wall,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(masq.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -143,8 +144,8 @@ fn n2r2_class3_chart_stretch_sup_inf_interval() {
     // compile at all.
     use geom_core::{Interval, Real};
     let (_, _, masq) = masqueraded(poison_x);
-    let mi: NurbsSurface<Interval> = masq.map_scalar(Interval::from_f64);
-    assert!(!mi.is_placeholder());
+    let mi: NurbsSurface<Interval> = masq.included::<geom_core::Interval>();
+    assert!(!mi.is_finite());
     let s = Surface::Nurbs(Arc::new(mi));
     // Spline charts, not cones: the door answers a pair here.
     let sup = geom_brep::chart_stretch_sup(&s).unwrap();
@@ -169,12 +170,6 @@ fn n2r2_class3_chart_stretch_sup_inf_interval() {
         show(inf.sup_u),
         show(inf.sup_v),
         show(inf.area_inf)
-    );
-    // Placeholder at Interval for comparison: it has no sup pair.
-    let ph = Surface::<Interval>::nurbs_placeholder();
-    eprintln!(
-        "[class 3 Interval placeholder] sup={:?}",
-        geom_brep::chart_stretch_sup(&ph)
     );
 }
 
@@ -218,19 +213,9 @@ fn n2r2_props_mass_properties() {
 }
 
 #[test]
-fn n2r2_class2_tessellate() {
-    let (body, _, _) = masqueraded(poison_x);
-    let m = mesh::tessellate(&body, 1e-2, tol());
-    match &m {
-        Ok(mesh) => eprintln!("[class 2 x-poison] tessellate -> Ok: {mesh:?}"),
-        Err(e) => eprintln!("[class 2 x-poison] tessellate -> Err: {e}"),
-    }
-}
-
-#[test]
 fn n2r2_class1_step_export() {
     let (body, _, _) = masqueraded(poison_x);
-    let body = match topo::finish(body, tol()) {
+    let body = match topo::finish(topo::Built::of(body), tol()) {
         Ok(body) => body,
         Err(e) => {
             eprintln!("[class 1 x-poison] at-rest gate -> Err: {e:?}");
@@ -284,7 +269,7 @@ fn n2r2_class10_replace_face_offset() {
 /// CARTESIAN_POINT coordinate, re-import.
 #[test]
 fn n2r2_class12_step_import_overflow_real() {
-    let body = topo::finish(loft(), tol()).expect("the loft is at rest");
+    let body = topo::finish(topo::Built::of(loft()), tol()).expect("the loft is at rest");
     let doc = step_export::step_string(&body, &step_export::StepOptions::default(), tol()).unwrap();
     // Find a CARTESIAN_POINT line and replace its first coordinate:
     // `#n = CARTESIAN_POINT('', (x, y, z));`

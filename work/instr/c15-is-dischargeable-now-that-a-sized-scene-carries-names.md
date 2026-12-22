@@ -105,3 +105,5 @@ worth having: a scene where the named rows the re-key would cover
 include pairs whose UNDERLYING work differs, not merely pairs that are
 congruent. A re-key that keys those four apart changes what the gate
 compares, where keying congruent walls apart does not.
+
+- 2026-12-06 — (SPLICE, `splice/teapot-joined-pot`) **The canal no longer ships as its own body.** At the default ε the teapot draws its spout JOINED to the pot in one union, so the tess-budget baseline's `teapot/teapotspout` rows are gone and the spout's walls are faces of `teapot/teapotvessel`, each cut at the belly. The union trims them to different `v` intervals, so the trim box now separates most of the old pairs; the one pair `name` alone separates is `teapot/teapotvessel faces 17/18` (`the_name_column_separates_pairs_in_exactly_this_scene`). C15 is still dischargeable on that pair.

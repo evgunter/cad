@@ -8,10 +8,15 @@
 //! (`editor-core`'s `coincide::prove`), which the `unproven-coincidence`
 //! lint reads.
 //!
-//! A row's cells are keyed in the deciding operation's INPUTS, the
-//! arenas the decision read, so the document layer names each by its
-//! input's table and the row survives whatever the operation later
-//! does to those cells (a merge, a split into fragments).
+//! An operation's row has its cells keyed in the operation's INPUTS,
+//! the arenas the decision read ([`RowCell`]), so the document layer
+//! names each by its input's table and the row survives whatever the
+//! operation later does to those cells (a merge, a split into
+//! fragments). A row a body or a construction decides about its own
+//! cells ([`OwnRow`]: the at-rest census's, and a sweep's two faces
+//! decided one carrier across a smooth join) is keyed in that body's
+//! arena. Both are one generic struct, [`Coincidence`], at two cell
+//! types, so an operation's rows cannot name a cell of its own result.
 //!
 //! What is recorded is what a ladder decides from a margin and the
 //! result holds. A pair on one surface key is structure, or the trace
@@ -27,7 +32,7 @@ use geom_core::MarginDiag;
 
 use crate::boolean::{Cell, Operand};
 
-/// One cell of a row.
+/// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RowCell {
     /// A cell of one of the deciding operation's input bodies, keyed in
@@ -42,15 +47,6 @@ pub enum RowCell {
     /// The plane the operation cuts with (a split's tool): a carrier
     /// the operation reads, not a cell of any body.
     Tool,
-    /// A cell of the body the row was decided on, for a decision about
-    /// one body rather than about an operation's inputs: the at-rest
-    /// census's rows ([`crate::census_rest_decision`] and its contact
-    /// rows), and a sweep's two faces decided one carrier across a
-    /// smooth join ([`crate::Body::one_record_across`]).
-    Result {
-        /// The cell, in the result's keys.
-        cell: Cell,
-    },
 }
 
 impl RowCell {
@@ -95,10 +91,16 @@ pub enum Relation {
         /// reversing it.
         aligned: bool,
     },
-    /// Two surfaces on distinct carriers tangent along a locus. It says
+    /// Two surfaces on distinct carriers tangent along a locus, or at
+    /// one point. It says
     /// nothing of the materials: whether the outward sides agree is a
     /// fact of the two faces' senses, read off them where it matters.
     SurfaceTangent,
+    /// Two faces on distinct carriers that both end on one rim and join
+    /// there in a smooth seam, each leaving it outside the other's
+    /// material: the rim's identity and its wedge, with no touch claimed
+    /// along it.
+    RimJunction,
     /// The two cells' carriers' axes of revolution are one line.
     Coaxial,
     /// The two cells' carriers have one radius.
@@ -129,7 +131,8 @@ impl Relation {
             Self::CommonFoot => "two bands ending at one point of an edge",
             Self::Tangent { aligned: true } => "a smooth tangent joint",
             Self::Tangent { aligned: false } => "a tangent cusp",
-            Self::SurfaceTangent => "two surfaces tangent along a locus",
+            Self::SurfaceTangent => "two surfaces tangent along a locus or at a point",
+            Self::RimJunction => "two faces joined smoothly on a rim both end on",
             Self::Coaxial => "one axis of revolution",
             Self::SameRadius => "one radius",
             Self::AxesMeet => "axes meeting in a point",
@@ -141,8 +144,8 @@ impl Relation {
     /// The class a face pair glued under this relation glues as: the
     /// class whose [`crate::contact::GlueClass::relation`] it is (one
     /// carrier opposed a `Rest` contact, aligned a continuation, a
-    /// tangency `Tangent`). `None` for a relation that glues no face
-    /// pair.
+    /// tangency `Tangent`, a rim junction `Junction`). `None` for a
+    /// relation that glues no face pair.
     #[must_use]
     pub fn glued_class(self) -> Option<crate::contact::GlueClass> {
         crate::contact::GlueClass::ALL
@@ -162,12 +165,21 @@ pub enum DecisionSite {
     /// The carrier ladder, for a curved pair.
     CarrierLadder,
     /// The tangent witness lane: two faces touching tangentially along
-    /// a closed-form locus or a shared rim, verified along it. The
+    /// a closed-form locus or a shared rim, verified along it, or at
+    /// one point on the point touch's closed form, whose margin is the
+    /// carriers' gap there. Along a locus the
     /// margin is the touch: the pair's separation along the shared
     /// normal, its worst sample plus the span's sag
     /// (`contact_tangent_touch`), standing jointly for the locus it was
     /// read along (`MarginDiag::jointly`).
     TangentWitness,
+    /// The glue door's rim junction: two faces that both end on one
+    /// circle, joined there in the routing's π wedge. The margin is the
+    /// rim's identity (`rim_circle_radius`, `rim_circle_center`,
+    /// `rim_circle_axis_parallel`, jointly); the wedge, the departures and
+    /// each operand's convex rim edge are decided with it, and no touch
+    /// is read along the rim.
+    RimJunction,
     /// The cylinder×sphere pair's coaxial classification: the sphere's
     /// centre on the cylinder's axis.
     CoaxialSphere,
@@ -183,9 +195,15 @@ pub enum DecisionSite {
     /// radius whose axes meet, cut by each other in the two
     /// bisector-plane ellipses.
     CrossingCylinders,
-    /// A split's ON verdict at a vertex whose neighbourhood leaves it
+    /// A split's ON verdict: at a vertex whose neighbourhood leaves it
     /// with two or more runs on one side, so pieces of one side touch
-    /// there.
+    /// there; at a vertex with one run that its side holds inside one of
+    /// that side's section faces, so the side touches itself there; or of
+    /// an operand edge lying in the plane, so one side touches itself
+    /// along the two edges a slit, a pinch or a curved keel's two pieces
+    /// make of it. A line's row is the worse of its two ends' verdicts; a
+    /// curved edge's is the margin the within-band reader decided its
+    /// pose's `Lies` by.
     SplitOn,
     /// The blend battery's turn whose two bands' feet on its third edge
     /// are one point (`fillet3_turn_feet_gap` and
@@ -207,16 +225,36 @@ pub enum DecisionSite {
     /// decides with a margin, spelled in its input cells
     /// ([`Relation::Meet`] where a cell was read as one it lies in).
     VertexFusion,
+    /// A boolean's meeting of two edges it minted, one on each of a
+    /// carried record's two cells, at one point of both interiors: the
+    /// margin its carry's reading of the pair decided, spelled in the
+    /// record's two input cells ([`Relation::Meet`]).
+    MintedEdgesMeet,
     /// A boolean's edge join: two edges of its inputs made one edge
     /// because each carrier was read on one iso family of one chart
-    /// through a regular point they share ([`Relation::SameOriented`]).
-    /// The margin is the most either carrier misses that family by: the
-    /// largest of the two edges' class gates and incidence readings.
-    IsoJoin,
+    /// through a regular point they share, or one edge was read on the
+    /// other's carrier through it ([`Relation::SameOriented`]). The
+    /// margin is the largest Zero the two edges' class gates decided, or
+    /// the most the one edge misses the other's carrier by.
+    CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
     /// rest (two copies, two imported instances) decided one, or two
     /// placed faces decided one carrier, opposed.
     CensusAtRest,
+    /// A boolean's parting of an arc lying in a face it does not bound:
+    /// the arc's carrier read on the face's surface over its span, in its
+    /// plane by the curve × face pose's `Lies` or on a sphere, a cylinder
+    /// or a torus by the bound between its samples, spelled as the input
+    /// edge and the input face those carriers belong to. The parting's
+    /// two coincident edges cite it.
+    ArcOnFace,
+    /// A boolean's parting of a line lying in a curved face it does not
+    /// bound (a ruling of a cylinder or a cone): the line's carrier read
+    /// on the face's surface over its span by the curve × face pose's
+    /// `Lies`, spelled as [`Self::ArcOnFace`]'s cells are. Its ends do
+    /// not decide it, as they do on a plane. The parting's two coincident
+    /// edges cite it.
+    LineOnCurvedFace,
     /// A sweep's join decided smooth by the dihedral read across it,
     /// between two faces whose carriers that makes one (a half
     /// revolve's two caps across its axis edge,
@@ -250,18 +288,19 @@ impl Discharge {
     }
 }
 
-/// **One coincidence an operation decided from values.**
+/// **One coincidence decided from values**: an operation's, its cells
+/// [`RowCell`]s, or a body's about its own cells ([`OwnRow`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Coincidence {
+pub struct Coincidence<C = RowCell> {
     /// The two cells decided one, in the order the decision read them;
     /// a [`Relation::Meet`]'s sorted.
-    pub cells: [RowCell; 2],
+    pub cells: [C; 2],
     /// A [`Relation::Meet`]'s cells after its first two, sorted after
     /// `cells`, each once, those it has first: the cell whose crossing
     /// minted a vertex read as the edge it was minted on, and the face a
     /// ring tie's two pierces pierced, which their decision was taken
     /// against. `None` on every other row.
-    pub more: [Option<RowCell>; 3],
+    pub more: [Option<C>; 3],
     /// What was decided between them.
     pub relation: Relation,
     /// Where it was decided.
@@ -272,15 +311,44 @@ pub struct Coincidence {
     pub discharge: Discharge,
 }
 
-impl Coincidence {
+/// **A row a body or a construction decides about its own cells**,
+/// keyed in that body's arena: the at-rest census's
+/// ([`crate::census_rest_decision`] and its contact rows), and a sweep's
+/// two faces decided one carrier across a smooth join
+/// ([`crate::Body::one_record_across`]).
+pub type OwnRow = Coincidence<Cell>;
+
+impl OwnRow {
+    /// The row deciding two faces of a body `relation` at `site`, by
+    /// `margin`.
+    pub(crate) fn of_faces(
+        faces: [crate::FaceKey; 2],
+        relation: Relation,
+        site: DecisionSite,
+        margin: MarginDiag,
+    ) -> Self {
+        Self {
+            cells: faces.map(Cell::Face),
+            more: [None; 3],
+            relation,
+            site,
+            margin,
+            discharge: Discharge::of(margin),
+        }
+    }
+}
+
+impl<C: Copy> Coincidence<C> {
     /// Every cell of the row: `cells`, then `more`'s.
     #[must_use = "the cells are only read through the iterator"]
-    pub fn every_cell(&self) -> impl Iterator<Item = RowCell> {
+    pub fn every_cell(&self) -> impl Iterator<Item = C> {
         self.cells
             .into_iter()
             .chain(self.more.into_iter().flatten())
     }
+}
 
+impl Coincidence {
     /// The row's A-operand face and B-operand face, where it decided
     /// one face of each operand a carrier pair, in that order; `None`
     /// for any other pair of cells, and for a [`Relation::Meet`], which
@@ -334,6 +402,22 @@ pub enum Backing {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cites(Vec<Backing>);
 
+/// [`Cites::decided`], one body at either visibility: public as a test
+/// door, the kernel's own otherwise.
+macro_rules! decided {
+    ($(#[$attr:meta])* $vis:vis) => {
+        /// Row `row` of the operation's own coincidences: a door's,
+        /// which hands that row back beside its body. Outside this
+        /// crate, a test door: a citation that names a row no gate
+        /// returns is what the gates refuse.
+        $(#[$attr])*
+        #[must_use]
+        $vis fn decided(row: u32) -> Self {
+            Self::one(Backing::Decided(row))
+        }
+    };
+}
+
 impl Cites {
     /// The one decision `backing`.
     #[must_use]
@@ -341,11 +425,10 @@ impl Cites {
         Self(vec![backing])
     }
 
-    /// Row `row` of the operation's own coincidences.
-    #[must_use]
-    pub fn decided(row: u32) -> Self {
-        Self::one(Backing::Decided(row))
-    }
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
+    decided!(#[doc(hidden)] pub);
+    #[cfg(not(any(test, feature = "test-support", feature = "sweep-testing")))]
+    decided!(pub(crate));
 
     /// The set of `backings`, or `None` when there is none: a record
     /// with nothing to cite cannot be built.
@@ -411,6 +494,46 @@ impl<R> Cited<R> {
     pub const fn new(record: R, cites: Cites) -> Self {
         Self { record, cites }
     }
+}
+
+/// **The edge–edge record of edges `a` and `b` of `body`**, citing row
+/// `row` of the producing op's own list ([`Backing::Decided`]): two
+/// coincident edges an op minted and decided. `None` where the two are
+/// one edge.
+pub(crate) fn decided_edge_pair<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    [a, b]: [crate::entity::EdgeKey; 2],
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    decided_contact(body, Cell::Edge(a), Cell::Edge(b), row)
+}
+
+/// **The vertex–face record of `vertex` on `face` of `body`**, citing
+/// row `row` of the producing op's own list: a vertex an op decided lies
+/// inside a face it does not bound. `None` where it bounds it.
+pub(crate) fn decided_vertex_on_face<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    vertex: crate::entity::VertexKey,
+    face: crate::entity::FaceKey,
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    decided_contact(body, Cell::Vertex(vertex), Cell::Face(face), row)
+}
+
+/// The record of cells `x` and `y` of `body`, citing row `row` of the
+/// producing op's own list, the one constructor behind
+/// [`decided_edge_pair`] and [`decided_vertex_on_face`]. `None` where the
+/// pair is no record ([`crate::Contact::new`]: one cell, or one bounding
+/// the other).
+fn decided_contact<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    x: Cell,
+    y: Cell,
+    row: u32,
+) -> Option<Cited<crate::Contact>> {
+    crate::Contact::new(body, x, y)
+        .ok()
+        .map(|pair| Cited::new(pair, Cites::decided(row)))
 }
 
 impl<R> core::ops::Deref for Cited<R> {

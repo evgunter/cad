@@ -158,6 +158,10 @@ pub mod orient;
 /// than into it: nothing here evaluates a surface.
 pub mod cap_rims;
 
+/// An escalation read by its valid margin in band, for the rows that pin
+/// one.
+pub mod escalation;
+
 /// The Euler–Poincaré census — a built body's ring count and genus,
 /// through the kernel's census door. A check several suites make of
 /// a body they built, so it routes beside [`orient`].
@@ -219,6 +223,10 @@ pub mod membership;
 /// evaluate no surface, so it routes here.
 pub mod latitude_seam;
 
+/// The keel trees in the plane: a block less V-grooves whose floors
+/// meet end to end, at any scalar. Body authoring, so it routes here.
+pub mod keel_tree;
+
 pub mod semicircle_wall;
 
 /// The `Interval` literals — a scalar, and points and vectors from
@@ -236,6 +244,11 @@ pub mod oracles;
 /// enclosure width its subtract is measured to escalate on — which two
 /// suites' rows run as one fixture. Body authoring, so it routes here.
 pub mod sphere_recut;
+
+/// Whether a result's sphere faces are maximal over the cuts its
+/// operands wrote ([`maximal_spheres::assert_spheres_maximal`]). A reader
+/// over stored carriers that evaluates no surface, so it routes here.
+pub mod maximal_spheres;
 
 /// The `shell` verb's operands — the vessel, the tube, the hollow box
 /// and the two-void box — and the two role readers a shell row runs
@@ -335,6 +348,16 @@ pub mod crossing;
 /// measured body, and the ops that build to one `V(O ∩ B)`: a check of a
 /// body, so beside [`solid_truth`].
 pub mod op_census;
+
+/// The refusals at ε 1e-12 the carrier frames cost (PR 7131), with
+/// their two causes: what a re-pinned row checks of its refusal, so
+/// beside [`op_census`].
+pub mod frame_cost;
+
+/// The gate's ask over a union's solids, refused at the departure arm
+/// past the clearance walk's depth floor: what two pinned rows check of
+/// their unions, so beside [`frame_cost`].
+pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
@@ -913,17 +936,48 @@ pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
     }
 }
 
+/// **The session box's recourse** where the body or its cover reaches
+/// past the box: the geometry moves.
+pub const SESSION_BOX_RECOURSE: &str =
+    "Recourse: place the geometry nearer the origin, or model it at a smaller size";
+
+/// **The margin of the farthest face a box refusal `finding` reaches
+/// past**, read off a refusal's `Debug`: the least of its faces' point
+/// margins (each the box's extent less the reach toward that face).
+/// `None` where `debug` holds no such finding, or a face's margin is no
+/// point value.
+fn farthest_margin(debug: &str, finding: &str) -> Option<f64> {
+    let (_, rest) = debug.split_once(&format!("{finding} {{ walls: PastWalls(["))?;
+    let (walls, _) = rest.split_once("]) }")?;
+    walls
+        .split("margin: MarginDiag(")
+        .skip(1)
+        .map(|m| {
+            m.strip_prefix("Value(")?
+                .split_once(',')?
+                .0
+                .parse::<f64>()
+                .ok()
+        })
+        .try_fold(f64::INFINITY, |least, m| Some(least.min(m?)))
+        .filter(|least| least.is_finite())
+}
+
 /// **The session box's refusal** (`[tolerance.units]`): `got`, a door's
 /// answer on a body whose largest `|coordinate|` is `reach`, past the
-/// 1 km box, is its refusal by the box: its finding `OutsideSessionBox`,
+/// 1 km box, is its refusal by the box: `OutsideSessionBox`, and its
+/// sentence, read at the build door, the box's one recourse
+/// (`topo::FindingFamily::SessionBox`). The finished body's finding has
 /// its margin the box's extent less `reach` (to a part in 1e9 of
-/// `reach`), and its sentence the box's one recourse
-/// (`topo::FindingFamily::SessionBox`). `what` names the body.
+/// `reach`); an edge's certification refuses at the first edge past the
+/// box, a point of the body, so its margin lies between that and zero.
+/// Its sentence is the box's recourse ([`SESSION_BOX_RECOURSE`]). `what`
+/// names the body.
 ///
 /// # Panics
 ///
 /// Where the door builds, or refuses otherwise.
-pub fn refused_by_the_session_box<T, E: core::fmt::Display + core::fmt::Debug>(
+pub fn refused_by_the_session_box<T, E: geom_brep::recourse::Ended + core::fmt::Debug>(
     what: &str,
     reach: f64,
     got: Result<T, E>,
@@ -931,23 +985,63 @@ pub fn refused_by_the_session_box<T, E: core::fmt::Display + core::fmt::Debug>(
     let Err(e) = got else {
         panic!("{what}: past the session box, yet the door builds it");
     };
-    let recourse = topo::FindingFamily::SessionBox
-        .recourse()
-        .expect("the box has one recourse");
-    let (said, debug) = (e.to_string(), format!("{e:?}"));
-    let margin = debug
-        .split_once("OutsideSessionBox { margin: MarginDiag(Value(")
-        .and_then(|(_, rest)| rest.split_once(',')?.0.parse::<f64>().ok())
+    let recourse = SESSION_BOX_RECOURSE;
+    let (said, debug) = (
+        e.ended(geom_brep::recourse::Reading::Build.into()),
+        format!("{e:?}"),
+    );
+    // The finished body's finding names the faces of the box it reaches
+    // past; an edge's certification, one margin.
+    let margin = farthest_margin(&debug, "OutsideSessionBox")
+        .or_else(|| {
+            debug
+                .split_once("OutsideSessionBox { margin: MarginDiag(Value(")
+                .and_then(|(_, rest)| rest.split_once(',')?.0.parse::<f64>().ok())
+        })
         .unwrap_or_else(|| panic!("{what}: the door refuses by the session box: {debug}"));
     let want = geom_core::tolerance::SESSION_BOX_EXTENT - reach;
+    let at_an_edge =
+        debug.contains("DescriptionUncertified {") && debug.contains("error: OutsideSessionBox");
     assert!(
-        (margin - want).abs() <= 1e-9 * reach,
+        if at_an_edge {
+            margin >= want - 1e-9 * reach && margin < 0.0
+        } else {
+            (margin - want).abs() <= 1e-9 * reach
+        },
         "{what}: the box's margin is its extent less the body's reach {reach}, {want}, got \
          {margin}"
     );
     assert!(
         said.contains(recourse),
         "{what}: the box's refusal says its recourse: {said}"
+    );
+}
+
+/// **A fixture inside the session box whose cover alone reaches past it,
+/// refused as a limit** (`ValidationError::SessionBoxUnshown`): the
+/// margin is the box's extent less `cover_reach`, the reach of the cover
+/// that bounds it, and the refusal says the box's recourse.
+pub fn refused_as_a_session_box_limit<T, E: core::fmt::Display + core::fmt::Debug>(
+    what: &str,
+    cover_reach: f64,
+    got: Result<T, E>,
+) {
+    let Err(e) = got else {
+        panic!("{what}: its cover reaches past the session box, yet the door builds it");
+    };
+    let (said, debug) = (e.to_string(), format!("{e:?}"));
+    let margin = farthest_margin(&debug, "SessionBoxUnshown")
+        .unwrap_or_else(|| panic!("{what}: the door refuses as the box's limit: {debug}"));
+    let want = geom_core::tolerance::SESSION_BOX_EXTENT - cover_reach;
+    assert!(
+        (margin - want).abs() <= 1e-9 * cover_reach,
+        "{what}: the limit's margin is the box's extent less the cover's reach {cover_reach}, \
+         {want}, got {margin}"
+    );
+    let recourse = SESSION_BOX_RECOURSE;
+    assert!(
+        said.contains(recourse) && said.contains("not built yet"),
+        "{what}: the limit says it and the box's recourse: {said}"
     );
 }
 
@@ -974,41 +1068,6 @@ pub fn in_the_box(reach: f64, unit: f64) -> bool {
 }
 
 /// The pinned `1024·ε`, in [`box_unit`]s.
-pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Settle<T> {
+pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Question<T> {
     topo::test_support::resolution(1024.0 * unit)
-}
-
-/// **A curved fixture past the session box, refused**: by the box
-/// ([`refused_by_the_session_box`]) at every ε but those of
-/// `limb_2_first_at`, where the carrier's own certificate reads first
-/// and refuses as limb 2's `KernelLimit` (the curved carriers'
-/// sup-norm bound grows with the carrier's extent, and at ε = 1e-12 it
-/// passes ε before the finished-body gate runs). That arm is asserted,
-/// so the row goes red the day the order moves.
-///
-/// # Panics
-///
-/// As [`refused_by_the_session_box`], or where a pinned row refuses
-/// otherwise.
-pub fn refused_by_the_box_or_limb_2<T, E: core::fmt::Display + core::fmt::Debug>(
-    what: &str,
-    reach: f64,
-    limb_2_first_at: &[f64],
-    got: Result<T, E>,
-) {
-    let eps = Tol::witness().get().eps;
-    if !test_utils::kernel_limit::at_row(eps, limb_2_first_at) {
-        return refused_by_the_session_box(what, reach, got);
-    }
-    let Err(e) = got else {
-        panic!("{what}: past the session box, yet the door builds it at ε {eps:e}");
-    };
-    assert!(
-        format!("{e:?}").contains("KernelLimit"),
-        "{what}: at ε {eps:e} limb 2's kernel limit reads before the box: {e:?}"
-    );
-    test_utils::vacuity::stood_down(
-        &format!("{what} at ε {eps:e}"),
-        "limb 2's kernel limit refuses before the session box reads",
-    );
 }

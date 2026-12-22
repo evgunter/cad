@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 58] = [
+pub(super) const SITES: [&str; 56] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -44,23 +44,15 @@ pub(super) const SITES: [&str; 58] = [
     "radial-fold",
     "segment-form-ends",
     "circle-incidence",
-    "form-uncharged",
     "lane-envelope-bound",
-    "cone-terms-unprojected",
-    "semi-axis-unchecked",
-    "charge-circular",
-    "ellipse-term-dropped",
     "ruling-per-parameter",
     "cone-ruling-gate",
     "ruling-unplaced",
     "meridian-standoff-unread",
     "spline-floor-net",
-    "spline-charge-dropped",
-    "spline-cut-uncharged",
-    "spline-bound-undercut",
     "spline-on-cut-short",
-    "spline-product-uncharged",
     "spline-shown-unread",
+    "spline-refine-neighbour-run",
     "sampled-line-incidence",
     "arc-rim-weight-unpaid",
     "arc-rim-span-unpaid",
@@ -83,6 +75,12 @@ pub(super) const SITES: [&str; 58] = [
     "first-reading-sym-discarded-on-pass",
     "across-once",
     "sphere-meridian-unprojected",
+    "distance-raw-norm",
+    "ruling-azimuth-unscaled",
+    "net-entry-unchecked",
+    "pair-enters-one-image",
+    "exact-tube-unrefused",
+    "sector-nearest-edge-only",
 ];
 
 fn on(site: &str) -> bool {
@@ -233,32 +231,6 @@ pub(super) fn spline_floor_net() -> bool {
     on("spline-floor-net")
 }
 
-/// A spline chart's floor read at `f64` with no rounding charge at all:
-/// a sample a band past a far or large patch reads off a patch it lies
-/// within the band of (its rows are `spline_incidence_rows`).
-pub(super) fn spline_charge_dropped() -> bool {
-    on("spline-charge-dropped")
-}
-
-/// A spline chart's floor charged the read's rounding but not the cut's
-/// (its rows are `spline_incidence_rows`).
-pub(super) fn spline_cut_uncharged() -> bool {
-    on("spline-cut-uncharged")
-}
-
-/// A spline chart cut's insertion blends charged the difference's
-/// rounding but not the product's by the ratio (its rows are
-/// `spline_incidence_rows`'s knotted cut-drift row).
-pub(super) fn spline_product_uncharged() -> bool {
-    on("spline-product-uncharged")
-}
-
-/// A spline chart cut's point rounding bound cut to a quarter (its rows
-/// are `spline_incidence_rows`'s cut-drift rows).
-pub(super) fn spline_bound_undercut() -> bool {
-    on("spline-bound-undercut")
-}
-
 /// A spline chart's walk stopped four cells past its first point read in
 /// band, before it reaches a point within the zero band (its row is
 /// `spline_incidence_rows`'s on-chart row).
@@ -271,6 +243,13 @@ pub(super) fn spline_on_cut_short() -> bool {
 /// bound at the certificate doors (its rows are `spline_door_rows`).
 pub(super) fn spline_shown_unread() -> bool {
     on("spline-shown-unread")
+}
+
+/// `spline_incidence::Held::at`: a knot's held value read from the run
+/// after its own (its row is
+/// `a_refined_row_is_the_scanned_rows_bit_for_bit`).
+pub(super) fn spline_refine_neighbour_run() -> bool {
+    on("spline-refine-neighbour-run")
 }
 
 /// The cylinder arm's ruling reading folded again: an in-band reading
@@ -298,6 +277,18 @@ pub(super) fn ruling_unplaced() -> bool {
 /// radial standoff unread (its row is `ruling_reading_rows`).
 pub(super) fn meridian_standoff_unread() -> bool {
     on("meridian-standoff-unread")
+}
+
+/// A point's distance from a cylinder or sphere read as its measured
+/// norm less the radius (its rows are `radial_reader_rows`).
+pub(super) fn distance_raw_norm() -> bool {
+    on("distance-raw-norm")
+}
+
+/// A cylinder ruling's azimuth read off its radial offset at its
+/// length (its rows are `radial_reader_rows`).
+pub(super) fn ruling_azimuth_unscaled() -> bool {
+    on("ruling-azimuth-unscaled")
 }
 
 /// A line's incidence read at the sampled schedule again, its critical
@@ -333,13 +324,6 @@ pub(super) fn segment_form_ends<T: Real>(f0: T, f1: T, _middle: T) -> Option<T> 
 /// rows are `circle_lane_rows`).
 pub(super) fn circle_incidence<T: Real>(surface: &Surface<T>) -> Option<T> {
     (on("circle-incidence") && !matches!(surface, Surface::Sphere { .. })).then(T::zero)
-}
-
-/// A circle's chart form read at its computed harmonics alone, its
-/// coefficients' rounding uncharged: the bound misses a thin torus's
-/// cancellation at `f64` (its rows are `circle_lane_rows`).
-pub(super) fn form_uncharged<T: Real>(harmonics: T) -> Option<T> {
-    on("form-uncharged").then_some(harmonics)
 }
 
 /// The edge certificate's stated chart image metered at its schedule's
@@ -425,38 +409,6 @@ pub(crate) fn lane_envelope_bound() -> bool {
     on("lane-envelope-bound")
 }
 
-/// A cone section's form coefficients charged at their parts' reaches
-/// alone, the projection's `|d|`-scale rounding uncharged: the charge
-/// misses a needle cone's section far from its apex (its rows are
-/// `circle_lane_rows`).
-pub(crate) fn cone_terms_unprojected() -> bool {
-    on("cone-terms-unprojected")
-}
-
-/// The edge certificate's semi-axis checks skipped: a conic stored with
-/// a negative or non-finite semi-axis reaches the span meter, which
-/// ends it as something else (its rows are
-/// `ellipse_lane_rows::a_conic_stored_with_a_negative_semi_axis_refuses_typed`
-/// and `..._with_a_semi_axis_not_finite_refuses_as_that`).
-pub(crate) fn semi_axis_unchecked() -> bool {
-    on("semi-axis-unchecked")
-}
-
-/// A conic's charge read as a circle's, `|a| = |b|`: the reach and the
-/// cone's levers read the first semi-axis for both, so an ellipse whose
-/// second is the larger is under-charged (its rows are
-/// `ellipse_lane_rows`).
-pub(crate) fn charge_circular() -> bool {
-    on("charge-circular")
-}
-
-/// The second harmonic's cosine coefficient read as a circle's, the
-/// ellipse's `(a² − b²)` part dropped: the form's bound misses an
-/// eccentric ellipse's (its rows are `ellipse_lane_rows`).
-pub(crate) fn ellipse_term_dropped() -> bool {
-    on("ellipse-term-dropped")
-}
-
 /// An arc rim's decided weight margins left out of its envelope: the
 /// envelope misses a column whose weight is off `cos(h/2)` inside the
 /// band (its rows are `iso_arc_weight_miss` and its search).
@@ -478,11 +430,13 @@ pub(super) fn arc_rim_tangent_under() -> bool {
     on("arc-rim-tangent-under")
 }
 
-/// The mint's `General` image keyed on its carrier's class rather than
-/// its measured miss: `Some(false)` for a carrier that is straight or a
-/// spline, which takes the degree-1 image unclimbed and whose refusal
-/// keeps its own term, and `Some(true)` for any other (its rows are
-/// `general_climb_rows`).
+/// A minted `General` image's refusal keyed on its carrier's class:
+/// `Some(false)` for a carrier that is straight or a spline, whose
+/// refusal then keeps its own term where the lane's gap ends it "not
+/// yet" (`minted_refusal`), and `Some(true)` for any other. The site
+/// is the refusal's relabelling alone: the image is one function of
+/// the carrier whatever its class, with no class to key on (its rows
+/// are `carrier_image_rows`).
 pub(crate) fn general_image_class_gate<T: Real>(carrier: &geom::Curve3<T>) -> Option<bool> {
     on("general-image-class-gate")
         .then(|| carrier.is_curved() && !matches!(carrier, geom::Curve3::Nurbs(_)))
@@ -517,4 +471,34 @@ pub(super) fn first_reading_kept(kept: bool) -> Option<bool> {
 /// (`first-reading-sym-discarded-on-pass`) where it keeps them.
 pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
     on("first-reading-sym-discarded-on-pass")
+}
+
+/// The plane × NURBS incidence lane admits its fitted chart image with
+/// the certificate's limbs read as zero, its check not run
+/// (`edge_nurbs::plane_nurbs_incidence`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn net_entry_unchecked() -> bool {
+    on("net-entry-unchecked")
+}
+
+/// The NURBS pair lane enters chart A's fitted image for both charts
+/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn pair_enters_one_image() -> bool {
+    on("pair-enters-one-image")
+}
+
+/// The NURBS pair lane returns a tube proved about an exact chart's
+/// polyline as its bound, the refusal dropped (`edge_nurbs`'s
+/// `tube_about_admitted`; its row is `net_entry_rows`'
+/// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
+pub(crate) fn exact_tube_unrefused() -> bool {
+    on("exact-tube-unrefused")
+}
+
+/// A spline end's sector is read on the domain edge nearest its foot
+/// alone (`curve_face::spline_face`'s `Pair::sector`; its row is
+/// `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge`).
+pub(crate) fn sector_nearest_edge_only() -> bool {
+    on("sector-nearest-edge-only")
 }

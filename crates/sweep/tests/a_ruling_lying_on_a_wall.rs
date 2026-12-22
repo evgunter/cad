@@ -232,7 +232,7 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
                 let body = &bb.body;
                 topo::validate_geometric(body, tol)
                     .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-                topo::validate_pseudomanifold(body, &bb.contacts, tol)
+                topo::validate_pseudomanifold(body, bb.contacts(), tol)
                     .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
                 let v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
                 assert!(
@@ -249,7 +249,7 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
                     census,
                     "{label}: F, E, V, shells"
                 );
-                let c = &bb.contacts;
+                let c = bb.contacts();
                 assert_eq!(
                     [
                         c.vertex_vertex().count(),
@@ -409,7 +409,7 @@ fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
             let body = &bb.body;
             topo::validate_geometric(body, tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-            topo::validate_pseudomanifold(body, &bb.contacts, tol)
+            topo::validate_pseudomanifold(body, bb.contacts(), tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
             let m = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
                 .unwrap();
@@ -429,7 +429,7 @@ fn a_ruling_across_an_ellipse_builds_every_op_but_its_slit() {
                 census,
                 "{label}: F, E, V, shells"
             );
-            let c = &bb.contacts;
+            let c = bb.contacts();
             assert_eq!(
                 [
                     c.vertex_vertex().count(),
@@ -479,7 +479,7 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
         };
         let body = &bb.body;
         topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{op}: tier 3: {e:?}"));
-        topo::validate_pseudomanifold(body, &bb.contacts, tol)
+        topo::validate_pseudomanifold(body, bb.contacts(), tol)
             .unwrap_or_else(|e| panic!("{op}: tier 3′: {e:?}"));
         let m =
             topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -558,7 +558,7 @@ fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
             };
             topo::validate_geometric(&bb.body, tol)
                 .unwrap_or_else(|e| panic!("{}: tier 3: {e:?}", label(op)));
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
                 .unwrap_or_else(|e| panic!("{}: tier 3′: {e:?}", label(op)));
             let m =
                 topo::mass_properties(&bb.body, tol, topo::test_support::pinned_resolution(tol))
@@ -608,7 +608,7 @@ fn across_a_wall(
         let (fp, fm) = (face(edge.he_plus), face(edge.he_minus));
         let surface = |f| body.get_face(f).unwrap().surface;
         let (sp, sm) = (surface(fp), surface(fm));
-        let cylinder = |k| matches!(body.get_surface(k), Some(Surface::Cylinder { .. }));
+        let cylinder = |k| matches!(body.get_surface(k), Ok(Surface::Cylinder { .. }));
         let c = body
             .get_curve_geom(edge.curve)
             .and_then(topo::CurveGeom::certified)
@@ -630,7 +630,7 @@ fn across_a_wall(
         let mid = c.carrier().mid_point(t0, t1);
         if c.authority().is_declared() {
             let ruling = match c.carrier() {
-                geom::Curve3::Line(line) => line.dir.dot(Vec3::unit_z()).abs() >= 1.0 - 1e-9,
+                geom::Curve3::Line(line) => line.dir.get().dot(Vec3::unit_z()).abs() >= 1.0 - 1e-9,
                 _ => false,
             };
             let on_seam = seams
@@ -733,7 +733,8 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         }
         // The plane `y = 0`, read within a tolerance on its stored data.
         let on_flat = |k| match bb.body.get_surface(k) {
-            Some(Surface::Plane { origin, normal, .. }) => {
+            Ok(Surface::Plane { frame, .. }) => {
+                let (origin, normal) = (frame.origin(), frame.axis());
                 normal.dot(Vec3::unit_y()).abs() >= 1.0 - 1e-12 && origin.y.abs() <= 1e-12
             }
             _ => false,
@@ -755,7 +756,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-            let moved = topo::finish(moved, tol)
+            let moved = topo::finish(topo::Built::of(moved), tol)
                 .unwrap_or_else(|e| panic!("{op}, d = {d}: the moved body is finished: {e:?}"));
             topo::validate_geometric(&moved, tol)
                 .unwrap_or_else(|e| panic!("{op}, d = {d}: tier 3: {e:?}"));
@@ -810,7 +811,10 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// first rod first escalate on the sector reading's `conic_bend` first,
 /// and the other three keep the `CurvedPierceUnsupported` frontier: the
 /// walk's clear reading decides zero there, a decided reading the band
-/// does not cut, which is the frontier's and not an escalation. At 200
+/// does not cut, which is the frontier's and not an escalation. At ε
+/// 1e-12 those three escalate on the meeting instead: the walk reads the
+/// rims' level at a point of the first `1.5525e-12` from the second, the
+/// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
 /// of a face (`bool_vertex_face_side`), the second on the meeting, the
 /// transverse arm's swing (`curve_pair_pose_swing`). None reads the
@@ -899,6 +903,11 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {
                     (80, true) => escalated(&res, coincidence(Coincide::SectorSide), "conic_bend"),
+                    // At ε 1e-12 the coplanar walk reads a's rim at a point
+                    // 1.5525e-12 from b's, clear inside the band: in band.
+                    (80, false) if tol.eps() == 1e-12 => {
+                        meeting(&res, "curve_pair_coplanar_sub_side");
+                    }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
                         matches!(res, Err(BooleanError::CurvedPierceUnsupported { .. })),
@@ -933,7 +942,7 @@ fn one_body(label: &str, op: &str, res: Result<BooleanResult<f64>, BooleanError>
         panic!("{label}: one body: {res:?}");
     };
     topo::validate_geometric(&bb.body, tol).unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-    topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+    topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
         .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
     let m = topo::test_support::pinned_volume(label, &bb.body, tol);
     let want = 3.0 * PI * 0.01 * 0.01;
@@ -1001,7 +1010,7 @@ fn two_slanted_bottoms_crossing_on_one_wall_build_every_op() {
             };
             topo::validate_geometric(&bb.body, tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol)
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
                 .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
             let m =
                 topo::mass_properties(&bb.body, tol, topo::test_support::pinned_resolution(tol))

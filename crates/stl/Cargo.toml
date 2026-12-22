@@ -25,6 +25,12 @@ probe = ["mesh/probe"]
 mesh = { path = "../mesh" }
 
 [dev-dependencies]
+# Distinct solid and face keys for a hand-built mesh of several solids
+# (`tests/a_mesh_that_bounds_no_region_is_not_written.rs`).
+slotmap = { workspace = true }
+# The agreement pin of a certificate read by its support (geom-brep's
+# `read-pins-testing`), on in this crate's tests only.
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # The shared Rust reader for this crate's source-text guards.
 test-utils = { path = "../test-utils" }
 # Building acceptance bodies end-to-end for the export tests and the
@@ -40,7 +46,11 @@ profile = { path = "../profile", features = ["test-support"] }
 # default and named only from this table, so no shipped build of this
 # crate or of `sweep` reaches the module.
 sweep = { path = "../sweep", features = ["test-support"] }
-topo = { path = "../topo" }
+# `test-support` ON: the REST-union suites build their operands from
+# `topo::test_support`'s brick fixtures.
+topo = { path = "../topo", features = ["test-support"] }
+# The glued REST unions' acceptance rows pin STEP export beside STL.
+step-export = { path = "../step-export" }
 # The acceptance-export example states the resolution it reads the exact
 # volume at as a `quantity::Length`.
 quantity = { path = "../quantity" }

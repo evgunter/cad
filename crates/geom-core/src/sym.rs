@@ -48,14 +48,16 @@
 //! # The DAG, and what is opaque in it
 //!
 //! Nodes are `Param(symbol)`, `Lit(f64 bits)`, `Pi`, `Add`/`Sub`/`Mul`/
-//! `Neg`/`Powi`, `Div` as `Mul(a, Inv(b))`, and OPAQUE atoms for every
+//! `Neg`/`Powi`, `Div` as a quotient read as `a·b⁻¹`, and OPAQUE atoms for every
 //! other [`Real`] operation (`sqrt`, `abs`, the trigonometric family,
 //! `floor`, `min`, `max`, `copysign`, and the span-hull seam), keyed by
 //! the normal form of their arguments. Two atoms whose arguments have
 //! the same normal form are the SAME indeterminate — which is what lets
 //! `sqrt(x² + y²) − sqrt(y² + x²)` cancel — and an atom applied to a
 //! zero form folds to the value the function takes at zero where that
-//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`).
+//! value is rational (`sqrt 0 = 0`, `cos 0 = 1`, `acos 0 = π/2`). A
+//! posed reading of [`Real`] is a reading node whose form is its plain
+//! formula's ([`scalar`]).
 //!
 //! The periodic reducers are deliberately NOT overridden: [`Real`]'s
 //! defaulted bodies are a fixed composition of `÷`, [`Real::floor`], `·`
@@ -83,8 +85,8 @@
 //! **The constant fold, by measurement** (M10-8; the first rule of the
 //! shipped set, [`SymRules::shipped`]): **A0** — `sqrt(c)` and `abs(c)`
 //! of a constant form fold to the exact rational — in a second walk
-//! ALONGSIDE the plain form (the plain form is asked first and stays
-//! M10-7's, so nothing it proves is lost), over an arbitrary-precision
+//! ALONGSIDE the plain form (the plain form is asked first and no rule
+//! rewrites it, so nothing it proves is lost), over an arbitrary-precision
 //! coefficient ring bounded at [`rational::COEFF_BITS`]. That alone moves R2's
 //! filleted bracket's whole-certifying box from `3.7e1 · ε` to
 //! `3.9e2 · ε` (10.4×) and R1's annulus from `2.0e1 · ε` to `7.8e2 · ε`
@@ -113,10 +115,11 @@
 //! **What the tier cannot prove, a constructor can state.** E12 keeps
 //! a recourse in reserve for exactly the rim residual above —
 //! discharge by PROVENANCE — and [`Sym::register_equal`] is it: a
-//! session-level record that two DAG nodes denote one function of the
-//! parameters, made by the site that GUARANTEES it
-//! (`sweep::swept::register_rigidity`, whose doc comment carries
-//! the proof), verified in the lane scalar at the moment it is made,
+//! record that two DAG nodes denote one function of the parameters,
+//! read by the node that made it and the nodes it feeds
+//! ([`MintScope::node`]), made by the site that GUARANTEES it
+//! (`Arc2::register_endpoints`' callers, each of whose doc comments
+//! carries the proof), verified in the lane scalar at the moment it is made,
 //! refused typed when it lies, and consulted by a THIRD normal-form
 //! walk beside the plain one and the early one.
 //!
@@ -139,16 +142,24 @@
 //! alias is transitive, so facts stated at two constructions chain. A
 //! profile arc's construction (the path door's, through
 //! `Arc2::register_endpoints`) states the endpoint facts its algebra
-//! proves in the sketch: the rim at each end is the radius, and the
-//! carrier's end is the far vertex. The sweep that places the arc states only rigidity
-//! (`sweep::swept::register_rigidity`, `register_placed_carrier_end`):
-//! the placed rim is the sketch rim, and the placed carrier at its span
-//! is the sketch carrier's end, placed — the latter same-object because
-//! `Curve3::eval`'s `Circle` arm DELEGATES to a `Real`-bounded door
-//! (`Curve3::circle_at`) the registrant calls too, so the node it
-//! states the identity about is the node the certifier asks about.
+//! proves in the sketch: the landing from each end is the other, the
+//! carrier's end is the far vertex, and the centre plus the radius
+//! along each recorded radial is the vertex it points at
+//! (`Arc2::register_radials`). None of them takes a root: an arc stores
+//! its radius as the literal its construction decided, so each holds at
+//! every value of the construction's inputs. That a RIM is the radius
+//! is not among them: `sqrt(r²)` against `r` holds only where a gate
+//! decided `r` positive, which is no function of the parameters to
+//! register, and its readers ask the rationalized gap instead.
 //!
-//! The revolve's latitude carriers (`sweep::revolve::surfaces` and
+//! The sweep that places an arc states only rigidity
+//! (`sweep::swept::register_placed_carrier_ends`): the placed carrier
+//! at its start and at its span is the placed sketch point the recorded
+//! radial, and the radial turned by the sweep, reaches — same-object
+//! because `Curve3::eval`'s `Circle` arm DELEGATES to a `Real`-bounded
+//! door (`Curve3::circle_at`) the registrant calls too, so the node it
+//! states the identity about is the node the certifier asks about. The
+//! revolve's latitude carriers (`sweep::revolve::surfaces` and
 //! `::full`) state nothing: their `u_ref` is the revolve's seam
 //! direction, so a latitude through its point is an identity the plain
 //! form proves.
@@ -217,20 +228,18 @@
 //! at `θ = 4·atan b` (the lowering's stored sweep) and the carrier's
 //! `cos t`, `sin t` at `t = (i/8)·σ·θ` (the span, the sweep signed by
 //! the decided turn σ) — are then rational functions of the same atoms,
-//! and **rules A/B per node** ([`SymRules::early_ab`]) close the ring:
-//! the substitution is linear (`algebra::poly_subst_square` accumulates
-//! one numerator over one common denominator), bounded by
-//! [`EARLY_STEPS`] and [`EARLY_AB_TERMS`], and skipped on a form past
-//! the size cap. With them, the early walk also takes the **zero
-//! normalization** `0/d + x = x`, `0/d · x = 0` (`combine`): the
-//! quotient form cancels no common factor, so a zero numerator dragged
-//! its denominator into every sum — an arc's `n̂ · apothem` at bulge one
-//! is `0/‖chord‖`, its centre became `mid·‖chord‖/‖chord‖`, and rule A
-//! expanded the `‖chord‖²` that rode along into polynomials of rising
-//! degree with 53-bit coefficients that froze at every ring width.
-//! All three are behind dials; [`SymRules::without_the_algebra`] is
-//! M10-9's tier bit for bit, and `m10_9_pins_interval` holds M10-9's
-//! rows under it.
+//! and **rules A/B** close the ring: rule A as the walk's product
+//! forms (`form`'s root relation, `sqrt(X)² = X`), rule B per node
+//! ([`SymRules::early_ab`]), its substitution linear
+//! (`algebra::poly_subst_square` accumulates one numerator over one
+//! common denominator) and bounded by [`EARLY_STEPS`] and
+//! [`EARLY_AB_TERMS`]. A zero numerator drags no denominator: the form
+//! is in lowest terms, so an arc's `n̂ · apothem` at bulge one, once
+//! `0/‖chord‖`, is the form zero where it is formed.
+//! The rules are behind dials; [`SymRules::without_the_algebra`] is
+//! M10-9's set of rules (over today's plain form, which is in lowest
+//! terms: `sym::form`), and `m10_9_pins_interval` holds
+//! M10-9's rows under it.
 //!
 //! **What it reached on the plate, at the nominal** — a record, in the
 //! receipt's columns of the day (theorem / gated / registered /
@@ -353,87 +362,33 @@
 //! before. What the PLAIN form alone reaches is
 //! [`form`]'s own docs.
 //!
-//! # Rule E — the quotient's common factor (SYM-5)
+//! # Lowest terms — what was rule E (SYM-5)
 //!
-//! **What a normalisation costs the plain form, and what it buys
-//! back.** [`form`]'s quotient cancels no common factor, so a unit
-//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` —
-//! leaves `A` in both halves of everything built from it, each further
-//! normalisation multiplies the shared power and each square doubles
-//! it. [`SymRules::common_factor`] divides that factor out in the
-//! EARLY walk, at every node: the monomial both halves share, and then
-//! the whole quotient when the numerator is a rational multiple of the
-//! denominator. Both are equalities of rational functions wherever the
-//! denominator is non-zero, which clause 1 guarantees; `quotient`
-//! carries the argument and the shapes it must not fold.
+//! **A normalisation's shared factor is gone by construction.** A unit
+//! vector — `v / sqrt(v·v)`, three quotients over one atom `A` — once
+//! left `A` in both halves of everything built from it, each further
+//! normalisation multiplying the shared power, and the already-unit
+//! vector's own norm `sqrt(P/P)` was the number one carried as an
+//! opaque atom. SYM-5's rule E divided the shared monomial out per
+//! node in the early walk. The normal form now does it in both walks
+//! and for every factor, not only a monomial: every [`form::Form`] is
+//! a quotient IN LOWEST TERMS over keyed, pairwise-coprime,
+//! square-free denominator factors, with an in-repo multivariate GCD
+//! ([`gcd`]) behind exact trial division by the held keys. `P/P` is
+//! the constant one at the operation that forms it, so `sqrt(P/P)` is
+//! A0's `sqrt(1)`. [`form`]'s header carries the invariant, the root
+//! relation the product applies in the walk that knows the roots, and
+//! the budget split (a reach bound on a held half, a separate work
+//! bound on term pairs that fails typed `Budget`); there is no dial,
+//! because the form has one shape.
 //!
-//! **What it reaches, measured** (the tilted derived frame:
-//! `Datum::Frame { u: (1,0,0), v: (0,1,t) }`, a cube extruded from it,
-//! a `FaceFrame` on its cap, a boss on that —
-//! `editor-core/tests/m10_derived_frame_tilted_interval`). With the
-//! rule off the derived boss refuses under `Guided` at every rung
-//! (`carrier_endpoint_start` at `[0, 1.8e-2]` under the plain form and
-//! A0, `newell_plane_residual` straddling under the shipped set, 632
-//! frozen on DEGREE with kids at total degree 69–128) while its
-//! authored twin certifies; with it on the derived boss certifies
-//! where the twin does at `ε/8` and `1e-3` — NOT at `5e-2`, where the
-//! refusal left is the value channel's (a clause-1 `Invalid` margin,
-//! `work/props/a-widened-derived-placement-normalises-a-straddling-newell-sum`)
-//! and the tier has already proved the residual zero. Raising
-//! the budget to 4,096 / 65,536 does NOT do it — 483 frozen and the
-//! same refusal — so this is reach and not a cost wall. The frozen
-//! forms carry `sqrt(P/P)` for a degree-8 `P`: the number one, held as
-//! an opaque atom because neither half of `P/P` is a constant for A0
-//! to read.
-//!
-//! **What it moves on the measured documents** (`m10_bulge_interval`,
-//! `m10_10_pins_interval`): R1's boss at `bulge = 2`
-//! `carrier_on_surface_2` 63/0/0/27 → 81/0/0/9 in THEOREMS — 18
-//! numeric decisions became theorems — `witness_on_surface_2`
-//! 7/0/0/3 → 9/0/0/1, and `carrier_matches_mapped_source` 72/0/48/6 →
-//! 72/0/54/0 through the door; its whole-certifying CEILING moves
-//! `8.2611e2 · ε → 9.3559e2 · ε` (1.13×), which is the move
-//! `work/decide/rule-d-reaches-the-unit-bulge-only` measured a 512-bit
-//! ring making and the rule makes at [`rational::COEFF_BITS`]. The
-//! D-tab's `carrier_endpoint_start` 24/0/8/4 → 24/0/12/0 on both
-//! spellings, and its `carrier_matches_mapped_source` 126/0/36/18 →
-//! 126/0/42/12 on the literal against 126/0/38/16 on the parameter —
-//! the one row where the two spellings part. **No count falls
-//! anywhere, and no ceiling on the five measured documents moves by a
-//! digit** (plate, annulus, link, bracket, pad: the bracket at both
-//! ends and the counts at ceiling + δ are identical with the rule on
-//! and off).
-//!
-//! **What it costs** — on the affordability line's OWN instrument, one
-//! whole-box leaf (`m10_10_leaf_cost_with_and_without_the_algebra`),
-//! release, rule E off → on: plate at `1e2 · ε` 0.132 → 0.358 s, plate
-//! at its REAL study 0.141 → 0.340, annulus 0.120 → 0.287, bracket
-//! 0.438 → **1.699**, link 3.312 → **2.427**, pad 3.850 → **14.404**.
-//! The line is 1.6 s, so the bracket, the pad AND the link are over it
-//! — the link at BOTH dials, and cheaper with the rule than without,
-//! because the forms the rule shrinks are the ones the walk then
-//! multiplies. That is a disclosed deviation and not a silence.
-//!
-//! On the OTHER instrument — one probe of the ceiling bisection, which
-//! is not what the line is defined for — the same five read
-//! 0.23 → 0.47, 0.17 → 0.34, 0.53 → 1.23, 3.42 → 2.28 and
-//! 3.73 → 10.90. It SHIPS on the balance: a document class the tier
-//! could not reach at all, a ceiling moved on a sixth, four pinned
-//! splits raised, nothing lost, and the pad and the bracket are
-//! documents the tier already carries at no dial.
-//! [`SymRules::without_rule_e`] is M10-10's tier bit for bit.
-//!
-//! **The reach is the DOCUMENT's, not a class.** Reached: the tilt
-//! about `v` above, non-unit authored axes, and derived frames stacked
-//! two deep — under `Pinned` that document certifies at both dials and
-//! the rule is what makes it affordable (219.4 s off against 1.1 s on),
-//! and under `Guided` the rule takes its refusals 4 → 1, the one left
-//! being the value channel's clause-1 `Invalid` on the boss. NOT
-//! reached: a tilt about `u`, where the rule turns the degree wall
-//! into a TERM wall, and a `FaceFrame` on a REVOLVED body's cap, which
-//! neither dial certifies. [`quotient`]'s header carries the mechanism
-//! and `editor-core/tests/m10_derived_frame_tilted_interval`'s
-//! `sym5_the_reach_on_documents_the_unit_did_not_build` the numbers.
+//! **What the rule was measured to reach stays reached**: the tilted
+//! derived frame (`editor-core/tests/m10_derived_frame_tilted_interval`)
+//! and R1's boss at bulge 2 (`m10_bulge_interval`, `m10_10_pins_interval`)
+//! are the rows that pin it. The scale step's sign convention is the
+//! form's: a denominator is monic, so the rules that read a form's
+//! SYNTAX (`manifest::nonneg`, `signed::poly_sqrt`) read one
+//! representative per rational function.
 //!
 //! # Rule F — the manifest sign (SYM-8)
 //!
@@ -445,7 +400,7 @@
 //! OPAQUE atoms, so a frame built through them carries two
 //! indeterminates that stand for nothing the tier can cancel against.
 //! On a `FaceFrame` over a body extruded from a frame tilted about `u`
-//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — an `Inv` of a `sqrt`
+//! (`u = (1,0,t)`) that `z` is `1/sqrt(P(t))` — a reciprocal of a `sqrt`
 //! atom, positive wherever it has a value at all — and the `abs` over
 //! it is an atom UNRELATED to the `sqrt` it was built from, so nothing
 //! downstream cancels and the squares freeze.
@@ -593,7 +548,7 @@
 //! 0.21 → 0.20 and 0.59 → 0.58 seconds a probe. The rule is free to
 //! within the measurement's noise and slightly cheaper on most
 //! documents — it removes indeterminates and mints none.
-//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's tier bit for bit;
+//! [`SymRules::without_rules_f_g_and_the_read`] is SYM-5's set of rules;
 //! [`SymRules::without_rule_f`] shuts rule F alone.
 //!
 //! **The negative arm's cost on the same instrument** (SYM-12, release,
@@ -660,19 +615,19 @@
 //! payload bits)` — never a sequence number. An id is therefore the same
 //! under every rayon schedule and every insertion order, structural
 //! sharing is free, and two builds of the same expression memoize the
-//! same normal form. The hash-consing table is per-leaf-replay
-//! ([`with_session`]), holds nothing across leaves, and is dropped with
-//! the leaf; so are the early and door memos, the per-node
-//! reduction's memo (`reduce_per_node`), the registry and the parameter
-//! brackets.
+//! same normal form. Outside a drive the hash-consing table is the
+//! session's ([`with_session`]) and is dropped with it. The early memo,
+//! the per-node reduction's memo (`reduce_per_node`) and the parameter
+//! brackets are a leaf's; the registry, the door memo and the retry
+//! memos are a document node's and are dropped with its scope
+//! ([`MintScope::node`]).
 //!
-//! **The PLAIN memo is the exception, and it is per DRIVE when a drive
-//! installs one** ([`DriveMemo`], [`with_session_memo`] and
-//! [`with_session_memo_retry`]). It serves the plain walk and nothing
-//! else — never the early or door walk, and never a retry's: a retry's
-//! forms live in the session's own retry tables ([`SymRetry`]) and are
-//! dropped with the leaf, and the plain rung a drive memo serves is the
-//! one rung no retry re-asks. A node's
+//! **The expression table, the plain forms and the atom records are per
+//! DRIVE when a drive installs a table** ([`DriveMemo`],
+//! [`with_session_memo`] and [`with_session_memo_retry`]). The table
+//! serves the plain walk and nothing else — never the early or door
+//! walk, and never a retry's, and the plain rung is the one rung no
+//! retry re-asks. A node's
 //! plain form is a function of its id, the budget and the two dials the
 //! plain walk consults, and of nothing else: the walk reads no value,
 //! every atom in it is opaque, and rule A0 is the only rule. So a form
@@ -680,8 +635,8 @@
 //! build — the argument this section already makes for two occurrences
 //! of a node inside one leaf, applied across leaves. `DriveMemo`'s own
 //! header carries the argument whole, the one premise that is not a
-//! content hash (an `Opaque` id is a per-leaf SEQUENCE number, pinned
-//! by execution), and the lock discipline.
+//! content hash (an `Opaque` id is the name it was minted under,
+//! [`mint`]), and the lock discipline.
 //!
 //! Distinct expressions colliding on a 128-bit content hash would be a
 //! soundness break; this is the standard hash-consing assumption and it
@@ -742,29 +697,23 @@
 //! the M10-3 slab and the two-hole plate at their nominals; the rows
 //! are `editor-core/tests/m10_sym_profile_interval`, the tables and
 //! the re-run method
-//! `work/sym/symbolic-tier-costs-95-percent-of-the-m10-3-drive`.
+//! `work/tier/symbolic-tier-costs-95-percent-of-the-m10-3-drive`.
 //!
-//! **Who asks for the forms.** The `Decide` impl has three callers of
+//! **Who asks for the forms.** The `Decide` impl has two callers of
 //! the walks and only one is the tier deciding: its DECISION path asks
-//! a form only where the numeric channel cannot answer; the
-//! contradiction CHECK runs the discharge on every DEFINITE margin —
-//! at an EXACT witness wherever debug assertions are on (dev, test,
-//! and this workspace's release profile, so every profile measured
-//! here and only the published build not), and at an INEXACT one in
-//! every profile, because there it is a receipt column and not an
-//! assertion ([`SymCounts::theorems_disputed`]); and the shape report,
-//! when installed, renders
-//! blocked residuals through the walks. On the slab at its nominal the
-//! decision path builds 9,686 plain forms in 980 calls and 36 early
-//! forms in 16; the assertion builds 918 plain and 1,958 early forms
-//! in 510 calls each — a tenth of the plain walk's forms and 95 % of
-//! the early walk's, so the slab's `reduce_steps` count (1,994 calls)
-//! is the assertion's. Over the chamber drive it is 1.57 M of 19.1 M
-//! plain forms and 3.18 M of 3.35 M early forms, 43 s of 162 s in
-//! the walks. On the plate at its nominal the assertion freezes 488 of
-//! 1,312 (360 of the plain walk's 1,044 `frozen`), the decision path
-//! 824. The plain walk's freezes are the drive's frozen SET whoever
-//! asked for them ([`SymCounts::frozen`]).
+//! a form only where the numeric channel cannot answer and the point
+//! reading ([`point`]) does not refute the margin, and the shape
+//! report, when installed, renders blocked residuals through the walks.
+//! A definite numeric sign asks the tier nothing; the test instrument
+//! (`sym::contradiction`) walks the margins a build decided definite,
+//! after the build, and no shipped build contains it. The instruction
+//! and form counts below are an UPPER bound on the tier's cost: each
+//! includes a walk of every definite margin (918 plain and 1,958 early
+//! forms on the slab's nominal, 1.57 M of the chamber drive's 19.1 M
+//! plain forms), which no build pays
+//! (`work/tier/symbolic-tier-costs-95-percent-of-the-m10-3-drive` owes
+//! the re-take). The plain walk's freezes are the drive's frozen SET
+//! whoever asked for them ([`SymCounts::frozen`]).
 //!
 //! **The tier's instructions are TERM STORAGE, then the walk itself;
 //! arithmetic is second on the plate and degree is nowhere on the
@@ -817,8 +766,8 @@
 //! the three documents say so between them. The slab halves because the
 //! plain walk is half of its replay and nearly all of it is
 //! recomputation. The plate moves by a fifth, because half of it is the
-//! per-node rule A/B reduction inside the EARLY walk, which consults
-//! the leaf's registry and stays per leaf. And a boss on a derived
+//! per-node rule A/B reduction inside the EARLY walk, which reads the
+//! leaf's parameter brackets and stays per leaf. And a boss on a derived
 //! frame over a tilted datum — every leaf refused, the early walk the
 //! whole cost — moves by NOTHING: 275.8 s with the memo on against
 //! 276.1 s with it off at 48 leaves (R2's reading). A drive of that
@@ -1019,10 +968,9 @@
 //! session's DAG cannot manufacture a theorem that a fully-recorded replay
 //! would not also reach.
 
-use core::cell::{Cell, RefCell};
+use core::cell::RefCell;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
@@ -1033,6 +981,10 @@ use crate::tolerance::Tol;
 /// The atom algebra: the rule A/B reductions over a residual.
 #[path = "sym/algebra.rs"]
 mod algebra;
+/// The test instrument that checks the tier's algebra and the registry
+/// against the definite signs a build decided (test-only).
+#[cfg(feature = "sym-revalue-testing")]
+pub mod contradiction;
 /// The deferring session: decisions taken numerically, the Zeros a
 /// reader asks about discharged afterwards.
 #[path = "sym/deferred.rs"]
@@ -1041,6 +993,9 @@ pub mod deferred;
 /// and the pure operations on a form.
 #[path = "sym/form.rs"]
 mod form;
+/// The multivariate gcd over `Q` that keeps a form in lowest terms.
+#[path = "sym/gcd.rs"]
+mod gcd;
 /// Rule F: the manifest sign — `copysign` and `abs` atoms whose sign
 /// the form already shows, and the non-negativity predicate rule D
 /// shares with it.
@@ -1050,12 +1005,20 @@ mod manifest;
 /// outlives a leaf, and the argument that lets it.
 #[path = "sym/memo.rs"]
 pub mod memo;
+/// The name a value with no expression is minted under: the scope open
+/// on the minting thread and the value's ordinal there.
+#[path = "sym/mint.rs"]
+pub mod mint;
+/// The point reading: the refuter a decision at `Sym<Interval>` asks
+/// before the tier, and its test-only instrument.
+#[path = "sym/point.rs"]
+pub mod point;
 #[cfg(feature = "sym-profile-testing")]
 pub mod profile;
-/// Rule E: the quotient's common factor — the shared monomial divided
-/// out, and a constant ratio folded to its constant.
-#[path = "sym/quotient.rs"]
-mod quotient;
+/// The structural question: whether an expression is zero as a function
+/// of the document's variables, asked of the expression.
+#[path = "sym/question.rs"]
+mod question;
 /// The coefficient tower: the exact rational the normal form's
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
@@ -1074,6 +1037,9 @@ pub mod revalue;
 /// split rests on.
 #[path = "sym/root.rs"]
 mod root;
+/// The scalar and the one function that makes its numbers (EX2).
+#[path = "sym/scalar.rs"]
+mod scalar;
 /// The decision read — the one value the tier reads (a parameter
 /// bracket in certification arithmetic) and the arm it certifies at the
 /// decision door and at `min`/`max` — and the exact polynomial square
@@ -1089,8 +1055,14 @@ mod trig;
 mod turn;
 
 use form::{Form, Poly, powi_form, within};
+// The read door (ERROR-DESIGN E12): what a margin over a box reads
+// where its value leaves its sign unsettled. Its docs are its own.
+mod read;
 pub use memo::{DriveMemo, MemoSize};
+pub use mint::{MintGuard, MintScope};
 use rational::Rat;
+pub use read::{LaneBox, ReadCounts, read_counts};
+pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
 
@@ -1194,13 +1166,24 @@ impl ParamSymbol {
 enum SymOp {
     Param,
     /// **One untracked real**, minted by [`Sym::opaque`]: a value whose
-    /// expression this session did not build, carrying a per-session
-    /// sequence number in its payload so that each such value is its
-    /// OWN unknown. Never keyed by the value's bits — two intervals
+    /// expression this session did not build, carrying the name it was
+    /// minted under ([`mint`]: its scope and its ordinal there) so that
+    /// each such value is its OWN unknown. Never keyed by the value's
+    /// bits — two intervals
     /// that happen to be equal are still two different reals, and
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at, minted under a name as an opaque value is and
+    /// carrying its number beside the name ([`SymNode::place`]). It is a
+    /// constant of the run that chose it, so a read over that run's box
+    /// takes its number as its enclosure; it is not a function of the
+    /// parameters, since a build at other values would choose another,
+    /// so the normal form keeps it an indeterminate of its own (the
+    /// node's id, which hashes its name and number together) and the
+    /// re-valuation instrument reads no value for it.
+    Place,
     Lit,
     Pi,
     Add,
@@ -1222,8 +1205,10 @@ enum SymOp {
     /// large exponent freezes rather than allocating its way to the
     /// ceiling.
     Powi,
-    /// `1/x` — an atom, so `Inv(b)·b` does not fold to one.
-    Inv,
+    /// `a / b`, numbered so, and read by the form as `a·b⁻¹`, so
+    /// `(a/b)·b − a` is the zero form and a quotient of two constants is
+    /// the rational it denotes.
+    Quotient,
     Sqrt,
     Abs,
     Sin,
@@ -1233,6 +1218,9 @@ enum SymOp {
     Acos,
     Atan,
     Floor,
+    /// `x − sin x` ([`Real::less_sin`]): one function, so one atom,
+    /// re-valued through the door that valued it.
+    LessSin,
     Atan2,
     Min,
     Max,
@@ -1249,13 +1237,23 @@ enum SymOp {
     /// can carry different enclosures, so keying it by form would claim
     /// an equality that does not hold.
     Hull,
-    /// **The free parameter of a limb-2 identity**
+    /// **The free parameter of a carrier limb's identity**
     /// ([`Decide::free_identity`]): a carrier's parameter left free, one
     /// indeterminate whatever value it was minted at. Never bracketed —
     /// no session records a range for it — so the decision read
     /// ([`signed`]) encloses no form that holds it, and it reaches the
     /// zero test alone.
     Free,
+    /// **A posed reading** of [`Real`] ([`scalar::Posed`] in the
+    /// payload): its one child is the plain formula's node, whose form
+    /// is its form, and its second slot the [`SymOp::Group`] holding the
+    /// operands its number is made from ([`scalar::operands`]).
+    Reading,
+    /// **A grouping entry**: up to three operands of a reading in its
+    /// slots (two and the next group where more follow), how many in
+    /// all in its payload. No number and no children, so no expression
+    /// walk meets it.
+    Group,
 }
 
 impl SymOp {
@@ -1271,7 +1269,6 @@ impl SymOp {
             Self::Mul => 6,
             Self::Neg => 7,
             Self::Powi => 8,
-            Self::Inv => 9,
             Self::Sqrt => 10,
             Self::Abs => 11,
             Self::Sin => 12,
@@ -1289,16 +1286,27 @@ impl SymOp {
             Self::Opaque => 24,
             Self::Select => 25,
             Self::Free => 26,
+            Self::LessSin => 27,
+            Self::Quotient => 28,
+            Self::Reading => 29,
+            Self::Group => 30,
+            Self::Place => 31,
         }
     }
 
     /// How many of the node's three child slots this op reads.
     fn arity(self) -> usize {
         match self {
-            Self::Param | Self::Opaque | Self::Lit | Self::Pi | Self::Free => 0,
+            Self::Param
+            | Self::Opaque
+            | Self::Place
+            | Self::Lit
+            | Self::Pi
+            | Self::Free
+            | Self::Group => 0,
             Self::Neg
             | Self::Powi
-            | Self::Inv
+            | Self::Reading
             | Self::Sqrt
             | Self::Abs
             | Self::Sin
@@ -1307,7 +1315,8 @@ impl SymOp {
             | Self::Asin
             | Self::Acos
             | Self::Atan
-            | Self::Floor => 1,
+            | Self::Floor
+            | Self::LessSin => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -1315,6 +1324,7 @@ impl SymOp {
             | Self::Min
             | Self::Max
             | Self::Copysign
+            | Self::Quotient
             | Self::Hull => 2,
             Self::Select => 3,
         }
@@ -1333,9 +1343,9 @@ struct SymNode {
 }
 
 impl SymNode {
-    /// **The one spelling of a literal's node**: what
-    /// [`Real::from_f64`], `zero` and `one` intern, and what
-    /// [`SpanLocate::plain_constant`] recomputes to recognise one.
+    /// **The one spelling of a literal's node**: what `Sym::literal`
+    /// interns ([`Real::from_f64`], `zero`, `one`), and
+    /// what [`SpanLocate::plain_constant`] recomputes to recognise one.
     fn literal(x: f64) -> Self {
         SymNode {
             op: SymOp::Lit,
@@ -1352,18 +1362,57 @@ impl SymNode {
         &self.kids[..self.op.arity()]
     }
 
-    /// The free indeterminate this node's form IS, where it is one —
-    /// a parameter, an opaque value, a limb identity's free parameter
-    /// ([`SymOp::Free`]) or a hull — and `None` for every
-    /// other op, whose form is built from its children's.
-    fn free_indet(&self) -> Option<u128> {
+    /// An opaque value's node: its NAME (the mint scope and the ordinal
+    /// there, [`mint`]) in the one layout a named node has: the ordinal
+    /// in the payload, the scope's name in the first child slot. The
+    /// slots hold no node: the op's arity is zero, so [`Self::kids`],
+    /// which is what a walk of a node's children reads, is empty, and a
+    /// reader of the raw slots reads them by an op that has children.
+    fn opaque(scope: u128, ordinal: u64) -> Self {
+        SymNode {
+            op: SymOp::Opaque,
+            payload: ordinal,
+            kids: [SymId(scope), SymId::UNRECORDED, SymId::UNRECORDED],
+        }
+    }
+
+    /// The indeterminate an [`SymOp::Opaque`] node is.
+    fn opaque_indet(&self) -> u128 {
+        indet_opaque(self.kids[0].0, self.payload)
+    }
+
+    /// A place's node: its name in an opaque node's layout, and its
+    /// number's bits in the second child slot, which holds no node.
+    fn place(scope: u128, ordinal: u64, x: f64) -> Self {
+        SymNode {
+            op: SymOp::Place,
+            payload: ordinal,
+            kids: [
+                SymId(scope),
+                SymId(u128::from(x.to_bits())),
+                SymId::UNRECORDED,
+            ],
+        }
+    }
+
+    /// The number a [`SymOp::Lit`] or [`SymOp::Place`] node holds; `None`
+    /// for any other node.
+    fn held_number(&self) -> Option<f64> {
         match self.op {
-            SymOp::Param => Some(indet_param(self.payload)),
-            SymOp::Opaque => Some(indet_opaque(self.payload)),
-            SymOp::Free => Some(INDET_FREE),
-            SymOp::Hull => Some(indet_hull(self.kids[0], self.kids[1])),
+            SymOp::Lit => Some(f64::from_bits(self.payload)),
+            SymOp::Place => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
             _ => None,
         }
+    }
+
+    /// The indeterminate a [`SymOp::Place`] node is: the node's own id,
+    /// which hashes its name and its number together, so it is this
+    /// node's alone and a reader holding the indeterminate finds the node
+    /// (and its number) in the expression table. Two places are two
+    /// unknowns whatever their numbers, and one name that two sessions
+    /// bound to two numbers is two unknowns too.
+    fn place_indet(&self) -> u128 {
+        self.id().bits()
     }
 
     fn id(&self) -> SymId {
@@ -1388,13 +1437,43 @@ impl SymNode {
 /// frozen count is the evidence for whatever it is set to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SymBudget {
-    /// The most terms one form may hold.
+    /// **The REACH**: the most terms one half of a held form may keep,
+    /// after its cancellations — a form past it freezes. What one
+    /// operation may spend on the way is [`SymBudget::max_work`].
     pub max_terms: usize,
     /// The largest total degree one form may reach.
     pub max_degree: u32,
 }
 
+/// The work bound per term of reach ([`SymBudget::max_work`]). Measured
+/// on the box mitre, the form that sets the door's budget: its largest
+/// product is 30 810 term pairs for forms held at 395 terms, a ratio of
+/// 78; 128 is that rounded up to a power of two, so the door's 512
+/// terms afford 65 536 pairs.
+const WORK_PER_TERM: usize = 128;
+
 impl SymBudget {
+    /// **The WORK bound**: the most term pairs one product or one root
+    /// substitution may form, the coefficient operations one gcd or
+    /// square-free split may spend, and the steps one exact division
+    /// may take — a cost, where [`SymBudget::max_terms`] is the REACH,
+    /// the size a held form may keep per half after its cancellations.
+    /// A product past it is refused before it is built and its node
+    /// freezes typed `Budget`; so is a root substitution, except inside
+    /// a sum or a product, where its power is held instead. A held
+    /// power, and a gcd or a division past the bound, which makes no
+    /// cancellation, mark the node as the budget's
+    /// ([`form::fell_short`]), so a decision such a form leaves
+    /// unproven reads `Budget` too. A form in
+    /// lowest terms passes through products far larger than itself on
+    /// its way back down (the box mitre's largest is 30 810 pairs for
+    /// forms held at 395 terms), so the product is not gated on
+    /// the reach; [`WORK_PER_TERM`] sets the ratio.
+    #[must_use]
+    pub const fn max_work(&self) -> usize {
+        self.max_terms.saturating_mul(WORK_PER_TERM)
+    }
+
     /// A budget of zero terms: every form freezes, so every decision
     /// falls to the numeric channel. The differential that shows the
     /// tier's only effect is the identities it discharges.
@@ -1452,110 +1531,6 @@ pub struct SymCounts {
     /// (`editor-core/tests/m10_9_pins_interval.rs`,
     /// `m10_9_no_registrant_lies_on_any_measured_document`).
     pub registrations_refused: u64,
-    /// **Decisions where a zero that rests on a registration met a
-    /// DEFINITE numeric sign** — the door form is zero and the tier's
-    /// algebra without the registry does not prove it ([`door_zero`]),
-    /// so the axiom is what the numeric channel denies over this box.
-    /// The numeric answer is returned (never the fold), and this column
-    /// is how the run says so.
-    ///
-    /// It is not a K token: the sample the funnel records is the
-    /// numeric channel's own `Definite(sign)`, a classified margin
-    /// like any other, so the K vocabulary needs nothing new. What is
-    /// new is the RECEIPT's statement that a stated identity was
-    /// contradicted.
-    ///
-    /// **It does NOT count [`SymRegistration::Contradicted`]**, despite
-    /// the shared word: that arm is the door REFUSING a registration at
-    /// the moment it is stated, and it lands in
-    /// [`SymCounts::registrations_refused`] with every other refusal.
-    /// This column is about a registration the door ACCEPTED, later
-    /// contradicted by the numeric channel at a decide site — two
-    /// different events, one of which happens after the other could
-    /// not.
-    pub registrations_contradicted: u64,
-    /// **Decisions where the form claimed ZERO under a DEFINITE numeric
-    /// sign at an INEXACT witness** — the two channels in contradiction
-    /// at a scalar whose value channel is one rounded number
-    /// ([`crate::Witness::Inexact`]). Those scalars are exactly `f64`,
-    /// [`crate::Probe`], and `Dual<T>` and `Sym<T>` over either of
-    /// them; every other lane scalar in the tree is
-    /// [`crate::Interval`]-backed and exact. The numeric answer is
-    /// returned, the form's answer is not, and this column is how the
-    /// run says the two disagreed.
-    ///
-    /// **No decision is charged HERE and in
-    /// [`SymCounts::registrations_contradicted`] at once**: this column
-    /// counts a zero the tier's algebra proves without the registry,
-    /// and that one a zero only the registry reaches ([`door_zero`]).
-    ///
-    /// **It is zero at [`crate::Interval`] by construction, and not by
-    /// measurement**: there the witness is EXACT, a definite non-zero
-    /// sign is a certified bracket that excludes zero, and the
-    /// contradiction is a soundness defect in one of the two channels
-    /// — asserted, never counted ([`Decide::sign_within`]). So a
-    /// non-zero count here is always an inexact lane's, which is the
-    /// unit-test lane and not a shipped one.
-    ///
-    /// **A refusal column, beside
-    /// [`SymCounts::registrations_contradicted`], and NOT a discharge
-    /// kind**: no decision lands here instead of in `numeric` — the
-    /// decision is counted `numeric` as it always was, and this column
-    /// is a second fact about it. It is not a K token either: the
-    /// sample the funnel records is the numeric channel's own
-    /// `Definite(sign)`, a classified margin like any other, so the K
-    /// vocabulary needs nothing new.
-    ///
-    /// **A dispute names no predicate on the receipt**, which is a
-    /// disclosed gap rather than a property: a reader sees that some
-    /// decision disputed and cannot see which
-    /// (`work/sym/a-dispute-names-no-predicate-on-the-receipt`).
-    ///
-    /// What a non-zero count means is that the form is a theorem of
-    /// the reals which this channel's arithmetic cannot see — a far
-    /// placement whose rounding exceeds the band, rule F's
-    /// amplification of a one-ulp sign error into a whole `2.0`, or a
-    /// pole the point channel has no clause 1 to refuse. It is NOT
-    /// evidence against the form: the rows that measure both
-    /// mechanisms (`geom-core/tests/sym11_witness_kind_rows.rs`,
-    /// `sweep/tests/sym11_far_placement_rows.rs`) drive the same
-    /// residuals at `Sym<Interval>`, where every one of them is a
-    /// plain theorem.
-    pub theorems_disputed: u64,
-    /// **Contradiction checks that saw the whole of a form** — the
-    /// checks a zero in `theorems_disputed` speaks for.
-    ///
-    /// The contradiction check (both witness kinds, [`Decide::sign_within`])
-    /// can only find a theorem the form can represent. A form that
-    /// carries an unknown standing for structure it could not build is
-    /// zero only where that unknown cancels against itself, so as such
-    /// unknowns spread a check stops being able to dispute anything, and
-    /// `theorems_disputed == 0` reads the same over a run that checked
-    /// everything and one that checked nothing. These two columns split
-    /// the checks so a reader can tell those runs apart.
-    ///
-    /// A check lands HERE when its plain form, or its early form where
-    /// the session runs the early walk, is not poisoned and reaches,
-    /// through any atom's arguments, only FREE indeterminates: π and
-    /// the parameters, opaque values and hulls of nodes this session
-    /// recorded. Every other indeterminate charges the check to
-    /// [`SymCounts::checks_frozen`]: a node the walk froze on its
-    /// budget, and a node minted OUTSIDE the session, which the walk
-    /// can only freeze. The second is the class to watch: any caller
-    /// that builds `Sym` values before installing a session and decides
-    /// on them in it reads its checks frozen, because over those nodes
-    /// they are. The classification is conservative in one more place:
-    /// an atom a rule-B reduction names without minting reads as an
-    /// unknown.
-    ///
-    /// A check is counted only where it ran — inside a session with a
-    /// non-zero budget — so at an exact witness with debug assertions
-    /// off both columns read 0.
-    pub checks_expanded: u64,
-    /// **Contradiction checks that saw no form whole** — every form
-    /// they read was poisoned or carried an unknown the session could
-    /// not see into. [`SymCounts::checks_expanded`] argues the split.
-    pub checks_frozen: u64,
     /// Decisions handed to the numeric channel.
     pub numeric: u64,
     /// **Decisions closed by a RETRY** ([`SymRetry`]) — the first
@@ -1573,58 +1548,35 @@ pub struct SymCounts {
     /// [`with_session_memo_retry`], the two that install a ladder.
     pub retried: u64,
     /// **The nodes this receipt's subject could not resolve to a form**
-    /// — frozen into indeterminates by a budget or an overflow, or, on
-    /// a leaf, absent from its own table. A SET and not a count of
-    /// work: a claim about the subject, like the decision columns
-    /// beside it, and the same under every schedule but for one reading
-    /// named below. [`memo`]'s header is where the one argument for
-    /// that lives; here is what the number means on each receipt that
-    /// carries it.
+    /// — frozen into indeterminates by a budget or an overflow. A SET
+    /// and not a count of work: a claim about the subject, like the
+    /// decision columns beside it, and the same under every schedule.
+    /// [`memo`]'s header is where the argument for that lives; here is
+    /// what the number means on each receipt that carries it.
     ///
-    /// - **On a LEAF of a drive: that leaf's NEED** — the frozen nodes
-    ///   its own reasoning rested on, which is what a reader of a
-    ///   refused leaf wants to know first: the drive's frozen set
-    ///   inside the closure of what this leaf asked, the ids its own
-    ///   table does not hold, and the freezes it could not publish.
-    ///   Not the freezes it happened to compute: with the drive's memo
-    ///   on, a leaf inherits forms another leaf froze, and counting the
-    ///   work would report which leaf got to a node first.
+    /// - **On a LEAF of a drive: that leaf's NEED**, the drive's frozen
+    ///   nodes inside the closure of what this leaf's plain walk was
+    ///   asked. Not the freezes it happened to compute: a leaf takes
+    ///   forms another leaf froze, and counting the work would report
+    ///   which leaf got to a node first.
     /// - **On a DRIVE: the distinct nodes frozen over it**
-    ///   ([`DriveMemo::frozen`]) — every freeze any leaf published,
-    ///   and the set a leaf's NEED is read against. It neither sums
-    ///   the leaves' columns nor bounds them: the leaves' sets overlap,
-    ///   so [`SymCounts::absorb`] does not add this one up, and a
-    ///   leaf's own side carries ids this set never holds — a node its
-    ///   table does not hold, or a freeze it could not publish — so a
-    ///   leaf's column can EXCEED the drive's (a leaf reading 1 under a
-    ///   drive that froze nothing at all is a row: `geom-core`'s
-    ///   `sym_drive_memo::a_foreign_id_no_one_freezes_is_still_a_need`).
+    ///   ([`DriveMemo::frozen`]), the set a leaf's NEED is read
+    ///   against. It does not sum the leaves' columns: their sets
+    ///   overlap, so [`SymCounts::absorb`] does not add this one up.
     ///   The driver writes the drive's own when the drive is done.
     /// - **Outside a drive** ([`with_session`], [`with_session_rules`]):
     ///   the session's own distinct freezes. The leaf is the whole
     ///   drive there, so this is the same quantity.
-    /// - **Mid-replay, through [`session_counts`]: the WORK so far** —
-    ///   the freezes this leaf has computed, not a NEED. That door
-    ///   exists to price a leaf while it runs, where what has been paid
-    ///   is the question; a NEED is a property of the finished leaf and
+    /// - **Mid-replay, through [`session_counts`]: the WORK so far**,
+    ///   the freezes this replay has computed. That door prices a leaf
+    ///   while it runs; a NEED is a property of the finished leaf and
     ///   is written over this count at the leaf's end.
     ///
-    /// **One reading is still the schedule's**, and it is inside the
-    /// branch [`memo`]'s header has named since the memo landed: a
-    /// freeze the TAINT caused, under a hit, is counted where the walk
-    /// made it (`work/sym/a-taint-induced-freeze-under-a-hit-still-reads-by-order`,
-    /// pinned by `geom-core`'s
-    /// `sym_drive_memo::a_taint_induced_freeze_under_a_hit_is_read_by_order`).
-    /// No leaf of a drive reaches it — a drive mints every node inside
-    /// its own session — measured over five drives with the profile's
-    /// `FreezeCause::Unrecorded` count; no gating row holds that
-    /// count.
-    ///
-    /// **The dial does not move it.** With the drive's memo off a leaf
-    /// freezes every node of its closure that freezes at all, so its
-    /// NEED is what it computed — measured, not only argued, by
-    /// `editor-core`'s `the_plain_memo_moves_no_decision`, which
-    /// compares the leaf receipts across the dial with no mask.
+    /// **The dial does not move it.** With the drive's table serving
+    /// nothing a leaf freezes every node of its closure that freezes at
+    /// all, so its NEED is what it computed (`editor-core`'s
+    /// `the_plain_memo_moves_no_decision` compares the leaf receipts
+    /// across the dial with no mask).
     pub frozen: u64,
 }
 
@@ -1644,10 +1596,6 @@ impl SymCounts {
     pub fn absorb(&mut self, other: Self) {
         self.symbolic += other.symbolic;
         self.registrations_refused += other.registrations_refused;
-        self.registrations_contradicted += other.registrations_contradicted;
-        self.theorems_disputed += other.theorems_disputed;
-        self.checks_expanded += other.checks_expanded;
-        self.checks_frozen += other.checks_frozen;
         self.numeric += other.numeric;
         self.retried += other.retried;
     }
@@ -1701,7 +1649,7 @@ pub struct SymRules {
     /// ([`rational::COEFF_BITS`]) where the opaque atoms' did not, and a frozen
     /// form is opaque: two R2-bracket rows at the nominal, and M10-6's
     /// min-clearance boxes refusing whole. Alongside, the plain form
-    /// is M10-7's exactly and the fold can only add.
+    /// is asked first and untouched, and the fold can only add.
     pub const_fold: bool,
     /// **The EARLY walk**: a SECOND memo built ALONGSIDE the plain
     /// form — never replacing it — in which the per-node rules run (and,
@@ -1713,13 +1661,14 @@ pub struct SymRules {
     /// DAG per decision the plain form did not answer, memoized per
     /// leaf.
     pub early: bool,
-    /// **Rules A/B PER NODE in the early walk**, under a step cap
+    /// **Rule B PER NODE in the early walk**, under a step cap
     /// ([`EARLY_STEPS`]) and a size cap ([`EARLY_AB_TERMS`]), with the
-    /// un-reduced form kept where a reduction does not fit. This is
-    /// how a nested atom is reached — `sqrt(…)²` inside another atom's
-    /// argument, which a reduction over the top residual never sees —
-    /// and it is what closes the ring behind rule D. Needs `early`, and
-    /// applies whichever of `sqrt_square`/`pythagoras` is on.
+    /// un-reduced form kept where a reduction does not fit. Rule A
+    /// (`sqrt_square`) and `abs_square` need no pass: the early walk's
+    /// product applies them as it forms ([`form`]), which is how a
+    /// nested atom is reached — `sqrt(…)²` inside another atom's
+    /// argument, which a reduction over the top residual never sees.
+    /// With rule B it closes the ring behind rule D. Needs `early`.
     ///
     /// Affordable by construction rather than by luck: the substitution
     /// is LINEAR in the form (`algebra::poly_subst_square` accumulates
@@ -1727,8 +1676,7 @@ pub struct SymRules {
     /// cross-multiplying term by term, which is what made the first
     /// cut cost 138 s per nominal plate replay), memoized per node by
     /// content-hash id like every form, and skipped outright on a form
-    /// past the size cap, where a reduction could only feed a product
-    /// the budget is about to freeze anyway.
+    /// past the size cap.
     pub early_ab: bool,
     /// **D — trig of `atan`, exact**: a `sin`/`cos` node in the early
     /// walk whose argument form is `q · atan(X)`, `q` dyadic, rewrites
@@ -1750,34 +1698,6 @@ pub struct SymRules {
     /// value is read. It is what closes a ring turned by `k · turn/N`
     /// for an `N` whose `cos(turn/N)` is irrational. Needs `early`.
     pub angle_sum: bool,
-    /// **E — the quotient's COMMON FACTOR** ([`quotient`]): in the
-    /// early walk every form has the monomial its numerator and
-    /// denominator share divided out, and a numerator that is a
-    /// rational multiple of its denominator folds to that rational.
-    /// Both are equalities of rational functions wherever the
-    /// denominator is non-zero, which clause 1 guarantees — a point
-    /// where a form's denominator vanishes is one the value channel
-    /// divided by zero at, and the whole-box certification has already
-    /// refused there.
-    ///
-    /// It is what a NORMALISATION needs. `Vec3::normalize` is
-    /// `self / self.norm()`, so a unit vector reaches the DAG as three
-    /// quotients over one `sqrt(v·v)` atom and everything built from it
-    /// carries that atom in both halves; the plain form cancels no
-    /// common factor, so each further normalisation multiplies the
-    /// shared power and each square doubles it. On a derived frame
-    /// whose axes carry a parameter the forms reach total degree 128 in
-    /// a handful of terms and freeze — and the already-unit vector's
-    /// own norm is `sqrt(P/P)`, the literal number one carried as an
-    /// opaque atom because neither half of `P/P` is a constant for A0
-    /// to read.
-    ///
-    /// No step cap beside it: unlike rules A/B the fold cannot
-    /// reintroduce anything, it is one pass over the terms, and every
-    /// form it returns has at most the terms and at most the degree of
-    /// the one it was given ([`quotient`]'s docs carry the argument).
-    /// Needs `early`.
-    pub common_factor: bool,
     /// **F — the MANIFEST SIGN** ([`manifest`]): in the early walk a
     /// `copysign(Y, X)` node becomes `abs(Y)` and an `abs(X)` node
     /// becomes `X` wherever the FORM of `X` is manifestly POSITIVE —
@@ -1862,23 +1782,18 @@ pub struct SymRules {
     /// a root whose argument `N/D` has a denominator that divides its
     /// numerator EXACTLY — `N = Q·D` as polynomials, the division's
     /// exact remainder reaching zero ([`form`]'s `Poly::div_exact`) — is
-    /// minted over the polynomial `Q`, before the split is asked. It is
-    /// rule E's quotient carried past the monomial at the one door every
-    /// root goes through: a factor both halves share that is a
-    /// POLYNOMIAL (a chord's `(a + x)⁴`) is invisible to rule E, and the
-    /// split then keys the halves' factors apart (`|p³|/p²` for `|p|`)
-    /// or declines on the ring. Read as `canonical_root &&
-    /// root_quotient`, so like [`Self::abs_square`] it only ever takes
-    /// the step AWAY from a tier that has rule G.
+    /// minted over the polynomial `Q`, before the split is asked. Read as
+    /// `canonical_root && root_quotient`, so like [`Self::abs_square`] it
+    /// only ever takes the step AWAY from a tier that has rule G.
     ///
-    /// An equality of reals wherever `D ≠ 0`, which clause 1 grants
-    /// ([`quotient`]'s four-source argument), and no value is read, so
-    /// a zero through it is a THEOREM. **It is a trade, not only a
-    /// gain**: the root re-keyed to `sqrt(Q)` no longer meets the split
-    /// spelling `sqrt(N)/sqrt(D)` of the same value — meeting both needs
-    /// a factorisation of `N` — and no measured document moves on that
-    /// shape. [`root`]'s header carries the argument, the trade and what
-    /// it does not reach.
+    /// **A no-op over the lowest-terms form**: a root's argument is in
+    /// lowest terms before it is minted, so `D` divides `N` only where
+    /// `D` is one, and the step never fires
+    /// (`work/sym/rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms.md`
+    /// holds the dial's retirement). An equality of reals wherever
+    /// `D ≠ 0`, which clause 1 grants (`form::Form`'s "why the zero test
+    /// stays a theorem"), so a zero through it would be a THEOREM.
+    /// [`root`]'s header carries the argument.
     pub root_quotient: bool,
     /// **The DECISION READ** ([`signed::decision`], [`signed::order`]):
     /// in the early walk a `Select` whose decision is certified
@@ -1909,12 +1824,22 @@ pub struct SymRules {
     /// Not a rewrite RULE like the rest of this struct — the others are
     /// algebra the tier performs, this one is an axiom a constructor
     /// states — and it is a dial for exactly the reason they are: with
-    /// it off the tier is M10-8's, bit for bit, so what the door buys a
+    /// it off the tier is M10-8's set of rules, so what the door buys a
     /// document is a measurement. Needs `early`: the registry is
     /// consulted in the early memo only, never in the plain one, so the
     /// plain walk, the cheapest, answers what it reaches without paying
     /// for the registry.
     pub registered: bool,
+    /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
+    /// and the identity test leave unsettled, or whose value is invalid,
+    /// over a box, is read on its expression's enclosures. Not a rewrite
+    /// and not the tier's: a read of the box, beside it, and not the
+    /// decision read ([`Self::decision_read`], which [`Self::without_the_reads`]
+    /// shuts and this does not). Off, a decision at `Sym<T>` reads its
+    /// value's interval and the identity test and nothing else, so
+    /// [`Self::none`] with a budget of no terms decides as the plain lane
+    /// does.
+    pub read_door: bool,
 }
 
 impl SymRules {
@@ -1929,7 +1854,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1937,14 +1861,15 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
     /// **The shipped set: the constant fold, the registered-identity
     /// door, and the form-level algebra — rule D with rules A/B per
     /// node — in the early walk ALONGSIDE the plain form**, over the
-    /// bounded arbitrary-precision coefficient ring, with M10-7's plain
-    /// form asked first and kept whole.
+    /// bounded arbitrary-precision coefficient ring, with the plain form
+    /// asked first and kept whole.
     ///
     /// Chosen by measurement, per mechanism, on the two-hole plate,
     /// R2's filleted bracket, R1's annulus, R2's rounded pad and R2's
@@ -1957,7 +1882,7 @@ impl SymRules {
     /// | the door (`registered`) | none alone; the `i = 0` sample of the scaffold residual and both endpoint pinnings | ~0 | **yes** |
     /// | D + A/B per node (`trig_of_atan`, `early_ab`, `sqrt_square`, `pythagoras`), with A1's `atan2` and half-π folds under D's dial | the plate's four identity residuals all go: the plate certifies 0.24–0.26 and the annulus 0.70–0.84 of their REAL studies, their ceilings bounded by dependency widening of real margins; pad 1.20× | plate 0.15 s at its real study, pad 2.1 → 10.5 s, link 0.43 → 4.1 s (with rule D's `sin`/`cos` pair built once) | **yes** |
     /// | A/B over the top residual (`sqrt_square`/`pythagoras` at `discharge`'s site, once the walks have declined) | none, alone or with rule D: the plate's nominal split is M10-9's under it alone and rule D's with D (`CAD_M10_10_RULES=top_only`, `d_top_only`); M10-8 measured it inert and it still is | +18% on the plate's `1e2·ε` leaf (0.131 → 0.154 s with rule D), +12% on the link (0.76 → 0.85 s) | ships only because it shares the per-node walk's dials — disclosed as M10-10's D17, not chosen |
-    /// | E, the quotient's common factor (`common_factor`, SYM-5) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
+    /// | E, the quotient's common factor (retired: subsumed by the normal form's lowest terms; the dial is gone) | none on the five; R1's boss at bulge 2 `8.2611e2 → 9.3559e2 · ε` (1.13×), and a derived frame whose AXES carry a parameter certifies where its authored twin does, which no dial reached before | one whole-box leaf, release: plate 0.13 → 0.36 s, annulus 0.12 → 0.29, bracket 0.44 → 1.70, link 3.31 → 2.43, pad 3.85 → 14.40 | **yes**, with the bracket, the pad and the link over the 1.6 s line disclosed |
     /// | F, the manifest sign (`manifest_sign`, SYM-8) | none: shut alone (every other rule as shipped) it moves no receipt, split or ceiling on the eight measured documents, the five `m10_9` studies or the tilted-frame family. It was measured on Duff's basis, whose `copysign(1, n.z)` it folded (the tilt-`u` frame's `carrier_endpoint_end` 24/0/0/1 → 33/0/0/0 then); the axis-order basis mints no `copysign`, and on this tree the rule has no measured document consumer (`work/sym/the-negative-arm-lost-its-document-consumer`) | one coefficient-sign scan per `abs`/`copysign` node; the six leaf numbers live once, in the module header's rule-F section | **yes** |
     /// | F's NEGATIVE arm (the same dial, SYM-12) | none, as rule F: the tilt-`u` cube's START cap and its `FlipZ` twin certify as the end cap does with the dial on or off (`m10_derived_frame_tilted_interval`'s `m10_the_start_cap_and_flip_z_certify_as_the_end_cap_does_and_rule_f_is_inert`); its Duff-era reach is in the module header | a negation plus the predicate only on a numerator whose every coefficient is negative; the release leaf instrument's reading is in the header's cost paragraph below the rule-F section, the one place those numbers live | **yes** |
     /// | G, the canonical root (`canonical_root`, DECIDE-3) | the tilted derived boss certifies at both halves and both lifts and the tilt-`u` one outright; the link, the bracket and the pad gain theorems and the plate's ledger loses its `Early/Assertion` and `Door/Decision` freezes | the differential is `without_canonical_root`; the numbers live in the PR that shipped it and in [`root`] | **yes** |
@@ -1978,7 +1903,6 @@ impl SymRules {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -1986,6 +1910,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         }
     }
 
@@ -2001,7 +1926,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             abs_square: false,
@@ -2009,24 +1933,30 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
+            read_door: false,
         }
     }
 
     /// **The shipped set with the form-level algebra OFF** — rules A/B
-    /// per node, rule D, rule E and rule F shut, the constant fold, the
-    /// early walk and the registered-identity door as they were: the
-    /// tier exactly as M10-9 shipped it, bit for bit, and the
+    /// per node, rule D and rule F shut, the constant fold, the
+    /// early walk and the registered-identity door as they were: M10-9's
+    /// set of rules over today's plain form (in lowest terms, which M10-9's was not), and the
     /// differential every claim about what the algebra costs and what
     /// it buys is measured against.
     ///
-    /// **EIGHT dials, and each was added the day its rule shipped.** A
+    /// **Every dial, each added the day its rule shipped.** A
     /// rule that rewrites a form in the EARLY walk is form-level
-    /// algebra whatever its argument reads, so rule E (SYM-5), rule F
+    /// algebra whatever its argument reads, so rule F
     /// (SYM-8), rule G ([`Self::canonical_root`]) and the decision read
     /// ([`Self::decision_read`]) belong here beside A/B and D; leaving
     /// one out makes this constructor a differential against a tier
     /// that never existed, silently, while its own doc still claims
     /// M10-9's.
+    ///
+    /// **The read door stays open** ([`Self::read_door`]): it is no
+    /// form-level algebra but a read of the box beside the tier, and
+    /// M10-9's tier had none, so a row that reproduces that tier shuts it
+    /// too (`m10_10_pins_interval`'s `m10_10_the_plate_needs_no_door`).
     #[must_use]
     pub const fn without_the_algebra() -> Self {
         Self {
@@ -2035,7 +1965,6 @@ impl SymRules {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             // Read as a conjunction with `canonical_root`, so they say the
@@ -2066,7 +1995,7 @@ impl SymRules {
     /// the defect and is retired here. Rule F stays ON, because a
     /// door differential that also shut a fold rule would measure two
     /// things at once — [`Self::without_the_algebra`] and
-    /// [`Self::without_rule_e`], which DO name earlier tiers, shut it.
+    /// [`Self::without_rules_f_g_h_and_the_read`], which DO name earlier tiers, shut it.
     #[must_use]
     pub const fn shipped_without_the_door() -> Self {
         Self {
@@ -2074,17 +2003,14 @@ impl SymRules {
             ..Self::shipped()
         }
     }
-    /// **The shipped set with rule E SHUT** — the quotient's common
-    /// factor left uncancelled: M10-10's tier exactly, bit for bit, and
-    /// the differential every claim about what rule E costs and what it
-    /// buys is measured against ([`Self::common_factor`]). Rule F, rule
-    /// G and the decision read are shut with it, because M10-10's tier
-    /// had none of the three; [`Self::without_rules_f_g_and_the_read`] is the other
-    /// half of the pair and keeps rule E on.
+    /// **The shipped set with rules F, G, H and the decision read
+    /// SHUT** — the rules M10-10's tier had, over today's normal form
+    /// (which is in lowest terms, so SYM-5's rule E is in it and has
+    /// no dial). [`Self::without_rules_f_g_and_the_read`] is the same
+    /// with rule H's angle sums on.
     #[must_use]
-    pub const fn without_rule_e() -> Self {
+    pub const fn without_rules_f_g_h_and_the_read() -> Self {
         Self {
-            common_factor: false,
             angle_sum: false,
             manifest_sign: false,
             canonical_root: false,
@@ -2125,7 +2051,7 @@ impl SymRules {
     /// **The shipped set with rule G's EXACT QUOTIENT shut** — every
     /// root keyed on its argument's quotient as the walk left it: the
     /// differential what [`Self::root_quotient`] buys and costs is
-    /// measured against, and the tier SYM-9 shipped bit for bit.
+    /// measured against, and SYM-9's set of rules.
     #[must_use]
     pub const fn without_root_quotient() -> Self {
         Self {
@@ -2174,7 +2100,7 @@ impl SymRules {
     }
 
     /// **The shipped set with rule F, rule G and the decision read
-    /// SHUT** — SYM-5's tier exactly, bit for bit, because it had none
+    /// SHUT** — SYM-5's set of rules, because it had none
     /// of the three. Not a differential of any one rule; it is the tier
     /// a row compares against when its claim is about what the three
     /// bought together ([`Self::without_rule_f`] is rule F alone).
@@ -2220,7 +2146,6 @@ impl SymRules {
             early_ab: self.early_ab && mask.early_ab,
             trig_of_atan: self.trig_of_atan && mask.trig_of_atan,
             angle_sum: self.angle_sum && mask.angle_sum,
-            common_factor: self.common_factor && mask.common_factor,
             manifest_sign: self.manifest_sign && mask.manifest_sign,
             canonical_root: self.canonical_root && mask.canonical_root,
             abs_square: self.abs_square && mask.abs_square,
@@ -2228,6 +2153,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
+            read_door: self.read_door && mask.read_door,
         }
     }
 }
@@ -2325,9 +2251,11 @@ pub struct SymRetry {
     /// shape 2).
     pub without: [Option<SymRules>; MASKS],
     /// **The GROWTH GUARD** — the most forms ONE attempt's two memos may
-    /// hold before the ladder stops offering that attempt for the rest
-    /// of the leaf, and the decisions that would have asked it stay
-    /// numeric. [`RETRY_FORMS`] by default; a dial so that the guard is
+    /// hold, for one node, before the ladder stops offering that
+    /// attempt to the rest of that node's decisions, which stay
+    /// numeric. The memos are the node's and start empty with it
+    /// ([`MintScope::node`]), so what the guard withholds from a node
+    /// is a function of that node's own decisions. [`RETRY_FORMS`] by default; a dial so that the guard is
     /// a row and not a comment (`the_growth_guard_withholds_an_attempt_at_its_cap`).
     ///
     /// **The check is BEFORE an attempt is walked**, so it bounds the
@@ -2480,14 +2408,30 @@ struct AtomInfo {
     args: [Option<Arc<Form>>; 3],
 }
 
-/// One leaf replay's DAG: the hash-consing table, the memoized forms and
-/// the counts. Dropped with the leaf.
+/// **One replay's symbolic state**, and whose each piece is.
 ///
-/// Everything here is this leaf's own, with ONE exception: `memo`, a
-/// handle on the drive's shared plain forms when a driver installed one
-/// ([`with_session_memo`]). The hash-consing table, the early and door
-/// memos, the registry, the parameter brackets and the counts never
-/// leave the leaf.
+/// - **The drive's** ([`DriveMemo`], `memo`): the expression table,
+///   the plain forms and the atom records. `nodes`, `forms` and
+///   `atoms` are this leaf's caches of it: every node and plain form
+///   in them is in the drive's table and every atom record is its
+///   id's, so a hit or a miss changes a cost and no answer. With no
+///   drive installed they are the table.
+/// - **The leaf's input**: `params`, the box's brackets, and the dials
+///   (`budget`, `rules`, `retry`) and `witness`, the same for every
+///   leaf of a drive.
+/// - **Caches valid for the leaf**: `forms_early`, `trig_closed`,
+///   `reductions`, `budget_frozen`, `budget_short`. Each is a function of its key, the
+///   dials and the brackets.
+/// - **A node's** ([`NodeState`], `node`): the registry, the counts,
+///   the retry memos their guard counts, the door memo and the plain
+///   roots. A node's scope opens with none of another node's.
+///
+/// - **Names**: `mints`, the count each closed mint scope stopped at
+///   ([`mint`]), beside the thread's open scope; a value with no
+///   expression is named by the scope that minted it.
+///
+/// So a node's decisions read nothing whose lifetime is the replay but
+/// the box.
 struct Session {
     budget: SymBudget,
     rules: SymRules,
@@ -2495,25 +2439,11 @@ struct Session {
     /// ([`SymRetry`]) — [`SymRetry::none`] under every door but
     /// [`with_session_retry`] and [`with_session_memo_retry`].
     retry: SymRetry,
-    /// **The retry attempts' memos, one entry per attempt beyond the
-    /// first** — the `(id, attempt)` keying [`SymRetry`]'s ladder
-    /// needs, spelled as a table per attempt so that an attempt's
-    /// lookup costs what the first attempt's does.
-    ///
-    /// They are SEPARATE from `forms_early` and `forms_door` and never
-    /// read into them: an attempt's forms are built under different
-    /// rules or a different ring bound, so a form of one attempt is not
-    /// a form of another and serving one for the other would move a
-    /// decision the first attempt already made. Grown lazily and capped
-    /// at [`SymRetry::max_forms`] entries, past which the ladder stops
-    /// offering that attempt for the rest of the leaf.
-    ///
-    /// **A registration clears every attempt's DOOR memo**, as it clears
-    /// `forms_door` and for the same reason: a door form is a function
-    /// of the registry, so one built before a record would answer for a
-    /// registry that no longer exists. The early memos never consult the
-    /// registry and stay whole.
-    retries: Vec<RetryMemo>,
+    /// **The open node's state** ([`NodeState`]), and the states of the
+    /// scopes it was opened inside, outermost first. With no node scope
+    /// open, `node` is the root scope's.
+    node: NodeState,
+    outer: Vec<NodeState>,
     nodes: IdMap<SymNode>,
     /// The PLAIN quotient forms — every atom opaque, rule A0 only (the
     /// constant fold, which cannot cost a cancellation). Rules A/B are
@@ -2523,27 +2453,15 @@ struct Session {
     /// The EARLY-reduced forms (`SymRules::early`), a second memo
     /// beside the plain one.
     forms_early: IdMap<Arc<Form>>,
-    /// **The DOOR-reduced forms** ([`SymRules::registered`]): the early
-    /// walk again, this time with the session's registry applied — a
-    /// THIRD memo, beside the plain one and the early one, so the early
-    /// memo stays free of the registry. That buys two things: a
-    /// decision the early form answers never pays for the registry, and
-    /// [`door_zero`] can tell a zero that RESTS on a registration (the
-    /// registry-free rungs decline it) from one that merely touched a
-    /// registered node — the line `registrations_contradicted` counts
-    /// on. Measured, that line matters: on R2's pad at its nominal a
-    /// sticky-flag attribution (one memo, the registry in it) charged
-    /// the registry 40 of 368 zeros that A0 had already proved.
-    ///
-    /// Built lazily like the others, and never at all while the
-    /// registry is empty — so a document with no registrants (all of
-    /// straight geometry) pays nothing and serializes M10-8's bytes.
-    forms_door: IdMap<Arc<Form>>,
     /// The `f64` bracket of each document parameter this leaf was
     /// evaluated over, by the parameter's indeterminate id — recorded
     /// by [`Sym::param_over`] and read by the decision read
-    /// ([`signed`]) alone.
+    /// ([`signed`]) and the point reading ([`point`]).
     params: IndetMap<(f64, f64)>,
+    /// The count each closed mint scope stopped at, by the scope's
+    /// name, so a scope opened again in this session mints on from
+    /// there and no name is minted twice ([`mint`]).
+    mints: IndetMap<u64>,
     /// **The witness kind of the scalar this session decides at**
     /// ([`crate::Witness`]), noted by the first decision and the same at
     /// every later one. The decision read takes an arm only at an EXACT
@@ -2555,27 +2473,13 @@ struct Session {
     witness: Option<crate::real::Witness>,
     /// Every opaque atom minted so far, by its indeterminate id.
     atoms: IndetMap<AtomInfo>,
-    /// **The free indeterminates this session's table names** — the
-    /// key of each `Param`, `Opaque`, `Free` and `Hull` node it recorded,
-    /// written as the node is interned. Every other non-atom
-    /// indeterminate a form carries is an unknown the session cannot
-    /// see into: a node the walk froze, or one minted outside the
-    /// session ([`SymCounts::checks_expanded`]). π is free everywhere
-    /// and is not kept here ([`names_free`]).
-    free: IndetMap<()>,
-    /// **The registered-identity registry** ([`Sym::register_equal`]):
-    /// `node -> the node it was registered equal to`, resolved
-    /// transitively by [`Session::alias`]. Keyed by content hashes and
-    /// per leaf replay, like everything else here; consulted by the
-    /// EARLY walk only, and only under [`SymRules::registered`].
-    registry: IdMap<SymId>,
     /// **Rule D's closed forms, by argument form** (`trig::Closed`):
     /// `sin` and `cos` of one argument are two nodes, and the recurrence
     /// that builds `(cos kψ, sin kψ)` over the shared denominator yields
     /// both at once — so a `sin_cos` pair minted from one node folded
     /// TWICE before this memo (R2's Q7). Keyed by the argument form's
     /// digest, per session like every other memo here.
-    trig_closed: IndetMap<Option<Rc<trig::Closed>>>,
+    trig_closed: IndetMap<Vec<trig::Held>>,
     /// **The per-node reduction's answers, by input form**
     /// ([`reduce_per_node`]): each bucket, under the input's digest,
     /// holds the forms reduced with that digest, compared WHOLE, beside
@@ -2596,93 +2500,646 @@ struct Session {
     /// How many asks an entry answered — read by this module's rows.
     #[cfg(test)]
     reduction_hits: u64,
-    counts: SymCounts,
-    /// **The drive's shared plain memo** ([`DriveMemo`]), when a drive
-    /// installed one ([`with_session_memo`]). The plain walk consults
-    /// it on a miss in `forms` and the leaf publishes to it once, at its
-    /// end; every other memo here is this leaf's alone.
+    /// **The drive's table** ([`DriveMemo`]), when a drive installed
+    /// one ([`with_session_memo`]): a node or a plain form new to this
+    /// leaf's caches is written to it as it is made, and a miss in the
+    /// caches asks it.
     memo: Option<Arc<DriveMemo>>,
-    /// **What this leaf owes the drive memo**, accumulated as the plain
-    /// walk computes and handed over in ONE write lock at the leaf's end
-    /// (`DriveMemo`'s header says why one and not one per node): the
-    /// ids it built a plain form for, the atoms that walk minted, and
-    /// the ids it froze. Empty when no drive installed a memo.
-    plain_built: Vec<SymId>,
-    plain_atoms: Vec<u128>,
-    plain_frozen: Vec<SymId>,
+    /// **The table an ask's state reads nodes in** (`question`): the
+    /// installed session's, for [`Session::node_of`] and nothing else.
+    /// An ask's rules and budget are its own, so it neither reads a
+    /// form of the drive's nor writes one. `None` in every session but
+    /// an ask's.
+    nodes_in: Option<Arc<DriveMemo>>,
     /// **The Zeros a deferring session left for later**
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
     deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
-    /// **The roots the PLAIN walk was asked for** — the leaf's NEED is
-    /// counted over their closure ([`leaf_need`]). A SET and not a
-    /// list: one decision asks for one root many times over a leaf
-    /// (1,413 asks over ~120 distinct roots on the plate), and the
-    /// closure walk wants each once. Kept only while a drive memo is
-    /// installed, where the column is a NEED; empty otherwise.
-    plain_roots: IdSet,
-    /// **The ids this leaf's table did not hold when a node named them
-    /// as a child** — a node minted before the session was installed,
-    /// or outside one.
-    ///
-    /// A CANDIDATE set, reconciled against the table at the leaf's end
-    /// ([`leaf_need`]): a node named before the session minted it and
-    /// minted inside it afterwards is one the leaf holds by the time it
-    /// reasons, and it needs nothing for it.
-    ///
-    /// The plain walk freezes such a node when it reaches it, and that
-    /// freeze never leaves the leaf (`memo`'s unrecorded paragraph) —
-    /// but whether the walk REACHES it is the drive memo's business: a
-    /// hit at a recorded ancestor skips the subtree under it. So the
-    /// leaf's own side of its NEED is counted from HERE, which its box
-    /// decides, and not from the freezes it happened to make, which the
-    /// schedule can take away ([`leaf_need`]). Collected at [`intern`],
-    /// once per distinct node, and only while a drive memo is
-    /// installed.
-    ///
-    /// **It is the one part of the column that is not free**, because
-    /// it is paid on the DAG build rather than at the leaf's end: two
-    /// table lookups per node minted under a memo. Measured in release
-    /// against the same binary with the collection skipped, over
-    /// 48-leaf drives, it is **+34 ms on the M10-3 slab (458 → 492 ms,
-    /// ~7 %, 95 sessions of 18,833 nodes each)** and **+0.45 s on the
-    /// two-hole plate (35.6 → 36.0 s, ~1.3 %)** — 0.4 ms on a slab leaf
-    /// against the tier's own affordability line of 1.6 s a leaf. A
-    /// session with no drive memo pays nothing.
-    foreign: IdSet,
-    /// **The freezes this leaf made and could NOT publish**: a node it
-    /// never RECORDED, or one whose form it built out of such a node
-    /// (`plain_tainted`). They are this leaf's own answer and no other
-    /// leaf may take them (`memo`'s unrecorded paragraph), so they are
-    /// in no drive's frozen set — and they are still what this leaf's
-    /// reasoning rested on, which is why [`leaf_need`] counts them
-    /// beside the set. Kept only while a drive memo is installed.
-    plain_unpublished: IdSet,
-    /// **The nodes whose plain form this leaf built out of an
-    /// UNRECORDED one**, and which it therefore may not publish.
-    ///
-    /// A node absent from `nodes` is frozen into its own indeterminate,
-    /// and that is this LEAF's answer, not the node's: a leaf that
-    /// recorded it builds a real form. The freeze does not stay put —
-    /// the recorded parent above it combines the indeterminate into its
-    /// own form, under an id that is a content hash of the CHILDREN'S
-    /// IDS and so is the same id the recording leaf uses. So the taint
-    /// propagates up the walk and the publication guard follows it,
-    /// rather than stopping at the unrecorded node itself. Kept only
-    /// while a drive memo is installed; empty otherwise.
-    plain_tainted: IdSet,
     /// **The nodes the first early walk froze on the session's budget**
     /// ([`froze_on_its_budget`]): a form past a term or degree bound, as
     /// against one the ring's guards refused
     /// ([`form::Refusal::Ring`]).
     budget_frozen: IdSet,
+    /// **The nodes whose first early form the budget cost something
+    /// without freezing them** ([`form::fell_short`]: a gcd or a
+    /// division out of work, a root square held), and every node built
+    /// over one — read beside [`Session::budget_frozen`] by
+    /// [`froze_on_its_budget`].
+    budget_short: IdSet,
+    /// Which table this session's nodes are in ([`table`]): the
+    /// drive's, or one of its own.
+    table: u64,
+    /// **The nodes whose plain form rests on an id no table names**: a
+    /// value minted outside every session on this table, and every node
+    /// whose form was built over one. Such a form is this leaf's
+    /// reading and not a function of the node's id (a leaf whose table
+    /// holds the node builds a real form), so it is not published to
+    /// the drive's table and leaves this leaf's caches before they go
+    /// back to the drive. It decides nothing symbolically that the node
+    /// itself would not: the unknown is an indeterminate of its own.
+    unknown: IdSet,
+    /// **The point reading of each node this leaf read** ([`point`]):
+    /// its certified enclosure with every parameter at the leaf's point,
+    /// `None` where it declines. A function of the node and the
+    /// brackets, so a bracket recorded or moved clears it
+    /// ([`Sym::param_over`]).
+    points: IdMap<Option<crate::interval::Interval>>,
+    /// **The read door's first-order enclosures** ([`read`]), one per
+    /// node and domain rule, over this leaf's brackets: a function of the
+    /// node and the brackets, so a bracket recorded or moved clears it
+    /// with `points`.
+    reads: read::Memo,
+    /// Times the retry ladder's growth guard withheld an attempt (read
+    /// by the contradiction instrument's report).
+    #[cfg(feature = "sym-revalue-testing")]
+    withheld: u64,
+    /// Whether the contradiction instrument has walked this session: a
+    /// decision after it would read the instrument's forms.
+    #[cfg(feature = "sym-revalue-testing")]
+    instrumented: bool,
+    /// Every identity registered in this session, in the order made,
+    /// whichever node's: what the contradiction instrument asks its
+    /// door question under, after the build. No decision reads it: the
+    /// instrument re-asks decisions already taken, from outside every
+    /// node's scope, and asks under the union so that an identity ANY
+    /// node stated is tested against every definite sign. It is the
+    /// instrument's input and not a registry a node can see.
+    #[cfg(feature = "sym-revalue-testing")]
+    stated: Vec<(SymId, SymId)>,
+}
+
+/// **What one node holds in the session while its scope is open**
+/// ([`MintScope::node`]): everything a decision reads or writes that is
+/// the node's and not the leaf's or the drive's. A node's scope opens
+/// empty but for the registry it is handed, so what the node decides
+/// and counts is a function of its inputs and of nothing a node that
+/// does not feed it did.
+#[derive(Default)]
+struct NodeState {
+    /// **The registered identities this node reads**
+    /// ([`Sym::register_equal`]): `node -> the node it was registered
+    /// equal to`, resolved transitively by [`Session::alias`] and
+    /// consulted by the door walk alone. The identities of the records
+    /// the scope has read ([`reads`], and the records it was opened
+    /// over) and the ones it has registered since; nothing of the scope
+    /// it was opened inside.
+    registry: IdMap<SymId>,
+    /// The registrations made inside this scope, in the order made, as
+    /// the registry recorded them: what [`NodeRecord`] carries.
+    identities: Vec<(SymId, SymId)>,
+    /// The brackets recorded inside this scope ([`NodeRecord`]).
+    brackets: Vec<(u128, (f64, f64))>,
+    /// **The door-reduced forms** ([`SymRules::registered`]): the early
+    /// walk with `registry` applied, a memo beside the early one so
+    /// that a decision the early form answers never pays for the
+    /// registry. A function of `registry`, so it is the node's and a
+    /// registration clears it; never built while the registry is empty.
+    forms_door: IdMap<Arc<Form>>,
+    /// **The retry attempts' memos, one entry per attempt beyond the
+    /// first** ([`SymRetry`]). An attempt's forms are built under its
+    /// own rules or ring bound and are never read into the first
+    /// attempt's. [`SymRetry::max_forms`] guards each entry, so the
+    /// guard counts this node's forms; a registration clears every
+    /// attempt's door memo as it clears `forms_door`.
+    retries: Vec<RetryMemo>,
+    /// What this node's decisions came to. `frozen` is the plain
+    /// freezes made while the scope was open.
+    counts: SymCounts,
+    /// **The roots the plain walk was asked for**: the `frozen` column
+    /// is counted over their closure ([`leaf_need`]). Kept only while a
+    /// drive memo is installed.
+    plain_roots: IdSet,
+    /// The records this scope has read ([`reads`]): what
+    /// [`NodeRecord`] carries as `over`.
+    over: EachOnce,
+    /// The records the scopes opened inside this one read. They are in
+    /// this scope's record (`over`) and not in its registry: a family's
+    /// value is built over what its members read.
+    over_inside: EachOnce,
+    /// **The record of an earlier run this scope's unit is served**
+    /// ([`serve`]): the scope then closes as that run's scope closed,
+    /// and what ran in it before it was served is dropped.
+    served: Option<Arc<NodeRecord>>,
+}
+
+/// **Records, each once**, in the order first put, by their identity
+/// ([`NodeRecord`]'s `id`, a digest of their content): one record
+/// reached two ways, or held at two addresses (a leaf's own copy of a
+/// node a leaf it was served from also built), is one entry. What this
+/// collects is idempotent: a registry recording an identity twice holds
+/// it once, and a record's `over` lists what it was built over.
+#[derive(Default)]
+struct EachOnce {
+    list: Vec<Arc<NodeRecord>>,
+    held: std::collections::HashSet<u128>,
+}
+
+impl EachOnce {
+    /// Puts `record` unless one with its identity is held; whether it
+    /// was put.
+    fn put(&mut self, record: &Arc<NodeRecord>) -> bool {
+        let new = self.held.insert(record.id);
+        if new {
+            self.list.push(Arc::clone(record));
+        }
+        new
+    }
+}
+
+/// **What a node's evaluation leaves for the nodes it feeds and for
+/// the leaf's receipt** ([`MintScope::node`]): the identities it
+/// registered, what its decisions came to, and the roots its `frozen`
+/// column is counted over, and the parameter brackets recorded while
+/// its scope was open. It travels with the node's value.
+///
+/// **What it is a function of**: the node's inputs and the brackets of
+/// the parameters its forms reach. The evaluator's content key hashes
+/// each input's number and expression and no bracket, so two replays
+/// hold equal records under one key only where their boxes agree on
+/// those parameters.
+///
+/// **Its identity is its content** (`id`): a digest of its own content
+/// and of the identities of the records it was built over, in order,
+/// taken once when it is made. Two records with equal ids are one
+/// record wherever they sit in memory, so what reads records by identity
+/// ([`reads`], a record's `over`) answers the same on every schedule.
+#[derive(Clone)]
+pub struct NodeRecord {
+    /// The brackets [`Sym::param_over`] recorded inside the scope, by
+    /// the parameter's indeterminate, in the order recorded: a replay
+    /// served this node's result has not run the node, and holds these
+    /// brackets only if it is handed them.
+    brackets: Vec<(u128, (f64, f64))>,
+    identities: Vec<(SymId, SymId)>,
+    counts: SymCounts,
+    roots: Vec<SymId>,
+    /// **The records the node read that registered an identity**
+    /// ([`reads`]), each once, in the order read, with the records each
+    /// of those read before it: what the node's registry was built
+    /// from. A reader of this node's value reads these before the
+    /// node's own, so what reaches a node through another is what that
+    /// other's value was built over, and not what stands in a results
+    /// map when the reader runs.
+    over: Vec<Arc<NodeRecord>>,
+    /// The record's identity ([`NodeRecord::made`]).
+    id: u128,
+}
+
+impl Default for NodeRecord {
+    fn default() -> Self {
+        Self::made(
+            Vec::new(),
+            Vec::new(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
+    }
+}
+
+/// The record's own content and how many records it was built over. A
+/// record's `over` is closed, so printing each entry's own `over` in
+/// turn would print every record once per path that reaches it.
+impl core::fmt::Debug for NodeRecord {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: _,
+        } = self;
+        f.debug_struct("NodeRecord")
+            .field("brackets", brackets)
+            .field("identities", identities)
+            .field("counts", counts)
+            .field("roots", roots)
+            .field("over", &over.len())
+            .field(
+                "identities_over",
+                &over
+                    .iter()
+                    .map(|record| record.identities.len())
+                    .sum::<usize>(),
+            )
+            .finish()
+    }
+}
+
+/// One identity ([`NodeRecord`]'s `id`). A debug build checks the
+/// digest: equal ids are equal own content.
+impl PartialEq for NodeRecord {
+    fn eq(&self, other: &Self) -> bool {
+        // The identity is the comparison; the content is read through
+        // `own` by the debug check alone.
+        let Self {
+            brackets: _,
+            identities: _,
+            counts: _,
+            roots: _,
+            over: _,
+            id,
+        } = self;
+        let same = *id == other.id;
+        debug_assert!(
+            !same || self.own() == other.own(),
+            "two records of different content under one identity"
+        );
+        same
+    }
+}
+
+impl NodeRecord {
+    /// **A record of this content**, its identity taken over it: the
+    /// kernel's node-identity hash ([`Hash128`], FNV-1a at fixed bases,
+    /// the one every `SymId` is), over the brackets (each parameter's
+    /// indeterminate and the bracket's two `f64`s by bits), the
+    /// identities, the four decision columns, the roots, and the
+    /// identities of the records it was built over, in that order, each
+    /// list after its length.
+    fn made(
+        brackets: Vec<(u128, (f64, f64))>,
+        identities: Vec<(SymId, SymId)>,
+        counts: SymCounts,
+        roots: Vec<SymId>,
+        over: Vec<Arc<NodeRecord>>,
+    ) -> Self {
+        let mut h = Hash128::new().word(0x5245_434f_5244_5f5f);
+        h = h.word(brackets.len() as u64);
+        for &(indet, (lo, hi)) in &brackets {
+            h = h.wide(indet).word(lo.to_bits()).word(hi.to_bits());
+        }
+        h = h.word(identities.len() as u64);
+        for &(a, b) in &identities {
+            h = h.wide(a.bits()).wide(b.bits());
+        }
+        let SymCounts {
+            symbolic,
+            registrations_refused,
+            numeric,
+            retried,
+            frozen: _,
+        } = counts;
+        h = h
+            .word(symbolic)
+            .word(registrations_refused)
+            .word(numeric)
+            .word(retried);
+        h = h.word(roots.len() as u64);
+        for root in &roots {
+            h = h.wide(root.bits());
+        }
+        h = h.word(over.len() as u64);
+        for read in &over {
+            h = h.wide(read.id);
+        }
+        Self {
+            brackets,
+            identities,
+            counts,
+            roots,
+            over,
+            id: h.finish(),
+        }
+    }
+
+    /// The record's own content, apart from what it was built over.
+    #[allow(clippy::type_complexity)] // four fields, named where they are declared
+    fn own(
+        &self,
+    ) -> (
+        &[(u128, (f64, f64))],
+        &[(SymId, SymId)],
+        SymCounts,
+        &[SymId],
+    ) {
+        (&self.brackets, &self.identities, self.counts, &self.roots)
+    }
+
+    /// What the node's decisions came to, the scopes opened inside it
+    /// included. `frozen` is zero: that column is a set, read off a
+    /// leaf's roots when the leaf is done ([`SymCounts::frozen`]).
+    #[must_use]
+    pub fn counts(&self) -> SymCounts {
+        self.counts
+    }
+
+    /// **The records of what one reader reads, as one record**: the
+    /// identities one after another in the order given, the counts
+    /// added, the roots together. The order is the caller's and has to
+    /// be the document's (node ids, a family's members by index), the
+    /// same in every replay: which identity a cycle drops and which
+    /// node an alias chain ends at follow it.
+    #[must_use]
+    pub fn gather<'a>(records: impl IntoIterator<Item = &'a NodeRecord>) -> Self {
+        let (mut brackets, mut identities, mut counts, mut roots) =
+            (Vec::new(), Vec::new(), SymCounts::default(), Vec::new());
+        let mut over = EachOnce::default();
+        for record in records {
+            brackets.extend(record.brackets.iter().copied());
+            identities.extend(record.identities.iter().copied());
+            counts.absorb(record.counts);
+            roots.extend(record.roots.iter().copied());
+            for read in &record.over {
+                over.put(read);
+            }
+        }
+        roots.sort_unstable_by_key(|id: &SymId| id.bits());
+        roots.dedup();
+        Self::made(brackets, identities, counts, roots, over.list)
+    }
+
+    /// This record's identities alone: what a reader of a result
+    /// receives where the result's counts are entered elsewhere (a
+    /// part's run is counted on the run, not on the instance nodes
+    /// that read it).
+    #[must_use]
+    pub fn identities_alone(&self) -> Self {
+        Self::made(
+            Vec::new(),
+            self.identities.clone(),
+            SymCounts::default(),
+            Vec::new(),
+            Vec::new(),
+        )
+    }
+
+    /// How many identities the node registered.
+    #[must_use]
+    pub fn registrations(&self) -> usize {
+        self.identities.len()
+    }
+
+    /// **The registrations of the records the node was built over**,
+    /// each distinct record (by content) counted whole, so two records
+    /// that share some identities count those twice: the count rows read
+    /// the reach of a record's `over` by, and nothing shipped reads.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn read(&self) -> usize {
+        self.over.iter().map(|record| record.identities.len()).sum()
+    }
+}
+
+impl Session {
+    /// The arithmetic's context for one walk: the session's budget and,
+    /// in the early walk under rule A, the `sqrt`/`abs` atoms whose
+    /// squares the product knows (`form::Roots`; `abs` behind rule G
+    /// and its companion as well).
+    fn cx(&self, early: bool) -> form::Cx<'_> {
+        let r = self.rules;
+        form::Cx {
+            budget: self.budget,
+            roots: (early && r.early && r.sqrt_square).then_some(form::Roots {
+                atoms: &self.atoms,
+                abs: r.canonical_root && r.abs_square,
+            }),
+        }
+    }
+
+    /// Records `a ≡ b` in the open node's registry as
+    /// [`Sym::register_equal`] does past its witness: resolved through
+    /// the registry first, and dropped where the two are already one
+    /// node or the record would close a cycle. Answers whether the
+    /// registry changed.
+    fn record_identity(&mut self, a: SymId, b: SymId) -> Option<(SymId, SymId)> {
+        let (a, b) = (self.alias(a), self.alias(b));
+        if a == b || self.reaches(b, a) {
+            return None;
+        }
+        self.state(a, b);
+        Some((a, b))
+    }
+
+    /// Writes `a -> b`, already resolved and checked, into the open
+    /// node's registry. Only the DOOR memos can hold a form the record
+    /// would have changed, the first attempt's and every retry's; the
+    /// plain and early memos never consult the registry.
+    fn state(&mut self, a: SymId, b: SymId) {
+        self.node.registry.insert(a, b);
+        self.node.forms_door.clear();
+        for r in &mut self.node.retries {
+            r.door.clear();
+        }
+    }
+
+    /// What the session's decisions have come to so far: every open
+    /// scope's counts.
+    fn counts_so_far(&self) -> SymCounts {
+        self.outer
+            .iter()
+            .fold(self.node.counts, |sum, outer| with_work(sum, outer.counts))
+    }
+}
+
+/// `a` and `b` added column by column, `frozen` included: inside one
+/// session `frozen` is the plain freezes made so far, a count of work
+/// that adds, where [`SymCounts::absorb`] leaves a receipt's set alone.
+fn with_work(mut a: SymCounts, b: SymCounts) -> SymCounts {
+    a.absorb(b);
+    a.frozen += b.frozen;
+    a
+}
+
+/// Closes the node scope [`node_scope`] opened, by any path including a
+/// panic: the enclosing scope's state is the open one again and has
+/// absorbed this one's.
+struct NodeGuard {
+    /// The depth of `Session::outer` with this scope open.
+    depth: usize,
+}
+
+impl NodeGuard {
+    fn close(&self) -> Option<NodeRecord> {
+        SESSION.with(|s| {
+            let mut slot = s.borrow_mut();
+            let sess = slot.as_mut()?;
+            // Scopes close innermost first; another depth is a guard
+            // closed out of turn, which would hand a node the wrong
+            // state. A build without the assertion closes nothing here:
+            // the scope's work gets an empty record and the state
+            // stays as the scopes still open left it.
+            debug_assert_eq!(
+                sess.outer.len(),
+                self.depth,
+                "a node scope was closed out of turn"
+            );
+            if sess.outer.len() != self.depth {
+                return None;
+            }
+            let outer = sess.outer.pop()?;
+            let mut inner = core::mem::replace(&mut sess.node, outer);
+            #[cfg(feature = "sym-profile-testing")]
+            profile::retry_memos(&inner.retries.iter().map(RetryMemo::len).collect::<Vec<_>>());
+            // A served scope closes as the run it was served closed: its
+            // record is that run's, and what ran in it before it was
+            // served (the work that found its key) is dropped.
+            let record = match inner.served.take() {
+                Some(held) => NodeRecord::clone(&held),
+                None => {
+                    let mut over = core::mem::take(&mut inner.over);
+                    for read in &core::mem::take(&mut inner.over_inside).list {
+                        over.put(read);
+                    }
+                    let mut roots: Vec<SymId> = inner.plain_roots.keys().copied().collect();
+                    roots.sort_unstable_by_key(|id| id.bits());
+                    NodeRecord::made(
+                        core::mem::take(&mut inner.brackets),
+                        core::mem::take(&mut inner.identities),
+                        SymCounts {
+                            frozen: 0,
+                            ..inner.counts
+                        },
+                        roots,
+                        over.list,
+                    )
+                }
+            };
+            // The enclosing scope absorbs the record: its counts and its
+            // roots, and where that scope is a node's, what the record
+            // registered, bracketed and was built over. What a scope
+            // opened inside a node's scope registered is on that node's
+            // RECORD (a family holds its members', a part's run its
+            // nodes'), and in nobody's registry: a scope reads the
+            // records it is opened over and nothing else. `frozen` is the
+            // work column inside a session and rides the counts.
+            sess.node.counts = with_work(
+                sess.node.counts,
+                SymCounts {
+                    frozen: inner.counts.frozen,
+                    ..record.counts
+                },
+            );
+            for id in &record.roots {
+                sess.node.plain_roots.insert(*id, ());
+            }
+            if !sess.outer.is_empty() {
+                sess.node
+                    .identities
+                    .extend(record.identities.iter().copied());
+                sess.node.brackets.extend(record.brackets.iter().copied());
+                for read in &record.over {
+                    sess.node.over_inside.put(read);
+                }
+            }
+            Some(record)
+        })
+    }
+}
+
+/// **The open node scope reads `records`**, the records of the values
+/// it reads, in the order given: each record that registered an
+/// identity enters the scope's registry once, after the records that
+/// record itself read ([`NodeRecord`]'s `over`). Nothing outside a
+/// session or outside a node scope's work.
+///
+/// **The order is part of the answer.** Records merge one after
+/// another, and which identity a cycle drops and which node an alias
+/// chain ends at follow that order. The caller's order has to be the
+/// document's (a node's reads in field order), the same in every
+/// replay.
+pub fn reads<'a>(records: impl IntoIterator<Item = &'a Arc<NodeRecord>>) {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let Some(sess) = slot.as_mut() else { return };
+        for record in records {
+            for read in record.over.iter().chain([record]) {
+                if read.identities.is_empty() || !sess.node.over.put(read) {
+                    continue;
+                }
+                for &(a, b) in &read.identities {
+                    let _ = sess.record_identity(a, b);
+                }
+            }
+        }
+    });
+}
+
+/// **The open node scope's unit is served `held`**, the record of an
+/// earlier run of it: the scope closes as that run's closed, with
+/// `held` as its record and its counts, roots, identities, brackets and
+/// what it was built over absorbed where that run's were, and what ran
+/// inside it before this call (the work that found the unit's key) is
+/// dropped. So a leaf served a node's result counts and reads what a
+/// leaf that ran it counts and reads, and nothing is subtracted.
+///
+/// Nothing where no node scope is open (the root scope leaves no
+/// record), or outside a session.
+pub fn serve(held: &Arc<NodeRecord>) {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let Some(sess) = slot.as_mut() else { return };
+        if sess.outer.is_empty() {
+            return;
+        }
+        debug_assert!(
+            sess.node.served.is_none(),
+            "one node scope was served twice"
+        );
+        sess.node.served = Some(Arc::clone(held));
+    });
+}
+
+impl Drop for NodeGuard {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+
+/// **A scope of its own for a unit of work that is no document node**:
+/// a part's run, the product's gather. Opened over no identity, it
+/// decides and counts apart from every node, and the record it leaves
+/// goes where the unit's result goes, so that every decision of a
+/// replay is on a record some reader of its result receives. What the
+/// unit reads, it reads inside `work` ([`reads`]).
+pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
+    node_scope([], work)
+}
+
+/// [`MintScope::node`]'s session half: `work` in a node scope of its
+/// own, opened over `upstream`'s registrations in the order given and
+/// over nothing of the scope it is opened inside, and the record it
+/// leaves. Outside
+/// a session there is no state to scope and the record is empty.
+pub(crate) fn node_scope<'a, R>(
+    upstream: impl IntoIterator<Item = &'a NodeRecord>,
+    work: impl FnOnce() -> R,
+) -> (R, NodeRecord) {
+    let opened = SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let outer = core::mem::take(&mut sess.node);
+        sess.outer.push(outer);
+        for record in upstream {
+            for &(a, b) in &record.identities {
+                let _ = sess.record_identity(a, b);
+            }
+        }
+        Some(NodeGuard {
+            depth: sess.outer.len(),
+        })
+    });
+    let out = work();
+    let record = opened.and_then(|guard| {
+        let record = guard.close();
+        core::mem::forget(guard);
+        record
+    });
+    (out, record.unwrap_or_default())
 }
 
 /// One memoized per-node reduction ([`Session::reductions`]).
 struct Reduction {
     input: Arc<Form>,
+    /// The SESSION's rules, not the pass's ([`per_node_rules`]): the
+    /// pass's arithmetic applies the root relations wherever the
+    /// session's rule A is on ([`Session::cx`]).
     rules: SymRules,
     bits: u64,
+    /// Whether the budget cost the reduction something
+    /// ([`form::fell_short`]), reported again on a hit.
+    short: bool,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -2730,8 +3187,8 @@ impl RetryMemo {
 
 /// **The GROWTH GUARD's default** ([`SymRetry::max_forms`]): past this
 /// many forms in one attempt's two memos the attempt is not offered
-/// again for the rest of the leaf, and the decisions that would have
-/// asked it stay numeric.
+/// again to the node that built them, and the decisions that would
+/// have asked it stay numeric.
 ///
 /// A retry pays a second walk of the DAG per refused decision, and the
 /// forms it builds are a second population beside the first attempt's —
@@ -2764,37 +3221,54 @@ impl Session {
         retry: SymRetry,
         memo: Option<Arc<DriveMemo>>,
     ) -> Self {
+        // A leaf of a drive starts with the caches an earlier leaf
+        // left (`memo`'s header): entries of the drive's table.
+        let warm = memo.as_ref().map(|m| m.warm()).unwrap_or_default();
+        let table = memo.as_ref().map_or_else(memo::table_token, |m| m.token());
         Self {
             budget,
             rules,
             retry,
-            retries: Vec::new(),
-            nodes: IdMap::default(),
-            forms: IdMap::default(),
+            node: NodeState::default(),
+            outer: Vec::new(),
+            nodes: warm.nodes,
+            forms: warm.forms,
             forms_early: IdMap::default(),
-            forms_door: IdMap::default(),
             params: IndetMap::default(),
-            atoms: IndetMap::default(),
-            free: IndetMap::default(),
-            registry: IdMap::default(),
+            mints: IndetMap::default(),
+            atoms: warm.atoms,
             witness: None,
             trig_closed: IndetMap::default(),
             reductions: IndetMap::default(),
             reductions_held: 0,
             #[cfg(test)]
             reduction_hits: 0,
-            counts: SymCounts::default(),
             memo,
-            plain_built: Vec::new(),
-            plain_atoms: Vec::new(),
-            plain_frozen: Vec::new(),
+            nodes_in: None,
             deferred: None,
-            plain_roots: IdSet::default(),
-            foreign: IdSet::default(),
-            plain_unpublished: IdSet::default(),
-            plain_tainted: IdSet::default(),
             budget_frozen: IdSet::default(),
+            budget_short: IdSet::default(),
+            unknown: IdSet::default(),
+            table,
+            points: IdMap::default(),
+            reads: read::Memo::default(),
+            #[cfg(feature = "sym-revalue-testing")]
+            withheld: 0,
+            #[cfg(feature = "sym-revalue-testing")]
+            instrumented: false,
+            #[cfg(feature = "sym-revalue-testing")]
+            stated: Vec::new(),
         }
+    }
+
+    /// **The node `id` names**: in this leaf's cache, or in the drive's
+    /// table where another leaf recorded it. `None` for an id minted
+    /// outside every session on this table.
+    fn node_of(&self, id: SymId) -> Option<SymNode> {
+        self.nodes
+            .get(&id)
+            .copied()
+            .or_else(|| self.memo.as_ref().or(self.nodes_in.as_ref())?.node(id))
     }
 
     /// The node `id` denotes, following the registry to its end — `id`
@@ -2808,7 +3282,7 @@ impl Session {
     fn alias(&self, id: SymId) -> SymId {
         let mut cur = id;
         for _ in 0..ALIAS_DEPTH {
-            match self.registry.get(&cur) {
+            match self.node.registry.get(&cur) {
                 Some(next) => cur = *next,
                 None => return cur,
             }
@@ -2837,7 +3311,27 @@ impl Session {
             if seen.insert(id, ()).is_some() {
                 continue;
             }
-            if let Some(node) = self.nodes.get(&id) {
+            if let Some(node) = self.node_of(id) {
+                stack.extend(node.kids().iter().copied());
+            }
+        }
+        false
+    }
+
+    /// **Whether a node under `from` in this table has an op `hit`
+    /// answers**, unaliased: the one walk the opaque-atom reading and the
+    /// free-identity exception ask.
+    fn reaches_op(&self, from: SymId, mut hit: impl FnMut(SymOp) -> bool) -> bool {
+        let mut seen: IdSet = IdSet::default();
+        let mut stack = vec![from];
+        while let Some(id) = stack.pop() {
+            if seen.insert(id, ()).is_some() {
+                continue;
+            }
+            if let Some(node) = self.node_of(id) {
+                if hit(node.op) {
+                    return true;
+                }
                 stack.extend(node.kids().iter().copied());
             }
         }
@@ -2855,9 +3349,8 @@ impl Session {
     /// freed with the leaf. The alternative is to re-walk the DAG once
     /// per frozen id, which is the same allocation in time.
     ///
-    /// A node absent from the table has no children HERE, which is
-    /// exactly what the plain walk does with an unrecorded one: it
-    /// freezes it and stops.
+    /// An id no table names has no children here, as in the plain
+    /// walk, which freezes it and stops.
     fn closure(&self, roots: impl Iterator<Item = SymId>) -> IdSet {
         let mut seen: IdSet = IdSet::default();
         let mut stack: Vec<SymId> = roots.collect();
@@ -2865,7 +3358,7 @@ impl Session {
             if seen.insert(id, ()).is_some() {
                 continue;
             }
-            if let Some(node) = self.nodes.get(&id) {
+            if let Some(node) = self.node_of(id) {
                 stack.extend(node.kids().iter().copied());
             }
         }
@@ -2889,50 +3382,18 @@ pub use crate::real::SymRegistration;
 thread_local! {
     /// The installed session, if any (module docs: no session, no tier).
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
-
-    /// **How many opaque values this leaf replay has minted** — the
-    /// payload [`Sym::opaque`] stamps into its node, so that each
-    /// untracked real is its own indeterminate.
-    ///
-    /// D9, argued here rather than assumed. A sequence number is only
-    /// deterministic if the order that advances it is; this one is
-    /// advanced by the ORDER A LEAF MINTS ITS OPAQUE VALUES, which is
-    /// the order the evaluation service walks that leaf's recipe — a
-    /// fixed, single-threaded walk per leaf, the same one whose node
-    /// ids D9 already rests on. [`with_session`] resets it around every
-    /// replay, so a leaf's sequence starts at 0 no matter which leaf
-    /// ran before it or on which rayon worker, and two replays of the
-    /// same leaf mint the same ids. The counter never crosses a leaf
-    /// boundary, which is the property that makes it safe: it is
-    /// per-replay state living beside a per-replay table.
-    static OPAQUE_SEQ: Cell<u64> = const { Cell::new(0) };
-}
-
-/// Restores [`OPAQUE_SEQ`] when a [`with_session`] call leaves, by any
-/// path including a panic — the counter is per-replay state, so a
-/// session that unwound without restoring it would hand the next leaf a
-/// sequence starting mid-count and break the D9 claim on `opaque`'s ids.
-struct OpaqueSeqGuard(u64);
-
-impl Drop for OpaqueSeqGuard {
-    fn drop(&mut self) {
-        OPAQUE_SEQ.set(self.0);
-    }
 }
 
 /// Runs `f` with a fresh symbolic session installed on this thread,
 /// answering its result beside the session's counts.
 ///
-/// The table is per-call and dropped at the end of it, which is what
-/// "one hash-consing table per leaf replay" means: a leaf's nodes never
-/// reach another leaf, and the counts are that leaf's own. Nesting is
-/// refused rather than silently flattened — an inner session would count
-/// a different leaf's decisions into the outer one's receipt.
-///
-/// This door installs NO drive memo, so the session it makes holds
-/// nothing across leaves at all; [`with_session_memo`] is the spelling
-/// a driver uses to share the plain forms across the leaves of one
-/// drive.
+/// This door installs no drive's table, so the session's own tables
+/// are the whole of what it knows and are dropped with it: a node
+/// minted in it means nothing in another session. Nesting is refused
+/// rather than silently flattened, since an inner session would count
+/// a different replay's decisions into the outer one's receipt.
+/// [`with_session_memo`] is the spelling a driver uses for the leaves
+/// of one drive.
 pub fn with_session<R>(budget: SymBudget, f: impl FnOnce() -> R) -> (R, SymCounts) {
     with_session_rules(budget, SymRules::shipped(), f)
 }
@@ -2967,17 +3428,14 @@ pub fn with_session_retry<R>(
     with_session_in(budget, rules, retry, None, f)
 }
 
-/// [`with_session_rules`] with a DRIVE-scoped plain memo installed
-/// ([`DriveMemo`]): the leaf's plain walk consults `memo` on a miss in
-/// its own table and publishes what it computed to `memo` at its end.
-///
-/// Everything else about the session is unchanged — the hash-consing
-/// table, the early and door memos, the registry and the parameter
-/// brackets are this leaf's and are dropped with it. The decision
-/// counts the call answers are this leaf's own; its
-/// [`SymCounts::frozen`] is this leaf's NEED, counted at the leaf's end
-/// against the drive's frozen set, and the drive's own column is
-/// [`DriveMemo::frozen`].
+/// [`with_session_rules`] on a DRIVE's table ([`DriveMemo`]): the
+/// leaf records its nodes, plain forms and atom records in `memo` as
+/// it makes them and reads what the drive's other leaves made. The
+/// early memo, the parameter brackets and every node's state stay the
+/// leaf's. The decision counts the call answers are this leaf's own;
+/// its [`SymCounts::frozen`] is this leaf's NEED, counted at the
+/// leaf's end against the drive's frozen set, and the drive's own
+/// column is [`DriveMemo::frozen`].
 ///
 /// **The memo is valid for one `(budget, rules)` pair** and refuses a
 /// leaf that does not match it: a plain form is a function of the node
@@ -2987,10 +3445,9 @@ pub fn with_session_retry<R>(
 /// The mismatch is a `debug_assert!`, which is loud in every profile
 /// this workspace builds — `[profile.release]` keeps debug assertions
 /// on. A build that turned them OFF would run the leaf with NO memo
-/// instead: sound (it is the pre-memo tier) but quiet, and its freezes
-/// would never be published, so the drive's `frozen` column would
-/// under-count in exactly that build. No configuration in this repo
-/// reaches it.
+/// instead: sound but quiet, and its freezes would never be published,
+/// so the drive's `frozen` column would under-count in exactly that
+/// build. No configuration in this repo reaches it.
 pub fn with_session_memo<R>(
     budget: SymBudget,
     rules: SymRules,
@@ -3015,11 +3472,11 @@ pub fn with_session_memo<R>(
 /// drive's plain memo — the door a DRIVE uses, and the only one that
 /// takes both.
 ///
-/// **The memo is unaffected by the ladder and the check above does not
-/// widen.** A drive memo holds PLAIN forms and the plain rung is never
+/// **The table is unaffected by the ladder and the check above does
+/// not widen.** It holds PLAIN forms and the plain rung is never
 /// retried ([`SymRetry`]), so a form it serves is the form this leaf
-/// would build at any ladder; what a retry builds lives in the
-/// session's own retry tables and is dropped with the leaf.
+/// would build at any ladder; what a retry builds is its node's and
+/// is dropped with the node's scope.
 pub fn with_session_memo_retry<R>(
     budget: SymBudget,
     rules: SymRules,
@@ -3043,140 +3500,87 @@ fn with_session_in<R>(
     f: impl FnOnce() -> R,
 ) -> (R, SymCounts) {
     let nested = session_installed();
-    // The opaque sequence is per-replay state, restored on the way out
-    // so a nested or sequential call cannot inherit a partial count
-    // (`OPAQUE_SEQ`'s docs carry the D9 argument).
-    let _restore = OpaqueSeqGuard(OPAQUE_SEQ.replace(0));
     // A nested call in a release build runs with the OUTER session,
     // which is sound — ids are content hashes and the table is keyed by
-    // them — and only muddles whose receipt the decisions land in.
+    // them — and only muddles whose receipt the decisions land in. It
+    // keeps the outer session's mint scope too: a root scope reopened
+    // at zero would mint the outer session's names again.
     debug_assert!(!nested, "symbolic sessions do not nest");
     if nested {
         return (f(), SymCounts::default());
     }
+    // The session's root mint scope, counting from zero (`mint`).
+    let _root = mint::SessionRoot::open();
     SESSION.with(|s| {
         *s.borrow_mut() = Some(Session::new(budget, rules, retry, memo));
     });
     #[cfg(feature = "sym-profile-testing")]
     profile::session_start();
+    // A leaf that panics takes its session with it: left installed, it
+    // would refuse every later session on this thread as nested and
+    // keep the drive's table alive.
+    struct Installed;
+    impl Drop for Installed {
+        fn drop(&mut self) {
+            drop(SESSION.with(|s| s.borrow_mut().take()));
+        }
+    }
+    let installed = Installed;
     let out = f();
     let mut sess = SESSION.with(|s| s.borrow_mut().take());
+    drop(installed);
     #[cfg(feature = "sym-profile-testing")]
     if let Some(s) = &sess {
         profile::session_done(s.nodes.len(), s.atoms.len());
-        profile::retry_memos(&s.retries.iter().map(RetryMemo::len).collect::<Vec<_>>());
+        profile::retry_memos(
+            &s.node
+                .retries
+                .iter()
+                .map(RetryMemo::len)
+                .collect::<Vec<_>>(),
+        );
         profile::reduction_memo(s.reductions_held);
     }
-    if let Some(s) = &mut sess {
-        publish_to_memo(s);
-        // **The leaf's `frozen` column is its NEED**, and this is where
-        // it is written — after the leaf has published, so that the
-        // freezes it paid for itself are in the set it is counted
-        // against ([`SymCounts::frozen`] argues the column).
-        if let Some(memo) = &s.memo {
-            let need = leaf_need(&*s, memo);
-            s.counts.frozen = need;
+    // **The leaf's `frozen` column is its NEED**, read here, when every
+    // form it built is in the drive's table with its freeze
+    // ([`SymCounts::frozen`] argues the column).
+    if let Some(s) = &mut sess
+        && let Some(memo) = s.memo.clone()
+    {
+        s.node.counts.frozen = leaf_need(s, &memo);
+        for id in s.unknown.keys() {
+            s.forms.remove(id);
         }
+        // The leaf's caches go back to the drive for the next leaf.
+        memo.rest(memo::Warm {
+            nodes: core::mem::take(&mut s.nodes),
+            forms: core::mem::take(&mut s.forms),
+            atoms: core::mem::take(&mut s.atoms),
+        });
     }
-    let counts = sess.map_or_else(SymCounts::default, |s| s.counts);
+    let counts = sess.map_or_else(SymCounts::default, |s| s.node.counts);
     (out, counts)
 }
 
-/// Hands the leaf's plain walk to the drive memo under ONE write lock
-/// (`DriveMemo`'s header says why one per leaf and not one per node).
-///
-/// A node the leaf took FROM the memo is not in `plain_built`, so what
-/// is offered here is what this leaf computed; the memo keeps whichever
-/// copy arrived first, and they are the same form.
-fn publish_to_memo(sess: &Session) {
-    let Some(memo) = &sess.memo else { return };
-    // An id on a publication list with no entry in this leaf's own map
-    // is a BUG in whoever put it there, not a case to pass over: every
-    // push sits beside the insert that makes it findable. Loud in
-    // debug; in release the entry simply does not reach the memo, which
-    // costs a hit and cannot cost a decision.
-    let found = |ok: bool, what: &str| {
-        debug_assert!(
-            ok,
-            "the drive memo's publication list names a {what} this leaf never recorded"
-        );
-        ok
-    };
-    memo.publish(
-        sess.plain_built.iter().filter_map(|id| {
-            let f = sess.forms.get(id);
-            found(f.is_some(), "plain form");
-            f.map(|f| (*id, Arc::clone(f)))
-        }),
-        sess.plain_atoms.iter().filter_map(|id| {
-            let a = sess.atoms.get(id);
-            found(a.is_some(), "plain-walk atom");
-            a.map(|a| (*id, a.clone()))
-        }),
-        sess.plain_frozen.iter().copied(),
-    );
-}
-
-/// **The leaf's `frozen` column**: the distinct nodes its reasoning
-/// rested on as indeterminates — inside the closure of this leaf's own
-/// plain-walk roots, the drive's frozen set, the ids this leaf's table
-/// does not hold, and the freezes it made and could not publish.
+/// **The leaf's `frozen` column**: the drive's frozen nodes inside the
+/// closure of the roots this leaf's plain walk was asked for.
 /// `memo`'s header argues why that is the same number under every
-/// schedule and names the one reading that is not, and
-/// [`SymCounts::frozen`] says what the column means.
-///
-/// The three sets are UNIONED and not summed: an id the leaf's table
-/// does not hold is one the leaf also froze if its walk got there, and
-/// a leaf that RECORDED the same id may have published a freeze of it,
-/// so a node can be in all three and is needed once.
+/// schedule, and [`SymCounts::frozen`] says what the column means.
 fn leaf_need(sess: &Session, memo: &DriveMemo) -> u64 {
-    // Nothing froze anywhere — not over the drive, not in this leaf's
-    // own unpublishable corner — so the answer is 0 without walking
-    // anything. A document that freezes nothing pays one read lock per
-    // leaf for its column (the M10-3 slab is that document).
-    // Nothing this leaf's reasoning can rest on as an indeterminate:
-    // no node of the drive froze, none of its own freezes stayed in the
-    // leaf, and every id its DAG names is one it holds. The answer is 0
-    // without walking anything — a document that freezes nothing pays
-    // one read lock per leaf for its column (the M10-3 slab is that
-    // document).
-    if sess.foreign.is_empty() && sess.plain_unpublished.is_empty() && memo.frozen_is_empty() {
+    // A drive that froze nothing answers 0 without a walk: one read
+    // lock per leaf (the M10-3 slab is that document).
+    if memo.frozen_is_empty() && sess.unknown.is_empty() {
         return 0;
     }
-    let reached = sess.closure(sess.plain_roots.keys().copied());
-    // Every freeze this leaf made was made inside its own walk, so it
-    // is under a root: the union below never counts a node outside the
-    // closure, and a push from anywhere but the walk would break that.
-    debug_assert!(
-        sess.plain_unpublished
-            .keys()
-            .all(|id| reached.contains_key(id)),
-        "a freeze was recorded outside the plain walk's own closure"
-    );
-    // **The leaf's own side**: the ids under its roots that it cannot
-    // resolve to a form of its own — the ones its table does not hold,
-    // whether or not its walk ever reached them — together with the
-    // freezes it made and could not publish. Both restricted to the
-    // closure, because a node the leaf built outside its own reasoning
-    // is not part of it.
-    let mut own: IdSet = IdSet::default();
-    // `foreign` is collected as the DAG is built and is reconciled
-    // HERE: a node named by a parent before the session minted it, and
-    // minted inside it afterwards, is one this leaf's table holds by
-    // the time it reasons — so the leaf resolved it and needs nothing
-    // for it. The reconciliation is one lookup per candidate, and the
-    // candidates are none on every drive measured.
-    for id in sess.foreign.keys() {
-        if reached.contains_key(id) && !sess.nodes.contains_key(id) {
-            own.insert(*id, ());
-        }
-    }
-    for id in sess.plain_unpublished.keys() {
-        if reached.contains_key(id) {
-            own.insert(*id, ());
-        }
-    }
-    memo.need(&reached, &own)
+    let reached = sess.closure(sess.node.plain_roots.keys().copied());
+    // An unknown under the roots is a node this leaf's reasoning rests
+    // on as an indeterminate, in no drive's set.
+    let unknown = sess
+        .unknown
+        .keys()
+        .filter(|id| reached.contains_key(id) && sess.node_of(**id).is_none())
+        .count() as u64;
+    memo.need(&reached) + unknown
 }
 
 /// The counts so far in the installed session (`None` outside one) — the
@@ -3190,7 +3594,7 @@ fn leaf_need(sess: &Session, memo: &DriveMemo) -> u64 {
 /// Every other column is the same one the leaf's receipt will carry.
 #[must_use]
 pub fn session_counts() -> Option<SymCounts> {
-    SESSION.with(|s| s.borrow().as_ref().map(|s| s.counts))
+    SESSION.with(|s| s.borrow().as_ref().map(Session::counts_so_far))
 }
 
 /// **Whether a decision may be taken on a worker thread at all** — the
@@ -3218,11 +3622,10 @@ pub fn session_counts() -> Option<SymCounts> {
 ///   numeric one. A unit on a worker would decide differently from its
 ///   siblings on the caller's thread — the one thing D9 forbids
 ///   outright.
-/// - **The receipt is written in place.** `count_decision` and
-///   `count_registration_contradicted` mutate the installed session's
-///   [`SymCounts`], and [`Sym::opaque`] advances the per-replay
-///   `OPAQUE_SEQ` counter — a sequence whose determinism rests on the
-///   minting ORDER being a fixed single-threaded walk. Neither is a
+/// - **The receipt is written in place.** `count_decision` mutates
+///   the installed session's [`SymCounts`], and [`Sym::opaque`] advances
+///   the count of the mint scope open on its thread ([`mint`]), which a
+///   session keeps while the scope is closed. Neither is a
 ///   value handed back, so neither can be spliced. (Node ids are NOT in
 ///   this list: `intern` is a content hash of the node, so the DAG a
 ///   replay builds is the same whatever order it is built in.)
@@ -3237,13 +3640,34 @@ pub fn session_counts() -> Option<SymCounts> {
 /// `f64`, and the test reads the thread's state rather than the type.
 #[must_use]
 pub fn decisions_are_thread_portable() -> bool {
-    !session_installed() && !report::active()
+    !session_installed() && !reports_decisions()
+}
+
+/// **Whether the shape report is recording this thread's decisions**
+/// ([`report`]): a row is pushed as a decision is taken, so a result
+/// handed over from an earlier run pushes none, and whatever serves
+/// results reads this before it serves one.
+#[must_use]
+pub fn reports_decisions() -> bool {
+    report::active()
+}
+
+/// **Which expression table the installed session's nodes are in**: a
+/// token for the drive's table, the same in every leaf of the drive,
+/// or for the session's own where no drive installed one; `None`
+/// outside a session. A value built under one table means nothing
+/// under another, so whatever hands a value from one session to
+/// another compares these.
+#[must_use]
+pub fn table() -> Option<u64> {
+    SESSION.with(|s| s.borrow().as_ref().map(|s| s.table))
 }
 
 /// **Whether a symbolic session is installed on this thread** — the one
-/// home of that test. A value minted outside the installed session is
-/// not in its table and freezes there (module docs: no session, no
-/// tier), so whatever keeps a `Sym` value across calls reads this
+/// home of that test. A value minted outside every session on the
+/// installed session's table is an unknown there (`Session::unknown`:
+/// it proves nothing, and nothing built over it is shared), so
+/// whatever keeps a `Sym` value across calls reads this
 /// before it serves one: [`decisions_are_thread_portable`] does, and so
 /// does the NURBS speed meter's memo, which serves and fills only while
 /// it is false.
@@ -3298,6 +3722,65 @@ impl Aside {
     }
 }
 
+/// **A trial run whose symbolic footprint is dropped whole**: `work` in a
+/// mint scope of its own under the open one (`words` name it), so it
+/// takes none of the open scope's names, and in a node state of its own,
+/// opened over the registry the open node reads, so its forms resolve as
+/// the node's own would. On the way out the state is dropped, not
+/// absorbed: what the trial registered, bracketed, read and counted
+/// reaches no record, and the per-decision logs are cut back
+/// ([`Aside::discard`]). What it leaves is what no record reads: forms
+/// and atoms in the session's content-keyed tables, its mint scope's
+/// count, and in a deferring session list entries whose numbers only
+/// the trial's dropped margins carry. Outside a session it is `work`
+/// with its logs set aside.
+///
+/// For a run the caller makes to learn something it then states in its
+/// own words, at a size or a place nobody asked for (the blend door's
+/// tries of sizes under a refused one): its decisions are not the
+/// node's. The k_stats channels have their own frame
+/// (`k_stats::trial` holds both).
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    /// Closes a trial's node state on every way out, unwinding included.
+    struct Close(Option<usize>);
+    impl Drop for Close {
+        fn drop(&mut self) {
+            let Some(depth) = self.0 else {
+                return;
+            };
+            SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                let Some(sess) = slot.as_mut() else {
+                    return;
+                };
+                debug_assert_eq!(sess.outer.len(), depth, "a trial was closed out of turn");
+                if sess.outer.len() == depth
+                    && let Some(outer) = sess.outer.pop()
+                {
+                    drop(core::mem::replace(&mut sess.node, outer));
+                }
+            });
+        }
+    }
+    let _named = mint::MintScope::current().child(words).enter();
+    let opened = SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let own = NodeState {
+            registry: sess.node.registry.clone(),
+            ..NodeState::default()
+        };
+        let outer = core::mem::replace(&mut sess.node, own);
+        sess.outer.push(outer);
+        Some(sess.outer.len())
+    });
+    let close = Close(opened);
+    let (out, logs) = aside(work);
+    logs.discard();
+    drop(close);
+    out
+}
+
 /// Records `node` in the installed session and answers its id. Outside a
 /// session the id is still computed — it is a pure function of the node
 /// — and nothing is stored.
@@ -3305,24 +3788,13 @@ fn intern(node: SymNode) -> SymId {
     let id = node.id();
     SESSION.with(|s| {
         if let Some(sess) = s.borrow_mut().as_mut() {
-            // The kids are looked at ONCE per distinct node — on the
-            // vacant arm, where this node is new to the table — and
-            // only under a drive memo, where the leaf's `frozen` column
-            // is a NEED and `Session::foreign` is what its own side is
-            // counted from. Hash-consing means a node is interned many
-            // times and minted once, so this is a walk of the DAG and
-            // not of the build.
+            // A node new to this leaf's cache is recorded in the
+            // drive's table too. Hash-consing means a node is interned
+            // many times and is new once.
             if let std::collections::hash_map::Entry::Vacant(e) = sess.nodes.entry(id) {
                 e.insert(node);
-                if let Some(key) = node.free_indet() {
-                    sess.free.insert(key, ());
-                }
-                if sess.memo.is_some() {
-                    for kid in node.kids() {
-                        if !sess.nodes.contains_key(kid) {
-                            sess.foreign.insert(*kid, ());
-                        }
-                    }
+                if let Some(memo) = &sess.memo {
+                    memo.record_node(id, node);
                 }
             }
         }
@@ -3336,13 +3808,14 @@ fn intern(node: SymNode) -> SymId {
 /// cancels while nothing reads a value of π anywhere.
 const INDET_PI: u128 = 0x5049_5f49_4e44_4554_5f5f_5f5f_5f5f_5f5f;
 
-/// The indeterminate ONE OPAQUE VALUE enters the form as, keyed by its
-/// per-replay sequence number — a different key per call, which is what
-/// makes two untracked reals two unknowns rather than one.
-fn indet_opaque(seq: u64) -> u128 {
+/// The indeterminate ONE OPAQUE VALUE enters the form as, keyed by the
+/// name it was minted under ([`mint`]): its scope and its ordinal
+/// there, which no other mint a form can meet shares.
+fn indet_opaque(scope: u128, ordinal: u64) -> u128 {
     Hash128::new()
         .word(0x4f50_4151_5545_5f5f)
-        .word(seq)
+        .wide(scope)
+        .word(ordinal)
         .finish()
 }
 
@@ -3407,7 +3880,8 @@ fn unary_at_zero(op: SymOp) -> Option<Form> {
         | SymOp::Tan
         | SymOp::Asin
         | SymOp::Atan
-        | SymOp::Floor => Some(Form::zero()),
+        | SymOp::Floor
+        | SymOp::LessSin => Some(Form::zero()),
         SymOp::Cos => Some(Form::poly(Poly::one())),
         // acos 0 = π/2 — expressible, because π is an indeterminate of
         // the form rather than a number.
@@ -3474,12 +3948,19 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
     // Rule H's deferred fold reaches every argument but a ring op's
     // (`turn::settle`), so an atom, a reciprocal and a decision read
     // the value. A reciprocal's is the first line: a zero it settles to
-    // is refused where it is made, and the output's settle (`turn::over`)
+    // is refused where it is made, and the output's settle (its quotient
+    // is `Form::quotient`, poison over a vanishing denominator)
     // stands behind it.
     let held: [Option<Form>; 3];
     let kids = if early && sess.rules.angle_sum {
         let settles = |i: usize| match node.op {
             SymOp::Add | SymOp::Sub | SymOp::Mul | SymOp::Neg => false,
+            // A denominator settles as a reciprocal's argument. Every
+            // reader of the quotient's form (an atom, a reciprocal, a
+            // decision) settles it again, so no input is known to answer
+            // differently without this line; it keeps the reciprocal
+            // read the one way rule H reads a reciprocal.
+            SymOp::Quotient => i == 1,
             SymOp::Powi => (node.payload as u32 as i32) < 0,
             SymOp::Select => i == 0,
             _ => true,
@@ -3490,9 +3971,17 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         kids
     };
     let (a, b, third) = (kids[0], kids[1], kids[2]);
-    let budget = sess.budget;
+    // A quotient is read as `a·b⁻¹`, one form: the reciprocal gets no
+    // per-node reduction or budget check of its own before the product.
+    let recip;
+    let (op, b) = if node.op == SymOp::Quotient {
+        recip = b.recip(sess.cx(early))?;
+        (SymOp::Mul, &recip)
+    } else {
+        (node.op, b)
+    };
     // Where A0 applies: in the early walk when one is configured
-    // (ALONGSIDE — the plain form stays M10-7's and can lose nothing),
+    // (ALONGSIDE — the plain form is untouched and can lose nothing),
     // otherwise in the plain form (REPLACING — cheaper, and measured
     // to lose theorems to coefficient freezes at the ring's bound:
     // `SymRules::const_fold`).
@@ -3528,56 +4017,36 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         });
         Some(Form::poly(Poly::indet(id)))
     };
-    match node.op {
+    match op {
         SymOp::Param => Some(Form::poly(Poly::indet(indet_param(node.payload)))),
         // A limb identity's free parameter: one indeterminate, with no
         // bracket (`SymOp::Free`'s docs).
         SymOp::Free => Some(Form::poly(Poly::indet(INDET_FREE))),
-        // One untracked real: its OWN indeterminate, keyed by the
-        // sequence number the node carries (`SymOp::Opaque`'s docs).
-        SymOp::Opaque => Some(Form::poly(Poly::indet(indet_opaque(node.payload)))),
+        // One untracked real: its OWN indeterminate, keyed by the name
+        // the node carries (`SymOp::Opaque`'s docs).
+        SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
+        // A place: its OWN indeterminate too, so no identity is proved
+        // through the number this run chose (`SymOp::Place`'s docs). The
+        // indeterminate is the node's id, through which the read door's
+        // form enclosure alone finds its number (`signed::enclose_form`).
+        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
         SymOp::Pi => Some(Form::poly(Poly::indet(INDET_PI))),
-        // **The zero normalization the algebra needs** (early walk,
-        // with a rule that expands atoms on): `0/d + x = x`, `0/d · x =
-        // 0`. The quotient form cancels no common factor, so a zero
-        // NUMERATOR keeps its denominator and drags it into every sum
-        // it joins — an arc's `n̂ · apothem` at bulge one is `0/‖chord‖`,
-        // its centre becomes `mid · ‖chord‖/‖chord‖`, and rule A then
-        // expands the `‖chord‖²` that ride along into polynomials of
-        // rising degree with 53-bit coefficients, which is what froze
-        // the plate's odd-sample residuals at every ring width. Sound
-        // by the argument the quotient form already rests on: `0/d` is
-        // the zero rational function, and a point where `d` vanishes is
-        // one clause 1 has already refused. Kept behind the algebra
-        // dials so the tier with them off is the earlier one bit for
-        // bit; the plain walk never takes it.
-        SymOp::Add | SymOp::Sub | SymOp::Mul
-            if early
-                && (sess.rules.early_ab || sess.rules.trig_of_atan)
-                && !a.tainted(b)
-                && (a.is_zero() || b.is_zero()) =>
-        {
-            Some(match (node.op, a.is_zero()) {
-                (SymOp::Mul, _) => Form::zero(),
-                (SymOp::Add, true) => b.clone(),
-                (SymOp::Add, false) => a.clone(),
-                (_, true) => b.neg()?,
-                (_, false) => a.clone(),
-            })
-        }
-        SymOp::Add => a.add(b, budget),
-        SymOp::Sub => a.add(&b.neg()?, budget),
-        SymOp::Mul => a.mul(b, budget),
+        SymOp::Add => a.add(b, sess.cx(early)),
+        SymOp::Sub => a.add(&b.neg()?, sess.cx(early)),
+        SymOp::Mul => a.mul(b, sess.cx(early)),
         SymOp::Neg => a.neg(),
-        SymOp::Inv => a.recip(),
+        SymOp::Quotient => unreachable!("a quotient is read as a product above"),
+        SymOp::Reading | SymOp::Group => {
+            unreachable!("`form_in` reads a reading as its child, and no walk reaches a group")
+        }
         SymOp::Powi => {
             let n = node.payload as u32 as i32;
             match u32::try_from(n) {
-                Ok(n) => powi_form(a, n, budget),
-                Err(_) => powi_form(&a.recip()?, n.unsigned_abs(), budget),
+                Ok(n) => powi_form(a, n, sess.cx(early)),
+                Err(_) => powi_form(&a.recip(sess.cx(early))?, n.unsigned_abs(), sess.cx(early)),
             }
         }
         // A0: a sqrt/abs of a CONSTANT form folds exactly; then rule F
@@ -3666,7 +4135,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         | SymOp::Asin
         | SymOp::Acos
         | SymOp::Atan
-        | SymOp::Floor => atom1(node.op, sess),
+        | SymOp::Floor
+        | SymOp::LessSin => atom1(node.op, sess),
         SymOp::Atan2 | SymOp::Min | SymOp::Max | SymOp::Copysign => {
             if a.tainted(b) {
                 return Some(Form::poison());
@@ -3761,7 +4231,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             // asked last, behind every fold that reads no value.
             if read
                 && matches!(node.op, SymOp::Min | SymOp::Max)
-                && let Some(f) = signed::order(node.op, a, b, sess, budget)
+                && let Some(f) = signed::order(node.op, a, b, sess)
             {
                 return Some(f);
             }
@@ -3842,7 +4312,8 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
 /// the tier stood before the algebra plus the constant fold; it is what
 /// a decision is FIRST tested against, and a plain form that is zero is
 /// an unconditional theorem. The EARLY walk (`early = true`,
-/// `SymRules::early`) applies rules A/B per node under [`EARLY_STEPS`]
+/// `SymRules::early`) applies the root relation in its products, rule B
+/// per node under [`EARLY_STEPS`]
 /// and the rest of the algebra — ALONGSIDE the plain memo,
 /// never replacing it, so a rule can only ADD a discharge and never
 /// lose one the plain form reached. That split is measured, not
@@ -3875,52 +4346,32 @@ fn form_in(
     // ([`leaf_need`], which [`SymCounts::frozen`] argues).
     let frozen = |sess: &mut Session, id: SymId| -> Arc<Form> {
         if !early {
-            sess.counts.frozen += 1;
+            sess.node.counts.frozen += 1;
         }
         Arc::new(Form::poly(Poly::indet(id.bits())))
     };
     // **One predicate for the plain walk**, and the drive's memo behind
-    // it: the memo is the PLAIN walk's alone, because the early and door
-    // walks consult this leaf's registry and its parameter brackets,
-    // which a value-dependent refusal can make differ between leaves.
+    // it: the table is the PLAIN walk's alone, because the early walk
+    // reads this leaf's parameter brackets and the door walk a node's
+    // registry.
     let plain = !early && !registry;
     let drive = plain.then(|| sess.memo.clone()).flatten();
     // **The walk root, noted for the leaf's NEED** ([`leaf_need`]): the
     // column counts the drive's freezes inside the closure of what this
     // leaf ASKED, and the asking is here.
     if drive.is_some() {
-        sess.plain_roots.insert(root, ());
+        sess.node.plain_roots.insert(root, ());
     }
-    // **One place that notes what this walk computed** — the profile's
-    // distinct-id counter, and the drive memo's publication list.
-    //
-    // `publish` is the WRITE side of the guard the read side makes
-    // below, and the two must agree: a node absent from this leaf's
-    // table is frozen here by design, and publishing that freeze under
-    // the node's CONTENT id would hand it to a leaf that recorded the
-    // node and would have computed a real form for it — a decision
-    // moved, and an order-dependent one (R1 M6 / R2 MINOR-2, both
-    // demonstrated at the door). The guard is on the TAINT, not on the
-    // unrecorded node alone: its recorded parent's id is a hash of the
-    // children's ids, so the parent carries the same id in both leaves
-    // and a different form (`Session::plain_tainted`).
-    let note = |sess: &mut Session, id: SymId, froze: bool, publish: bool| {
+    // **One place that notes what the plain walk computed**: the
+    // profile's distinct-id counter, and the form's publication to the
+    // drive's table with its freeze (`DriveMemo::publish_form`).
+    let note = |id: SymId, form: &Arc<Form>, froze: bool| {
         #[cfg(feature = "sym-profile-testing")]
         if plain {
             profile::record_plain_id(id.bits());
         }
-        if drive.is_some() {
-            if publish {
-                sess.plain_built.push(id);
-                if froze {
-                    sess.plain_frozen.push(id);
-                }
-            } else if froze {
-                // A freeze this leaf may not hand to the drive. It is
-                // still a node this leaf's reasoning rested on, and
-                // [`leaf_need`] counts it beside the drive's set.
-                sess.plain_unpublished.insert(id, ());
-            }
+        if let Some(d) = &drive {
+            d.publish_form(id, form, froze);
         }
     };
     let mut stack = vec![(root, false)];
@@ -3946,28 +4397,22 @@ fn form_in(
                 continue;
             }
         }
-        let Some(node) = sess.nodes.get(&id).copied() else {
-            // Not in this session's table: an unrecorded leaf, or a node
-            // minted before the session was installed. An unknown
-            // function of the parameters is exactly an indeterminate.
+        let Some(node) = sess.node_of(id) else {
+            // In no table this session reads: minted outside every
+            // session on it. An unknown function of the parameters is
+            // an indeterminate, and it is this leaf's alone
+            // (`Session::unknown`).
+            if plain {
+                sess.unknown.insert(id, ());
+            }
             #[cfg(feature = "sym-profile-testing")]
             profile::record_unrecorded(profile::Walk::of(early, registry));
             let f = frozen(sess, id);
-            // NOT published, and everything built from it is tainted:
-            // `note`'s own comment says why.
-            if drive.is_some() {
-                sess.plain_tainted.insert(id, ());
-            }
-            note(sess, id, true, false);
             memo.insert(id, f);
             continue;
         };
         let arity = node.op.arity();
-        // **The drive memo, asked only for a node THIS leaf recorded.**
-        // An id absent from the table is one minted before the session
-        // was installed, and the walk freezes it above by design; taking
-        // a drive-built form for it would move a decision the tier makes
-        // about an unrecorded node. Asked before the children are
+        // **The drive's table**, asked before the children are
         // expanded, so a hit costs the subtree nothing.
         if !expanded
             && let Some(d) = &drive
@@ -3990,6 +4435,24 @@ fn form_in(
                 continue;
             }
         }
+        // A posed reading's form is its plain formula's, the same `Arc`:
+        // the reading is the same real.
+        if node.op == SymOp::Reading {
+            let f = memo
+                .get(&node.kids[0])
+                .cloned()
+                .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
+            if notes_causes && sess.budget_short.contains_key(&node.kids[0]) {
+                sess.budget_short.insert(id, ());
+            }
+            if plain && sess.unknown.contains_key(&node.kids[0]) {
+                sess.unknown.insert(id, ());
+            } else {
+                note(id, &f, false);
+            }
+            memo.insert(id, f);
+            continue;
+        }
         let empty = Form::zero();
         let fa = if arity >= 1 {
             memo.get(&node.kids[0]).cloned()
@@ -4007,15 +4470,6 @@ fn form_in(
             None
         };
         let budget = sess.budget;
-        // Built out of an unrecorded node? Then this leaf's form for
-        // `id` is this leaf's alone, and the atoms this node mints are
-        // keyed by its tainted argument digests.
-        let taint = drive.is_some()
-            && node
-                .kids()
-                .iter()
-                .any(|k| sess.plain_tainted.contains_key(k));
-        let atoms_before = sess.plain_atoms.len();
         let made = {
             let kids = [
                 fa.as_deref().unwrap_or(&empty),
@@ -4027,14 +4481,28 @@ fn form_in(
             #[cfg(feature = "sym-profile-testing")]
             let t0 = profile::clock();
             form::take_refusal();
+            form::take_fell_short();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
+            // A form a rule assembled from polynomials is brought to
+            // the invariant the arithmetic keeps (`Form::reduced`); one
+            // the budget refuses to bring there is kept as built, and
+            // that is the budget's.
+            let combined = combined.map(|f| match f.reduced(sess.cx(early)) {
+                Some(g) => g,
+                None => {
+                    if form::take_refusal() == Some(form::Refusal::Budget) {
+                        form::fell_short();
+                    }
+                    f
+                }
+            });
             // The per-node A/B reduction (`SymRules::early_ab`),
             // bounded in steps and in the size of the form it is asked
             // over, falling back to the un-reduced form when it does
             // not fit.
             // From here the form is SHARED (`Arc`), so that a form the
-            // reduction's memo and rule E hand back unchanged is one
+            // reduction's memo hands back unchanged is one
             // allocation in the walk memo and the reduction memo alike.
             // Rule H's product rewrite, before the A/B reduction, which
             // then finds no `sin` square it has not already met.
@@ -4076,36 +4544,20 @@ fn form_in(
             } else {
                 combined
             };
-            // **Rule E**, after the per-node A/B reduction and before
-            // the budget check. AFTER is the order that lets the rule
-            // ACT, and the walk ledger
-            // (`editor-core/tests/m10_sym_profile_interval`) is what
-            // pins it: planted BEFORE the reduction, that ledger reds
-            // in four lines — the slab's `Early/Assertion` digest, and
-            // on the plate `Early/Decision` frozen 8 → 48 with its
-            // digest, `Early/Assertion`'s digest and `Door/Decision`'s
-            // — with the largest form the walk builds falling
-            // 288 → 90, the plate's early-decision walk back where it
-            // was before the rule. So under the other order the rule
-            // does almost nothing there: this is a REACH requirement
-            // and not only a convention. It is also the order
-            // `trig::sqrt_atom` applies to a form it builds by hand,
-            // which is what makes the two spellings of one arc key one
-            // atom.
-            // Before the budget check, because the rule can only
-            // SHRINK a form in terms and degree, so one it cancels may
-            // fit where the raw one would have frozen.
-            let combined = if early && sess.rules.common_factor {
-                combined.map(quotient::cancel_shared)
-            } else {
-                combined
-            };
             let over = match &combined {
                 Some(f) => !within(budget, f),
                 None => refusal == Some(form::Refusal::Budget),
             };
             if over && notes_causes {
                 sess.budget_frozen.insert(id, ());
+            }
+            let short = form::take_fell_short()
+                || node
+                    .kids()
+                    .iter()
+                    .any(|k| sess.budget_short.contains_key(k));
+            if short && notes_causes {
+                sess.budget_short.insert(id, ());
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4120,18 +4572,19 @@ fn form_in(
             made
         };
         drop((fa, fb, fc));
-        if taint {
-            sess.plain_tainted.insert(id, ());
-            // Every atom this node minted is keyed by a tainted
-            // argument's digest, so no untainted form can reference one.
-            sess.plain_atoms.truncate(atoms_before);
-        }
         let froze = made.is_none();
         let f = match made {
             Some(p) => p,
             None => frozen(sess, id),
         };
-        note(sess, id, froze, !taint);
+        // A form built over an unknown is this leaf's reading of it,
+        // not the node's: a leaf that holds the node builds another.
+        // It is not published (`Session::unknown`).
+        if plain && node.kids().iter().any(|k| sess.unknown.contains_key(k)) {
+            sess.unknown.insert(id, ());
+        } else {
+            note(id, &f, froze);
+        }
         memo.insert(id, f);
     }
     memo.get(&root)
@@ -4139,25 +4592,20 @@ fn form_in(
         .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(root.bits()))))
 }
 
-/// Records the atom `id` in the session, noting it for the drive memo
-/// whenever the PLAIN walk REFERENCES it — the atoms a plain form's
+/// Records the atom `id` in the session, and in the drive's table
+/// whenever the PLAIN walk REFERENCES it: the atoms a plain form's
 /// indeterminates stand for, which a leaf that takes that form from the
-/// memo needs and never mints itself.
+/// table needs and never records itself.
 ///
-/// **Noted on every plain-walk reference, not only on a fresh mint**,
-/// and that is load-bearing rather than slack: the two walks share one
-/// `atoms` map, and an atom's id is a hash of the op, the payload and
-/// the ARGUMENT FORM's digest — so wherever a rule left a kid's early
-/// form equal to its plain one, an earlier EARLY walk has already
-/// minted the atom a later plain walk references. Noting only the mint
-/// would publish a plain form whose indeterminate the memo cannot
-/// explain, and the leaf that took it would lose the rule-A
-/// substitution [`algebra::reduce`] looks the argument up for. The list
-/// is deduplicated at the memo's `or_insert`.
+/// **On every plain-walk reference, not only on a fresh record**: the
+/// walks share one `atoms` map, and an atom's id is a hash of the op,
+/// the payload and the ARGUMENT FORM's digest, so wherever a rule left
+/// a kid's early form equal to its plain one an earlier EARLY walk has
+/// already recorded the atom a later plain walk references.
 fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> AtomInfo) {
-    sess.atoms.entry(id).or_insert_with(info);
-    if !early && sess.memo.is_some() {
-        sess.plain_atoms.push(id);
+    let info = sess.atoms.entry(id).or_insert_with(info);
+    if !early && let Some(memo) = &sess.memo {
+        memo.publish_atom(id, info);
     }
 }
 
@@ -4173,7 +4621,10 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// carries to a power past one ([`algebra::squared`]). The budget and
 /// the step cap are fixed for the session; the rules and the ring bound
 /// are in the key, because a retry attempt runs its walks under its
-/// own. A record that is in the table never changes: `mint_atom` and
+/// own — the SESSION's rules, not only the pass's: the pass runs rule B
+/// alone ([`per_node_rules`]), but its arithmetic knows the roots
+/// wherever the session's rule A is on ([`Session::cx`]), so a
+/// rule-A-off attempt reduces a held root square differently. A record that is in the table never changes: `mint_atom` and
 /// the drive memo's seeding only insert an id that is absent, under a
 /// key that is a hash of the op, the payload and the argument's digest.
 /// A lookup that FOUND NOTHING can change — an atom minted since — so
@@ -4193,18 +4644,34 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// reduction** — `find_square` finds nothing in it, so the reduction
 /// answers the form unchanged — and is answered so without a lookup
 /// and without an entry, the same `Arc` back.
+/// The rules the per-node pass runs: the session's, with the two the
+/// walk's product already applies (`sqrt_square`, `abs_square`) shut.
+const fn per_node_rules(rules: SymRules) -> SymRules {
+    SymRules {
+        sqrt_square: false,
+        abs_square: false,
+        ..rules
+    }
+}
+
 fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
     #[cfg(feature = "sym-profile-testing")]
     profile::reduce_begin();
     if !algebra::squared(f).any(|id| sess.atoms.contains_key(&id)) {
         return Some(Arc::clone(f));
     }
-    let (rules, bits) = (sess.rules, rational::coeff_bound());
+    // Rule B's pass alone: the walk's product already applies
+    // `sqrt(X)² = X` and `abs(X)² = X²` (`form`'s root relation), so a
+    // square of either left in a form is one held past the budget. The
+    // pass's own products still apply them, under `sess.cx(true)`.
+    let rules = per_node_rules(sess.rules);
+    let session_rules = sess.rules;
+    let bits = rational::coeff_bound();
     let key = f.digest();
     if let Some(bucket) = sess.reductions.get_mut(&key)
         && let Some(at) = bucket
             .iter()
-            .position(|r| r.rules == rules && r.bits == bits && *r.input == **f)
+            .position(|r| r.rules == session_rules && r.bits == bits && *r.input == **f)
     {
         let atoms = &sess.atoms;
         if bucket[at].absent.iter().all(|id| !atoms.contains_key(id)) {
@@ -4214,21 +4681,46 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             {
                 sess.reduction_hits += 1;
             }
+            if bucket[at].short {
+                form::fell_short();
+            }
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
         sess.reductions_held -= 1;
     }
-    let mut absent = Vec::new();
-    let out = algebra::reduce_noting(f, rules, sess.budget, &sess.atoms, EARLY_STEPS, &mut absent)
-        .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
+    let (mut absent, mut twins) = (Vec::new(), Vec::new());
+    let before = form::take_fell_short();
+    let out = algebra::reduce_noting(
+        f,
+        rules,
+        sess.cx(true),
+        &sess.atoms,
+        EARLY_STEPS,
+        &mut absent,
+        &mut twins,
+    )
+    .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
+    let short = form::take_fell_short();
+    if before || short {
+        form::fell_short();
+    }
+    // Rule B's `cos` twins are recorded here, where the form that
+    // carries them is kept: every atom id in a memoized form is in the
+    // atom table, so no later read of the table depends on whether
+    // something else happened to build `cos θ`.
+    for (id, info) in twins {
+        absent.retain(|a| *a != id);
+        mint_atom(sess, id, true, || info);
+    }
     if sess.reductions_held < REDUCTION_FORMS {
         absent.sort_unstable();
         absent.dedup();
         sess.reductions.entry(key).or_default().push(Reduction {
             input: Arc::clone(f),
-            rules,
+            rules: session_rules,
             bits,
+            short,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4270,22 +4762,19 @@ fn plain_form(sess: &mut Session, root: SymId) -> Arc<Form> {
     walk(sess, root, WalkKind::Plain, 0, first)
 }
 
-/// The most rule-A/B substitutions the early walk takes per node
-/// before it gives the un-reduced form back — the bound that makes the
+/// The most rule-B substitutions the early walk takes per node before
+/// it gives the un-reduced form back — the bound that makes the
 /// per-node reduction a fixed cost rather than a pass over the form.
-/// One step clears every even power of ONE atom across the whole form,
-/// so the count is the number of distinct reducible atoms a node's
-/// form carries (plus the ones a substitution re-introduces), which on
-/// the arc family is under a dozen.
+/// One step clears every even power of ONE `sin` atom across the whole
+/// form. Rule A is not in this pass: the walk's product applies
+/// `sqrt(X)² = X` as it forms a product ([`form`]).
 const EARLY_STEPS: usize = 64;
 
-/// The largest form (numerator terms plus denominator terms) the
+/// The largest form (numerator terms plus denominator terms) rule B's
 /// per-node reduction is asked over. A form past it is left as it is:
-/// the reduction is linear in the form but a substituted argument
-/// multiplies into every term, and a form this size is one the budget
-/// is about to freeze in its next product whether or not its squares
-/// were cleared. The arc family's residuals are a handful of terms per
-/// node; this is a cost wall, not a reach.
+/// the reduction is linear in the form but a substituted `1 − cos²`
+/// multiplies into every term. A cost wall for rule B alone; rule A's
+/// squares are cleared by the product at any size the budget holds.
 const EARLY_AB_TERMS: usize = 512;
 
 /// The early-reduced form of `root` (`SymRules::early`), memoized in
@@ -4296,16 +4785,6 @@ const EARLY_AB_TERMS: usize = 512;
 fn early_form(sess: &mut Session, root: SymId) -> Arc<Form> {
     let first = (sess.rules, rational::COEFF_BITS);
     walk(sess, root, WalkKind::Early, 0, first)
-}
-
-/// The DOOR form of `root` — [`early_form`]'s walk with the session's
-/// registry applied ([`Sym::register_equal`]), memoized in its own
-/// third table. Asked only after the plain and the early forms have
-/// both declined, so a zero it finds is one the registration was
-/// needed for.
-fn door_form(sess: &mut Session, root: SymId) -> Arc<Form> {
-    let first = (sess.rules, rational::COEFF_BITS);
-    walk(sess, root, WalkKind::Door, 0, first)
 }
 
 /// The three normal-form walks.
@@ -4320,7 +4799,7 @@ enum WalkKind {
 }
 
 /// **Which memo a walk reads and fills**: the first attempt's three,
-/// or one retry attempt's early or door table ([`Session::retries`]).
+/// or one retry attempt's early or door table (`NodeState::retries`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MemoSlot {
     Plain,
@@ -4355,14 +4834,14 @@ impl Session {
         match slot {
             MemoSlot::Plain => &mut self.forms,
             MemoSlot::Early => &mut self.forms_early,
-            MemoSlot::Door => &mut self.forms_door,
+            MemoSlot::Door => &mut self.node.forms_door,
             MemoSlot::RetryEarly(k) => {
-                retry(&mut self.retries, k);
-                &mut self.retries[k].early
+                retry(&mut self.node.retries, k);
+                &mut self.node.retries[k].early
             }
             MemoSlot::RetryDoor(k) => {
-                retry(&mut self.retries, k);
-                &mut self.retries[k].door
+                retry(&mut self.node.retries, k);
+                &mut self.node.retries[k].door
             }
         }
     }
@@ -4417,7 +4896,7 @@ fn walk(
     // **The first attempt swaps nothing and scopes nothing**: it runs
     // under the session's own rules at the ring's own bound, which is
     // what every caller hands it (`plain_form`, `early_form`,
-    // `door_form`, `rungs` at attempt 0). Only a retry swaps the rules
+    // `rungs` at attempt 0). Only a retry swaps the rules
     // in and widens the ring; the scope below still restores the memo
     // on every attempt.
     let first = attempt == 0;
@@ -4475,19 +4954,20 @@ fn walk(
 /// Every rung answers the same claim; the order is cost and reach
 /// ([`rungs`]). Recorded per decision by the cost profile
 /// (`profile::DecisionRecord`) so that "where the refusals are" is a
-/// count and not a reading of the code. **Nameable outside this crate
-/// only under `sym-profile-testing`**, the test-only feature the cost
-/// profile lives behind: no shipped build can read which rung answered,
-/// and no decision type carries it.
-#[cfg(feature = "sym-profile-testing")]
+/// count and not a reading of the code, and named by the test
+/// instrument's report (`sym::contradiction`, test-only). **Nameable outside this
+/// crate only under `sym-profile-testing` or `sym-revalue-testing`**,
+/// the test-only features those two live behind: no shipped build can
+/// read which rung answered, and no decision type carries it.
+#[cfg(any(feature = "sym-profile-testing", feature = "sym-revalue-testing"))]
 pub use rung::Rung;
-#[cfg(not(feature = "sym-profile-testing"))]
+#[cfg(not(any(feature = "sym-profile-testing", feature = "sym-revalue-testing")))]
 use rung::Rung;
 
 mod rung {
     /// See the re-export's docs.
     #[cfg_attr(
-        not(feature = "sym-profile-testing"),
+        not(any(feature = "sym-profile-testing", feature = "sym-revalue-testing")),
         expect(
             unreachable_pub,
             reason = "re-exported `pub` only under the profile's feature"
@@ -4508,42 +4988,64 @@ mod rung {
     }
 }
 
-/// **The identity test, as the contradiction check asks it**: does the
-/// tier's own algebra prove this node's expression zero — the plain
-/// form, then the first attempt's early and top rungs?
+/// **The identity test whose `Zero` leaves the tier**, and the check on
+/// it: the rung and the attempt that proved `id` zero, every rung asked
+/// and the RETRY LADDER offered ([`SymRetry`]). Every proven `Zero` the
+/// tier hands out passes here: a decision's ([`Decide::sign_within`])
+/// and a deferring session's reader's (`deferred::discharge`), so the
+/// check below is on each of them.
 ///
-/// The registered-identity door is not asked. A zero only the registry
-/// reaches, under a definite numeric sign, is an axiom the box denies,
-/// which the door counts on its own ([`door_zero`],
-/// [`SymCounts::registrations_contradicted`]); a zero the algebra
-/// proves under one is a contradiction between two channels, which is
-/// what this asks. Each rung is memoized per session, so a decision
-/// pays the walk it needs once.
+/// **At an exact witness the zero lies in `enclosure`**, the certified
+/// enclosure of the margin's number (`Decide::enclosure_probe`, read
+/// where the decision was taken). The number is the interval evaluation
+/// of the DAG the form was taken from, op by op, outward-rounded. A form
+/// that is zero makes that DAG's value 0 at every admissible point of the
+/// box, and every leaf (`Param`, `Opaque`, `Hull`, `Lit`) stands for a
+/// point of its own interval, so by inclusion isotonicity the enclosure
+/// holds 0. The decision read ([`signed`]) takes an arm only on a
+/// certified one-sided enclosure over the parameter brackets, which is
+/// the arm the value channel's own `min` / `max` / `select` contains. An
+/// enclosure that excludes 0 is then an algebra, enclosure or registrant
+/// defect (DESIGN [failure.taxonomy] row 5). Every exact witness reads an
+/// enclosure (`Interval`, and `Dual<Interval>` through its value), so a
+/// missing one is a defect too. At an inexact witness the number is one
+/// rounded reading and there is nothing to check.
 ///
-/// `false` outside a session, and at a zero-term budget — the tier
-/// switched off inside the scalar.
-fn discharge(id: SymId) -> bool {
-    discharge_in(id, Path::Contradiction).is_some()
-}
-
-/// **The identity test on the decision path**: whether the tier proves
-/// this node's expression zero, every rung asked and the RETRY LADDER
-/// offered ([`SymRetry`]), and the ATTEMPT that answered — `0` for the
-/// first, `k` for the `k`th rung of the ladder.
-///
-/// **The only spelling that retries.** The contradiction assertion on a
-/// definite margin runs [`discharge`] instead — the first attempt alone
-/// — and the reason is cost: that assertion asks a form of EVERY
-/// definite margin, which is 95 % of the early walk's forms on the
-/// M10-3 slab (`# Cost`), and almost all of them refuse, so a ladder
-/// there would be the ladder times the whole population instead of
-/// times the refusals the decision path actually has. What stands
-/// behind a retry's zero is therefore the soundness argument each
-/// attempt makes on its own terms ([`SymRetry`]), not a cross-check
-/// against the numeric channel; the cross-check is taken at the first
-/// attempt, where it always was.
-fn discharge_retried(id: SymId) -> Option<u8> {
-    discharge_in(id, Path::Decision)
+/// **The one exception is a margin whose number is a measured bound**:
+/// [`Decide::free_identity`]'s. It is recognised on the failing path only,
+/// by a [`SymOp::Free`] in the node's DAG, which is the door's mark and
+/// not an exact one: a margin built FROM a free identity's result (the
+/// identity plus another term) is exempt too, and an identity whose
+/// closure never calls `free` is not. Neither is reached today: the
+/// door is minted at one site (`geom_brep::edge_nurbs::identity_bracket`,
+/// the gate's one file), whose identities always mint the variable, and
+/// each consumer of what it mints decides the margin as returned (limb 2
+/// in place; the touch's through `TouchMargin::decide`). Both are pinned
+/// (`sym_contradiction_instrument_rows`).
+fn discharge_checked(id: SymId, enclosure: Option<(f64, f64)>) -> Option<(Rung, u8)> {
+    let (rung, attempt) = discharge_in(id, Path::Decision)?;
+    let exact = SESSION.with(|s| {
+        s.borrow()
+            .as_ref()
+            .is_some_and(|s| s.witness == Some(crate::Witness::Exact))
+    });
+    if exact {
+        debug_assert!(
+            enclosure.is_some(),
+            "`{}`: the symbolic tier proved this margin zero at the {rung:?} rung (attempt \
+             {attempt}) at an exact witness that reads no enclosure",
+            crate::k_stats::current_predicate(),
+        );
+        if let Some((lo, hi)) = enclosure {
+            debug_assert!(
+                (lo <= 0.0 && 0.0 <= hi) || reaches(id, |op| op == SymOp::Free),
+                "`{}`: the symbolic tier proved this margin zero at the {rung:?} rung \
+                 (attempt {attempt}) and its certified enclosure [{lo:e}, {hi:e}] excludes 0",
+                crate::k_stats::current_predicate(),
+            );
+        }
+    }
+    Some((rung, attempt))
 }
 
 /// **Which question the identity test answers**, and so which rungs it
@@ -4552,60 +5054,58 @@ fn discharge_retried(id: SymId) -> Option<u8> {
 enum Path {
     /// Whether the tier proves the margin zero, to DECIDE it: every
     /// rung, the registered-identity door last, and the retry ladder
-    /// into the first attempt's silence ([`discharge_retried`]).
+    /// into the first attempt's silence.
     Decision,
-    /// Whether the tier's own algebra proves the margin zero, to CHECK
-    /// a definite numeric sign against it: the first attempt alone and
-    /// no door, because a registered zero under a definite sign is the
-    /// door's own event ([`discharge`], [`door_zero`]).
-    Contradiction,
+    /// Whether the tier's own algebra proves the margin zero, for the
+    /// test instrument that checks it against a definite numeric sign
+    /// (`sym::contradiction`, test-only): every attempt, and no door, because a
+    /// registered zero under a definite sign is the instrument's own
+    /// event.
+    #[cfg(feature = "sym-revalue-testing")]
+    Algebra,
 }
 
-/// **Whether the early form of `id` keeps an opaque value**
-/// ([`SymOp::Opaque`]): a value computed apart from the parameter
-/// symbols, which the tier keeps as an unknown of its own. Read off the
-/// form's indeterminates, through every atom's arguments; where the
-/// walk froze a node on its budget, or poisoned the form, the form says
-/// nothing past that node, and the node's DAG is read for an opaque
-/// value instead. A frozen node over the parameter symbols alone is no
-/// opaque value: it is a form too big for this budget. `None` outside a
-/// session.
-fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
+/// [`Session::reaches_op`] in the installed session; `false` outside one.
+fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
+    SESSION.with(|s| {
+        s.borrow()
+            .as_ref()
+            .is_some_and(|sess| sess.reaches_op(id, hit))
+    })
+}
+
+/// **Whether the early form of `id` keeps a node of `op`**, an
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
+/// or a [`SymOp::Place`] (a number the code chose), each of which the
+/// tier keeps as an unknown of its own. Read off the form's
+/// indeterminates, through every atom's arguments; where the walk froze
+/// a node on its budget, or poisoned the form, the form says nothing
+/// past that node, and the node's DAG is read for such a node instead.
+/// A frozen node over the parameter symbols alone keeps none: it is a
+/// form too big for this budget. `None` outside a session.
+fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        let opaque: std::collections::HashSet<u128> = sess
+        let held: std::collections::HashSet<u128> = sess
             .nodes
             .values()
-            .filter(|n| n.op == SymOp::Opaque)
-            .map(|n| indet_opaque(n.payload))
+            .filter(|n| n.op == op)
+            .map(|n| match op {
+                SymOp::Place => n.place_indet(),
+                _ => n.opaque_indet(),
+            })
             .collect();
-        if opaque.is_empty() {
+        if held.is_empty() {
             return Some(false);
         }
-        let reaches_opaque = |sess: &Session, from: SymId| {
-            let mut stack = vec![from];
-            let mut seen = std::collections::HashSet::new();
-            while let Some(at) = stack.pop() {
-                let Some(node) = sess.nodes.get(&at) else {
-                    continue;
-                };
-                if node.op == SymOp::Opaque {
-                    return true;
-                }
-                if seen.insert(at) {
-                    stack.extend(node.kids().iter().copied());
-                }
-            }
-            false
-        };
+        let reaches = |sess: &Session, from: SymId| sess.reaches_op(from, |o| o == op);
         let early = early_form(sess, id);
         if early.poisoned {
-            return Some(reaches_opaque(sess, id));
+            return Some(reaches(sess, id));
         }
         Some(any_indet(sess, &early, |x| {
-            opaque.contains(&x)
-                || (sess.nodes.contains_key(&SymId(x)) && reaches_opaque(sess, SymId(x)))
+            held.contains(&x) || (sess.node_of(SymId(x)).is_some() && reaches(sess, SymId(x)))
         }))
     })
 }
@@ -4613,11 +5113,13 @@ fn keeps_an_opaque_atom(id: SymId) -> Option<bool> {
 /// **Whether the early form of `id` froze a node on its budget**: an
 /// indeterminate of the form, read through every atom's arguments, is a
 /// node the walk froze because its form outgrew the session's term or
-/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]). A node
-/// the ring's guards froze (a coefficient past its bound, an exponent
-/// overflow) is not: a larger budget would not read it. A poisoned form
-/// is no freeze: it has no value to be too big for. `None` outside a
-/// session.
+/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]) — or
+/// the budget cost the form something without freezing it, at `id` or
+/// below ([`Session::budget_short`]: a cancellation a gcd or a division
+/// ran out of work for, a root square held). A node the ring's guards
+/// froze (a coefficient past its bound, an exponent overflow) is not: a
+/// larger budget would not read it. A poisoned form is no freeze: it
+/// has no value to be too big for. `None` outside a session.
 fn froze_on_its_budget(id: SymId) -> Option<bool> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
@@ -4626,9 +5128,61 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         if early.poisoned {
             return Some(false);
         }
+        if sess.budget_short.contains_key(&id) {
+            return Some(true);
+        }
         Some(any_indet(sess, &early, |x| {
             sess.budget_frozen.contains_key(&SymId(x))
         }))
+    })
+}
+
+/// **The two parameter symbols whose difference the early form of `id`
+/// is**, in their order: `s₁, s₂` where that form is `c·(s₁ − s₂)` for a
+/// constant `c` over a constant denominator, or the absolute value of
+/// one such, so that reading one symbol for both makes it zero. `None`
+/// for any other form, a poisoned one, one that froze a node (which
+/// enters as an indeterminate of its own, no symbol), or outside a
+/// session.
+fn difference_of_two_params(id: SymId) -> Option<[ParamSymbol; 2]> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let early = early_form(sess, id);
+        let sess = &*sess;
+        let symbol = |indet: u128| {
+            sess.nodes
+                .values()
+                .find(|n| n.op == SymOp::Param && indet_param(n.payload) == indet)
+                .map(|n| ParamSymbol(n.payload))
+        };
+        let mut form = &*early;
+        loop {
+            if form.poisoned {
+                return None;
+            }
+            form.den.as_constant()?;
+            match form.num.terms() {
+                [(a, ca), (b, cb)] => {
+                    let ([(x, 1)], [(y, 1)]) = (a.as_slice(), b.as_slice()) else {
+                        return None;
+                    };
+                    if !ca.add(cb)?.is_zero() {
+                        return None;
+                    }
+                    let (x, y) = (symbol(*x)?, symbol(*y)?);
+                    return Some([x.min(y), x.max(y)]);
+                }
+                // `|r|`, read as `r`: zero exactly where `r` is.
+                [(a, _)] => match (a.as_slice(), sess.atoms.get(&a.first()?.0)) {
+                    ([(_, 1)], Some(atom)) if atom.op == SymOp::Abs => {
+                        form = atom.args[0].as_deref()?;
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        }
     })
 }
 
@@ -4658,16 +5212,9 @@ fn any_indet(sess: &Session, form: &Form, mut hit: impl FnMut(u128) -> bool) -> 
     false
 }
 
-/// **Whether `x` is a free indeterminate this session can name** — π,
-/// or the key of a `Param`, `Opaque`, `Free` or `Hull` node in its table
-/// ([`Session::free`]). An indeterminate that is neither this nor an
-/// atom stands for structure the session cannot see.
-fn names_free(sess: &Session, x: u128) -> bool {
-    x == INDET_PI || sess.free.contains_key(&x)
-}
-
-/// The identity test along `path`, inside the installed session.
-fn discharge_in(id: SymId, path: Path) -> Option<u8> {
+/// The identity test along `path`, inside the installed session: the
+/// rung and the attempt that proved `id` zero.
+fn discharge_in(id: SymId, path: Path) -> Option<(Rung, u8)> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -4679,13 +5226,14 @@ fn discharge_in(id: SymId, path: Path) -> Option<u8> {
         let out = ladder(sess, id, path);
         #[cfg(feature = "sym-profile-testing")]
         profile::decision_end(mark, out);
-        out.map(|(_, attempt)| attempt)
+        out
     })
 }
 
 /// **The ladder**: the plain rung once, then the rungs of the first
-/// attempt, then — only into their silence, and on the decision path
-/// only — each retry's rungs in [`SymRetry::attempts`]'s order.
+/// attempt, then — only into their silence — each retry's rungs in
+/// [`SymRetry::attempts`]'s order. Both paths climb it; the door rung is
+/// the decision path's alone ([`rungs`]).
 fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
     // **THE PLAIN RUNG, and the first attempt's alone.** No attempt
     // above the first builds a plain form ([`SymRetry`]).
@@ -4697,24 +5245,26 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
     if let Some(rung) = rungs(sess, id, &plain, 0, first, path) {
         return Some((rung, 0));
     }
-    if path == Path::Contradiction {
-        return None;
-    }
     for (attempt, rules, bits) in sess.retry.attempts(sess.rules) {
         // **The GROWTH GUARD** (`SymRetry::max_forms`), checked BEFORE
         // the attempt is walked: an attempt whose memos are at the cap
-        // is not offered again for the rest of the leaf, and the
-        // decision stays numeric.
+        // is not offered again to this node, and the decision stays
+        // numeric.
         let k = usize::from(attempt) - 1;
         if sess
+            .node
             .retries
             .get(k)
             .is_some_and(|m| m.len() >= sess.retry.max_forms)
         {
+            #[cfg(feature = "sym-revalue-testing")]
+            {
+                sess.withheld += 1;
+            }
             continue;
         }
         if let Some(rung) = rungs(sess, id, &plain, attempt, (rules, bits), path) {
-            sess.counts.retried += 1;
+            sess.node.counts.retried += 1;
             return Some((rung, attempt));
         }
     }
@@ -4747,7 +5297,7 @@ fn rungs(
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            algebra::reduce(plain, rules, sess.budget, &sess.atoms)
+            algebra::reduce(plain, rules, form::Cx::plain(sess.budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
@@ -4760,7 +5310,7 @@ fn rungs(
     if path == Path::Decision
         && rules.registered
         && rules.early
-        && !sess.registry.is_empty()
+        && !sess.node.registry.is_empty()
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
@@ -4768,115 +5318,11 @@ fn rungs(
     None
 }
 
-/// **Does this node's zero rest on a registration** — the DOOR form
-/// is the zero form, and the tier's own algebra, without the registry,
-/// does not prove it ([`Path::Contradiction`])?
-///
-/// The one question a decision the numeric channel has already proved
-/// NON-ZERO still has to ask about the registry (`Decide for Sym<T>`).
-/// A zero the algebra proves under a definite numeric sign is a
-/// contradiction between two channels that read no axioms
-/// ([`contradicts`]). A zero that needs the registry under a definite
-/// sign is a different animal: the axiom a constructor stated is false
-/// over this box. It is checked in release, counted
-/// ([`SymCounts::registrations_contradicted`]), and never folded. The
-/// two questions are disjoint, so one decision is charged to one of
-/// them.
-///
-/// Answers `false` immediately when the registry is empty, which is
-/// every document with no arc in it and therefore most of the corpus:
-/// the cost of the check is paid only where a registration exists to be
-/// wrong.
-fn door_zero(id: SymId) -> bool {
-    SESSION.with(|s| {
-        let mut slot = s.borrow_mut();
-        let Some(sess) = slot.as_mut() else {
-            return false;
-        };
-        if sess.budget.max_terms == 0
-            || !(sess.rules.registered && sess.rules.early)
-            || sess.registry.is_empty()
-        {
-            return false;
-        }
-        door_form(sess, id).is_zero() && ladder(sess, id, Path::Contradiction).is_none()
-    })
-}
-
 /// Records a registration the door refused, for the session's receipt.
 fn count_registration_refused() {
     SESSION.with(|s| {
         if let Some(sess) = s.borrow_mut().as_mut() {
-            sess.counts.registrations_refused += 1;
-        }
-    });
-}
-
-/// Records a decision whose REGISTERED zero contradicted a definite
-/// numeric sign.
-fn count_registration_contradicted() {
-    SESSION.with(|s| {
-        if let Some(sess) = s.borrow_mut().as_mut() {
-            sess.counts.registrations_contradicted += 1;
-        }
-    });
-}
-
-/// **Does this node's form claim zero where the value channel answered
-/// a definite non-zero sign?** — the theorem-vs-numeric contradiction,
-/// as ONE predicate, so the two arms of
-/// [`Decide::sign_within`]'s charge cannot come to differ on what a
-/// contradiction is.
-///
-/// It asks the tier's own algebra ([`discharge`]): over THIS box — the
-/// one the value channel just classified — a zero it proves says the
-/// margin is zero where the value channel says it is not. A registered
-/// zero contradicted by a definite sign is the door's own event and is
-/// counted at the door ([`SymCounts::registrations_contradicted`],
-/// raised just above this call), so the door is not asked here.
-///
-/// It RUNS THE WALKS ([`discharge`]), which is the cost each arm pays,
-/// and charges the check to [`SymCounts::checks_expanded`] or
-/// [`SymCounts::checks_frozen`].
-fn contradicts(id: SymId) -> bool {
-    let out = discharge(id);
-    count_check(id);
-    out
-}
-
-/// Charges one contradiction check on `id` to the column its forms
-/// put it in ([`SymCounts::checks_expanded`]). Reads the forms
-/// [`discharge`] left in the session's plain and early memos rather
-/// than asking a walk for them, so the check costs no walk call: a
-/// form `discharge` did not store is a form the check did not see.
-fn count_check(id: SymId) {
-    SESSION.with(|s| {
-        let mut slot = s.borrow_mut();
-        let Some(sess) = slot.as_mut() else {
-            return;
-        };
-        if sess.budget.max_terms == 0 {
-            return;
-        }
-        let saw = |form: Option<&Arc<Form>>| {
-            form.is_some_and(|f| !f.poisoned && !any_indet(sess, f, |x| !names_free(sess, x)))
-        };
-        let expanded =
-            saw(sess.forms.get(&id)) || (sess.rules.early && saw(sess.forms_early.get(&id)));
-        if expanded {
-            sess.counts.checks_expanded += 1;
-        } else {
-            sess.counts.checks_frozen += 1;
-        }
-    });
-}
-
-/// Records a decision whose form the tier proved zero under a definite
-/// numeric sign at an INEXACT witness.
-fn count_theorem_disputed() {
-    SESSION.with(|s| {
-        if let Some(sess) = s.borrow_mut().as_mut() {
-            sess.counts.theorems_disputed += 1;
+            sess.node.counts.registrations_refused += 1;
         }
     });
 }
@@ -4907,9 +5353,9 @@ fn count_decision(proven: bool) {
     SESSION.with(|s| {
         if let Some(sess) = s.borrow_mut().as_mut() {
             if proven {
-                sess.counts.symbolic += 1;
+                sess.node.counts.symbolic += 1;
             } else {
-                sess.counts.numeric += 1;
+                sess.node.counts.numeric += 1;
             }
         }
     });
@@ -4917,155 +5363,42 @@ fn count_decision(proven: bool) {
 
 // --------------------------------------------------------- the scalar
 
-/// **The symbolic tier's lane scalar**: the value `T` computes as
-/// today, plus a handle into the expression DAG (module docs).
-///
-/// Every [`Real`] operation computes the value at `T` VERBATIM — so a
-/// `Sym<T>` run is bit-identical to a `T` run in its numeric channel by
-/// construction — and mints one content-hashed node beside it. Only
-/// [`Decide::sign_within`] behaves differently, and only in the one
-/// direction E12 sanctions: a margin whose expression is identically
-/// zero answers `Zero` without consulting the enclosure.
-///
-/// `Copy`, because the handle is an id and evaluation code is
-/// arithmetic-dense (the same reason [`Real`] demands it).
-#[derive(Clone, Copy, Debug)]
-pub struct Sym<T> {
-    /// The numeric channel — the value a plain `T` run would carry.
-    pub value: T,
-    node: SymId,
-}
-
 impl<T> Sym<T> {
-    /// This value's DAG node.
-    #[must_use]
-    pub fn node(self) -> SymId {
-        self.node
-    }
-
-    /// A value carrying NO tracked expression: **its own fresh
-    /// indeterminate**, so its form is an unknown and every decision
-    /// that depends on it is the numeric one.
-    ///
-    /// The door for a lane that legitimately has no expression to track
-    /// — a bracket handed back by an engine that ran at another scalar
-    /// — where fabricating a node would claim an algebraic relationship
-    /// that was never computed.
-    ///
-    /// **Each call mints a DIFFERENT unknown, and that is the whole
-    /// point.** Two untracked reals are two unknowns: `x` and `y` with
-    /// nothing known about either. If they shared an id they would be
-    /// one unknown, `x − x` would be the zero polynomial, and
-    /// `opaque(1.0) − opaque(2.0)` would decide `Zero` — a theorem
-    /// about two values that are not equal. They are also never keyed
-    /// by the VALUE: two enclosures that happen to be bit-equal are
-    /// still two separate reals, and keying by bits would say they are
-    /// one.
-    ///
-    /// The sequence that separates them is [`OPAQUE_SEQ`], whose docs
-    /// carry the D9 argument for why a counter here is still
-    /// schedule-independent.
-    #[must_use]
-    pub fn opaque(value: T) -> Self {
-        let seq = OPAQUE_SEQ.with(|c| {
-            let n = c.get();
-            c.set(n.wrapping_add(1));
-            n
-        });
-        #[cfg(feature = "sym-profile-testing")]
-        profile::record_opaque(indet_opaque(seq));
-        Self::nullary(value, SymOp::Opaque, seq)
-    }
-
-    /// A value bound as the document PARAMETER `symbol` — the one door
-    /// that introduces an indeterminate. No bracket is recorded, so the
-    /// decision read ([`signed`]) can certify no decision over this
-    /// parameter; a caller holding the box's bounds uses
-    /// [`Self::param_over`].
-    #[must_use]
-    pub fn param(symbol: ParamSymbol, value: T) -> Self {
-        Self {
-            value,
-            node: intern(SymNode {
-                op: SymOp::Param,
-                payload: symbol.0,
-                kids: [SymId::UNRECORDED; 3],
-            }),
-        }
-    }
-
     /// [`Self::param`] over the bracket `[lo, hi]` the value was built
     /// from — the analysis box's own two `f64`s, which the caller that
     /// mints a parameter axis already holds. The bracket is recorded in
-    /// the installed session for the decision read ([`signed`]); it is
-    /// the ONLY value the symbolic tier ever reads, and it is read as
-    /// two floats through a certification enclosure, never as the lane
-    /// scalar.
+    /// the installed session for the decision read ([`signed`]) and the
+    /// point reading ([`point`]); it is the ONLY value either reads, as
+    /// two floats through a certification enclosure (the point reading
+    /// at one point of it), never as the lane scalar. A bracket that is
+    /// new or moved clears the leaf's point readings.
     /// Outside a session the bracket is dropped and this is `param`.
     #[must_use]
     pub fn param_over(symbol: ParamSymbol, value: T, lo: f64, hi: f64) -> Self {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                sess.params.insert(indet_param(symbol.0), (lo, hi));
+                let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
+                if before != Some((lo, hi)) {
+                    sess.points.clear();
+                    sess.reads.forget(indet_param(symbol.0), before.is_some());
+                }
+                if !sess.outer.is_empty() {
+                    // One scope holds at most one environment (a part's
+                    // run builds its own once), and an environment binds
+                    // a variable once: a second bracket for one symbol
+                    // in one scope is a caller binding it twice.
+                    debug_assert!(
+                        sess.node
+                            .brackets
+                            .iter()
+                            .all(|&(id, held)| id != indet_param(symbol.0) || held == (lo, hi)),
+                        "one scope recorded two brackets for one parameter"
+                    );
+                    sess.node.brackets.push((indet_param(symbol.0), (lo, hi)));
+                }
             }
         });
         Self::param(symbol, value)
-    }
-
-    /// Mints the literal `x`, carrying `value` (`x` read at `T`).
-    fn literal(value: T, x: f64) -> Self {
-        Self {
-            value,
-            node: intern(SymNode::literal(x)),
-        }
-    }
-
-    /// Mints the node for a nullary op.
-    fn nullary(value: T, op: SymOp, payload: u64) -> Self {
-        Self {
-            value,
-            node: intern(SymNode {
-                op,
-                payload,
-                kids: [SymId::UNRECORDED; 3],
-            }),
-        }
-    }
-
-    /// Mints the node for a one-child op.
-    fn unary(self, value: T, op: SymOp, payload: u64) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload,
-                kids: [self.node, SymId::UNRECORDED, SymId::UNRECORDED],
-            }),
-        }
-    }
-
-    /// Mints the node for a two-child op.
-    fn binary(self, other: Self, value: T, op: SymOp) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload: 0,
-                kids: [self.node, other.node, SymId::UNRECORDED],
-            }),
-        }
-    }
-
-    /// Mints the node for a three-child op ([`SymOp::Select`]).
-    fn ternary(self, b: Self, c: Self, value: T, op: SymOp) -> Self {
-        Sym {
-            value,
-            node: intern(SymNode {
-                op,
-                payload: 0,
-                kids: [self.node, b.node, c.node],
-            }),
-        }
     }
 }
 
@@ -5098,7 +5431,7 @@ impl<T: Real> Sym<T> {
     ///
     /// **The value channel is untouched.** Nothing here reads, writes
     /// or derives a value except the witness check below, which only
-    /// answers yes or no. `self.value` and `other.value` stay exactly
+    /// answers yes or no. `self.value()` and `other.value()` stay exactly
     /// what their operations produced, at every lane — which is why the
     /// cheaper spelling of the same wish, having the constructor
     /// normalize by the declared radius (`(q - c) / r` instead of
@@ -5155,14 +5488,14 @@ impl<T: Real> Sym<T> {
     /// registration that CHANGES the registry — a repeat answers
     /// [`SymRegistration::Already`] and clears nothing.
     ///
-    /// # D9
+    /// # Whose the record is
     ///
-    /// The registry is keyed by content hashes and lives in the
-    /// per-leaf session, like the node table; a leaf's registrations
-    /// are made by the same fixed single-threaded walk of its recipe
-    /// that mints its nodes, so the record is identical across repeats
-    /// and across the rayon schedule, exactly as [`OPAQUE_SEQ`]'s
-    /// argument runs.
+    /// The registry is the open node's ([`MintScope::node`]): a
+    /// registration is read by the decisions of the node that made it
+    /// and of the nodes it feeds, to which it travels in the node's
+    /// record ([`NodeRecord`]), and by no other node's. So what a node
+    /// proves through the door is a function of its inputs, whatever
+    /// ran before it in the replay and on whichever worker (D9).
     #[must_use = "a registration can be REFUSED, and a refusal a caller \
                   drops is a lie nobody sees"]
     pub fn register_equal(self, other: Self, tol: Tol) -> SymRegistration {
@@ -5176,7 +5509,7 @@ impl<T: Real> Sym<T> {
         // proof (`Interval`'s disjoint certified enclosures),
         // `Disputed` an inexact witness that could not tell (`f64`,
         // `Probe`). Both refuse identically here — nothing is recorded.
-        match self.value.register_equal(other.value, tol) {
+        match self.own_number().register_equal(other.own_number(), tol) {
             refusal @ (SymRegistration::Contradicted | SymRegistration::Disputed) => {
                 count_registration_refused();
                 return refusal;
@@ -5192,23 +5525,31 @@ impl<T: Real> Sym<T> {
             if sess.budget.max_terms == 0 || !sess.rules.registered {
                 return SymRegistration::Witnessed;
             }
-            let (a, b) = (sess.alias(self.node), sess.alias(other.node));
+            // A reading is its plain formula to the algebra, so a
+            // registration on one is the plain formula's.
+            let plain = |mut id: SymId| {
+                while let Some(n) = sess.node_of(id)
+                    && n.op == SymOp::Reading
+                {
+                    id = n.kids[0];
+                }
+                id
+            };
+            let (a, b) = (
+                sess.alias(plain(self.node())),
+                sess.alias(plain(other.node())),
+            );
             if a == b {
                 return SymRegistration::Already;
             }
             if sess.reaches(b, a) {
-                sess.counts.registrations_refused += 1;
+                sess.node.counts.registrations_refused += 1;
                 return SymRegistration::Cyclic;
             }
-            sess.registry.insert(a, b);
-            // Only the DOOR memos can hold a form the new record would
-            // have changed — the first attempt's and every retry's; the
-            // plain and early memos never consult the registry, so they
-            // stay whole (and M10-8's, bit for bit).
-            sess.forms_door.clear();
-            for r in &mut sess.retries {
-                r.door.clear();
-            }
+            sess.state(a, b);
+            sess.node.identities.push((a, b));
+            #[cfg(feature = "sym-revalue-testing")]
+            sess.stated.push((a, b));
             SymRegistration::Recorded
         })
     }
@@ -5218,7 +5559,7 @@ impl<T: Real> Add for Sym<T> {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value + rhs.value, SymOp::Add)
+        Sym::of(SymOp::Add, 0, [self, rhs])
     }
 }
 
@@ -5226,7 +5567,7 @@ impl<T: Real> Sub for Sym<T> {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value - rhs.value, SymOp::Sub)
+        Sym::of(SymOp::Sub, 0, [self, rhs])
     }
 }
 
@@ -5234,19 +5575,16 @@ impl<T: Real> Mul for Sym<T> {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
-        self.binary(rhs, self.value * rhs.value, SymOp::Mul)
+        Sym::of(SymOp::Mul, 0, [self, rhs])
     }
 }
 
-/// Division mints `a · Inv(b)` (module docs): `Inv` is an opaque atom,
-/// so `(a/b)·b` does not fold back to `a` and the tier claims nothing
-/// about it.
+/// Division mints a quotient ([`SymOp::Quotient`]), numbered `a / b`.
 impl<T: Real> Div for Sym<T> {
     type Output = Self;
 
     fn div(self, rhs: Self) -> Self {
-        let inv = rhs.unary(rhs.value, SymOp::Inv, 0);
-        self.binary(inv, self.value / rhs.value, SymOp::Mul)
+        Sym::of(SymOp::Quotient, 0, [self, rhs])
     }
 }
 
@@ -5254,85 +5592,154 @@ impl<T: Real> Neg for Sym<T> {
     type Output = Self;
 
     fn neg(self) -> Self {
-        self.unary(-self.value, SymOp::Neg, 0)
+        Sym::of(SymOp::Neg, 0, [self])
+    }
+}
+
+/// `F` over a symbolic scalar: what [`Real::view`] at `Sym<T>` hands to
+/// `T`'s, so a `Sym`'s view borrows wherever its numeric channel's does.
+struct SymOf<F>(core::marker::PhantomData<F>);
+
+impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
+    type At<S: Real> = F::At<Sym<S>>;
+
+    fn projected<S: Real>(x: &F::At<Sym<S>>) -> F::At<Sym<S::Value>> {
+        F::projected::<Sym<S>>(x)
     }
 }
 
 impl<T: Real> Real for Sym<T> {
+    /// **Never the same: no certificate is read by its support at the
+    /// symbolic tier.** A derivation here mints fresh unknowns (a hull
+    /// bound enters as [`Sym::opaque`]), so deriving again on the same
+    /// support does not give the same nodes, and the decision record a
+    /// derivation writes is this tier's purpose: a read would drop it.
+    /// Every certificate at `Sym` is derived where it is asked.
+    fn same_value(self, other: Self) -> bool {
+        let _ = (self, other);
+        false
+    }
+
     /// **The LANE SCALAR's.** A `Sym<T>` carries `T`'s value channel
     /// unchanged — the tier reads no value and widens no enclosure —
     /// so a comparison at `Sym<T>` proves exactly what one at `T`
-    /// proves. This is the const [`Decide::sign_within`] below charges
-    /// the theorem-vs-numeric contradiction by.
+    /// proves. This is the const [`Decide::sign_within`] below reads to
+    /// check a symbolic zero against its enclosure.
     const WITNESS: crate::real::Witness = T::WITNESS;
 
     const NAME: &'static str = "symbolic";
 
     /// The lane scalar's: the tier changes how a margin decides, not
     /// whether the scalar certifies.
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+
+    /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
+    /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
+    /// `T`: `UnderTheTier` is a `CertifyHalf<T>` whose `run` (where `T`
+    /// certifies, so the tier does) calls the half's own, so `T`'s
+    /// answer to "run or not" decides and the tier's arithmetic runs.
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        T::certified(crate::certify_half::UnderTheTier(half))
+    }
+
+    /// The lane scalar's, as [`Real::Carries`] is.
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Admits<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &T::Admits<C>) -> &C {
+        T::admitted(held)
+    }
+
+    /// The node, whatever the lane scalar: the tier reads no value.
+    type Expression = SymId;
+
+    fn expression(self) -> Option<SymId> {
+        Some(self.node())
+    }
+
+    /// The symbolic scalar over its numeric channel's value: the
+    /// identity over the unknowns is what a decision at it reads, so it
+    /// is kept, node for node. Over `f64` or `Interval` that is the
+    /// scalar itself.
+    type Value = Sym<T::Value>;
+
+    fn without_tangent(self) -> Sym<T::Value> {
+        self.tangentless()
+    }
+
+    /// The numeric channel's view, node for node: borrowed where it is.
+    fn view<F: crate::value_view::OverScalar>(
+        x: &F::At<Self>,
+    ) -> crate::value_view::ValueView<'_, F::At<Sym<T::Value>>> {
+        T::view::<SymOf<F>>(x)
+    }
 
     fn from_f64(x: f64) -> Self {
-        Self::literal(T::from_f64(x), x)
+        Self::literal(x)
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
         Self::opaque(T::from_computed(x))
+    }
+
+    fn from_place(x: f64) -> Self {
+        Self::place(T::from_place(x), x)
+    }
+
+    /// The lane scalar's.
+    fn told_reading(&self) -> crate::told::Reading {
+        self.own_number().told_reading()
     }
 
     fn zero() -> Self {
         // The same node a `from_f64(0.0)` mints, so the two spellings
         // of the additive identity share one id.
-        Self::literal(T::zero(), 0.0)
+        Self::literal(0.0)
     }
 
     fn one() -> Self {
-        Self::literal(T::one(), 1.0)
+        Self::literal(1.0)
     }
 
     fn pi() -> Self {
-        Self::nullary(T::pi(), SymOp::Pi, 0)
+        Self::of(SymOp::Pi, 0, [])
     }
 
-    /// τ's VALUE is `T::tau()` — the base scalar's own constant, so the
-    /// numeric channel is untouched — while its NODE is `2·π`, which is
-    /// what τ is as a real. Both enclose the same real number, which is
-    /// all the identity test ever claims.
+    /// `2·π`: doubling is exact at every scalar (an enclosure's product
+    /// by a point power of two pads nothing), so its number is `T::tau()`
+    /// bit for bit.
     fn tau() -> Self {
-        let two = Self::from_f64(2.0);
-        let pi = Self::pi();
-        Sym {
-            value: T::tau(),
-            node: intern(SymNode {
-                op: SymOp::Mul,
-                payload: 0,
-                kids: [two.node, pi.node, SymId::UNRECORDED],
-            }),
-        }
+        Self::from_f64(2.0) * Self::pi()
     }
 
     fn sqrt(self) -> Self {
-        self.unary(self.value.sqrt(), SymOp::Sqrt, 0)
+        Self::of(SymOp::Sqrt, 0, [self])
+    }
+
+    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
+        Self::posed_difference_dot(q, o, n)
+    }
+
+    fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
+        Self::posed_harmonic_belly(curve, o, n)
+    }
+
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        Self::posed_quartic(p, q_hat, s)
     }
 
     fn abs(self) -> Self {
-        self.unary(self.value.abs(), SymOp::Abs, 0)
+        Self::of(SymOp::Abs, 0, [self])
     }
 
     fn is_poison(self) -> bool {
-        self.value.is_poison()
+        self.own_number().is_poison()
     }
 
     fn is_bounded(self) -> bool {
-        self.value.is_bounded()
-    }
-
-    /// Its numeric channel's every channel: at `Sym<Dual<_>>` the dual's
-    /// derivative too. The symbolic scalar's own exact zero
-    /// ([`crate::real::is_exact_zero`]) reads its poison off that channel
-    /// alone, so the channel's answer already holds it.
-    fn is_exact_zero_in_every_channel(self) -> bool {
-        self.value.is_exact_zero_in_every_channel()
+        self.own_number().is_bounded()
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5343,75 +5750,80 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn powi(self, n: i32) -> Self {
-        self.unary(self.value.powi(n), SymOp::Powi, u64::from(n as u32))
+        Self::of(SymOp::Powi, u64::from(n as u32), [self])
     }
 
     fn sin_cos(self) -> (Self, Self) {
-        let (s, c) = self.value.sin_cos();
-        (self.unary(s, SymOp::Sin, 0), self.unary(c, SymOp::Cos, 0))
+        self.sin_cos_pair()
     }
 
-    /// The `Sin` node over `τ/12`, valued `1/2`: the tier folds a
-    /// constant angle itself (`trig_at_rational_pi`, rule H's settle).
+    fn less_sin(self) -> Self {
+        Self::of(SymOp::LessSin, 0, [self])
+    }
+
     fn sin_of_a_twelfth() -> Self {
-        (Self::tau() / Self::from_f64(12.0)).unary(T::sin_of_a_twelfth(), SymOp::Sin, 0)
+        Self::posed_sin_of_a_twelfth()
     }
 
     fn tan(self) -> Self {
-        self.unary(self.value.tan(), SymOp::Tan, 0)
+        Self::of(SymOp::Tan, 0, [self])
     }
 
     fn asin(self) -> Self {
-        self.unary(self.value.asin(), SymOp::Asin, 0)
+        Self::of(SymOp::Asin, 0, [self])
     }
 
     fn acos(self) -> Self {
-        self.unary(self.value.acos(), SymOp::Acos, 0)
+        Self::of(SymOp::Acos, 0, [self])
     }
 
     fn atan(self) -> Self {
-        self.unary(self.value.atan(), SymOp::Atan, 0)
+        Self::of(SymOp::Atan, 0, [self])
+    }
+
+    /// The named exception [`Sym::meeting`]: the value channel meets,
+    /// the node is `first`'s.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        Sym::meeting(first, second)
     }
 
     fn atan2(self, x: Self) -> Self {
-        self.binary(x, self.value.atan2(x.value), SymOp::Atan2)
+        Self::of(SymOp::Atan2, 0, [self, x])
     }
 
     fn min(self, other: Self) -> Self {
-        self.binary(other, self.value.min(other.value), SymOp::Min)
+        Self::of(SymOp::Min, 0, [self, other])
     }
 
     fn max(self, other: Self) -> Self {
-        self.binary(other, self.value.max(other.value), SymOp::Max)
+        Self::of(SymOp::Max, 0, [self, other])
     }
 
     fn floor(self) -> Self {
-        self.unary(self.value.floor(), SymOp::Floor, 0)
+        Self::of(SymOp::Floor, 0, [self])
     }
 
     fn copysign(self, sign: Self) -> Self {
-        self.binary(sign, self.value.copysign(sign.value), SymOp::Copysign)
+        Self::of(SymOp::Copysign, 0, [self, sign])
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
-        self.ternary(
-            when_le,
-            when_gt,
-            self.value.select_le_zero(when_le.value, when_gt.value),
-            SymOp::Select,
-        )
+        Self::of(SymOp::Select, 0, [self, when_le, when_gt])
     }
 }
 
 /// The bracket is the value channel's, verbatim: the DAG carries no
 /// numbers of its own and is never read here.
+// sole-bounds: impl — the symbolic tier's bracket delegation (ERROR-DESIGN E12): a `Sym<T>` carries
+// `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
+// reads one — the two accessors forward and return
 impl<T: Bounds> Bounds for Sym<T> {
     fn lo(self) -> f64 {
-        Bounds::lo(self.value)
+        Bounds::lo(self.own_number())
     }
 
     fn hi(self) -> f64 {
-        Bounds::hi(self.value)
+        Bounds::hi(self.own_number())
     }
 }
 
@@ -5419,20 +5831,39 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.value.certified_bracket()
+    fn bracket_read(self) -> crate::Interval {
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
+        //   own enclosure, read outside E12's read door
+        crate::Interval::from_certified(self)
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn certified_bracket(self) -> Option<(f64, f64)> {
+        self.own_number().certified_bracket()
+    }
+
+    const DOOR: bool = true;
+
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        let over = read::LaneBox::over_a_box(self.own_number())?;
+        read::bracket(self.node(), over).map(|x| (x.lo(), x.hi()))
+    }
+
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         record: C,
     ) -> <Self as Real>::Carries<C> {
         T::carried(record)
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> <Self as Real>::Admits<C> {
+        T::admit(value)
     }
 }
 
@@ -5441,23 +5872,23 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 /// their forms — see [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.value.locate_spans(knots)
+        self.own_number().locate_spans(knots)
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
-        self.binary(other, self.value.enclosure_hull(other.value), SymOp::Hull)
+        self.hull(other)
     }
 
     fn point_value(self) -> Option<f64> {
-        self.value.point_value()
+        self.own_number().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.value.structure_positive()
+        self.own_number().structure_positive()
     }
 
     fn structure_bracket(self) -> Option<(f64, f64)> {
-        self.value.structure_bracket()
+        self.own_number().structure_bracket()
     }
 
     /// A constant only when this value's node is the literal of its
@@ -5468,129 +5899,12 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// (`constant_value`): expanding a form runs the session's work and
     /// moves the `SymCounts` a digest records, from inside a meter.
     fn plain_constant(self) -> Option<f64> {
-        let v = self.value.plain_constant()?;
-        (self.node == SymNode::literal(v).id()).then_some(v)
+        let v = self.own_number().plain_constant()?;
+        (self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
-    }
-}
-
-/// **The whole of the tier's effect on decision-making** (E12): the
-/// symbolic step happens INSIDE the scalar, so `k_stats::decide`, its
-/// private `classify` and every funnel site are untouched by
-/// construction.
-///
-/// The two clauses of the theorem, in order:
-///
-/// 1. **the computation was defined on the whole input box**, checked
-///    in TWO places because one scalar cannot see both halves of it.
-///
-///    *The value side.* [`MarginKind::Invalid`](crate::MarginKind::Invalid) is the arm every scalar
-///    returns for a domain violation it can see —
-///    [`crate::Interval::sign_within`] for an uncertified enclosure,
-///    `f64` and [`crate::Probe`] for NaN — so the numeric channel
-///    already answers that question and this impl needs no bracket door
-///    of its own. Without it, `sqrt(-1) − sqrt(-1)` decides `Zero` on an
-///    expression with no real value.
-///
-///    *The form side*, and it is not decoration:
-///    **[`Form::poisoned`]**. At `f64` and `Probe` the only thing
-///    `Invalid` catches is NaN, and a violation can hide behind a
-///    perfectly finite value — `atan(1/(x−x)) − atan(1/(x−x))` is
-///    `atan(+inf) − atan(+inf)` = `π/2 − π/2` = a finite `0.0`, with no
-///    real behind it anywhere. So a form built through a division by the
-///    ZERO polynomial is poisoned, the poison propagates through every
-///    combinator, and a poisoned form is never zero. That is the half
-///    the value channel structurally cannot supply at a point scalar.
-///
-///    (At `Interval` the same expression violates the domain visibly —
-///    the division is empty and the decoration drops — so the value side
-///    catches it there. Both halves are present at every base scalar
-///    because neither one is sufficient at all of them.)
-/// 2. **the node's normal form is the zero polynomial**, computed with
-///    exact rational coefficients from the parameter symbols down.
-///    Nothing in that computation reads a value.
-///
-/// Together they say: the margin is a real number, and that real number
-/// is zero at every parameter point of the box. `Sign::Zero` is then a
-/// theorem, not a measurement — which is why no band is consulted and
-/// why the answer does not depend on the box's width.
-///
-/// **The numeric channel runs FIRST, always**, which costs one
-/// `sign_within` on the symbolic path and buys two things: clause 1 above
-/// and an honest K sample. At `Probe` the base scalar records the margin
-/// it classified before this impl overrides the answer, so the funnel's
-/// sample carries a real number and is merely RE-TAGGED
-/// ([`crate::k_stats`]'s `retag_at`) rather than replaced
-/// by one with no margin in it — at the index taken BEFORE the base
-/// scalar ran, so the row re-tagged is this decision's own.
-///
-/// **And a definite non-zero numeric answer short-circuits the form.**
-/// A certified enclosure that excludes zero is a proof that the margin
-/// is not zero, so no normal form over the parameters can be the zero
-/// polynomial — asking for one is work whose answer is already known.
-/// Building it was a measurable share of the tier's cost (a reviewer
-/// clocked one leaf replay at 57 ms against 1.4 ms numeric), and the
-/// forms skipped here are exactly the expensive ones: the margins that
-/// are NOT identities, which is most of them.
-///
-/// **And the shortcut is kept honest PER WITNESS KIND**
-/// ([`crate::Witness`], declared on the lane scalar). The sentence
-/// above — "a certified enclosure that excludes zero is a proof" — is
-/// a claim about the VALUE CHANNEL, and it is true at exactly the
-/// scalars whose witness is exact:
-///
-/// - **At an EXACT witness** ([`crate::Interval`]) the enclosure
-///   proves it, so a form that IS zero under a definite numeric sign
-///   means the two channels contradict each other: an enclosure does
-///   not contain its real, or the form is wrong. That is a soundness
-///   bug in one of them and not a fast path to take quietly, and the
-///   `debug_assert!` below is the answer.
-/// - **At an INEXACT witness** (`f64`, [`crate::Probe`]) the same
-///   answer is a comparison of ONE ROUNDED NUMBER against the band,
-///   and it is wrong in three measured ways: at a far placement the
-///   rounding exceeds the band; under rule F a one-ulp error in a
-///   sign argument becomes a whole `2.0` at the margin, because
-///   `copysign`'s output is `±1` however small its argument's error
-///   was; and at a pole the channel evaluates `1/0` to an infinity
-///   and has no clause 1 to refuse with. The form's theorem is
-///   correct wherever the function is defined, so the disagreement is
-///   a DISPUTE: the numeric answer is kept, the run says so on the
-///   receipt ([`SymCounts::theorems_disputed`]), and nothing panics.
-///
-/// It is the same partition [`Sym::register_equal`] already forwards
-/// for the registry door — [`SymRegistration::Contradicted`] from an
-/// exact witness, [`SymRegistration::Disputed`] from an inexact one —
-/// drawn for the theorem channels, and both read the one marker.
-///
-/// Everything else is `T::sign_within` verbatim.
-impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        #[cfg(feature = "sym-revalue-testing")]
-        let noted = revalue::note(self.node, self.value);
-        let decided = self.decide_sign(band);
-        #[cfg(feature = "sym-revalue-testing")]
-        revalue::settle(noted, &decided);
-        decided
-    }
-
-    /// The value channel `self`'s and the node the identity's
-    /// ([`Decide::free_identity`]): the identity is built over a free
-    /// variable ([`SymOp::Free`]) minted at the value the caller reads
-    /// the carrier at, and its own value channel is discarded — the
-    /// margin's numeric reading is the caller's, never the identity's
-    /// evaluation over the box.
-    fn free_identity<F>(self, identity: F) -> Self
-    where
-        F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
-    {
-        let free = |at: Self| Self::nullary(at.value, SymOp::Free, 0);
-        Sym {
-            value: self.value,
-            node: identity(&free).node,
-        }
     }
 }
 
@@ -5603,93 +5917,43 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
-        let numeric = self.value.sign_within(band);
-        if let Some(deferred) = deferred::defer(self.node, numeric) {
+        // read-door: value — the value's own reading, asked first and never past
+        let numeric = self.own_number().sign_within(band);
+        if let Some(deferred) =
+            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
+        {
             count_decision(false);
             return deferred;
         }
-        let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
-        let definitely_nonzero = matches!(
+        if matches!(
             &numeric,
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
                 ..
             })
-        );
-        if definitely_nonzero {
-            // **A zero only the registry reaches, here, is a
-            // CONTRADICTED AXIOM** (`door_zero`), and it
-            // is checked in release rather than asserted in debug: a
-            // constructor stated an identity this box's numeric answer
-            // denies, and the numeric answer wins — but the run has to
-            // SAY so. Never a fold; counted; the receipt reports it
-            // (`SymCounts::registrations_contradicted`). Counted at
-            // every witness kind, never asserted at any: what the
-            // witness kind decides is how strong the denial is, and
-            // this column records the event rather than grading it.
-            //
-            // It asks the door walk and the registry-free rungs, and
-            // only where a registration exists, so a document with no
-            // arc pays one `is_empty()`.
-            if door_zero(self.node) {
-                count_registration_contradicted();
-            }
-            // **The contradiction, charged by WITNESS KIND.** Each arm
-            // asks [`contradicts`], which RUNS THE DISCHARGE — the
-            // plain walk and the early one — and the cost profile
-            // charges those walks to `Origin::Assertion`, apart from
-            // the decision's. `T::WITNESS` is a const, so the arm this
-            // lane takes is fixed at monomorphization and the other one
-            // is not compiled.
-            //
-            // **WHEN each arm pays for that walk is NOT the same, and
-            // the asymmetry is the point.** The exact arm asks inside a
-            // `debug_assert!`, so with debug assertions off it asks
-            // nothing and the walk does not happen; the inexact arm
-            // asks unconditionally, because the count is a receipt
-            // column and a column that exists only under debug
-            // assertions is a column a run cannot be asked for. This
-            // workspace ships `[profile.release] debug-assertions =
-            // true`, so both arms walk in every profile it builds.
-            #[cfg(feature = "sym-profile-testing")]
-            let origin = profile::set_origin(profile::Origin::Assertion);
-            match T::WITNESS {
-                // An EXACT witness is a certified bracket that
-                // excludes zero: a proof that the margin is not zero,
-                // which no normal form over the parameters can
-                // contradict. If one does, an enclosure does not
-                // contain its real or the form is wrong — a soundness
-                // bug in one of the two channels, and this codebase
-                // fails loud on it.
-                crate::Witness::Exact => debug_assert!(
-                    !contradicts(self.node),
-                    "the numeric channel proved this margin nonzero and the form says it is \
-                     identically zero: the two channels contradict each other"
-                ),
-                // An INEXACT witness compared one rounded number. The
-                // form's theorem holds wherever the function is
-                // defined; what this channel answered is a point
-                // reading the band could not save. So the numeric
-                // answer is kept — the ratified numeric-first order is
-                // untouched — and the disagreement is COUNTED.
-                crate::Witness::Inexact => {
-                    if contradicts(self.node) {
-                        count_theorem_disputed();
-                    }
-                }
-            }
-            #[cfg(feature = "sym-profile-testing")]
-            profile::set_origin(origin);
+        ) {
             count_decision(false);
-            report::record(&numeric, false, None, self.value.enclosure_probe());
+            report::record(&numeric, false, None, self.own_number().enclosure_probe());
             return numeric;
         }
-        let proven = !domain_violation && discharge_retried(self.node).is_some();
-        count_decision(proven);
-        if proven {
+        let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
+        // A margin the point reading refutes is no identity, and the
+        // identity test is asked nothing: the numeric answer below is what
+        // a climb that proved nothing returns. The read door still reads
+        // it over a box.
+        let refuted = !domain_violation
+            && matches!(T::WITNESS, crate::Witness::Exact)
+            && point::refutes(self.node());
+        let answered = if domain_violation || refuted {
+            None
+        } else {
+            discharge_checked(self.node(), self.own_number().enclosure_probe())
+        };
+        count_decision(answered.is_some());
+        if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
-            report::record(&numeric, true, None, self.value.enclosure_probe());
+            report::record(&numeric, true, None, self.own_number().enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
@@ -5700,18 +5964,42 @@ impl<T: Decide> Sym<T> {
                 margin: margin.as_proven(),
             });
         }
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign
+        // does. Its answer is the decision's: settled, it is returned; not
+        // settled, it is what the shape report records beside the
+        // residual that blocked, as the value's answer is where the door
+        // is shut. An invalid value whose expression the door shows
+        // defined at every member and straddling is undecided, not
+        // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
+        let outcome = if numeric.is_err()
+            && let Some(over) = self.own_number().over_a_box()
+            && let Some(read) = read::read(self.node(), over, band)
+        {
+            if read.is_ok() {
+                report::record(&read, false, None, self.own_number().enclosure_probe());
+                return read;
+            }
+            read
+        } else {
+            numeric
+        };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
-        // never pays for it.
-        if report::active() {
+        // never pays for it. A refuted margin has none: no form blocked
+        // it, and the report records its numeric outcome alone.
+        if report::active() && refuted {
+            report::record(&outcome, false, None, self.own_number().enclosure_probe());
+        } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);
-            let text = report::render_node(self.node);
+            let text = report::render_node(self.node());
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
-            report::record(&numeric, false, text, self.value.enclosure_probe());
+            report::record(&outcome, false, text, self.own_number().enclosure_probe());
         }
-        numeric
+        outcome
     }
 }
 
@@ -5845,7 +6133,7 @@ mod tests {
         SESSION.with(|s| {
             s.borrow()
                 .as_ref()
-                .map(|sess| sess.retries.iter().map(RetryMemo::len).collect())
+                .map(|sess| sess.node.retries.iter().map(RetryMemo::len).collect())
                 .unwrap_or_default()
         })
     }
@@ -5960,6 +6248,57 @@ mod tests {
             1,
             "a narrower ring is not the first attempt, so it is offered"
         );
+    }
+
+    /// **Every atom id a kept form carries is in the atom table.** The
+    /// early walk writes `sin²t` as `1 − cos²t` (rule B, with rule H
+    /// shut so the square reaches it), and nothing here builds
+    /// `cos t`: the twin is recorded where the form that carries it is
+    /// kept, so no later read of the table depends on whether another
+    /// node, or another leaf of the drive, happened to build it.
+    ///
+    /// Mutant: `reduce_per_node` dropping the twins it is handed
+    /// leaves the form's `cos` id out of the table.
+    #[test]
+    fn rule_bs_cos_twin_is_recorded_with_the_form_that_carries_it() {
+        let rules = SymRules {
+            angle_sum: false,
+            ..SymRules::shipped()
+        };
+        let ((), _) = with_session_rules(budget(), rules, || {
+            let s = p("t", 0.3).sin_cos().0;
+            let _ = decides_zero(s * s - p("k", 0.3_f64.sin().powi(2)));
+            let params = [
+                indet_param(test_utils::symbol_id("t")),
+                indet_param(test_utils::symbol_id("k")),
+            ];
+            SESSION.with(|slot| {
+                let slot = slot.borrow();
+                let sess = slot.as_ref().expect("inside the session");
+                let mut atoms_met = 0;
+                for form in sess.forms_early.values() {
+                    for poly in [&form.num, &form.den] {
+                        for mono in poly.monos() {
+                            for &(id, _) in mono {
+                                if params.contains(&id) {
+                                    continue;
+                                }
+                                atoms_met += 1;
+                                assert!(
+                                    sess.atoms.contains_key(&id),
+                                    "an early form carries an id the atom table does not hold"
+                                );
+                            }
+                        }
+                    }
+                }
+                assert!(
+                    sess.atoms.values().any(|a| a.op == SymOp::Cos),
+                    "rule B wrote the cos twin: the row reached its subject"
+                );
+                assert!(atoms_met > 0, "the early forms carry atoms");
+            });
+        });
     }
 
     /// **THE GROWTH GUARD** (`SymRetry::max_forms`): an attempt whose
@@ -6340,9 +6679,9 @@ mod tests {
             let same = d.select_le_zero(x, y);
             let swapped = d.select_le_zero(y, x);
             (
-                picked.value,
-                picked.node == same.node,
-                picked.node == swapped.node,
+                picked.value(),
+                picked.node() == same.node(),
+                picked.node() == swapped.node(),
             )
         });
         assert_eq!(out.0, 0.25, "the value channel is f64's door");
@@ -6385,7 +6724,7 @@ mod tests {
             let pos = Sym::from_f64(1.0).select_le_zero(x, y);
             let tie = Sym::from_f64(0.0).select_le_zero(x, y);
             (
-                (neg.value, pos.value, tie.value),
+                (neg.value(), pos.value(), tie.value()),
                 (
                     decides_zero(neg - x),
                     decides_zero(pos - y),
@@ -6586,22 +6925,24 @@ mod tests {
                 let sess = slot.as_mut().expect("a session");
                 let sixth = Form::poly(Poly::term(vec![(INDET_PI, 1)], Rat::new(1, 6, 0).unwrap()));
                 let s = turn::mint(SymOp::Sin, &sixth, sess).expect("the atom");
+                let cx = form::Cx::plain(sess.budget);
                 let lin = |c: i128, k: i128| {
                     Form::poly(Poly::constant(Rat::new(c, 1, 0).unwrap()))
                         .add(
-                            &s.mul(
-                                &Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())),
-                                sess.budget,
-                            )
-                            .unwrap(),
-                            sess.budget,
+                            &s.mul(&Form::poly(Poly::constant(Rat::new(k, 1, 0).unwrap())), cx)
+                                .unwrap(),
+                            cx,
                         )
                         .unwrap()
                 };
                 let (a, b) = (lin(1, -2), lin(1, 1));
-                let den = a.mul(&b, sess.budget).unwrap();
-                let settled = turn::settle(&Form::quotient(Poly::one(), a.num.clone()), sess);
-                let linearised = turn::linearise(&Form::quotient(Poly::one(), den.num), sess);
+                let den = a.mul(&b, cx).unwrap();
+                let settled = turn::settle(
+                    &Form::quotient(Poly::one(), a.num.clone(), cx).unwrap(),
+                    sess,
+                );
+                let linearised =
+                    turn::linearise(&Form::quotient(Poly::one(), den.num, cx).unwrap(), sess);
                 (settled.map(|f| f.poisoned), linearised.map(|f| f.poisoned))
             })
         });
@@ -6904,6 +7245,53 @@ mod tests {
         }
     }
 
+    /// **The structural question does not read the registry**
+    /// ([`crate::Expression::proves_zero`]): two values a constructor
+    /// registered equal decide Zero through the session's door, and the
+    /// question, asked of their difference, proves nothing. An answer
+    /// taken from the installed session's ladder is red here.
+    #[test]
+    fn the_structural_question_does_not_read_the_registry() {
+        use crate::real::Expression;
+        with_session(budget(), || {
+            let (n, r) = (p("n", 1.0), p("r", 1.0));
+            assert_eq!(
+                n.register_equal(r, Tol::witness()),
+                SymRegistration::Recorded
+            );
+            let residual = n - r;
+            let decided = residual.sign_within(band()).unwrap();
+            assert!(decided.margin.proven(), "the door proves the pair");
+            assert!(
+                residual
+                    .expression()
+                    .and_then(Expression::proves_zero)
+                    .is_none()
+            );
+        });
+    }
+
+    /// **The kept-atom shapes close without the ladder at the question's
+    /// budget**: the two identities the retry ladder was measured on
+    /// (rule G shut, rule A shut) are proved by an ask with the ladder
+    /// and by one without it. At 64 terms the form each retry would keep
+    /// as an atom is already frozen into one.
+    #[test]
+    fn the_kept_atom_shapes_close_without_the_ladder_at_the_questions_budget() {
+        for build in [
+            closes_only_with_rule_g_off as fn() -> Sym<f64>,
+            closes_only_with_rule_a_off,
+        ] {
+            let answers = with_session(budget(), || {
+                let id = build().node();
+                [SymRetry::kept_atom(), SymRetry::none()]
+                    .map(|retry| question::asked(id, question::BUDGET, retry))
+            })
+            .0;
+            assert_eq!(answers, [true, true]);
+        }
+    }
+
     /// **The door discharges the rim residual.** Without the
     /// registration every component is a numeric decision; with it
     /// every one is proven, and what the registration buys is exactly
@@ -6946,7 +7334,7 @@ mod tests {
                 if register {
                     let _ = n.register_equal(r, Tol::witness());
                 }
-                [resid[0].value.to_bits(), resid[1].value.to_bits()]
+                [resid[0].value().to_bits(), resid[1].value().to_bits()]
             })
             .0
         };
@@ -6958,7 +7346,7 @@ mod tests {
             let r = p("r", 0.5000000001).abs();
             let one = Sym::from_f64(1.0);
             let scale = r / r - one;
-            [(x * scale).value.to_bits(), (y * scale).value.to_bits()]
+            [(x * scale).value().to_bits(), (y * scale).value().to_bits()]
         })
         .0;
         assert_ne!(
@@ -7183,7 +7571,7 @@ mod tests {
     /// The arc carrier's far-end identity, in miniature — the carrier at
     /// its span is the far vertex, `carrier.eval(θ) = q_to` (M10-9
     /// amendment A1; stated today as a chain of
-    /// `sweep::swept::register_placed_carrier_end` and the lowering's
+    /// `sweep::swept::register_placed_carrier_ends` and the lowering's
     /// `Arc2::register_endpoints`). The far endpoint is
     /// reached by rotating the rim vector through the span, so the
     /// residual carries `cos`/`sin` of the span `4·atan b`, which no
@@ -7524,8 +7912,10 @@ mod tests {
         });
         assert_eq!(rows, ["numeric"; 2]);
     }
-    /// A session with `s = sqrt(x + 1)` minted, and the form `s² + s`
-    /// over it, which rule A takes to `x + 1 + s`.
+    /// A session with `s = sin(x + 1)` minted, and the form `s² + s`
+    /// over it, which rule B takes to `1 − c² + s` for `c` the `cos`
+    /// twin. (The per-node pass is rule B's alone: the walk's product
+    /// applies rule A, `per_node_rules`.)
     fn sqrt_session() -> (Session, u128, Arc<Form>) {
         let mut sess = Session::new(budget(), SymRules::shipped(), SymRetry::none(), None);
         let (s, arg) = sqrt_atom();
@@ -7535,13 +7925,15 @@ mod tests {
 
     fn sqrt_atom() -> (u128, Form) {
         let x = Form::poly(Poly::indet(indet_param(1)));
-        let arg = x.add(&Form::poly(Poly::one()), budget()).unwrap();
-        (indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]), arg)
+        let arg = x
+            .add(&Form::poly(Poly::one()), form::Cx::plain(budget()))
+            .unwrap();
+        (indet_atom(SymOp::Sin.tag(), 0, &[arg.digest()]), arg)
     }
 
     fn mint_sqrt(sess: &mut Session, s: u128, arg: &Form) {
         mint_atom(sess, s, true, || AtomInfo {
-            op: SymOp::Sqrt,
+            op: SymOp::Sin,
             payload: 0,
             args: [Some(Arc::new(arg.clone())), None, None],
         });
@@ -7557,7 +7949,13 @@ mod tests {
     /// The reduction itself, under the session's rules at the ring
     /// bound in force.
     fn direct(sess: &Session, f: &Form) -> Option<Form> {
-        algebra::reduce_steps(f, sess.rules, sess.budget, &sess.atoms, EARLY_STEPS)
+        algebra::reduce_steps(
+            f,
+            per_node_rules(sess.rules),
+            sess.cx(true),
+            &sess.atoms,
+            EARLY_STEPS,
+        )
     }
 
     /// The memo's answer, and whether an ENTRY answered it.
@@ -7568,7 +7966,7 @@ mod tests {
     }
 
     /// **The reduction memo answers what the reduction builds**: a form
-    /// carrying a `sqrt` atom squared is reduced once and answered by
+    /// carrying a `sin` atom squared is reduced once and answered by
     /// its entry the second time, both answers the reduction's own.
     /// Another rule set or another ring bound is another key, and a
     /// form none of whose squared ids is in the atom table is its own
@@ -7595,7 +7993,7 @@ mod tests {
         assert_eq!(
             ask(&mut sess, &f),
             (Some((*f).clone()), false),
-            "another rule set is another key, and without rule A nothing is substituted"
+            "another rule set is another key, and without rule B nothing is substituted"
         );
         assert_eq!(sess.reductions[&f.digest()].len(), 3);
 
@@ -7624,6 +8022,7 @@ mod tests {
                 input: Arc::new(Form::poly(Poly::indet(s))),
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
+                short: false,
                 absent: Box::new([]),
                 out: None,
             });
@@ -7638,8 +8037,10 @@ mod tests {
     /// **Every ladder attempt is its own key**: the kept-atom ladder's
     /// two masks over the shipped set, and a ring retry, each miss the
     /// first attempt's entry and answer the reduction under THAT
-    /// attempt's rules and ring. Reds with the rules or the ring bound
-    /// dropped from the key.
+    /// attempt's rules and ring — a mask that shuts only rule A, which
+    /// the pass does not run, included: the pass's arithmetic knows the
+    /// roots under the session's rule A. Reds with the rules or the ring
+    /// bound dropped from the key.
     #[test]
     fn every_ladder_attempt_is_its_own_key() {
         let (mut sess, _, f) = sqrt_session();
@@ -7649,16 +8050,61 @@ mod tests {
             bits: Some(512),
             ..SymRetry::kept_atom()
         };
+        let mut seen = vec![(first, rational::coeff_bound())];
         for (_, rules, bits) in retry.attempts(first) {
             sess.rules = rules;
             let want = rational::with_coeff_bound(bits, || direct(&sess, &f));
             let got = rational::with_coeff_bound(bits, || ask(&mut sess, &f));
-            assert_eq!(got, (want, false), "attempt {rules:?} at {bits}");
+            let key = (rules, bits);
+            let hit = seen.contains(&key);
+            seen.push(key);
+            assert_eq!(got, (want, hit), "attempt {rules:?} at {bits}");
         }
         sess.rules = first;
         assert!(
             ask(&mut sess, &f).1,
             "the first attempt's entry still answers"
+        );
+    }
+
+    /// **The rule-A-off attempt is not answered by the first's
+    /// reduction**: over `s = sin(x + 1)` and `r = sqrt(y)`, the form
+    /// `s²·r²` (a held root square beside rule B's) is reduced by rule
+    /// B alone in both attempts, but the first attempt's arithmetic
+    /// knows `r² = y` and the kept-atom ladder's rule-A-off attempt's
+    /// does not, so the two reductions differ and the second is its own
+    /// entry. Reds with the pass's rules (`per_node_rules`, which shuts
+    /// rule A in both) as the key in place of the session's.
+    #[test]
+    fn the_rule_a_off_attempt_is_not_answered_by_the_first_attempts_reduction() {
+        let (mut sess, s, _) = sqrt_session();
+        let arg = Form::poly(Poly::indet(indet_param(2)));
+        let r = indet_atom(SymOp::Sqrt.tag(), 0, &[arg.digest()]);
+        mint_atom(&mut sess, r, true, || AtomInfo {
+            op: SymOp::Sqrt,
+            payload: 0,
+            args: [Some(Arc::new(arg)), None, None],
+        });
+        let mut mono = vec![(s, 2), (r, 2)];
+        mono.sort_unstable();
+        let f = Arc::new(Form::poly(Poly::term(mono, Rat::one())));
+        let first = sess.rules;
+        let with_a = direct(&sess, &f);
+        assert_eq!(ask(&mut sess, &f), (with_a.clone(), false));
+        let (_, a_off, bits) = SymRetry::kept_atom()
+            .attempts(first)
+            .find(|(_, rules, _)| !rules.sqrt_square)
+            .expect("the kept-atom ladder shuts rule A in one attempt");
+        sess.rules = a_off;
+        let without_a = rational::with_coeff_bound(bits, || direct(&sess, &f));
+        assert_ne!(
+            without_a, with_a,
+            "the root relation is what the two attempts' reductions differ by"
+        );
+        assert_eq!(
+            rational::with_coeff_bound(bits, || ask(&mut sess, &f)),
+            (without_a, false),
+            "the rule-A-off attempt reduces under its own arithmetic"
         );
     }
 
@@ -7709,5 +8155,279 @@ mod tests {
             1,
             "it was replaced, not kept"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod meet_rows {
+    //! **`Sym`'s meet of two readings**: the value is the inner
+    //! scalar's meet, the node is the first reading's, and the second
+    //! reading is built only where the inner scalar meets.
+
+    use super::*;
+    use crate::{Bounds, Interval};
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    /// **At `Sym<f64>` the second reading is never built**: its closure
+    /// would panic, and the meet is the first reading, value and node.
+    #[test]
+    fn at_sym_f64_the_second_reading_is_never_built() {
+        let (same, _) = with_session(budget(), || {
+            let x = Sym::param(ParamSymbol::new(0x6d65), 0.25_f64);
+            let got =
+                <Sym<f64> as Real>::meet_readings(x, || panic!("the second reading was built"));
+            got.node() == x.node() && got.value().to_bits() == x.value().to_bits()
+        });
+        assert!(same, "the meet at Sym<f64> is the first reading");
+    }
+
+    /// **At `Sym<Interval>` the value is the intersection and the node is
+    /// the first reading's.**
+    #[test]
+    fn at_sym_interval_the_value_meets_and_the_node_is_the_firsts() {
+        let (got, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d66),
+                Interval::from_bounds(1.0, 3.0),
+                1.0,
+                3.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d67),
+                Interval::from_bounds(2.0, 4.0),
+                2.0,
+                4.0,
+            );
+            let met = <Sym<Interval> as Real>::meet_readings(x, || y);
+            (
+                met.node() == x.node(),
+                Bounds::lo(met.value()),
+                Bounds::hi(met.value()),
+            )
+        });
+        assert_eq!(
+            got,
+            (true, 2.0, 3.0),
+            "the node is x's, the value [1, 3] ∩ [2, 4]"
+        );
+    }
+
+    /// **Two disjoint readings at `Sym<Interval>` are a defect**, as at
+    /// `Interval`: a debug assertion, and the value poisoned where
+    /// assertions are off.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn a_disjoint_meet_at_sym_interval_is_a_defect() {
+        let (poisoned, _) = with_session(budget(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(0x6d68),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let y = Sym::param_over(
+                ParamSymbol::new(0x6d69),
+                Interval::from_bounds(3.0, 4.0),
+                3.0,
+                4.0,
+            );
+            Real::is_poison(<Sym<Interval> as Real>::meet_readings(x, || y).value())
+        });
+        assert!(poisoned, "a disjoint meet poisons the value channel");
+    }
+
+    /// **A second reading that mints a name is a caller's defect**: at
+    /// `Sym<Interval>` it runs, at `Sym<f64>` it does not, so the names
+    /// after it would differ between the two; a debug assertion catches
+    /// it where it runs.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "the second reading minted a name")
+    )]
+    fn a_second_reading_that_mints_is_a_defect() {
+        let _ = with_session(budget(), || {
+            let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+            <Sym<Interval> as Real>::meet_readings(a, || {
+                Sym::opaque(Interval::from_bounds(0.0, 1.0))
+            })
+        });
+    }
+
+    /// **A meet mints no name**: a value with no expression minted after
+    /// a meet at `Sym<Interval>` has the name it has in a session that
+    /// took no meet, so a node's names are a function of the document
+    /// whichever scalar meets.
+    #[test]
+    fn a_meet_mints_no_name() {
+        let walk = |meet: bool| {
+            with_session(budget(), || {
+                let a = Sym::opaque(Interval::from_bounds(0.0, 1.0));
+                if meet {
+                    let b = a * a + a;
+                    let _ = <Sym<Interval> as Real>::meet_readings(b, || a * (a + Sym::one()));
+                }
+                Sym::opaque(Interval::from_bounds(0.0, 1.0)).node()
+            })
+            .0
+        };
+        assert_eq!(
+            walk(true),
+            walk(false),
+            "the second opaque's name moved with the meet"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod reading_rows {
+    //! **A posed reading is its plain formula to the algebra** (EX2): the
+    //! form, the walks and the registry read a reading as its child.
+
+    use super::*;
+    use crate::predicate::Margin;
+    use crate::tolerance::Tol;
+
+    fn budget() -> SymBudget {
+        SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
+    }
+
+    /// Whether the tier proves `m` zero: the session's symbolic count
+    /// moves.
+    fn proven_zero(m: Sym<f64>) -> bool {
+        let before = session_counts().expect("a session").symbolic;
+        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        session_counts().expect("a session").symbolic > before
+    }
+
+    /// Nine parameters at three values, for a reading's three vectors.
+    fn vectors(base: u64) -> [[Sym<f64>; 3]; 3] {
+        let v = |b: u64| {
+            [0.3, 0.7, 1.1]
+                .iter()
+                .zip(0..)
+                .map(|(&x, i)| Sym::param(ParamSymbol::new(b + i), x))
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("three")
+        };
+        [v(base), v(base + 3), v(base + 6)]
+    }
+
+    /// **Every posed reading is its plain formula to the algebra** (EX2,
+    /// `form_in`): the tier proves each reading minus its plain formula
+    /// zero. Red where a reading is opaque to the form, or takes a form
+    /// of its own.
+    #[test]
+    fn a_posed_reading_is_its_plain_formula_to_the_algebra() {
+        let (proven, _) = with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let [at, axis, u_ref] = vectors(10);
+            let curve = crate::StoredHarmonic {
+                at,
+                axis,
+                u_ref,
+                semi: (q[0], q[1]),
+                phase: (o[0], n[2]),
+            };
+            let [disc, depth] = Sym::quartic_sign_algebra(q[0], q[1], q[2]);
+            let [plain_disc, plain_depth] =
+                crate::real::plain_quartic_sign_algebra(q[0], q[1], q[2]);
+            [
+                (
+                    "difference_dot",
+                    proven_zero(
+                        Sym::difference_dot(q, o, n) - crate::real::plain_difference_dot(q, o, n),
+                    ),
+                ),
+                (
+                    "harmonic_belly",
+                    proven_zero(
+                        Sym::harmonic_belly(curve, o, n)
+                            - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                ("quartic_disc", proven_zero(disc - plain_disc)),
+                ("quartic_depth", proven_zero(depth - plain_depth)),
+                (
+                    "sin_of_a_twelfth",
+                    proven_zero(Sym::<f64>::sin_of_a_twelfth() - Sym::from_f64(0.5)),
+                ),
+            ]
+        });
+        for (what, proven) in proven {
+            assert!(
+                proven,
+                "{what}: the reading minus its plain formula is not proven zero"
+            );
+        }
+    }
+
+    /// **A walk does not meet a reading's group**: the closure of a
+    /// reading is its plain formula's and the reading's own node, and no
+    /// group entry. Red where a reading's arity reaches its group.
+    #[test]
+    fn a_walk_meets_no_group_under_a_reading() {
+        with_session(budget(), || {
+            let [q, o, n] = vectors(1);
+            let plain = crate::real::plain_difference_dot(q, o, n);
+            let posed = Sym::difference_dot(q, o, n);
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().expect("a session");
+                let of = |m: Sym<f64>| sess.closure([m.node()].into_iter());
+                let reading = of(posed);
+                assert_eq!(reading.len(), of(plain).len() + 1);
+                assert!(
+                    !reading
+                        .keys()
+                        .any(|id| sess.node_of(*id).is_some_and(|n| n.op == SymOp::Group)),
+                    "a walk met a group"
+                );
+            });
+        });
+    }
+
+    /// **A registration on a reading is its plain formula's**: stated on
+    /// `difference_dot`'s reading, it proves both the reading and the
+    /// plain formula against the registered value, and stated on the
+    /// plain formula, both again.
+    #[test]
+    fn a_registration_keys_a_reading_through_to_its_plain_formula() {
+        for on_reading in [true, false] {
+            let ((reading, plain), _) = with_session(budget(), || {
+                let [q, o, n] = vectors(1);
+                let (posed, formula) = (
+                    Sym::difference_dot(q, o, n),
+                    crate::real::plain_difference_dot(q, o, n),
+                );
+                let r = Sym::param(ParamSymbol::new(30), posed.value());
+                let on = if on_reading { posed } else { formula };
+                assert_eq!(
+                    on.register_equal(r, Tol::witness()),
+                    SymRegistration::Recorded
+                );
+                (proven_zero(posed - r), proven_zero(formula - r))
+            });
+            assert!(reading && plain, "registered on the reading: {on_reading}");
+        }
     }
 }

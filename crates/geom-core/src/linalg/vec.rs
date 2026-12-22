@@ -12,7 +12,7 @@ use crate::real::{Real, is_finite_length, is_underflowed_length, is_zero_length,
 use crate::spline::SpanLocate;
 
 /// A vector of the 2-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec2<T: Real> {
     /// The x component.
     pub x: T,
@@ -21,7 +21,7 @@ pub struct Vec2<T: Real> {
 }
 
 /// A vector of the 3-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec3<T: Real> {
     /// The x component.
     pub x: T,
@@ -269,6 +269,13 @@ impl<T: SpanLocate> Vec2<T> {
 }
 
 impl<T: Real> Vec2<T> {
+    /// **This vector's length less a locus's radius**
+    /// ([`crate::radius_gap`], which says what it claims and where), at
+    /// this vector's own [`Self::norm`].
+    pub fn radius_gap(self, radius: T) -> T {
+        crate::radius_gap(self.norm(), radius)
+    }
+
     /// Builds a vector from its components. A `const fn` (the doctest
     /// at [`super::Point3::new`] reads a constant of each of the four
     /// types).
@@ -414,6 +421,14 @@ impl<T: Real> Vec2<T> {
         self.direction_and_length().0
     }
 
+    /// This vector scaled by the power of two its normalization reads it
+    /// at ([`Vec2::normalize`]'s prescale): exact, the same direction,
+    /// and squares that neither overflow nor underflow for any finite
+    /// vector. For a formula that reads only a vector's direction.
+    pub(crate) fn prescaled(self) -> Self {
+        prescaled(self, self.norm_witness()).0
+    }
+
     /// `(direction, length)`: [`normalize`](Self::normalize)'s unit
     /// vector beside this vector's Euclidean length, both read through
     /// the one prescale. Wherever the largest component lies in
@@ -507,6 +522,13 @@ impl<T: SpanLocate> Vec3<T> {
 }
 
 impl<T: Real> Vec3<T> {
+    /// **This vector's length less a locus's radius**
+    /// ([`crate::radius_gap`], which says what it claims and where), at
+    /// this vector's own [`Self::norm`].
+    pub fn radius_gap(self, radius: T) -> T {
+        crate::radius_gap(self.norm(), radius)
+    }
+
     /// Builds a vector from its components. A `const fn` (the doctest
     /// at [`super::Point3::new`] reads a constant of each of the four
     /// types).
@@ -1005,6 +1027,8 @@ impl<T: Real> Vec3<T> {
     /// enclosure of `like · self` that holds a zero turns it by the hull
     /// `[−1, 1]`, and an `f64` zero by its sign bit.
     pub fn turned_toward(self, like: Self) -> Self {
+        // copysign-mint: asked — Vec3::turned_toward, the one home of turning a direction to agree
+        // with another (topo's cone apex reads its nappe axis and rulings through it)
         self * like.dot(self).unit_sign()
     }
 

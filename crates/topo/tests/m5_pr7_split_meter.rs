@@ -62,8 +62,8 @@ fn a_nurbs_carrier_under_a_conventional_description_still_refuses() {
         spec,
         p0,
         p1,
-        |_| None,
-        geom_core::test_support::fixture_lever(1.0),
+        |_| Err(topo::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         Band::linear(Tol::witness()).unwrap(),
         geom_brep::NurbsLane::certified(),
     )
@@ -79,16 +79,20 @@ fn a_nurbs_carrier_under_a_conventional_description_still_refuses() {
 /// cylinder threading the unit sphere).
 fn ssi_branch() -> ssi::SsiBranch {
     let sph = Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cyl = Surface::Cylinder {
-        origin: Point3::new(0.03, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        radius: 0.08,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.03, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
     let slab = SsiDomain {
         center: Point3::new(0.0, 0.0, 0.0),
@@ -137,33 +141,37 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
     let (p0, p1) = (carrier.eval(h0), carrier.eval(h1));
 
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph = body
         .set_face_surface(
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Sphere {
-                    center: Point3::new(0.0, 0.0, 0.0),
-                    radius: 1.0,
-                    axis: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = body
         .set_face_surface(
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Cylinder {
-                    origin: Point3::new(0.03, 0.0, 0.0),
-                    axis: Vec3::new(0.0, 0.0, 1.0),
-                    radius: 0.08,
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.03, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -326,32 +334,36 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
     let (p0, p1) = (carrier.eval(h0), carrier.eval(h1));
 
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph = body
         .set_face_surface(
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Sphere {
-                    center: Point3::new(0.0, 0.0, 0.0),
-                    radius: 1.0,
-                    axis: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    normal: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -429,32 +441,36 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
     // whose METERED distance-to-endpoint sits inside the band still
     // refuses, on the rational arm exactly as on the integral one.
     let mut body2 = topo::Body::<f64>::new();
-    let seed2 = body2.mvfs(p0, true).unwrap();
+    let seed2 = body2.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph2 = body2
         .set_face_surface(
             seed2.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Sphere {
-                    center: Point3::new(0.0, 0.0, 0.0),
-                    radius: 1.0,
-                    axis: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let anchor2 = body2.mvfs(p1, true).unwrap();
+    let anchor2 = body2.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let plane2 = body2
         .set_face_surface(
             anchor2.face,
             topo::construction::FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    normal: Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

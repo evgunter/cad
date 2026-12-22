@@ -4,6 +4,8 @@ kind: issue
 title: A union of two stacked coaxial cylinders and a slab finishes the lower wall as one face in three member orders and as two faces split at z = 0.5 in the other three
 status: open
 opened: 2026-11-02
+priority: P2
+cost: M
 ---
 
 

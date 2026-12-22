@@ -174,7 +174,7 @@ A sweep door keeps the frame it is handed. A cap's plane is its
 station's frame (`swept::cap_plane`); the depth extrude's strut is the
 sketch normal; a line wall's normal, an arc wall's `u_ref` and every
 rim's direction are the station's frame turning a sketch direction
-(`Placing::direction`, with `Unit2` / `Unit3` carrying "unit" to the
+(`Placing::direction`, with `geom_core::UnitVec2` / `Unit3` carrying "unit" to the
 carriers' seam); a revolve's latitude carriers read the frame's axis
 and register nothing. Newell's fitted cap plane and its refusals have
 no sweep caller. Over a box, caps, struts, revolve latitudes and every

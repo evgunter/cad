@@ -89,15 +89,18 @@ pub fn document() -> CorpusDoc {
     // Every fin overlaps the base by 1/16, so no union has a
     // coincidence.
     let acc = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![base.into(), fins.into()]),
+        members: editor_core::Bodies::Spelled(vec![
+            editor_core::Spell::One(base.into()),
+            editor_core::Spell::All(fins.into()),
+        ]),
     });
     r.place_part(acc);
-    r.place(fins);
+    r.place_each(fins);
 
     CorpusDoc {
         name: "heat_sink",
         about: "parametric fin strip: one placement over an index, unioned with its base and placed beside it",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(acc),
         pin: Some(MassPin {

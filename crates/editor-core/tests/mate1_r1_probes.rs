@@ -96,8 +96,14 @@ impl Cube {
             }
         };
         fixture::corner_frame(
-            name(EntityKind::Edge, RoleSeg::LateralEdge(self.corners[0])),
-            name(EntityKind::Vertex, RoleSeg::CapVertex(end, self.corners[1])),
+            name(
+                EntityKind::Edge,
+                RoleSeg::LateralEdge(self.corners[0].clone()),
+            ),
+            name(
+                EntityKind::Vertex,
+                RoleSeg::CapVertex(end, self.corners[1].clone()),
+            ),
         )
     }
 }
@@ -414,9 +420,9 @@ fn r1_no_mate_can_give_one_copy_a_pose_apart_from_its_siblings() {
         &DocEdit::AddConstraint {
             placement: pattern,
             mate: Box::new(editor_core::Mate {
-                on: plane(member_head(pattern, &[0], leg_part.cap(leg, CapEnd::End))),
-                to: plane(member_head(pattern, &[1], leg_part.cap(leg, CapEnd::End))),
-                orient: editor_core::Orientation::IDENTITY,
+                on: plane(member_head(pattern, &[0], leg_part.cap(leg, CapEnd::End))).into(),
+                to: plane(member_head(pattern, &[1], leg_part.cap(leg, CapEnd::End))).into(),
+                sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
             }),
             fresh: Vec::new(),
         },
@@ -578,7 +584,7 @@ fn r1_an_underqualified_nested_read_refuses_and_a_family_of_a_placed_copy_places
     let (doc, leg) = insert_pinned(doc, crate::fixture::mated_instance(leg_part.doc_ref), &o);
     let (doc, inner_k, inner) = crate::fixture::linear(doc, leg, [1.0, 0.0, 0.0], 2.0, 2);
     let (doc, outer_k) = crate::fixture::index_of(doc, "j", Formula::count(2), Some(inner_k));
-    let (doc, outer) = crate::fixture::family_of(
+    let (doc, outer) = crate::fixture::family_of_members(
         doc,
         inner,
         crate::fixture::slides_along(outer_k, [0.0, 1.0, 0.0], 3.0),

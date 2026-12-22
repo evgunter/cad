@@ -12,16 +12,17 @@
 //! (`ClearanceDecision`) and the tube (`TubeDecision`) are closed the
 //! same way, so their names come from their types, not from a list.
 //!
-//! The crate decides for five doors, and only the blend's own gates
+//! The crate decides for the blend and for each of its other doors
+//! (`OTHER_DOORS` lists them by name), and only the blend's own gates
 //! escalate onto `BlendError`; the rest reach the caller through their
 //! own door's error type. They are listed here, and the row that reads
 //! them is the one that would notice a blend name decided outside the
 //! blend's funnel.
 //!
-//! Three blend decisions are taken by another crate's door and relayed
-//! under the closed type: `ContactArm`, `ContactWedge` and
-//! `ContactSecondOrder` (`geom_brep`'s must-carry rule, by the reading
-//! that escalated). Their
+//! Four blend decisions are taken by another crate's door and relayed
+//! under the closed type: `ContactArm`, `ContactWedge`, `ContactSpan`
+//! and `ContactSecondOrder` (`geom_brep`'s must-carry rule, by the
+//! reading that escalated). Their
 //! names are decided nowhere in this crate's src, so the census does
 //! not see them, and nothing here lists them as another door's.
 //!
@@ -63,7 +64,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWEEP_STATION_ROLL"),
     NameCarrier::Const("SWEEP_STATION_STILL"),
     // The loft's pinned rim is an identity over its control rows, read
-    // by `geom_brep::ladder::read_identity` under this constant's name.
+    // by `geom_core::ladder::read_identity` under this constant's name.
     NameCarrier::Const("LOFT_RIM_PINNED"),
 ];
 
@@ -131,7 +132,7 @@ const INDIRECT: &[(&str, &str)] = &[
 /// escalation's path.
 const OTHER_DOORS: &[(&str, &str)] = &[
     ("axis_gap", AXIS),
-    ("axis_vertex_radius", AXIS),
+    ("revolve_profile_side", SIDE),
     ("revolve_axis_direction", AXIS),
     ("revolve_angle", REVOLVE),
     ("revolve_angle_headroom", REVOLVE),
@@ -140,11 +141,13 @@ const OTHER_DOORS: &[(&str, &str)] = &[
     ("loft_corner_pinned", LOFT),
     ("loft_rim_pinned", LOFT),
     ("loft_stacking", LOFT),
-    ("sweep_path_tangent", PATH),
-    ("sweep_path_chord", PATH),
-    ("sweep_path_turn", PATH),
-    ("sweep_station_roll", PATH),
-    ("sweep_station_still", PATH),
+    ("sweep_path_tangent", STATION),
+    ("sweep_path_chord", STATION),
+    ("sweep_path_turn", STATION),
+    ("sweep_station_roll", STATION),
+    ("sweep_station_still", STATION),
+    ("path_sweep_coaxial_turns", PATH),
+    ("path_sweep_planar_turns", PATH),
     ("side_cylinders_cosurface", COSURFACE),
     ("side_planes_cosurface", COSURFACE),
     ("wall_arcs_cosurface", COSURFACE),
@@ -153,10 +156,16 @@ const OTHER_DOORS: &[(&str, &str)] = &[
 
 const AXIS: &str = "the revolve axis's own classifications: an escalation here is typed on \
                     `RevolveError` and rendered by that door";
+const SIDE: &str = "the revolve's choice of frame by the side of the axis its profile lies on: \
+                    never rendered, since an undecided side keeps the authored frame and the axis \
+                    classifications there name the crossing";
 const REVOLVE: &str = "the revolve window's classifications, typed on `RevolveError`";
 const EXTRUDE: &str = "the extrusion direction's classifications, typed on `ExtrudeError`";
 const LOFT: &str = "the loft's section stacking, typed on `LoftError`";
-const PATH: &str = "the path sweep's station tangents, chords and turns, typed on `SkinError`";
+const STATION: &str =
+    "the station sweep's (`sweep_body`'s) station tangents, chords and turns, typed on `SkinError`";
+const PATH: &str = "the path sweep's (`path_sweep`'s) reading of its turns' axes, one plane \
+                    and one slab for consecutive turns about one axis, typed on `PathSweepError`";
 const COSURFACE: &str = "the swept traversal's cosurface decision, one row name per calling \
                          verb; the escalation is typed on that verb's error";
 
@@ -167,6 +176,7 @@ const COSURFACE: &str = "the swept traversal's cosurface decision, one row name 
 /// [`every_decision_renders_its_own_lever_and_no_other`]. Its
 /// completeness is checked against `BlendDecision::ALL`.
 const PAIRING: &[(BlendDecision, &str)] = &[
+    (BlendDecision::Size, sweep::blend::FILLET3_SIZE_RECOURSE),
     (
         BlendDecision::RadiusHeadroom,
         sweep::blend::FILLET3_RADIUS_RECOURSE,
@@ -213,6 +223,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
+    ),
+    (
         BlendDecision::SupportCoaxiality,
         sweep::blend::FILLET3_SPINE_KIND_RECOURSE,
     ),
@@ -224,6 +242,7 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         BlendDecision::ContactWedge,
         sweep::blend::FILLET3_CONTACT_WEDGE_RECOURSE,
     ),
+    (BlendDecision::ContactSpan, geom_core::NOT_YET_ENDING),
     (
         BlendDecision::ContactSecondOrder,
         sweep::blend::FILLET3_CONTACT_RECOURSE,
@@ -253,6 +272,10 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
     ),
+    (
+        BlendDecision::CarrierFrame,
+        sweep::blend::FILLET3_CARRIER_FRAME_RECOURSE,
+    ),
 ];
 
 fn census() -> PredicateCensus {
@@ -281,6 +304,13 @@ fn site_census() -> PredicateCensus {
 /// spelled through a `geom_brep` const ([`GEOM_BREP_ARMS`]), are exactly
 /// the three types' `ALL` predicates, so the coverage row resolves a
 /// reference to one against the table itself or geom-brep's census.
+/// Whether `text` ends by offering to tighten below `exact`, the
+/// deciding tolerance `|m|/K`, told as a bound.
+fn offers(text: &str, exact: f64) -> bool {
+    geom_core::test_support::offered_tolerance(text)
+        .is_some_and(|offered| geom_core::test_support::is_told_offer_of(offered, exact))
+}
+
 #[test]
 fn the_census_reads_the_decision_tables_as_the_types_do() {
     let tables: Vec<NameCarrier> = CARRIERS
@@ -317,7 +347,12 @@ fn the_census_reads_the_decision_tables_as_the_types_do() {
 /// The blend table's arms that spell a `geom_brep` const rather than a
 /// literal: geom-brep's roster reads those consts as declared carriers,
 /// so the name is in the census union through it, not through this table.
-const GEOM_BREP_ARMS: &[&str] = &[geom_brep::DIHEDRAL_WEDGE, geom_brep::TANGENT_SECOND_ORDER];
+const GEOM_BREP_ARMS: &[&str] = &[
+    geom_brep::DIHEDRAL_SIGN,
+    geom_brep::DIHEDRAL_WEDGE,
+    geom_brep::MATERIAL_CUSP_SIDE,
+    geom_brep::TANGENT_SECOND_ORDER,
+];
 
 /// **Decisions that word one question `geom_brep` decides**, under its
 /// one name: the second-order separation of two faces meeting smoothly,
@@ -497,14 +532,18 @@ fn in_band_readings() -> Vec<(MarginDiag, bool)> {
 /// those that pass only at zero (a refused margin is a miss, D4 ¶1
 /// (i)), the contact edge's first-order wedge among them; the contact
 /// edge's arm, whose deciding tolerance decides the wedge it meters
-/// transverse unless that wedge reads zero; and the mitre's section,
+/// transverse unless that wedge reads zero; the contact edge's span, a
+/// limit of the kernel no tolerance moves; and the mitre's section,
 /// which relays three readings, two passing only at zero.
 const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ChainG1,
     BlendDecision::SupportCoaxiality,
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
+    BlendDecision::ContactSpan,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,
@@ -586,7 +625,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
 fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
     use sweep::blend::battery::chain_g1;
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
-    let k = b.escalate() / b.zero();
+    let k = b.k();
     let v = topo::VertexKey::default();
     let x = geom_core::Vec3::new(1.0, 0.0, 0.0);
     let mid = (b.zero() + b.escalate()) / 2.0;
@@ -649,12 +688,10 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
     }
     .render(geom_brep::recourse::Reading::Build);
     assert!(
-        text.ends_with(&format!(
-            "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below \
-             {:e} m",
+        text.contains(&format!(
+            "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
             sweep::blend::FILLET3_WEDGE_RECOURSE,
-            mid / (b.escalate() / b.zero())
-        )),
+        )) && offers(&text, mid / b.k()),
         "{text}"
     );
 }
@@ -668,18 +705,17 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 fn the_material_side_offer_names_the_margin_it_carries() {
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
-    let below = mid / (b.escalate() / b.zero());
+    let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
         ("material_pairing_wedge", "wedge opening"),
     ] {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(
-            text.ends_with(&format!(
-                "Recourse: {}, or, if this {size} is intended, tighten the tolerance below \
-                 {below:e} m",
+            text.contains(&format!(
+                "Recourse: {}, or, if this {size} is intended, tighten the tolerance below ",
                 BlendDecision::MaterialSide.lever(),
-            )),
+            )) && offers(&text, below),
             "{name}: {text}"
         );
     }
@@ -694,8 +730,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
 /// every roster makes of what it reports are one harness
 /// (`test_utils::source::roster_violations`): an indirect site not
 /// declared in INDIRECT, a const site whose const is not a carrier, a
-/// stale carrier, a spelling it cannot parse, and a file it does not
-/// walk.
+/// spelling it cannot parse, and a file it does not walk.
 #[test]
 fn nothing_in_src_is_invisible_to_the_reader() {
     let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -726,14 +761,15 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
     assert!(subjectless_escalations(&text).is_empty(), "{text}");
     assert!(stage_prefixes(&text, &[]).is_empty(), "{text}");
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
-    let below = (band.zero() + band.escalate()) / 2.0 / (band.escalate() / band.zero());
+    let below = (band.zero() + band.escalate()) / 2.0 / band.k();
     assert!(
         text.contains("whether a crossing lands strictly inside its edge is undecided: margin ")
-            && text.ends_with(&format!(
+            && text.contains(
                 "Recourse: move the geometry so the crossing lands clearly away from the edge's \
                  ends, or, if this distance from the edge's end is intended, tighten the \
-                 tolerance below {below:e} m",
-            ))
+                 tolerance below "
+            )
+            && offers(&text, below)
             && !text.contains("declare"),
         "{text}"
     );

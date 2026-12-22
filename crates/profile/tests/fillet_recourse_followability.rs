@@ -6,7 +6,7 @@
 //! recourse with the request it endorses; this file does the same at
 //! the profile fillet doors.
 //!
-//! **Every one of the six fillet gate levers reaches the caller the
+//! **Every one of the five fillet gate levers reaches the caller the
 //! gate was written for.** Each fillet gate's row in `profile::Gate`
 //! names its lever, and `PathError::Escalated` renders it under the site
 //! ("the fillet at this corner is undecided") with no coincidence tail,
@@ -25,13 +25,12 @@
 //!    builds and validates.
 //!
 //! **Which gates a caller can actually drive in band, and which not.**
-//! Nine `fillet_*` predicates are decided in `sugar.rs`. **Six of them
+//! Eight `fillet_*` predicates are decided in `sugar.rs`. **Five of them
 //! take an in-band verdict from a request a caller can author** —
 //! `fillet_enclosing_carrier`, the three offset clearances
 //! (`fillet_offset_line_circle`, `fillet_offset_circles_external`,
-//! `fillet_offset_circles_internal`), `fillet_corner_turn` and
-//! `fillet_offset_lever`. Three do not, and the reasons are different
-//! shapes of fact:
+//! `fillet_offset_circles_internal`) and `fillet_corner_turn`. Three do
+//! not, and the reasons are different shapes of fact:
 //!
 //! - **`fillet_corner_arm` is shadowed by magnitude, not by ordering.**
 //!   Its margin IS the lever arm, so every way of putting it inside the
@@ -54,16 +53,15 @@
 //!   `tests/interval_lane.rs` already drives `fillet_leg_fit` in band
 //!   there. The two rows below are scalar-scoped by construction.
 //!
-//! The turn and lever gates were read as pre-empted when this suite was
-//! first written, on the strength of the two-lobe and bend fixtures it
-//! had; both are reachable, and the rows that drive them say by what
-//! mechanism. Their sentences were corrected to be true at the sites
-//! they actually fire at (the A3-2 rule), which is why
-//! `FILLET_TURN_INBAND_RECOURSE` now names the leg extent and
-//! `FILLET_OFFSET_LEVER_RECOURSE` now names the bound on its own window.
+//! The turn gate was read as pre-empted when this suite was first
+//! written, on the strength of the two-lobe and bend fixtures it had;
+//! it is reachable, and the row that drives it says by what mechanism.
+//! Its sentence was corrected to be true at the sites it actually fires
+//! at (the A3-2 rule), which is why `FILLET_TURN_INBAND_RECOURSE` names
+//! the leg extent.
 //!
 //! [`every_fillet_gate_has_its_own_sentence_and_never_the_shared_one`]
-//! holds the render rule for all nine: it renders the door's own error
+//! holds the render rule for all eight: it renders the door's own error
 //! value for each gate in the closed table and reads the text off it.
 //!
 //! A guided replay (`replay_guided`) carries the same gate on its
@@ -93,7 +91,7 @@ use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, CornerReason, CornerWindow, EscalatedAt, FILLET_ENCLOSING_RECOURSE,
     FILLET_FIT_RECOURSE, FILLET_FLATTENED_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
-    FILLET_NO_CORNER_RECOURSE, FILLET_OFFSET_LEVER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
+    FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
     Profile, ProfileLoop, SketchPlane, Start,
 };
@@ -102,11 +100,10 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// The six sentences, with a short name for the assertion message.
-const ALL: [(&str, &str); 6] = [
+/// The five sentences, with a short name for the assertion message.
+const ALL: [(&str, &str); 5] = [
     ("turn-in-band", FILLET_TURN_INBAND_RECOURSE),
     ("no-corner", FILLET_NO_CORNER_RECOURSE),
-    ("offset-lever", FILLET_OFFSET_LEVER_RECOURSE),
     ("enclosing", FILLET_ENCLOSING_RECOURSE),
     ("fit", FILLET_FIT_RECOURSE),
     ("leg-extent", FILLET_LEG_EXTENT_RECOURSE),
@@ -114,9 +111,9 @@ const ALL: [(&str, &str); 6] = [
 
 /// **What a pre-empted gate's refusal reads like**: an earlier gate
 /// answered, so the situation the caller is in is that gate's, and none
-/// of the six fillet sentences belongs to it.
+/// of the five fillet sentences belongs to it.
 fn carries_no_fillet_recourse(err: &PathError<f64>, what: &str) {
-    let shown = err.to_string();
+    let shown = err.refusal().to_string();
     for (name, sentence) in ALL {
         assert!(
             !shown.contains(sentence),
@@ -133,7 +130,7 @@ fn carries_no_fillet_recourse(err: &PathError<f64>, what: &str) {
 /// it renders (`Recourse: move the geometry`): a gate's own sentence may
 /// end on the same words as its last arm.
 fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
-    let shown = err.to_string();
+    let shown = err.refusal().to_string();
     assert!(
         shown.starts_with("the fillet at this corner is undecided"),
         "{what}: the refusal must name the site the door was resolving.\n  got: {shown}"
@@ -150,7 +147,7 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 
 /// The escalation's predicate name, or a panic naming what came instead.
 fn escalating_predicate(err: &PathError<f64>, what: &str) -> &'static str {
-    match err {
+    match err.refusal() {
         PathError::Escalated { source, .. } => source
             .predicate
             .unwrap_or_else(|| panic!("{what}: the escalation must name its predicate")),
@@ -282,55 +279,6 @@ pub(crate) fn short_leg_at_angle(
         .line_to(Point2::new(-3.0, 3.0), tol())?
         .line_to(Start, tol())
         .map(|c| c.loop_.into_loop())
-}
-
-/// **The lever lens.** Two carriers of radius `big`, mixed winding, so
-/// the offsets are `big + r` and `big − r = rho2`; the centres sit
-/// `d = big + r` apart, which puts the small offset circle's centre ON
-/// the large one. Both clearances then equal `rho2` and are definite,
-/// and the enclosing gate is definite too, so the conditioning margin
-/// `rho2 − least_lever` is the only thing that can land in the band.
-pub(crate) fn lever_lens(big: f64, rho2: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    let r = big - rho2;
-    let d = big + r;
-    Open.arc_fillet_arc(
-        Center {
-            c: Point2::new(0.0, 0.0),
-            winding: ArcSweep::Ccw,
-            p: Point2::new(0.0, -big),
-        },
-        r,
-        Center {
-            c: Point2::new(d, 0.0),
-            winding: ArcSweep::Cw,
-            p: Point2::new(d, big),
-        },
-        tol(),
-    )?
-    .line_to(Point2::new(d, 2.0 * big), tol())?
-    .line_to(Point2::new(-1.5 * big, 2.0 * big), tol())?
-    .line_to(Point2::new(-1.5 * big, -1.5 * big), tol())?
-    .line_to(Start, tol())
-    .map(|c| c.loop_.into_loop())
-}
-
-/// The conditioning gate's own threshold at the lens, computed from
-/// `sugar::ArcCarrier::offset_circles`' law with its shipped constant.
-/// A fixed point, because the threshold's scene scale depends weakly on
-/// the `rho2` being solved for.
-pub(crate) fn lever_lens_least_lever(big: f64, eps: f64) -> f64 {
-    let law = |rho2: f64| {
-        let r = big - rho2;
-        let d = big + r;
-        let rho1 = big + r;
-        let scale2 = d * d + rho1 * rho1 + rho2 * rho2;
-        128.0 * f64::EPSILON * big * scale2 / (d * eps)
-    };
-    let mut l = law(0.0);
-    for _ in 0..4 {
-        l = law(l);
-    }
-    l
 }
 
 /// A line × line bend: the incoming ray runs east from `(start_x, 0)`,
@@ -536,7 +484,10 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
     };
     carries_no_fillet_recourse(&err, "the enclosing class");
     let bound = largest_tangent_radius.expect("both carriers swallowed, so the bound exists");
-    builds_and_validates(two_lobes(0.99 * bound), "the endorsed bound");
+    builds_and_validates(
+        crate::common::below_the_bound(bound, two_lobes),
+        "the endorsed bound",
+    );
 
     // The in-band sibling — the arm this constant was written for, and
     // the one a caller reads it from.
@@ -555,53 +506,6 @@ fn the_enclosing_recourse_endorses_a_bound_that_builds() {
     builds_and_validates(two_lobes(0.4), "the radius moved clearly downward");
 }
 
-/// **`FILLET_OFFSET_LEVER_RECOURSE` reaches the caller at its own site,
-/// and the sentence is measured there.**
-///
-/// The conditioning gate compares `|rho|` against
-/// `C*u*R2*scale^2/(d*eps)`, so it is reached by making the SCENE large
-/// rather than by making the radius small: the threshold grows with the
-/// corner's magnitude while `|rho|` does not. The fixture is a
-/// mixed-winding lens whose two carriers of radius `big` sit
-/// `d = big + r` apart — which puts the small offset circle's centre on
-/// the large one, so both clearances are definite at `|rho2|` and the
-/// enclosing gate is definite too, leaving the conditioning margin as
-/// the only thing in the band. `big` is a fixed multiple of the run's
-/// eps, so the least lever (proportional to `R^2/eps`) stays a fixed
-/// fraction of the scene and the row holds at every tolerance.
-///
-/// The sentence's request is then followed AT THIS SITE: the radius
-/// moved clearly away from the carrier radius builds and validates. The
-/// bound the sentence now names is real and is pinned by
-/// `review_fillet_recourse_arm_r2_probes::r2_a_scene_scaled_to_eps_renders_the_offset_lever_sentence`,
-/// where a scene scaled until `rho` dominates it refuses the same lever
-/// again past a narrow window — which is why the sentence says the
-/// direction AND the bound rather than promising the direction alone.
-#[test]
-fn the_offset_lever_recourse_reaches_the_caller_at_its_own_site() {
-    let eps = tol().eps();
-    let big = 3e10 * eps;
-    let least = lever_lens_least_lever(big, eps);
-    for k in [-5.0, 5.0] {
-        let err = lever_lens(big, least + k * eps).expect_err("the lever margin is in band");
-        assert_eq!(
-            escalating_predicate(&err, "the lever lens"),
-            "fillet_offset_lever"
-        );
-        carries_its_own_recourse(&err, FILLET_OFFSET_LEVER_RECOURSE, "the lever lens");
-    }
-    // The definite sibling below the band, carrying the same story.
-    let short = lever_lens(big, least - 50.0 * eps).expect_err("below the least lever");
-    assert!(
-        matches!(short, PathError::FilletOffsetLeverTooShort { .. }),
-        "expected the definite sibling, got {short:?}"
-    );
-    // The sentence's own request, followed at the site it fired at.
-    builds_and_validates(
-        lever_lens(big, big / 10.0),
-        "the radius moved clearly away from the carrier radius",
-    );
-}
 /// **`FILLET_TURN_INBAND_RECOURSE` names both of the situations its
 /// band admits, and both are driven here.**
 ///
@@ -624,7 +528,7 @@ fn the_offset_lever_recourse_reaches_the_caller_at_its_own_site() {
 /// At (2) the corner is not degenerate at all, which is what the
 /// sentence used to assert: the identical carriers with a leg long
 /// enough to take the setback build and validate. That is the clause the
-/// sentence now names — give the shorter leg a longer extent — and it is
+/// sentence now names — lengthen the shorter leg — and it is
 /// executed here. The reviewer rows
 /// `review_fillet_recourse_arm_r1_probes::the_turn_gate_is_reachable_in_band_with_a_short_leg_and_a_real_angle`
 /// and
@@ -637,7 +541,7 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
     // (1) the degenerate angle: a PATH key answers, so this sentence is
     // not what the caller reads there.
     let degenerate = bend(0.0, eps, 0.2).expect_err("a turn inside the band");
-    match &degenerate {
+    match degenerate.refusal() {
         PathError::Escalated { source, .. } => assert!(
             matches!(
                 source.predicate,
@@ -666,10 +570,15 @@ fn the_turn_in_band_recourse_names_both_of_its_situations() {
     );
     // The lever the sentence names at THIS site, followed: the identical
     // carriers with a leg long enough to take the setback.
-    builds_and_validates(
-        short_leg_at_angle(1.0, 1e-4, 0.05),
-        "the same corner with a longer leg",
-    );
+    // The corner turns 179.4°: at 1e-12 every radius lies in the
+    // half-turn class (`fillet_half_turn`), which refuses in its words.
+    let longer = short_leg_at_angle(1.0, 1e-4, 0.05);
+    match &longer {
+        Err(e) if crate::common::half_turn_radius(e).is_some() => {
+            test_utils::vacuity::stood_down("the longer leg", "a hairpin in the half-turn class");
+        }
+        _ => builds_and_validates(longer, "the same corner with a longer leg"),
+    }
 }
 
 /// **`FILLET_LEG_EXTENT_RECOURSE` — "give the leg a real extent".**
@@ -746,7 +655,7 @@ fn flattening_turn(radius: f64) -> f64 {
 }
 
 fn carries(err: &PathError<f64>, sentence: &str, what: &str) {
-    let shown = err.to_string();
+    let shown = err.refusal().to_string();
     assert!(
         shown.contains(sentence),
         "{what}: the caller must read this sentence.\n  got: {shown}"
@@ -776,7 +685,7 @@ fn the_flattened_recourse_is_followed_by_a_larger_turn_and_a_larger_radius() {
     let radius = 0.5 * tol().eps() / theta;
     let err = bend(0.0, theta, radius).expect_err("an arc shorter than ε refuses at the door");
     assert!(
-        matches!(err, PathError::FilletArcFlattenedInStorage { .. }),
+        matches!(err.refusal(), PathError::FilletArcFlattenedInStorage { .. }),
         "the window's refusal is the flattening one, got {err:?}"
     );
     carries(&err, FILLET_FLATTENED_RECOURSE, "the flattening refusal");
@@ -836,9 +745,12 @@ fn the_scene_resolution_recourse_is_followed_by_a_smaller_radius_and_a_nearer_sc
     // the row well inside it at whatever ε the run committed.
     let shift = 1e3 * tol().eps() / f64::EPSILON;
     let err = far_bend(shift, 0.5, 0.2).expect_err("a far scene refuses at the door");
-    let (scale, radius) = match err {
-        PathError::FilletCarrierBelowSceneResolution { scale, radius, .. } => (scale, radius),
-        ref other => panic!("the far scene's loss is the reconstruction one, got {other:?}"),
+    let (scale, radius) = match err.refusal() {
+        PathError::FilletCarrierBelowSceneResolution { scale, radius, .. } => (
+            crate::common::told(scale),
+            radius.as_given().expect("the authored radius"),
+        ),
+        other => panic!("the far scene's loss is the reconstruction one, got {other:?}"),
     };
     carries(
         &err,
@@ -856,7 +768,12 @@ fn the_scene_resolution_recourse_is_followed_by_a_smaller_radius_and_a_nearer_sc
     // Lever 2: a smaller radius, on a scene where the magnitude is the
     // radius itself rather than the coordinates.
     let huge = 64.0 * tol().eps() / f64::EPSILON;
-    if let Err(e @ PathError::FilletCarrierBelowSceneResolution { .. }) = bend(0.0, 1e-3, huge) {
+    if let Err(e) = bend(0.0, 1e-3, huge)
+        && matches!(
+            e.refusal(),
+            PathError::FilletCarrierBelowSceneResolution { .. }
+        )
+    {
         carries(
             &e,
             FILLET_SCENE_RESOLUTION_RECOURSE,
@@ -885,7 +802,8 @@ fn the_stored_form_inband_recourse_is_followed_by_dropping_the_fillet() {
     let mut found = None;
     for k in 1..=64 {
         let theta = flattening_turn(radius) * (1.0 + f64::from(k) * 0.05);
-        if let Err(e @ PathError::Escalated { .. }) = bend(0.0, theta, radius)
+        if let Err(e) = bend(0.0, theta, radius)
+            && matches!(e.refusal(), PathError::Escalated { .. })
             && e.to_string().contains(FILLET_STORED_FORM_INBAND_RECOURSE)
         {
             found = Some((theta, e));
@@ -895,7 +813,7 @@ fn the_stored_form_inband_recourse_is_followed_by_dropping_the_fillet() {
     let (theta, err) = found.expect(
         "somewhere across the band's own width the stored form's classification is undecided",
     );
-    let shown = err.to_string();
+    let shown = err.refusal().to_string();
     assert!(
         shown.starts_with("the fillet arc about to be stored is undecided"),
         "the escalation names the site the door read, not a junction.\n  got: {shown}"

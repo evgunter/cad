@@ -4,6 +4,8 @@ kind: issue
 title: A slot reading per member evaluates and holds every member eagerly, uncancelable
 status: open
 opened: 2026-11-01
+priority: P3
+cost: M
 ---
 
 

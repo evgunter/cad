@@ -221,8 +221,8 @@ fn a_delete_leaves_its_readers_unresolved() {
         "the reader stays on the deleted variable"
     );
 
-    let text = save(&doc, &[], Tol::witness()).expect("an unresolved document saves");
-    let loaded = load(&text, Tol::witness()).expect("and loads").doc;
+    let text = save(&doc, Tol::witness()).expect("an unresolved document saves");
+    let loaded = load(&text, Tol::witness()).expect("and loads");
     assert!(loaded.bit_eq(&doc), "the round trip is exact");
 
     // A reader of an id the document never minted is a file fault.
@@ -602,8 +602,8 @@ fn readers_round_trip_and_a_stored_name_refuses() {
         },
     )
     .doc;
-    let text = save(&doc, &[], Tol::witness()).expect("saves");
-    let loaded = load(&text, Tol::witness()).expect("loads").doc;
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let loaded = load(&text, Tol::witness()).expect("loads");
     assert!(loaded.bit_eq(&doc));
     assert_eq!(loaded.var_names().len(), 1);
     assert_eq!(loaded.vars().len(), doc.vars().len());
@@ -664,10 +664,14 @@ fn analysis_keeps_its_ids_across_a_rename() {
     );
     assert_eq!(after.params().keys().copied().collect::<Vec<_>>(), vec![w]);
     assert_eq!(before, after, "a rename moves no analysis");
-    assert_eq!(after.spoken(w).to_string(), "v");
+    assert_eq!(editor_core::test_support::var_text(&after.spoken(w)), "v");
 
     let deleted = step(&renamed, DocEdit::DeleteVar { var: w.into() }).doc;
-    match seed_env::<geom_core::Dual64, _>(&deleted, deleted.var_env(), w) {
+    match seed_env::<geom_core::Dual64, _>(
+        &deleted,
+        deleted.var_env(),
+        &editor_core::Seeding::one(w),
+    ) {
         Err(editor_core::analysis::SeedError::UnknownVar { var }) => {
             assert_eq!(var.id(), w);
         }
@@ -735,11 +739,10 @@ fn split_and_inline_carry_readers_by_id() {
         Formula::var(part_h, Dimension::Length),
         "the carried reader reads the part's id"
     );
-    let text = save(&out.part, &[], Tol::witness()).expect("the part saves");
+    let text = save(&out.part, Tol::witness()).expect("the part saves");
     assert!(
         load(&text, Tol::witness())
             .expect("and loads")
-            .doc
             .bit_eq(&out.part)
     );
 
@@ -774,11 +777,10 @@ fn split_and_inline_carry_readers_by_id() {
             .bit_eq(anonymous.var(id(&doc, "h")).expect("the source holds it")),
         "its definition crosses bit for bit"
     );
-    let text = save(&out.part, &[], Tol::witness()).expect("the part saves");
+    let text = save(&out.part, Tol::witness()).expect("the part saves");
     assert!(
         load(&text, Tol::witness())
             .expect("and loads")
-            .doc
             .bit_eq(&out.part)
     );
 
@@ -1074,8 +1076,14 @@ fn a_definition_reading_a_deleted_variable_says_it_is_gone() {
     assert_eq!(staying.name(), None, "a deleted variable has no name");
     let said = refusal.to_string();
     for words in [
-        format!("to {staying}, which this document no longer holds"),
-        format!("redefine k without {staying} (DefineVar)"),
+        format!(
+            "to {staying}, which this document no longer holds",
+            staying = editor_core::test_support::var_text(staying)
+        ),
+        format!(
+            "redefine k without {staying} (DefineVar)",
+            staying = editor_core::test_support::var_text(staying)
+        ),
     ] {
         assert!(said.contains(&words), "{words:?} not in {said:?}");
     }
@@ -1307,11 +1315,10 @@ fn inline_repoints_readers_at_the_hosts_ids() {
         BTreeSet::from([host_d, host_e]),
         "every carried reader reads a host id"
     );
-    let text = save(&out.doc, &[], Tol::witness()).expect("the host saves");
+    let text = save(&out.doc, Tol::witness()).expect("the host saves");
     assert!(
         load(&text, Tol::witness())
             .expect("and loads")
-            .doc
             .bit_eq(&out.doc)
     );
     assert!(failures(&eval_after(&out.doc, None)).is_empty());
@@ -1711,7 +1718,9 @@ fn the_assertion_key_reads_the_value_at_the_runs_scalar() {
         None,
         &editor_core::CancelToken::new(),
         &editor_core::EvalOptions {
-            seed: doc.var_named("a"),
+            seeding: doc
+                .var_named("a")
+                .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
             ..editor_core::EvalOptions::default()
         },
         Tol::witness(),

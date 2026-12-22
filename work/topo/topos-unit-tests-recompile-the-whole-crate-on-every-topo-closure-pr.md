@@ -4,6 +4,8 @@ kind: issue
 title: topo's 338 in-crate test modules make every topo-closure PR compile topo twice: 531 cpu-s of a 3871 cpu-s build
 status: open
 opened: 2026-10-13
+priority: P4
+cost: M
 ---
 
 

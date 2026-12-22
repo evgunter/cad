@@ -106,12 +106,13 @@ fn loop_probe_points(body: &Body<f64>, r#loop: LoopKey) -> Vec<Point3<f64>> {
 fn outward_normal(body: &Body<f64>, face: FaceKey) -> Vec3<f64> {
     let outer = body.get_face(face).unwrap().outer;
     let pts = loop_probe_points(body, outer);
-    let Surface::Plane { normal, .. } =
+    let Surface::Plane { frame, .. } =
         newell_plane(&pts, pts[1] - pts[0], Band::linear(Tol::witness()).unwrap()).unwrap()
     else {
         panic!("newell returns a plane");
     };
-    normal
+
+    frame.axis()
 }
 
 /// The edge's stored description.
@@ -213,7 +214,7 @@ fn dump(t: &Extruded<f64>) -> String {
             None => s.push_str(&format!("{k:?} {c:?}\n")),
         }
     }
-    for (k, srf) in t.body.surfaces() {
+    for (k, srf) in t.body.described_surfaces() {
         s.push_str(&format!("{k:?} {srf:?}\n"));
     }
     for (k, f) in t.body.faces() {
@@ -544,7 +545,7 @@ fn survives_reversal_maps_and_orientation() {
 /// wedge levered at the walls' metre, `topo::wedge_reach`). The
 /// `SliverJoin` this row pinned the canonical index of is reached only
 /// through a box now, and the index has no row
-/// (`work/lever/the-arms-the-faces-lever-left-without-a-row.md`).
+/// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
 #[test]
 fn survives_shallow_corner_strut_keeps_its_canonical_index_both_directions() {
     let theta = 3000.0 * eps();
@@ -592,7 +593,7 @@ fn survives_shallow_corner_strut_keeps_its_canonical_index_both_directions() {
 /// every turn is a definite corner, the strut the walls'
 /// `Intersection`, and the body valid at every tier. The ladder's
 /// `OnPair` and `SliverJoin` rungs have no row now
-/// (`work/lever/the-arms-the-faces-lever-left-without-a-row.md`).
+/// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
 #[test]
 fn survives_dihedral_band_sweep_at_the_strut_arm() {
     let w = 1.0e-3;
@@ -661,7 +662,7 @@ fn survives_collinear_lines_sweep_one_wall() {
         "collinear segments sweep one wall"
     );
     // 2 caps + 4 walls (5 segments, one run of two).
-    assert_eq!(t.body.surfaces().count(), 6);
+    assert_eq!(t.body.described_surfaces().count(), 6);
     assert_eq!(t.body.faces().count(), 6);
     let struts = t.strut_edges();
     assert_eq!(struts[0][1], None, "the collinear vertex is a station");
@@ -711,7 +712,7 @@ fn survives_notched_circle_wrap_join_builds_one_wall() {
         "one wall per run: the arc run and two lines"
     );
     // 2 caps + 1 cylinder + 2 planes, one face each.
-    assert_eq!(t.body.surfaces().count(), 5);
+    assert_eq!(t.body.described_surfaces().count(), 5);
     assert_eq!(t.body.faces().count(), 5);
     let struts = &t.strut_edges()[0];
     assert_eq!(
@@ -769,23 +770,18 @@ fn wrap_crossing_arc_run_builds_one_wall() {
         .expect("the run's wall");
     assert_eq!(run.segments, vec![2, 3, 0], "the run, in sweep order");
     let key = t.body.get_face(sides[0]).unwrap().surface;
-    let Surface::Cylinder {
-        origin,
-        radius,
-        u_ref,
-        ..
-    } = *t.body.get_surface(key).unwrap()
-    else {
+    let Surface::Cylinder { frame, radius, .. } = *t.body.get_surface(key).unwrap() else {
         panic!("arc walls are cylinders");
     };
+    let (origin, u_ref) = (frame.origin(), frame.u_ref());
     assert!(origin.x.abs() < 1e-12 && origin.y.abs() < 1e-12);
-    assert!((radius - 1.0).abs() < 1e-12);
+    assert!((radius.get() - 1.0).abs() < 1e-12);
     assert!(
         (u_ref.x - c60).abs() < 1e-12 && (u_ref.y - s60).abs() < 1e-12,
         "u_ref aims at the run's leading vertex: {u_ref:?}"
     );
     // 2 caps + 1 plane + ONE cylinder, one face each.
-    assert_eq!(t.body.surfaces().count(), 4);
+    assert_eq!(t.body.described_surfaces().count(), 4);
     assert_eq!(t.body.faces().count(), 4);
     let struts = &t.strut_edges()[0];
     assert_eq!(struts[0], None, "vertex 0 is a station");
@@ -900,9 +896,14 @@ fn survives_cosurface_bitwise_center_agreement() {
     assert_all_tiers(&t.body);
     let k = t.body.get_face(t.side_faces()[0][0]).unwrap().surface;
     assert_eq!(k, t.body.get_face(t.side_faces()[0][1]).unwrap().surface);
-    let Surface::Cylinder { origin, .. } = *t.body.get_surface(k).unwrap() else {
+    let Surface::Cylinder {
+        frame: carrier_frame,
+        ..
+    } = *t.body.get_surface(k).unwrap()
+    else {
         panic!("cylinder");
     };
+    let origin = carrier_frame.origin();
     // Every circle rim carrier's center is either bitwise the cylinder
     // origin (bottom rims — the identical expression) or bitwise
     // origin + w (top rims — translated placement; if this ever drifts
@@ -911,11 +912,11 @@ fn survives_cosurface_bitwise_center_agreement() {
     let mut bottom_rims = 0;
     let mut top_rims = 0;
     for (_, c) in t.body.curves() {
-        if let Some(geom::Curve3::Circle(geom::Circle {
-            frame: geom::Frame { origin: center, .. },
-            ..
-        })) = c.certified().map(|c| c.carrier().clone())
+        if let Some(geom::Curve3::Circle(the_circle @ geom::Circle { .. })) =
+            c.certified().map(|c| c.carrier().clone())
         {
+            let frame = the_circle.frame();
+            let center = frame.origin();
             if center.z.to_bits() == origin.z.to_bits() {
                 assert_eq!(center.x.to_bits(), origin.x.to_bits());
                 assert_eq!(center.y.to_bits(), origin.y.to_bits());
@@ -968,7 +969,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     let mut axes = Vec::new();
     for (j, &fk) in t.side_faces()[0].iter().enumerate() {
         let sk = t.body.get_face(fk).unwrap().surface;
-        if let Surface::Cylinder { axis, .. } = *t.body.get_surface(sk).unwrap() {
+        if let Surface::Cylinder { frame, .. } = *t.body.get_surface(sk).unwrap() {
+            let axis = frame.axis();
             let profile::SegmentKind::Arc { turn, .. } = vp.loops()[0].segments()[j].kind else {
                 panic!("wall {j} is a cylinder but segment {j} is a line");
             };
@@ -978,9 +980,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     assert_eq!(axes.len(), 2);
     for (turn, z) in axes {
         match turn {
-            geom_core::Sign::Positive => assert!(z > 0.99),
-            geom_core::Sign::Negative => assert!(z < -0.99),
-            geom_core::Sign::Zero => panic!("arc with zero turn"),
+            geom_core::ArcSweep::Ccw => assert!(z > 0.99),
+            geom_core::ArcSweep::Cw => assert!(z < -0.99),
         }
     }
 }
@@ -1004,9 +1005,10 @@ fn survives_digon_caps_apex_determined() {
     .unwrap();
     let cap_plane = |face| {
         let sk = t.body.get_face(face).unwrap().surface;
-        let Surface::Plane { origin, normal, .. } = *t.body.get_surface(sk).unwrap() else {
+        let Surface::Plane { frame, .. } = *t.body.get_surface(sk).unwrap() else {
             panic!("cap is a plane");
         };
+        let (origin, normal) = (frame.origin(), frame.axis());
         (origin, normal)
     };
     let (bo, bn) = cap_plane(t.bottom);
@@ -1026,8 +1028,8 @@ fn survives_digon_caps_apex_determined() {
 
 /// Far-from-origin profiles: the all-line L at 500 m builds and passes
 /// every tier (translate-to-origin Newell); the same L at 1e8 m is past
-/// the session box, and the extrude's finished-body gate refuses it by
-/// the box, alone.
+/// the session box, and the extrude refuses it by the box at its first
+/// edge's certification.
 #[test]
 fn survives_far_offset_profiles_honest() {
     let l_at = |off: f64| {
@@ -1049,16 +1051,21 @@ fn survives_far_offset_profiles_honest() {
     let near = l_at(5.0e2).unwrap().body;
     assert_all_tiers(&near);
     assert!(signed_volume(&near) > 0.0);
-    match l_at(1.0e8) {
-        Err(sweep::ExtrudeError::NotFinished { findings }) => assert!(
-            matches!(
-                findings.iter().collect::<Vec<_>>()[..],
-                [topo::ValidationError::OutsideSessionBox { .. }]
-            ),
-            "the 1e8 m L is refused by the session box, alone: {findings:?}"
+    // Refused at its first edge's certification, which asks the box
+    // before any residual is read at 1e8 m.
+    let far = l_at(1.0e8);
+    assert!(
+        matches!(
+            far,
+            Err(sweep::ExtrudeError::Op {
+                source: topo::EulerOpError::DescriptionUncertified {
+                    error: geom_brep::CertifyError::OutsideSessionBox { .. },
+                    ..
+                }
+            })
         ),
-        other => panic!("the 1e8 m L is past the session box: {other:?}"),
-    }
+        "the 1e8 m L is refused by the session box at its first edge: {far:?}"
+    );
 }
 
 // =====================================================================

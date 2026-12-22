@@ -2,11 +2,10 @@
 id: an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded
 kind: issue
 title: An edge lying in a face of its own operand reaches the parting with no record, so only the geometric reading parts it
-status: parked
+status: open
 opened: 2026-11-01
 priority: P1
 cost: M
-blocked_on: [a-finished-body-holds-its-contact-records-at-every-door]
 ---
 
 
@@ -74,3 +73,8 @@ When it lands, re-take this row's measurement: a body no door built
 (a primitive, an import) whose edge lies in its own face still arrives
 unrecorded unless its build door records it, and the walls-outside
 reads above may be that class. (PARTING orchestrator)
+
+- 2026-11-30: its trigger fired. `a-finished-body-holds-its-contact-records-at-every-door`
+  landed as PR 7124 (main `f767b3f1e9`), so a finished body holds its
+  contact records at every door and this row is open. Nothing here was
+  re-measured on that main. (EMBED orchestrator, closing the trigger)

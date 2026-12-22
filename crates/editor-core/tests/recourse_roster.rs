@@ -5,16 +5,13 @@
 //! The reader is `test_utils::source::predicate_census`, the tree's one
 //! home for this walk, and the checks every roster makes of it are
 //! `test_utils::source::roster_violations` — the harness every crate's
-//! roster runs, and the one the tree-wide coverage row
-//! (`test-utils/tests/predicate_name_coverage.rs`) asks a deciding crate
-//! for. It reads a name at a `decide*` call, or out of a carrier
+//! roster runs. It reads a name at a `decide*` call, or out of a carrier
 //! declared in [`CARRIERS`]. **What it cannot read it reports**, and
 //! each is a red row here: a site whose name is a `const` this file does
 //! not declare, an indirect site not in [`INDIRECT`] (keyed by the `fn`
 //! it stands in, `<file>: <fn>: <head>`, so each forwarder is an entry
 //! by name and a new one reds until it is declared), a spelling it does
-//! not know, a file it does not walk, and a declared carrier that no
-//! longer matches anything.
+//! not know, and a file it does not walk.
 //!
 //! A funnel that hands on the name its caller gives it is spelled so no
 //! other call shares its token — `*_as`, "decided as" the row it is
@@ -54,7 +51,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ONE_CYLINDER_AXIS"),
     NameCarrier::Const("ON_MEMBER_EDGE"),
     NameCarrier::Const("SEL_PLANE_DISTANCE"),
-    NameCarrier::Const("TRACED_FRAME_SQUARE"),
+    NameCarrier::Const("SWEPT_ALONG"),
     NameCarrier::Const("TRACE_REACHES"),
     // The funnels that hand on their callers' names.
     NameCarrier::Call("zero_as"),
@@ -91,7 +88,7 @@ const CLOSURE_FORWARDS: &str = "a closure bound in this `fn` hands on its caller
 /// The indirect sites, as `<file>: <expr>`, with what carries the name.
 const INDIRECT: &[(&str, &str)] = &[
     (
-        "checks/at_rest.rs: gap_sign_as: crate::measure::MeasureVerb::Gap",
+        "checks/at_rest.rs: gap_sign_as: crate::measure::PairMeasure::Gap",
         NOT_FIRST,
     ),
     ("checks/at_rest.rs: measure_sign_as: site", FORWARDS),
@@ -138,11 +135,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("names/emit_topo.rs: span_as: arc.p1", NOT_FIRST),
     ("names/emit_topo.rs: span_as: d1 - dm", NOT_FIRST),
     ("names/emit_topo.rs: stretches_as: arc", NOT_FIRST),
-    ("trace.rs: square: Margin::levered(", NOT_A_NAME),
-    (
-        "trace.rs: square: Margin::of((origin - at).dot(z))",
-        NOT_A_NAME,
-    ),
 ];
 
 /// **The census meets the harness every roster shares**, and reads

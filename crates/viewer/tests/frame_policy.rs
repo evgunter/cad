@@ -36,14 +36,14 @@ use viewer::display::{AdmissionFault, DisplayFault, DisplayView, PruneReport, Wi
 use viewer::evalseam::{
     FitService, IndexDone, IndexRequest, IndexService, InlineFitter, InlineIndexer, MemoReport,
 };
-use viewer::frame::{self, RankedVerdict, StatusUpdate};
+use viewer::frame::{self, RankedVerdict, StartupNotice, StatusUpdate};
 use viewer::generation::Generation;
 use viewer::idpass::{self, IdQueryLog, IdStep, IdSubject};
 use viewer::input::{self, InputMap, ViewportSize};
 use viewer::pickcache::{self, CacheStep, IndexLanding, IndexSeam, PickCache};
 use viewer::pickindex::{self, IdMap, PatchNameFault, PictureKey};
 use viewer::platform;
-use viewer::prefs::{Absent, Prefs, PrefsStore};
+use viewer::prefs::{Absent, Notice, Prefs, PrefsError, PrefsStore};
 use viewer::props::SlotValue;
 use viewer::scene::{self, DisplayTolerance, FittedDelta, PLATE_EXTENT};
 use viewer::session::{
@@ -87,12 +87,12 @@ fn a_hover_only_batch_leaves_the_status_line_alone() {
     // the cursor is over.
     let hover_only = [SessionOp::Hover(None)];
     assert_eq!(
-        frame::frame_status(&[], &hover_only, None),
+        frame::frame_status_untargeted(&[], &hover_only, None),
         RankedVerdict::Keep,
         "a hover is not an action on the document"
     );
     assert_eq!(
-        frame::frame_status(&[], &[], None),
+        frame::frame_status_untargeted(&[], &[], None),
         RankedVerdict::Keep,
         "and neither is a frame with no operations at all"
     );
@@ -101,7 +101,10 @@ fn a_hover_only_batch_leaves_the_status_line_alone() {
 #[test]
 fn a_clean_action_clears_and_a_refusal_shows_even_from_a_hover_batch() {
     let acted = [SessionOp::Select(Selection::None)];
-    assert_eq!(frame::frame_status(&[], &acted, None), RankedVerdict::Clear);
+    assert_eq!(
+        frame::frame_status_untargeted(&[], &acted, None),
+        RankedVerdict::Clear
+    );
 
     // A refusal always reaches the line, whatever the batch was: a
     // hover cannot refuse today, and silence would be the wrong answer
@@ -109,7 +112,7 @@ fn a_clean_action_clears_and_a_refusal_shows_even_from_a_hover_batch() {
     let refusal = viewer::session::Refusal::NothingToDo {
         direction: viewer::session::Step::Undo,
     };
-    let shown = frame::frame_status(&[], &[SessionOp::Hover(None)], Some(&refusal));
+    let shown = frame::frame_status_untargeted(&[], &[SessionOp::Hover(None)], Some(&refusal));
     assert_eq!(
         shown,
         RankedVerdict::Show(frame::Message::new(
@@ -157,14 +160,14 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
     // The batch alone, with the notice left out: the frame acted,
     // nothing refused, so the line is cleared. This is the seam.
     assert_eq!(
-        frame::frame_status(&[], &declined, None),
+        frame::frame_status_untargeted(&[], &declined, None),
         RankedVerdict::Clear,
         "a declined pick still performs cleanly, so the batch alone clears"
     );
 
     // The frame policy: the notice is what the line shows.
     assert_eq!(
-        frame::frame_status(std::slice::from_ref(&notice), &declined, None),
+        frame::frame_status_untargeted(std::slice::from_ref(&notice), &declined, None),
         RankedVerdict::Show(notice.clone())
     );
 
@@ -174,7 +177,7 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
         direction: Step::Undo,
     };
     assert_eq!(
-        frame::frame_status(std::slice::from_ref(&notice), &declined, Some(&refusal)),
+        frame::frame_status_untargeted(std::slice::from_ref(&notice), &declined, Some(&refusal)),
         RankedVerdict::Show(frame::Message::new(
             frame::Subject::Document,
             refusal.to_string(),
@@ -194,12 +197,12 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
         }),
         None,
     );
-    let both = frame::frame_status(&[notice.clone(), second.clone()], &declined, None);
+    let both = frame::frame_status_untargeted(&[notice.clone(), second.clone()], &declined, None);
     let RankedVerdict::Show(line) = &both else {
         panic!("two notices are shown, got {both:?}");
     };
     assert!(
-        line.text().contains(notice.text()) && line.text().contains(second.text()),
+        line.text().contains(&notice.text()) && line.text().contains(&second.text()),
         "{line}"
     );
     assert_eq!(
@@ -254,7 +257,7 @@ fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
          mark; this one no longer does, so it proves nothing: {nests}"
     );
 
-    let RankedVerdict::Show(line) = frame::frame_status(
+    let RankedVerdict::Show(line) = frame::frame_status_untargeted(
         &[nests.clone(), dashes.clone()],
         &[SessionOp::Select(Selection::None)],
         None,
@@ -301,7 +304,7 @@ fn a_notice_cannot_carry_the_boundary_mark() {
         "a bullet pasted into the δ field reaches a notice verbatim: {typed}"
     );
 
-    let RankedVerdict::Show(line) = frame::frame_status(
+    let RankedVerdict::Show(line) = frame::frame_status_untargeted(
         &[asked.clone(), typed.clone()],
         &[SessionOp::Select(Selection::None)],
         None,
@@ -351,15 +354,18 @@ fn the_boundary_mark_belongs_to_the_boundary_alone() {
 fn cause_ordinal(cause: &AdmissionFault) -> usize {
     match cause {
         AdmissionFault::NoSuchNode { .. } => 0,
-        AdmissionFault::NotABody { .. } => 1,
+        AdmissionFault::DrawsNothing { .. } => 1,
         AdmissionFault::NotASpace { .. } => 2,
         AdmissionFault::NotDrawn { .. } => 3,
         AdmissionFault::InTheWorld { .. } => 4,
         AdmissionFault::NotEvaluated { .. } => 5,
-        AdmissionFault::NoSpace { .. } => 6,
-        AdmissionFault::MovedSpace { .. } => 7,
-        AdmissionFault::NoSuchSpace { .. } => 8,
-        AdmissionFault::NotShown { .. } => 9,
+        AdmissionFault::DrawnOnAFrame { .. } => 6,
+        AdmissionFault::DrawnInSpaces(_) => 7,
+        AdmissionFault::NoSpace { .. } => 8,
+        AdmissionFault::Stranded { .. } => 9,
+        AdmissionFault::MovedSpace { .. } => 10,
+        AdmissionFault::NoSuchSpace { .. } => 11,
+        AdmissionFault::NotShown { .. } => 12,
     }
 }
 
@@ -378,7 +384,7 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NoSuchNode {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))),
         },
-        AdmissionFault::NotABody {
+        AdmissionFault::DrawsNothing {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))),
         },
         AdmissionFault::NotASpace {
@@ -393,8 +399,19 @@ fn every_cause() -> Vec<AdmissionFault> {
         AdmissionFault::NotEvaluated {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
         },
+        AdmissionFault::DrawnOnAFrame {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            into: Some(Box::new(spoken_space(25))),
+        },
+        AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
+            spaces: vec![spoken_space(23), spoken_space(24)],
+        }),
         AdmissionFault::NoSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+        },
+        AdmissionFault::Stranded {
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
         },
         AdmissionFault::MovedSpace {
             node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
@@ -555,9 +572,8 @@ fn a_withdrawals_cause_list_splits_back_into_its_causes() {
 /// a theme the registry does not hold AND an input preset it does not
 /// hold parses cleanly, both names resolve to `None`, and both arms
 /// report — which `prefs`'s module docs call the ordinary recovery.
-/// Three of `prefs::Notice`'s four arms write a `frame::LIST_SEPARATOR`
-/// inside one sentence, so a flat join on that mark made a two-notice
-/// line read as four items.
+/// Both arms write a `frame::LIST_SEPARATOR` inside one sentence, so a
+/// flat join on that mark made a two-notice line read as four items.
 ///
 /// The boundary is `frame::NOTICE_SEPARATOR` because these are several
 /// notices, not the items of a list ONE notice carries: nothing counts
@@ -573,11 +589,12 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
     );
     let (_, theme_notice) = prefs.resolve_theme();
     let (_, keys_notice) = prefs.resolve_keys();
-    let notices: Vec<String> = [theme_notice, keys_notice]
+    let resolved: Vec<StartupNotice> = [theme_notice, keys_notice]
         .into_iter()
         .flatten()
-        .map(|notice| notice.to_string())
+        .map(StartupNotice::Preferences)
         .collect();
+    let notices: Vec<String> = resolved.iter().map(ToString::to_string).collect();
     assert_eq!(
         notices.len(),
         2,
@@ -591,7 +608,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
          which is what a flat join on that mark cannot survive: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&resolved).expect("two notices are news");
     assert_eq!(
         line.text()
             .split(frame::NOTICE_SEPARATOR)
@@ -603,7 +620,7 @@ fn a_startup_line_splits_back_into_the_preferences_notices_it_was_made_from() {
 }
 
 /// **The mark cannot be held by any claim about the sentences here,
-/// because two of the four arms echo text out of the user's file.**
+/// because a preferences notice echoes text out of the user's file.**
 ///
 /// A TOML quoted key may hold anything, [`prefs::Notice::UnknownKey`]
 /// prints it back, and so a preferences notice can carry any character
@@ -616,6 +633,7 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
     let key = format!("a{}b", frame::NOTICE_MARK);
     let (_, parsed) = Prefs::from_toml(&format!("\"{key}\" = 1\n\"{key}2\" = 1\n"))
         .expect("a quoted key is well-formed TOML");
+    let parsed: Vec<StartupNotice> = parsed.into_iter().map(StartupNotice::Preferences).collect();
     let notices: Vec<String> = parsed.iter().map(ToString::to_string).collect();
     assert_eq!(notices.len(), 2, "two unknown keys are two notices");
     assert!(
@@ -625,13 +643,57 @@ fn a_startup_notice_echoing_a_key_that_holds_the_boundary_mark_still_splits_back
         "each echoes the user's key, boundary mark and all: {notices:?}"
     );
 
-    let line = frame::startup_notices(&notices).expect("two notices are news");
+    let line = frame::startup_notices(&parsed).expect("two notices are news");
     assert_eq!(
         line.text().matches(frame::NOTICE_SEPARATOR).count(),
         1,
         "one boundary in a line of two notices, whatever the file said: {}",
         line.text()
     );
+}
+
+/// **The startup arms that are not a `prefs::Notice`, word for word
+/// through the door.** The split-back rows compare against each
+/// notice's own rendering, so they cannot see a sentence change; these
+/// can, the launch directory's above all, whose words live in
+/// `frame::StartupNotice`'s `Display` and nowhere else.
+#[test]
+fn each_non_notice_startup_arm_reaches_the_line_in_its_own_words() {
+    for (notice, said) in [
+        (
+            StartupNotice::PrefsUnparsed(PrefsError::NotATable),
+            "preferences must be a TOML table",
+        ),
+        (
+            StartupNotice::PrefsUnread(viewer::prefs::StoreError {
+                doing: "read",
+                because: "permission denied".to_owned(),
+            }),
+            "preferences: could not read (permission denied)",
+        ),
+        (
+            StartupNotice::LaunchDirUnreadable(std::io::Error::other("no such directory")),
+            "launch directory unreadable (no such directory); a file dialog opens where \
+             its backend chooses until one is used",
+        ),
+    ] {
+        let line = frame::startup_notices(&[notice]).expect("a notice at startup is news");
+        assert_eq!(
+            line.text(),
+            said,
+            "the arm's sentence, unchanged by the door"
+        );
+        assert_eq!(
+            line.subject(),
+            frame::Subject::Preferences,
+            "startup news is filed under preferences: {said}"
+        );
+        assert_eq!(
+            line.retold(),
+            frame::Retold::Never,
+            "nothing promises the next launch says it again: {said}"
+        );
+    }
 }
 
 /// **Every subject this unit assigned, pinned.**
@@ -691,8 +753,10 @@ fn every_writer_this_unit_assigned_carries_the_subject_its_door_states() {
         frame::Subject::Preferences,
         "a preferences file that could not be written is about that file"
     );
-    let startup = frame::startup_notices(&["preferences: unknown setting `x`".to_owned()])
-        .expect("a notice at startup is news");
+    let startup = frame::startup_notices(&[StartupNotice::Preferences(Notice::UnknownKey(
+        "x".to_owned(),
+    ))])
+    .expect("a notice at startup is news");
     assert_eq!(startup.subject(), frame::Subject::Preferences);
     assert_eq!(
         frame::startup_notices(&[]),
@@ -751,7 +815,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,
@@ -787,23 +851,26 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
             "the at-rest verdict ends when the document accepts another act",
         ),
         (
-            frame::checks_badge(Some(&ChecksReport {
-                document: DocumentId(1),
-                findings: vec![CheckFinding {
-                    check: CheckId::Connectedness,
-                    subject: editor_core::FindingSubject::Output {
-                        placement: RecipeNodeId::new(0, tagged(3)),
-                        output_ix: 0,
-                    },
-                    evidence: CheckEvidence::Connectedness {
-                        actual: 2,
-                        expected: 1,
-                    },
-                    quiet: None,
-                }],
-                skipped: Vec::new(),
-                pending: Vec::new(),
-            })),
+            Some(frame::checks_badge(
+                Some(&ChecksReport {
+                    document: DocumentId(1),
+                    findings: vec![CheckFinding {
+                        check: CheckId::Connectedness,
+                        subject: editor_core::FindingSubject::Output {
+                            placement: RecipeNodeId::new(0, tagged(3)),
+                            output_ix: 0,
+                        },
+                        evidence: CheckEvidence::Connectedness {
+                            actual: 2,
+                            expected: 1,
+                        },
+                        quiet: None,
+                    }],
+                    skipped: Vec::new(),
+                    pending: Vec::new(),
+                }),
+                None,
+            )),
             frame::Subject::Document,
             "so do the advisory checks",
         ),
@@ -889,6 +956,44 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
     );
 }
 
+/// **The failed-nodes badge names each row the tree draws FAILED, and
+/// only those**, each as a link to its row: loud, about the document,
+/// saying where and never what. The poisoned copy downstream of the
+/// failed extrude is not named — its row points at the named one.
+#[test]
+fn the_failed_badge_names_exactly_the_rows_the_tree_draws_failed() {
+    let tol = Tol::witness();
+    let (doc, extrude, moved) = common::broken_document(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let rows = session.tree_rows();
+    assert!(
+        matches!(
+            common::status_of(&rows, moved),
+            viewer::tree::RowStatus::Poisoned { .. }
+        ),
+        "the premise: the copy is drawn downstream"
+    );
+    let badge = frame::failed_badge(session.landed_pair()).expect("a failed run badges");
+    assert_eq!(badge.subject(), frame::Subject::Document, "its subject");
+    assert_eq!(badge.tone(), frame::Tone::Actionable, "its tone");
+    assert_eq!(
+        badge
+            .said()
+            .mentions()
+            .filter_map(|mention| mention.node().map(|node| node.id()))
+            .collect::<Vec<_>>(),
+        [extrude],
+        "it names the failed extrude, as a mention, and not its poisoned copy"
+    );
+    let (landed, _) = session.landed_pair().expect("landed");
+    assert_eq!(
+        badge.label(),
+        format!("failed: {}", viewer::tree::spelled(&landed.spoken(extrude))),
+        "where, never what"
+    );
+}
+
 /// **A copy with no value takes away its own picture and no other's,
 /// and its tree row is the notice.**
 ///
@@ -903,7 +1008,9 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     let tol = Tol::witness();
 
     // A POISONED copy: the extrude fails, and the placement of it is
-    // held undrawn, poisoned through the extrude.
+    // held undrawn, poisoned through the extrude. The extrude is held
+    // undrawn too: its one reader has no value, so nothing takes it over.
+    // Neither draws anything.
     let (doc, extrude, moved) = common::broken_document(tol);
     assert_ne!(extrude, moved, "the body over the failure is another node");
     let mut session = DocSession::inline(doc, tol);
@@ -916,14 +1023,20 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| (copy.node(), copy.error().clone()))
             .collect::<Vec<_>>(),
-        vec![(
-            moved,
-            NodePickError::Standing(NodeStanding::Poisoned {
-                node: moved,
-                through: extrude
-            })
-        )],
-        "the poisoned copy is held undrawn, with its standing"
+        vec![
+            (
+                extrude,
+                NodePickError::Standing(NodeStanding::Failed { node: extrude })
+            ),
+            (
+                moved,
+                NodePickError::Standing(NodeStanding::Poisoned {
+                    node: moved,
+                    through: extrude
+                })
+            )
+        ],
+        "the failed body and its poisoned copy are held undrawn, with their standings"
     );
     assert!(index.parts().is_empty(), "and nothing else is drawn");
     assert_eq!(
@@ -974,8 +1087,8 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             .iter()
             .map(|copy| copy.node())
             .collect::<Vec<_>>(),
-        vec![broken_copy],
-        "the failed copy is held undrawn"
+        vec![broken, broken_copy, common::product_assemble(&session)],
+        "the failed body, its copy and the product's ⊔ poisoned through it are held undrawn"
     );
     assert!(
         !index.ids_of_node(healthy_copy).is_empty(),
@@ -998,7 +1111,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     // screen nowhere else. Built here as a placement added after the
     // run the index is read against, which that run never saw.
     let (landed, evaluation) = session.landed_pair().expect("landed");
-    let (later, unrun) = common::placed(landed, healthy, tol);
+    let (later, _) = common::placed(landed, healthy, tol);
     let index = pickindex::PickIndex::build(
         &later,
         evaluation,
@@ -1015,13 +1128,10 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
         badge.label(),
-        format!(
-            "picture: Place {} is not drawn: pick: this node is not a node of the document \
-             this evaluation ran over. Recourse: ask about one of that document's nodes, or \
-             evaluate the document the node is in",
-            test_utils::refusal::tag(unrun.0.digest())
-        ),
-        "the copy, by name, and its build's own words; the failed copy is still not badged"
+        "picture: Place is not drawn: pick: this node is not a node of the document this \
+         evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
+         document the node is in",
+        "the copy, by its kind, and its build's own words; the failed copy is still not badged"
     );
 
     // The refusals that are the index's own are loud, in their own
@@ -1086,7 +1196,7 @@ fn a_mate_refusal_draws_every_copy_it_does_not_reach() {
         "post_b, which the refusal does not reach, is drawn and picked"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    for copy in viewer::world::drawn_nodes(doc) {
+    for copy in viewer::world::drawn_nodes(doc, index.run_standing()) {
         assert_eq!(
             index.ids_of_node(copy).is_empty(),
             undrawn.contains(&copy),
@@ -1130,7 +1240,7 @@ fn an_acting_frame_sweeps_the_line_a_seam_refusal_would_have_been_on() {
         frame::Retold::Again,
     ));
     let acting = [SessionOp::Undo];
-    let verdict = frame::frame_status(&[], &acting, None);
+    let verdict = frame::frame_status_untargeted(&[], &acting, None);
     assert_eq!(
         verdict,
         RankedVerdict::Clear,
@@ -1215,7 +1325,7 @@ fn a_joined_line_keeps_a_shared_subject_and_falls_back_when_they_differ() {
     // Agreeing notices keep the subject, so the joined line is still
     // retired by that subject's own event.
     let RankedVerdict::Show(shown) =
-        frame::frame_status(&[cursor("one"), cursor("two")], &acted, None)
+        frame::frame_status_untargeted(&[cursor("one"), cursor("two")], &acted, None)
     else {
         panic!("two notices are news");
     };
@@ -1241,7 +1351,7 @@ fn a_joined_line_keeps_a_shared_subject_and_falls_back_when_they_differ() {
             &viewer::tools::ToolKind::Blend.refuses(&"the held edges are on another body"),
         ),
     ];
-    let RankedVerdict::Show(shown) = frame::frame_status(&mixed, &acted, None) else {
+    let RankedVerdict::Show(shown) = frame::frame_status_untargeted(&mixed, &acted, None) else {
         panic!("two notices are news");
     };
     assert_eq!(
@@ -1309,9 +1419,11 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 10, "the badge family");
+    assert_eq!(badge_doors, 11, "the badge family");
     assert!(
-        readme.contains("`frame` function returning `Option<Badge>`** — ten"),
+        readme.contains(
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+        ),
         "the README states the badge population as a word and it must be the counted one"
     );
 
@@ -1328,42 +1440,141 @@ fn the_readme_counts_its_two_populations_correctly() {
     );
 }
 
+/// **The checks badge is always there, and always quiet** (Ev,
+/// 2026-12-10: whether any check is flagging anything is visible at a
+/// glance, but not loudly). It counts by severity, highest first, and
+/// "unused" — every feature, the moment after it is made — is the
+/// lowest. Its silence used to be a row here; its presence is now.
+#[test]
+fn the_checks_badge_is_always_drawn_and_never_loud() {
+    let finding = |check, evidence, quiet| CheckFinding {
+        check,
+        subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
+        evidence,
+        quiet,
+    };
+    let unused = || {
+        finding(
+            CheckId::Unused,
+            CheckEvidence::Unused { named: Vec::new() },
+            None,
+        )
+    };
+    let split = |quiet| {
+        finding(
+            CheckId::Connectedness,
+            CheckEvidence::Connectedness {
+                actual: 2,
+                expected: 1,
+            },
+            quiet,
+        )
+    };
+    let report = |findings, skipped, pending| ChecksReport {
+        document: DocumentId(1),
+        findings,
+        skipped,
+        pending,
+    };
+    for (what, report, words) in [
+        (
+            "nothing landed, or the product gave the registry no subject",
+            None,
+            "checks: not run",
+        ),
+        (
+            "checked and fine",
+            Some(report(Vec::new(), Vec::new(), Vec::new())),
+            "checks: clear",
+        ),
+        (
+            "a SKIPPED check is not a finding: the window says what was not run",
+            Some(report(Vec::new(), vec![CheckId::Connectedness], Vec::new())),
+            "checks: clear",
+        ),
+        (
+            "a feature nothing uses yet is a note",
+            Some(report(vec![unused()], Vec::new(), Vec::new())),
+            "checks: 1 note",
+        ),
+        (
+            "the most severe leads, each severity counted",
+            Some(report(
+                vec![unused(), split(None), unused()],
+                Vec::new(),
+                Vec::new(),
+            )),
+            "checks: 1 warning, 2 notes",
+        ),
+        (
+            "a finding an assertion quiets is a note, whatever its check",
+            Some(report(
+                vec![split(Some(RecipeNodeId::new(0, tagged(4))))],
+                Vec::new(),
+                Vec::new(),
+            )),
+            "checks: 1 note",
+        ),
+        (
+            "findings with a check still running",
+            Some(report(
+                vec![unused()],
+                Vec::new(),
+                vec![CheckId::UnprovenCoincidence],
+            )),
+            "checks: 1 note, more pending",
+        ),
+    ] {
+        let badge = frame::checks_badge(report.as_ref(), None);
+        assert_eq!(badge.label(), words, "{what}");
+        assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
+        assert_eq!(
+            badge.affordance(),
+            frame::Affordance::Opens,
+            "{what}: it opens the window whatever it says"
+        );
+    }
+    // The registry run and refused is a refusal, said in its own words
+    // on hover — not "not run", and not loud either.
+    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    assert_eq!(refused.label(), "checks: refused");
+    assert_eq!(refused.tone(), frame::Tone::Advisory);
+    assert!(
+        refused
+            .detail()
+            .is_some_and(|detail| detail.contains("the tolerance forms no band")),
+        "the hover says the registry's own words: {:?}",
+        refused.detail()
+    );
+    assert_eq!(
+        frame::checks_badge(
+            Some(&report(Vec::new(), Vec::new(), Vec::new())),
+            Some("stale")
+        )
+        .label(),
+        "checks: clear",
+        "a report outranks a refusal beside it"
+    );
+    assert!(
+        frame::check_severity(&unused()) < frame::check_severity(&split(None)),
+        "unused is below a body in pieces"
+    );
+    assert_eq!(
+        frame::check_severity(&unused()),
+        frame::CheckSeverity::Note,
+        "and unused is the lowest there is"
+    );
+}
+
 /// **Every badge's silence is a row now**, which is the whole reason
-/// the family became a vocabulary: the checks badge's "only when there
-/// are findings" rule used to be an `&&` inside a `ui` closure, where
-/// no test could reach it and nothing but a human eye said whether it
-/// was right.
+/// the family became a vocabulary: a badge's "only when there is
+/// something to say" rule used to be an `&&` inside a `ui` closure,
+/// where no test could reach it and nothing but a human eye said
+/// whether it was right.
 #[test]
 fn a_badge_that_has_nothing_to_say_says_nothing() {
     assert_eq!(frame::at_rest_badge(None), None, "no verdict, no badge");
-    assert_eq!(
-        frame::checks_badge(None),
-        None,
-        "nothing landed, or the registry refused"
-    );
-    assert_eq!(
-        frame::checks_badge(Some(&ChecksReport {
-            document: DocumentId(1),
-            findings: Vec::new(),
-            skipped: Vec::new(),
-            pending: Vec::new(),
-        })),
-        None,
-        "checked and fine is not a finding — the rule that lived in a \
-         `ui` closure until this type existed"
-    );
-    assert_eq!(
-        frame::checks_badge(Some(&ChecksReport {
-            document: DocumentId(1),
-            findings: Vec::new(),
-            skipped: vec![CheckId::Connectedness],
-            pending: Vec::new(),
-        })),
-        None,
-        "and a SKIPPED check does not light it either: not checked and \
-         checked-and-found-something are different answers, and the \
-         window is where that distinction is drawn"
-    );
+    assert_eq!(frame::failed_badge(None), None, "nothing landed");
     assert_eq!(frame::delta_badge(None, M), None, "the user's own δ");
     assert_eq!(
         frame::product_badge(None, &Doc::empty_derived("badge", Tol::witness())),
@@ -1442,7 +1653,7 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
     };
     let own = label(&frame::Spelled::in_landed(refused.clone(), Some(landed)));
     assert!(
-        own.contains(&landed.spoken(extrude).to_string()) && own.contains("Extrude"),
+        own.contains(&viewer::tree::spelled(&landed.spoken(extrude))) && own.contains("Extrude"),
         "spoken from the document it is spelled in: {own}"
     );
     let other: Doc<ProfileProgram> = Doc::empty_derived("another", tol);
@@ -1481,8 +1692,8 @@ fn the_profiles_badge_counts_what_it_could_not_draw() {
 }
 
 /// The tone split is the actionable-or-not rule, stated by a value
-/// rather than picked at four call sites — the rule `pane::features`
-/// argues explicitly for poisoned rows and that nothing used to say.
+/// rather than picked at four call sites — the rule the rows' tone
+/// states for poisoned rows and that nothing used to say.
 #[test]
 fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     let certified = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1504,12 +1715,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
     );
     assert_eq!(certified.label(), "at rest: clear");
 
-    // An overlap no assertion quiets is the reader's to answer; one
-    // every assertion quiets is reported and asks nothing.
-    for (loud, quiet, tone) in [
-        (1, 2, frame::Tone::Actionable),
-        (0, 2, frame::Tone::Advisory),
-    ] {
+    // An overlap no assertion quiets leads the badge; one every
+    // assertion quiets is reported after it. Either is a finding about
+    // copies that evaluated, so neither is red: red is for a node that
+    // failed to evaluate.
+    for (loud, quiet, tone) in [(1, 2, frame::Tone::Advisory), (0, 2, frame::Tone::Advisory)] {
         let badge = frame::at_rest_badge(Some(&AtRestBadge {
             loud,
             quiet,
@@ -1554,8 +1764,8 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         .expect("a finding the census could not look at badges");
         assert_eq!(
             blind.tone(),
-            frame::Tone::Actionable,
-            "and the reader is the only one who can answer what the census could not look at"
+            frame::Tone::Advisory,
+            "what the census could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1619,10 +1829,9 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report)).expect("a finding badges");
+    let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
-    assert_eq!(badge.tone(), frame::Tone::Actionable);
-    assert_eq!(badge.label(), "checks: 1 finding(s)");
+    assert_eq!(badge.label(), "checks: 1 warning");
     assert!(
         badge.detail().is_some(),
         "and it says what opening it does — the hover is the invitation, \
@@ -1646,7 +1855,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,
@@ -1988,8 +2197,6 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         node: index.parts().first().expect("a part").node(),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let refusal = pickindex::PickError::HitTest(pncad::select::HitTestError::Ambiguous {
@@ -2008,10 +2215,11 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         .text()
         .to_owned();
     let rendered = |name: &StableName| {
-        pncad::document::Speaker::of(landed)
-            .within(evaluation)
-            .name(name)
-            .to_string()
+        viewer::tree::said(&pncad::document::sentence!(
+            pncad::document::Speaker::of(landed)
+                .within(evaluation)
+                .name(name)
+        ))
     };
     assert!(
         text.contains("of Extrude"),
@@ -2117,9 +2325,8 @@ fn the_agreement_check_compares_faces_and_ignores_answers_nobody_asked_for() {
     assert_eq!(report.from_ray, vec![face.clone()]);
     assert!(report.to_string().contains("disagree"));
 
-    // **A certified tie the id pass chose inside is NOT a
-    // disagreement.** The kernel said these two faces cannot be
-    // ordered; the rasterizer picking one of them is depth rounding,
+    // **A tie the id pass chose inside is NOT a disagreement.** The
+    // kernel said the band does not order these two faces; the rasterizer picking one of them is depth rounding,
     // not a contradiction. A name from OUTSIDE the tie still is one,
     // and the sentence says the ray path was tied.
     let others: Vec<_> = index
@@ -2193,7 +2400,10 @@ fn an_unnamed_patch_is_said_as_its_id_and_its_own_refusal() {
     assert_eq!(
         sentence,
         format!(
-            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {error}, ray nothing"
+            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {}, ray nothing",
+            viewer::tree::said(
+                &pncad::document::Said(&error, pncad::document::Speaker::TAG).sentence()
+            )
         )
     );
     assert!(!sentence.contains("hit test"), "{sentence}");
@@ -2224,7 +2434,7 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
 
     // A cursor ON a drawn edge of the plate: the priority rule answers
     // with the edge, and the GPU would answer with the patch behind it.
-    let (cursor, edge) = index
+    let (edge, faces) = index
         .edges_in(common::copy_of(session.committed_doc(), extrude), 0)
         .iter()
         .find_map(|&id| {
@@ -2241,23 +2451,27 @@ fn an_edge_hover_is_not_a_disagreement_because_the_face_is_what_is_compared() {
             let ndc = camera.project(mid, aspect).ok()??;
             let cursor = pane.cursor_of([ndc[0], ndc[1]])?;
             let hovered = index.hovered_at(eval, &camera, pane, cursor).ok()?;
+            // An edge with a face under its cursor: at a silhouette the
+            // ray through the edge's own midpoint can pass just outside
+            // the body, as its rounding puts it, and then no face is
+            // under it — the edge is hovered all the same (an outline is
+            // in the contest), and the comparison below has no face to
+            // read.
+            let faces = index
+                .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
+                .ok()?;
             match hovered {
-                Some(Hovered::Edge(edge)) => Some((cursor, edge)),
+                Some(Hovered::Edge(edge)) if !faces.is_empty() => Some((edge, faces)),
                 _ => None,
             }
         })
-        .expect("some drawn edge of the plate is hoverable from its own midpoint");
+        .expect("some drawn edge of the plate is hoverable from its own midpoint, over a face");
 
     // One face under an ordinary edge cursor, the two faces the edge
     // divides where the cursor is on their shared pixels — the ray
     // path's whole answer either way, which is what the id buffer's
     // cross-check is compared against.
-    let faces = index
-        .faces_under_cursor(eval, &camera, pane, cursor, &DisplayView::none())
-        .expect("the cursor un-projects");
-    let face = faces
-        .first()
-        .expect("an edge is only reachable where its body is, so a face is under it too");
+    let face = faces.first().expect("the edge was chosen over a face");
     let id = *index
         .ids_of_target(face)
         .first()
@@ -2359,17 +2573,42 @@ fn a_twin_copys_face_wears_the_same_name_and_the_cross_check_tells_the_copies_ap
     ) else {
         panic!("an id on the other copy is a disagreement");
     };
+    let (left_node, right_node) = (on_left.node, on_right.node);
     assert_eq!(report.from_gpu, idpass::IdAnswer::Named(on_left));
     assert_eq!(report.from_ray, vec![on_right]);
-    let sentence = report.to_string();
-    let (gpu, ray) = sentence
-        .split_once(", ray ")
-        .expect("the sentence says both sides");
-    assert_ne!(
-        gpu.trim_start_matches("picking paths disagree at the cursor: id buffer "),
-        ray,
-        "the two sides are said apart, by their copies: {sentence}"
+    // Said with no document, each copy is words, the two told apart
+    // by the tag each carries to its hover (G4).
+    let sentence = pncad::document::Said(&report, pncad::document::Speaker::TAG).sentence();
+    let copies: Vec<RecipeNodeId> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_ne!(left_node, right_node, "premise: two copies");
+    assert!(
+        copies.contains(&left_node) && copies.contains(&right_node),
+        "the two sides are said apart, by their copies: {sentence:?}"
     );
+    // Each run hovers its own copy: the hovers tell apart what the words
+    // say alike.
+    let hovers: Vec<String> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(tagged) => Some(viewer::tree::by_tag_hover(tagged)),
+            _ => None,
+        })
+        .collect();
+    for node in [left_node, right_node] {
+        let tag = test_utils::refusal::tag(node.0.digest());
+        assert!(
+            hovers.iter().any(|hover| hover.contains(&tag)),
+            "a run's hover names the copy {tag}: {hovers:?}"
+        );
+    }
 }
 
 fn face_of(hit: &pncad::select::PickHit) -> FaceSelection {
@@ -2607,8 +2846,8 @@ fn a_refused_index_is_attempted_once_per_generation_and_not_once_per_frame() {
     );
     assert_eq!(
         cache.index().map(|index| index.undrawn().len()),
-        Some(1),
-        "it holds the failed copy undrawn"
+        Some(2),
+        "it holds the failed body and its copy undrawn"
     );
 
     // A refusal of the index as a whole, for a new picture.
@@ -3291,8 +3530,8 @@ fn the_pixel_to_ndc_conversion_round_trips_and_flips_y_once() {
 /// **The unknown-variable refusal carries its offer, and the frame
 /// policies hand both to the chrome.** An expression naming an
 /// undeclared variable refuses at the parse door (typo-safety — text
-/// never creates a variable); `creation_offer` extracts the name to
-/// prefill the add-variable affordance, and `retype_draft` hands the
+/// never creates a variable); its offer is the lead that prefills
+/// the add-variable affordance, and `retype_draft` hands the
 /// refused text back so acting on the offer does not cost the very
 /// expression that raised it.
 #[test]
@@ -3324,9 +3563,14 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         }
     }
     assert_eq!(
-        frame::creation_offer(refusal.as_ref()),
-        Some(VarName::from_static("margin")),
-        "the offer is the undeclared name"
+        refusal_offers(refusal.as_ref()),
+        viewer::recourse::Offers {
+            drawn: Vec::new(),
+            heard: vec![viewer::recourse::Heard::CreateVariable {
+                name: VarName::from_static("margin")
+            }],
+        },
+        "the offer is the heard lead to create the undeclared name"
     );
     assert_eq!(
         frame::retype_draft(&batch, refusal.as_ref()),
@@ -3348,7 +3592,10 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         }
     }
     assert!(refusal.is_some(), "the malformed text refuses");
-    assert_eq!(frame::creation_offer(refusal.as_ref()), None);
+    assert_eq!(
+        refusal_offers(refusal.as_ref()),
+        viewer::recourse::Offers::default()
+    );
     assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
 
     // And a clean batch offers and restores nothing.
@@ -3364,8 +3611,18 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         }
     }
     assert!(refusal.is_none(), "{refusal:?}");
-    assert_eq!(frame::creation_offer(refusal.as_ref()), None);
+    assert_eq!(
+        refusal_offers(refusal.as_ref()),
+        viewer::recourse::Offers::default()
+    );
     assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
+}
+
+/// The offers a refused batch makes, or none for a clean one.
+fn refusal_offers(refusal: Option<&Refusal>) -> viewer::recourse::Offers {
+    refusal.map_or_else(viewer::recourse::Offers::default, |refused| {
+        viewer::recourse::offers(viewer::recourse::Failure::Refused(refused))
+    })
 }
 
 /// The XDG rules for where preferences live, held as a table.
@@ -3525,7 +3782,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         "a mate emptying a probed space withdraws a placement and neither of the \
          other two kinds, so they are silent here rather than absent"
     );
-    let verdict = frame::frame_status(
+    let verdict = frame::frame_status_untargeted(
         &notices,
         core::slice::from_ref(&mate),
         outcome.refusal.as_ref(),
@@ -3534,11 +3791,8 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         panic!("a discarded placement is news, not silence: {verdict:?}");
     };
     assert!(
-        message.text().contains(&format!(
-            "InstantiatePart {}",
-            test_utils::refusal::tag(bench.post_b.0.digest())
-        )),
-        "the line names which of the user's placements went: {message}"
+        message.text().contains("InstantiatePart's free-move moves"),
+        "the line names the user's placement that went, by its kind: {message}"
     );
     assert_eq!(
         message.subject(),
@@ -3551,7 +3805,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // supersession dropped on the floor as it used to be, clears the
     // line instead of saying any of that.
     assert_eq!(
-        frame::frame_status(&[], core::slice::from_ref(&mate), outcome.refusal.as_ref()),
+        frame::frame_status_untargeted(&[], core::slice::from_ref(&mate), outcome.refusal.as_ref()),
         RankedVerdict::Clear,
     );
 
@@ -3574,28 +3828,19 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         .into_iter()
         .chain(frame::outcome_notices(&refused))
         .collect();
-    let RankedVerdict::Show(line) = frame::frame_status(&notices, &[mate, drag], Some(refusal))
+    let RankedVerdict::Show(line) =
+        frame::frame_status_untargeted(&notices, &[mate, drag], Some(refusal))
     else {
         panic!("a refusing frame shows its refusal");
     };
     // Two faults, once as why the drag refused and once as why the
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
-    let post = test_utils::refusal::tag(bench.post_b.0.digest());
-    let (space_node, _) = session
-        .doc()
-        .defined_by(own)
-        .expect("a `new_space()` defines the post's own space");
-    let space_tag = test_utils::refusal::tag(space_node.0.digest());
-    let in_the_world = format!(
-        "InstantiatePart {post} is in the world, the product's space, so the free-move \
-         probe refuses. Free-move moves another shown space"
-    );
-    let not_shown = format!(
-        "InstantiatePart {post}'s free-move moves Space {space_tag}, which is not shown — \
-         every body in it is read by an operation and drawn there — so there is no picture \
-         of it to move"
-    );
+    // The space is named by its kind, never its tag (GUI-DESIGN G4).
+    let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
+         probe refuses. Free-move moves another shown space";
+    let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
+         in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
         format!(
@@ -3642,33 +3887,35 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
         None,
     );
     let panel =
-        frame::tool_news(&ToolKind::Mate.refuses(&"no landed evaluation to derive frames from"));
+        frame::tool_news(&ToolKind::Place.refuses(&"no landed evaluation to derive frames from"));
     let notices = [declined, dropped, panel];
     let acted = [SessionOp::Select(Selection::None)];
 
     // No refusal: rank 2, every notice, as before.
-    let RankedVerdict::Show(all) = frame::frame_status(&notices, &acted, None) else {
+    let RankedVerdict::Show(all) = frame::frame_status_untargeted(&notices, &acted, None) else {
         panic!("three notices are news");
     };
     assert_eq!(
         all.text(),
-        "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
-         was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} mate tool: \
-         no landed evaluation to derive frames from"
+        "blend tool: the held edges are on a node not in this document, so the edge of a node \
+         not in this document was not taken; cancel to start on another body \u{2022} split \
+         tool: the split target pick (a node not in this document) is no longer in the document; \
+         the tool dropped it \u{2022} Place: no landed evaluation to derive frames from"
     );
 
     // A refusal: it, then the drop, and neither of the other two.
     let refusal = Refusal::NothingToDo {
         direction: Step::Undo,
     };
-    let RankedVerdict::Show(line) = frame::frame_status(&notices, &acted, Some(&refusal)) else {
+    let RankedVerdict::Show(line) =
+        frame::frame_status_untargeted(&notices, &acted, Some(&refusal))
+    else {
         panic!("a refusing frame shows its refusal");
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} split tool: the split target pick (node 000000000004) is no longer \
-         in the document; the tool dropped it"
+        "nothing to undo \u{2022} split tool: the split target pick (a node not in this document) \
+         is no longer in the document; the tool dropped it"
     );
 }
 
@@ -3704,8 +3951,6 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         node: RecipeNodeId::new(0, tagged(3)),
         body: 0,
         t,
-        t_lo: t,
-        t_hi: t,
         point: Point3::new(0.0, 0.0, t),
     };
     let cases = [
@@ -3757,7 +4002,7 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         ),
         (
             "a refusal among the notices",
-            frame::refusal_message(&Refusal::NothingToDo {
+            frame::refusal_message_untargeted(&Refusal::NothingToDo {
                 direction: Step::Redo,
             }),
             frame::Retold::Again,
@@ -3777,7 +4022,7 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
         direction: Step::Undo,
     };
     let RankedVerdict::Show(line) =
-        frame::frame_status(&notices, &[SessionOp::Undo], Some(&refusal))
+        frame::frame_status_untargeted(&notices, &[SessionOp::Undo], Some(&refusal))
     else {
         panic!("a refusing frame shows its refusal");
     };
@@ -3797,14 +4042,14 @@ fn every_typed_refusal_door_says_whether_anything_will_say_it_again() {
 /// batch's.
 #[test]
 fn a_refusal_among_the_notices_stays_under_the_batch_refusal() {
-    let noticed = frame::refusal_message(&Refusal::NothingToDo {
+    let noticed = frame::refusal_message_untargeted(&Refusal::NothingToDo {
         direction: Step::Redo,
     });
     assert_eq!(noticed.retold(), frame::Retold::Again);
     let refusal = Refusal::NothingToDo {
         direction: Step::Undo,
     };
-    let RankedVerdict::Show(line) = frame::frame_status(
+    let RankedVerdict::Show(line) = frame::frame_status_untargeted(
         core::slice::from_ref(&noticed),
         &[SessionOp::Undo],
         Some(&refusal),
@@ -3825,7 +4070,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     use editor_core::{Resolution, ResolveIndeterminate};
     use pncad::document::MateSide;
     use viewer::blend::BlendEvent;
-    use viewer::matetool::MateToolEvent;
+    use viewer::placement::PlacementEvent;
     use viewer::seats::{Seat, SeatEvent};
     use viewer::session::FaceSelection;
     use viewer::tools::{ToolKind, ToolNotice};
@@ -3840,13 +4085,13 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
     let cases = [
         (
             "mate: a held pick lost",
-            ToolNotice::Mate(MateToolEvent::PickLost {
+            ToolNotice::Place(PlacementEvent::PickLost {
                 row: 0,
                 side: MateSide::To,
-                seat: viewer::matetool::MateSeat::One,
+                seat: viewer::placement::MateSeat::One,
                 pick: viewer::tree::HeldPick::new(
                     &pncad::document::Doc::empty_derived("cases", Tol::witness()),
-                    viewer::matetool::MatePick::Face(FaceSelection {
+                    viewer::placement::MatePick::Face(FaceSelection {
                         name: face.clone(),
                         node: RecipeNodeId::new(0, tagged(3)),
                         body: 0,
@@ -3956,11 +4201,12 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
     let why = "the distance is not a number";
     let forms = [
         (
-            FormKind::TracedProfile,
-            "traced profile: the distance is not a number",
+            FormKind::ProfileOnFace,
+            "profile on a face: the distance is not a number",
         ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
+        (FormKind::Tube, "tube: the distance is not a number"),
         (
             FormKind::EditProfile,
             "edit profile: the distance is not a number",
@@ -4029,17 +4275,16 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
         direction: Step::Undo,
     };
     let RankedVerdict::Show(line) =
-        frame::frame_status(&notices, &[SessionOp::Undo], Some(&refusal))
+        frame::frame_status_untargeted(&notices, &[SessionOp::Undo], Some(&refusal))
     else {
         panic!("a refusing frame shows its refusal");
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} free move: a committed placement was discarded — node 000000000004 is \
-         not in the document \u{2022} hide: a hide was dropped with what it was on — \
-         node 000000000005 is not in the document \u{2022} show: a show was dropped with what \
-         it was on — node 000000000007 is not in the document \u{2022} free move: the drag in flight was ended — node \
-         000000000006 is not in the document"
+        "nothing to undo \u{2022} free move: a committed placement was discarded — node is not \
+         in the document \u{2022} hide: a hide was dropped with what it was on — node is not in \
+         the document \u{2022} show: a show was dropped with what it was on — node is not in the \
+         document \u{2022} free move: the drag in flight was ended — node is not in the document"
     );
 }
 
@@ -4052,7 +4297,7 @@ fn the_delta_badge_reads_in_the_working_length_unit() {
     let budget = FittedDelta {
         delta: DisplayTolerance::new(1.0e-3).expect("a positive δ"),
         requested: DisplayTolerance::new(1.0e-6).expect("a positive δ"),
-        requested_cost: Some(9_000_000),
+        requested_cost: Some(9.0e6),
         probe_triangles: 137_000,
         largest_probe: 125_000,
         stop: scene::ProbeStop::Converged,
@@ -4070,7 +4315,7 @@ fn the_delta_badge_reads_in_the_working_length_unit() {
     assert_eq!(in_m.label(), "δ 0.001 m chosen");
     assert!(
         in_m.detail()
-            .is_some_and(|detail| detail.starts_with("opened at δ = 0.001 m: 0.000001 m needs")),
+            .is_some_and(|detail| detail.starts_with("opened at δ = 0.001 m: 1e-6 m needs")),
         "{:?}",
         in_m.detail()
     );

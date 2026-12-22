@@ -79,29 +79,20 @@ const KINDS: [Kind; 4] = [Kind::Cylinder, Kind::Cone, Kind::Sphere, Kind::Torus]
 fn surface<T: Real>(kind: Kind) -> Surface<T> {
     match kind {
         Kind::Cylinder => Surface::Cylinder {
-            origin: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            radius: f(R),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
         Kind::Cone => Surface::Cone {
-            apex: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            half_angle: f(HALF),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(f(HALF)),
         },
         Kind::Sphere => Surface::Sphere {
-            center: p(0.0, 0.0, 0.0),
-            radius: f(R),
-            axis: v(0.0, 0.0, 1.0),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
         Kind::Torus => Surface::Torus {
-            center: p(0.0, 0.0, 0.0),
-            axis: v(0.0, 0.0, 1.0),
-            major_radius: f(R),
-            minor_radius: f(MINOR),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture_at(R, MINOR, geom_core::Tol::witness()),
         },
     }
 }
@@ -115,22 +106,38 @@ fn rim_carrier<T: Real>(kind: Kind, lv: f64) -> Curve3<T> {
         Kind::Sphere => (R * lv.sin(), R * lv.cos()),
         Kind::Torus => (MINOR * lv.sin(), R + MINOR * lv.cos()),
     };
-    Curve3::circle(p(0.0, 0.0, z), v(0.0, 0.0, 1.0), f(r), v(1.0, 0.0, 0.0))
+    Curve3::circle(
+        p(0.0, 0.0, z),
+        v(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(f(r)),
+        v(1.0, 0.0, 0.0),
+    )
 }
 
 /// The meridian at azimuth `u`, whose parameter is the level.
 fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
     let (c, s) = (u.cos(), u.sin());
     match kind {
-        Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), v(0.0, 0.0, 1.0)),
+        Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), geom_core::UnitVec3::exact_z()),
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
-            v(HALF.sin() * c, HALF.sin() * s, HALF.cos()),
+            geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
+                .fixture_at(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
         // or the minor angle (torus).
-        Kind::Sphere => Curve3::circle(p(0.0, 0.0, 0.0), v(s, -c, 0.0), f(R), v(c, s, 0.0)),
-        Kind::Torus => Curve3::circle(p(R * c, R * s, 0.0), v(s, -c, 0.0), f(MINOR), v(c, s, 0.0)),
+        Kind::Sphere => Curve3::circle(
+            p(0.0, 0.0, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(R)),
+            v(c, s, 0.0),
+        ),
+        Kind::Torus => Curve3::circle(
+            p(R * c, R * s, 0.0),
+            v(s, -c, 0.0),
+            geom_core::Size::fixture(f(MINOR)),
+            v(c, s, 0.0),
+        ),
     }
 }
 
@@ -178,7 +185,7 @@ fn exact_area(kind: Kind, du: f64, (lo, hi): (f64, f64)) -> f64 {
 }
 
 fn refuses_as<V: core::fmt::Debug>(r: &Result<V, PropsError>, name: &str) -> bool {
-    matches!(r, Err(PropsError::NotIsoRectangle { what }) if *what == name)
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == name)
 }
 
 /// The refusal a rim span outside the bound draws from `consumer` on
@@ -211,7 +218,8 @@ fn consumers(kind: Kind, edges: &[LoopEdge<f64>]) -> [(&'static str, Result<(), 
     [
         (
             "flux lane",
-            curved_face(&s, edges, true, bd).map(|_: FaceContribution<f64>| ()),
+            curved_face(&s, edges, geom_brep::FaceSense::ALONG, bd)
+                .map(|_: FaceContribution<f64>| ()),
         ),
         (
             "material sign",
@@ -273,7 +281,7 @@ fn a_full_period_rim_is_admitted_at_every_consumer_of_every_kind() {
         // band at each rim's own lever.
         let lever = [lo, hi]
             .map(|lv| match rim_carrier::<f64>(kind, lv) {
-                Curve3::Circle(geom::Circle { radius, .. }) => radius,
+                Curve3::Circle(circle) => circle.radius(),
                 _ => unreachable!("a rim is a circle"),
             })
             .into_iter()
@@ -283,7 +291,13 @@ fn a_full_period_rim_is_admitted_at_every_consumer_of_every_kind() {
             for (consumer, r) in consumers(kind, &edges) {
                 assert_eq!(r, Ok(()), "{kind:?} Δu = τ + {:e}: {consumer}", du - TAU);
             }
-            let fc = curved_face(&surface::<f64>(kind), &edges, true, bd).unwrap();
+            let fc = curved_face(
+                &surface::<f64>(kind),
+                &edges,
+                geom_brep::FaceSense::ALONG,
+                bd,
+            )
+            .unwrap();
             let exact = exact_area(kind, du, (lo, hi));
             let rel = (fc.area.abs() - exact).abs() / exact;
             assert!(rel < 1e-12, "{kind:?}: area {:e} != {exact:e}", fc.area);
@@ -325,11 +339,16 @@ fn the_rim_decide_holds_at_the_interval_scalar() {
     let r = curved_face(
         &s,
         &rim_rect::<Interval>(Kind::Cylinder, 3.0 * PI),
-        true,
+        geom_brep::FaceSense::ALONG,
         bd,
     );
     assert!(refuses_as(&r, RIM_WINDING), "{r:?}");
-    let r = curved_face(&s, &rim_rect::<Interval>(Kind::Cylinder, TAU), true, bd);
+    let r = curved_face(
+        &s,
+        &rim_rect::<Interval>(Kind::Cylinder, TAU),
+        geom_brep::FaceSense::ALONG,
+        bd,
+    );
     assert!(r.is_ok(), "{r:?}");
 }
 
@@ -370,7 +389,13 @@ fn a_torus_single_edge_meridian_within_the_bound_is_answered() {
     for (consumer, r) in consumers(Kind::Torus, &edges) {
         assert_eq!(r, Ok(()), "{consumer}");
     }
-    let fc = curved_face(&surface::<f64>(Kind::Torus), &edges, true, bd).unwrap();
+    let fc = curved_face(
+        &surface::<f64>(Kind::Torus),
+        &edges,
+        geom_brep::FaceSense::ALONG,
+        bd,
+    )
+    .unwrap();
     let exact = exact_area(Kind::Torus, du, lv);
     let rel = (fc.area.abs() - exact).abs() / exact;
     assert!(rel < 1e-12, "area {:e} != {exact:e}", fc.area);
@@ -382,7 +407,12 @@ fn a_torus_single_edge_meridian_within_the_bound_is_answered() {
 fn the_torus_meridian_decide_holds_at_the_interval_scalar() {
     use geom_core::Interval;
     let edges = rect::<Interval>(Kind::Torus, (0.0, PI / 2.0), (V0, V0 + 3.0 * PI));
-    let r = curved_face(&surface::<Interval>(Kind::Torus), &edges, true, band());
+    let r = curved_face(
+        &surface::<Interval>(Kind::Torus),
+        &edges,
+        geom_brep::FaceSense::ALONG,
+        band(),
+    );
     assert!(refuses_as(&r, MERIDIAN_WINDING), "{r:?}");
 }
 
@@ -411,8 +441,8 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
             v(n[0], n[1], n[2]),
             v(half[0] / major, 0.0, half[2] / major),
         ),
-        f(major),
-        f(((across - center[0]) * (across + center[0])).sqrt()),
+        geom_core::Size::fixture(f(major)),
+        geom_core::Size::fixture(f(((across - center[0]) * (across + center[0])).sqrt())),
     ));
     LoopEdge::hand_built(carrier, f(0.0), f(0.2), true, 0, 0)
 }
@@ -440,9 +470,19 @@ fn the_cones_ellipse_branch_refuses_a_rim_past_the_winding_bound() {
             edges.push(section_arc());
             iv.push(section_arc());
         }
-        let r = curved_face(&surface::<f64>(Kind::Cone), &edges, true, bd);
+        let r = curved_face(
+            &surface::<f64>(Kind::Cone),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            bd,
+        );
         assert!(refuses_as(&r, RIM_WINDING), "f64, arc first {first}: {r:?}");
-        let r = curved_face(&surface::<Interval>(Kind::Cone), &iv, true, bd);
+        let r = curved_face(
+            &surface::<Interval>(Kind::Cone),
+            &iv,
+            geom_brep::FaceSense::ALONG,
+            bd,
+        );
         assert!(
             refuses_as(&r, RIM_WINDING),
             "interval, arc first {first}: {r:?}"
@@ -450,7 +490,13 @@ fn the_cones_ellipse_branch_refuses_a_rim_past_the_winding_bound() {
     }
     // The control: a full-period rectangle answers the closed form.
     let edges = rim_rect::<f64>(Kind::Cone, TAU);
-    let fc = curved_face(&surface::<f64>(Kind::Cone), &edges, true, bd).unwrap();
+    let fc = curved_face(
+        &surface::<f64>(Kind::Cone),
+        &edges,
+        geom_brep::FaceSense::ALONG,
+        bd,
+    )
+    .unwrap();
     let exact = exact_area(Kind::Cone, TAU, levels(Kind::Cone, DV));
     let rel = (fc.area.abs() - exact).abs() / exact;
     assert!(rel < 1e-12, "area {:e} != {exact:e}", fc.area);
@@ -464,7 +510,7 @@ fn the_cones_ellipse_branch_refuses_a_rim_past_the_winding_bound() {
 fn the_cones_material_sign_refuses_what_its_flux_lane_refuses() {
     let s = surface::<f64>(Kind::Cone);
     let edges = rim_rect::<f64>(Kind::Cone, 3.0 * PI);
-    let flux = curved_face(&s, &edges, true, band());
+    let flux = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band());
     let side = boundary_material_sign(&s, &edges, band());
     assert!(refuses_as(&flux, RIM_WINDING), "flux lane: {flux:?}");
     assert!(refuses_as(&side, RIM_WINDING), "material sign: {side:?}");
@@ -490,13 +536,18 @@ fn the_torus_levers_are_the_rim_radius_and_the_minor_radius() {
         .into_iter()
         .fold(f64::MAX, f64::min);
     let du = TAU + 2.0 * bd.escalate() / rc_min;
-    let r = curved_face(&s, &rect::<f64>(Kind::Torus, (0.0, du), (lo, hi)), true, bd);
+    let r = curved_face(
+        &s,
+        &rect::<f64>(Kind::Torus, (0.0, du), (lo, hi)),
+        geom_brep::FaceSense::ALONG,
+        bd,
+    );
     assert!(refuses_as(&r, RIM_WINDING), "rim: {r:?}");
     let dv = TAU + 2.0 * bd.escalate() / MINOR;
     let r = curved_face(
         &s,
         &rect::<f64>(Kind::Torus, (0.0, PI / 2.0), (lo, lo + dv)),
-        true,
+        geom_brep::FaceSense::ALONG,
         bd,
     );
     assert!(refuses_as(&r, MERIDIAN_WINDING), "meridian: {r:?}");
@@ -519,7 +570,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let r = curved_face(
         &s,
         &rect::<f64>(Kind::Torus, (0.0, PI / 2.0), (lo, lo + mid)),
-        true,
+        geom_brep::FaceSense::ALONG,
         bd,
     );
     assert!(escalates(&r), "mid-band meridian: {r:?}");
@@ -527,7 +578,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let r = curved_face(
         &s,
         &rect::<f64>(Kind::Torus, (0.0, PI / 2.0), (lo, lo + inside)),
-        true,
+        geom_brep::FaceSense::ALONG,
         bd,
     );
     assert!(
@@ -550,7 +601,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     let r = curved_face(
         &s,
         &rect::<f64>(Kind::Torus, (0.0, mid), (lo, hi)),
-        true,
+        geom_brep::FaceSense::ALONG,
         bd,
     );
     assert!(

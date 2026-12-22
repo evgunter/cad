@@ -50,7 +50,7 @@ fn a_line_through_a_circles_plane_meets_it_at_both_ends_of_a_chord() {
     let c = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let h = 0.9e-9;
@@ -159,7 +159,7 @@ fn two_meetings_found_near_one_plane_root_leave_the_other_roots_meetings() {
     let a = Curve3::circle(
         Point3::origin(),
         Vec3::new(0.0, -s, c),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let th = 0.03_f64;
@@ -170,8 +170,8 @@ fn two_meetings_found_near_one_plane_root_leave_the_other_roots_meetings() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(0.0, 1.0, 0.0),
         ),
-        0.9,
-        big,
+        geom_core::Size::fixture(0.9),
+        geom_core::Size::fixture(big),
     ));
     let sa = Span::new(&a, (th, TAU - th));
     let far = [a.eval(PI - th), a.eval(PI + th)];

@@ -70,7 +70,7 @@ use crate::pcurve_cache::Pcurve;
 /// image and a stored cache's image are the same object under the
 /// same parameterization, which is what makes the two comparable at
 /// all.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct ChartCurve<T: Real> {
     /// The chart the edge's locus is described IN (a body-arena key,
     /// lineage-scoped per Q1 — see [`crate::keys`]).
@@ -98,7 +98,7 @@ pub struct ChartCurve<T: Real> {
 ///
 /// `Copy` — [`MappedCurve`] is plain sketch data with no heap payload,
 /// so the record costs nothing to carry.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum EdgeAuthority<T: Real> {
     /// Nothing was declared: the locus is whatever the geometry makes
     /// it. Every intrinsic description, and every conventional chart
@@ -139,7 +139,7 @@ impl<T: Real> EdgeAuthority<T> {
 /// one near the carrier). Where it is known, the selector is
 /// [`CurveSelector::Structural`]: that closed form, certified through each
 /// surface's chart-image certificate, owing no limb 3.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum CurveSelector<T: Real> {
     /// The branch through this point, the carrier's mid-parameter point.
     Witness(geom_core::Point3<T>),
@@ -214,7 +214,7 @@ impl<T: geom_core::SpanLocate> CurveSelector<T> {
 /// **A curve known in advance** (D2's structural selector), by the form
 /// that states it. Each form is certified through each surface's
 /// chart-image certificate.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum Structural<T: Real> {
     /// A row of each surface's chart.
     SharedRow(SharedRow<T>),
@@ -270,21 +270,39 @@ impl<T: Real> SharedRow<T> {
     }
 }
 
+/// A boxed pair of rows: each mapped as a row ([`Pcurve`]'s map), the
+/// box kept.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
+    type At<U: Real> = SharedRow<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SharedRow<W::To> {
+        let Self { images } = self;
+        SharedRow {
+            images: Box::new(geom_core::scalar_map::MapScalar::walked(&**images, lift)),
+        }
+    }
+}
+
 /// A row image's reading: whether it moves along `u` (else along `v`),
 /// and its fixed coordinate. `None` for anything else. **The guard the
 /// shared row's crossing reading stands on**: each image it admits moves
-/// along exactly one chart coordinate, strictly monotonically and with
-/// nonzero speed, so over a piece it lies in the hull of its two ends'
-/// images and its tangent has its coordinate's sign. An iso line is affine
-/// with a nonzero velocity along one axis; an arc rim moves along `u`
-/// (the only way an arc-rim image is stated or certified), its chart
-/// parameter increasing with the carrier's with a positive derivative on
-/// every sub-arc ([`Pcurve::IsoArc`]'s map).
+/// along exactly one chart coordinate, strictly monotonically, so over a
+/// piece it lies in the hull of its two ends' images and its tangent has
+/// its coordinate's sign. An iso line is affine along the one axis it
+/// does not hold; an arc rim moves along `u` (the only way an arc-rim
+/// image is stated or certified), its chart parameter increasing with
+/// the carrier's with a positive derivative on every sub-arc
+/// ([`Pcurve::IsoArc`]'s map).
+///
+/// That the image MOVES is not read here: an iso line whose rate is zero
+/// holds its line like any other, and this admits it. It is the image's
+/// certificate that decides the moving channel moves over the span
+/// (`pcurve_iso_axis_u`/`_v`, check 4), and refuses one that does not as
+/// a degenerate iso line, so every stored row this reads has moved.
 ///
 /// It is [`Pcurve::held_line`] with an arc rim held to rows: an arc rim
 /// whose image holds `u` admits no crossing reading here.
 pub(crate) fn row_of<T: Real>(image: &Pcurve<T>) -> Option<(bool, T)> {
-    let line = image.held_line().ok()?;
+    let line = image.held_line()?.line;
     let along_u = line.axis == crate::ssi::ChartAxis::V;
     (along_u || !matches!(image, Pcurve::IsoArc { .. })).then_some((along_u, line.value))
 }
@@ -350,6 +368,8 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             Channel::Angle { winding: 0, .. } => Reads::Held,
             Channel::Angle { winding, .. } if winding.abs() == 1 => Reads::Turns,
             Channel::Angle { .. } => Reads::Neither,
+            // A conic's coordinate moves with its harmonic: no row.
+            Channel::Along(_) => Reads::Neither,
             Channel::Free { a, b, l, .. } => {
                 if !(zero("row_channel_harmonic", a)? && zero("row_channel_harmonic", b)?) {
                     Reads::Neither
@@ -454,27 +474,15 @@ pub(crate) fn domain_side<T: Real>(
     chart: &geom::NurbsSurface<T>,
     image: &Pcurve<T>,
 ) -> Option<crate::ssi::ChartSide> {
-    use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+    use crate::ssi::{ChartAxis, ChartSide};
     let (along_u, fixed) = row_of(image)?;
-    let (lo, hi) = if along_u {
+    let domain = if along_u {
         chart.knot_values_v().domain()
     } else {
         chart.knot_values_u().domain()
     };
     let axis = if along_u { ChartAxis::V } else { ChartAxis::U };
-    if geom_core::is_exact_zero(fixed - lo) {
-        Some(ChartSide {
-            fixed: axis,
-            end: ChartEnd::Low,
-        })
-    } else if geom_core::is_exact_zero(fixed - hi) {
-        Some(ChartSide {
-            fixed: axis,
-            end: ChartEnd::High,
-        })
-    } else {
-        None
-    }
+    geom_core::period::domain_end(fixed, domain).map(|end| ChartSide { fixed: axis, end })
 }
 
 /// The canonical edge description (module docs): D2's two intrinsic
@@ -484,7 +492,7 @@ pub(crate) fn domain_side<T: Real>(
 /// five variants. See [`crate::EdgeCurve::description`] for how the
 /// certified product hands it out (by reference, never by copy: an
 /// edge description is read, not moved around).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum EdgeDescription<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2, verbatim).
@@ -521,6 +529,20 @@ pub enum EdgeDescription<T: Real> {
 }
 
 impl<T: Real> EdgeDescription<T> {
+    /// The pair an `OnPair` edge rests on, whose spline side's stored
+    /// image certification meters as it stands; `None` on every other
+    /// description.
+    #[must_use]
+    pub fn resting_pair(&self) -> Option<SurfacePair> {
+        match *self {
+            EdgeDescription::OnPair { pair } => Some(pair),
+            EdgeDescription::Intersection { .. }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::Chart(_)
+            | EdgeDescription::Scaffold(_) => None,
+        }
+    }
+
     /// Whether this is the scaffolding door: a description tier 3
     /// refuses at rest (`ScaffoldAtRest`).
     pub fn is_scaffold(&self) -> bool {
@@ -605,7 +627,7 @@ impl<T: Real> EdgeDescription<T> {
 /// [`crate::CertifyError::ChartImageUnavailable`] and its ORDERING
 /// against the interval checks, and that is a verdict change on every
 /// degenerate-span row. A second input type is the cheaper honesty.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub enum EdgeDescriptionSpec<T: Real> {
     /// Intrinsic: the transverse intersection curve `selector` picks
     /// (D2).
@@ -663,6 +685,18 @@ pub enum EdgeDescriptionSpec<T: Real> {
 }
 
 impl<T: Real> EdgeDescriptionSpec<T> {
+    /// [`EdgeDescription::resting_pair`] of a spec.
+    #[must_use]
+    pub fn resting_pair(&self) -> Option<SurfacePair> {
+        match *self {
+            EdgeDescriptionSpec::OnPair { pair, .. } => Some(pair),
+            EdgeDescriptionSpec::Intersection { .. }
+            | EdgeDescriptionSpec::TangentIntersection { .. }
+            | EdgeDescriptionSpec::Chart { .. }
+            | EdgeDescriptionSpec::Scaffold(_) => None,
+        }
+    }
+
     /// A locus the two distinct surfaces of `pair` under-determine.
     pub fn on_pair(pair: SurfacePair) -> Self {
         EdgeDescriptionSpec::OnPair {

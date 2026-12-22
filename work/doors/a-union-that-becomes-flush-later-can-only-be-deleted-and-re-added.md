@@ -119,3 +119,12 @@ they are legitimate. Measured: draw `b2`, `SetMembers` over it, then
 for declaring a contact on a live union needs that check to read
 membership. The PR 4156 ruling decides how a flush stretch's holder is
 chosen once such a member can be declared.
+
+## Note (2026-12-12, DOCTAIL orchestrator)
+
+`work/doctail/no-docedit-splices-a-deleted-node` is closed, and the DM6
+quoted above no longer reads that way: DM6 is now "No edit infers a
+re-point" (narrowed on `[ev]` PR 6353), and the viewer's delete splices
+by continuation. Whether a union made flush later can be repaired by an
+edit that attaches a declaration, or replaced through that splice, stays
+this row's question.

@@ -35,7 +35,7 @@ const FILES: [&str; 5] = [
 /// added since holds the product it had when it joined. A row moves
 /// only with what its product is, and the PR that moves one says which
 /// points moved and why.
-const PRE_C: [(&str, &str); 39] = [
+const PRE_C: [(&str, &str); 40] = [
     ("die", "18a00a4411472694/532"),
     ("corner_table", "1b26e7ae1ba4a066/100"),
     ("heat_sink", "986dd0b900fe3d32/268"),
@@ -45,20 +45,21 @@ const PRE_C: [(&str, &str); 39] = [
     ("nested_islands_106_depth2", "3a7999e85a64a33b/76"),
     ("declared_tangency", "89b46a31a322fc03/88"),
     ("kitchen_sink", "fddfb7f84e02cfcd/196"),
-    ("cut_cylinder", "d2acb2b37c5273db/28"),
+    // Re-cut: PR 7299 places the x = -0.5 seam's split vertex at cross's root, z one ulp up onto the rounded crossing.
+    ("cut_cylinder", "cb8ccadf87044e7f/28"),
     ("measured_web", "f556ab19f06e9f9e/28"),
     ("boss_union", "a07c97077aedd76c/46"),
     ("die_fillet", "934f10b8156f9396/76"),
     ("die_chamfer", "934f10b8156f9396/76"),
-    ("die_pips", "2859880c273d7b35/37"),
+    ("die_pips", "781286120183a26f/34"),
     ("heat_sink_fins", "8a57c326dc5f71aa/124"),
-    ("die_tool", "f4d9c34d5c3d1451/82"),
+    ("die_tool", "9db486ac369af200/64"),
     ("face_sketch", "7809b39224c44527/52"),
     ("part_select", "e54d217adfa64523/52"),
     ("symmetric_plate", "4988a8ebeaf80d66/52"),
     ("loft_prism", "36c0de6a313e3a66/28"),
-    ("die_composed", "182b02846757307e/88"),
-    ("die_composed_tour", "b70c1bbdaed3e0e1/328"),
+    ("die_composed", "efdbe7abb47d891a/85"),
+    ("die_composed_tour", "7a8c9d89d460ec3b/265"),
     ("plate_param", "fd7b71fa51270532/88"),
     ("kiss_carry", "9efdca7b404d4e52/85"),
     ("tube_ring", "c342379c65eab6d1/10"),
@@ -66,13 +67,14 @@ const PRE_C: [(&str, &str); 39] = [
     ("hollow_tube_elbow", "9ae3e25a75d4fecd/28"),
     ("hollow_tube_ring", "1db62df6ebe2507d/16"),
     ("reshaped_rod", "128f9facfb4a7626/52"),
-    ("pin_in_bore", "76547864dbc6f32b/76"),
+    ("pin_in_bore", "ab356f86c661a657/52"),
     ("axis_projection", "9856d0ed9ba36a20/40"),
     ("blocks_on_one_floor", "0a11e01c369a8633/52"),
     ("revolves_on_one_axis", "17170d0ebb164176/22"),
+    ("path_sweeps", "4cde75dffc05c42b/112"),
     (FILES[0], "8853ddff30bcec28/154"),
-    (FILES[1], "f4d9c34d5c3d1451/82"),
-    (FILES[2], "b70c1bbdaed3e0e1/328"),
+    (FILES[1], "9db486ac369af200/64"),
+    (FILES[2], "7a8c9d89d460ec3b/265"),
     (FILES[3], "07c4e18f181e9b69/16"),
     (FILES[4], "fd7b71fa51270532/88"),
 ];
@@ -86,7 +88,6 @@ fn documents() -> Vec<(String, ProfileDoc)> {
     let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let process_epsilon = editor_core::persist::save(
         &ProfileDoc::empty_derived("intent-s2-c-epsilon", Tol::witness()),
-        &[],
         Tol::witness(),
     )
     .expect("an empty document saves")
@@ -107,8 +108,7 @@ fn documents() -> Vec<(String, ProfileDoc)> {
             })
             .collect();
         let doc = editor_core::persist::load(&text, Tol::witness())
-            .unwrap_or_else(|e| panic!("{file} loads: {e}"))
-            .doc;
+            .unwrap_or_else(|e| panic!("{file} loads: {e}"));
         out.push((file.to_string(), doc));
     }
     out
@@ -314,7 +314,7 @@ fn inserting_a_boolean_over_two_placed_blocks_places_nothing() {
     let (doc, fused) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     assert_eq!(doc.placements(), placements, "the insert placed nothing");
@@ -417,7 +417,7 @@ fn split_scene(label: &str) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let (doc, reader) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![p.into(), other.into()]),
+            members: editor_core::Bodies::spelled(vec![p.into(), other.into()]),
         },
     );
     (doc, [profile, b, p, reader])
@@ -448,12 +448,12 @@ fn split_and_inline_narrow_the_closure_to_the_cuts_world() {
         panic!("the reader stays in the remainder")
     };
     assert_eq!(
-        out.remainder.operation_of(members[0].read),
+        out.remainder.operation_of(members[0].read().read),
         Some(out.instance),
         "the remainder's reader reads the instance's copies"
     );
     assert!(
-        out.remainder.pick(members[0].read).is_none(),
+        out.remainder.pick(members[0].read().read).is_none(),
         "the part's product is that one copy, read whole: {:?}",
         members[0]
     );
@@ -468,7 +468,7 @@ fn split_and_inline_narrow_the_closure_to_the_cuts_world() {
             let mut v = vec![
                 out.instance,
                 out.remainder
-                    .operation_of(members[1].read)
+                    .operation_of(members[1].read().read)
                     .expect("the other block's placement"),
             ];
             v.sort();
@@ -517,7 +517,7 @@ fn split_and_inline_narrow_the_closure_to_the_cuts_world() {
     let (host, fused) = insert(
         host,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 editor_core::BodyRead::plain(editor_core::Operand::Node(instance)),
                 other.into(),
             ]),
@@ -538,7 +538,7 @@ fn split_and_inline_narrow_the_closure_to_the_cuts_world() {
     };
     let read = inlined
         .doc
-        .operation_of(members[0].read)
+        .operation_of(members[0].read().read)
         .expect("the boolean's read is live");
     // The spliced copy, in the world beside the boolean's other
     // operand: the extrude's body is in a space of its own.
@@ -569,7 +569,7 @@ fn a_construction_reads_a_world_copy_at_the_door_and_at_load() {
     let (doc, unmoved) = place_by_values(doc, a, &editor_core::Frame::IDENTITY);
     let (doc, b) = place_by_values(doc, b, &editor_core::Frame::IDENTITY);
     let boolean = |a: editor_core::Operand| Node::Union {
-        members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+        members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
     };
     let (read_copy, by_insert) = insert(doc.clone(), boolean(copy.into()));
     let (read_block, by_block) = insert(doc.clone(), boolean(unmoved.into()));
@@ -595,10 +595,9 @@ fn a_construction_reads_a_world_copy_at_the_door_and_at_load() {
         "the slot edit reads the copy as the insert does"
     );
 
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("the document saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
     let loaded = editor_core::persist::load(&text, Tol::witness())
-        .unwrap_or_else(|e| panic!("a boolean reading a world copy loads: {e}"))
-        .doc;
+        .unwrap_or_else(|e| panic!("a boolean reading a world copy loads: {e}"));
     assert!(loaded.bit_eq(&doc), "and round-trips bit for bit");
 }
 
@@ -663,7 +662,8 @@ fn a_posed_placement_moves_its_copy_and_its_records_rigidly() {
     let points = |body: &topo::Body<f64>| {
         let mut points: Vec<_> = body
             .vertex_points()
-            .map(|(_, p)| [p.x, p.y, p.z].map(|c| (c * 1e6).round() / 1e6 + 0.0))
+            .map(|(_, p)| [p.x, p.y, p.z].map(|c| (c * 1e6).round() / 1e6))
+            .map(|k| k.map(geom_core::fold_signed_zero))
             .zip(body.vertex_points().map(|(_, p)| [p.x, p.y, p.z]))
             .map(|(k, p)| (k.map(f64::to_bits), p))
             .collect();
@@ -695,10 +695,10 @@ fn a_posed_placement_moves_its_copy_and_its_records_rigidly() {
 
     let run = ev(&posed);
     let gathered = editor_core::product_recorded(&posed, &run, Tol::witness()).expect("gathers");
-    let [kiss] = gathered.contacts.vertex_vertex().collect::<Vec<_>>()[..] else {
+    let [kiss] = gathered.contacts().vertex_vertex().collect::<Vec<_>>()[..] else {
         panic!(
             "the copy carries the union's one v-v record: {:?}",
-            gathered.contacts
+            gathered.contacts()
         );
     };
     // Where the product stands in the world: the gather computes in its
@@ -756,7 +756,7 @@ fn inline_carries_a_reader_of_an_instance_whose_part_places_at_a_pose() {
     let (host, fused) = insert(
         host,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 editor_core::BodyRead::plain(editor_core::Operand::Node(instance)),
                 other.into(),
             ]),
@@ -773,7 +773,7 @@ fn inline_carries_a_reader_of_an_instance_whose_part_places_at_a_pose() {
         panic!("the union stays")
     };
     assert_eq!(
-        inlined.doc.operation_of(members[0].read),
+        inlined.doc.operation_of(members[0].read().read),
         Some(inlined.placement),
         "the boolean reads the copy of the spliced placement's copy in the host's world"
     );
@@ -846,7 +846,7 @@ fn cut_with_a_reader(
     let (doc, reader) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![b.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![b.into(), b.into()]),
         },
     );
     let (doc, _) = place(doc, reader);
@@ -1030,9 +1030,8 @@ fn a_measure_observes_a_world_copy() {
         Some(2.0),
         "the measure reads the copies where they are placed"
     );
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("the document saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("the document saves");
     let loaded = editor_core::persist::load(&text, Tol::witness())
-        .unwrap_or_else(|e| panic!("a measure of two copies loads: {e}"))
-        .doc;
+        .unwrap_or_else(|e| panic!("a measure of two copies loads: {e}"));
     assert_eq!(distance(&loaded), Some(2.0), "and reads them after a load");
 }

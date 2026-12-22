@@ -72,7 +72,8 @@ fn a_pole_crossing_meridian_arc_is_not_one_chart_branch() {
         "the shape door certifies the carrier and the rim structure"
     );
     let exact = RS * RS * core::f64::consts::PI * (1.0 - b.sin());
-    let fc = curved_face(&sphere::<f64>(), &face, true, band()).expect("the flux lane measures it");
+    let fc = curved_face(&sphere::<f64>(), &face, geom_brep::FaceSense::ALONG, band())
+        .expect("the flux lane measures it");
     assert!(
         (fc.area - exact).abs() / exact < 1e-12,
         "the closed form is exact on this face: {} vs {exact}",
@@ -214,10 +215,8 @@ fn an_equatorial_rim_is_not_a_meridian_and_is_admitted() {
 
 fn cone<T: Real>() -> Surface<T> {
     Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: T::from_f64(core::f64::consts::FRAC_PI_4),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(T::from_f64(core::f64::consts::FRAC_PI_4)),
     }
 }
 
@@ -228,7 +227,7 @@ fn cone_rim<T: Real>(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<T> {
         Curve3::circle(
             p3(0.0, 0.0, v * s),
             v3(0.0, 0.0, 1.0),
-            T::from_f64((v * s).abs()),
+            geom_core::Size::fixture(T::from_f64((v * s).abs())),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -244,7 +243,10 @@ fn cone_rim<T: Real>(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<T> {
 fn generator<T: Real>(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<T> {
     let s = core::f64::consts::FRAC_1_SQRT_2;
     edge(
-        Curve3::line(p3(0.0, 0.0, 0.0), v3(u.cos() * s, u.sin() * s, s)),
+        Curve3::line(
+            p3(0.0, 0.0, 0.0),
+            crate::shared::point::unit3(u.cos() * s, u.sin() * s, s),
+        ),
         v0,
         v1,
         a,
@@ -260,8 +262,7 @@ fn generator<T: Real>(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<T> {
 /// rims sit at the extremes of `min_max`. The traversed segments leave
 /// the branch at the apex, where `u` jumps to the mirror nappe, and
 /// the branch door is what says so. (`NappeSpanning` is the FLUX arm's
-/// refusal and is not on the shape door's path — `mesh` cites the
-/// shape door, not `curved_face`.)
+/// refusal and is not on the shape door's path.)
 #[test]
 fn an_apex_crossing_generator_is_not_one_chart_branch() {
     let bow: Vec<LoopEdge<f64>> = vec![
@@ -312,6 +313,40 @@ fn a_single_nappe_cone_band_and_an_apex_endpoint_are_admitted() {
     );
 }
 
+/// **An apex the band cannot place escalates.** The cone cap above
+/// with one generator run past the apex by a slant between the zero
+/// band and the escalation band: whether its span holds the apex is
+/// undecided, and the branch door answers with that decision's cause
+/// rather than "one branch", so its `Ok` means decided. Four escalation
+/// widths past it, the crossing is definite.
+#[test]
+fn an_apex_the_band_cannot_place_escalates_at_the_branch_door() {
+    let (zero, esc) = (band().zero(), band().escalate());
+    let cap = |past: f64| -> Vec<LoopEdge<f64>> {
+        vec![
+            cone_rim(1.0, 0.0, core::f64::consts::PI, 0, 1),
+            generator(core::f64::consts::PI, -past, 1.0, 1, 2),
+            generator(0.0, 1.0, 0.0, 2, 0),
+        ]
+    };
+    let undecided = require_one_chart_branch(&cone::<f64>(), &cap(0.5 * (zero + esc)), band());
+    assert!(
+        matches!(
+            &undecided,
+            Err(PropsError::Escalated { cause, .. })
+                if cause.predicate == Some("props_cone_apex")
+        ),
+        "{undecided:?}"
+    );
+    assert!(
+        matches!(
+            require_one_chart_branch(&cone::<f64>(), &cap(4.0 * esc), band()),
+            Err(PropsError::NotOneChartBranch { edge: 1, .. })
+        ),
+        "four escalation widths past the apex is a definite crossing"
+    );
+}
+
 // ---------------------------------------------------------------------
 // The immune kinds, executed rather than asserted in prose
 // ---------------------------------------------------------------------
@@ -331,14 +366,17 @@ fn a_single_nappe_cone_band_and_an_apex_endpoint_are_admitted() {
 #[test]
 fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
     let cyl = Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let rim_at = |z: f64, t0: f64, t1: f64, a, b| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, z), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, z),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
             t0,
             t1,
             a,
@@ -348,7 +386,7 @@ fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
     let face: Vec<LoopEdge<f64>> = vec![
         rim_at(-5.0, 0.0, 2.0 * core::f64::consts::TAU, 0, 0),
         edge(
-            Curve3::line(p3(1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0)),
+            Curve3::line(p3(1.0, 0.0, 0.0), geom::stated_direction(v3(0.0, 0.0, 1.0))),
             -5.0,
             5.0,
             0,
@@ -373,18 +411,15 @@ fn a_cylinder_has_no_chart_singularity_for_an_arc_to_cross() {
 #[test]
 fn a_torus_minor_circle_arc_stays_on_one_meridian_at_any_span() {
     let tor = Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: 1.0,
-        minor_radius: 0.25,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
     let minor = |u: f64, t0: f64, t1: f64, a, b| {
         edge(
             Curve3::circle(
                 p3(u.cos(), u.sin(), 0.0),
                 v3(-u.sin(), u.cos(), 0.0),
-                0.25,
+                geom_core::Size::fixture(0.25),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             t0,
@@ -405,13 +440,11 @@ fn a_torus_minor_circle_arc_stays_on_one_meridian_at_any_span() {
 #[test]
 fn a_plane_is_refused_typed_rather_than_answered() {
     let plane: Surface<f64> = Surface::Plane {
-        origin: p3(0.0, 0.0, 0.0),
-        normal: v3(0.0, 0.0, 1.0),
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
     };
     assert!(matches!(
         require_one_chart_branch(&plane, &[], band()),
-        Err(PropsError::NotIsoRectangle { .. })
+        Err(PropsError::Defect { .. })
     ));
 }
 
@@ -553,7 +586,7 @@ fn the_cone_branch_floor_brackets_escalate_from_both_sides() {
 fn a_line_that_misses_the_apex_is_not_read_as_a_generator() {
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let offset: Vec<LoopEdge<f64>> = vec![edge(
-        Curve3::line(p3(0.0, 1.0, 0.0), v3(s, 0.0, s)),
+        Curve3::line(p3(0.0, 1.0, 0.0), geom::stated_direction(v3(s, 0.0, s))),
         -1.0,
         1.0,
         0,

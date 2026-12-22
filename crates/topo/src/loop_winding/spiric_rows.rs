@@ -25,11 +25,8 @@ fn oval(
     offset: f64,
 ) -> Curve3<f64> {
     Curve3::Spiric {
-        center: c,
-        axis,
-        u_ref,
-        major_radius: big_r,
-        minor_radius: r,
+        frame: geom::Frame::new(c, axis, u_ref),
+        ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
         offset,
     }
 }
@@ -83,7 +80,7 @@ fn carriers() -> Vec<(String, Curve3<f64>)> {
 /// `carrier`'s arc `(t0, t1)` lifted to the interval scalar.
 fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
     (
-        carrier.map_scalar(Interval::from_certified),
+        carrier.fixture_at(geom_core::lift::Stated(Interval::from_certified)),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
 }
@@ -154,26 +151,27 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
         d,
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+    let seed = body
+        .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let plane = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Plane {
-                    origin: Point3::new(d, 0.0, 0.0),
-                    normal: Vec3::unit_x(),
-                    u_ref: Vec3::unit_y(),
+                    frame: geom::Frame::new(
+                        Point3::new(d, 0.0, 0.0),
+                        Vec3::unit_x(),
+                        Vec3::unit_y(),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
     let torus = body.add_surface(geom::Surface::Torus {
-        center: Point3::origin(),
-        axis: Vec3::unit_y(),
-        major_radius: 2.0,
-        minor_radius: 0.5,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
     });
     let spec = |(t0, t1): (f64, f64)| geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Intersection {
@@ -203,7 +201,7 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
             spec((PI, TAU)),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

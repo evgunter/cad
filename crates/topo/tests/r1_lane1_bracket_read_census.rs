@@ -3,9 +3,9 @@
 //!
 //! A reviewer probe. `geom-core/src/real.rs`'s `bounds_allowlist`
 //! entry for the certified at-rest validator discloses the file's
-//! bracket reads by NUMBER ("ONE `lo` and ONE `hi` call appear in `validate.rs`",
-//! and why that one is admissible). `scripts/gates/bounds-allowlist.sh`
-//! counts compound `Bounds` BOUNDS, not bracket READS, so a second
+//! bracket reads by NUMBER ("No `lo` or `hi` call appears in
+//! `validate.rs`"). `scripts/gates/bounds-allowlist.sh`
+//! marks compound `Bounds` BOUNDS, not bracket READS, so a second
 //! `lo`/`hi` call in that file falsifies the disclosure with nothing
 //! red — checked by planting one and watching the gate pass. Before
 //! this unit the disclosed number was zero and the drift was the same
@@ -25,11 +25,10 @@ use test_utils::source::{code_only, repo_root};
 /// The file the disclosure is about, and the reads it discloses.
 const SUBJECT: &str = "crates/topo/src/validate.rs";
 
-/// The disclosure's number: check 1's representability read,
-/// `geom_core::Bounds::lo` of a stored datum's convention margin
-/// compared with zero, and its `Bounds::hi`, which says only whether a
-/// margin not passed is outside or undecided (ONEHOME fork 259).
-const DISCLOSED_READS: usize = 2;
+/// The disclosure's number: none. Check 1 reads no stored datum's
+/// convention margin, since every scalar datum is held inside its
+/// convention by its type.
+const DISCLOSED_READS: usize = 0;
 
 /// The spellings a bracket read can take. `Bounds::lo(x)` is the
 /// qualified form this file uses; `.lo()`/`.hi()` are the method forms
@@ -55,7 +54,7 @@ fn validate_rs_holds_exactly_the_bracket_reads_the_allowlist_discloses() {
         DISCLOSED_READS,
         "{SUBJECT} carries {} bracket read(s), the `Bounds` scope rule's entry in \
          `crates/geom-core/src/real.rs` discloses {DISCLOSED_READS}: {found:?}. \
-         `scripts/gates/bounds-allowlist.sh` does not see this — it counts compound \
+         `scripts/gates/bounds-allowlist.sh` does not see this — it marks compound \
          bounds, not reads — so this row is the only thing that does. Re-argue the \
          read against the scope rule and move the disclosure with the argument",
         found.len()

@@ -4,6 +4,8 @@ kind: issue
 title: topo: the plane orientation rung offers no tolerance at a declared Rest door, where a smaller one would pass, because the decision carries no read
 status: open
 opened: 2026-09-30
+priority: P4
+cost: E
 ---
 
 

@@ -19,14 +19,14 @@ use crate::validate::{ContactMark, ValidationError, validate_geometric};
 
 /// The face's sense bit, read off the body.
 fn sense_of(b: &crate::Body<f64>, f: crate::entity::FaceKey) -> bool {
-    b.get_face(f).unwrap().sense
+    b.get_face(f).unwrap().sense.same_sense()
 }
 
 /// Whether `q` is on the material side of a face with implicit
 /// residual `r` there: the residual is negative inside the surface's
 /// chart, and the face's bit says whether inside is material.
-fn material_side(sense: bool, r: f64) -> bool {
-    if sense { r < 0.0 } else { r > 0.0 }
+fn material_side(sense: geom_brep::FaceSense, r: f64) -> bool {
+    if sense.same_sense() { r < 0.0 } else { r > 0.0 }
 }
 
 /// **Oracle 1 — the volume says which region is material.**
@@ -81,23 +81,24 @@ fn r2_membership_near_the_kiss_is_the_crescent_and_reverts_to_its_complement() {
     let tol = Tol::witness();
     let p = crate::tier3_tests::cusp_prism(tol);
     let inner = Surface::Cylinder {
-        origin: Point3::new(0.0, 1.0, 0.0),
-        axis: Vec3::unit_z(),
-        radius: 1.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let outer = Surface::Cylinder {
-        origin: Point3::new(0.0, 2.0, 0.0),
-        axis: Vec3::unit_z(),
-        radius: 2.0,
-        u_ref: Vec3::unit_x(),
+        frame: geom::Frame::new(Point3::new(0.0, 2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
     // Read the two walls' senses off the body rather than assuming.
     let s_inner = sense_of(&p.body, p.face_side[2]);
     let s_outer = sense_of(&p.body, p.face_side[0]);
     let material = |q: Point3<f64>, si: bool, so: bool| {
-        material_side(si, geom_brep::implicit_residual(&inner, q))
-            && material_side(so, geom_brep::implicit_residual(&outer, q))
+        material_side(
+            geom_brep::FaceSense::of_same_sense(si),
+            geom_brep::implicit_residual(&inner, q),
+        ) && material_side(
+            geom_brep::FaceSense::of_same_sense(so),
+            geom_brep::implicit_residual(&outer, q),
+        )
     };
     // x = 0.1 off the kiss: the crescent there is y ∈ (x²/4, x²/2) =
     // (0.0025, 0.005). Midpoint 0.00375 is material; 0.001 (below the

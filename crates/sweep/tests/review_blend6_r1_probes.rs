@@ -13,7 +13,7 @@
 //! Probe 1 supplies it.
 //!
 //! Probe 2 pins what a fillet caller reads at a nonpositive size: the
-//! typed `NonpositiveSize` refusal both doors mint before anything is
+//! typed `Size` refusal both doors mint before anything is
 //! metered, and the absence of predicate 1's headroom sentence, which
 //! is false in both halves at a zero radius and advises reducing it.
 
@@ -22,8 +22,8 @@
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
-    BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, CornerConfig,
-    KnifeRefusal,
+    BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
+    OddEdge, PairMiss, UnbuiltEnd,
 };
 use sweep::test_support::cube;
 use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -58,12 +58,14 @@ fn seeds() -> Vec<BlendError> {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: true,
         },
         BlendError::WedgeUnsettled {
@@ -71,12 +73,12 @@ fn seeds() -> Vec<BlendError> {
             wedge: sweep::blend::UnsettledWedge::Lamina,
         },
         BlendError::KnifeEdge {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
             refusal: KnifeRefusal::NoRoom { radius: 1.2 },
         },
         BlendError::BallDoesNotFit {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
             radius: 0.6,
         },
@@ -91,26 +93,74 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::ConvexitySignFlip {
             edge: EdgeKey::default(),
-            margin: decided("fillet3_convexity_sign", -1e-3, Sign::Negative),
+            margin: decided("dihedral_sign", -1e-3, Sign::Negative),
             chain: Convexity::Convex,
         },
-        BlendError::UnsupportedCorner {
+        BlendError::UnbuiltEnd(UnbuiltEnd::Valence {
             vertex: VertexKey::default(),
-            corner: CornerConfig::NEdgeVertex { valence: 4 },
-            policy: CornerConfig::NEdgeVertex { valence: 4 }.policy(),
-        },
-        BlendError::UnsupportedCorner {
+            valence: 4,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::Seam {
             vertex: VertexKey::default(),
-            corner: CornerConfig::SeamVertex,
-            policy: CornerConfig::SeamVertex.policy(),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+            vertex: VertexKey::default(),
+            margin: None,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+            vertex: VertexKey::default(),
+            margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::Indeterminate {
+            vertex: VertexKey::default(),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace {
+            vertex: VertexKey::default(),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace {
+            vertex: VertexKey::default(),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
+            edge: EdgeKey::default(),
+            margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
+            vertex: VertexKey::default(),
+            unrequested: EdgeKey::default(),
+            odd: None,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
+            vertex: VertexKey::default(),
+            unrequested: EdgeKey::default(),
+            odd: Some(OddEdge {
+                edge: EdgeKey::default(),
+                convexity: Convexity::Concave,
+            }),
+        }),
+        BlendError::ObliqueMixedCorner {
+            vertex: VertexKey::default(),
+            odd: EdgeKey::default(),
+            margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "a support pair with no analytic arm",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::SpineUnsupported {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            supports: "a curved support pair off one axis",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::ChamferArmUnsupported {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "non-(plane–plane)",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::ChamferArmUnsupported {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            supports: "non-(plane–plane)",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::Escalated {
             site: BlendSite::Chain,
@@ -134,7 +184,8 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision: sweep::blend::BlendDecision::RingClearance,
             source: Indeterminate {
@@ -156,17 +207,15 @@ fn seeds() -> Vec<BlendError> {
                 terminal_sliver: false,
             },
         },
-        BlendError::RepeatedEdge {
-            edge: EdgeKey::default(),
+        BlendError::Repeated {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
         },
-        BlendError::NonpositiveSize { size: 0.0 },
+        BlendError::Size {
+            refusal: sweep::blend::BlendSizeRefusal::Size(geom_core::SizeRefusal::NaN),
+        },
         BlendError::UnsupportedChain {
             edge: EdgeKey::default(),
             detail: "a chain shape that is not built",
-        },
-        BlendError::UnsupportedRunOut {
-            at: EntityId::Vertex(VertexKey::default()),
-            detail: "a termination the request does not cover",
         },
         BlendError::UnsupportedGeometry {
             at: EntityId::Face(FaceKey::default()),
@@ -193,15 +242,11 @@ fn seeds() -> Vec<BlendError> {
             margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
             bounded: false,
         },
-        BlendError::Certify {
-            site: "blend face pcurves",
-            source: topo::PcurveMintError::LoopNotClosed {
-                face: FaceKey::default(),
-            },
-        },
         BlendError::Op {
             site: "strut mev",
-            source: Box::new(topo::EulerOpError::DescriptionNotAdjacent { edge: None }),
+            source: Box::new(topo::EulerOpError::DescriptionNotAdjacent {
+                edge: topo::EdgeSubject::Minted,
+            }),
         },
     ]
 }
@@ -297,7 +342,7 @@ fn verb_words_appear_only_where_a_disposition_covers_them() {
 }
 
 /// **Probe 2 — what a fillet caller actually reads at a nonpositive
-/// radius**, executed. The fillet door refuses `NonpositiveSize`
+/// radius**, executed. The fillet door refuses `Size`
 /// before anything is metered, the way the chamfer door does: whether
 /// the caller handed in a positive number is a fact about the REQUEST,
 /// so a zero, a negative or a poisoned radius is named as invalid
@@ -315,7 +360,7 @@ fn a_nonpositive_radius_fillet_refuses_as_invalid_input() {
         let err = fillet_edges(&body, &edges, radius, t)
             .expect_err("a nonpositive radius must not mint a body");
         assert!(
-            matches!(err.error, BlendError::NonpositiveSize { .. }),
+            matches!(err.error, BlendError::Size { .. }),
             "a nonpositive radius names the request, not the geometry, at r = {radius}: {err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);

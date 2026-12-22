@@ -2,13 +2,13 @@
 id: c5-plane-torus-cone-cylinder-arms
 kind: issue
 title: C5 table - plane x torus and cone x cylinder section arms (blocking the Klein wall-pair debt)
-status: open
+status: closed
 opened: 2026-08-27
 refs: [VERBS-C5ARMS, 1048]
 priority: P0
 cost: X
 points: 16
-design: true
+closed: 2026-12-17
 ---
 
 ## From GitHub issue 1057
@@ -231,3 +231,39 @@ section the lily needs (the ℝ³ implicit pair, whose torus halves exist,
 `cone-torus-rung-three-arm-waits-on-the-cone`'s "What already exists")
 and U-H1. Priced at two hard rows, 16 points; split it when the first
 is dispatched.
+
+## The general poses no longer refuse at the frame (ORBIT, 2026-11-24)
+
+`orbit/plane-torus-one-lever` (PR 7713) retired `GermSectionSpiric`,
+together with `FrameError::Spiric` and `SpiricLoops`. U-T1's "every other
+transverse plane refuses as `GermSectionSpiric { loops }`" no longer
+holds:
+
+- The pose is decided once, by the section value
+  (`geom_brep::PlaneTorusPose`, over the torus's ball).
+- A tilted plane is the value's. The operation's section table holds its
+  section, and its germs ride the carried components (the march,
+  `ssi::plane_torus_ssi`).
+- The frame is reached only by the closed form's poses. A tilted pose
+  that reaches it is a `JoinDesync`, not a refusal.
+
+The `GermSectionSpiric` refusals quoted above (lily wall 8's payload and
+the donut corner bar's end square) are therefore records of main before
+that PR. Lily wall 8 itself has stopped earlier since PR 6862, at its
+torus × NURBS germ section (`GermSectionUnbuilt { a_kind: Torus,
+b_kind: Nurbs, why: Refused(Unaccounted { … cell budget }) }`), and
+`demos/tour/src/lily.rs` pins that stop. Past it, its tilted cap pair is
+read on the value's carried section rather than refused at the frame.
+
+## Closed (2026-12-17, SECTTORUS's c5 survey)
+
+Measured on main `8bb750d9d5` through the six public ops, both member orders, at ε 1e-6, 1e-9 and 1e-12. Both section arms this row was opened for are delivered (PRs 1577, 1864), and the general rung is the section value's march (PR 7713): tilted planes crossing both tube circles, passing between them or cutting one, and axis-parallel planes past the inner equator (TANG's box, its slab and corner) build in every op, their volumes matching an independent quadrature. U-H1's sectors build too: half and quarter tori whose meridian caps lie on a box face. Lily wall 8, which gave the row its band, builds at 1e-9 (`demos/tour/src/lily.rs` `wall8_measures`) and stops on other tracks' rows at 1e-6 and 1e-12. The Klein wall pairs wait on nothing here.
+
+What the survey found still refusing is filed where each stop lies:
+
+- `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three` (P0, here);
+- `tang/a-donut-resting-on-a-plane-along-a-seam-parallel-refuses-curved-boolean-unsupported` (P1): touches on the donut's seams, U-H1's tangent circle among them;
+- `a-plane-touching-a-torus-off-its-seams-has-no-tangent-carrier` (P2, here): the touches inside a face, the Villarceau pair among them;
+- `a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12` (P2, here);
+- `heldrecords/a-box-holding-a-one-face-torus-tangent-along-a-parallel-loses-its-cusp-edges-in-the-difference` (P2);
+- a ring on a torus face bounded by a marched edge, and the spec's B3 bar, stop at ORBIT's existing `a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding`.

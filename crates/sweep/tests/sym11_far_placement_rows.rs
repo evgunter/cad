@@ -8,16 +8,16 @@
 //! lines, two semicircles) extruded, the M10-9 washer —
 //! `sweep::revolve_washer`'s parametric annulus — revolved, and a
 //! triangle extruded. The triangle and the placement `d = 3.7e7` are
-//! ADOPTED FROM R2's review probe, which drove a body the table did not
-//! name at a magnitude between two that it did; they are what found the
-//! `(1e-9, 3.7e7)` cell below, where the bare lift refuses all three
-//! bodies and `Sym<f64>` builds the stadium and the washer with nothing
-//! disputed — the tier discharging identities the point channel could
-//! not, which no cell of the original table showed.
+//! adopted from R2's review probe. Every placement off the origin is past
+//! the session box, and the box refuses each far body at its first
+//! edge's certification, at every lane, before the mechanism is reached
+//! ([`TABLE`]).
 //!
 //! Driven at `Sym<f64>`, `Sym<Probe>` and `Sym<Interval>` inside a
-//! session so the receipt counts what the lane did, and at bare `f64`
-//! so the same doors are exercised where a shipped run exercises them.
+//! session, with the contradiction instrument (`geom_core::sym::contradiction`)
+//! reading the session's definite decisions after the build, and at bare
+//! `f64` so the same doors are exercised where a shipped run exercises
+//! them.
 //!
 //! **The table is [`TABLE`] and lives there once.** Every claim this
 //! file makes about which (ε, `d`) point refuses what is read out of
@@ -31,10 +31,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::linalg::RigidMotion;
+use geom_core::sym::contradiction::{self, Report};
+use geom_core::sym::revalue::record;
 use geom_core::sym::with_session_rules;
-use geom_core::{
-    Decide, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, SymCounts, SymRules, Tol, Vec2,
-};
+use geom_core::{Decide, ParamSymbol, Point2, Point3, Real, Sym, SymBudget, SymRules, Tol, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis};
@@ -137,8 +137,10 @@ const BODIES: [&str; 3] = ["stadium", "washer", "triangle"];
 /// [`outcome`] names it.
 struct Lane {
     bodies: [&'static str; 3],
-    /// `SymCounts::theorems_disputed` for the session that built all
-    /// three. Not read for the bare lift, which has no session.
+    /// The contradictions the instrument reports over the session that
+    /// built all three, every event counted (`Rounded` at the point
+    /// lanes, `Enclosure` or `Registration` at either). Not read for
+    /// the bare lift, which has no session.
     disputes: u64,
 }
 
@@ -171,84 +173,48 @@ const PLACEMENTS: [f64; 4] = [0.0, 1.0e6, 3.7e7, 1.0e9];
 /// **THE MEASURED TABLE**, `[eps_row][placement]`, and the only copy of
 /// it in this file.
 ///
-/// Reading it across a row says what the mechanism costs as ε tightens;
-/// reading it down a column says what it costs as the body moves out.
-/// Three things in it are worth naming, because each is an assertion
-/// some earlier cut of this file left to prose:
-///
-/// - **The dispute set is exactly four cells** — `(1e-9, 1e9)` and all
-///   three non-origin placements at `1e-12` — and in every one of them
-///   the count is `3`. It is the session's count of disputed theorems,
-///   not a tally by body: each body driven alone disputes one there.
-/// - **At `(1e-9, 3.7e7)` the symbolic lanes BEAT the bare lift**: the
-///   bare `f64` run refuses all three bodies, and `Sym<f64>` builds the
-///   stadium and the washer with zero disputes. The tier discharged
-///   identities the point channel could not certify — which is the
-///   whole point of the tier, and is why "the symbolic lane refuses
-///   wherever the bare lane does" would have been a false summary. The
-///   triangle is the exception, and an honest one: its side walls'
-///   lines are certified against their planes on the two ends' distances
-///   measured in certification arithmetic at every scalar (C2 limb 2),
-///   and at a point scalar those are the stored `f64` data, whose
-///   rounding at this placement leaves an end `1.18e-9` off its plane —
-///   inside the ambiguity band, so it escalates, and the tier's identity
-///   is read only at an exact witness.
-/// - **The certified lane's stadium claims nothing about its arcs.** It
-///   is written through the fixture door, which holds no tolerance and
-///   so registers none of the lowering's endpoint facts, and the sweep
-///   registers only rigidity. Its arc carriers' `u_ref` is the placement
-///   turning the sketch radial, so the carrier is the description's own
-///   placement of the sketch arc and builds out to `(1e-6, 1e9)` and
-///   `(1e-9, 1e6)`; from `3.7e7` out at `1e-9` and at every placement
-///   off the origin at `1e-12` it is a typed `EndpointStart`, cells where
-///   rule G (`SymRules::canonical_root`) alone builds it over the sweep's
-///   registrations. Never a contradiction, never a wrong answer
-///   (`work/profiletail/fixture-built-sym-rows-lose-registered-discharges.md`).
-/// - **The certified lane is not a superset or a subset of either.**
-///   It refuses the washer at `(1e-9, 3.7e7)` where `Sym<f64>` builds
-///   it (the enclosure straddles the band where the point does not),
-///   and it builds the triangle everywhere, including the cells where
-///   both point lanes refuse it.
-/// - **Every placement here but the origin is past the session box**
-///   (D4 ¶4 bounds each coordinate: `(d, d, d)` has every coordinate `d`, past 1 km from `d = 1e6`). In
-///   the bare lane a body that builds there is refused at its
-///   operation's finished-body gate as `OutsideSessionBox`; a refusal
-///   its construction makes first (a certification check) still answers
-///   as before, since the box decides only what would otherwise have
-///   built. The `Sym` lanes build a replay leaf (`AtRestPolicy::leaf`),
-///   whose finished-body gate, the box with it, runs where the leaf is
-///   taken, which no row here does. The mechanism this file measures,
-///   rounding past the band on an exact form, is what the box and the
-///   run's admission rule rule out together at a shipped run.
-/// - **The certified lane builds the stadium** wherever the point lanes
-///   do, its extrude's closing pcurve mint included: the arc walls'
-///   rows are certified over the `r` box by their closed-form envelope,
-///   every term a theorem, the loop walk's branch a literal. The washer,
-///   minted by revolve already, and the arc-free triangle do not move.
+/// **Every placement here but the origin is past the session box** (D4
+/// ¶4 bounds each coordinate: `(d, d, d)` has every coordinate `d`, past
+/// 1 km from `d = 1e6`). Each body's first edge's certification asks the
+/// box of the edge before any residual is read on it, at every scalar, so
+/// at every lane and every ε each far body refuses there, by the box,
+/// and no theorem is disputed: the mechanism this file measures (the
+/// point channel's rounding past the band on a form the tier proves
+/// zero) is not reached through a door. The cells it once measured past
+/// the box (the bare lift's `SurfaceResidual` and `MappedSource`, the
+/// `Sym<f64>` lane's rescue at `(1e-9, 3.7e7)`, the four disputing
+/// cells, the certified lane's `EndpointStart`) are each a body past the
+/// box, and each now reads the box's refusal. The origin builds at every
+/// lane.
+/// The far cells' three bodies, each refused by the session box.
+const BOXED: [&str; 3] = [
+    "OutsideSessionBox",
+    "OutsideSessionBox",
+    "OutsideSessionBox",
+];
+
 #[rustfmt::skip]
 const TABLE: [[Cell; 4]; 3] = [
-    // ε = 1e-6: no lane refuses anything a session builds.
+    // ε = 1e-6.
     [
         Cell { bare: lane(["built", "built", "built"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["OutsideSessionBox", "OutsideSessionBox", "OutsideSessionBox"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["OutsideSessionBox", "OutsideSessionBox", "OutsideSessionBox"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["OutsideSessionBox", "OutsideSessionBox", "OutsideSessionBox"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
     ],
-    // ε = 1e-9 (the shipped default): the mechanism reaches the point
-    // lanes at 1e9, and at 3.7e7 the tier rescues two of the three
-    // bodies the bare lift refuses.
+    // ε = 1e-9 (the shipped default).
     [
         Cell { bare: lane(["built", "built", "built"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["OutsideSessionBox", "OutsideSessionBox", "OutsideSessionBox"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 0), inexact: lane(["built", "built", "Rung3Escalated(HullValue)"], 0), exact: lane(["EndpointStart", "EndpointEnd", "built"], 0) },
-        Cell { bare: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 0), inexact: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 3), exact: lane(["EndpointStart", "EndpointEnd", "built"], 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
     ],
-    // ε = 1e-12: every placement off the origin disputes.
+    // ε = 1e-12.
     [
         Cell { bare: lane(["built", "built", "built"], 0), inexact: lane(["built", "built", "built"], 0), exact: lane(["built", "built", "built"], 0) },
-        Cell { bare: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 0), inexact: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 3), exact: lane(["EndpointStart", "EndpointEnd", "built"], 0) },
-        Cell { bare: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 0), inexact: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 3), exact: lane(["EndpointStart", "EndpointEnd", "built"], 0) },
-        Cell { bare: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 0), inexact: lane(["SurfaceResidual", "SurfaceResidual", "MappedSource"], 3), exact: lane(["EndpointStart", "EndpointEnd", "built"], 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
+        Cell { bare: lane(BOXED, 0), inexact: lane(BOXED, 0), exact: lane(BOXED, 0) },
     ],
 ];
 
@@ -306,7 +272,21 @@ where
 
 struct Built {
     outcomes: [Result<usize, String>; 3],
-    counts: SymCounts,
+    report: Report,
+}
+
+impl Built {
+    /// Every contradiction the instrument reports over the session, after
+    /// asserting that it asked: definite decisions it could read, none on
+    /// a node the session does not hold.
+    fn disputes(&self, name: &str, d: f64) -> u64 {
+        assert!(
+            self.report.checked > 0 && self.report.absent == 0,
+            "[{name}] d={d:e}: the instrument must have asked something it could read: {:?}",
+            self.report
+        );
+        self.report.contradictions.len() as u64
+    }
 }
 
 /// One placement's three bodies at one `Sym` lane, ON ITS OWN THREAD.
@@ -321,11 +301,17 @@ where
     Sym<T>: topo::AtRestPolicy,
 {
     test_utils::own_thread::caught(move || {
-        let (outcomes, counts) = with_session_rules(budget(), SymRules::shipped(), || {
-            let (dd, rr) = lift(d);
-            build_all(dd, rr)
-        });
-        Built { outcomes, counts }
+        let ((outcomes, report), counts) =
+            with_session_rules(budget(), SymRules::shipped(), || {
+                let (outcomes, decisions) = record(|| {
+                    let (dd, rr) = lift(d);
+                    build_all(dd, rr)
+                });
+                let report = contradiction::check(&decisions).expect("inside the session");
+                (outcomes, report)
+            });
+        println!("   d={d:e}: {counts:?} | {report:?}");
+        Built { outcomes, report }
     })
 }
 
@@ -361,8 +347,8 @@ fn assert_lane(name: &str, d: f64, want: &Lane, got: &[Result<usize, String>; 3]
     assert_eq!(
         disputes, want.disputes,
         "[{name}] eps={eps:e} d={d:e}: {disputes} theorem(s) disputed where TABLE says {}. \
-         The dispute count is the point channel's rounding exceeding the band on a form the \
-         tier proved zero, so a count that moved means the rounding, the band or the fold \
+         The count is the point channel's rounding exceeding the band on a form the \
+         tier proves zero, so a count that moved means the rounding, the band or the fold \
          did",
         want.disputes
     );
@@ -388,9 +374,12 @@ fn sym11_the_bare_lifts_answer_typed_at_every_placement() {
 /// expects no dispute the documents BUILD (or refuse for a reason of
 /// their own), and where it expects one the numeric answer is what
 /// comes back: before SYM-11 the four disputing cells aborted here and
-/// this row had to be `#[ignore]`d.
+/// this row had to be `#[ignore]`d. Every placement off the origin now
+/// stands past the session box and refuses there, at its first edge's
+/// certification, with no dispute counted (`BOXED`); the mechanism's
+/// loss is `work/sym/the-far-placement-mechanism-is-reached-only-past-the-session-box.md`.
 #[test]
-fn sym11_the_far_placement_is_a_counted_dispute_at_sym_f64() {
+fn sym11_the_far_placement_answers_its_table_at_sym_f64() {
     for d in PLACEMENTS {
         let built = drive_on_a_thread::<f64>(d, |d| {
             (
@@ -398,19 +387,13 @@ fn sym11_the_far_placement_is_a_counted_dispute_at_sym_f64() {
                 Sym::param(ParamSymbol::new(test_utils::symbol_id("r")), 1.0),
             )
         })
-        .unwrap_or_else(|m| {
-            panic!(
-                "[Sym<f64>] d={d:e}: an INEXACT witness panicked on a theorem-vs-numeric \
-                 contradiction — the point channel is not a proof and the charge at this \
-                 scalar is a count, not an assertion: {m}"
-            )
-        });
+        .unwrap_or_else(|m| panic!("[Sym<f64>] d={d:e}: the build panicked: {m}"));
         assert_lane(
             "Sym<f64>",
             d,
             &cell(d).inexact,
             &built.outcomes,
-            built.counts.theorems_disputed,
+            built.disputes("Sym<f64>", d),
         );
     }
 }
@@ -420,7 +403,7 @@ fn sym11_the_far_placement_is_a_counted_dispute_at_sym_f64() {
 /// inexact column is its column too.
 #[cfg(feature = "probe")]
 #[test]
-fn sym11_the_far_placement_is_a_counted_dispute_at_sym_probe() {
+fn sym11_the_far_placement_answers_its_table_at_sym_probe() {
     use geom_core::Probe;
     for d in PLACEMENTS {
         let built = drive_on_a_thread::<Probe>(d, |d| {
@@ -435,29 +418,21 @@ fn sym11_the_far_placement_is_a_counted_dispute_at_sym_probe() {
                 ),
             )
         })
-        .unwrap_or_else(|m| {
-            panic!(
-                "[Sym<Probe>] d={d:e}: an INEXACT witness panicked on a theorem-vs-numeric \
-                 contradiction: {m}"
-            )
-        });
+        .unwrap_or_else(|m| panic!("[Sym<Probe>] d={d:e}: the build panicked: {m}"));
         assert_lane(
             "Sym<Probe>",
             d,
             &cell(d).inexact,
             &built.outcomes,
-            built.counts.theorems_disputed,
+            built.disputes("Sym<Probe>", d),
         );
     }
 }
 
 /// `Sym<Interval>` — the EXACT witness, and the lane the driver
-/// replays in: a definite non-zero sign here is a certified proof, so
-/// the contradiction is a soundness question and the assertion is
-/// right. What this row PINS is the charge's arm at this scalar — the
-/// count is zero in every cell because `Interval::WITNESS` is `Exact`,
-/// which routes a contradiction to the `debug_assert!` and never to
-/// the column, so a count here is that const having moved.
+/// replays in: a definite non-zero sign here is a certified proof, so a
+/// theorem it contradicts is a soundness defect in one of the two
+/// channels, and the instrument finds none in any cell.
 #[test]
 fn sym11_the_far_placement_never_contradicts_at_sym_interval() {
     use geom_core::Interval;
@@ -477,10 +452,8 @@ fn sym11_the_far_placement_never_contradicts_at_sym_interval() {
         })
         .unwrap_or_else(|m| {
             panic!(
-                "d={d:e}: the EXACT witness contradicted its own form — a certified bracket \
-                 that excludes zero and a form that is the zero polynomial cannot both be \
-                 right, so one of the two channels does not contain its real. That is a \
-                 soundness defect in a channel and a DIFFERENT unit: {m}"
+                "d={d:e}: the build panicked at the EXACT witness — a symbolic zero whose \
+                 certified enclosure excludes 0 is a soundness defect in a channel: {m}"
             )
         });
         assert_lane(
@@ -488,7 +461,7 @@ fn sym11_the_far_placement_never_contradicts_at_sym_interval() {
             d,
             &cell(d).exact,
             &built.outcomes,
-            built.counts.theorems_disputed,
+            built.disputes("Sym<Interval>", d),
         );
     }
 }

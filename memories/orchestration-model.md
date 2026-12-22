@@ -23,16 +23,19 @@ standing rules:
   the work", except the switch runbook, which is read only when
   switching.
 - The protocol of each experiment it has in flight
-  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/MODEL-COMPARE-PROTOCOL.md`).
+  (`docs/DESIGN-FORK-PROTOCOL.md`, `docs/REVIEWER-COMPARE-PROTOCOL.md`).
 
 Ev's standing instructions for implementation work:
 
 - The top-level agent is **orchestrator and (meta-)reviewer**: central
   planning and design decisions stay with it; coding and reviews are
   delegated to subagents, which may spawn their own. **Which model
-  runs a phase comes from the experiments** ([[experiments]]); where
-  none specifies it, use the default, or whatever you would normally
-  choose (Ev, 2026-11-10).
+  runs a phase**: an implementer and its fix pass run on Opus,
+  whichever version is current, and a reviewer runs on the model its
+  experiment gives it (Ev, 2026-12-22): the review tiers below name
+  the experiment. Any other phase an experiment specifies follows that
+  experiment ([[experiments]]); anywhere else, use the default, or
+  whatever you would normally choose (Ev, 2026-11-10).
 - **Prioritize latency: parallelize whenever possible** (Ev,
   2026-11-14). Wall-clock time to done is the cost to minimize. Work
   that does not depend on other work — lanes, reviews, designers,
@@ -58,8 +61,15 @@ Ev's standing instructions for implementation work:
   - **Orchestrator's read**: a mechanical change, where neither
     correctness nor style is meaningfully at risk, merges on green CI
     and the orchestrator's own read — no review lane.
-  - **Single review** (the default): one reviewer, its model drawn
-    by the model comparison. A STYLE review
+  - **Single review** (the default): one reviewer, on the model
+    drawn for it, Opus or Fable, by
+    `docs/REVIEWER-COMPARE-PROTOCOL.md` ([[experiments]]), an easy
+    unit's review included; read it at dispatch.
+    **When Fable's usage limit is exhausted**, a single review the
+    orchestrator judges low-risk runs on Opus without asking Ev, and
+    the unit's log says so; any other single review waits for Ev,
+    who is asked, with the reset time, whether to proceed on Opus or
+    pause. A STYLE review
     (`docs/prompts/reviewer-style-lane.md`), or a FULL review — claims
     to falsify alongside the style questions — where the unit carries
     a meaningful chance of correctness bugs. That is a feel for the
@@ -69,7 +79,7 @@ Ev's standing instructions for implementation work:
   - **Dual review**: logic that is especially tricky, or an
     architectural or design decision whose impact is broad or which
     would be hard to change later. Its two reviewers are one Opus and
-    one Fable, and how they run is `docs/MODEL-COMPARE-PROTOCOL.md`'s
+    one Fable, and how they run is `docs/REVIEWER-COMPARE-PROTOCOL.md`'s
     alone ([[experiments]]), so read it at dispatch.
 - **Continue autonomously** to the next genuine branch point. High-
   confidence design PRs (dominant-argument conventions, faithful
@@ -116,11 +126,14 @@ Ev's standing instructions for implementation work:
   arguments are still live, often that the question beneath them
   has not been asked yet. Reconciliation ends with an agreed
   recommendation or a split stated so Ev can rule on it. Only then
-  open the `[ev]` PR:
-  its body carries each designer's `For Ev` section verbatim, labelled
-  A, B (and C), **never saying which model wrote which** (Ev, 2026-09-25:
-  so Ev's judgement is not biased). Act on the `For the orchestrator`
-  sections yourself. Every such fork is a row in the design-fork
+  open the `[ev]` PR. Its body is one decision document that you
+  write from the reconciled recommendation
+  (`docs/prompts/ev-pr.md`). A split is stated by label, A,
+  B (and C), with each side's argument, **never saying which model
+  wrote which** (Ev, 2026-09-25: so Ev's judgement is not biased).
+  The reports stay with the fork's record on its analysis branch.
+  Act yourself on what a report says apart from the design (missing
+  context, errors in the brief, defects off the question). Every such fork is a row in the design-fork
   experiment ([[experiments]]), recorded per
   `docs/DESIGN-FORK-PROTOCOL.md`.
 - **Keep an orchestrator log of decisions made unilaterally** and keep
@@ -168,6 +181,16 @@ Ev's standing instructions for implementation work:
   A render is `render.yml`'s own `render(<lane>)` commit, `[skip ci]` on
   a branch whose `[render]` commit is the green one. A commit that
   reaches code re-earns the gate.
+- **Merging is your judgement, and CI is a tool for it, not a ritual**
+  (Ev, 2026-11-22 and 2026-11-23). You can always merge when you think
+  that is right. A check still running, or still queued, is no reason
+  to wait where the risk is low. Examples: a straightforward conflict
+  with main, resolved; a head whose earlier hosted run was green and
+  has since gained only tests, text or a small reviewed change; a
+  reviewed PR whose jobs sit in an hours-long runner queue, once its
+  lane has run on that head what the gate would have, listed in the PR
+  body. Read the hosted run when it lands: a red in it that is the
+  PR's is a red main, and that lane fixes it first.
 - **State-sync records RIDE THE UNIT'S OWN PR (Ev, 2026-08-27)** — a
   unit's ledger row and log entries go on as one more commit to that
   unit's branch, **LAST, after every review is delivered** (an experiment row

@@ -5,9 +5,9 @@
 //! wall is a rational-quadratic spline chart whose two boundary rows
 //! are the edge's rims, each an arc carried by a circle and charted as
 //! `Pcurve::IsoArc`. Re-charting the wall with its `u` reversed (the
-//! same surface, `reversed_u`) leaves each rim running AGAINST the
-//! chart's `u`, as an imported wall's rim may: its start is the chart's
-//! `u₁` corner, not its `u₀` one.
+//! same surface on `u ∈ [−1, 0]`, `reversed_u`) leaves each rim running
+//! AGAINST the chart's `u`, as an imported wall's rim may: its start is
+//! the chart's `u₁` corner, not its `u₀` one.
 //!
 //! A second fixture closes the chart in `v`: a quarter tube whose wall
 //! is ONE face on the exact rational torus net, its outer equator a
@@ -18,7 +18,7 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2};
 use geom::{NurbsSurface, Surface};
-use geom_brep::{CertifyError, EdgeDescriptionSpec, PlaneNurbsRefusal, SsiLimb, SurfacePair};
+use geom_brep::{EdgeDescriptionSpec, SurfacePair};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
@@ -27,7 +27,7 @@ use sweep::{TubeWindow, tube_along_arc};
 use topo::construction::Construct;
 use topo::construction::FaceSurface;
 use topo::pcurves::PcurveMintError;
-use topo::{Body, EulerOpError, FaceKey, HalfEdgeKey, Pcurve};
+use topo::{Body, FaceKey, HalfEdgeKey, Pcurve};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -37,8 +37,9 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// A prism whose profile's second edge is a semicircle (bulge 1), so
-/// its wall's rims are half-period arcs, `breaks` mirror-symmetric and
+/// A prism whose profile's second edge is a semicircle (bulge 1), which
+/// the loft cuts into two quarter walls, so each wall's rims are
+/// quarter arcs of one sub-arc, `breaks` mirror-symmetric and
 /// the wall reversible in `u` bitwise.
 fn semicircle_prism() -> Body<f64> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
@@ -56,21 +57,34 @@ fn semicircle_prism() -> Body<f64> {
         .into_body()
 }
 
-/// The arc wall and its two rim half-edges, `v = 0` first.
+/// The first quarter wall of the arc and its two rim half-edges, `v = 0`
+/// first.
 fn arc_wall(body: &Body<f64>) -> (FaceKey, [HalfEdgeKey; 2]) {
-    let mut rims: Vec<(f64, HalfEdgeKey)> = body
+    let rims: Vec<(f64, HalfEdgeKey)> = body
         .pcurves()
         .filter_map(|(h, c)| match c.pcurve() {
-            Pcurve::IsoArc { p0, .. } => Some((p0.y, h)),
+            image @ Pcurve::IsoArc { .. } => image.iso_arc_segment().map(|(p0, _)| (p0.y, h)),
             _ => None,
         })
         .collect();
-    rims.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let [(_, bottom), (_, top)] = rims.as_slice() else {
-        panic!("the arc wall's two rims are its IsoArc rows: {rims:?}")
+    assert_eq!(
+        rims.len(),
+        4,
+        "two quarter walls, each with two IsoArc rows: {rims:?}"
+    );
+    let face = rims
+        .iter()
+        .map(|&(_, h)| body.face_of_half_edge(h).unwrap())
+        .min()
+        .unwrap();
+    let mut own: Vec<(f64, HalfEdgeKey)> = rims
+        .into_iter()
+        .filter(|&(_, h)| body.face_of_half_edge(h) == Some(face))
+        .collect();
+    own.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let [(_, bottom), (_, top)] = own.as_slice() else {
+        panic!("the quarter wall's two rims are its IsoArc rows: {own:?}")
     };
-    let face = body.face_of_half_edge(*bottom).unwrap();
-    assert_eq!(body.face_of_half_edge(*top), Some(face), "one wall");
     (face, [*bottom, *top])
 }
 
@@ -85,15 +99,15 @@ fn derived(body: &Body<f64>, h: HalfEdgeKey) -> Result<Pcurve<f64>, PcurveMintEr
 /// `(p0.x, pd.x, p0.y, pd.y)` of an IsoArc image: where it starts, how
 /// far `u` moves, its row, and how far `v` moves.
 fn arc(image: &Pcurve<f64>) -> (f64, f64, f64, f64) {
-    match image {
-        Pcurve::IsoArc { p0, pd, .. } => (p0.x, pd.x, p0.y, pd.y),
-        other => panic!("an arc rim's image is an IsoArc: {other:?}"),
+    match image.iso_arc_segment() {
+        Some((p0, pd)) => (p0.x, pd.x, p0.y, pd.y),
+        None => panic!("an arc rim's image is an IsoArc: {image:?}"),
     }
 }
 
 /// **A rim against the chart's `u` takes its reversed row.** Each rim
-/// derives the IsoArc that starts at `u = 1` and runs to `u = 0` on its
-/// own row, and the mint certifies and stores exactly that row. The native wall is
+/// derives the IsoArc that starts at the reversed chart's `u₁ = 0` and
+/// runs to its `u₀ = −1` on its own row, and the mint certifies and stores exactly that row. The native wall is
 /// the control: the same rims, forward. (Tier 3 is not read: the lifted
 /// re-chart leaves the rims' descriptions naming the old chart.)
 #[test]
@@ -111,7 +125,7 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
     let mut reversed = body.clone();
     let face = reversed.get_face(wall).unwrap();
     let (key, sense) = (face.surface, face.sense);
-    let Some(Surface::Nurbs(net)) = reversed.get_surface(key).cloned() else {
+    let Ok(Surface::Nurbs(net)) = reversed.get_surface(key).cloned() else {
         panic!("the arc wall is a spline chart")
     };
     // Lifts RechartUnvouched and RechartStrandsDescriptions: the wall
@@ -121,7 +135,7 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
         .set_face_surface_unvouched_for_tests(
             wall,
             FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u().unwrap())),
+                surface: Surface::Nurbs(std::sync::Arc::new(net.reversed_u())),
                 sense: !sense,
             },
         )
@@ -129,8 +143,8 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
     for (h, row) in rims.into_iter().zip([0.0, 1.0]) {
         assert_eq!(
             arc(&derived(&reversed, h).unwrap()),
-            (1.0, -1.0, row, 0.0),
-            "{h:?}: the rim runs from u = 1 to u = 0 on its own row"
+            (0.0, -1.0, row, 0.0),
+            "{h:?}: the rim runs from u = 0 to u = −1 on its own row"
         );
     }
     assert_eq!(
@@ -142,8 +156,8 @@ fn a_rim_against_the_charts_u_takes_its_reversed_row() {
         let stored = reversed.pcurve(h).expect("the rim's row is stored");
         assert_eq!(
             arc(stored.pcurve()),
-            (1.0, -1.0, row, 0.0),
-            "{h:?}: the stored row runs from u = 1 to u = 0 on its own row"
+            (0.0, -1.0, row, 0.0),
+            "{h:?}: the stored row runs from u = 0 to u = −1 on its own row"
         );
     }
 }
@@ -197,18 +211,13 @@ fn a_half_rim_takes_its_rows_arc() {
     }
 }
 
-/// **An `Intersection` circle on a spline chart is refused at the
-/// door, on the certificate's own image.** The spline Intersection certificate
-/// takes a circle carrier and reads it as it reads a spline, so the
-/// rim's circle restated as the cap × wall `Intersection` reaches limb
-/// 2: its chart image, degree 1 over the schedule's feet, misses the
-/// semicircle by its chord error, and the hull measures that past ε at
-/// a break where the circle's own foot is on the wall. The refusal says
-/// the image misses, not that the exact circle is off its surfaces.
-/// `nurbs_iso_derive` offers an `Intersection` circle the door does
-/// certify to the arc rim, and keeps the rim only where it certifies.
+/// **An `Intersection` circle on a spline chart certifies at the door.**
+/// The spline Intersection certificate takes a circle carrier and reads
+/// it as it reads a spline, so the rim's circle restated as the cap ×
+/// wall `Intersection` reaches limb 2 on the wall's image of it, which
+/// follows the semicircle's bend in the chart, and the three limbs hold.
 #[test]
-fn an_intersection_circle_on_a_spline_wall_is_refused_at_the_door() {
+fn an_intersection_circle_on_a_spline_wall_certifies_at_the_door() {
     let mut body = semicircle_prism();
     let (_, [bottom, _]) = arc_wall(&body);
     let edge = body.get_half_edge(bottom).unwrap().edge;
@@ -224,33 +233,11 @@ fn an_intersection_circle_on_a_spline_wall_is_refused_at_the_door() {
         pair: SurfacePair::new(s1, s2),
         selector: geom_brep::CurveSelector::Witness(geom.carrier().eval(0.5 * (t0 + t1))),
     };
-    let before = format!("{body:?}");
-    let refused = body.set_edge_curve(edge, spec, tol());
-    let Err(EulerOpError::Certification {
-        error: ref error @ CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb { limb, margin }),
-    }) = refused
-    else {
-        panic!(
-            "the rim's circle is refused at a limb of the spline Intersection certificate: {refused:?}"
-        )
-    };
-    assert_eq!(
-        limb,
-        SsiLimb::ImageMiss,
-        "limb 2 refuses it at a break where the circle is on the wall"
-    );
-    let miss = margin.diagnostic_f64_for_error_text().value();
+    let restated = body.set_edge_curve(edge, spec, tol());
     assert!(
-        miss.is_some_and(|m| (band().zero()..1e-2).contains(&m)),
-        "the chord error, measured past ε: {miss:?}"
+        restated.is_ok(),
+        "the rim's circle certifies as the spline Intersection: {restated:?}"
     );
-    let words = error.to_string();
-    assert!(
-        words.contains("own image of the carrier misses the carrier's foot path")
-            && words.contains("not shown off its surfaces"),
-        "the refusal names the image, not the carrier: {words}"
-    );
-    assert_eq!(format!("{body:?}"), before, "the body is untouched");
 }
 
 /// The quarter tube's major and minor radii.
@@ -325,7 +312,7 @@ fn seam_tube() -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
     let on_torus = |body: &Body<f64>, h: HalfEdgeKey| {
         matches!(
             body.face_surface(body.face_of_half_edge(h).unwrap()),
-            Some(Surface::Torus { .. })
+            Ok(Surface::Torus { .. })
         )
     };
     let equators: Vec<_> = body
@@ -333,9 +320,10 @@ fn seam_tube() -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
         .filter(|(_, e)| on_torus(&body, e.he_plus) && on_torus(&body, e.he_minus))
         .map(|(k, e)| {
             let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
-            let geom::Curve3::Circle(geom::Circle { radius, .. }) = *curve.carrier() else {
+            let geom::Curve3::Circle(conic_k) = *curve.carrier() else {
                 panic!("an equator is a circle")
             };
+            let radius = conic_k.radius();
             (radius, k)
         })
         .collect();

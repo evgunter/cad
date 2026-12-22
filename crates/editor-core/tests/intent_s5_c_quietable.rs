@@ -2,22 +2,22 @@
 //! have quieted it** (spec §4 "Severity and the refusing path"; CHECKS
 //! DS6; D10 `[assertions.quiet]`).
 //!
-//! `InterferenceFinding::quietable` asks the quieting rule itself: a
-//! finding is quietable exactly when some holding `Gap ≤ −δ` over a pair
-//! of its bounding faces (one of each copy, either role order) would
-//! quiet it, and `enforce_checks` at `Error` refuses exactly the loud
-//! quietable ones. Each row authors every such candidate in turn and
-//! holds the finding to both.
+//! `InterferenceFinding::quieting` asks the quieting rule itself: a
+//! finding carries a pair exactly when some holding `Gap ≤ −δ` over a
+//! pair of its bounding faces (one of each copy, either role order)
+//! would quiet it, the pair it carries is one that does, and
+//! `enforce_checks` at `Error` refuses exactly the loud findings that
+//! carry one. Each row authors every such candidate in turn and holds
+//! the finding to all three.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus;
 use crate::fixture::{ang, in_world, insert, len, len2, place, scl, slid, square};
 use editor_core::{
-    AssertionRelation, AssertionVerdict, Bodies, ChecksConfig, FaceSite, Formula, Frame,
-    InterferenceFinding, LoopProgram, MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity, SitedRef, ValuePayload,
-    enforce_checks,
+    AssertionRelation, Bodies, ChecksConfig, FaceSite, Formula, Frame, InterferenceFinding,
+    LoopProgram, MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, Severity, enforce_checks,
 };
 use geom_core::Tol;
 
@@ -76,17 +76,42 @@ fn outline(h: f64) -> LoopProgram<Formula> {
 /// `doc` with a holding-or-not `Gap(outer, inner) ≤ −1e-5`, and the
 /// assertion.
 fn with_gap(doc: &ProfileDoc, outer: &FaceSite, inner: &FaceSite) -> (ProfileDoc, RecipeNodeId) {
-    let node = |var| {
-        doc.operation_of(var)
-            .expect("a copy is a placement's output")
+    gap_over(
+        doc,
+        [
+            face_of(doc, outer.copy.var, outer.face.clone()),
+            face_of(doc, inner.copy.var, inner.face.clone()),
+        ],
+    )
+}
+
+/// **The face `name` of the copy `copy`, as a measure reads it**: off the
+/// copy read plainly, or, where a binder yields the copy, off its member
+/// at the binder's own key, `xs[k]` (D10 `[repetition]`).
+fn face_of(
+    doc: &ProfileDoc,
+    copy: editor_core::VarId,
+    name: editor_core::StableName,
+) -> editor_core::Operand {
+    let read = editor_core::Operand::Var(copy);
+    let body = if doc.yielding(copy).is_some() {
+        crate::fixture::member_here(doc, read)
+    } else {
+        editor_core::BodyRead::plain(read)
     };
+    editor_core::Operand::Select {
+        body: Box::new(body),
+        names: vec![name],
+    }
+}
+
+/// `Gap(outer, inner) ≤ −1e-5` over two operands: the document after
+/// it, and the assertion.
+fn gap_over(doc: &ProfileDoc, refs: [editor_core::Operand; 2]) -> (ProfileDoc, RecipeNodeId) {
     let (d, measure) = crate::fixture::measure_node(
         doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
-        vec![
-            SitedRef::new(node(outer.copy.var), outer.face.clone()),
-            SitedRef::new(node(inner.copy.var), inner.face.clone()),
-        ],
+        refs.to_vec(),
     );
     let value = crate::fixture::value_of(&d, measure);
     insert(
@@ -99,54 +124,182 @@ fn with_gap(doc: &ProfileDoc, outer: &FaceSite, inner: &FaceSite) -> (ProfileDoc
     )
 }
 
-/// **The rule `quietable` states, held on `doc`**: for each of its
-/// interference findings, whether some holding `Gap ≤ −1e-5` over a pair
-/// of its bounding faces (one of each copy, both role orders) quiets it
-/// is exactly `quietable`; and `Error` refuses exactly when a loud
-/// quietable finding is present. Answers each finding's `quietable`.
+/// **The rule `quieting` states, held on `doc`**: for each of its
+/// interference findings, whether some `Gap ≤ −1e-5` over a pair of its
+/// bounding faces (one of each copy, both role orders), written in the
+/// rule's language (each face by the name its copy holds it by, and a
+/// family member's also by the name its member wraps, so the assertion
+/// reaches the index) and holding at every member, quiets it is exactly
+/// whether it carries a pair (completeness, and soundness); a
+/// `Gap ≤ −1e-5` over the references it carries holds at every member
+/// and quiets it; and `Error` refuses exactly when a loud finding
+/// carrying a pair is present. Answers whether each finding carries one.
 fn holds_the_rule(label: &str, doc: &ProfileDoc) -> Vec<bool> {
+    quieting_orders(label, doc)
+        .iter()
+        .map(|orders| !orders.is_empty())
+        .collect()
+}
+
+/// [`holds_the_rule`], answering for each finding the role orders
+/// `(outer, inner)` of its bounding faces a holding `Gap` over quiets it.
+fn quieting_orders(label: &str, doc: &ProfileDoc) -> Vec<Vec<(FaceSite, FaceSite)>> {
     let found = findings(doc);
     assert!(!found.is_empty(), "{label}: the premise, an overlap");
     let mut quietable = Vec::new();
     for finding in &found {
         let Overlap::Bounded { faces } = &finding.overlap else {
             assert!(
-                !finding.quietable,
+                finding.quieting.is_none(),
                 "{label}: an unlocalized overlap: {finding:?}"
             );
-            quietable.push(false);
+            quietable.push(Vec::new());
             continue;
         };
-        let mut quieted = false;
+        let quiets_by = |(d, assertion): (ProfileDoc, RecipeNodeId)| {
+            let run = corpus::eval::<f64>(&d);
+            crate::a_check_carries_the_assertion_that_quiets_it::verdicts(&run, assertion)
+                .iter()
+                .all(|&holds| holds)
+                && findings(&d).iter().any(|f| {
+                    f.a == finding.a
+                        && f.b == finding.b
+                        && matches!(&f.overlap, Overlap::Bounded { faces: held } if held == faces)
+                        && f.quiet == Some(assertion)
+                })
+        };
+        // A face as its copy's read is written: by the name the copy
+        // holds it by, and, for a family's member, by the name the
+        // member wraps too.
+        let written = |site: &FaceSite| {
+            let mut names = vec![site.face.clone()];
+            if let [editor_core::RoleSeg::Member { of, .. }] = site.face.path.as_slice() {
+                names.push((**of).clone());
+            }
+            names
+                .into_iter()
+                .map(|name| face_of(doc, site.copy.var, name))
+                .collect::<Vec<_>>()
+        };
+        let mut orders = Vec::new();
         for x in faces.iter().filter(|s| s.copy == finding.a) {
             for y in faces.iter().filter(|s| s.copy == finding.b) {
                 for (outer, inner) in [(x, y), (y, x)] {
-                    let (d, assertion) = with_gap(doc, outer, inner);
-                    let run = corpus::eval::<f64>(&d);
-                    let holds = matches!(
-                        run.value(assertion).map(|v| &v.payload),
-                        Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
-                    );
-                    quieted |= holds
-                        && findings(&d).iter().any(|f| {
-                            matches!(&f.overlap, Overlap::Bounded { faces: held } if held == faces)
-                                && f.quiet == Some(assertion)
-                        });
+                    let mut quieted = quiets_by(with_gap(doc, outer, inner));
+                    for o in written(outer) {
+                        for i in written(inner) {
+                            quieted |= quiets_by(gap_over(doc, [o.clone(), i]));
+                        }
+                    }
+                    if quieted {
+                        orders.push((outer.clone(), inner.clone()));
+                    }
                 }
             }
         }
+        let quieted = !orders.is_empty();
+        if let Some(pair) = &finding.quieting {
+            assert!(
+                faces.contains(&pair.outer) && faces.contains(&pair.inner),
+                "{label}: the pair is two of the bounding faces: {finding:?}"
+            );
+            let [outer, inner] = &pair.references;
+            assert!(
+                quiets_by(gap_over(doc, [outer.operand(doc), inner.operand(doc)])),
+                "{label}: a Gap over the carried references quiets it: {finding:?}"
+            );
+        }
         assert_eq!(
-            finding.quietable, quieted,
-            "{label}: quietable is whether an assertion quiets it: {finding:?}"
+            finding.quieting.is_some(),
+            quieted,
+            "{label}: a pair is carried exactly where an assertion quiets it: {finding:?}"
         );
-        quietable.push(quieted);
+        quietable.push(orders);
     }
     assert_eq!(
         refused_at_error(doc),
-        found.iter().any(|f| f.quietable && f.is_loud()),
-        "{label}: Error refuses exactly a loud quietable finding"
+        found.iter().any(|f| f.quieting.is_some() && f.is_loud()),
+        "{label}: Error refuses exactly a loud finding that carries a pair"
     );
+    recourse_is_rendered_from_the_pair(label, doc);
     quietable
+}
+
+/// **An interference finding's recourse is rendered from the pair it
+/// carries**: a loud finding carrying a pair offers the negative `Gap`
+/// over it, by its two faces' names; one carrying none names moving and
+/// combining alone; a quiet one offers nothing.
+fn recourse_is_rendered_from_the_pair(label: &str, doc: &ProfileDoc) {
+    let by = editor_core::Speaker::of(doc);
+    for found in &report(doc).findings {
+        let editor_core::CheckEvidence::Interference { finding } = &found.evidence else {
+            continue;
+        };
+        let said = editor_core::Said(found, by).sentence().to_string();
+        let ending = match (&finding.quieting, found.quiet) {
+            (_, Some(_)) => {
+                assert!(
+                    !said.contains("Recourse"),
+                    "{label}: a quiet finding offers nothing: {said}"
+                );
+                continue;
+            }
+            (Some(pair), None) => format!(
+                " — Recourse: move the two apart, combine them with a boolean if they are one \
+                 body, or, for a fit meant to interfere, assert a negative Gap between {}",
+                pair.said(by)
+            ),
+            (None, None) => {
+                " — Recourse: move the two apart, or combine them with a boolean if they are one \
+                 body"
+                    .to_owned()
+            }
+        };
+        assert!(
+            said.ends_with(&ending),
+            "{label}: the recourse is {ending:?}: {said}"
+        );
+    }
+}
+
+/// **An overlap a family's copy bounds carries the family's `Gap`, and
+/// one between two members of a family carries none.** Fins sunk into
+/// their base overlap it, each member against the one base, and caps
+/// sunk into their fins overlap them, the member at `k` of each family:
+/// a `Gap` over the face each member names (the fins' foot and the
+/// base's top; the caps' foot and the fins' top), each written off its
+/// family read plainly, reaches the index, holds at every member, and
+/// quiets each member's overlap, so each finding carries it and refuses
+/// at `Error` while loud. Fins closer than their width overlap each
+/// other, two members of one family, which no assertion the rule reads
+/// separates: no pair, no refusal.
+///
+/// *Breaks if* a finding carries a pair the rule does not take as
+/// written, or carries none where a family `Gap` would quiet it, so
+/// that `Error` passes an overlap the document could say.
+#[test]
+fn an_overlap_a_familys_copy_bounds_carries_the_familys_gap() {
+    use crate::a_check_carries_the_assertion_that_quiets_it::{family, fins_at};
+    let sunk = fins_at(3, 0.75, (0.9, 0.0)).0;
+    let capped = {
+        let (doc, k, _) = fins_at(3, 0.75, (1.0, 0.0));
+        let (doc, cap) = crate::blocks::block(doc, (0.25, 0.5), (0.5, 1.5), 0.5);
+        family(doc, cap, k, 0.75, (2.15, 0.0)).0
+    };
+    let touching = fins_at(3, 0.2, (1.0, 0.0)).0;
+    for (label, doc, carries) in [
+        ("fins sunk into their base", sunk, true),
+        ("caps sunk into their fins", capped, true),
+        ("fins overlapping each other", touching, false),
+    ] {
+        let doc = editor_core::test_support::assemble_world_copies(doc, Tol::witness());
+        let quietable = holds_the_rule(label, &doc);
+        assert!(
+            quietable.iter().all(|&q| q == carries),
+            "{label}: every finding carries a pair: {carries}: {quietable:?}"
+        );
+        assert_eq!(refused_at_error(&doc), carries, "{label}: Error refuses");
+    }
 }
 
 /// **A pin bottoming through a blind bore is quietable, and refuses at
@@ -163,13 +316,44 @@ fn a_blind_bore_pin_is_quietable_and_refuses_until_quieted() {
     let (doc, plate) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![holed.into(), floor.into()]),
+            members: Bodies::spelled(vec![holed.into(), floor.into()]),
         },
     );
     let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
     let (doc, _) = place(doc, plate);
     let (doc, _) = in_world(doc, pin, &Frame::translation([0.0, 0.0, -0.2]));
     assert_eq!(holds_the_rule("blind bore", &doc), vec![true]);
+}
+
+/// **The blind-bore pin quiets alike when both copies stand turned and
+/// off the origin**: the same plate and pin, each turned a quarter turn
+/// about `z` and moved off the origin. They stand under two maps, and
+/// the gather computes in the plate's frame (`Framed::computing_among`),
+/// so the overlap is localized there, where the product's faces and
+/// carriers stand, the pin moved into it once; the rule holds as it does
+/// at rest. That a product in a shared frame localizes in it, moving no
+/// copy, is `product_finishes_once`'s
+/// `a_product_in_one_shared_frame_localizes_in_it_moving_no_copy`.
+#[test]
+fn a_blind_bore_pin_in_a_turned_frame_is_quietable() {
+    let doc = ProfileDoc::empty_derived("s5c-q-blind-turned", Tol::witness());
+    let (doc, holed) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
+    let (doc, floor) = prism(doc, vec![outline(1.0)], 0.5);
+    let (doc, floor) = slid(doc, holed, floor, [0.0, 0.0, -0.5]);
+    let (doc, plate) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![holed.into(), floor.into()]),
+        },
+    );
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
+    let turned = |z: f64| Frame {
+        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        translation: [3.0, 1.0, 2.0 + z],
+    };
+    let (doc, _) = in_world(doc, plate, &turned(0.0));
+    let (doc, _) = in_world(doc, pin, &turned(-0.2));
+    assert_eq!(holds_the_rule("blind bore, turned", &doc), vec![true]);
 }
 
 /// **A coaxial press fit is quietable** (a curved pair): a `Gap` between
@@ -195,7 +379,7 @@ fn a_headed_press_fit_is_not_quietable() {
     let (doc, pin) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![shank.into(), head.into()]),
+            members: Bodies::spelled(vec![shank.into(), head.into()]),
         },
     );
     let (doc, _) = place(doc, plate);
@@ -203,61 +387,340 @@ fn a_headed_press_fit_is_not_quietable() {
     assert_eq!(holds_the_rule("headed press", &doc), vec![false]);
 }
 
-/// **A ball in a concentric socket is not quietable, and refuses at no
-/// severity.** The containment check has no sphere lane, so a holding
-/// `Gap` between the socket and the ball turns the finding unlocalized
-/// rather than quieting it
-/// (`work/atrest/the-containment-check-has-no-sphere-lane.md`).
-#[test]
-fn a_ball_in_a_concentric_socket_is_not_quietable() {
-    let ball = |doc: ProfileDoc, r: f64| {
-        let meridian = LoopProgram::Chain(vec![
+/// A closed meridian through `points`, straight between them, revolved a
+/// full turn about its profile's y axis.
+fn spun(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
+    let mut steps = vec![ProgramStep::At(len2([points[0].0, points[0].1]))];
+    steps.extend(
+        points[1..]
+            .iter()
+            .map(|&(x, y)| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))),
+    );
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    revolved(doc, steps)
+}
+
+/// A ball of radius `r` about the origin, its poles on its profile's y
+/// axis.
+fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
+    revolved(
+        doc,
+        vec![
             ProgramStep::At(len2([0.0, -r])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, r])),
                 b: scl(1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let (doc, p) = insert(
-            doc,
-            Node::Profile(ProfileProgram {
-                loops: vec![meridian],
-                ids: Vec::new(),
-                on: None,
-            }),
-        );
-        insert(
-            doc,
-            crate::fixture::revolve_about(
-                p,
-                (0.0, 0.0),
-                crate::fixture::along_y(),
-                ang(std::f64::consts::TAU),
-            ),
-        )
-    };
-    let doc = ProfileDoc::empty_derived("s5c-q-ball", Tol::witness());
+        ],
+    )
+}
+
+fn revolved(doc: ProfileDoc, chain: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(chain)],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    insert(
+        doc,
+        crate::fixture::revolve_about(
+            p,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            ang(std::f64::consts::TAU),
+        ),
+    )
+}
+
+/// `node`'s output placed in the world `y` up.
+fn up(doc: ProfileDoc, node: RecipeNodeId, y: f64) -> ProfileDoc {
+    stood(doc, node, &Frame::translation([0.0, y, 0.0]))
+}
+
+/// `node`'s output stood in the world at `frame`.
+fn stood(doc: ProfileDoc, node: RecipeNodeId, frame: &Frame) -> ProfileDoc {
+    let read = editor_core::Operand::Var(doc.output(node, 0).expect("a body"));
+    in_world(doc, read, frame).0
+}
+
+/// A quarter turn about `y`, then a move by `by`.
+fn quarter_about_y(by: [f64; 3]) -> Frame {
+    Frame {
+        columns: [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+        translation: by,
+    }
+}
+
+/// A ball of radius 1 with a concentric cavity of radius `cavity`, each
+/// with its poles on its profile's y axis.
+fn socket(doc: ProfileDoc, cavity: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, outer) = ball(doc, 1.0);
-    let (doc, cavity) = ball(doc, 0.5);
-    let (doc, cavity) = slid(
+    let (doc, hollow) = ball(doc, cavity);
+    let (doc, hollow) = slid(
         doc,
         editor_core::Operand::output(outer, 0),
-        editor_core::Operand::output(cavity, 0),
-        [0.0, 0.0, 0.0],
+        editor_core::Operand::output(hollow, 0),
+        [0.0; 3],
     );
-    let (doc, socket) = insert(
+    insert(
         doc,
         Node::Subtract {
             from: editor_core::Operand::output(outer, 0).into(),
-            tool: cavity.into(),
+            tool: hollow.into(),
+        },
+    )
+}
+
+/// **A ball pressed into a socket is quietable in either role order**
+/// (a sphere pair), wherever the two charts' poles and seams lie: a ball
+/// of radius 0.52 in a socket of 0.5, concentric, off the socket's
+/// centre by `[0.008, 0.012, 0.004]` (inside the interference, so the
+/// ball's near side still reads −0.005 into the socket), and concentric
+/// with its poles a quarter turn about `x` from the socket's. Each
+/// overlap lies between the two carriers (outside the socket's, inside
+/// the ball's), so a `Gap` between the socket and the ball quiets it,
+/// the socket first or the ball, and unasserted it refuses at `Error`.
+/// Turned, the regions past the two carriers are built on charts a
+/// quarter turn apart: each follows its own carrier's chart.
+#[test]
+fn a_ball_in_a_socket_is_quietable() {
+    let x_quarter = Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [0.0; 3],
+    };
+    for (label, at) in [
+        ("concentric", Frame::translation([0.0; 3])),
+        ("off centre", Frame::translation([0.008, 0.012, 0.004])),
+        ("poles turned", x_quarter),
+    ] {
+        let doc = ProfileDoc::empty_derived("s5c-q-ball", Tol::witness());
+        let (doc, socket) = socket(doc, 0.5);
+        let (doc, b) = ball(doc, 0.52);
+        let (doc, _) = place(doc, socket);
+        let doc = stood(doc, b, &at);
+        let [orders] = quieting_orders(label, &doc)
+            .try_into()
+            .unwrap_or_else(|o: Vec<_>| panic!("{label}: one finding: {o:?}"));
+        assert_eq!(orders.len(), 2, "{label}: in both role orders: {orders:?}");
+    }
+}
+
+/// **A ball in a dimple shallower than a hemisphere is quietable**: a
+/// disc plate under `y = 0` cut by a sphere of radius 0.4 about
+/// `y = 0.3`, and a ball of radius 0.42 about the same point. The ball
+/// meets the plate in the dimple's cap alone, and the overlap lies
+/// between the two spheres, so a `Gap` between the dimple and the ball
+/// quiets it.
+#[test]
+fn a_ball_in_a_shallow_dimple_is_quietable() {
+    let doc = ProfileDoc::empty_derived("s5c-q-dimple", Tol::witness());
+    let (doc, disc) = spun(doc, &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.0, 0.0)]);
+    let (doc, cut) = ball(doc, 0.4);
+    let (doc, cut) = slid(
+        doc,
+        editor_core::Operand::output(disc, 0),
+        editor_core::Operand::output(cut, 0),
+        [0.0, 0.3, 0.0],
+    );
+    let (doc, plate) = insert(
+        doc,
+        Node::Subtract {
+            from: editor_core::Operand::output(disc, 0).into(),
+            tool: cut.into(),
         },
     );
-    let (doc, b) = ball(doc, 0.52);
-    let (doc, _) = place(doc, socket);
-    let b = editor_core::Operand::Var(doc.output(b, 0).expect("a ball"));
-    let (doc, _) = in_world(doc, b, &Frame::translation([0.0, 0.0, 0.0]));
-    assert_eq!(holds_the_rule("ball in socket", &doc), vec![false]);
+    let (doc, b) = ball(doc, 0.42);
+    let (doc, _) = place(doc, plate);
+    let doc = up(doc, b, 0.3);
+    assert_eq!(holds_the_rule("ball in dimple", &doc), vec![true]);
+}
+
+/// **A ball pressed into a plate's top is quietable** (a plane and a
+/// sphere): a disc plate under `y = 0` and a ball of radius 0.5 about
+/// `y = 0.45`, its poles on the plate's normal. The overlap is the cap
+/// below the top, inside the ball, so a `Gap` between the top and the
+/// ball quiets it.
+#[test]
+fn a_ball_pressed_into_a_plates_top_is_quietable() {
+    let doc = ProfileDoc::empty_derived("s5c-q-ball-plate", Tol::witness());
+    let (doc, plate) = spun(doc, &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.0, 0.0)]);
+    let (doc, b) = ball(doc, 0.5);
+    let (doc, _) = place(doc, plate);
+    let doc = up(doc, b, 0.45);
+    assert_eq!(holds_the_rule("ball on plate", &doc), vec![true]);
+}
+
+/// **An overlap reaching past a sphere's carrier stays loud under every
+/// holding `Gap`**: the region past the carrier finds it, so the
+/// finding carries no pair. A socket of 0.5 with a post of radius 0.1
+/// standing in its cavity up to `y = −0.3`, and a ball of 0.52 about the
+/// centre: the overlap holds the post's foot, inside the socket's
+/// carrier, so `Gap(socket, ball)` holds in both role orders and quiets
+/// neither. A plate with a dome of 0.52 about a point 0.1 under its top,
+/// and a block sunk 0.1 into the plate, its socket of 0.5 opening at its
+/// bottom about the same point: the overlap holds the slab the block is
+/// sunk by, outside the dome's carrier, so `Gap(dome, socket)` holds and
+/// stays loud. The ball and the block stand a quarter turn about `y`,
+/// keeping their seams off the other part's
+/// ([`two_revolves_with_aligned_seams_are_loud_today`]), so it is the
+/// region that decides each.
+///
+/// *Breaks if* the region past a sphere's carrier is built too small or
+/// away from the carrier, so that its intersection with the overlap is
+/// empty and the finding carries a `Gap` that does not bound it.
+#[test]
+fn an_overlap_past_a_spheres_carrier_is_loud() {
+    let post = {
+        let doc = ProfileDoc::empty_derived("s5c-q-post", Tol::witness());
+        let (doc, socket) = socket(doc, 0.5);
+        let (doc, post) = spun(doc, &[(0.0, -0.7), (0.1, -0.7), (0.1, -0.3), (0.0, -0.3)]);
+        let (doc, post) = slid(
+            doc,
+            editor_core::Operand::output(socket, 0),
+            editor_core::Operand::output(post, 0),
+            [0.0; 3],
+        );
+        let (doc, posted) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(vec![
+                    editor_core::Operand::output(socket, 0).into(),
+                    post.into(),
+                ]),
+            },
+        );
+        let (doc, b) = ball(doc, 0.52);
+        let (doc, _) = place(doc, posted);
+        stood(doc, b, &quarter_about_y([0.0; 3]))
+    };
+    let sunk = {
+        let doc = ProfileDoc::empty_derived("s5c-q-dome", Tol::witness());
+        let (doc, plate) = spun(doc, &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.0, 0.0)]);
+        let (doc, dome) = ball(doc, 0.52);
+        let (doc, dome) = slid(
+            doc,
+            editor_core::Operand::output(plate, 0),
+            editor_core::Operand::output(dome, 0),
+            [0.0, -0.1, 0.0],
+        );
+        let (doc, domed) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(vec![
+                    editor_core::Operand::output(plate, 0).into(),
+                    dome.into(),
+                ]),
+            },
+        );
+        let (doc, solid) = spun(doc, &[(0.0, -0.1), (0.8, -0.1), (0.8, 0.9), (0.0, 0.9)]);
+        let (doc, cut) = ball(doc, 0.5);
+        let (doc, cut) = slid(
+            doc,
+            editor_core::Operand::output(solid, 0),
+            editor_core::Operand::output(cut, 0),
+            [0.0, -0.1, 0.0],
+        );
+        let (doc, block) = insert(
+            doc,
+            Node::Subtract {
+                from: editor_core::Operand::output(solid, 0).into(),
+                tool: cut.into(),
+            },
+        );
+        let (doc, _) = place(doc, domed);
+        stood(doc, block, &quarter_about_y([0.0; 3]))
+    };
+    for (label, doc) in [
+        ("post in the socket", post),
+        ("dome under a sunk block", sunk),
+    ] {
+        // The rule's own answer: every candidate pair a holding `Gap`
+        // over would be taken for, its region asked. The sweep
+        // `holds_the_rule` runs over every pair costs a full run of the
+        // checks each, which these fixtures make long.
+        let [finding] = findings(&doc)
+            .try_into()
+            .unwrap_or_else(|f: Vec<_>| panic!("{label}: one finding: {f:?}"));
+        assert!(
+            matches!(finding.overlap, Overlap::Bounded { .. })
+                && finding.is_loud()
+                && finding.quieting.is_none(),
+            "{label}: bounded, loud, and no pair quiets it: {finding:?}"
+        );
+    }
+}
+
+/// **A press fit whose overlap is bounded by a cone is quietable**: a
+/// pin of radius 0.505, chamfered to 0.45 at its end, bottoms in a
+/// 0.5 bore short of the bore's far end, so its chamfer's cone bounds
+/// the overlap beside the two cylinders and the plate's bottom. The
+/// cone's reach bounds the regions past the two cylinders, so a `Gap`
+/// between the bore and the pin's wall quiets it.
+#[test]
+fn a_press_fit_ending_in_a_chamfer_is_quietable() {
+    // A quarter turn about the axis keeps the pin's seams off the bore's:
+    // unturned, the bore's seam crosses the cone's on the overlap's own
+    // boundary, which keeps the fit loud, a defect
+    // (`work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`,
+    // pinned by `two_revolves_with_aligned_seams_are_loud_today`).
+    let doc = chamfered_press(&quarter_about_y([0.0; 3]));
+    assert_eq!(holds_the_rule("chamfered press fit", &doc), vec![true]);
+}
+
+/// The chamfered press fit of
+/// [`a_press_fit_ending_in_a_chamfer_is_quietable`], the pin stood at
+/// `pin_at`.
+fn chamfered_press(pin_at: &Frame) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("s5c-q-chamfer", Tol::witness());
+    let (doc, plate) = spun(doc, &[(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]);
+    let (doc, pin) = spun(
+        doc,
+        &[
+            (0.0, -0.5),
+            (0.505, -0.5),
+            (0.505, 0.6),
+            (0.45, 0.655),
+            (0.0, 0.655),
+        ],
+    );
+    let (doc, _) = place(doc, plate);
+    stood(doc, pin, pin_at)
+}
+
+/// **Two revolved parts whose seams lie at one azimuth are loud today,
+/// though a `Gap` between them holds**: the defect
+/// `work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`
+/// records. Each part revolved about `y` and stood at the identity puts
+/// its seam at the same azimuth, and where two seams cross on the
+/// overlap's own boundary the census records a contact with a row,
+/// which `localize`'s `covered` reads as a touch no assertion speaks
+/// for. The chamfered press fit unturned crosses the bore's seam with
+/// the cone's; a ball of 0.5 pressed 0.03 up the shared pole axis into
+/// a socket of 0.5 crosses the two spheres' seams on the circle where
+/// they meet. Turned, each is quietable
+/// ([`a_press_fit_ending_in_a_chamfer_is_quietable`],
+/// [`a_ball_in_a_socket_is_quietable`]'s off-centre ball). A fix turns
+/// this row's verdicts to `true`.
+#[test]
+fn two_revolves_with_aligned_seams_are_loud_today() {
+    let chamfer = chamfered_press(&Frame::translation([0.0; 3]));
+    let raised = {
+        let doc = ProfileDoc::empty_derived("s5c-q-ball-raised", Tol::witness());
+        let (doc, socket) = socket(doc, 0.5);
+        let (doc, b) = ball(doc, 0.5);
+        let (doc, _) = place(doc, socket);
+        up(doc, b, 0.03)
+    };
+    for (label, doc) in [
+        ("chamfer, seams aligned", chamfer),
+        ("ball raised, seams aligned", raised),
+    ] {
+        assert_eq!(holds_the_rule(label, &doc), vec![false], "{label}");
+    }
 }
 
 /// **Two pins in two bores of one pair are not quietable, and refuse at
@@ -277,7 +740,7 @@ fn two_press_fits_between_one_pair_are_not_quietable() {
     let (doc, pins) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![left.into(), right.into()]),
+            members: Bodies::spelled(vec![left.into(), right.into()]),
         },
     );
     let (doc, _) = place(doc, plate);
@@ -342,7 +805,10 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
         let [loud] = findings(&doc)
             .try_into()
             .unwrap_or_else(|f: Vec<_>| panic!("{pose_name}: one finding: {f:?}"));
-        assert!(loud.is_loud() && loud.quietable, "{pose_name}: {loud:?}");
+        assert!(
+            loud.is_loud() && loud.quieting.is_some(),
+            "{pose_name}: {loud:?}"
+        );
         for (why, outer, inner, quiets) in [
             ("bore first", (p, bore.clone()), (q, wall.clone()), true),
             ("pin first", (q, wall.clone()), (p, bore.clone()), true),

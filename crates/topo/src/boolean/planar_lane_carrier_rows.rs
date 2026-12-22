@@ -121,8 +121,7 @@ pub(super) fn on_face(
 ) -> Vec<Point3<f64>> {
     let (x, contacts) = got.unwrap_or_else(|e| panic!("the sweep reads the arc: {e:?}"));
     contacts
-        .a_on_b
-        .iter()
+        .on(crate::boolean::Operand::A)
         .filter(|c| c.record.face == face)
         .map(|c| {
             x.vertex_points()
@@ -199,6 +198,41 @@ fn an_arc_crossing_a_plane_face_once_is_split_where_it_crosses() {
     let got = on_face(sweep_a(&a, &b), face);
     let want = [(x, y), (1.5, 0.0)];
     assert!(lands_at(&got, &want), "on the face at {want:?}: {got:?}");
+}
+
+/// **An arc crossing a face on the face's trim edge is split there: two
+/// aligned bodies.** The arc and brick of
+/// [`an_arc_crossing_a_plane_face_once_is_split_where_it_crosses`], the
+/// brick's side now starting where the arc crosses (`y` from the
+/// crossing's own), so the arc crosses the face `x = 1.5` on that face's
+/// bottom edge. The crossing is the ring composite's, a searched root,
+/// admitted only inside the bracket its walk closed on about the
+/// residual's sign change, and its reach along the arc is that bracket's
+/// length, inside the band's zero, so the boundary reading at it is every
+/// candidate's: the sweep splits the arc and the brick's edge together
+/// at the crossing, one vertex pair.
+#[test]
+fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
+    let (mx, h) = (0.4, 1.0);
+    let (x, y) = bezier(mx, h, 5.0 / 6.0);
+    assert!((x - 1.5).abs() < 1e-12, "the arc crosses x = 1.5: {x}");
+    let (b, _) = brick_face((1.5, 4.5), (y, 3.0), Vec3::new(-1.0, 0.0, 0.0));
+    let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
+    let (swept, contacts) =
+        sweep_a(&a, &b).unwrap_or_else(|e| panic!("the sweep reads the arc: {e:?}"));
+    let split: Vec<Point3<f64>> = contacts
+        .vv()
+        .map(|c| {
+            swept
+                .vertex_points()
+                .find_map(|(v, p)| (v == c.record.a).then_some(p))
+                .expect("a contact's vertex is in the swept sheet")
+        })
+        .collect();
+    assert!(
+        lands_at(&split, &[(x, y)]) && contacts.len() == 1,
+        "the arc and the brick's edge are split together at ({x}, {y}): {contacts:?}"
+    );
 }
 
 /// **A spiric that dips through a plane face and back refuses.** Its ends
@@ -301,5 +335,50 @@ fn an_arc_touching_a_plane_inside_the_face_escalates() {
             "the composite's reading escalates"
         ),
         other => panic!("the arc touches the face: {other:?}"),
+    }
+}
+
+/// **A touch inside the span of a one-sidedly covered spline that ends on
+/// the plane still refuses.** The quadratic B-spline (knots
+/// `0, 0, 0, 1, 2, 2, 2`) starts on the brick's face `y = ½`, runs below
+/// it, comes back to touch it inside its second knot span and ends `0.9`
+/// below. Its depths below the plane are `0.3·h`, `h`'s Bézier
+/// coefficients `(0, c₁, 0.02)` on the first span and `(0.02, −√0.06, 3)`
+/// on the second, whose discriminant is zero (`b₁² = b₀·b₂`): a double
+/// root at `s = (b₀ − b₁)/(b₀ − 2b₁ + b₂)`. The cover says the span
+/// stands on the face's outer side and one end is on the plane, so the
+/// event is that end's; the touch is still a window the face holds.
+#[test]
+fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
+    use super::curved_lane_spline_rows::{cover_all, spline_sheet_on, sweep_declared};
+    use crate::boolean::CoverSide;
+    let (b0, b2) = (0.02f64, 3.0f64);
+    let b1 = -(b0 * b2).sqrt();
+    let c1 = 2.0 * b0 - b1;
+    let h = |s: f64| b0 * (1.0 - s).powi(2) + 2.0 * b1 * s * (1.0 - s) + b2 * s * s;
+    let at = (b0 - b1) / (b0 - 2.0 * b1 + b2);
+    assert!(
+        0.0 < at && at < 1.0 && h(at).abs() < 1e-15 && h(at - 0.05) > 1e-3 && h(at + 0.05) > 1e-3,
+        "the oracle touches the plane inside its second span: h({at}) = {}",
+        h(at)
+    );
+    let depth = [0.0, c1, b1, b2].map(|c| 0.3 * c);
+    let xs = [0.4, 0.7, 1.1, 1.5];
+    let control: Vec<Point3<f64>> = xs
+        .iter()
+        .zip(depth)
+        .map(|(&x, d)| Point3::new(x, 0.5 - d, 0.0))
+        .collect();
+    let (a, _, edge) = spline_sheet_on(
+        &[0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+        &control,
+        &[1.0; 4],
+        Vec3::unit_z(),
+    );
+    let (b, _) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
+    let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
+    match sweep_declared(&a, &b, &declared) {
+        Err(BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { .. }) => {}
+        other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
 }

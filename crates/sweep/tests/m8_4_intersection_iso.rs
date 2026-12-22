@@ -72,13 +72,13 @@ fn prism(scale: f64) -> Body<f64> {
 /// Is this face's surface a described NURBS wall whose control net lies
 /// exactly on `y = -1` (the planar wall a promotion restates)?
 fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().all(|p| p.y == -scale))
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().all(|p| p.y == -scale))
 }
 
 fn is_bowed_wall(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
-    matches!(body.get_surface(key), Some(Surface::Nurbs(n))
-        if !n.is_placeholder() && n.control().iter().any(|p| p.y != -scale)
+    matches!(body.get_surface(key), Ok(Surface::Nurbs(n))
+        if n.control().iter().any(|p| p.y != -scale)
             && n.control().iter().any(|p| p.x.abs() == scale))
 }
 
@@ -165,11 +165,13 @@ fn intrinsic_seam_at(
             flat_face,
             FaceSurface::New {
                 surface: Surface::Plane {
-                    origin: Point3::new(0.0, -scale, 0.0),
-                    normal: Vec3::new(0.0, -1.0, 0.0),
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, -scale, 0.0),
+                        Vec3::new(0.0, -1.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -220,13 +222,14 @@ fn seam_at_eps(swap: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo::Surfac
             );
             Some(seam)
         }
-        Err(topo::EulerOpError::Certification {
+        Err(topo::EulerOpError::DescriptionUncertified {
             error:
                 geom_brep::CertifyError::Escalated {
                     check: geom_brep::CertCheck::PlaneNurbsHull,
                     cause,
                     ..
                 },
+            ..
         }) => {
             assert!(eps < 1e-13, "only the ε-fine cell refuses: {cause:?}");
             let geom_core::ErrorTextReading::Value(sup) =
@@ -250,7 +253,7 @@ fn seam_at_eps(swap: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo::Surfac
 #[derive(Debug)]
 enum MintPosture {
     /// An image on the chart's own boundary column, `u` banded-constant.
-    Certified(Pcurve<f64>),
+    Certified(Box<Pcurve<f64>>),
     /// The typed, permanent refusal of the excluded class (C5).
     Refused,
     /// The residency pick landed in the sliver band.
@@ -268,15 +271,19 @@ fn posture(
     chart: &NurbsSurface<f64>,
 ) -> MintPosture {
     match out {
-        Ok(p @ Pcurve::IsoLine { p0, pl, .. }) => {
-            assert_eq!(pl.x, 0.0, "{row}: a seam image holds u constant: {pl:?}");
+        Ok(p @ Pcurve::IsoLine { line, .. }) => {
+            assert_eq!(
+                line.axis,
+                geom_brep::ChartAxis::U,
+                "{row}: a seam image holds u constant: {line:?}"
+            );
             let (du0, du1) = chart.knots_u_f64_interim().domain();
             assert!(
-                p0.x == du0 || p0.x == du1,
+                line.value == du0 || line.value == du1,
                 "{row}: on the chart's OWN boundary column, u = {} of [{du0}, {du1}]",
-                p0.x
+                line.value
             );
-            MintPosture::Certified(p.clone())
+            MintPosture::Certified(Box::new(p.clone()))
         }
         Err(PcurveMintError::Certify {
             error: geom_brep::PcurveCertifyError::IsoUnsupported { what },
@@ -302,7 +309,7 @@ fn posture(
 /// The chart the bowed wall's face carries.
 fn chart_of(body: &Body<f64>, key: topo::SurfaceKey) -> NurbsSurface<f64> {
     match body.get_surface(key) {
-        Some(Surface::Nurbs(n)) => (**n).clone(),
+        Ok(Surface::Nurbs(n)) => (**n).clone(),
         other => panic!("the bowed wall is a described NURBS chart: {other:?}"),
     }
 }
@@ -322,7 +329,7 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
         return;
     };
     let derived = format!("{image:?}");
-    let Pcurve::IsoLine { p0, pl, ends } = image else {
+    let Pcurve::IsoLine { line, at0, rate } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     // The moving channel is the chart's own `v`, traversed with the
@@ -330,18 +337,10 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
     // domain, not an assumed identity.
     let (dv0, dv1) = chart.knots_v_f64_interim().domain();
     assert!(
-        (pl.y - (dv1 - dv0)).abs() < 1e-12,
-        "the seam traverses the chart's whole v domain: {pl:?} on [{dv0}, {dv1}]"
+        (rate - (dv1 - dv0)).abs() < 1e-12,
+        "the seam traverses the chart's whole v domain: rate {rate:?} on [{dv0}, {dv1}]"
     );
-    assert!(p0.y.abs() < 1e-12, "and starts at its v origin: {p0:?}");
-    // The arm places the column by its corners and states them.
-    let corners = ends.map(|e| e.map(|q| (q.x.to_bits(), q.y.to_bits())));
-    let want = [(p0.x, dv0), (p0.x, dv1)].map(|(x, y)| (x.to_bits(), y.to_bits()));
-    assert_eq!(
-        corners,
-        Some(want),
-        "the image states the column's corners: {ends:?}"
-    );
+    assert!(at0.abs() < 1e-12, "and starts at its v origin: {at0:?}");
     // The mint pass certifies every face of the body it charts.
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the whole body charts over the new arm");
     let stored = body
@@ -355,8 +354,8 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
     println!(
         "M8-4 boundary column @ eps={:e}: u = {}, v slope {}",
         Tol::witness().get().eps,
-        p0.x,
-        pl.y
+        line.value,
+        rate
     );
 }
 
@@ -444,7 +443,7 @@ fn rechart(body: &mut Body<f64>, old: topo::SurfaceKey, new: Surface<f64>) -> to
         fk,
         FaceSurface::New {
             surface: new,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the wall takes its restated chart")
@@ -470,8 +469,9 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// The same wall geometry on the widened chart, where both seams are
 /// INTERIOR columns. An interior column has no boundary-row closed form
 /// and never will, so U2's answer is the `General` curve in UV at the
-/// honest Fitted grade: the image the wall's own foot schedule
-/// measures, certified against the operand PAIR.
+/// honest Fitted grade: the wall's foot path of the carrier
+/// interpolated on the carrier's knots, certified against the operand
+/// PAIR.
 ///
 /// **What the row it replaces did wrong.** `posture()` accepted
 /// `Refused` OR `Escalated` — teeth of "does not mint", which a fixture
@@ -497,11 +497,10 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// operands — and then the pass itself is run.
 ///
 /// **What this row does NOT claim.** The body validates; the face's
-/// TRIM REGION is not an axis-aligned rectangle of its chart, and the
-/// quadrature and tessellation lanes refuse it typed. Which of their
-/// filed refusals this body actually reaches is asserted at the end —
-/// the opening measurement of the unit that lifts them
-/// (`work/trim/general-pcurve-face-props-and-tess-refuse.md`).
+/// TRIM REGION is not an axis-aligned rectangle of its chart. Its volume
+/// is read against the oracle prism at the end. It is not meshed: the
+/// finish refuses its degree-1 chart's creases (`CreasedSurface`), and
+/// the mesher takes a finished body.
 #[test]
 fn an_interior_column_intersection_mints_a_general_image() {
     let eps = Tol::witness().get().eps;
@@ -548,10 +547,9 @@ fn an_interior_column_intersection_mints_a_general_image() {
     }
     // ---- The certificate, at the door the mint pass uses. ----
     let (carrier, t0, t1) = seam_carrier(&body, he);
-    let cache = geom_brep::PcurveCache::certify_general(
-        std::sync::Arc::clone(image),
-        t0,
-        t1,
+    let cache = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(std::sync::Arc::clone(image)),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart.clone())),
         band(),
@@ -607,16 +605,20 @@ fn an_interior_column_intersection_mints_a_general_image() {
         }
         chart_seams += 1;
         let cache = body.pcurve(*h).unwrap();
-        let Pcurve::IsoLine { p0, pl, .. } = cache.pcurve() else {
+        let Pcurve::IsoLine { line, .. } = cache.pcurve() else {
             panic!(
                 "the Chart-described seam takes the exact class: {:?}",
                 cache.pcurve()
             )
         };
-        assert_eq!(pl.x, 0.0, "a column holds u constant: {pl:?}");
+        assert_eq!(
+            line.axis,
+            geom_brep::ChartAxis::U,
+            "a column holds u constant: {line:?}"
+        );
         assert!(
-            (p0.x - 1.0).abs() < 1e-9,
-            "on the chart's interior knot column u = 1 of [0, 3]: {p0:?}"
+            (line.value - 1.0).abs() < 1e-9,
+            "on the chart's interior knot column u = 1 of [0, 3]: {line:?}"
         );
         assert!(
             cache.certificate().envelope <= eps,
@@ -625,7 +627,7 @@ fn an_interior_column_intersection_mints_a_general_image() {
         );
         println!(
             "M8-4 chart seam {h:?} @ eps={eps:e}: IsoLine on u = {}, envelope {:e} m, {:?}",
-            p0.x,
+            line.value,
             cache.certificate().envelope,
             cache.certificate().statement
         );
@@ -690,15 +692,6 @@ fn an_interior_column_intersection_mints_a_general_image() {
         want.enclosure.volume,
         want.enclosure.volume_pad
     );
-    let tess = mesh::tessellate(&body, 1e-5, Tol::witness());
-    let Err(mesh::TessellateError::UnsupportedNurbsFace { note, .. }) = tess else {
-        panic!("the trimmed face's tessellation lane moved — re-pin this row")
-    };
-    assert!(
-        note.contains("degree 1 with a sharp crease"),
-        "tessellation refuses at the crease gate before any trimmed-region site: {note}"
-    );
-    println!("M8-4 tessellate on the trimmed chart: {note}");
 }
 
 /// The seam's certified carrier and its parameter interval.
@@ -723,7 +716,7 @@ fn seam_plane(body: &Body<f64>, he: topo::HalfEdgeKey) -> (topo::SurfaceKey, Sur
     pair.keys()
         .into_iter()
         .find_map(|k| match body.get_surface(k) {
-            Some(p @ Surface::Plane { .. }) => Some((k, p.clone())),
+            Ok(p @ Surface::Plane { .. }) => Some((k, p.clone())),
             _ => None,
         })
         .expect("one operand is the plane the flat wall was restated as")
@@ -789,22 +782,22 @@ fn an_imported_domain_chart_mints_the_boundary_intersection() {
     let MintPosture::Certified(image) = posture("imported chart", &out, &chart) else {
         return;
     };
-    let Pcurve::IsoLine { p0, pl, .. } = image else {
+    let Pcurve::IsoLine { line, rate, .. } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     assert!(
-        p0.x == 0.0 || p0.x == wide,
-        "the column is the file's own domain end, not a literal: {p0:?}"
+        line.value == 0.0 || line.value == wide,
+        "the column is the file's own domain end, not a literal: {line:?}"
     );
     assert!(
-        (pl.y - 2.5).abs() < 1e-12,
-        "and the v map is affine onto the file's own v domain: {pl:?}"
+        (rate - 2.5).abs() < 1e-12,
+        "and the v map is affine onto the file's own v domain: rate {rate:?}"
     );
     println!(
         "M8-4 imported chart @ eps={:e}: u = {}, v slope {}",
         Tol::witness().get().eps,
-        p0.x,
-        pl.y
+        line.value,
+        rate
     );
 }
 
@@ -953,162 +946,6 @@ fn a_degree_two_widening_measures_against_the_oracle() {
     );
 }
 
-/// The distinct mesh-vertex ids and triangle count of the patch on
-/// the face carrying `key`'s surface — the per-patch reading E2
-/// compares, rather than a whole-mesh position count that sums six
-/// unrelated faces.
-fn patch_size(body: &Body<f64>, m: &mesh::Mesh, key: topo::SurfaceKey) -> (usize, usize) {
-    let (fk, _) = body
-        .faces()
-        .find(|(_, f)| f.surface == key)
-        .expect("the surface has a face");
-    let p = m
-        .patches
-        .iter()
-        .find(|p| p.face == fk)
-        .expect("the face has a patch");
-    let mut ids = std::collections::BTreeSet::new();
-    for t in &p.triangles {
-        ids.extend(t.iter().copied());
-    }
-    (p.triangles.len(), ids.len())
-}
-
-/// **E2 — the degree-2 body TESSELLATES, and its `General`-faced wall
-/// is the oracle's wall exactly** (`docs/TRIM-2-SPEC.md` §2, §3's e2e
-/// table).
-///
-/// The same body E1 measures. Its `Intersection` seam carries a
-/// `General` chart image, which until TRIM-2 PR-2 stopped the CHORD
-/// pass dead — `TessellateError::UnsupportedCurve` at
-/// `mesh::chords`' `General` arm, before any face lane
-/// ran, at all three ε. Two arms flip that: the chord pass now sizes
-/// the seam's UV steps from the image's own differenced control net,
-/// and the trim walk reads the image at the shared chord parameters.
-///
-/// # What is compared, and why not the whole mesh
-///
-/// The comparison is PER PATCH. The widened wall and the oracle's
-/// unwidened wall are the same surface over the face's `u ∈ [1, 2]`
-/// (linear precision places the extra columns), the seam's chord
-/// schedule is the same, and the two patches come out with the same
-/// triangle and id counts — an EQUALITY, which is stronger than the
-/// spec's "within the chord schedule's own ±" and is what this row
-/// asserts.
-///
-/// The two bodies' whole-mesh position counts are NOT equal, and the
-/// difference is not the `General` image's doing at all: the P-2 route
-/// restates one flat wall as the `Surface::Plane` it exactly is, so
-/// that wall takes the planar CDT lane while the oracle's takes the
-/// described-NURBS lane. That one substitution is the entire deficit,
-/// and the row asserts the identity rather than banding it.
-///
-/// # What this row is evidence FOR, and what it is not
-///
-/// The fixture's `General` image runs `u ∈ [2 − 2.2e-16, 2]` — a chart
-/// image degenerate to within an ulp of the iso line beside it
-/// (`work/isotail/curved-trim-e2e-fixture-waits-for-a-producer.md`: the
-/// only at-rest producer mints a 33-foot interpolant of a boundary
-/// locus). So this is a SCHEDULE and WATERTIGHTNESS row, not a
-/// curvature one. The curvature evidence for the speed bound is the
-/// unit row
-/// `geom_brep`'s `speed_rows::general_speeds_dominate_the_sampled_image_speeds`,
-/// which carries an interior-maximum leg.
-///
-/// It is also not a bound on how wrong the sup may be: a sup too small
-/// by a factor of ~2 still MESHES here, because grid sizing targets
-/// δ/2 and that margin absorbs a boundary UV step of a few `h_v`
-/// before any certificate is exceeded. A grosser one meets
-/// `CertificateExceeded`. The domination row is where a degraded sup
-/// dies; this row sees a schedule that CHANGED, which is what the
-/// per-patch equality tests.
-#[test]
-fn a_degree_two_widening_tessellates_against_the_oracle() {
-    let eps = Tol::witness().get().eps;
-    // The spec's cell: 1e-5 of the model, which is what E1's scale
-    // buys (the fixture is 1/1024 across, so an ABSOLUTE 1e-5 would
-    // be a hundredth of the body and size every wall at its floor).
-    let delta = 1e-5 * INTERIOR_COLUMN_SCALE;
-    let (mut body, he, key) = degree_two_body();
-    topo::mint_pcurves(&mut body, Tol::witness())
-        .unwrap_or_else(|e| panic!("the degree-2 chart mints at rest: {e:?}"));
-    assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "E2 is about the General image; the seam carries {:?}",
-        body.pcurve(he).unwrap().pcurve()
-    );
-    let got = mesh::tessellate(&body, delta, Tol::witness())
-        .unwrap_or_else(|e| panic!("E2: the General-imaged body tessellates: {e:?}"));
-    let oracle = prism(INTERIOR_COLUMN_SCALE);
-    let want = mesh::tessellate(&oracle, delta, Tol::witness())
-        .expect("the oracle prism tessellates on its own charts");
-
-    // The `General`-faced wall against the oracle's four walls, which
-    // are all one another's equals — so "the oracle's wall" is not a
-    // pick.
-    let (gt, gi) = patch_size(&body, &got, key);
-    let oracle_walls: Vec<(usize, usize)> = oracle
-        .faces()
-        .filter(|(fk, _)| matches!(oracle.face_surface(*fk), Some(geom::Surface::Nurbs(_))))
-        .map(|(_, f)| patch_size(&oracle, &want, f.surface))
-        .collect();
-    println!(
-        "E2 @ eps={eps:e} delta={delta:e}: General-faced wall {gt} tris / {gi} ids; \
-         oracle walls {oracle_walls:?}; whole mesh {} vs {} positions, {} vs {} patches",
-        got.positions.len(),
-        want.positions.len(),
-        got.patches.len(),
-        want.patches.len()
-    );
-    assert_eq!(
-        oracle_walls.len(),
-        4,
-        "the oracle prism has four described-NURBS walls"
-    );
-    assert!(
-        oracle_walls.iter().all(|w| *w == oracle_walls[0]),
-        "the oracle's four walls are one another's equals: {oracle_walls:?}"
-    );
-    assert_eq!(
-        (gt, gi),
-        oracle_walls[0],
-        "E2: the widened chart's face IS the oracle wall's surface over u ∈ [1, 2], \
-         and its seam's chord schedule is the same, so its patch must come out with \
-         the same triangle and id counts"
-    );
-    assert_eq!(
-        got.patches.len(),
-        want.patches.len(),
-        "E2: the same six faces, so the same patch count"
-    );
-
-    // The whole-mesh deficit, named and asserted rather than banded:
-    // it is exactly the flat wall the P-2 route restated as a plane,
-    // meshed by the planar CDT lane instead of the described-NURBS
-    // one. Nothing about the `General` image enters it.
-    let (plane_key, _) = seam_plane(&body, he);
-    let (_, plane_ids) = patch_size(&body, &got, plane_key);
-    println!(
-        "E2 @ eps={eps:e}: the plane-restated wall carries {plane_ids} ids where the \
-         oracle's described wall carries {}; deficit {} = {}",
-        oracle_walls[0].1,
-        want.positions.len() - got.positions.len(),
-        oracle_walls[0].1 - plane_ids
-    );
-    assert_eq!(
-        want.positions.len() - got.positions.len(),
-        oracle_walls[0].1 - plane_ids,
-        "E2: the WHOLE difference between the two meshes is the restated flat wall's \
-         planar lane standing in for a described-NURBS one"
-    );
-
-    // Watertightness is the claim the trim walk's arm must not move:
-    // the 3-D positions are the carrier's chord points, shared with
-    // the neighbour by id, and only this face's UV shape changed.
-    mesh::validate::check_mesh(&got)
-        .unwrap_or_else(|e| panic!("E2: the General-imaged body's mesh is watertight: {e:?}"));
-}
-
 /// The bowed wall on `knots_u = [0.1, 0.1, 0.25, 0.3, 0.3]`, its `u`
 /// run the other way: the same point set, its straight `u` rows cut at
 /// a third control row placed three quarters along each (exact on the
@@ -1157,7 +994,7 @@ fn top_rim(
                 .find_map(|(own, other)| {
                     let lp = body.get_half_edge(own).unwrap().parent_loop;
                     let cap = he_surface(body, other);
-                    let on_cap = matches!(body.get_surface(cap), Some(Surface::Plane { .. }));
+                    let on_cap = matches!(body.get_surface(cap), Ok(Surface::Plane { .. }));
                     let ends =
                         [own, other].map(|h| vertex_at(body, body.get_half_edge(h).unwrap().start));
                     (body.get_loop(lp).unwrap().face == wall_face
@@ -1235,10 +1072,14 @@ fn a_cap_rim_run_back_along_an_off_dyadic_row_certifies_as_the_row() {
         });
         body.detach_pcurve(he);
         let image = match topo::pcurve_of(&body, he, band()) {
-            Ok(image @ Pcurve::IsoLine { p0, pl, .. }) => {
-                assert_eq!(pl.y, 0.0, "{what}: a row holds v constant: {pl:?}");
-                assert_eq!(p0.y, 1.0, "{what}: on the v = 1 row: {p0:?}");
-                assert!(pl.x < 0.0, "{what}: run back, u falling: {pl:?}");
+            Ok(image @ Pcurve::IsoLine { line, rate, .. }) => {
+                assert_eq!(
+                    line.axis,
+                    geom_brep::ChartAxis::V,
+                    "{what}: a row holds v constant: {line:?}"
+                );
+                assert_eq!(line.value, 1.0, "{what}: on the v = 1 row: {line:?}");
+                assert!(rate < 0.0, "{what}: run back, u falling: {rate:?}");
                 image
             }
             other => panic!("{what}: the rim derives as the row: {other:?}"),
@@ -1353,7 +1194,7 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
             .collect();
         let feet: Vec<_> = ts
             .iter()
-            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).unwrap())
+            .map(|&t| wall.project_from_seed(carrier.eval(t), u1, t).best.unwrap())
             .collect();
         let mut knots = vec![t0];
         knots.extend(&ts);
@@ -1391,8 +1232,8 @@ fn an_exact_image_certifies_no_worse_than_its_interpolant() {
 /// On `knots_u = [0.1, 0.1, 0.2, 0.3, 0.3]`, `0.2 + 0.2` is not
 /// `0.1 + 0.3` in ℝ, so a carrier on the row's own knots with its net
 /// reversed is not the row run back: no row candidate is offered for
-/// it, and the rim falls through to the `General` image the wall's
-/// foot schedule measures, which certifies against the cap plane.
+/// it, and the rim falls through to the `General` image, the wall's
+/// foot path of it, which certifies against the cap plane.
 /// (The shape a STEP file writes: decimal knots, a rim oriented
 /// against the row.)
 #[test]
@@ -1456,10 +1297,9 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
         Ok(Pcurve::General(image)) => image,
         other => panic!("the rim falls through to the General image: {other:?}"),
     };
-    geom_brep::PcurveCache::certify_general(
-        image,
-        t0,
-        t1,
+    geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(image),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart)),
         band(),

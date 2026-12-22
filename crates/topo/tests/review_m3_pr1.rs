@@ -96,8 +96,8 @@ fn chi(body: &Body<f64>) -> i64 {
 
 /// Plants a detached closed box component on `face` of a tier-2 body:
 /// strut + kemr (empty ring) + grow a hexahedron + mfkrh promotion of
-/// the last wall. Structural geometry (chord lines, Nurbs placeholder
-/// planes are NOT used: mef_chord mints placeholder surfaces) - fine
+/// the last wall. Structural geometry (chord lines; planes are NOT
+/// used: the faces stay pending) - fine
 /// for tiers 1-2 topology probes. Returns the promoted (detached
 /// component's) face.
 fn plant_detached_box(
@@ -178,12 +178,14 @@ fn plant_detached_box(
         .unwrap();
     body.mef_chord(chord(e_dd.he_minus, f_front.he_plus), Tol::witness())
         .unwrap();
-    body.mfkrh_plug(planted.ring, true).unwrap().face
+    body.mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
+        .face
 }
 
 /// [`common::declined_cube`] at `f64`, reduced to the two things this
 /// suite's rows take: the body, and the seed whose face survives as the
-/// top cap. Chord lines and one placeholder surface, so tiers 1-2 only.
+/// top cap. Chord lines and one pending surface slot, so tiers 1-2 only.
 fn declined_cube_and_seed() -> (Body<f64>, topo::construction::MvfsCreated) {
     let c = common::declined_cube::<f64>(Tol::witness());
     (c.body, c.seed)
@@ -275,7 +277,10 @@ fn movefac_empty_outer_face_is_own_component() {
         .unwrap();
     let planted = body.kemr(strut.he_plus, strut.he_minus).unwrap();
     // Promote the EMPTY ring directly: an empty-outer face, detached.
-    let lone_face = body.mfkrh_plug(planted.ring, true).unwrap().face;
+    let lone_face = body
+        .mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
+        .face;
     assert_eq!(validate(&body), Ok(()));
     let errs = validate_closed(&body).unwrap_err();
     let pass11 = errs
@@ -391,7 +396,7 @@ fn null_scaffold_fail_loud_audit() {
     let errs = validate_closed(&cube.body).unwrap_err();
     assert!(
         errs.iter().any(
-            |e| matches!(e, ValidationError::NullEdgeAtRest { edge } if *edge == created.edge)
+            |e| matches!(e, ValidationError::NoCarrierAtRest { edge } if *edge == created.edge)
         )
     );
     // Door 2: mass properties refuse, typed.
@@ -403,7 +408,7 @@ fn null_scaffold_fail_loud_audit() {
     )
     .unwrap_err();
     assert!(
-        matches!(err, topo::MassPropsError::NullScaffoldEdge { edge } if edge == created.edge),
+        matches!(err, topo::MassPropsError::NoCarrierEdge { edge } if edge == created.edge),
         "mass props must not skip or launder a null edge: {err:?}"
     );
     // Door 3: tier 3 refuses (volume is uncomputable, reported typed).
@@ -415,7 +420,7 @@ fn null_scaffold_fail_loud_audit() {
         .body
         .split_edge(created.edge, 0.5, Tol::witness())
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::NullScaffoldCurve { curve } if curve == created.curve));
+    assert!(matches!(err, EulerOpError::NoCarrierCurve { curve } if curve == created.curve));
     assert_eq!(dump(&cube.body), before, "failed split mutated the body");
     // Door 5: merge_coplanar_faces refuses non-tier-2 input whole.
     let err = cube.body.merge_coplanar_faces(Tol::witness()).unwrap_err();
@@ -425,7 +430,7 @@ fn null_scaffold_fail_loud_audit() {
     assert!(
         errors
             .iter()
-            .any(|e| matches!(e, ValidationError::NullEdgeAtRest { .. }))
+            .any(|e| matches!(e, ValidationError::NoCarrierAtRest { .. }))
     );
     assert_eq!(dump(&cube.body), before);
     // Door 6: revert carries the scaffold through UNCHANGED (still
@@ -877,7 +882,7 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
             line(pp, ps),
             FaceSurface::New {
                 surface: top_plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -922,7 +927,7 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
                 spec,
                 FaceSurface::New {
                     surface: top_plane.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -931,16 +936,18 @@ fn annulus_top_cube() -> (common::CubeOps<f64>, topo::FaceKey, [topo::VertexKey;
     // The center face gets a NUMERICALLY coplanar but descriptively
     // different plane (another on-plane origin) - the round-8 teeth.
     let numeric_plane = geom::Surface::Plane {
-        origin: Point3::new(0.5, 0.5, 1.0),
-        normal: Point3::new(0.0, 0.0, 1.0) - Point3::new(0.0, 0.0, 0.0),
-        u_ref: Point3::new(1.0, 0.0, 0.0) - Point3::new(0.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.5, 1.0),
+            Point3::new(0.0, 0.0, 1.0) - Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0) - Point3::new(0.0, 0.0, 0.0),
+        ),
     };
     cube.body
         .set_face_surface(
             center,
             FaceSurface::New {
                 surface: numeric_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1063,7 +1070,7 @@ fn merge_coplanar_uref_and_signed_zero_variants_merge() {
                 line(pa, pc),
                 FaceSurface::New {
                     surface: variant,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -1074,18 +1081,19 @@ fn merge_coplanar_uref_and_signed_zero_variants_merge() {
     // in-plane direction - only the FRAME differs.
     let mut uref = diagonal_split(|s| {
         let geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: carrier_frame,
         } = *s
         else {
             panic!("plane");
         };
+        let (origin, normal, u_ref) = (
+            carrier_frame.origin(),
+            carrier_frame.axis(),
+            carrier_frame.u_ref(),
+        );
         let swapped = geom_core::Vec3::new(-u_ref.y, u_ref.x, u_ref.z);
         geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref: swapped,
+            frame: geom::Frame::new(origin, normal, swapped),
         }
     });
     assert_eq!(
@@ -1101,18 +1109,23 @@ fn merge_coplanar_uref_and_signed_zero_variants_merge() {
     // numerically equal everywhere, one sign bit apart.
     let mut zero = diagonal_split(|s| {
         let geom::Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+            frame: carrier_frame,
         } = *s
         else {
             panic!("plane");
         };
+        let (origin, normal, u_ref) = (
+            carrier_frame.origin(),
+            carrier_frame.axis(),
+            carrier_frame.u_ref(),
+        );
         assert_eq!(normal.x, 0.0, "test assumes a +z top normal");
         geom::Surface::Plane {
-            origin,
-            normal: geom_core::Vec3::new(-0.0, normal.y, normal.z),
-            u_ref,
+            frame: geom::Frame::new(
+                origin,
+                geom_core::Vec3::new(-0.0, normal.y, normal.z),
+                u_ref,
+            ),
         }
     });
     assert_eq!(
@@ -1193,9 +1206,11 @@ fn merge_coplanar_nan_payload_debug_collision() {
         .get_point(cube.body.get_vertex(c1).unwrap().point)
         .unwrap();
     let nan_plane = |payload: u64| geom::Surface::Plane {
-        origin: Point3::new(0.5, 0.5, 1.0),
-        normal: geom_core::Vec3::new(f64::from_bits(payload), 0.0, 1.0),
-        u_ref: geom_core::Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.5, 1.0),
+            geom_core::Vec3::new(f64::from_bits(payload), 0.0, 1.0),
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+        ),
     };
     let split = cube
         .body
@@ -1204,7 +1219,7 @@ fn merge_coplanar_nan_payload_debug_collision() {
             line(pa, pc),
             FaceSurface::New {
                 surface: nan_plane(0x7ff8_0000_0000_0001),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -1214,7 +1229,7 @@ fn merge_coplanar_nan_payload_debug_collision() {
             top,
             FaceSurface::New {
                 surface: nan_plane(0x7ff8_0000_0000_0002),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1255,7 +1270,7 @@ fn merge_coplanar_full_plateau_atomicity() {
             center,
             FaceSurface::New {
                 surface: top_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1380,7 +1395,7 @@ fn null_edge_cannot_be_laundered_through_set_edge_curve() {
         )
         .unwrap_err();
     assert!(
-        matches!(err, EulerOpError::Certification { .. }),
+        matches!(err, EulerOpError::DescriptionUncertified { .. }),
         "a null edge accepted a certified carrier: {err:?}"
     );
     assert_eq!(dump(&cube.body), before);

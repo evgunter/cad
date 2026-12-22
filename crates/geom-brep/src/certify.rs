@@ -7,8 +7,10 @@
 //! either returns a certified [`EdgeCurve`] — whose fields are private,
 //! so **an uncertified carrier is unrepresentable** — or fails with a
 //! typed [`CertifyError`] (operation-time enforcement, D4 ¶3). The
-//! tier-3 validator re-runs the same checks at rest
-//! ([`EdgeCurve::recertify`]).
+//! tier-3 validator runs the same checks at rest
+//! ([`EdgeCurve::recertify`]), reading check 6's locus certificate where
+//! its support is the edge's as it stands
+//! ([`crate::LocusCertificate`]).
 //!
 //! # The deterministic sampling schedule (D9)
 //!
@@ -72,7 +74,8 @@ use crate::dihedral::{
     DihedralClass, FirstOrderEscalation, decide_positive, decide_reported, wedge_decided,
 };
 use crate::implicit::implicit_residual;
-use crate::keys::SurfaceKey;
+use crate::keys::{SurfaceKey, SurfaceMiss};
+use crate::locus_certificate::LocusCertificate;
 use crate::pcurve_cache::IncidenceDoor as _;
 use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, StatedDoor, chart_pcurve_over};
 use crate::recourse::{
@@ -241,11 +244,11 @@ pub enum CertCheck {
     /// (D4 ¶1), which must be definitely positive (the jet system's
     /// IFT denominator).
     TangentSecondOrder,
-    /// TangentIntersection: the C2.2 between-samples statements — the
-    /// worst sampled residual plus the certified quadratic sag bound
-    /// (`tangent_hull_sup`), and the worst sampled separation plus the
-    /// sum of both surfaces' sags (`tangent_gap_hull_sup`), each within
-    /// ε (a sup bound, never a sampled max pretending to be one).
+    /// TangentIntersection: the touch between samples — a certified
+    /// enclosure of the pair's signed separation `r₁ − σ·r₂` over the
+    /// edge, each `rᵢ` the carrier's signed distance from its surface read
+    /// on one partition both share (`tangent_gap_hull_sup`), within ε:
+    /// never a sampled max pretending to be a sup.
     TangentHull,
     /// TangentIntersection: the C2.3-style tube statement on the JET
     /// system — the sampled `|κ_rel|` minus its certified
@@ -405,7 +408,7 @@ impl core::fmt::Display for CertCheck {
             Self::TangentParallel => "the normal-parallelism defect",
             Self::TangentGap => "the surfaces' separation along their shared normal",
             Self::TangentSecondOrder => CURVATURE_DIFFERENCE,
-            Self::TangentHull => "the between-samples sag bound",
+            Self::TangentHull => "the touch's between-samples bound",
             Self::TangentTube => TUBE_CURVATURE_BOUND,
             Self::MappedSource => "the mapped-source residual",
             Self::ChartImage => "the chart-image mint",
@@ -460,6 +463,36 @@ impl core::fmt::Display for CertCheck {
     strum_discriminants(name(CertifyErrorKind), derive(strum::EnumIter), doc(hidden))
 )]
 pub enum CertifyError {
+    /// **The edge reaches definitely past the session box**
+    /// (`session_box_point`, D4 ¶4): a point known to lie on it (an end,
+    /// or its carrier's own point over its span) has a coordinate larger
+    /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`. Asked
+    /// before any other check ([`crate::session_box::edge_in_box`]), so
+    /// no residual is decided on an edge where no two spellings of a
+    /// point agree within ε.
+    OutsideSessionBox {
+        /// The box's extent less the points' reach, metres (negative).
+        margin: MarginDiag,
+    },
+    /// **The edge's cover reaches definitely past the session box**
+    /// (`session_box_reach`) and no point known to lie on it does: a
+    /// limit (`[failure.taxonomy]` row 2), not a finding that the edge
+    /// leaves the box.
+    SessionBoxUnshown {
+        /// The box's extent less the cover's reach, metres (negative).
+        margin: MarginDiag,
+    },
+    /// **The edge has no cover**, so the session box cannot bound its
+    /// region, and no finite point of it is past the box: refused at
+    /// check 0, before any check decides anything on it. Its standing is
+    /// its cause's ([`crate::session_box::EdgeUncoveredCause::refusal`]): a
+    /// carrier whose locus is unbounded is a limit, a control net that
+    /// bounds no region, a datum that is not finite or an end that is
+    /// not a finite point a defect.
+    SessionBoxUncovered {
+        /// Why the edge has no cover.
+        why: crate::session_box::EdgeUncoveredCause,
+    },
     /// The collapsed conventional description's **chart image could
     /// not be derived** for this (chart, carrier) pair (D4's mint
     /// door, `crate::chart_pcurve`).
@@ -529,6 +562,13 @@ pub enum CertifyError {
         /// The unresolved key.
         key: SurfaceKey,
     },
+    /// A surface key in the description names a pending slot: the
+    /// face it backs has no surface yet ([`SurfaceMiss::Pending`]), so
+    /// nothing can be certified against it.
+    PendingSurface {
+        /// The pending key.
+        key: SurfaceKey,
+    },
     /// A described surface is the `Nurbs` kind (no implicit form —
     /// its residual story is the SSI foot-point machinery, not this
     /// module's), or a `Nurbs` carrier arrived under a conventional
@@ -584,35 +624,6 @@ pub enum CertifyError {
     SpanMeterCollapsed {
         /// The metered length's verdict, with its reporting margin.
         verdict: Refused,
-    },
-    /// **A conic carrier stores a negative semi-axis**: a circle's
-    /// radius, or either of an ellipse's semi-axes, below zero. Every door
-    /// builds positive semi-axes, a STEP ellipse's are positive lengths,
-    /// and a signed one reverses the traversal, so the record breaks the
-    /// representation's invariant rather than spelling the same edge. The
-    /// kernel mints none, so at a build it is the caller's input and ends
-    /// in its lever (store the magnitude, flip the frame's normal to
-    /// reverse the traversal); at rest it is the stored culprit's defect,
-    /// and at the import door a damaged file. Decided once, at the head of
-    /// the span check, before any reader of the carrier's speed. Only a
-    /// definite sign is this refusal: an enclosure across zero is read
-    /// by the span check in band, and ends in its lever. A zero
-    /// semi-axis is a collapsed length, read by the span check itself
-    /// ([`CertifyError::StatedInterval`]).
-    SemiAxisNegative {
-        /// The carrier's kind.
-        carrier: geom::CurveKind,
-    },
-    /// **A conic carrier stores a semi-axis that is not a finite number**
-    /// (NaN, or infinite, or an enclosure reaching either): no length at
-    /// all, so no speed reader can meter it. Decided exactly
-    /// ([`Real::is_bounded`]), at the head of the span check beside
-    /// [`CertifyError::SemiAxisNegative`], and ended as it is: the
-    /// caller's input at a build, the stored culprit at rest, a damaged
-    /// file at the import door.
-    SemiAxisNotFinite {
-        /// The carrier's kind.
-        carrier: geom::CurveKind,
     },
     /// A periodic carrier's stored interval (a circle's, an ellipse's, a
     /// spiric's) spans definitely more than one full period beyond
@@ -726,6 +737,51 @@ pub enum CertifyError {
     /// (C12.1: per-class retirement with its proof), never a runtime
     /// fallback.
     TangentCertificateUnsupported,
+    /// `TangentIntersection` only: the carrier is a circle off the axis
+    /// of a torus or cone operand, where the tube's curvature-drift bound
+    /// has no soundness argument
+    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`;
+    /// [`crate::TangentSpanBounds::argued_drift`]). A boundary of what the
+    /// certificate reaches, never a reading of the input.
+    TangentDriftUnargued {
+        /// The operand the carrier is off the axis of.
+        surface: geom::SurfaceKind,
+    },
+    /// `TangentIntersection` only: the two surfaces' implicit gradients
+    /// agree at one sample and oppose at a later one, each decided, so
+    /// their normals change from agreeing to opposing along the edge
+    /// (through perpendicular, or at a cone's apex plane) and the pair is
+    /// not tangent along the whole edge. A finding about the
+    /// description, not about the tolerance.
+    TangentOrientationFlips {
+        /// The later sample, the first whose orientation differs from
+        /// the edge's first.
+        sample: u32,
+        /// The orientation reading there, as the classifier saw it.
+        margin: MarginDiag,
+    },
+    /// `Intersection`, `TangentIntersection` or a shared row: the one
+    /// reading of the faces' contact over the whole edge (C7,
+    /// [`crate::contact`]) decided it a crossing over one stretch and a
+    /// touch, or a crossing the other way, over the next, so the edge is
+    /// neither one crease nor one tangency along its whole span. A finding
+    /// about the description, not about the tolerance.
+    ContactTurns {
+        /// How the faces' contact turns, and where on the reader's cover
+        /// ([`crate::MixedStations::Turn`]).
+        turn: crate::MixedStations,
+    },
+    /// `Intersection` or `TangentIntersection`: the one reading of the
+    /// faces' contact over the whole edge (C7, [`crate::contact`])
+    /// decided it the other class than the samples read, a crossing along
+    /// all of an edge described tangent, or a touch along all of one
+    /// described as crossing. A finding about the description, not about
+    /// the tolerance.
+    ContactContrary {
+        /// Whether the reading decided a crossing (the samples a
+        /// tangency), rather than a touch (the samples a crease).
+        crossing: bool,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -845,7 +901,7 @@ fn row_crossing_verdict<T: Decide>(
     };
     let least = match crossing {
         crate::ssi::RowCrossing::Turns => {
-            let zero = Margin::levered(T::from_computed(0.0), extent);
+            let zero = Margin::bound_levered(0.0, extent);
             let decided = crate::dihedral::decide_reported("shared_row_turn", zero, band)
                 .map_err(escalated)?;
             return Err(CertifyError::NotTransverse {
@@ -860,8 +916,40 @@ fn row_crossing_verdict<T: Decide>(
         crate::ssi::RowCrossing::Clear(least) => least,
         crate::ssi::RowCrossing::Unread => f64::NAN,
     };
-    let margin = Margin::levered(T::from_computed(least), extent);
+    let margin = Margin::bound_levered(least, extent);
     crate::dihedral::decide_positive("shared_row_crossing", margin, band).map_err(escalated)
+}
+
+/// **An analytic pair's contact over its whole edge** (C7): the class
+/// the certificate's samples read, `tangency` or a crease, checked
+/// against the one reading of the faces' contact over the edge
+/// ([`crate::dihedral::pair_contact_class`]). A reading that does not
+/// decide the class over the whole edge (one the edge's geometry gives no
+/// means, or a crease or touch that leaves the band only short of an
+/// end) refutes nothing, and the certificate stands on its samples as an
+/// unread edge does.
+///
+/// # Errors
+///
+/// [`CertifyError::ContactTurns`] where the reading finds the contact
+/// turning along the edge; [`CertifyError::ContactContrary`] where it
+/// decides the other class over the whole edge.
+fn edge_contact<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    tangency: bool,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(), CertifyError> {
+    use crate::edge_wedge::ContactRefusal;
+    match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
+        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(()),
+        Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
+            Err(CertifyError::ContactTurns { turn })
+        }
+        Err(ContactRefusal::Contrary) => Err(CertifyError::ContactContrary { crossing: tangency }),
+    }
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,
@@ -903,11 +991,45 @@ pub fn arc_rim_check(check: crate::pcurve_cache::PcurveCheck) -> CertCheck {
     }
 }
 
+impl CertifyError {
+    /// The refusal of a surface key that handed no surface: unresolved
+    /// or pending.
+    pub fn missed(key: SurfaceKey, miss: SurfaceMiss) -> Self {
+        match miss {
+            SurfaceMiss::Stale => Self::UnresolvedSurface { key },
+            SurfaceMiss::Pending => Self::PendingSurface { key },
+        }
+    }
+}
+
 impl core::fmt::Display for CertifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::OutsideSessionBox { margin } => write!(
+                f,
+                "the edge reaches {} m past the {:e} m session box, which no coordinate of a \
+                 model may exceed (D4 ¶4)",
+                margin.readable_below_zero(),
+                geom_core::tolerance::SESSION_BOX_EXTENT
+            ),
+            Self::SessionBoxUnshown { margin } => write!(
+                f,
+                "the kernel's bound on the edge reaches {} m past the {:e} m session box, and no \
+                 point it reads on the edge does: the edge may lie inside the box or past it, and \
+                 a tighter bound, or a point read on such an edge, is not built yet",
+                margin.readable_below_zero(),
+                geom_core::tolerance::SESSION_BOX_EXTENT
+            ),
+            Self::SessionBoxUncovered { why } => write!(
+                f,
+                "{why}, so the kernel cannot show the edge inside the {:e} m session box",
+                geom_core::tolerance::SESSION_BOX_EXTENT
+            ),
             Self::UnresolvedSurface { key } => {
-                write!(f, "surface key {key:?} does not resolve")
+                write!(f, "surface key {key} does not resolve")
+            }
+            Self::PendingSurface { key } => {
+                write!(f, "surface key {key}: {}", crate::PENDING_SURFACE)
             }
             Self::StatedImageMissed { sample, margin } => {
                 CertCheck::StatedImage.write_exceeded(f, *sample)?;
@@ -993,7 +1115,7 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
-                "a two-surface description names surface {key:?} twice (a locus \
+                "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
             ),
             Self::WrapOnNonPeriodic => write!(
@@ -1004,18 +1126,6 @@ impl core::fmt::Display for CertifyError {
             Self::IntervalNotForward { verdict } => {
                 StatedSpan::Forward(ForwardReading::Decided(*verdict)).tell(STORED_INTERVAL, f)
             }
-            Self::SemiAxisNotFinite { carrier } => write!(
-                f,
-                "the {} carrier stores a semi-axis that is not a finite number, and a conic's \
-                 semi-axes are positive lengths",
-                carrier.name()
-            ),
-            Self::SemiAxisNegative { carrier } => write!(
-                f,
-                "the {} carrier stores a negative semi-axis, and a conic's semi-axes are \
-                 positive lengths",
-                carrier.name()
-            ),
             Self::SpanMeterCollapsed { verdict } => write!(
                 f,
                 "{SPAN_METER} is {} zero (margin {} m), so the stored interval has no proven \
@@ -1058,7 +1168,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::OffSide,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} is not on a side of its spline chart's \
+                "the shared row on surface {surface} is not on a side of its spline chart's \
                  domain: a spline wall's shared row is read on a domain side only"
             ),
             Self::Row {
@@ -1066,7 +1176,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Singular,
             } => write!(
                 f,
-                "the shared row on surface {surface:?} reaches a singular point of its chart \
+                "the shared row on surface {surface} reaches a singular point of its chart \
                  (a cone's apex, or the axis of a torus that is no ring torus)"
             ),
             Self::Row {
@@ -1074,7 +1184,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(Some(check)),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused at its {} check",
                 check.words()
             ),
@@ -1083,7 +1193,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(None),
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} is not the edge: its \
+                "the shared row's image on surface {surface} is not the edge: its \
                  certificate refused"
             ),
             Self::Row {
@@ -1091,8 +1201,9 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::ImageEscalated { check, cause },
             } => write!(
                 f,
-                "the shared row's image on surface {surface:?} could not be certified: its \
-                 {check:?} check was undecided — {cause}"
+                "the shared row's image on surface {surface} could not be certified: its \
+                 {} check was undecided — {cause}",
+                check.words()
             ),
             Self::Row {
                 surface,
@@ -1100,7 +1211,7 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "the walls' crossing along the shared row could not be read on surface \
-                 {surface:?}: {}",
+                 {surface}: {}",
                 r.what()
             ),
             Self::NotTransverse {
@@ -1144,6 +1255,32 @@ impl core::fmt::Display for CertifyError {
                  carriers on Plane/Cylinder/Sphere pairs (classes retire one at a time, \
                  each with its proof; no runtime fallback)"
             ),
+            Self::TangentOrientationFlips { sample, margin } => write!(
+                f,
+                "at sample {sample} the tangent edge's surfaces' normals point the other way \
+                 round from its first sample's (orientation margin {}): they change from \
+                 agreeing to opposing along it, so the surfaces are not tangent along the \
+                 whole edge",
+                margin.readable()
+            ),
+            Self::ContactTurns { turn } => write!(
+                f,
+                "{turn}: the edge is not one crease or one tangency along its whole span"
+            ),
+            Self::ContactContrary { crossing: true } => write!(
+                f,
+                "the faces cross along the whole edge, where its samples read them tangent"
+            ),
+            Self::ContactContrary { crossing: false } => write!(
+                f,
+                "the faces touch along the whole edge, where its samples read them crossing"
+            ),
+            Self::TangentDriftUnargued { surface } => write!(
+                f,
+                "the tangent edge's circle is off the axis of its {} operand, where the \
+                 jet certificate's curvature-drift bound has no soundness argument",
+                surface.word()
+            ),
             Self::Escalated {
                 check: CertCheck::TangentPlanes,
                 sample,
@@ -1179,7 +1316,11 @@ impl CertifyError {
     }
 
     /// **The decision this refusal is a refused arm of**, one per arm
-    /// (D4 ¶1 (i)), or `None` for a refusal that is no decision's: the
+    /// (D4 ¶1 (i)), or `None` for a refusal that is no certification
+    /// check's: among them the session box's, whose decisions
+    /// (`session_box_reach`, `session_box_point`) are the session's, not
+    /// a [`CertCheck`], and end by the box's one recourse wherever they
+    /// are read ([`Self::own_ending`]), as the gate's box findings do; the
     /// exhaustive match a new arm names its decision in before it
     /// compiles, which [`Self::ending`] and [`Self::decision`] both read.
     pub(crate) fn decided(&self) -> Option<Decision<'_, CertCheck>> {
@@ -1220,15 +1361,21 @@ impl CertifyError {
             Self::PlaneNurbs(refusal) => return Some(refusal.decided()),
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
             Self::Row { refusal, .. } => refusal.decision()?,
-            Self::UnresolvedSurface { .. }
+            Self::OutsideSessionBox { .. }
+            | Self::SessionBoxUnshown { .. }
+            | Self::SessionBoxUncovered { .. }
+            | Self::UnresolvedSurface { .. }
+            | Self::PendingSurface { .. }
             | Self::Unimplemented
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
+            | Self::ContactTurns { .. }
+            | Self::ContactContrary { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
-            | Self::SemiAxisNegative { .. }
-            | Self::SemiAxisNotFinite { .. }
             | Self::Band(_) => return None,
         };
         Some(Decision::Check(check, arm))
@@ -1252,28 +1399,73 @@ impl CertifyError {
     }
 
     /// The ending this door reads off the refusal itself rather than off
-    /// its decision, or `None`: a door's input interval by its span, and
-    /// a carrier's incidence by what was read, through the one map every
-    /// incidence ending goes through ([`crate::IncidenceRead::ending`]).
+    /// its decision, or `None`: a door's input interval by its span, the
+    /// session box's refusal and its limit by the box's one recourse
+    /// wherever they are read (one limit, one ending, at certification as
+    /// at the finished-body gate), an edge with no cover by its cause's
+    /// standing, and a carrier's incidence by what
+    /// was read, through the one map every incidence ending goes through
+    /// ([`crate::IncidenceRead::ending`]).
     pub(crate) fn own_ending(&self, at: ReadAt) -> Option<String> {
+        self.with_own_end(|end| end.render(at))
+    }
+
+    /// **The ending this door reads off the refusal itself, as the
+    /// decision that picks it**, handed to `f` ([`Self::own_ending`],
+    /// [`Self::standing`]). An edge described as one tangency that is
+    /// not one is a definite contradiction of the description stored or
+    /// handed in: it aborts beside its lever.
+    fn with_own_end<R>(&self, f: impl FnOnce(crate::recourse::End<'_>) -> R) -> Option<R> {
         match self {
-            Self::StatedInterval { refused } => Some(refused.ending(at)),
-            // The kernel mints no negative or non-finite semi-axis, so at
-            // a build the record is its caller's input, which the lever
-            // moves; past a build it is the stored culprit's
-            // (`RefusedSide::Unminted`).
-            Self::SemiAxisNegative { .. } | Self::SemiAxisNotFinite { .. } => Some(
-                SizedDecision {
-                    lever: SEMI_AXIS_LEVER,
-                    size: length_noun!(),
-                    passes: SizedPass::Positive,
-                    side: RefusedSide::Unminted,
-                    no_size: None,
-                }
-                .recourse(RefusedArm::SignCertain(None), at),
-            ),
-            _ => self.incidence_read().map(|read| read.ending(at)),
+            Self::StatedInterval { refused } => Some(f(refused.end())),
+            // The box's recourse: past it is definite (the geometry moves),
+            // a cover alone past it is a limit, as at the finished-body
+            // gate.
+            Self::OutsideSessionBox { .. } => Some(f(crate::recourse::End::Text(
+                crate::session_box::SESSION_BOX_RECOURSE.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            Self::SessionBoxUnshown { .. } => Some(f(crate::recourse::End::Text(
+                crate::session_box::SESSION_BOX_RECOURSE.into(),
+                Ok(geom_core::ladder::Refusal::Limit),
+            ))),
+            // A stored-data fault reads the door's defect culprit, a
+            // build's the kernel (D4 ¶1 (iv)), even for a non-finite end:
+            // a build door cannot tell a point its caller passed from one
+            // an operation constructed and handed it, so the two are one
+            // case here (`a_non_finite_end_is_the_doors_defect_wherever_it_came_from`).
+            Self::SessionBoxUncovered { why } => Some(f(match why.refusal() {
+                Ok(geom_core::ladder::Refusal::Limit) => crate::recourse::End::Text(
+                    geom_core::NOT_YET_ENDING.into(),
+                    Ok(geom_core::ladder::Refusal::Limit),
+                ),
+                _ => crate::recourse::End::Defect,
+            })),
+            Self::TangentOrientationFlips { .. } => Some(f(crate::recourse::End::Text(
+                TANGENT_ORIENTATION_FLIPS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            Self::ContactTurns { .. } => Some(f(crate::recourse::End::Text(
+                CONTACT_TURNS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            Self::ContactContrary { .. } => Some(f(crate::recourse::End::Text(
+                CONTACT_CONTRARY.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            _ => self.incidence_read().map(|read| f(read.end())),
         }
+    }
+
+    /// **This refusal's standing at `at`**, the class of [`Self::ending`]
+    /// ([`crate::recourse::Standing`]): its own ending's where the door
+    /// reads one, its decision's otherwise, and `None` for a refusal no
+    /// decision owns, whose reader ends it.
+    #[must_use]
+    pub fn standing(&self, at: impl Into<ReadAt>) -> Option<crate::recourse::Standing> {
+        let at = at.into();
+        self.with_own_end(|end| end.standing(at))
+            .or_else(|| self.decided().map(|decision| decision.standing(at)))
     }
 
     /// **The incidence read this refusal carries**
@@ -1338,12 +1530,6 @@ const TANGENT_PLANES_UNDEFINED: &str = "a surface's gradient is zero or undefine
 /// a cylinder's axis and at a sphere's centre, and an enclosure reaches one
 /// when the point and the surface's axis are enclosed apart by more
 /// than the radius, as two images of one widened map are.
-/// The lever of a [`CertifyError::SemiAxisNegative`] and a
-/// [`CertifyError::SemiAxisNotFinite`] at a build, where the record is
-/// the caller's input.
-pub(crate) const SEMI_AXIS_LEVER: &str = "store each semi-axis as its finite, positive length, and \
-     reverse the traversal by flipping the frame's normal";
-
 const TANGENT_PLANES_RECOURSE: &str = "keep the edge clear of each surface's axis or centre; over \
      a parameter box, a narrower box encloses the edge and its surfaces closer to where they are";
 
@@ -1487,9 +1673,32 @@ impl StatedSpan {
     /// is there.
     #[must_use]
     pub fn ending(&self, at: impl Into<ReadAt>) -> String {
-        self.check().span_ending().recourse(self.arm(), at)
+        self.end().render(at)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`].
+    #[must_use]
+    pub fn end(&self) -> crate::recourse::End<'_> {
+        crate::recourse::End::Sized(self.check().span_ending(), self.arm())
     }
 }
+
+/// [`CertifyError::TangentOrientationFlips`]'s ending, at every reading:
+/// the tolerance is not what refused, the description is.
+const TANGENT_ORIENTATION_FLIPS: &str = "Recourse: the edge is not one tangency along its whole \
+     span; split it where the surfaces' normals turn, or describe it by how the surfaces meet \
+     there";
+
+/// [`CertifyError::ContactTurns`]'s ending, at every reading: the
+/// tolerance is not what refused, the description is.
+const CONTACT_TURNS: &str = "Recourse: the edge is not one crease or one tangency along its \
+     whole span; split it where the faces turn tangent, or describe each stretch by how the \
+     faces meet there";
+
+/// [`CertifyError::ContactContrary`]'s ending, at every reading: the
+/// tolerance is not what refused, the description is.
+const CONTACT_CONTRARY: &str = "Recourse: describe the edge by how its faces meet along it, a \
+     crossing as an intersection and a touch as a tangent intersection";
 
 /// The subject a refusal of the edge's own stored interval tells its span
 /// decision of ([`CertifyError::IntervalNotForward`],
@@ -1888,42 +2097,56 @@ impl DoorCheck for CertCheck {
     /// - At the STEP import door ([`ReadAt::File`]) the file's declared
     ///   coincidence distance picks the words: a sized decision's as
     ///   [`SizedDecision::recourse`] gives; a residual's miss within ε_in but
-    ///   beyond ε, or a bound on it wholly within ε_in, names setting ε to
-    ///   ε_in as a stopgap ([`Unsized::residual_in_file`]); and past ε_in a
+    ///   beyond ε, or a bound on it wholly within ε_in, names
+    ///   re-exporting the file more precisely ([`Unsized::residual_in_file`]); and past ε_in a
     ///   defect ending names the file ([`ReadAt::culprit`]), sized or not.
     fn recourse(self, arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
         let at = at.into();
         match (self.ending(), at) {
-            (Ending::Sized(sized), at) => sized.recourse(arm, at),
+            // reads-at: import — the residual's ending at the import door names the file
             (Ending::Residual(residual), ReadAt::File(file)) => {
                 residual.residual_in_file(arm, file)
             }
-            (Ending::Unsized(no_size) | Ending::Residual(no_size), at) => no_size.recourse(arm, at),
-            (Ending::Undefined(recourse), _) => geom_core::lever_recourse(recourse, None),
-            (Ending::NotYet, at) => crate::recourse::not_yet(arm, at),
-            (Ending::Incidence, at) => crate::IncidenceRead::arm_ending(arm, at),
-            (Ending::Stated(lever), at) => match arm {
-                RefusedArm::SignCertain(_) => Unsized::Defect.recourse(arm, at),
+            _ => self.end(arm).render(at),
+        }
+    }
+
+    fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
+        match self.ending() {
+            Ending::Sized(sized) => End::Sized(sized, arm),
+            Ending::Unsized(no_size) | Ending::Residual(no_size) => End::Unsized(no_size, arm),
+            Ending::Undefined(recourse) => End::Text(
+                geom_core::lever_recourse(recourse, None).into(),
+                Ok(geom_core::ladder::Refusal::InBand),
+            ),
+            Ending::NotYet => End::NotYet(arm),
+            Ending::Incidence => crate::IncidenceRead::arm_end(arm),
+            Ending::Stated(lever) => match arm {
+                RefusedArm::SignCertain(_) => End::Unsized(Unsized::Defect, arm),
                 RefusedArm::Zero(_) | RefusedArm::Undecided(_) | RefusedArm::Straddle => {
-                    lever.recourse(arm, at)
+                    End::Lever(lever, arm)
                 }
             },
         }
     }
 }
 
-/// The tangent lane's uniqueness tube: the sampled `|κ_rel|` minimum less
-/// its certified drift, as a sagitta at the folded arm, must classify
-/// positive. Both refusing verdicts are reachable: the drift is a bound
-/// independent of the sampled minimum, so it can exceed it.
-fn tube_separation<T: Decide>(
+/// The tangent lane's uniqueness tube: the sampled `|κ_rel|` minimum (the
+/// schedule's every sample, its ends included) less its certified drift,
+/// as a sagitta at the least folded arm, must classify
+/// positive ([`crate::dihedral::tube_separation`]). Both refusing
+/// verdicts are reachable: the drift is a bound independent of the
+/// sampled minimum, so it can exceed it.
+fn tube_separated<T: Decide>(
     kappa_min: T,
     kappa_drift: T,
-    arm: T,
+    arm: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    let tube = Margin::sagitta(kappa_min - kappa_drift, arm);
-    match decide_reported("tangent_tube_margin", tube, band).map(|d| Refused::of(d, band)) {
+    match crate::dihedral::tube_separation(kappa_min, kappa_drift, arm, band)
+        .map(|d| Refused::of(d, band))
+    {
         Ok(None) => Ok(()),
         Ok(Some(verdict)) => Err(CertifyError::TubeNotSeparated { verdict }),
         Err(cause) => Err(CertifyError::Escalated {
@@ -1938,7 +2161,7 @@ fn tube_separation<T: Decide>(
 /// carrier cache, and the carrier-parameter interval, exactly as the
 /// construction prepared them. Plain data — the certified product is
 /// [`EdgeCurve`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct EdgeCurveSpec<T: Real> {
     /// The intensional description (authoritative), as the
     /// construction states it — [`EdgeDescriptionSpec`].
@@ -1984,7 +2207,7 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// it (U2's transience fence).
     pub fn line_between(p0: Point3<T>, p1: Point3<T>) -> Self {
         use geom_core::{Affine3, Point2};
-        let len = p0.distance(p1);
+        let (carrier, len) = geom::Line::chord(p0, p1);
         Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
                 crate::mapped::MappedSource::ExtrudedPoint {
@@ -1993,7 +2216,7 @@ impl<T: Real> EdgeCurveSpec<T> {
                     vec: p1 - p0,
                 },
             )),
-            carrier: Curve3::line(p0, (p1 - p0) / len),
+            carrier: Curve3::Line(carrier),
             param_start: T::zero(),
             param_end: len,
         }
@@ -2015,23 +2238,20 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// `None` for a non-circle carrier: no other kind has this
     /// rotation pushforward, and the caller owns its own honest
     /// refusal there.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/conic/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
+    )]
     pub fn arc_of_circle(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
     where
         T: SpanLocate,
     {
         use geom_core::{Affine3, Point2, Point3};
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    ..
-                },
-            ..
-        }) = carrier
-        else {
+        let Curve3::Circle(the_circle @ geom::Circle { .. }) = carrier else {
             return None;
         };
+        let frame = the_circle.frame();
+        let center = frame.origin();
         let start = carrier.eval(t0);
         Some(Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
@@ -2040,7 +2260,7 @@ impl<T: Real> EdgeCurveSpec<T> {
                     place: Affine3::translation(start - Point3::origin()),
                     axis: geom::Line {
                         origin: center,
-                        dir: axis,
+                        dir: frame.axis_unit(),
                     },
                     angle: t1 - t0,
                 },
@@ -2186,74 +2406,27 @@ impl<T: Real> EdgeCurveSpec<T> {
             crate::RestLocus::Pair(pair) => self.at_rest_on_pair(pair),
         }
     }
-
-    /// The canonical full-period self-loop spec at `p`: a unit circle
-    /// through `p` (center `p + x̂`, axis `ẑ`, parameters `0 … τ`),
-    /// described as `p`'s trajectory under a full revolution about
-    /// that center.
-    ///
-    /// **Scaffolding convention**: null edges at `p` need *some*
-    /// certified closed carrier during construction sequences whose
-    /// real geometry arrives later (or never reaches rest — ring
-    /// scaffolding is typically consumed by `kemr`). Two shapes
-    /// qualify: self-loop edges (both endpoints one vertex — `mef`'s
-    /// circular/lone sites), and null edges between two **distinct**
-    /// bitwise-coincident vertices (sweep's zip closure; the book's
-    /// `loopglue` does the same) — the endpoint-pin certification
-    /// holds either way, because the full-period parameter interval
-    /// makes both endpoint evaluations the *same* identity, forcing
-    /// bitwise coincidence. This is that deterministic choice: honest
-    /// data (the carrier truly is this circle and truly closes at
-    /// `p`), deliberately arbitrary geometry — the stored parameter
-    /// interval `(0, τ)` is exactly the certified-cache case the
-    /// module docs cover.
-    pub fn self_loop_circle_at(p: Point3<T>) -> Self {
-        use geom_core::{Affine3, Point2, Vec3};
-        let center = p + Vec3::unit_x();
-        let circle = geom::Circle::new(
-            geom::Frame::new(
-                center,
-                Vec3::unit_z(),
-                Vec3::new(T::zero() - T::one(), T::zero(), T::zero()),
-            ),
-            T::one(),
-        );
-        Self {
-            description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
-                crate::mapped::MappedSource::RevolvedPoint {
-                    point: Point2::new(T::zero(), T::zero()),
-                    place: Affine3::translation(p - Point3::origin()),
-                    axis: geom::Line {
-                        origin: center,
-                        dir: Vec3::unit_z(),
-                    },
-                    // A whole revolution, an angle by construction.
-                    angle: geom_core::period::Period::<T>::angle().length(),
-                },
-            )),
-            carrier: Curve3::Circle(circle),
-            param_start: T::zero(),
-            param_end: circle.period().length(),
-        }
-    }
 }
 
 /// The certification record stored with a certified carrier: the
-/// schedule that ran and the worst distance residual it observed
-/// (meters). Byte-identical across replays of the same construction
-/// (D9) — under test via its `Debug` form.
-#[derive(Clone, Copy, Debug)]
+/// schedule that ran, the worst distance residual it observed (meters),
+/// and check 6's locus certificate where it ran. Byte-identical across
+/// replays of the same construction (D9) — under test via its `Debug`
+/// form, which prints the schedule and the residual: the locus is a
+/// function of the edge's carrier, interval, surfaces and band.
+#[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
     pub samples: u32,
     /// The maximum magnitude over every value the schedule decides as
     /// coincident with zero — the endpoint, surface, mapped-source,
     /// chart and witness residuals, and the tangent lane's parallelism
-    /// defect and sag bound — together with the plane × NURBS lane's
+    /// defect — together with the plane × NURBS lane's
     /// limb-1 on-locus maximum and limb-2 sup bound, and a stated chart
     /// image's pcurve certificate's residual and envelope. Transversality
     /// margins (clearance margins, not residuals) and the analytic
-    /// rung-3 limbs are not folded. Certified ≤ ε by construction.
+    /// limbs (an `Intersection`'s, and a tangent witness's with the touch
+    /// they bound) are not folded. Certified ≤ ε by construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
     /// collapse** (D2): the three pre-collapse forms did not measure
@@ -2264,22 +2437,72 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
+    /// carrier's distance from the vertex at its start and at its end,
+    /// each with how its zero was decided: the certificate's endpoint
+    /// pinning. Certificate interior: a
+    /// certificate is built only where the scalar certifies, so no number
+    /// here carries a derivative (the `geom-core` README, DL5.3). Not in
+    /// the `Debug` form, whose bytes the replay pins read: they are
+    /// folded into [`Self::max_residual`].
+    ends: [crate::Recorded<T>; 2],
+    /// The locus part of the certificate with its support
+    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
+    /// description.
+    locus: Option<LocusCertificate<T>>,
 }
 
-/// **A certified edge's turn**: its parameter interval, its extent
-/// decided forward from that interval, and where the extent stands
-/// against one period ([`Within`]) — never over one, which does not
-/// certify. Minted by check 2 alone, so a reader of a conic span reads
+impl<T: Real> core::fmt::Debug for Certificate<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            samples,
+            max_residual,
+            ends: _,
+            locus: _,
+        } = self;
+        f.debug_struct("Certificate")
+            .field("samples", samples)
+            .field("max_residual", max_residual)
+            .finish()
+    }
+}
+
+impl<T: Real> Certificate<T> {
+    /// The locus part of the certificate with the support it was
+    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
+    /// that keeps an edge's carrier, interval and surfaces hands the
+    /// edge's certificate to [`EdgeCurve::attach`], whose check 6 reads
+    /// it.
+    #[must_use]
+    pub fn locus(&self) -> Option<&LocusCertificate<T>> {
+        self.locus.as_ref()
+    }
+
+    /// **The end pins, held** (`[start, end]`, the carrier's parameter
+    /// order): each the carrier's distance from its vertex at
+    /// that end, with how its zero was decided.
+    #[must_use]
+    pub fn ends(&self) -> [crate::Recorded<T>; 2] {
+        self.ends
+    }
+}
+
+/// **An edge's turn**: its parameter interval, its extent decided
+/// forward from that interval, and where the extent stands against one
+/// period ([`Within`]) — never over one, which the mint refuses. A
+/// selection, not a bound (the `geom-core` README, DL5.3): check 2
+/// decides it at the mint at every deciding scalar, a dual on its value
+/// channel. Minted by check 2 alone, so a reader of a conic span reads
 /// the interval and its extent from one source.
 #[derive(Clone, Copy, Debug)]
-pub struct CertifiedTurn<T> {
+pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,
     turn: Within,
 }
 
-impl<T: Copy> CertifiedTurn<T> {
-    /// The certified interval `(param_start, param_end)`.
+impl<T: Copy> SpanTurn<T> {
+    /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
         self.params
     }
@@ -2312,9 +2535,9 @@ const WINDING_ROWS: TurnRows<&str> = crate::rows::INTERVAL_SPAN_WINDING.rows();
 /// carrier with its parameter interval and turn, and what the scalar's
 /// door gave it to carry ([`Real::Carries`]): at a certifying scalar the
 /// [`Certificate`] of the attachment-time run, and at a tangent-transport
-/// scalar nothing. Constructible only by the scalar's own door
-/// ([`EdgeCurve::certify`] where the scalar certifies,
-/// [`EdgeCurve::uncertified`] where it never does), or from such a value
+/// scalar nothing. Constructible only by the edge door
+/// ([`EdgeCurve::attach`], and [`EdgeCurve::certify`] at a certifying
+/// scalar), or from such a value
 /// by a map that carries what it carries
 /// ([`EdgeCurve::with_remapped_surfaces`],
 /// [`EdgeCurve::with_chart_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
@@ -2338,7 +2561,7 @@ pub struct EdgeCurve<T: Real> {
     param_start: T,
     param_end: T,
     /// Check 2's turn: the interval's extent against one period.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     certificate: T::Carries<Certificate<T>>,
 }
 
@@ -2369,84 +2592,301 @@ impl<T: Real> core::fmt::Debug for EdgeCurve<T> {
 }
 
 impl<T: Decide> EdgeCurve<T> {
-    /// **Mints** `spec`: the canonical description, carrier and
-    /// interval, which is construction at any scalar that decides —
-    /// checks 1 and 2 of [`EdgeCurve::certify`] and the canonical
-    /// description, in that door's order. No sample is read and nothing
-    /// is certified, so the result is no edge: a certifying scalar's
-    /// door certifies it ([`EdgeCurve::certify`]), and a
-    /// tangent-transport scalar's door holds it as minted
-    /// ([`EdgeCurve::uncertified`]).
+    /// **The edge door**, at every scalar (the crate README, "The locus
+    /// ladder and its certificate"): the mint, then the edge's checks over the
+    /// minted edge through the scalar's certify bridge
+    /// ([`Real::certified`]). A certifying scalar runs every check of
+    /// [`EdgeCurve::certify`] and holds the [`Certificate`]; a scalar
+    /// that never certifies (a dual, DUAL-DESIGN DL1) runs nothing past
+    /// the mint and holds [`geom_core::Uncertified`] (DL3).
+    ///
+    /// `stated` is a chart image the caller already holds for the edge
+    /// ([`EdgeCurve::certify_stated`]); `kept` are the certificates of
+    /// edges whose carrier, interval and surfaces the door keeps, of
+    /// which check 6 reads the locus ([`Certificate::locus`]) whose
+    /// support is this spec's carrier, interval, surface pair and band,
+    /// and derives it again where none is. At a scalar that never
+    /// certifies a kept certificate is [`geom_core::Uncertified`], which
+    /// nothing opens because no check runs there, so a door keeps what
+    /// an edge holds with one spelling at every scalar.
     ///
     /// # Errors
     ///
-    /// Check 1's and check 2's refusals, and the chart image's.
-    pub fn mint(
+    /// The mint's refusal (checks 1 and 2, the chart image's), then, at
+    /// a certifying scalar, the first of the other checks that refuses.
+    #[allow(clippy::too_many_arguments)] // the door's own inputs
+    pub fn attach(
         spec: EdgeCurveSpec<T>,
-        surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
+        start: Point3<T>,
+        end: Point3<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<MintedEdge<T>, CertifyError> {
-        let (description, turn, reading) =
-            mint_checks(&spec, &surfaces, band).map_err(StatedSpan::at_a_door)?;
-        Ok(MintedEdge {
-            authority: authority_of(&spec.description),
-            description,
-            reading,
-            stored: spec.carrier,
-            param_start: spec.param_start,
-            param_end: spec.param_end,
+        stated: Option<&StatedImage<T>>,
+        kept: &[&T::Carries<Certificate<T>>],
+    ) -> Result<Self, CertifyError> {
+        let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
+        let certificate = T::certified(EdgeChecks {
+            minted: &minted,
+            start,
+            end,
+            reach,
+            band,
+            stated,
+            kept,
+        })?;
+        Ok(minted.holding(certificate))
+    }
+
+    /// **The edge door at rest**: what [`EdgeCurve::attach`] gives an
+    /// edge to carry, derived again from the edge as it stands at
+    /// `band`. A certifying scalar mints the edge's spec again
+    /// ([`EdgeCurve::restated_spec`]) and runs every check over it, as
+    /// [`EdgeCurve::recertify_stated`] does, reading the edge's own
+    /// locus certificate where its support is unchanged; a scalar that
+    /// never certifies runs nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`EdgeCurve::recertify`], where the scalar certifies.
+    #[allow(clippy::too_many_arguments)] // the door's own inputs
+    pub fn reattach(
+        &self,
+        start: Point3<T>,
+        end: Point3<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        stated: Option<&StatedImage<T>>,
+    ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
+        let held = T::certified(AtRest {
+            curve: self,
+            start,
+            end,
+            surfaces,
+            reach,
+            band,
+            stated,
+        })?;
+        Ok(held)
+    }
+}
+
+/// **A minted edge**: the spec, and what the mint derived from it once
+/// — the spec the checks read, check 2's turn, the description's
+/// resolution and the canonical description — which the checks read
+/// and the edge holds. It is no [`EdgeCurve`]: only the edge door makes
+/// one of it ([`MintedEdge::holding`]).
+struct MintedEdge<T: Real> {
+    spec: EdgeCurveSpec<T>,
+    /// The spec restated on a periodic loop's clamped view, which every
+    /// check reads ([`ReadSpec`]); `None` on every other carrier.
+    on_view: Option<EdgeCurveSpec<T>>,
+    turn: Option<SpanTurn<T>>,
+    resolved: Resolved<T>,
+    description: EdgeDescription<T>,
+}
+
+impl<T: Decide> MintedEdge<T> {
+    /// **Mints** `spec` between its two ends: check 0 (the session box,
+    /// of the edge's region with its ends), check 1 and the description's
+    /// resolution, check 2 and the canonical description, in that order —
+    /// construction at any scalar that decides. No sample of the edge
+    /// is read and no certificate is made. Deriving an analytic chart's
+    /// image still reads the carrier's incidence first (`chart_image`'s
+    /// derive doors), at every scalar; that read leaves the derive doors
+    /// with the pcurve-door row's item 2
+    /// (`work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal.md`).
+    ///
+    /// # Errors
+    ///
+    /// Check 0's, check 1's and check 2's refusals, and the chart image's.
+    fn of(
+        spec: EdgeCurveSpec<T>,
+        ends: (Point3<T>, Point3<T>),
+        surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        band: Band,
+    ) -> Result<Self, CertifyError> {
+        Self::minted(spec, ends, surfaces, band).map_err(StatedSpan::at_a_door)
+    }
+
+    fn minted(
+        spec: EdgeCurveSpec<T>,
+        (start, end): (Point3<T>, Point3<T>),
+        surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        band: Band,
+    ) -> Result<Self, CertifyError> {
+        // ---- Check 0: the session box, of the edge's region with its ends.
+        match in_the_box(&spec, (start, end), band) {
+            Ok(()) => {}
+            // An edge with no cover may owe it to its caller's own span: a
+            // chord between coincident points divides its direction by their
+            // zero distance. The span is the door's input, so where it is
+            // decided reversed, or is exactly empty (an exact zero is
+            // structure, not a tolerance read), that is the refusal the caller
+            // is owed (the door's, `StatedInterval`). A span the band only
+            // reads as zero has a length, and tightening the tolerance would
+            // uncover the carrier's fault; it, a forward span and a reading
+            // that meets the same poison are the box's, by its cause.
+            Err(uncovered @ CertifyError::SessionBoxUncovered { .. }) => {
+                let empty = geom_core::is_exact_zero(spec.param_end - spec.param_start);
+                return Err(match decide_turn(&spec, band) {
+                    Err(
+                        reversed @ CertifyError::IntervalNotForward {
+                            verdict: Refused::Negative { .. },
+                        },
+                    ) => reversed,
+                    Err(none @ CertifyError::IntervalNotForward { .. }) if empty => none,
+                    _ => uncovered,
+                });
+            }
+            Err(refused) => return Err(refused),
+        }
+        let view = ReadSpec::of(&spec, band)?;
+        let read = view.on_view.as_ref().unwrap_or(&spec);
+        let resolved = resolve_spec(read, surfaces)?;
+        let turn = view.turn(read, band)?;
+        let description = canonical_of(read, &resolved, band)?;
+        Ok(Self {
+            spec,
+            on_view: view.on_view,
             turn,
+            resolved,
+            description,
         })
     }
 }
 
-/// **A minted edge**: the canonical description, carrier and interval
-/// [`EdgeCurve::mint`] constructed, and the turn check 2 decided. It is
-/// no [`EdgeCurve`]: only a scalar's own door makes one of it.
-#[derive(Clone, Debug)]
-pub struct MintedEdge<T: Real> {
-    description: EdgeDescription<T>,
-    authority: EdgeAuthority<T>,
-    stored: Curve3<T>,
-    reading: Option<Curve3<T>>,
-    param_start: T,
-    param_end: T,
-    turn: Option<CertifiedTurn<T>>,
-}
+impl<T: Real> MintedEdge<T> {
+    /// The spec every check reads: on a periodic loop's view where the
+    /// edge is on one, else the spec as stated.
+    fn read(&self) -> &EdgeCurveSpec<T> {
+        self.on_view.as_ref().unwrap_or(&self.spec)
+    }
 
-impl<T: geom_core::TangentTransport> EdgeCurve<T> {
-    /// **A tangent-transport scalar's edge** (DUAL-DESIGN DL1, DL3): the
-    /// minted edge, carrying no certificate. A dual's door mints and
-    /// never checks; what it measures is read against the input-identical
-    /// certifying evaluation, which holds the certificate.
-    #[must_use]
-    pub fn uncertified(minted: MintedEdge<T>) -> Self {
-        Self {
-            description: minted.description,
-            authority: minted.authority,
-            stored: minted.stored,
-            reading: minted.reading,
-            param_start: minted.param_start,
-            param_end: minted.param_end,
-            turn: minted.turn,
-            certificate: T::uncertified(),
+    /// The edge, holding what the scalar's bridge gave it to carry.
+    fn holding(self, certificate: T::Carries<Certificate<T>>) -> EdgeCurve<T> {
+        let Self {
+            spec,
+            on_view,
+            turn,
+            resolved: _,
+            description,
+        } = self;
+        EdgeCurve {
+            authority: authority_of(&spec.description),
+            description,
+            reading: on_view.map(|view| view.carrier),
+            stored: spec.carrier,
+            param_start: spec.param_start,
+            param_end: spec.param_end,
+            turn,
+            certificate,
         }
     }
 }
 
-impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
+/// **The edge's checks over a minted edge** — the certify half of the
+/// edge door ([`EdgeCurve::attach`]): every check the mint does not
+/// run, C2's limbs through [`NurbsLane::certified`].
+struct EdgeChecks<'a, 'r, T: Real> {
+    minted: &'a MintedEdge<T>,
+    start: Point3<T>,
+    end: Point3<T>,
+    reach: crate::ReachBounds<'r, T>,
+    band: Band,
+    stated: Option<&'a StatedImage<T>>,
+    kept: &'a [&'a T::Carries<Certificate<T>>],
+}
+
+impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
+    type Record = Certificate<T>;
+    type Finding = CertifyError;
+
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: EdgeChecks' run restates the
+    // clause CertifyHalf declares to name NurbsLane::certified; reads no bracket
+    fn run(self) -> Result<Certificate<T>, CertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let kept: Vec<&LocusCertificate<T>> = self
+            .kept
+            .iter()
+            .filter_map(|held| T::held(held).locus())
+            .collect();
+        run_checks(
+            self.minted,
+            self.start,
+            self.end,
+            self.reach,
+            NurbsLane::certified(),
+            self.stated,
+            self.band,
+            &kept,
+        )
+    }
+}
+
+/// **The edge's checks at rest** — the certify half of the edge door at
+/// rest ([`EdgeCurve::reattach`]): the edge's spec minted again and
+/// every check run over it.
+struct AtRest<'a, 'r, T: Real, S> {
+    curve: &'a EdgeCurve<T>,
+    start: Point3<T>,
+    end: Point3<T>,
+    surfaces: S,
+    reach: crate::ReachBounds<'r, T>,
+    band: Band,
+    stated: Option<&'a StatedImage<T>>,
+}
+
+impl<T: Real, S> geom_core::CertifyHalf<T> for AtRest<'_, '_, T, S>
+where
+    S: Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+{
+    type Record = Certificate<T>;
+    type Finding = CertifyError;
+
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: AtRest's run restates the
+    // clause CertifyHalf declares to name NurbsLane::certified; reads no bracket
+    fn run(self) -> Result<Certificate<T>, CertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        self.curve.recertify_stated(
+            self.start,
+            self.end,
+            self.surfaces,
+            self.reach,
+            self.band,
+            NurbsLane::certified(),
+            self.stated,
+        )
+    }
+}
+
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (Ev's ruling on PR 5689, the
+// geom-brep README's C2): the certification doors' impl block
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// Certifies `spec` against the edge's endpoint points and the
     /// owning body's surfaces, returning the certified carrier: the
-    /// mint ([`EdgeCurve::mint`]'s steps, in its order) and every check
-    /// below, C2's limbs through `lane`. Bounded on the certification
+    /// edge door's mint ([`EdgeCurve::attach`]) and every check below,
+    /// C2's limbs through `lane`. Bounded on the certification
     /// trait, so a scalar that may not certify (a dual, DL1) cannot
     /// name this door:
     ///
     /// ```compile_fail,E0599
-    /// use geom_brep::{EdgeCurve, EdgeCurveSpec, NurbsLane};
-    /// use geom_core::{Band, Dual64, Point3, Real};
-    /// fn at<T: geom_core::Decide>(spec: EdgeCurveSpec<T>, p: Point3<T>, band: Band, lane: NurbsLane<T>) {
-    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| None, geom_brep::ExtentBall::point(p).lever(), band, lane);
+    /// use geom_brep::EdgeCurve;
+    /// use geom_core::Dual64;
+    /// let _ = EdgeCurve::<Dual64>::certify;
+    /// ```
+    ///
+    /// nor can a caller generic in a scalar that only decides:
+    ///
+    /// ```compile_fail,E0599
+    /// use geom_brep::EdgeCurve;
+    /// fn at<T: geom_core::Decide>() {
+    ///     let _ = EdgeCurve::<T>::certify;
     /// }
     /// ```
     ///
@@ -2457,13 +2897,13 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// ```
     /// use geom_brep::{EdgeCurve, EdgeCurveSpec, NurbsLane};
     /// use geom_core::{Band, Point3, Real};
-    /// fn at<T: geom_core::Decide + geom_core::CertifiedBounds>(
+    /// fn at<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     ///     spec: EdgeCurveSpec<T>,
     ///     p: Point3<T>,
     ///     band: Band,
     ///     lane: NurbsLane<T>,
     /// ) {
-    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| None, geom_brep::ExtentBall::point(p).lever(), band, lane);
+    ///     let _ = EdgeCurve::<T>::certify(spec, p, p, |_| Err(geom_brep::SurfaceMiss::Stale), geom_brep::ReachBounds::exact(geom_brep::ExtentBall::point(p).lever()), band, lane);
     /// }
     /// ```
     ///
@@ -2475,8 +2915,21 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// operation entry via `Band::linear(tol)`).
     ///
     /// The check sequence (fixed order, D9; every check's margin is
-    /// meters against `band`):
+    /// meters against `band`). Checks 1 and 2 and the canonical
+    /// description are the mint's, and run first; every other check reads
+    /// the minted edge:
     ///
+    /// 0. The session box, of the carrier over the stated span with
+    ///    `start` and `end` ([`crate::session_box::edge_in_box`]):
+    ///    [`CertifyError::OutsideSessionBox`], or a limit
+    ///    ([`CertifyError::SessionBoxUnshown`]), or an edge with no
+    ///    cover, by its cause ([`CertifyError::SessionBoxUncovered`]),
+    ///    save that an edge with no cover whose stated span is decided
+    ///    reversed, or is exactly empty, is refused by its span (check 2),
+    ///    the caller's input: a chord between coincident points has no
+    ///    cover for that reason alone. A span the band only reads as zero
+    ///    is not empty, so there the box's refusal stands. Nothing else is decided on an edge the box has not shown
+    ///    inside.
     /// 1. Implementedness: described surfaces resolve and are not
     ///    `Nurbs`, except the described NURBS wall of an `Intersection`
     ///    with a plane, sphere, cylinder or torus, the two charts of a
@@ -2561,8 +3014,8 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
         spec: EdgeCurveSpec<T>,
         start: Point3<T>,
         end: Point3<T>,
-        surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-        reach: geom_core::Lever<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, CertifyError> {
@@ -2574,7 +3027,10 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// stored there. An `OnPair` on a plane × NURBS pair whose wall is
     /// that surface certifies its wall side through that image as it
     /// stands, rather than one derived here
-    /// ([`crate::plane_nurbs_incidence`]); any other description ignores
+    /// ([`crate::plane_nurbs_incidence`]): an image its certificate
+    /// refuses definitely refuses the edge
+    /// ([`crate::PlaneNurbsRefusal::StatedImage`]), so `Ok` never covers
+    /// a stated image that was refused. Any other description ignores
     /// it.
     ///
     /// # Errors
@@ -2585,25 +3041,15 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
         spec: EdgeCurveSpec<T>,
         start: Point3<T>,
         end: Point3<T>,
-        surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-        reach: geom_core::Lever<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
     ) -> Result<Self, CertifyError> {
-        let (certificate, canonical, turn, reading) =
-            run_checks(&spec, start, end, &surfaces, reach, lane, stated, band)
-                .map_err(StatedSpan::at_a_door)?;
-        Ok(Self {
-            authority: authority_of(&spec.description),
-            description: canonical,
-            reading,
-            stored: spec.carrier,
-            param_start: spec.param_start,
-            param_end: spec.param_end,
-            turn,
-            certificate: T::carried(certificate),
-        })
+        let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
+        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &[])?;
+        Ok(minted.holding(T::carried(certificate)))
     }
 
     /// Re-runs the full certification of this carrier at `band`. Same
@@ -2612,8 +3058,10 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// certainly on its refused side refuses as
     /// [`CertifyError::StatedInterval`] — an arc minted at a coarser band,
     /// whose headroom to a full turn that band read as zero, reads past
-    /// one at a finer band. The stored certificate is not consulted
-    /// (re-certification re-derives, it does not trust).
+    /// one at a finer band. Check 6 reads the locus of the edge's own
+    /// certificate ([`Certificate::locus`]) where its support is the
+    /// edge's as it stands at `band`, and derives it again otherwise; every
+    /// other check runs.
     ///
     /// # Errors
     ///
@@ -2622,8 +3070,8 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
         &self,
         start: Point3<T>,
         end: Point3<T>,
-        surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-        reach: geom_core::Lever<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Certificate<T>, CertifyError> {
@@ -2646,24 +3094,24 @@ impl<T: Decide + geom_core::CertifiedBounds> EdgeCurve<T> {
         &self,
         start: Point3<T>,
         end: Point3<T>,
-        surfaces: impl Fn(SurfaceKey) -> Option<Surface<T>>,
-        reach: geom_core::Lever<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
         band: Band,
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
     ) -> Result<Certificate<T>, CertifyError> {
+        let minted = MintedEdge::of(self.restated_spec(), (start, end), &surfaces, band)?;
+        let kept = T::held(&self.certificate).locus();
         run_checks(
-            &self.spec(),
+            &minted,
             start,
             end,
-            &surfaces,
             reach,
             lane,
             stated,
             band,
+            kept.as_slice(),
         )
-        .map(|(cert, _, _, _)| cert)
-        .map_err(StatedSpan::at_a_door)
     }
 }
 
@@ -2697,12 +3145,21 @@ pub struct StatedImage<T: Real> {
 /// [`crate::curved_nurbs_limbs`], [`crate::nurbs_pair_limbs`] and [`crate::plane_nurbs_incidence`]
 /// (an `OnPair`'s incidence alone), with [`crate::analytic_edge_limbs`]'s
 /// verdict. Its fields are private and no other constructor exists. A
-/// scalar that may not certify cannot write the value:
+/// scalar that does not certify has no such type: the lane is declared
+/// over [`geom_core::Certifies`], so a function that names it carries
+/// the bound, and a pass that runs at every scalar holds a
+/// [`NurbsLaneOf`], which at a dual is [`geom_core::NoLane`].
 ///
-/// ```compile_fail,E0599
+/// ```compile_fail,E0277
 /// use geom_brep::NurbsLane;
 /// use geom_core::Dual64;
 /// let _ = NurbsLane::<Dual64>::certified();
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_brep::NurbsLane;
+/// use geom_core::Dual64;
+/// fn names_it(_lane: Option<NurbsLane<Dual64>>) {}
 /// ```
 ///
 /// and a caller at any scalar cannot hand a door limbs it made up — a
@@ -2715,7 +3172,7 @@ pub struct StatedImage<T: Real> {
 /// fn forge(
 ///     spec: EdgeCurveSpec<f64>,
 ///     ends: (Point3<f64>, Point3<f64>),
-///     surfaces: impl Fn(geom_brep::keys::SurfaceKey) -> Option<Surface<f64>>,
+///     surfaces: impl Fn(geom_brep::keys::SurfaceKey) -> Result<Surface<f64>, geom_brep::SurfaceMiss>,
 ///     band: Band,
 /// ) {
 ///     // Honest limbs for some other pair, with the two limbs a door
@@ -2750,7 +3207,7 @@ pub struct StatedImage<T: Real> {
 /// fn forge(
 ///     spec: EdgeCurveSpec<f64>,
 ///     ends: (Point3<f64>, Point3<f64>),
-///     surfaces: impl Fn(geom_brep::keys::SurfaceKey) -> Option<Surface<f64>>,
+///     surfaces: impl Fn(geom_brep::keys::SurfaceKey) -> Result<Surface<f64>, geom_brep::SurfaceMiss>,
 ///     band: Band,
 /// ) {
 ///     // Honest limbs for some other pair, with the two limbs a door
@@ -2766,12 +3223,12 @@ pub struct StatedImage<T: Real> {
 ///     let _ = forged;
 ///     let lane = NurbsLane::certified();
 ///     let arm = geom_brep::ExtentBall::point(ends.0).lever_from(ends.1);
-///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, arm, band, lane);
+///     let _ = EdgeCurve::certify(spec, ends.0, ends.1, surfaces, geom_brep::ReachBounds::exact(arm), band, lane);
 /// }
 /// ```
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
-pub struct NurbsLane<T: Real> {
+pub struct NurbsLane<T: geom_core::Certifies> {
     /// The residual × NURBS lanes' one door at `T`
     /// (`edge_nurbs::residual_nurbs_limbs`): [`crate::plane_nurbs_limbs`]
     /// for a plane, [`crate::curved_nurbs_limbs`] for a sphere, cylinder
@@ -2805,6 +3262,22 @@ pub struct NurbsLane<T: Real> {
         &Surface<T>,
         Band,
     ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
+    /// [`NurbsLane::tangent_witness`] at `T`.
+    tangent_witness: fn(
+        &Curve3<T>,
+        (T, T),
+        &Surface<T>,
+        Band,
+    ) -> Result<(), crate::edge_nurbs::AnalyticRung3Refusal>,
+    /// [`NurbsLane::tangent_touch`] at `T`.
+    tangent_touch:
+        fn(
+            &Curve3<T>,
+            (T, T),
+            [(&Surface<T>, bool); 2],
+            Band,
+        )
+            -> Result<crate::edge_nurbs::TouchMargin<T>, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
     incidence: fn(
         &Curve3<T>,
@@ -2817,14 +3290,6 @@ pub struct NurbsLane<T: Real> {
         crate::edge_nurbs::PlaneNurbsIncidence<T>,
         crate::edge_nurbs::PlaneNurbsRefusal,
     >,
-    /// [`crate::curve_face::composite::crossings`] at `T`, its scalars
-    /// crossed by their certified enclosures.
-    composite: fn(
-        &geom::NurbsCurve3<T>,
-        (T, T),
-        &Surface<T>,
-        Band,
-    ) -> Result<Vec<T>, crate::curve_face::composite::CompositeRefusal>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -2835,17 +3300,47 @@ pub struct NurbsLane<T: Real> {
         Vec<crate::curve_face::spline_face::ChartMeeting<T>>,
         crate::curve_face::spline_face::SplineFaceRefusal,
     >,
-    /// [`geom::NurbsSurface::project`] at `T`.
+    /// [`NurbsLane::surface_foot`] at `T`.
     surface_foot: fn(
         &geom::NurbsSurface<T>,
         Point3<T>,
-    )
-        -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
+        Band,
+    ) -> Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     /// [`NurbsLane::chart_arm`] at `T`.
     chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
+    /// The chart's cells [`NurbsLane::chart_arm`] reads, built once.
+    chart_arm_cells: ArmReader<T>,
+    /// [`NurbsLane::window_normal_turn`] at `T`.
+    window_normal_turn: WindowReader<T>,
 }
 
-impl<T: Decide + geom_core::CertifiedBounds> NurbsLane<T> {
+/// **A chart's curvature-arm reader** ([`NurbsLane::chart_arm`]), as a
+/// value a walk holds ([`crate::WedgeWalk::bounded_by`]) to bound a spline
+/// face's arm over an edge: the chart's cells, built once, and how a
+/// coordinate at `T` is read where the arm is read
+/// ([`crate::ChartArmCells::arm`]).
+pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
+
+/// What an [`ArmReader`] reads a chart into: its cells, the read of a
+/// coordinate at `T` as one point, and of a length at `T` as a bound from
+/// above.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> f64, fn(T) -> f64);
+
+/// **A chart's normal-turn reader over windows of its parameters**
+/// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
+/// ([`crate::WedgeWalk::bounded_by`]) and reads at the resolution it needs.
+pub type WindowReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    &[crate::pcurve_cache::ChartWindow<T>],
+    crate::offset_meters::CellResolution,
+) -> Option<f64>;
+
+// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the lane door value
+// NurbsLane::certified, the certification right its value stands for; reads no bracket
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// The certification lane, and the only constructor there is: the
     /// limbs' free functions instantiated at `T`.
     #[must_use]
@@ -2854,12 +3349,49 @@ impl<T: Decide + geom_core::CertifiedBounds> NurbsLane<T> {
             limbs: crate::edge_nurbs::residual_nurbs_limbs::<T>,
             pair_limbs: crate::edge_nurbs::nurbs_pair_limbs::<T>,
             analytic_limbs: crate::edge_nurbs::analytic_edge_limbs::<T>,
+            tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
+            tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
-            composite: Self::composite_crossings,
             spline_face: Self::spline_face_meetings,
-            surface_foot: geom::NurbsSurface::project,
+            surface_foot: Self::certified_surface_foot,
             chart_arm: Self::certified_chart_arm,
+            chart_arm_cells: Self::certified_chart_arm_cells,
+            window_normal_turn: Self::certified_window_normal_turn,
         }
+    }
+
+    /// [`geom::NurbsSurface::project`] at `T`, read at `band`
+    /// ([`crate::stopped_foot`]).
+    fn certified_surface_foot(
+        surface: &geom::NurbsSurface<T>,
+        point: Point3<T>,
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        crate::stopped_foot::foot(surface.project(point), band, "nurbs_lane_surface_foot")
+    }
+
+    /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
+    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]), with the read of a coordinate at
+    /// `T` as one point there, poison otherwise, and of a length as its
+    /// bracket's upper end.
+    fn certified_chart_arm_cells(
+        chart: &geom::NurbsSurface<T>,
+    ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
+        fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
+            match x.certified_bracket() {
+                Some((lo, hi)) if lo == hi => lo,
+                _ => f64::NAN,
+            }
+        }
+        fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
+            x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
+        }
+        Ok((
+            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
+            point::<T>,
+            above::<T>,
+        ))
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`, read where every
@@ -2872,28 +3404,161 @@ impl<T: Decide + geom_core::CertifiedBounds> NurbsLane<T> {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        let point = |x: T| match x.certified_bracket() {
-            Some((lo, hi)) if lo == hi => lo,
-            _ => f64::NAN,
-        };
-        crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
+        use geom_core::scalar_map::Reads;
+        crate::offset_meters::chart_arm(
+            &chart.certified_points(),
+            p.certified_points(),
+            reach.certified_points(),
+        )
     }
 
-    /// [`crate::curve_face::composite::crossings`], each scalar crossed
-    /// into certification arithmetic by its certified enclosure.
-    fn composite_crossings(
-        net: &geom::NurbsCurve3<T>,
-        params: (T, T),
+    /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
+    /// as [`Self::certified_chart_arm`] reads it and each window as the
+    /// hull of its bounds' brackets, which holds every window the scalar
+    /// stands for. A window with an end that has no certified bracket
+    /// reads as poison and covers nothing.
+    fn certified_window_normal_turn(
+        chart: &geom::NurbsSurface<T>,
+        windows: &[crate::pcurve_cache::ChartWindow<T>],
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
+        let hulls: Vec<_> = windows
+            .iter()
+            .map(|w| {
+                [
+                    below(w.u_min),
+                    above(w.u_max),
+                    below(w.v_min),
+                    above(w.v_max),
+                ]
+            })
+            .collect();
+        crate::offset_meters::window_normal_turn(
+            &geom_core::scalar_map::Reads::certified_points(chart),
+            &hulls,
+            resolution,
+        )
+    }
+
+    /// **The storing door's admitting side**
+    /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
+    /// proposal's candidate (its bracket's middle; at an enclosure scalar
+    /// one number for the whole family) admitted by the solved-value door
+    /// inside the enclosure its search proved, and its check run there.
+    /// Against an analytic face the check is the surface's residual at the
+    /// carrier's point, decided within the band's zero; against a spline
+    /// chart, the point's distance from its foot on the chart. Each
+    /// searched door's enclosure is the one it minted ([`crate::curve_face::Held`]):
+    /// a ring composite's bracket, a conic's bisection, a line's advance
+    /// across a chart. A bracket the search closed about a sign change is
+    /// read again at its two ends before the door is entered.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::curve_face::StoreRefusal`], as its variants say.
+    pub(crate) fn admit_stored(
+        found: &crate::curve_face::Proposal<T>,
+        carrier: &geom::Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Vec<T>, crate::curve_face::composite::CompositeRefusal> {
-        crate::curve_face::composite::crossings(
-            net,
-            params,
-            surface,
-            band,
-            geom_core::Interval::from_certified,
-        )
+    ) -> Result<(T, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Candidates, Door, Held, StoreRefusal};
+        use geom_core::solved::{Checked, decide_admit};
+        let iterate = found.iterate();
+        let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        // The sign change the search closed on, read again at the
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        // How the walk read a bracket's two ends (`composite::Closing`,
+        // a conic's always proved).
+        use crate::curve_face::composite::Closing;
+        let changes_sign = |row, how: Closing| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            // Each end is read as the walk read it.
+            let side = |at: T| {
+                let margin = geom_core::Margin::of(residual(at));
+                match how {
+                    Closing::Proved => geom_core::k_stats::prove(row, margin),
+                    Closing::Band | Closing::Joined { .. } => {
+                        geom_core::k_stats::decide(row, margin, band)
+                    }
+                }
+            };
+            let off = |s: Sign| s != Sign::Zero;
+            match (how, side(lo), side(hi)) {
+                (Closing::Proved, Ok(Sign::Zero), _) | (Closing::Proved, _, Ok(Sign::Zero)) => {
+                    Ok(())
+                }
+                (_, Ok(a), Ok(b)) if a != b && off(a) && off(b) => Ok(()),
+                // The span end within the band, the other end past it.
+                (Closing::Joined { at_start: true }, Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
+                (Closing::Joined { at_start: false }, Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
+                (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
+            }
+        };
+        let held = found.held();
+        let on_residual = |row| {
+            decide_admit(row, candidate, held, band, |at: T| Checked {
+                residual: geom_core::Margin::of(residual(at)),
+                witness: (),
+            })
+            .map(|(t, ())| {
+                let (t, reach) = t.into_parts();
+                (t, Candidates::Within(reach))
+            })
+            .map_err(StoreRefusal::Unadmitted)
+        };
+        match (found.door(), found.held()) {
+            // Each door's own row for its root's point: the composite's is
+            // its search's; a bisected conic's and a line's on a spline
+            // face are the stored check's, named for the door.
+            (Door::SplineComposite, Held::Composite(bracket)) => {
+                if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    changes_sign("spline_composite_stored_root_bracket", *closing)?;
+                }
+                on_residual("spline_composite_root_on")
+            }
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+                changes_sign("conic_stored_root_bracket", Closing::Proved)?;
+                on_residual("conic_stored_root_on")
+            }
+            (Door::SplineFace, Held::Advance(_)) => {
+                let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
+                let lane = Self::certified();
+                let row = "spline_face_stored_root_on";
+                let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
+                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at), band)
+                    {
+                        Ok(foot) => (geom_core::Margin::of(foot.iterate().distance), true),
+                        Err(_) => (geom_core::Margin::of(T::zero()), false),
+                    };
+                    Checked { residual, witness }
+                })
+                .map_err(StoreRefusal::Unadmitted)?;
+                let (t, reach) = t.into_parts();
+                foot.then_some((t, Candidates::Within(reach)))
+                    .ok_or(StoreRefusal::NoFoot)
+            }
+            (
+                Door::SplineComposite
+                | Door::ConicQuadric
+                | Door::ConicTorus
+                | Door::SplineFace
+                | Door::PlaneCrossing
+                | Door::LineRoots
+                | Door::SpiricPlane
+                | Door::Spiric
+                | Door::Sheet,
+                _,
+            ) => Err(StoreRefusal::Desync),
+        }
     }
 
     /// The curve × face table's spline-face arm: the walk
@@ -2918,21 +3583,43 @@ impl<T: Decide + geom_core::CertifiedBounds> NurbsLane<T> {
 
 /// **The spline foot** — the parameter of a point moved along a NURBS
 /// carrier, read by a door that moves an endpoint along one (the offset
-/// door's re-anchor). Newton's foot is a bracket read written at the
-/// certified-bracket scalars ([`geom::NurbsCurve3::project_from_seed`]),
-/// so its one constructor is bounded there and a scalar outside them
-/// holds none.
+/// door's re-anchor): the one foot ([`geom::one_foot`]), searched at
+/// `f64` and admitted at `T`, which certifies, so its one constructor is
+/// bounded there and a scalar outside them holds none.
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
-pub struct SplineFoot<T: Real> {
+pub struct SplineFoot<T: geom_core::Certifies> {
     foot: fn(
         &geom::NurbsCurve3<T>,
         Point3<T>,
         T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive>,
+        (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>,
 }
 
-impl<T: geom_core::CertifiedBounds> SplineFoot<T> {
+/// **Where [`SplineFoot`] places a point on a spline**: an admitted
+/// parameter with what its check bounded, or an end of the carrier's
+/// domain the residual was proved not to point into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineFootAt<T> {
+    /// The admitted foot ([`geom::one_foot::admit`]).
+    Admitted {
+        /// The parameter.
+        t: T,
+        /// How far along the carrier, in metres, another candidate the
+        /// check admits could lie from `t`'s point.
+        along: f64,
+    },
+    /// An end of the domain: the distance falls past it, so the end is
+    /// the carrier's nearest point near the seed, not a point the move
+    /// reached.
+    End(geom::one_foot::HeldEnd),
+}
+
+// bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND (the lanes over
+// Certifies): SplineFoot's constructor block; its one read is the seed's bracket midpoint, and it
+// decides nothing
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> SplineFoot<T> {
     /// The foot, instantiated at `T`.
     #[must_use]
     pub const fn certified() -> Self {
@@ -2941,33 +3628,45 @@ impl<T: geom_core::CertifiedBounds> SplineFoot<T> {
         }
     }
 
-    /// [`geom::NurbsCurve3::project_from_seed`] seeded at the bracket
-    /// midpoint of `seed`.
+    /// The one foot ([`geom::Curve3::settle_foot`]) from `seed`, held to
+    /// the carrier's domain.
     fn seeded_foot(
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        let (lo, hi) = (seed.lo(), seed.hi());
-        carrier.project_from_seed(point, geom::bracket_mid((lo, hi)))
+        (band, rounding_reach): (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        use geom::one_foot::Settled;
+        let domain = carrier.knot_values().domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
+        match carrier.settle_foot(point, seed, Some(domain), band, rounding_reach) {
+            Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
+            Settled::End(end) => Ok(SplineFootAt::End(end)),
+            Settled::Unsettled(why) => Err(why),
+        }
     }
 }
 
-impl<T: Real> NurbsLane<T> {
-    /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]):
-    /// the projection carries its own distance and certifies nothing;
-    /// the caller decides that distance.
+impl<T: geom_core::Certifies> NurbsLane<T> {
+    /// The foot of `point` on a NURBS surface ([`geom::NurbsSurface::project`]),
+    /// read as a foot at `band` ([`crate::stopped_foot::foot`]): its
+    /// along-surface residuals read zero there. It is handed back as the
+    /// door's [`crate::stopped_foot::Foot`], not a bare projection, so a
+    /// caller holds a foot, not a foot on the point: its distance is the
+    /// caller's to decide.
     ///
     /// # Errors
     ///
-    /// [`geom::SurfaceProjectionInconclusive`] when Newton's budget
-    /// expires.
+    /// The run ([`geom::SurfaceProjectionRun`]) where its best iterate
+    /// does not read as a foot at `band`.
     pub fn surface_foot(
         self,
         surface: &geom::NurbsSurface<T>,
         point: Point3<T>,
-    ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-        (self.surface_foot)(surface, point)
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        (self.surface_foot)(surface, point, band)
     }
 
     /// **A certified lower bound on `chart`'s length scale at `p`, over
@@ -2992,6 +3691,23 @@ impl<T: Real> NurbsLane<T> {
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
         (self.chart_arm)(chart, p, reach)
+    }
+
+    /// **A certified bound on how far `chart`'s unit normal turns over a
+    /// chain of `windows`** of its parameters, each meeting the next
+    /// (`crate::offset_meters`' `window_normal_turn`), in radians: the
+    /// angle between its normals at any two points of the windows is at
+    /// most it, read off the chart's cells (each window's shape-operator
+    /// norm times the longest path its box carries, summed). `None` where
+    /// a window has no bound.
+    #[must_use]
+    pub fn window_normal_turn(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        windows: &[crate::pcurve_cache::ChartWindow<T>],
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        (self.window_normal_turn)(chart, windows, resolution)
     }
 
     /// The lane's limbs for a declared carrier of any kind between a
@@ -3051,23 +3767,41 @@ impl<T: Real> NurbsLane<T> {
         (self.analytic_limbs)(carrier, params, s1, s2, band)
     }
 
-    /// **A spline span against an analytic face's carrier**: the
-    /// crossings strictly inside `params`, ascending, by the curve × face
-    /// table's ring-composite arm
-    /// ([`crate::curve_face::composite::crossings`]).
+    /// **A tangent witness's limb 2 against one operand** (C7, C2): the
+    /// carrier within ε of `operand` over `params`, decided.
     ///
     /// # Errors
     ///
-    /// [`crate::curve_face::composite::CompositeRefusal`], as its
-    /// variants say.
-    pub fn surface_crossings(
+    /// The limb's own [`crate::AnalyticRung3Refusal`].
+    pub fn tangent_witness(
         self,
-        net: &geom::NurbsCurve3<T>,
+        carrier: &Curve3<T>,
         params: (T, T),
-        surface: &Surface<T>,
+        operand: &Surface<T>,
         band: Band,
-    ) -> Result<Vec<T>, crate::curve_face::composite::CompositeRefusal> {
-        (self.composite)(net, params, surface, band)
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        (self.tangent_witness)(carrier, params, operand, band)
+    }
+
+    /// **A tangent carrier's touch between samples** (C7): a certified
+    /// enclosure over `params` of the pair's signed separation
+    /// `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's signed distance from
+    /// its operand and `cᵢ` the side it is read from (`true` for `+1`),
+    /// read on one partition the two operands share. The caller decides
+    /// it at ε.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::AnalyticRung3Refusal`] naming the operand whose signed
+    /// distance has no certified enclosure.
+    pub fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
+        (self.tangent_touch)(carrier, params, operands, band)
     }
 
     /// **A span against a spline chart**: the meetings strictly
@@ -3094,24 +3828,315 @@ impl<T: Real> NurbsLane<T> {
     }
 }
 
-impl<T: Real> SplineFoot<T> {
-    /// The foot of `point` on a NURBS `carrier`, by Newton from `seed`:
-    /// the parameter of a point moved along the carrier, read on the
-    /// branch it was moved from. The foot carries its own residuals and
-    /// certifies nothing; the caller gates the distance. A foot the
-    /// domain clamp stopped at an end is the carrier's nearest END, not
-    /// a point of it the move reached.
+impl<T: geom_core::Certifies> SplineFoot<T> {
+    /// The foot of `point` on a NURBS `carrier`, searched from `seed`
+    /// and admitted at `band` ([`SplineFootAt`]): the parameter of a
+    /// point moved along the carrier, read on the branch it was moved
+    /// from. The admission bounds the foot along the carrier; whether
+    /// its point is the moved corner is the caller's decision, read at
+    /// the admitted value.
     ///
     /// # Errors
     ///
-    /// [`geom::ProjectionInconclusive`] when Newton's budget expires.
+    /// `rounding_reach` is the run's `R` ([`geom_core::Tol::rounding_reach`]),
+    /// which the foot is posed against at `f64`.
+    ///
+    /// [`geom::one_foot::FootUnsettled`]: no enclosure proved, or the
+    /// candidate refused.
     pub fn carrier_foot(
         self,
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        (self.foot)(carrier, point, seed)
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
+    }
+}
+
+/// The storing door's admitting side at a `Sym`, where an admitted value
+/// is an opaque unknown and claims nothing (DL5.2).
+// bounds: lane-split — 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a Sym
+// through NurbsLane::admit_stored, at the lane's bound
+impl<T> crate::curve_face::StoresCrossing for geom_core::Sym<T>
+where
+    Self: geom_core::Certifies + geom_core::CertifiedBounds,
+{
+    fn store(
+        found: &crate::curve_face::Proposal<Self>,
+        carrier: &geom::Curve3<Self>,
+        surface: &Surface<Self>,
+        band: Band,
+    ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
+        NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
+    }
+}
+
+/// **A [`NurbsLane`] as a pass that runs at every scalar holds it**: the
+/// lane at a scalar that certifies, [`geom_core::NoLane`] (no values)
+/// at one that does not (`geom-core` README, DL5.3). Sealed: the lane and
+/// `NoLane` are its only implementors, so a pass that holds one holds
+/// the value of the lane's one constructor or nothing. In the block
+/// below every method is written out, so the seal is what refuses it:
+///
+/// ```compile_fail,E0277
+/// use geom_core::{Dual64, Point3};
+/// #[derive(Clone, Copy)]
+/// struct Mine;
+/// impl geom_brep::NurbsLaneOf<Dual64> for Mine {
+///     fn surface_foot(
+///         self,
+///         _s: &geom::NurbsSurface<Dual64>,
+///         _p: Point3<Dual64>,
+///         _band: geom_core::Band,
+///     ) -> Result<geom_brep::stopped_foot::Foot<geom::SurfaceProjection<Dual64>>, geom::SurfaceProjectionRun<Dual64>> {
+///         unimplemented!()
+///     }
+///     fn chart_arm(
+///         self,
+///         _c: &geom::NurbsSurface<Dual64>,
+///         _p: Point3<Dual64>,
+///         _reach: Dual64,
+///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
+///         unimplemented!()
+///     }
+///     fn window_reader(self) -> geom_brep::WindowReader<Dual64> {
+///         unimplemented!()
+///     }
+///     fn arm_reader(self) -> geom_brep::ArmReader<Dual64> {
+///         unimplemented!()
+///     }
+///     fn tangent_witness(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: (Dual64, Dual64),
+///         _s: &geom::Surface<Dual64>,
+///         _b: geom_core::Band,
+///     ) -> Result<(), geom_brep::AnalyticRung3Refusal> {
+///         unimplemented!()
+///     }
+///     fn tangent_touch(
+///         self,
+///         _c: &geom::Curve3<Dual64>,
+///         _t: (Dual64, Dual64),
+///         _s: [(&geom::Surface<Dual64>, bool); 2],
+///         _b: geom_core::Band,
+///     ) -> Result<geom_core::Interval, geom_brep::AnalyticRung3Refusal> {
+///         unimplemented!()
+///     }
+/// }
+/// ```
+pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// [`NurbsLane::surface_foot`].
+    ///
+    /// # Errors
+    /// The lane's own.
+    fn surface_foot(
+        self,
+        surface: &geom::NurbsSurface<T>,
+        point: Point3<T>,
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>;
+
+    /// [`NurbsLane::chart_arm`].
+    ///
+    /// # Errors
+    /// The lane's own.
+    fn chart_arm(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        p: Point3<T>,
+        reach: T,
+    ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// [`NurbsLane::window_normal_turn`], as the reader a walk holds.
+    fn window_reader(self) -> WindowReader<T>;
+
+    /// [`NurbsLane::chart_arm`], as the reader a walk holds.
+    fn arm_reader(self) -> ArmReader<T>;
+
+    /// [`NurbsLane::tangent_witness`].
+    ///
+    /// # Errors
+    /// The limb's own.
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal>;
+
+    /// [`NurbsLane::tangent_touch`].
+    ///
+    /// # Errors
+    /// The reading's own.
+    fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal>;
+}
+
+impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
+    fn surface_foot(
+        self,
+        surface: &geom::NurbsSurface<T>,
+        point: Point3<T>,
+        band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        (self.surface_foot)(surface, point, band)
+    }
+
+    fn chart_arm(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        p: Point3<T>,
+        reach: T,
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        (self.chart_arm)(chart, p, reach)
+    }
+
+    fn window_reader(self) -> WindowReader<T> {
+        self.window_normal_turn
+    }
+
+    fn arm_reader(self) -> ArmReader<T> {
+        self.chart_arm_cells
+    }
+
+    fn tangent_witness(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operand: &Surface<T>,
+        band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        Self::tangent_witness(self, carrier, params, operand, band)
+    }
+
+    fn tangent_touch(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        operands: [(&Surface<T>, bool); 2],
+        band: Band,
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
+        Self::tangent_touch(self, carrier, params, operands, band)
+    }
+}
+
+impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
+    fn surface_foot(
+        self,
+        _surface: &geom::NurbsSurface<T>,
+        _point: Point3<T>,
+        _band: Band,
+    ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
+    {
+        match self {}
+    }
+
+    fn chart_arm(
+        self,
+        _chart: &geom::NurbsSurface<T>,
+        _p: Point3<T>,
+        _reach: T,
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        match self {}
+    }
+
+    fn window_reader(self) -> crate::WindowReader<T> {
+        match self {}
+    }
+
+    fn arm_reader(self) -> crate::ArmReader<T> {
+        match self {}
+    }
+
+    fn tangent_witness(
+        self,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _operand: &Surface<T>,
+        _band: Band,
+    ) -> Result<(), crate::AnalyticRung3Refusal> {
+        match self {}
+    }
+
+    fn tangent_touch(
+        self,
+        _carrier: &Curve3<T>,
+        _params: (T, T),
+        _operands: [(&Surface<T>, bool); 2],
+        _band: Band,
+    ) -> Result<crate::TouchMargin<T>, crate::AnalyticRung3Refusal> {
+        match self {}
+    }
+}
+
+/// **A [`SplineFoot`] as a pass that runs at every scalar holds it**
+/// ([`NurbsLaneOf`]'s shape and seal).
+///
+/// ```compile_fail,E0277
+/// use geom_core::Point3;
+/// #[derive(Clone, Copy)]
+/// struct Mine;
+/// impl geom_brep::SplineFootOf<f64> for Mine {
+///     fn carrier_foot(
+///         self,
+///         _c: &geom::NurbsCurve3<f64>,
+///         _p: Point3<f64>,
+///         _seed: f64,
+///         _band: geom_core::Band,
+///         _rounding_reach: f64,
+///     ) -> Result<geom_brep::SplineFootAt<f64>, geom::one_foot::FootUnsettled> {
+///         unimplemented!()
+///     }
+/// }
+/// ```
+pub trait SplineFootOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// [`SplineFoot::carrier_foot`].
+    ///
+    /// # Errors
+    /// The door's own.
+    fn carrier_foot(
+        self,
+        carrier: &geom::NurbsCurve3<T>,
+        point: Point3<T>,
+        seed: T,
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>;
+}
+
+impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
+    fn carrier_foot(
+        self,
+        carrier: &geom::NurbsCurve3<T>,
+        point: Point3<T>,
+        seed: T,
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
+    }
+}
+
+impl<T: Real> SplineFootOf<T> for geom_core::NoLane {
+    fn carrier_foot(
+        self,
+        _carrier: &geom::NurbsCurve3<T>,
+        _point: Point3<T>,
+        _seed: T,
+        _band: Band,
+        _rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        match self {}
     }
 }
 
@@ -3174,17 +4199,24 @@ impl<T: Real> EdgeCurve<T> {
         &self.stored
     }
 
+    /// **This edge with every scalar of its carrier restated through
+    /// `map`**, its description, interval and certificate kept and
+    /// nothing certified again: the fixture of a row that wants a built
+    /// body's geometry written in other terms, or written wrong
+    /// (`topo::test_support::restate_geometry`).
+    #[cfg(feature = "test-support")]
+    #[doc(hidden)]
+    pub fn restate_carrier(&mut self, map: impl Fn(T) -> T) {
+        let map = geom_core::lift::Stated(map);
+        self.stored = self.stored.fixture_at(&map);
+        self.reading = self.reading.as_ref().map(|view| view.fixture_at(&map));
+    }
+
     /// The certified carrier-parameter interval `(t₀, t₁)` —
     /// `he_plus`-forward, a certified cache of the vertex-derived
     /// bounds (module docs).
     pub fn params(&self) -> (T, T) {
         (self.param_start, self.param_end)
-    }
-
-    /// [`Self::params`] as the span [`crate::Pcurve::span_ends`] reads
-    /// this edge's chart images over.
-    pub fn edge_span(&self) -> crate::StoredSpan<T> {
-        crate::StoredSpan::new(self.param_start, self.param_end)
     }
 
     /// What the scalar's door gave this edge to carry
@@ -3198,7 +4230,7 @@ impl<T: Real> EdgeCurve<T> {
     /// stored carrier, as check 2 decided it at the mint: `None` on a
     /// carrier with no period (a line, a clamped spline). An edge on a
     /// periodic cubic carries its loop's, though it reads as a spline.
-    pub fn turn(&self) -> Option<&CertifiedTurn<T>> {
+    pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
     }
 
@@ -3282,7 +4314,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
         })
     }
 
@@ -3338,36 +4370,54 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
         })
     }
 
     /// **This edge under an isometry, its certificate carried**: the
     /// mapped `carrier`, `description` and `authority` on this edge's
-    /// own interval, with its turn and certificate verbatim.
+    /// interval scaled by `stretch`, with its turn and certificate
+    /// verbatim.
     ///
-    /// The certificate is `{samples, max_residual}`, a distance between
+    /// `stretch` is the factor the map scaled the carrier's parameter by:
+    /// `one` for every carrier but a line whose image direction was
+    /// squared ([`geom_core::UnitVec3::through_isometry`]), whose
+    /// parameter, arc length along the squared direction, is the old one
+    /// times the length the image was divided by. The span is scaled to
+    /// match, so the edge's ends stay where its vertices are, and the
+    /// description's chart image is read on the same new parameter (the
+    /// caller's, [`crate::Pcurve::stretched`]).
+    ///
+    /// The certificate's number is `max_residual`, a distance between
     /// the description and its carrier at the schedule's parameters, and
     /// the turn is the interval against one period. An isometry keeps
-    /// both, and a map keeps the carrier's parameter, so both are the
-    /// image's. That holds only where the three arguments are this
-    /// edge's data under one isometry, exact apart from rounding: the
-    /// caller's to keep, and `topo`'s data map (`map_isometry`) is the
-    /// one caller.
+    /// both. The certificate's locus ([`Certificate::locus`]) keeps its
+    /// own support, this edge's carrier, interval and surfaces: check 6
+    /// reads it only where that support is the image's by value, and
+    /// derives the image's again wherever the map moved it. Under a stretch the schedule's parameters are the same
+    /// points, read on the stretched parameter, so both are the image's.
+    /// That holds only where the arguments are this edge's data under one
+    /// isometry, or under the family of isometries a boxed motion
+    /// encloses: then the data encloses the edge's image under each
+    /// member, every member keeps the distance and the turn, and the
+    /// carried certificate is each image's. Keeping that is the caller's,
+    /// and `topo`'s data map (`map_isometry`) is the one caller.
     #[must_use]
     pub fn carried(
         &self,
         carrier: Curve3<T>,
+        stretch: T,
         description: EdgeDescription<T>,
         authority: EdgeAuthority<T>,
     ) -> Self
     where
         T: SpanLocate,
     {
+        let (param_start, param_end) = (self.param_start * stretch, self.param_end * stretch);
         Self {
             description,
             authority,
-            reading: match reading_of(&carrier, (self.param_start, self.param_end)) {
+            reading: match reading_of(&carrier, (param_start, param_end)) {
                 Ok(reading) => reading,
                 // A map keeps the carrier's kind, its knots and the
                 // interval, so the view this edge was certified on
@@ -3375,10 +4425,10 @@ impl<T: Real> EdgeCurve<T> {
                 Err(e) => unreachable!("a mapped edge's carrier has no view over its span: {e}"),
             },
             stored: carrier,
-            param_start: self.param_start,
-            param_end: self.param_end,
+            param_start,
+            param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
         }
     }
 
@@ -3427,11 +4477,7 @@ impl<T: SpanLocate> EdgeCurve<T> {
         let (t0, t1) = (self.param_start, self.param_end);
         let span = t1 - t0;
         let a = (t - t0) / span;
-        let images = match self.description {
-            EdgeDescription::Chart(ref c) => Some(c.pcurve.split_at(t)),
-            _ => None,
-        };
-        let child = |s0: T, s1: T, ta: T, tb: T, second: bool| -> EdgeCurveSpec<T> {
+        let child = |s0: T, s1: T, ta: T, tb: T| -> EdgeCurveSpec<T> {
             let description = match self.description {
                 EdgeDescription::Intersection { pair, ref selector } => {
                     EdgeDescriptionSpec::Intersection {
@@ -3458,22 +4504,16 @@ impl<T: SpanLocate> EdgeCurve<T> {
                 // A chart image is a function of the CARRIER's own
                 // parameter, and splitting an edge changes the
                 // interval, not the carrier — so the child's image is
-                // the parent's map, verbatim, with a stated end kept
-                // only on the child that keeps that end
-                // ([`crate::Pcurve::split_at`]). Stating it exactly is
+                // the parent's image, verbatim. Stating it exactly is
                 // what keeps the sub-arc's description the restriction
                 // of its parent's rather than a re-derivation that can
                 // land a few ulps away from it.
-                EdgeDescription::Chart(ref c) => {
-                    EdgeDescriptionSpec::Chart {
-                        surface: c.surface,
-                        image: images.as_ref().map(|(first, rest)| {
-                            if second { rest.clone() } else { first.clone() }
-                        }),
-                        wrap: c.wrap,
-                        declared: self.authority.declared().map(|mc| mc.restrict(s0, s1)),
-                    }
-                }
+                EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
+                    surface: c.surface,
+                    image: Some(c.pcurve.clone()),
+                    wrap: c.wrap,
+                    declared: self.authority.declared().map(|mc| mc.restrict(s0, s1)),
+                },
             };
             EdgeCurveSpec {
                 description,
@@ -3482,15 +4522,7 @@ impl<T: SpanLocate> EdgeCurve<T> {
                 param_end: tb,
             }
         };
-        (
-            child(T::zero(), a, t0, t, false),
-            child(a, T::one(), t, t1, true),
-        )
-    }
-
-    /// This carrier's spec view (for re-certification).
-    fn spec(&self) -> EdgeCurveSpec<T> {
-        self.restated_spec()
+        (child(T::zero(), a, t0, t), child(a, T::one(), t, t1))
     }
 }
 
@@ -3501,11 +4533,25 @@ impl<T: Real> EdgeCurve<T> {
     /// move an edge's DESCRIPTION without touching its geometry.
     #[must_use]
     pub fn restated_spec(&self) -> EdgeCurveSpec<T> {
+        // Every field named: what a certifying door made of the spec (the
+        // reading and turn check 2 decided, the certificate with the
+        // locus check 6 derived) is left behind, and a field added to the edge
+        // does not compile here until a spec carries it or leaves it.
+        let Self {
+            description,
+            authority,
+            stored,
+            reading: _,
+            param_start,
+            param_end,
+            turn: _,
+            certificate: _,
+        } = self;
         EdgeCurveSpec {
-            description: self.restated_description(),
-            carrier: self.stored.clone(),
-            param_start: self.param_start,
-            param_end: self.param_end,
+            description: restated_description(description, *authority),
+            carrier: stored.clone(),
+            param_start: *param_start,
+            param_end: *param_end,
         }
     }
 
@@ -3567,26 +4613,113 @@ impl<T: Real> EdgeCurve<T> {
     /// derives a wrap edge's against the moved one).
     #[must_use]
     pub fn restated_description(&self) -> EdgeDescriptionSpec<T> {
-        let declared = self.authority.declared();
-        match self.description {
-            EdgeDescription::Intersection { pair, ref selector } => {
-                EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: selector.clone(),
-                }
-            }
-            EdgeDescription::TangentIntersection { pair, witness } => {
-                EdgeDescriptionSpec::TangentIntersection { pair, witness }
-            }
-            EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
-            EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
-                surface: c.surface,
-                image: Some(c.pcurve.clone()),
-                wrap: c.wrap,
-                declared,
-            },
-            EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+        restated_description(&self.description, self.authority)
+    }
+}
+
+/// [`EdgeCurve::restated_description`] of a description and its
+/// authority record.
+fn restated_description<T: Real>(
+    description: &EdgeDescription<T>,
+    authority: EdgeAuthority<T>,
+) -> EdgeDescriptionSpec<T> {
+    let declared = authority.declared();
+    match *description {
+        EdgeDescription::Intersection { pair, ref selector } => EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: selector.clone(),
+        },
+        EdgeDescription::TangentIntersection { pair, witness } => {
+            EdgeDescriptionSpec::TangentIntersection { pair, witness }
         }
+        EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
+        EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
+            surface: c.surface,
+            image: Some(c.pcurve.clone()),
+            wrap: c.wrap,
+            declared,
+        },
+        EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+    }
+}
+
+/// **An edge in a record map** ([`geom_core::scalar_map`]): its spec at
+/// the target, as a construction states one
+/// ([`EdgeCurve::restated_spec`]), which the target's own door mints and
+/// certifies. Nothing an edge carries from its certifying door crosses:
+/// the certificate, the turn and the reading check 2 made, and the locus
+/// check 6 made, each named and left behind there, are earned again at
+/// the target.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
+    type At<U: Real> = EdgeCurveSpec<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
+        geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
+    /// **Which of this edge's stored fields differ from `other`'s**,
+    /// every field named, the two `Debug` leaves out included (the
+    /// reading, and the certificate's locus): each scalar by its `Debug`
+    /// ([`geom_core::scalar_map::stored_numbers`]), the turn and the
+    /// certificate by theirs, and the locus by its support's stored
+    /// numbers. Empty where the two store the same numbers.
+    #[must_use]
+    pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
+        &self,
+        other: &EdgeCurve<U>,
+    ) -> Vec<&'static str> {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Self {
+            description,
+            authority,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate,
+        } = self;
+        let mut out = Vec::new();
+        let mut differ = |name, same: bool| {
+            if !same {
+                out.push(name);
+            }
+        };
+        differ(
+            "description",
+            n(description) == n(&other.description)
+                && format!("{description:?}") == format!("{:?}", other.description),
+        );
+        differ(
+            "authority",
+            n(authority) == n(&other.authority)
+                && format!("{authority:?}") == format!("{:?}", other.authority),
+        );
+        differ("carrier", n(stored) == n(&other.stored));
+        differ("reading", n(reading) == n(&other.reading));
+        differ(
+            "params",
+            n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
+        );
+        differ("turn", format!("{turn:?}") == format!("{:?}", other.turn));
+        differ(
+            "certificate",
+            format!("{certificate:?}") == format!("{:?}", other.certificate),
+        );
+        differ(
+            "locus",
+            match (
+                T::held(certificate).locus(),
+                U::held(&other.certificate).locus(),
+            ) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.stored_numbers_equal(b),
+                _ => false,
+            },
+        );
+        out
     }
 }
 
@@ -3616,19 +4749,22 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+        //   held_station: an interior station of a fixed sample schedule, a point the schedule
+        //   chose (the ends are the carrier's held ends)
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
 
-/// The fraction `i / (samples − 1)` of a uniform `samples`-point
+/// The share `i` of `samples − 1` of a uniform `samples`-point
 /// schedule — an exact dyadic when `samples − 1` is a power of two, as
 /// every fixed schedule in this crate's certificates is. The same
 /// precondition as [`schedule_param`].
-pub(crate) fn schedule_fraction(i: u32, samples: u32) -> f64 {
-    f64::from(i) / f64::from(samples - 1)
+pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
+    geom_core::Share::of(i, samples - 1)
 }
 
 /// **The one uniform sample schedule** over a parameter interval: sample
@@ -3653,9 +4789,8 @@ pub(crate) fn schedule_fraction(i: u32, samples: u32) -> f64 {
 /// reads this: the certification schedule ([`sample_param`], and
 /// through it the SSI certificate's limb 1, tier 3, the contact
 /// verifier, the importer's plane and arc-rim checks and the blend
-/// battery), the plane × NURBS chart image's foot schedule and the
-/// parameter its refusals report, and the ellipse-on-cylinder pcurve
-/// fit. A tessellation's chords and a quadrature's pieces partition an
+/// battery), the schedule the plane × NURBS lanes read a chart image's
+/// transversality at, and the ellipse-on-cylinder pcurve fit. A tessellation's chords and a quadrature's pieces partition an
 /// interval rather than sample it, and assign their ends themselves.
 ///
 /// # Panics
@@ -3667,11 +4802,11 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
         samples >= 2 && i < samples,
         "schedule_param: sample {i} of a {samples}-point schedule"
     );
-    match schedule_fraction(i, samples) {
+    match schedule_fraction(i, samples).get() {
         0.0 => t0,
         0.5 => geom::mid_param(t0, t1),
         1.0 => t1,
-        f => t0 + (t1 - t0) * T::from_f64(f),
+        _ => T::station(t0, t1, i, samples - 1),
     }
 }
 
@@ -3764,20 +4899,17 @@ impl<T: Decide> IntersectionDraft<T> {
     /// **D2's question of a seam between two walls: is its curve known in
     /// advance?** `Some` where it is a row of each wall's chart: `walls`
     /// are the seam's two surfaces, each with the edge's image on it, both
-    /// spline or both analytic, and each image certifies there over the
-    /// draft's own carrier and interval (the wall's chart-image
-    /// certificate, which the structural selector's own certificate
-    /// reads). On a spline wall the image is an iso row along a domain
-    /// side of its chart; on an analytic wall, any row of its chart
-    /// ([`pair_row_certifies`]). `None`
+    /// spline or both analytic, and each image a row of its wall's chart
+    /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
+    /// its chart, on an analytic wall any row of its chart. `None`
     /// otherwise, and for a draft that drew a chord: no row is stated over
     /// one.
     ///
     /// Asked of the geometry alone: the images are what the walls' charts
-    /// state for this carrier, whoever built the edge. An image handed in
-    /// [`crate::ChartImage::Certified`] was certified on its wall over the
-    /// edge's own carrier and interval, which a kept draft states, and is
-    /// not certified again ([`side_row_certifies`]).
+    /// state for this carrier, whoever built the edge. The answer is a
+    /// pick (DL5.3): the shared row's own certificate, which certifies each
+    /// wall's image over the draft's carrier and interval, checks it where
+    /// the description is written, and its refusal is that edge's finding.
     ///
     /// A spline wall's row is read on a domain side only, which a rim
     /// between two walls grafted at a shared section needs. D2's
@@ -3795,7 +4927,7 @@ impl<T: Decide> IntersectionDraft<T> {
         }
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
         let span = (self.param_start, self.param_end);
-        pair_row_certifies([(wa, &ia), (wb, &ib)], (&self.carrier, span), band)?;
+        pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
         let row = crate::description::SharedRow::new(
             pair,
             (ka, ia.into_pcurve()),
@@ -3805,37 +4937,77 @@ impl<T: Decide> IntersectionDraft<T> {
     }
 }
 
-/// **A shared row's per-wall certifier**: `image` is a row of `wall`'s
-/// chart (`description::wall_row`, the one admission rule) and certifies
-/// there as the image of `carrier` over `span`
-/// ([`crate::PcurveCache::certify`]). The kind of row it is, where it is
-/// one.
-///
-/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose certificate is over exactly
-/// `span` (the same scalars, [`geom_core::bit_identity::eq_bits`]) is
-/// one its derivation already certified on this wall over this carrier
-/// at this band, and is not certified again. Over any other interval it
-/// is certified here like an uncertified image: a certificate minted
-/// for another span does not pass by agreeing with the image alone.
-/// The identity only chooses between the two sound paths; a false "no"
-/// costs the certify.
-fn row_certifies<T: Decide>(
+/// **A shared row's per-wall pick**: `image` is a row of `wall`'s chart
+/// (`description::wall_row`, the one admission rule), and on an analytic
+/// wall one whose channels read as a row over `span`
+/// (`description::harmonic_row`). The kind of row it is, where it is one.
+/// A pick: nothing here certifies the image.
+fn wall_row_of<T: Decide>(
     wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    image: &Pcurve<T>,
+    span: (T, T),
     band: Band,
 ) -> Option<crate::description::WallRow> {
-    let row = crate::description::wall_row(wall, image.pcurve()).ok()?;
+    let row = crate::description::wall_row(wall, image).ok()?;
     if row == crate::description::WallRow::Analytic
         && !matches!(
-            crate::description::harmonic_row(image.pcurve(), (t0, t1), band),
+            crate::description::harmonic_row(image, span, band),
             Ok(Some(_))
         )
     {
         return None;
     }
-    let certified = match image {
-        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => true,
+    Some(row)
+}
+
+/// **A shared row's pick, both walls**: both are spline walls or both
+/// analytic ones, and each image is a row of its wall's chart
+/// ([`wall_row_of`]). The rows' kinds, where they are.
+pub(crate) fn pair_rows<T: Decide>(
+    [(wa, ia), (wb, ib)]: [(&Surface<T>, &Pcurve<T>); 2],
+    span: (T, T),
+    band: Band,
+) -> Option<[crate::description::WallRow; 2]> {
+    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
+        return None;
+    }
+    Some([
+        wall_row_of(wa, ia, span, band)?,
+        wall_row_of(wb, ib, span, band)?,
+    ])
+}
+
+/// **Whether `image` is an iso row on a domain side of `wall`'s spline
+/// chart**: the shared row's pick on a spline wall. The boolean's
+/// interior-loop guard reads a rim two spline faces share by it, and so
+/// does the side image's pick; [`certify_side_row`] then checks it.
+pub fn is_side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> bool {
+    crate::description::wall_row(wall, image) == Ok(crate::description::WallRow::Spline)
+}
+
+/// **A picked side row's check**: `image` certifies on `wall` as the
+/// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
+///
+/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose
+/// certificate is over exactly `span` (the same scalars,
+/// [`geom_core::bit_identity::eq_bits`]) is one its derivation already
+/// certified on this wall over this carrier at this band, and is not
+/// certified again. Over any other interval it is certified here like an
+/// uncertified image: a certificate minted for another span does not
+/// pass by agreeing with the image alone. The identity only chooses
+/// between the two sound paths; a false "no" costs the certify.
+///
+/// # Errors
+///
+/// The certificate's refusal: a finding about the picked row (DL5.3).
+pub fn certify_side_row<T: Decide>(
+    wall: &Surface<T>,
+    image: &crate::ChartImage<T>,
+    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<(), crate::PcurveCertifyError> {
+    match image {
+        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => Ok(()),
         other => crate::pcurve_cache::PcurveCache::certify(
             other.pcurve().clone(),
             t0,
@@ -3844,42 +5016,8 @@ fn row_certifies<T: Decide>(
             wall,
             band,
         )
-        .is_ok(),
-    };
-    certified.then_some(row)
-}
-
-/// **A shared row's admission, both walls**: both are spline walls or both
-/// analytic ones, and each image certifies as a row of its wall's chart
-/// ([`row_certifies`]). The rows' kinds, where they are.
-pub(crate) fn pair_row_certifies<T: Decide>(
-    [(wa, ia), (wb, ib)]: [(&Surface<T>, &crate::ChartImage<T>); 2],
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> Option<[crate::description::WallRow; 2]> {
-    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
-        return None;
+        .map(drop),
     }
-    Some([
-        row_certifies(wa, ia, over, band)?,
-        row_certifies(wb, ib, over, band)?,
-    ])
-}
-
-/// **A spline wall's shared-row test**: `image` is an iso row on a domain
-/// side of `wall`'s spline chart and certifies there ([`row_certifies`]).
-/// The boolean's interior-loop guard reads a rim two spline faces share
-/// by it, and so does the arc-rim pick.
-pub fn side_row_certifies<T: Decide>(
-    wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> bool {
-    matches!(
-        row_certifies(wall, image, over, band),
-        Some(crate::description::WallRow::Spline)
-    )
 }
 
 /// Whether two carrier intervals are the same scalars, end for end
@@ -3919,15 +5057,34 @@ fn mapped_source<T: Decide>(
     let Some(mc) = declared else {
         return Ok(());
     };
-    let frac = T::from_f64(schedule_fraction(i, CERT_SAMPLES));
     check_residual(
         "carrier_matches_mapped_source",
         CertCheck::MappedSource,
         i,
-        Margin::of(p.distance(mc.eval(frac))),
+        Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
         band,
         max_residual,
     )
+}
+
+/// **The pin of one end**, [`check_residual`]'s read with the residual
+/// held ([`Recorded`](crate::Recorded)): the carrier's distance from the
+/// vertex at that end, with how its zero was decided.
+fn end_residual<T: geom_core::Certifies>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<crate::Recorded<T>, CertifyError> {
+    *max_residual = max_residual.max(residual.abs());
+    let decided = residual_verdict(
+        check,
+        sample,
+        decide_reported(name, Margin::of(residual), band),
+    )?;
+    Ok(crate::Recorded::of(residual, &decided))
 }
 
 fn check_residual<T: Decide>(
@@ -3939,10 +5096,36 @@ fn check_residual<T: Decide>(
     max_residual: &mut T,
 ) -> Result<(), CertifyError> {
     *max_residual = max_residual.max(residual.value().abs());
-    match decide_reported(name, residual, band) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+    decide_residual(name, check, sample, residual, band)
+}
+
+/// [`check_residual`]'s decision, the value folded into no record: the
+/// touch's enclosure between samples, an analytic limb's reading, which
+/// [`Certificate::max_residual`] does not hold.
+fn decide_residual<T: Decide>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: Margin<T>,
+    band: Band,
+) -> Result<(), CertifyError> {
+    residual_verdict(check, sample, decide_reported(name, residual, band)).map(drop)
+}
+
+/// [`decide_residual`]'s verdict on a residual already decided: `Zero`
+/// passes, with its decision, a sign is the residual exceeded, and an
+/// undecided one escalates.
+fn residual_verdict(
+    check: CertCheck,
+    sample: u32,
+    decided: Result<Decided, geom_core::Indeterminate>,
+) -> Result<Decided, CertifyError> {
+    match decided {
+        Ok(
+            decided @ Decided {
+                sign: Sign::Zero, ..
+            },
+        ) => Ok(decided),
         Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
             check: crate::pcurve_cache::general(check),
             sample,
@@ -3972,6 +5155,10 @@ fn check_residual<T: Decide>(
 /// [`CertCheck::TangentGap`]. Both readings run detached, so the log
 /// carries only the escalation the error carries; the naming reading
 /// never refuses, it only names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the carriers' gradients orient the pairing's two sides; the run is spliced where it orients them, and a reading it left undecided stands aside for the one that does"
+)]
 fn gap_orientation<T: Decide>(
     surf1: &Surface<T>,
     surf2: &Surface<T>,
@@ -3979,30 +5166,32 @@ fn gap_orientation<T: Decide>(
     extent: geom_core::Lever<T>,
     sample: u32,
     band: Band,
-) -> Result<T, CertifyError> {
+) -> Result<(geom_core::NonzeroSign, Decided), CertifyError> {
     const TANGENT_GAP_ORIENTATION: &str = "tangent_gap_orientation";
     // The carriers' own gradients, so the pairing's two sides are σ's:
     // one way `+1`, opposite ways `−1`, and no side refused.
     let (oriented, orientation) = geom_core::k_stats::detached(|| {
-        crate::dihedral::gradient_alignment(
+        let reading = crate::dihedral::gradient_alignment(
             TANGENT_GAP_ORIENTATION,
             surf1,
             surf2,
             p,
-            [true, true],
+            [crate::FaceSense::ALONG; 2],
             extent,
             band,
-        )?
-        .pairing()
-        .map(|pairing| match pairing {
-            crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
-            crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
+        )?;
+        reading.pairing().map(|pairing| {
+            let sign = match pairing {
+                crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
+                crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
+            };
+            (sign, reading.decided())
         })
     });
     let cause = match oriented {
-        Ok(sign) => {
+        Ok(read) => {
             geom_core::k_stats::splice(orientation);
-            return Ok(sign.unit());
+            return Ok(read);
         }
         Err(cause) => cause,
     };
@@ -4010,7 +5199,7 @@ fn gap_orientation<T: Decide>(
         crate::implicit::implicit_gradient(surf1, p),
         crate::implicit::implicit_gradient(surf2, p),
     );
-    let arm = crate::folded_lever_arm(surf1, surf2, p, extent);
+    let arm = crate::folded_lever(surf1, surf2, p, extent);
     if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
         geom_core::k_stats::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
@@ -4045,6 +5234,10 @@ pub fn folded_parallelism<T: Real>(sin_theta: T, arm: geom_core::Lever<T>) -> Ma
 /// it only names, so it runs detached and its log is spliced as
 /// superseded whatever it reads; the caller supersedes the refusal it
 /// names where it names one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
+)]
 fn named_by_parallelism<T: Decide>(
     sin_theta: T,
     arm: geom_core::Lever<T>,
@@ -4109,7 +5302,7 @@ fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
 /// deciding scalar.
 fn resolve_spec<T: Decide>(
     spec: &EdgeCurveSpec<T>,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Result<Resolved<T>, CertifyError> {
     // ---- Check 1: implementedness / description well-formedness. ----
     // Rung-3 (`Nurbs`) carriers certify under an intrinsic description
@@ -4143,7 +5336,7 @@ fn resolve_spec<T: Decide>(
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
     let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
-        let s = surfaces(key).ok_or(CertifyError::UnresolvedSurface { key })?;
+        let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
         if !crate::edge_nurbs::is_analytic(&s) {
             return Err(CertifyError::Unimplemented);
         }
@@ -4152,17 +5345,9 @@ fn resolve_spec<T: Decide>(
     // The iso lane's resolver (M6-3): an `IsoCurve` description names
     // its surface as the CHART of the residual, so a DESCRIBED
     // `Surface::Nurbs` is exactly what it evaluates against — admitted
-    // here and nowhere else. The mvfs placeholder (all-poison control)
-    // is not a described surface and keeps refusing.
-    let resolve_iso = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
-        let s = surfaces(key).ok_or(CertifyError::UnresolvedSurface { key })?;
-        if let Surface::Nurbs(ref payload) = s
-            && payload.is_placeholder()
-        {
-            return Err(CertifyError::Unimplemented);
-        }
-        Ok(s)
-    };
+    // here and nowhere else.
+    let resolve_iso =
+        |key: SurfaceKey| surfaces(key).map_err(|miss| CertifyError::missed(key, miss));
     Ok(match spec.description {
         EdgeDescriptionSpec::Intersection {
             pair,
@@ -4272,9 +5457,7 @@ fn resolve_spec<T: Decide>(
         // The chart arm resolves through the door its IMAGE needs. An
         // image the construction states is evaluated on the chart
         // itself, so a described spline chart is exactly what it needs
-        // and is admitted here and nowhere else (the mvfs placeholder,
-        // an all-poison control, is not a described surface and keeps
-        // refusing); a derived image comes from the analytic chart
+        // and is admitted here and nowhere else; a derived image comes from the analytic chart
         // machinery. A wrap edge names a chart that closes on itself,
         // which the plane never does.
         EdgeDescriptionSpec::Chart {
@@ -4308,7 +5491,7 @@ fn resolve_spec<T: Decide>(
 fn decide_turn<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     band: Band,
-) -> Result<Option<CertifiedTurn<T>>, CertifyError> {
+) -> Result<Option<SpanTurn<T>>, CertifyError> {
     let (t0, t1) = (spec.param_start, spec.param_end);
     // ---- Check 2: interval span (forward direction; winding bound) —
     // see the check-sequence docs. Spans are metered as arc length so
@@ -4353,47 +5536,12 @@ fn decide_turn<T: Decide>(
             cause: undecided.diag,
         }),
     };
-    // A conic's semi-axes are finite, positive lengths, the invariant
-    // every reader of its speed (`geom::Conic::speed_lo`) states, so a
-    // stored one that is not is refused here, before the first of them:
-    // one not a finite number (`CertifyError::SemiAxisNotFinite`), and
-    // one definitely negative (`CertifyError::SemiAxisNegative`). Both
-    // are exact reads of stored data, not banded decisions. `−x` decides
-    // above zero (`Real::select_le_zero` picks its second candidate)
-    // exactly where `x` is negative at every point; an enclosure across
-    // zero hulls both candidates, so the second read, with the poison
-    // first, tells a decided negative from a straddle, which falls
-    // through to the span meter's reading in band. A zero semi-axis is a
-    // collapsed length, which the span meter reads as the interval it
-    // leaves no length to.
-    if let Some(conic) = spec.carrier.conic() {
-        let (a, b) = conic.semi_axes();
-        let poison = T::from_f64(f64::NAN);
-        let negative = |x: T| {
-            let minus = T::zero() - x;
-            minus.select_le_zero(T::zero(), poison).is_poison()
-                && !minus.select_le_zero(poison, T::zero()).is_poison()
-        };
-        let carrier = spec.carrier.kind();
-        #[cfg(not(test))]
-        let unchecked = false;
-        #[cfg(test)]
-        let unchecked = crate::pcurve_cache::mutants::semi_axis_unchecked();
-        if !unchecked {
-            if !(a.is_bounded() && b.is_bounded()) {
-                return Err(CertifyError::SemiAxisNotFinite { carrier });
-            }
-            if negative(a) || negative(b) {
-                return Err(CertifyError::SemiAxisNegative { carrier });
-            }
-        }
-    }
     // A periodic carrier's span is forward at the carrier's speed floor
     // (`geom::carrier_speed::speed_floor`, the one spelling the conic
     // readers share): a circle's radius; an ellipse's smaller semi-axis
     // (|dP/dθ| ≥ min(a, b), so the span times it is a certified lower
-    // bound on the child's arc length, in either stored order; both are
-    // positive, decided above); a spiric's MINOR
+    // bound on the child's arc length, in either stored order; neither
+    // is stored negative, `geom::Ellipse::new`); a spiric's MINOR
     // radius (`|dP/dv| ≥ r`). The winding bound is the
     // 8kτ sample-alias argument about the parameter period, which all
     // three share.
@@ -4428,7 +5576,7 @@ fn decide_turn<T: Decide>(
                 let rate = geom::carrier_speed::turn_defect_rate(periodic, t0, extent);
                 one_turn.turn(WINDING_ROWS, extent, rate, band)
             };
-            Some(CertifiedTurn {
+            Some(SpanTurn {
                 params: (t0, t1),
                 extent,
                 turn: wound(turn)?,
@@ -4483,24 +5631,12 @@ fn decide_turn<T: Decide>(
         // have a period is `Curve3::period`'s to say, so this arm restates
         // no kind list.
         //
-        // A line's span is forward in parameter, and then in metres where
-        // its `dir` is the zero vector: such a line names one point at
-        // every parameter, so no span on it is forward, and it refuses as
-        // `IntervalNotForward` (its metred margin is an exact zero) rather
-        // than certifying a direction its readers take as nonzero
-        // (`work/onecopy/an-axis-reads-its-direction-as-unit-by-convention-not-type.md`).
-        // The metres decision runs on that line alone, so every other
-        // line's span is decided once, as before.
-        (None, line) => {
+        // A line's span is forward in parameter, which is metres: its
+        // direction is a `UnitVec3`, so no line names one point at every
+        // parameter (a zero vector has no direction to mint, and squares
+        // to poison).
+        (None, _) => {
             forward(Margin::of(span))?;
-            if line.as_line().is_some_and(|geom::Line { dir, .. }| {
-                matches!(dir.checked_direction(), Err(geom_core::NoDirection::Zero))
-            }) {
-                forward(Margin::metered(
-                    span,
-                    geom::carrier_speed::speed_range(line).0,
-                ))?;
-            }
             None
         }
     })
@@ -4603,9 +5739,9 @@ fn canonical_of<T: Decide>(
 /// **Where a description states its chart image**, decided once
 /// ([`StatedDoor`], by structure): bounded over the span by the door its
 /// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). On an analytic chart the carrier is read first
-/// ([`stated_analytic_read`], and at the certificate a net bounded over
-/// the span, [`stated_analytic_bound`]).
+/// other description). On an analytic chart the certificate reads the
+/// carrier after the pins ([`stated_analytic_bound`]: the incidence read,
+/// or a spline net bounded over the span).
 enum StatedChart<'a, T: Real> {
     Bounded {
         surface: &'a Surface<T>,
@@ -4660,7 +5796,7 @@ impl<'a, T: Real> StatedChart<'a, T> {
 /// has the one constructor, so it is the door the mint takes through the
 /// scalar's `AtRestPolicy::fitted_lane` too, and both certify one image
 /// alike. `outer` is the span's outer ends, `f64` structure (C6).
-fn stated_bound<T: Decide>(
+fn stated_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     (surface, door): (&Surface<T>, StatedDoor<'_, T>),
     outer: (f64, f64),
@@ -4776,6 +5912,8 @@ fn stated_refusal<T: Real>(
             SsiLimb::HullValueChart | SsiLimb::ImageMiss => missed(NOT_A_SAMPLE, Some(margin)),
             _ => gap(LaneGap::Envelope),
         },
+        // The wall's image stopped: no image, so no envelope to read.
+        PcurveCertifyError::WallImage(_) => gap(LaneGap::Envelope),
         PcurveCertifyError::FittedEscalated {
             decision: SsiDecision::Limb(_) | SsiDecision::Trace(_),
             cause,
@@ -4804,7 +5942,6 @@ fn stated_refusal<T: Real>(
         | PcurveCertifyError::ImageMismatch { .. }
         | PcurveCertifyError::FittedGradeAtClosedFormDoor { .. }
         | PcurveCertifyError::ChartRow { .. }
-        | PcurveCertifyError::PlaceholderChart
         | PcurveCertifyError::IntervalNotForward
         | PcurveCertifyError::Band(_) => mint_refusal(e, surface, carrier),
     }
@@ -4815,7 +5952,7 @@ fn stated_refusal<T: Real>(
 /// a carrier shown off its face ends as the read ([`mint_refusal`]). How
 /// much of the span the read bounds is its class's
 /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
-fn stated_analytic_read<T: Decide>(
+fn stated_analytic_read<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -4837,7 +5974,7 @@ fn stated_analytic_read<T: Decide>(
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
-fn stated_analytic_bound<T: Decide>(
+fn stated_analytic_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -4865,8 +6002,8 @@ fn stated_analytic_bound<T: Decide>(
 /// **A chart image's refusal, as the edge certificate's**: an incidence
 /// read ended by its read (D3), decided or in band; a class reading or
 /// the general lane's own, "not yet"; any other, the pair having no
-/// certified image. The mint and a stated image's incidence read refuse
-/// through it alike.
+/// certified image. The mint's derived image and the certificate's read
+/// of a stated one refuse through it alike.
 fn mint_refusal<T: Real>(
     e: PcurveCertifyError,
     surface: &Surface<T>,
@@ -4884,9 +6021,9 @@ fn mint_refusal<T: Real>(
         return CertifyError::Incidence(match refusal.read() {
             IncidenceRead::Off(margin) => off(margin.map(OffMargin::Past)),
             IncidenceRead::AtPose(margin) => off(Some(OffMargin::InBand(margin))),
-            // The mint runs ONCE, before the schedule, so the sample
-            // carries the not-a-sample sentinel: reporting `0` would name
-            // a schedule point that was never visited.
+            // Each reader reads the span once, not at a schedule sample,
+            // so the sample carries the not-a-sample sentinel: reporting
+            // `0` would name a schedule point that was never visited.
             IncidenceRead::Undecided(cause) => IncidenceRefusal::undecided(NOT_A_SAMPLE, cause),
         });
     }
@@ -4944,6 +6081,7 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::IsoUnsupported { .. }
         | PcurveCertifyError::ChartRow { .. }
         | PcurveCertifyError::FittedLimb { .. }
+        | PcurveCertifyError::WallImage(_)
         | PcurveCertifyError::FittedCertificate { .. }
         | PcurveCertifyError::CarrierDomain(_)
         | PcurveCertifyError::CarrierEnclosure(_)
@@ -4952,7 +6090,6 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::ChartWindingUnsupported
         | PcurveCertifyError::ChannelKindMismatch { .. }
         | PcurveCertifyError::WindingMismatch { .. }
-        | PcurveCertifyError::PlaceholderChart
         | PcurveCertifyError::AzimuthPeriodExceeded
         | PcurveCertifyError::PlacementTurnsExceeded
         | PcurveCertifyError::TubePeriodExceeded
@@ -4964,43 +6101,6 @@ fn mint_refusal<T: Real>(
         },
     }
 }
-
-/// **The mint** — what every scalar's edge door constructs: check 1,
-/// the resolution, check 2 and the canonical description, in the order
-/// [`run_checks`] runs them. No sample is read and nothing is certified.
-fn mint_checks<T: Decide>(
-    spec: &EdgeCurveSpec<T>,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    band: Band,
-) -> Result<Minted<T>, CertifyError> {
-    let read = ReadSpec::of(spec, band)?;
-    let (spec, reading) = (read.spec(spec), read.reading());
-    let resolved = resolve_spec(spec, surfaces)?;
-    let turn = read.turn(spec, band)?;
-    if let Some(surface) = StatedChart::of(&resolved).analytic() {
-        stated_analytic_read(spec, surface, band)?;
-    }
-    let canonical = canonical_of(spec, &resolved, band)?;
-    Ok((canonical, turn, reading))
-}
-
-/// What the mint derives: the canonical description, check 2's turn and
-/// a periodic carrier's reading.
-type Minted<T> = (
-    EdgeDescription<T>,
-    Option<CertifiedTurn<T>>,
-    Option<Curve3<T>>,
-);
-
-/// What the certification engine derives: the certificate, the
-/// canonical description, check 2's turn and a periodic carrier's
-/// reading.
-type Checked<T> = (
-    Certificate<T>,
-    EdgeDescription<T>,
-    Option<CertifiedTurn<T>>,
-    Option<Curve3<T>>,
-);
 
 /// **A periodic carrier's clamped view over `span`**, as the carrier a
 /// reader reads ([`geom::PeriodicNurbs3::clamped_view`]); `None` for
@@ -5036,7 +6136,7 @@ struct ReadSpec<T: Real> {
     on_view: Option<EdgeCurveSpec<T>>,
     /// Check 2's turn, decided on the stored loop: the view has no
     /// period to stand an extent against.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: Decide> ReadSpec<T> {
@@ -5058,17 +6158,9 @@ impl<T: Decide> ReadSpec<T> {
 }
 
 impl<T: Real> ReadSpec<T> {
-    fn spec<'a>(&'a self, stated: &'a EdgeCurveSpec<T>) -> &'a EdgeCurveSpec<T> {
-        self.on_view.as_ref().unwrap_or(stated)
-    }
-
     /// Check 2's turn for the spec the checks read: the stored loop's
     /// where the edge is on one, else the spec's own.
-    fn turn(
-        &self,
-        spec: &EdgeCurveSpec<T>,
-        band: Band,
-    ) -> Result<Option<CertifiedTurn<T>>, CertifyError>
+    fn turn(&self, spec: &EdgeCurveSpec<T>, band: Band) -> Result<Option<SpanTurn<T>>, CertifyError>
     where
         T: Decide,
     {
@@ -5077,59 +6169,83 @@ impl<T: Real> ReadSpec<T> {
             (None, _) => decide_turn(spec, band),
         }
     }
+}
 
-    fn reading(&self) -> Option<Curve3<T>> {
-        self.on_view.as_ref().map(|s| s.carrier.clone())
-    }
+/// **Check 0**: the session box of `spec`'s carrier over its stated span
+/// with its two ends ([`crate::session_box::edge_in_box`]).
+fn in_the_box<T: Decide>(
+    spec: &EdgeCurveSpec<T>,
+    ends: (Point3<T>, Point3<T>),
+    band: Band,
+) -> Result<(), CertifyError> {
+    use crate::session_box::BoxRefusal;
+    crate::session_box::edge_in_box(
+        &spec.carrier,
+        (spec.param_start, spec.param_end),
+        ends,
+        band,
+    )
+    .map_err(|refusal| match refusal {
+        BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
+        BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
+        BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
+    })
 }
 
 /// The certification engine (check sequence documented on
-/// [`EdgeCurve::certify`]): the mint's steps, with the endpoint pins
-/// between check 2 and the canonical description, then the sampled
-/// checks and C2's limbs through `lane`.
+/// [`EdgeCurve::certify`]) over a minted edge, which holds checks 1 and
+/// 2 and the canonical description: the endpoint pins, a stated image's
+/// bound, the sampled checks and C2's limbs through `lane`.
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): the doors' shared
+// engine, which reads limb 2 for a net stated on an analytic chart (PR 6826)
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
-fn run_checks<T: Decide + geom_core::CertifiedBounds>(
-    spec: &EdgeCurveSpec<T>,
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second order is asked only where the first left a sliver; spliced where nothing refused, superseded where a refusal already stands on the first order"
+)]
+fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    minted: &MintedEdge<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
-) -> Result<Checked<T>, CertifyError> {
-    let read = ReadSpec::of(spec, band)?;
-    let (spec, reading) = (read.spec(spec), read.reading());
-    let resolved = resolve_spec(spec, surfaces)?;
-    let turn = read.turn(spec, band)?;
+    kept: &[&LocusCertificate<T>],
+) -> Result<Certificate<T>, CertifyError> {
+    let stored = &minted.spec.carrier;
+    let spec = minted.read();
+    let (resolved, canonical) = (&minted.resolved, &minted.description);
     let mut max_residual = T::zero();
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
-    check_residual(
-        "carrier_endpoint_start",
-        CertCheck::EndpointStart,
-        0,
-        Margin::of(spec.carrier.eval(t0).distance(start)),
-        band,
-        &mut max_residual,
-    )?;
-    check_residual(
-        "carrier_endpoint_end",
-        CertCheck::EndpointEnd,
-        CERT_SAMPLES - 1,
-        Margin::of(spec.carrier.eval(t1).distance(end)),
-        band,
-        &mut max_residual,
-    )?;
+    let ends = [
+        end_residual(
+            "carrier_endpoint_start",
+            CertCheck::EndpointStart,
+            0,
+            spec.carrier.eval(t0).distance(start),
+            band,
+            &mut max_residual,
+        )?,
+        end_residual(
+            "carrier_endpoint_end",
+            CertCheck::EndpointEnd,
+            CERT_SAMPLES - 1,
+            spec.carrier.eval(t1).distance(end),
+            band,
+            &mut max_residual,
+        )?,
+    ];
 
-    // From the canonical description on: a stated image's read on an
-    // analytic chart or bound over the span on a spline chart, the
-    // description's sampled checks and C2's limbs.
-    let resolved = &resolved;
+    // A stated image's bound over the span, the description's sampled
+    // checks and C2's limbs.
     let chart_stated = StatedChart::of(resolved);
     if let Some(surface) = chart_stated.analytic() {
-        stated_analytic_bound(spec, surface, band, crate::pcurve_cache::limb2_offset_sup)?;
+        stated_analytic_bound(spec, surface, band, |c, w, s, b| {
+            crate::pcurve_cache::limb2_offset_sup(c, w, s, crate::pcurve_cache::Limb2Locus::Face, b)
+        })?;
     }
     if let StatedChart::Bounded { surface, door } = chart_stated {
         let outer = crate::carrier_net::outer_ends((t0, t1));
@@ -5142,17 +6258,13 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
         )?;
         max_residual = max_residual.max(bound);
     }
-    let canonical = canonical_of(spec, resolved, band)?;
 
     // ---- Check 4: per-sample description residuals. ----
-    // Jet-schedule accumulators (TangentIntersection only): the worst
-    // sampled residual for the C2.2 hull statement, and the weakest
+    // Jet-schedule accumulators (TangentIntersection only): the weakest
     // sampled second-order data for the tube statement.
-    let mut tangent_resid_max = T::zero();
-    let mut tangent_gap_max = T::zero();
-    let mut tangent_prev: Option<(T, T, T)> = None;
+    let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
-    let mut tangent_arm_min = T::from_f64(f64::MAX);
+    let mut tangent_arm_min: Option<crate::ReachBounds<'_, T>> = None;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         // Each arm takes the point through the door it needs: the
@@ -5240,19 +6352,22 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
                 };
                 let r1 = implicit_residual(surf1, p);
                 let r2 = implicit_residual(surf2, p);
-                let sigma = gap_orientation(surf1, surf2, p, reach, i, band)?;
-                // The span line reads `s` under one σ per span: each end
-                // under its own σ and under the other end's, so the bound
-                // holds over the span whichever orientation the shared
-                // normal has there.
-                tangent_gap_max = tangent_gap_max.max((r1 - sigma * r2).abs());
-                if let Some((p1, p2, prev_sigma)) = tangent_prev {
-                    tangent_gap_max = tangent_gap_max
-                        .max((p1 - sigma * p2).abs())
-                        .max((r1 - prev_sigma * r2).abs());
+                // One σ along the edge: the shared normal's orientation is
+                // the pair's, and the span's touch reads it once.
+                // The orientation passes only a definite σ, so the bound
+                // from below decides it (`crate::ReachBounds::below`).
+                let (sign, oriented) = gap_orientation(surf1, surf2, p, reach.below(), i, band)?;
+                match tangent_sigma {
+                    None => tangent_sigma = Some(sign),
+                    Some(first) if first != sign => {
+                        return Err(CertifyError::TangentOrientationFlips {
+                            sample: i,
+                            margin: oriented.margin,
+                        });
+                    }
+                    Some(_) => {}
                 }
-                tangent_prev = Some((r1, r2, sigma));
-                tangent_resid_max = tangent_resid_max.max(r1.abs()).max(r2.abs());
+                let sigma: T = sign.unit();
                 check_residual(
                     "tangent_gap",
                     CertCheck::TangentGap,
@@ -5348,8 +6463,10 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
                             });
                         }
                     }
+                    let folded = crate::folded_lever_arm(surf1, surf2, p, reach);
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
-                    tangent_arm_min = tangent_arm_min.min(arm.length());
+                    tangent_arm_min =
+                        Some(tangent_arm_min.map_or(folded, |least| least.least(folded)));
                     check_residual(
                         "tangent_normal_parallel",
                         CertCheck::TangentParallel,
@@ -5358,6 +6475,18 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
                         band,
                         &mut max_residual,
                     )?;
+                } else {
+                    // An end sample decides nothing of its own here, but
+                    // its `|κ_rel|` and arm enter the tube's minima, as
+                    // the second-order walk's do
+                    // (`crate::dihedral::second_order_walk`): one sample
+                    // set for the tube the walk demands and the tube this
+                    // certificate reads.
+                    let (_, end_tau) = spec.carrier.ders1(t);
+                    let jet = crate::tangent::tangent_jet(surf1, surf2, p, end_tau);
+                    let arm = crate::folded_lever_arm(surf1, surf2, p, reach);
+                    tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
+                    tangent_arm_min = Some(tangent_arm_min.map_or(arm, |least| least.least(arm)));
                 }
             }
             // The fenced scaffolding arm (D3): the ONE conventional
@@ -5367,12 +6496,11 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
             // keeps it legal.
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
-                let s = T::from_f64(schedule_fraction(i, CERT_SAMPLES));
                 check_residual(
                     "carrier_matches_mapped_source",
                     CertCheck::MappedSource,
                     i,
-                    Margin::of(p.distance(mc.eval(s))),
+                    Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
                     band,
                     &mut max_residual,
                 )?;
@@ -5470,15 +6598,17 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
         }
     }
 
-    // ---- TangentIntersection only: the span-wide jet statements
-    // (M5 PR 9). C2.2: the worst sampled residual plus the certified
-    // quadratic sag stays within ε — a SUP bound, not a sampled max.
-    // C2.3-style tube on the jet system: the sampled |κ_rel| minus
-    // its certified drift stays definitely positive over every span,
-    // so second-order separation (local uniqueness of the tangency
-    // locus — the jet system's IFT margin) holds along the whole
-    // edge. Outside the certified span-bound lane: typed refusal,
-    // never a fallback. ----
+    // ---- TangentIntersection only: the span-wide jet statements.
+    // Between samples the witness stands within ε of each surface by C2's
+    // limb 2 against it, and the touch by one signed reading of the
+    // pair's separation `r₁ − σ·r₂` on a partition both operands share,
+    // σ the edge's one orientation. The tube on the jet system: the sampled |κ_rel| less its certified
+    // drift stays definitely positive over every span, so second-order
+    // separation (local uniqueness of the tangency locus, the jet
+    // system's IFT margin) holds along the whole edge. Outside the
+    // certified span-bound lane, or off the axis of a torus or cone
+    // where the drift has no argument: typed refusal, never a
+    // fallback. ----
     if let Resolved::Tangent {
         surfs: [(_, surf1), (_, surf2)],
         ..
@@ -5488,29 +6618,57 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
         else {
             return Err(CertifyError::TangentCertificateUnsupported);
         };
-        check_residual(
-            "tangent_hull_sup",
+        // The samples above refute; the touch over the whole edge is the
+        // contact reader's (C7), which reaches every carrier this lane
+        // takes.
+        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), true, reach, band)?;
+        for surf in [surf1, surf2] {
+            crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
+                .map_err(CertifyError::AnalyticRung3)?;
+        }
+        // Every sample read σ or returned its refusal, and there is one.
+        let Some(sigma) = tangent_sigma else {
+            unreachable!("a tangent edge read no orientation over its {CERT_SAMPLES} samples")
+        };
+        // `s = r₁ − σ·r₂`: the second operand read from the side σ puts
+        // it on.
+        let touch = crate::edge_nurbs::tangent_touch_limb(
+            &spec.carrier,
+            (t0, t1),
+            [
+                (surf1, true),
+                (surf2, sigma == geom_core::NonzeroSign::Negative),
+            ],
+            band,
+        )
+        .map_err(CertifyError::AnalyticRung3)?;
+        residual_verdict(
             CertCheck::TangentHull,
             NOT_A_SAMPLE,
-            Margin::of(tangent_resid_max + bounds.residual_sag),
-            band,
-            &mut max_residual,
+            touch.decide("tangent_gap_hull_sup", band),
         )?;
-        check_residual(
-            "tangent_gap_hull_sup",
-            CertCheck::TangentHull,
-            NOT_A_SAMPLE,
-            Margin::of(tangent_gap_max + bounds.gap_sag),
-            band,
-            &mut max_residual,
-        )?;
-        tube_separation(tangent_kappa_min, bounds.kappa_drift, tangent_arm_min, band)?;
+        // Every interior sample of a tangent edge folded its arm in the
+        // loop above or returned its refusal, and there is one. Each
+        // arm is `folded_lever_arm`'s, never past a carrier's own
+        // curvature arm, which no kind states above `f64::MAX`.
+        const _: () = assert!(CERT_SAMPLES >= 3);
+        let Some(arm) = tangent_arm_min else {
+            unreachable!(
+                "a tangent edge folded no arm over its {} interior samples, each of which \
+                 folds one or returns its refusal",
+                CERT_SAMPLES - 2
+            );
+        };
+        let drift = bounds
+            .argued_drift(band)
+            .map_err(|surface| CertifyError::TangentDriftUnargued { surface })?;
+        tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
     // The spline lanes lever their transversality and size their
     // uniqueness tube at the edge's own extent, beside the analytic
     // arms' faces' `reach`.
-    let extent = crate::edge_extent_inf(&spec.carrier, t0, t1, (start, end));
+    let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
     // ---- Intersection, a residual × NURBS pair (a plane, sphere,
     // cylinder or torus beside a spline chart), over a carrier of
     // any kind: the whole declare-and-check certificate (C2's three
@@ -5542,7 +6700,7 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
     // they meet. The wall side is metered against its spline chart, an
     // `Approx` wall's fit; incidence on that wall's description adds the
     // fit's own recorded distance, which this certificate does not
-    // read (`work/tangtail/an-approx-walls-edge-residual-is-recorded-against-its-fit.md`,
+    // read (`work/tang/an-approx-walls-edge-residual-is-recorded-against-its-fit.md`,
     // the `Intersection` lane's posture too). ----
     if let Resolved::OnPairNurbs {
         plane,
@@ -5579,22 +6737,21 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
 
     // ---- Intersection under a shared row (D2's structural selector):
     // each wall's certificate of its own row image, limbs 1 and 2 on
-    // that chart (C2), and the row's contact class over the whole row.
-    // Two spline walls cross definitely along it; two analytic walls
-    // cross or touch along all of it (`row_contact`). No limb 3: the
-    // row is the curve. ----
+    // that chart (C2), and the row's contact class over the whole row:
+    // the walls cross or touch along all of it, read by the one reader
+    // of an edge's contact (`row_contact`). Two spline walls whose rows
+    // that reader does not reach (their nets differ along the row) are
+    // read as a crease only, by the chart speeds' turn bound. No limb 3:
+    // the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         // An analytic row is read clear of its chart's singular points
-        // first: past one, its image certificate reads a chart the
-        // contact reading's premise does not hold on.
-        let rows = if walls[0].1.spline_chart().is_none() {
-            let row = |(key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>)| {
-                crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)
-            };
-            Some([row(&walls[0])?, row(&walls[1])?])
-        } else {
-            None
-        };
+        // first: past one, its image certificate reads a chart whose
+        // normal the contact reading's premise does not hold on.
+        if walls[0].1.spline_chart().is_none() {
+            for (key, wall, image) in walls {
+                crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
+            }
+        }
         for (key, wall, image) in walls {
             let cache = crate::pcurve_cache::PcurveCache::certify(
                 image.clone(),
@@ -5609,21 +6766,41 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
             max_residual = max_residual.max(on_locus.abs()).max(hull.abs());
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
-        match (a.spline_chart(), b.spline_chart()) {
-            (Some(a), Some(b)) => {
-                crate::edge_nurbs::row_transversality(
-                    (t0, t1),
-                    (a, image_a),
-                    (b, image_b),
-                    extent,
-                    band,
-                )
-                .map_err(|e| from_plane_nurbs(e.lane()))?;
+        let read = crate::row_contact::row_contact(
+            [(a, image_a), (b, image_b)],
+            &spec.carrier,
+            (t0, t1),
+            extent,
+            band,
+        );
+        let stations = |a, b| {
+            crate::edge_nurbs::row_transversality(
+                (t0, t1),
+                (a, image_a),
+                (b, image_b),
+                extent,
+                band,
+            )
+            .map_err(|e| from_plane_nurbs(e.lane()))
+        };
+        match (read, a.spline_chart(), b.spline_chart()) {
+            (Some(Ok(_)), ..) => {}
+            // A row the reader leaves undecided: two spline walls'
+            // samples refute first, as they do on a row it does not reach.
+            (Some(Err(undecided @ CertifyError::Escalated { .. })), Some(a), Some(b)) => {
+                stations(a, b)?;
+                return Err(undecided);
+            }
+            (Some(Err(refused)), ..) => return Err(refused),
+            (None, Some(a), Some(b)) => {
+                stations(a, b)?;
                 let span = (t0.lo(), t1.hi());
                 // A row image moves monotonically along one coordinate
                 // (`description::row_of`, the admission guard), so over a
                 // piece it lies in the hull of its two ends' images.
                 let read = |lo: f64, hi: f64| {
+                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — run_checks:
+                    //   a row piece's ends, a place its image is bracketed at
                     let (lo_t, hi_t) = (T::from_computed(lo), T::from_computed(hi));
                     let bracket = |x: T| (x.lo(), x.hi());
                     let ends = |image: &Pcurve<T>, k: usize| {
@@ -5648,19 +6825,9 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
                 )?;
                 row_crossing_verdict(crossing, extent, band)?;
             }
-            // Both analytic: the resolution admits no mixed pair, and
-            // the rows were read clear of their singular points above.
-            _ => {
-                let Some([ra, rb]) = rows else {
-                    return Err(CertifyError::Unimplemented);
-                };
-                crate::row_contact::read_contact(
-                    [(a, image_a, ra), (b, image_b, rb)],
-                    (t0, t1),
-                    extent,
-                    band,
-                )?;
-            }
+            // Both analytic: every analytic chart's row is a line or a
+            // conic, which the reader reaches.
+            (None, ..) => return Err(CertifyError::Unimplemented),
         }
     }
 
@@ -5670,13 +6837,68 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
     // kind, and the uniqueness tube over it for a spline. A spline
     // operand's pair is the NURBS pairs' lane above, whose limbs are
     // its own. ----
+    let locus = match &resolved {
+        Resolved::Intersection {
+            surfs: [(_, surf1), (_, surf2)],
+            ..
+        } => {
+            // The limbs read the pair in one order whatever order a door
+            // names it in, so that every door asks one question and a
+            // certificate's support (its order included: the limbs
+            // decide operand by operand) is the same at each: by kind,
+            // and as named between two of one kind. That last order is
+            // the edge's `SurfacePair`'s, so a partner copy naming a
+            // same-kind pair the other way misses and derives (time,
+            // never a wrong read): SECT's row
+            // `a-same-kind-pairs-canonical-order-reads-arena-keys`.
+            let (surf1, surf2) = if surf2.kind() < surf1.kind() {
+                (surf2, surf1)
+            } else {
+                (surf1, surf2)
+            };
+            let pair = [surf1, surf2];
+            let held = kept
+                .iter()
+                .find(|c| c.reads(stored, (t0, t1), pair, band))
+                .map(|&c| (c.clone(), c.recorded()));
+            let derive = || {
+                lane.analytic_limbs(&spec.carrier, (t0, t1), surf1, surf2, band)
+                    .map(|()| {
+                        LocusCertificate::derived(stored, (t0, t1), pair, band, Default::default())
+                    })
+            };
+            // The limbs return no number: a certificate derived again
+            // agrees by holding on the same support (and, the pin's other
+            // half, by recording the same decisions).
+            let agree = |_: &LocusCertificate<T>, again: &LocusCertificate<T>| {
+                again.reads(stored, (t0, t1), pair, band)
+            };
+            let got = crate::locus_certificate::read_or_derive(
+                crate::locus_certificate::Certified::Locus,
+                held,
+                derive,
+                agree,
+            )
+            .map_err(CertifyError::AnalyticRung3)?;
+            Some(match got {
+                crate::locus_certificate::Got::Read(held) => held,
+                crate::locus_certificate::Got::Derived(_, recorded) => {
+                    LocusCertificate::derived(stored, (t0, t1), pair, band, recorded)
+                }
+            })
+        }
+        _ => None,
+    };
+
+    // ---- Intersection of two analytic surfaces: the samples and the
+    // limbs above refute; the one reading of the faces' contact over the
+    // whole edge establishes the crease (C7, `edge_contact`). ----
     if let Resolved::Intersection {
         surfs: [(_, surf1), (_, surf2)],
         ..
     } = &resolved
     {
-        lane.analytic_limbs(&spec.carrier, (t0, t1), surf1, surf2, band)
-            .map_err(CertifyError::AnalyticRung3)?;
+        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
     }
 
     // ---- Check 5: witness residuals + mid-parameter pin
@@ -5768,15 +6990,12 @@ fn run_checks<T: Decide + geom_core::CertifiedBounds>(
         )?;
     }
 
-    Ok((
-        Certificate {
-            samples: CERT_SAMPLES,
-            max_residual,
-        },
-        canonical,
-        turn,
-        reading,
-    ))
+    Ok(Certificate {
+        samples: CERT_SAMPLES,
+        max_residual,
+        ends,
+        locus,
+    })
 }
 
 // The pair's two surfaces resolved, in key order: the checks run
@@ -5869,24 +7088,19 @@ enum Resolved<T: Real> {
 }
 
 /// The NURBS × NURBS pairing: two charts each a described NURBS
-/// surface or a fit ([`Surface::spline_chart`]), the mvfs placeholder
-/// never one.
+/// surface or a fit ([`Surface::spline_chart`]).
 fn nurbs_pair<T: Real>(
     pair: SurfacePair,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Option<(Surface<T>, Surface<T>)> {
     let [k1, k2] = pair.keys();
-    let (a, b) = (surfaces(k1)?, surfaces(k2)?);
-    let chart = |s: &Surface<T>| match s {
-        Surface::Nurbs(n) => !n.is_placeholder(),
-        _ => s.spline_chart().is_some(),
-    };
+    let (a, b) = (surfaces(k1).ok()?, surfaces(k2).ok()?);
+    let chart = |s: &Surface<T>| s.spline_chart().is_some();
     (chart(&a) && chart(&b)).then_some((a, b))
 }
 
 /// The plane × NURBS pairing: exactly one PLANE (returned with its
-/// key) and exactly one **described** NURBS wall (the mvfs placeholder
-/// is a mid-surgery "no description yet" fact, never an operand), or one
+/// key) and exactly one NURBS wall, or one
 /// fitted (`Approx`) wall, which is its fit here
 /// ([`Surface::spline_chart`]): the fit's distance from its description
 /// is the face's claim, re-derived per face at rest, and the edge's
@@ -5896,7 +7110,7 @@ fn nurbs_pair<T: Real>(
 /// its existing refusals verbatim.
 fn plane_nurbs_pair<T: Real>(
     pair: SurfacePair,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Option<(SurfaceKey, Surface<T>, SurfaceKey, Surface<T>)> {
     partner_nurbs_pair(pair, surfaces, |s| matches!(s, Surface::Plane { .. }))
 }
@@ -5908,7 +7122,7 @@ fn plane_nurbs_pair<T: Real>(
 /// the analytic path.
 fn residual_nurbs_pair<T: Real>(
     pair: SurfacePair,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Option<(SurfaceKey, Surface<T>, SurfaceKey, Surface<T>)> {
     partner_nurbs_pair(pair, surfaces, crate::edge_nurbs::is_residual_partner)
 }
@@ -5917,17 +7131,15 @@ fn residual_nurbs_pair<T: Real>(
 /// the other a wall with a spline chart.
 fn partner_nurbs_pair<T: Real>(
     pair: SurfacePair,
-    surfaces: &impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
     partner: impl Fn(&Surface<T>) -> bool,
 ) -> Option<(SurfaceKey, Surface<T>, SurfaceKey, Surface<T>)> {
-    let wall = |s: &Surface<T>| match s {
-        Surface::Nurbs(n) => !n.is_placeholder(),
-        _ => s.spline_chart().is_some(),
-    };
     pair.keys().into_iter().find_map(|k| {
-        let analytic = surfaces(k).filter(|s| partner(s))?;
+        let analytic = surfaces(k).ok().filter(|s| partner(s))?;
         let other_key = pair.other(k)?;
-        let other = surfaces(other_key).filter(|s| wall(s))?;
+        let other = surfaces(other_key)
+            .ok()
+            .filter(|s| s.spline_chart().is_some())?;
         Some((k, analytic, other_key, other))
     })
 }
@@ -5945,7 +7157,7 @@ fn partner_nurbs_pair<T: Real>(
 /// moved along a carrier is read on the branch it was moved from, not
 /// wherever a fixed start converges.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod foot_rows {
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -5969,19 +7181,26 @@ mod foot_rows {
         let carrier = NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let target = carrier.eval(0.9);
         let foot = SplineFoot::<f64>::certified();
-        let moved_from = foot.carrier_foot(&carrier, target, 0.85).unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let at = |seed: f64| match foot.carrier_foot(
+            &carrier,
+            target,
+            seed,
+            band,
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        ) {
+            Ok(super::SplineFootAt::Admitted { t, .. }) => (t, (carrier.eval(t) - target).norm()),
+            other => panic!("an admitted foot from {seed}: {other:?}"),
+        };
+        let (t, gap) = at(0.85);
         assert!(
-            (moved_from.t - 0.9).abs() < 1e-9 && moved_from.distance < 1e-9,
-            "seeded at the old parameter 0.85 the foot is the point itself, got t = {} at {} m",
-            moved_from.t,
-            moved_from.distance
+            (t - 0.9).abs() < 1e-9 && gap < 1e-9,
+            "seeded at the old parameter 0.85 the foot is the point itself, got t = {t} at {gap} m"
         );
-        let from_the_start = foot.carrier_foot(&carrier, target, 0.0).unwrap();
+        let (t, gap) = at(0.0);
         assert!(
-            from_the_start.t < 0.3 && from_the_start.distance > 0.5,
-            "seeded at the domain start the foot is the lower leg's minimum, got t = {} at {} m",
-            from_the_start.t,
-            from_the_start.distance
+            t < 0.3 && gap > 0.5,
+            "seeded at the domain start the foot is the lower leg's minimum, got t = {t} at {gap} m"
         );
     }
 }
@@ -5993,7 +7212,9 @@ mod wiring_rows {
 
     /// `Ok(())` when the fields hold the lane's certified functions;
     /// otherwise the first wrong field's name.
-    fn holds_the_certified_nurbs_lane<T: geom_core::Decide + geom_core::CertifiedBounds>()
+    // bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the wiring row
+    // forming NurbsLane::certified, restating its bound in a cfg(test) module
+    fn holds_the_certified_nurbs_lane<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         let lane = NurbsLane::<T>::certified();
         if !std::ptr::fn_addr_eq(
@@ -6015,6 +7236,18 @@ mod wiring_rows {
             return Err("analytic_limbs is not `edge_nurbs::analytic_edge_limbs`");
         }
         if !std::ptr::fn_addr_eq(
+            lane.tangent_witness,
+            crate::edge_nurbs::tangent_witness_limb::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("tangent_witness is not `edge_nurbs::tangent_witness_limb`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.tangent_touch,
+            crate::edge_nurbs::tangent_touch_limb::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("tangent_touch is not `edge_nurbs::tangent_touch_limb`");
+        }
+        if !std::ptr::fn_addr_eq(
             lane.pair_limbs,
             crate::edge_nurbs::nurbs_pair_limbs::<T> as fn(_, _, _, _, _, _) -> _,
         ) {
@@ -6027,16 +7260,10 @@ mod wiring_rows {
             return Err("incidence is not `edge_nurbs::plane_nurbs_incidence`");
         }
         if !std::ptr::fn_addr_eq(
-            lane.composite,
-            NurbsLane::<T>::composite_crossings as fn(_, _, _, _) -> _,
-        ) {
-            return Err("composite is not `NurbsLane::composite_crossings`");
-        }
-        if !std::ptr::fn_addr_eq(
             lane.surface_foot,
-            geom::NurbsSurface::<T>::project as fn(_, _) -> _,
+            NurbsLane::<T>::certified_surface_foot as fn(_, _, _) -> _,
         ) {
-            return Err("surface_foot is not `NurbsSurface::project`");
+            return Err("surface_foot is not `NurbsLane::certified_surface_foot`");
         }
         if !std::ptr::fn_addr_eq(
             lane.chart_arm,
@@ -6052,7 +7279,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_certified_nurbs_lane::<f64>(),
             Ok(()),
-            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs` and `composite_crossings`"
+            "`NurbsLane::<f64>::certified()` holds something other than `residual_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `analytic_edge_limbs`, `tangent_witness_limb`, `tangent_touch_limb`, `project` and `certified_chart_arm`"
         );
     }
 
@@ -6087,10 +7314,16 @@ mod wiring_rows {
     }
 
     /// `Ok(())` when the foot holds `SplineFoot::seeded_foot`.
-    fn holds_the_certified_spline_foot<T: geom_core::CertifiedBounds>() -> Result<(), &'static str>
-    {
+    // bounds: lane-split — M7-8's 2026-09-02 amendment, the lane split as a BOUND: the wiring row
+    // forming SplineFoot's constructor, restating its bound
+    fn holds_the_certified_spline_foot<
+        T: geom_core::CertifiedBounds + geom_core::Certifies + geom::StoresFoot,
+    >() -> Result<(), &'static str> {
         let foot = SplineFoot::<T>::certified();
-        if !std::ptr::fn_addr_eq(foot.foot, SplineFoot::<T>::seeded_foot as fn(_, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            foot.foot,
+            SplineFoot::<T>::seeded_foot as fn(_, _, _, _) -> _,
+        ) {
             return Err("foot is not `SplineFoot::seeded_foot`");
         }
         Ok(())
@@ -6143,6 +7376,49 @@ mod tests {
     use crate::mapped::{MappedCurve, MappedSource, SketchSegment};
 
     use super::*;
+
+    /// **A minted edge has one constructor** (`MintedEdge::minted`): the
+    /// source builds a `MintedEdge` value in one place, so every edge's
+    /// read spec, turn, resolution and canonical description come from
+    /// one mint. Red under a second literal, in a `MintedEdge` impl
+    /// (`Self { .. }`) or anywhere else (`MintedEdge { .. }`).
+    #[test]
+    fn a_minted_edge_has_one_constructor() {
+        let code = test_utils::source::code_only(include_str!("certify.rs"));
+        let mut sites: Vec<usize> = code
+            .match_indices("MintedEdge {")
+            .map(|(at, _)| at)
+            .collect();
+        let mut impls = 0;
+        for (at, header) in code.match_indices("> MintedEdge<T> {") {
+            impls += 1;
+            let open = at + header.len() - 1;
+            let close = test_utils::source::balanced_end(&code, open).expect("an impl closes");
+            // A `Self { .. }` followed by `=` is a pattern (`let`, `if
+            // let`, a match arm), not a literal.
+            sites.extend(
+                code[open..close]
+                    .match_indices("Self {")
+                    .map(|(k, _)| open + k)
+                    .filter(|&k| {
+                        let brace = k + "Self ".len();
+                        test_utils::source::balanced_end(&code, brace)
+                            .is_none_or(|end| !code[end + 1..].trim_start().starts_with('='))
+                    }),
+            );
+        }
+        assert!(impls >= 2, "the walk found {impls} `MintedEdge` impls");
+        assert_eq!(
+            sites.len(),
+            1,
+            "`MintedEdge` literals at byte offsets {sites:?}"
+        );
+        let minted = code.find("fn minted(").expect("the mint's constructor");
+        assert!(
+            sites[0] > minted && !code[minted..sites[0]].contains("\n    fn "),
+            "the one literal is `MintedEdge::minted`'s"
+        );
+    }
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -6365,7 +7641,7 @@ mod tests {
                 margin: MarginDiag::value(3e-8),
             }
             .render(Reading::Build),
-            "the between-samples sag bound at sample 4 definitely exceeds the tolerance \
+            "the touch's between-samples bound at sample 4 definitely exceeds the tolerance \
              band (the certificate cannot show the cache represents the description, D4 ¶2). \
              Recourse: loosen the tolerance, as a last resort; this refusal may indicate a \
              kernel bug worth reporting"
@@ -6503,16 +7779,19 @@ mod tests {
                     PlaneNurbsRefusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     AnalyticRung3Refusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     SsiError::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                 ],
@@ -6641,14 +7920,198 @@ mod tests {
     /// slotmap, mirroring how a Body resolves).
     fn table(
         surfs: Vec<Surface<f64>>,
-    ) -> (Vec<SurfaceKey>, impl Fn(SurfaceKey) -> Option<Surface<f64>>) {
+    ) -> (
+        Vec<SurfaceKey>,
+        impl Fn(SurfaceKey) -> Result<Surface<f64>, SurfaceMiss>,
+    ) {
         let mut map: slotmap::SlotMap<SurfaceKey, Surface<f64>> = slotmap::SlotMap::with_key();
         let keys: Vec<SurfaceKey> = surfs.into_iter().map(|s| map.insert(s)).collect();
-        (keys, move |k| map.get(k).cloned())
+        (keys, move |k| map.get(k).cloned().ok_or(SurfaceMiss::Stale))
     }
 
     fn line_spec(p0: Point3<f64>, p1: Point3<f64>) -> EdgeCurveSpec<f64> {
         EdgeCurveSpec::line_between(p0, p1)
+    }
+
+    /// **Coincident points spelled by their zero distance are refused by
+    /// their span**: [`EdgeCurveSpec::line_between`] of one point twice
+    /// divides its direction by zero, so the edge has no cover, and the
+    /// box asks first; but the reason is the caller's own span, which runs
+    /// no length, so the door's refusal of its input is what the caller
+    /// gets ([`CertifyError::StatedInterval`], the span's lever), not the
+    /// box's defect. The same uncovered carrier over a forward span is the
+    /// box's, by its cause. *Breaks if* an uncovered edge is left to the
+    /// checks (the forward row), or the box's defect hides the caller's
+    /// empty span.
+    #[test]
+    fn coincident_points_spelled_by_their_zero_distance_are_refused_by_their_span() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        let certify = |spec: EdgeCurveSpec<f64>| {
+            EdgeCurve::certify(
+                spec,
+                p,
+                p,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap_err()
+        };
+        let empty = certify(EdgeCurveSpec::line_between(p, p));
+        assert!(
+            matches!(empty, CertifyError::StatedInterval { .. }),
+            "{empty:?}"
+        );
+        let forward = certify(EdgeCurveSpec {
+            param_end: 1.0,
+            ..EdgeCurveSpec::line_between(p, p)
+        });
+        assert!(
+            matches!(
+                forward,
+                CertifyError::SessionBoxUncovered {
+                    why: crate::session_box::EdgeUncoveredCause::Carrier {
+                        kind: "line",
+                        what: geom::cover::Unknown::NonFinite,
+                        ..
+                    }
+                }
+            ),
+            "{forward:?}"
+        );
+        assert_eq!(
+            forward.render(crate::recourse::Reading::Build),
+            format!(
+                "the edge's line carrier has no cover over its span: a datum of it is not a \
+                 finite number, so the kernel cannot show the edge inside the 1e3 m session box. \
+                 {}",
+                crate::recourse::defect_ending(crate::recourse::Reading::Build)
+            )
+        );
+    }
+
+    /// **The box is asked before the span, whatever the span**: an edge
+    /// the box shows past it is refused as past it however its span
+    /// stands. A line 2 km out over a reversed span, and the chord of a
+    /// point 2 km out with itself (a span of no length, a carrier with no
+    /// cover, read from inside by its ends), are each
+    /// [`CertifyError::OutsideSessionBox`], never the span's refusal.
+    /// *Breaks if* the span is read first.
+    #[test]
+    fn an_edge_past_the_box_is_refused_as_past_it_whatever_its_span() {
+        let q = Point3::new(2e3, 0.0, 0.0);
+        let certify = |spec: EdgeCurveSpec<f64>, a, b| {
+            EdgeCurve::certify(
+                spec,
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap_err()
+        };
+        let reversed = EdgeCurveSpec {
+            carrier: Curve3::line(q, geom_core::UnitVec3::exact_x()),
+            param_start: 1.0,
+            param_end: 0.0,
+            ..EdgeCurveSpec::line_between(q, q + Vec3::unit_x())
+        };
+        let got = certify(reversed, q + Vec3::unit_x(), q);
+        assert!(
+            matches!(got, CertifyError::OutsideSessionBox { .. }),
+            "reversed: {got:?}"
+        );
+        let got = certify(EdgeCurveSpec::line_between(q, q), q, q);
+        assert!(
+            matches!(got, CertifyError::OutsideSessionBox { .. }),
+            "coincident: {got:?}"
+        );
+    }
+
+    /// **Only a span decided reversed, or exactly empty, takes the place
+    /// of the box's refusal of an edge with no cover**: a line whose
+    /// direction is not a finite number over a 5e-10 m span (a length the
+    /// band reads as zero, which a smaller tolerance would decide forward
+    /// and so only uncover the carrier's fault) is the box's refusal, by
+    /// its cause; over the reversed span it is the span's. *Breaks if*
+    /// every span the band reads as not forward replaces the box's
+    /// refusal, so the caller is told to tighten a tolerance that cannot
+    /// help.
+    #[test]
+    fn a_span_the_band_reads_as_zero_leaves_the_boxs_refusal_standing() {
+        let p = Point3::new(1.0, 2.0, 3.0);
+        let certify = |(t0, t1): (f64, f64)| {
+            EdgeCurve::certify(
+                EdgeCurveSpec {
+                    param_start: t0,
+                    param_end: t1,
+                    ..EdgeCurveSpec::line_between(p, p)
+                },
+                p,
+                p,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap_err()
+        };
+        let short = certify((0.0, 5e-10));
+        assert!(
+            matches!(short, CertifyError::SessionBoxUncovered { .. }),
+            "{short:?}"
+        );
+        assert!(
+            !short
+                .render(crate::recourse::Reading::Build)
+                .contains("tighten"),
+            "{short:?}"
+        );
+        let reversed = certify((1.0, 0.0));
+        assert!(
+            matches!(reversed, CertifyError::StatedInterval { .. }),
+            "{reversed:?}"
+        );
+    }
+
+    /// **A non-finite end is the door's defect wherever it came from**: a
+    /// good line over a forward span whose start is stated as NaN has no
+    /// cover, by its ends, and ends in the door's defect culprit, the
+    /// kernel at a build (D4 ¶1 (iv)), the kernel or the file at rest. A
+    /// build door cannot tell a point its caller passed from one an
+    /// operation constructed and handed it, so the ending names the
+    /// door's culprit, not the caller. *Breaks if* the ending is changed
+    /// to blame the caller at one door and not at the gate.
+    #[test]
+    fn a_non_finite_end_is_the_doors_defect_wherever_it_came_from() {
+        let (o, x) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+        let nan = Point3::new(f64::NAN, 0.0, 0.0);
+        let got = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(o, x),
+            nan,
+            x,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            got,
+            CertifyError::SessionBoxUncovered {
+                why: crate::session_box::EdgeUncoveredCause::Ends
+            }
+        );
+        for at in [Reading::Build, Reading::AtRest] {
+            assert_eq!(
+                got.ending(at),
+                Some(crate::recourse::defect_ending(at).to_owned()),
+                "{at:?}"
+            );
+        }
     }
 
     // ------------------------------------------------------------------
@@ -6705,13 +8168,8 @@ mod tests {
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             m = m.max(implicit_residual(surface, p).abs());
-            if let Surface::Cylinder {
-                origin,
-                axis,
-                u_ref,
-                ..
-            } = *surface
-            {
+            if let Surface::Cylinder { frame, .. } = *surface {
+                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 let d = p - origin;
                 let w = d - axis * d.dot(axis);
                 m = m.max(w.dot(axis.cross(u_ref)).abs());
@@ -6739,7 +8197,7 @@ mod tests {
         m = m.max(spec.carrier.eval(t1).distance(end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
-            let frac = schedule_fraction(i, CERT_SAMPLES);
+            let frac = schedule_fraction(i, CERT_SAMPLES).get();
             let v = v0 + (v1 - v0) * frac;
             m = m.max(p.distance(surface.eval(u, v)));
         }
@@ -6755,23 +8213,21 @@ mod tests {
     fn the_collapse_leaves_one_conventional_form() {
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: r,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let seam = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier: Curve3::line(p0, Vec3::unit_z()),
+                carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()),
                 param_start: 0.0,
                 param_end: 3.0,
             },
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -6781,9 +8237,7 @@ mod tests {
         assert!(chart.wrap, "a seam carries D1's obligation");
 
         let plane = Surface::Plane {
-            origin: Point3::new(0.25, -0.5, 1.0),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.25, -0.5, 1.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let (pk, plookup) = table(vec![plane]);
         let (u, v0, v1) = (0.3_f64, 0.7_f64, 2.9_f64);
@@ -6793,14 +8247,14 @@ mod tests {
         let iso = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::iso(pk[0], u, v0, v1, 0.0, len),
-                carrier: Curve3::line(q0, (q1 - q0) / len),
+                carrier: Curve3::line(q0, geom::stated_direction((q1 - q0) / len)),
                 param_start: 0.0,
                 param_end: len,
             },
             q0,
             q1,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -6823,7 +8277,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -6846,7 +8300,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -6862,23 +8316,21 @@ mod tests {
 
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: r,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let (p0, p1) = (Point3::new(r, 0.0, 0.0), Point3::new(r, 0.0, 3.0));
         let derived = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::wrap(keys[0]),
-                carrier: Curve3::line(p0, Vec3::unit_z()),
+                carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()),
                 param_start: 0.0,
                 param_end: 3.0,
             },
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -6899,10 +8351,8 @@ mod tests {
         // predicates (D1 keeps them).
         let r = 2.0;
         let cyl = Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: r,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
         let (keys, lookup) = table(vec![cyl]);
         // Perturbed INSIDE the band: an exact ruling makes every meter
@@ -6913,7 +8363,7 @@ mod tests {
         let (p0, p1) = (Point3::new(r + d, 0.0, 0.0), Point3::new(r + d, 0.0, 3.0));
         let seam_spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier: Curve3::line(p0, Vec3::unit_z()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()),
             param_start: 0.0,
             param_end: 3.0,
         };
@@ -6922,7 +8372,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -6942,7 +8392,7 @@ mod tests {
             a,
             b,
             &empty,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(drift),
             NurbsLane::certified(),
         )
@@ -6957,7 +8407,7 @@ mod tests {
             let p = mapped
                 .carrier
                 .eval(sample_param(mapped.param_start, mapped.param_end, i));
-            let s = schedule_fraction(i, CERT_SAMPLES);
+            let s = schedule_fraction(i, CERT_SAMPLES).get();
             mapped_legacy = mapped_legacy.max(p.distance(mc.eval(s)));
         }
         let mapped_delta = ulps(mapped_cert.max_residual, mapped_legacy);
@@ -7024,7 +8474,7 @@ mod tests {
         let off = Vec3::zero();
         let iso_spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::iso(pk[0], u, v0, v1, anchor, t1),
-            carrier: Curve3::line(q0 + off - dir * anchor, dir),
+            carrier: Curve3::line(q0 + off - dir * anchor, geom::stated_direction(dir)),
             param_start: anchor,
             param_end: t1,
         };
@@ -7033,7 +8483,7 @@ mod tests {
             q0 + off,
             q1 + off,
             &plookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
         )
@@ -7212,10 +8662,10 @@ mod tests {
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
-                let Pcurve::IsoLine { p0, pl, .. } = chart.pcurve else {
+                let Pcurve::IsoLine { at0, rate, .. } = chart.pcurve else {
                     panic!("the iso arm mints an IsoLine chart image");
                 };
-                (anchor, p0.y.to_bits(), pl.y.to_bits())
+                (anchor, at0.to_bits(), rate.to_bits())
             })
             .collect();
         assert_eq!(
@@ -7249,7 +8699,7 @@ mod tests {
     /// | `t0` (m) | legacy (m) | collapsed (m) | ULP | relative |
     /// |---|---|---|---|---|
     /// | 0     | 4.4409e-16 | 4.4409e-16 | 0 | 0 |
-    /// | 1.7   | 4.4409e-16 | 7.7716e-16 | 3.38e15 | +75 % |
+    /// | 1.7   | 4.4409e-16 | 4.4409e-16 | 0 | 0 |
     /// | 1e3   | 5.9064e-14 | 1.7053e-13 | 6.58e15 | **+189 %** |
     /// | 1e6   | 6.0536e-11 | 5.8208e-11 | 1.80e14 | **−3.85 %** |
     ///
@@ -7270,13 +8720,8 @@ mod tests {
         [(0.0, D2_A0), (1.7, D2_A1), (1.0e3, D2_A2), (1.0e6, D2_A3)];
     /// Anchor 0: the two expressions are identical (`slope·t0 = 0`).
     const D2_A0: i64 = 0;
-    /// Anchor 1.7 m: the two expressions agree, and the move is check 4's.
-    /// The description states its ends (`EdgeDescriptionSpec::iso`), the
-    /// map at `t1` stands one ulp from the stated `v1`, and the envelope
-    /// carries that ulp metred by the chart's `stretch_v = 3`, about
-    /// 3.4e-16 m; the certificate's residual is the larger of the
-    /// schedule's and the envelope, 7.8e-16 m against the legacy 4.4e-16 m.
-    const D2_A1: i64 = 3_377_699_720_527_872;
+    /// Anchor 1.7 m: the two expressions agree.
+    const D2_A1: i64 = 0;
     /// Anchor 1e3 m: the collapsed meter reads 2.9× the legacy one.
     const D2_A2: i64 = 6_579_477_580_611_584;
     /// Anchor 1e6 m: they disagree by 3.85 %, the other way.
@@ -7299,30 +8744,40 @@ mod tests {
     }
 
     #[test]
-    fn self_loop_circle_certifies_at_its_anchor() {
+    fn a_whole_turn_certifies_from_its_start_to_itself_and_a_line_there_does_not() {
         let p = Point3::new(-2.0, 0.5, 7.0);
-        let spec = EdgeCurveSpec::self_loop_circle_at(p);
+        // The unit circle about `p + x̂`, normal `ẑ`, starting at `p`.
+        let circle = geom::Circle::new(
+            geom::Frame::new(
+                p + geom_core::Vec3::unit_x(),
+                geom_core::Vec3::unit_z(),
+                -geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::one(),
+        );
+        let spec =
+            EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), 0.0, circle.period().length())
+                .unwrap();
         EdgeCurve::certify(
             spec.clone(),
             p,
             p,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
         .unwrap();
-        // Coincident-endpoint LINE specs, by contrast, poison and are
-        // refused (typed, no panic) — the reason the circle convention
-        // exists.
+        // A coincident-endpoint LINE spec, by contrast, poisons and is
+        // refused (typed, no panic).
         let bad = EdgeCurveSpec::line_between(p, p);
         assert!(
             EdgeCurve::certify(
                 bad,
                 p,
                 p,
-                |_| None,
-                geom_core::test_support::fixture_lever(1.0),
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7339,8 +8794,8 @@ mod tests {
             spec.clone(),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7349,8 +8804,8 @@ mod tests {
             spec.clone(),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7366,100 +8821,12 @@ mod tests {
         a.recertify(
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
         .unwrap();
-    }
-
-    /// **A line's span is forward in metres where its `dir` is the zero
-    /// vector.** A line of zero direction names one point at every
-    /// parameter, so its span of one parameter unit refuses as the caller's
-    /// stated interval, not forward on the zero side, where a
-    /// parameter-only read certified it (this row is red without the
-    /// guard). A line at speed two certifies a span of half a unit: that
-    /// row asks only that the guard over-refuse nothing, and no mutation of
-    /// the guard reddens it.
-    ///
-    /// At the interval scalar the guard reads the same door: an exact
-    /// `[0, 0]` direction refuses as the point's zero does, and a direction
-    /// whose enclosure straddles zero past the band's escalation is not decided,
-    /// so the metred span escalates rather than certifying.
-    #[test]
-    fn a_lines_span_is_forward_in_metres_where_its_dir_is_zero() {
-        use geom_core::{Affine3, Interval, Point2};
-        fn along<T: Decide>(dir: Vec3<T>, param_end: T) -> EdgeCurveSpec<T> {
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
-                    crate::mapped::MappedSource::ExtrudedPoint {
-                        point: Point2::new(T::zero(), T::zero()),
-                        place: Affine3::translation(Vec3::new(T::zero(), T::zero(), T::zero())),
-                        vec: dir * param_end,
-                    },
-                )),
-                carrier: Curve3::line(Point3::new(T::zero(), T::zero(), T::zero()), dir),
-                param_start: T::zero(),
-                param_end,
-            }
-        }
-        // One certifying door per scalar, each at its own concrete type.
-        macro_rules! certify_at {
-            ($name:ident: $t:ty) => {
-                fn $name(
-                    spec: EdgeCurveSpec<$t>,
-                    p1: Point3<$t>,
-                ) -> Result<EdgeCurve<$t>, CertifyError> {
-                    let zero = <$t as geom_core::Real>::zero();
-                    EdgeCurve::certify(
-                        spec,
-                        Point3::new(zero, zero, zero),
-                        p1,
-                        |_| None,
-                        geom_core::test_support::fixture_lever(<$t as geom_core::Real>::one()),
-                        band(),
-                        NurbsLane::certified(),
-                    )
-                }
-            };
-        }
-        certify_at!(certify: f64);
-        certify_at!(certify_interval: Interval);
-        let zero_refusal = |err: &CertifyError| {
-            matches!(
-                err,
-                CertifyError::StatedInterval {
-                    refused: StatedSpan::Forward(ForwardReading::Decided(Refused::Zero(_)))
-                }
-            )
-        };
-        let err = certify(along(Vec3::zero(), 1.0), Point3::origin()).unwrap_err();
-        assert!(zero_refusal(&err), "{err:?}");
-        let fast = Vec3::new(2.0, 0.0, 0.0);
-        assert!(certify(along(fast, 0.5), Point3::new(1.0, 0.0, 0.0)).is_ok());
-
-        let iv = Interval::from_f64;
-        let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
-        let flat = Vec3::new(iv(0.0), iv(0.0), iv(0.0));
-        let err = certify_interval(along(flat, iv(1.0)), origin).unwrap_err();
-        assert!(zero_refusal(&err), "[0, 0]: {err:?}");
-        // A straddle past the escalation of the band in force, so its
-        // metred span reads neither zero nor positive at every ε.
-        let reach = 2.0 * band().escalate();
-        let wide = Interval::from_bounds(-reach, reach);
-        let straddling = Vec3::new(wide, iv(0.0), iv(0.0));
-        let err = certify_interval(along(straddling, iv(1.0)), origin).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                CertifyError::Escalated {
-                    check: CertCheck::ParamSpan,
-                    ..
-                }
-            ),
-            "straddling: {err:?}"
-        );
     }
 
     #[test]
@@ -7471,13 +8838,13 @@ mod tests {
         let p1 = Point3::new(1.0, 0.0, 0.0);
         let mut spec = line_spec(p0, p1);
         let off = 100.0 * eps();
-        spec.carrier = Curve3::line(Point3::new(0.0, off, 0.0), Vec3::unit_x());
+        spec.carrier = Curve3::line(Point3::new(0.0, off, 0.0), geom_core::UnitVec3::exact_x());
         let err = EdgeCurve::certify(
             spec.clone(),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7495,13 +8862,16 @@ mod tests {
         );
         // An in-band offset (3·ε) escalates instead of passing.
         let mut spec = line_spec(p0, p1);
-        spec.carrier = Curve3::line(Point3::new(0.0, 3.0 * eps(), 0.0), Vec3::unit_x());
+        spec.carrier = Curve3::line(
+            Point3::new(0.0, 3.0 * eps(), 0.0),
+            geom_core::UnitVec3::exact_x(),
+        );
         let err = EdgeCurve::certify(
             spec.clone(),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7519,14 +8889,10 @@ mod tests {
         let planes = || {
             vec![
                 Surface::Plane {
-                    origin: Point3::origin(),
-                    normal: Vec3::unit_z(),
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 },
                 Surface::Plane {
-                    origin: Point3::origin(),
-                    normal: Vec3::unit_y(),
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
                 },
             ]
         };
@@ -7538,9 +8904,7 @@ mod tests {
         // handles have to actually differ for this row to mean
         // anything.
         let mut dst_surfaces = vec![Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_x(),
-            u_ref: Vec3::unit_y(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
         }];
         dst_surfaces.extend(planes());
         let (dst_all, dst_lookup) = table(dst_surfaces);
@@ -7556,7 +8920,7 @@ mod tests {
                 pair: SurfacePair::new(src_keys[0], src_keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, Vec3::unit_x()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -7565,7 +8929,7 @@ mod tests {
             p0,
             p1,
             &src_lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7607,7 +8971,7 @@ mod tests {
                 p0,
                 p1,
                 &dst_lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified(),
             )
@@ -7623,8 +8987,8 @@ mod tests {
             line_spec(p0, p1),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7644,14 +9008,10 @@ mod tests {
         // of the bottom plane (z = 0) and front plane (y = 0).
         let (keys, lookup) = table(vec![
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_y(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
             },
         ]);
         let p0 = Point3::origin();
@@ -7661,7 +9021,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, Vec3::unit_x()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -7670,7 +9030,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7681,14 +9041,14 @@ mod tests {
         let mut bad = spec.clone();
         bad.carrier = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.5, 0.0), // on z = 0, off y = 0
-            dir: Vec3::unit_x(),
+            dir: geom_core::UnitVec3::exact_x(),
         });
         let err = EdgeCurve::certify(
             bad,
             Point3::new(0.0, 0.5, 0.0),
             Point3::new(1.0, 0.5, 0.0),
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7716,7 +9076,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7745,7 +9105,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7765,7 +9125,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7783,14 +9143,14 @@ mod tests {
         let theta = 3.0 * eps();
         let (keys, lookup) = table(vec![
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::new(0.0, theta.sin(), theta.cos()),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    Vec3::new(0.0, theta.sin(), theta.cos()),
+                    Vec3::unit_x(),
+                ),
             },
         ]);
         let p0 = Point3::origin();
@@ -7800,7 +9160,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, Vec3::unit_x()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -7809,7 +9169,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7827,14 +9187,10 @@ mod tests {
         // Exactly coincident planes: definitely smooth ⇒ NotTransverse.
         let (keys, lookup) = table(vec![
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_y(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_y()),
             },
         ]);
         let spec = EdgeCurveSpec {
@@ -7842,7 +9198,7 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: Curve3::line(p0, Vec3::unit_x()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -7852,7 +9208,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7876,16 +9232,14 @@ mod tests {
         // the surface does not.
         let r = 2.0;
         let (keys, lookup) = table(vec![Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: r,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }]);
         let p0 = Point3::new(r, 0.0, 0.0);
         let p1 = Point3::new(r, 0.0, 3.0);
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::wrap(keys[0]),
-            carrier: Curve3::line(p0, Vec3::unit_z()),
+            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_z()),
             param_start: 0.0,
             param_end: 3.0,
         };
@@ -7894,7 +9248,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7903,13 +9257,13 @@ mod tests {
         let q0 = Point3::new(-r, 0.0, 0.0);
         let q1 = Point3::new(-r, 0.0, 3.0);
         let mut antipode = spec.clone();
-        antipode.carrier = Curve3::line(q0, Vec3::unit_z());
+        antipode.carrier = Curve3::line(q0, geom_core::UnitVec3::exact_z());
         let cut = EdgeCurve::certify(
             antipode,
             q0,
             q1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -7929,14 +9283,14 @@ mod tests {
             Point3::new(r + 1.0, 0.0, 3.0),
         );
         let mut off = spec.clone();
-        off.carrier = Curve3::line(o0, Vec3::unit_z());
+        off.carrier = Curve3::line(o0, geom_core::UnitVec3::exact_z());
         assert!(
             EdgeCurve::certify(
                 off,
                 o0,
                 o1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7946,9 +9300,7 @@ mod tests {
 
         // A seam on a plane is malformed.
         let (pkeys, plookup) = table(vec![Surface::Plane {
-            origin: Point3::origin(),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }]);
         let mut bad = spec.clone();
         bad.description = EdgeDescriptionSpec::wrap(pkeys[0]);
@@ -7958,7 +9310,7 @@ mod tests {
                 p0,
                 p1,
                 &plookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -7979,15 +9331,11 @@ mod tests {
     fn on_pair_meters_incidence_on_both_surfaces() {
         let (keys, lookup) = table(vec![
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
             Surface::Cylinder {
-                origin: Point3::new(0.0, 0.0, 1.0),
-                axis: Vec3::unit_y(),
-                radius: 1.0,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
         ]);
         let pair = SurfacePair::new(keys[0], keys[1]);
@@ -8001,7 +9349,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8019,7 +9367,7 @@ mod tests {
                     q0,
                     q1,
                     &lookup,
-                    geom_core::test_support::fixture_lever(1.0),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band(),
                     NurbsLane::certified()
                 )
@@ -8039,7 +9387,7 @@ mod tests {
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8047,14 +9395,14 @@ mod tests {
             CertifyError::IntersectionSameSurface { key: keys[0] }
         );
         let mut spline = on(p0, p1);
-        spline.carrier = Curve3::nurbs_placeholder();
+        spline.carrier = geom::test_support::nurbs_segment(p0, p1);
         assert_eq!(
             EdgeCurve::certify(
                 spline,
                 p0,
                 p1,
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 NurbsLane::certified()
             )
@@ -8065,38 +9413,55 @@ mod tests {
     }
 
     #[test]
-    fn nurbs_carrier_is_refused_and_nothing_panics_on_poison() {
+    fn a_nurbs_carrier_on_a_line_spec_refuses_and_poison_is_the_boxs_to_refuse() {
         let p0 = Point3::origin();
         let p1 = Point3::new(1.0, 0.0, 0.0);
-        let mut spec = line_spec(p0, p1);
-        spec.carrier = Curve3::nurbs_placeholder();
-        assert_eq!(
+        let certify = |spec: EdgeCurveSpec<f64>, a, b| {
             EdgeCurve::certify(
-                spec.clone(),
-                p0,
-                p1,
-                |_| None,
-                geom_core::test_support::fixture_lever(1.0),
+                spec,
+                a,
+                b,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
-                NurbsLane::certified()
+                NurbsLane::certified(),
             )
-            .unwrap_err(),
-            CertifyError::Unimplemented
+            .unwrap_err()
+        };
+        // A spline carrier outside an `Intersection` is not implemented.
+        let mut spec = line_spec(p0, p1);
+        spec.carrier = geom::test_support::nurbs_segment(p0, p1);
+        assert_eq!(certify(spec, p0, p1), CertifyError::Unimplemented);
+        // A net that carries poison bounds no region: the session box has
+        // no cover of the edge, refused first and by its cause, a defect.
+        let mut spec = line_spec(p0, p1);
+        spec.carrier = geom::test_support::poisoned_nurbs_segment();
+        let err = certify(spec, p0, p1);
+        assert!(
+            matches!(
+                err,
+                CertifyError::SessionBoxUncovered {
+                    why: crate::session_box::EdgeUncoveredCause::Carrier {
+                        what: geom::cover::Unknown::PoisonedNet,
+                        ..
+                    }
+                }
+            ),
+            "{err:?}"
         );
-        // Poisoned endpoints: typed escalation, no panic (totality).
-        let spec = line_spec(p0, p1);
+        assert_eq!(
+            err.ending(crate::recourse::Reading::Build),
+            Some(crate::recourse::defect_ending(crate::recourse::Reading::Build).to_owned())
+        );
+        // Poisoned endpoints: typed, no panic (totality). The end that is
+        // not a finite point leaves the edge no cover, refused first.
         let nan = Point3::new(f64::NAN, 0.0, 0.0);
-        let err = EdgeCurve::certify(
-            spec.clone(),
-            nan,
-            p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
-            band(),
-            NurbsLane::certified(),
-        )
-        .unwrap_err();
-        assert!(matches!(err, CertifyError::Escalated { .. }));
+        assert_eq!(
+            certify(line_spec(p0, p1), nan, p1),
+            CertifyError::SessionBoxUncovered {
+                why: crate::session_box::EdgeUncoveredCause::Ends
+            }
+        );
     }
 
     /// A full-period circle carrier (the scaffolding self-loop case):
@@ -8114,12 +9479,17 @@ mod tests {
                     place: Affine3::translation(Vec3::new(0.0, 0.0, 3.0)),
                     axis: geom::Line {
                         origin: center,
-                        dir: Vec3::unit_z(),
+                        dir: geom_core::UnitVec3::exact_z(),
                     },
                     angle: TAU,
                 },
             )),
-            carrier: Curve3::circle(center, Vec3::unit_z(), 1.0, Vec3::unit_x()),
+            carrier: Curve3::circle(
+                center,
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
             param_start: 0.0,
             param_end: TAU,
         };
@@ -8127,8 +9497,8 @@ mod tests {
             spec.clone(),
             p,
             p,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8160,7 +9530,7 @@ mod tests {
             carrier: Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
-                1.0,
+                geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
             ),
             param_start: 0.0,
@@ -8172,8 +9542,8 @@ mod tests {
             spec.clone(),
             p0,
             p1,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -8260,6 +9630,7 @@ mod tests {
                     lane(P::TubeStraddles {
                         verdict: zero,
                         boxes: 4,
+                        stop: None,
                     }),
                     end(escalated(CertCheck::TransversalityTube)),
                     cross,
@@ -8347,12 +9718,22 @@ mod tests {
                 None => (Ok(()), Ok(())),
             };
             assert_eq!(
-                tube_separation(kappa_min, drift, 1.0, band),
+                tube_separated(
+                    kappa_min,
+                    drift,
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                    band
+                ),
                 at_f64,
                 "f64: {why}"
             );
             assert_eq!(
-                tube_separation(point(kappa_min), point(drift), point(1.0), band),
+                tube_separated(
+                    point(kappa_min),
+                    point(drift),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(point(1.0))),
+                    band
+                ),
                 at_interval,
                 "Interval: {why}"
             );
@@ -8379,7 +9760,13 @@ mod tests {
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
                      they touch";
-        let tube = |verdict| CertifyError::PlaneNurbs(P::TubeStraddles { verdict, boxes: 4 });
+        let tube = |verdict| {
+            CertifyError::PlaneNurbs(P::TubeStraddles {
+                verdict,
+                boxes: 4,
+                stop: None,
+            })
+        };
         let separated = |verdict| CertifyError::TubeNotSeparated { verdict };
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
         let zero = |m| {
@@ -8472,15 +9859,18 @@ mod tests {
             let lane = P::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let edge = CertifyError::PlaneNurbs(lane);
             let analytic = crate::edge_nurbs::AnalyticRung3Refusal::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let ssi = crate::ssi::SsiError::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let mut endings = vec![
                 Some(lane.ending(at)),
@@ -8648,7 +10038,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let t1 = core::f64::consts::TAU + 5e-7;
@@ -8659,8 +10049,8 @@ mod tests {
             spec,
             start,
             end,
-            |_| None,
-            geom_core::test_support::fixture_lever(1.0),
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             coarse,
             NurbsLane::certified(),
         )
@@ -8674,8 +10064,8 @@ mod tests {
                 .recertify(
                     start,
                     end,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     finer,
                     NurbsLane::certified(),
                 )
@@ -8702,8 +10092,8 @@ mod tests {
                 .recertify_stated(
                     start,
                     end,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     finer,
                     NurbsLane::certified(),
                     None,
@@ -8749,8 +10139,8 @@ mod tests {
                     spec,
                     start,
                     end,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -8763,8 +10153,8 @@ mod tests {
                     spec,
                     start,
                     end,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     lane,
                     None,
@@ -8772,13 +10162,15 @@ mod tests {
                 .map(|_| ())
             }),
             ("mint", |spec, band| {
-                EdgeCurve::mint(spec, |_| None, band).map(|_| ())
+                let ends = ends(&spec);
+                super::MintedEdge::of(spec, ends, &|_| Err(crate::SurfaceMiss::Stale), band)
+                    .map(|_| ())
             }),
         ];
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let past = EdgeCurveSpec::arc_of_circle(circle, 0.0, 3.0 * core::f64::consts::PI).unwrap();
@@ -8875,7 +10267,7 @@ mod tests {
         let circle = Curve3::circle(
             Point3::origin(),
             geom_core::Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             geom_core::Vec3::unit_x(),
         );
         let arc = |t1: f64| EdgeCurveSpec::arc_of_circle(circle.clone(), 0.0, t1).unwrap();
@@ -8911,8 +10303,8 @@ mod tests {
                 spec,
                 a,
                 b,
-                |_| None,
-                geom_core::test_support::fixture_lever(1.0),
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 NurbsLane::certified(),
             )
@@ -8928,8 +10320,8 @@ mod tests {
                     spec,
                     a,
                     b,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -8945,8 +10337,8 @@ mod tests {
                     spec,
                     a,
                     b,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     lane,
                     None,
@@ -8954,7 +10346,12 @@ mod tests {
                 .map(|_| ())
             }),
             ("mint", |spec, band| {
-                EdgeCurve::mint(spec, |_| None, band).map(|_| ())
+                let ends = (
+                    spec.carrier.eval(spec.param_start),
+                    spec.carrier.eval(spec.param_end),
+                );
+                super::MintedEdge::of(spec, ends, &|_| Err(crate::SurfaceMiss::Stale), band)
+                    .map(|_| ())
             }),
         ];
         type Recertify = fn(&EdgeCurve<f64>, Band) -> Result<Certificate<f64>, CertifyError>;
@@ -8967,8 +10364,8 @@ mod tests {
                 curve.recertify(
                     a,
                     b,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                 )
@@ -8981,8 +10378,8 @@ mod tests {
                 curve.recertify_stated(
                     a,
                     b,
-                    |_| None,
-                    geom_core::test_support::fixture_lever(1.0),
+                    |_| Err(crate::SurfaceMiss::Stale),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     NurbsLane::certified(),
                     None,
@@ -9054,8 +10451,8 @@ mod tests {
                 EdgeCurveSpec::line_between(p, q),
                 p,
                 q,
-                |_| None,
-                geom_core::test_support::fixture_lever(1.0),
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 NurbsLane::certified(),
             )
@@ -9568,8 +10965,8 @@ mod tests {
     /// file's uncertainty below it and tightening, together, or else the
     /// lever alone, with no decision's note, an enclosure across zero's
     /// included — and a residual's miss within ε_in but beyond ε, or a
-    /// certified bound on it wholly within ε_in, names setting ε to ε_in
-    /// as a stopgap. An ε_in below every margin leaves every ending as at
+    /// certified bound on it wholly within ε_in, names re-exporting
+    /// the file more precisely. An ε_in below every margin leaves every ending as at
     /// rest but a reading at zero's, except that a defect ending names
     /// the file where rest names the kernel or the file. No ending at the
     /// door blames the kernel, or carries a second recourse.
@@ -9753,15 +11150,20 @@ mod tests {
                             assert!(
                                 door.starts_with(
                                     "The certificate's bound on this miss lies within"
-                                ) && door.contains("as a stopgap, set the tolerance to ε_in"),
+                                ) && door.contains("Recourse: re-export the file more precisely"),
                                 "{check:?} {arm:?}: {door}"
                             );
                         } else {
                             assert_eq!(door, past_eps_in, "{check:?} {arm:?}");
                         }
                     }
+                    // A miss within ε_in names re-exporting the file, or,
+                    // where the kernel's own fit may have made it, the
+                    // kernel approximation limit's recourse.
                     (Ending::Residual(_), _) if miss => assert!(
-                        door.contains("as a stopgap, set the tolerance to ε_in"),
+                        door.contains("Recourse: re-export the file more precisely")
+                            || (door.contains("may be the kernel's own approximation")
+                                && door.ends_with(geom_core::KERNEL_LIMIT_RECOURSE)),
                         "{check:?} {arm:?}: {door}"
                     ),
                     _ => assert_eq!(door, past_eps_in, "{check:?} {arm:?}"),
@@ -9771,7 +11173,7 @@ mod tests {
     }
 
     /// **A definite residual miss is read by its own value at the import
-    /// door** (D4 ¶1): within ε_in it names the stopgap, past ε_in the
+    /// door** (D4 ¶1): within ε_in it names re-exporting the file, past ε_in the
     /// file, and a miss the kernel's fit may have made keeps the
     /// kernel-bug note rather than vouching for the file's data.
     #[test]
@@ -9782,8 +11184,7 @@ mod tests {
             sample: 0,
             margin: MarginDiag::value(m),
         };
-        let stopgap = "Recourse: re-export the file more precisely, or, as a stopgap, set the \
-                       tolerance to ε_in = 1e-6 m";
+        let re_export = "Recourse: re-export the file more precisely";
         let exact = exceeded(CertCheck::EndpointStart, 5e-7)
             .ending(file)
             .unwrap();
@@ -9792,7 +11193,7 @@ mod tests {
             format!(
                 "This miss lies beyond the tolerance and within the file's declared \
                  coincidence distance ε_in = 1e-6 m, to which alone the file's data claims to \
-                 agree. {stopgap}"
+                 agree. {re_export}"
             )
         );
         let fit = exceeded(
@@ -9807,11 +11208,11 @@ mod tests {
             fit,
             "This miss lies beyond the tolerance and within the file's declared coincidence \
              distance ε_in = 1e-6 m, and may be the kernel's own approximation. Recourse: \
-             re-export the file more precisely, or, as a stopgap, set the tolerance to ε_in = \
-             1e-6 m; this refusal may indicate a kernel bug worth reporting",
+             loosen the tolerance, as a last resort; this refusal may indicate a kernel bug worth \
+             reporting",
             "a fit's miss keeps the kernel-bug note and vouches for no file data"
         );
-        // An enclosure across ε_in may lie within it, so the stopgap is
+        // An enclosure across ε_in may lie within it, so re-exporting is
         // named with the defect it leaves if the miss persists.
         let across = CertifyError::ResidualExceeded {
             check: CertCheck::EndpointStart,
@@ -9822,7 +11223,7 @@ mod tests {
         .unwrap();
         assert!(
             across.contains("and may lie within the file's declared")
-                && across.contains(stopgap)
+                && across.contains(re_export)
                 && across.ends_with(
                     "a miss that persists there means the file is damaged, worth reporting to \
                      the program that wrote it"
@@ -9856,20 +11257,19 @@ mod tests {
     #[test]
     fn a_defects_culprit_follows_the_door() {
         let file = FileCoincidence::new(1e-6);
-        let stopgap = "Recourse: re-export the file more precisely, or, as a stopgap, set the \
-                       tolerance to ε_in = 1e-6 m";
+        let re_export = "Recourse: re-export the file more precisely";
         let file_within = format!(
             "This miss lies beyond the tolerance and within the file's declared coincidence \
-             distance ε_in = 1e-6 m, to which alone the file's data claims to agree. {stopgap}"
+             distance ε_in = 1e-6 m, to which alone the file's data claims to agree. {re_export}"
         );
-        let fit_within = format!(
-            "This miss lies beyond the tolerance and within the file's declared coincidence \
-             distance ε_in = 1e-6 m, and may be the kernel's own approximation. {stopgap}; this \
-             refusal may indicate a kernel bug worth reporting"
-        );
+        let fit_within = "This miss lies beyond the tolerance and within the file's declared \
+                          coincidence distance ε_in = 1e-6 m, and may be the kernel's own \
+                          approximation. Recourse: loosen the tolerance, as a last resort; this \
+                          refusal may indicate a kernel bug worth reporting"
+            .to_owned();
         let bound_within = format!(
             "The certificate's bound on this miss lies within the file's declared coincidence \
-             distance ε_in = 1e-6 m. {stopgap}; this refusal may indicate a kernel bug worth \
+             distance ε_in = 1e-6 m. {re_export}; this refusal may indicate a kernel bug worth \
              reporting"
         );
         let (k, kf, f) = (
@@ -10066,7 +11466,7 @@ mod tests {
     /// **A refusal on a certified bound is the certificate's limit**
     /// (D4 ¶1 (i)): a loose bound contradicts nothing stored, so every
     /// arm ends in the last resort at every reading, and at the import
-    /// door a bound within ε_in names itself and the stopgap. A bound
+    /// door a bound within ε_in names itself and re-exporting the file. A bound
     /// past ε_in, or only partly within it, ends in the last resort: it
     /// says nothing about where the miss lies.
     #[test]
@@ -10077,8 +11477,7 @@ mod tests {
         let file = FileCoincidence::new(1e-6);
         let named = "The certificate's bound on this miss lies within the file's declared \
                      coincidence distance ε_in = 1e-6 m. Recourse: \
-                     re-export the file more precisely, or, as a stopgap, set the tolerance to \
-                     ε_in = 1e-6 m; this refusal may indicate a kernel bug worth reporting";
+                     re-export the file more precisely; this refusal may indicate a kernel bug worth reporting";
         let undecided = |margin| Indeterminate {
             margin,
             band,
@@ -10170,6 +11569,16 @@ mod tests {
             undecided,
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
+            OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Apex,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::Crossing,
+            },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {
                 rungs: 3,
@@ -10246,15 +11655,11 @@ mod tests {
         let half = std::f64::consts::FRAC_PI_6;
         let (keys, lookup) = table(vec![
             Surface::Cone {
-                apex: Point3::origin(),
-                axis: Vec3::unit_z(),
-                half_angle: half,
-                u_ref: Vec3::unit_x(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(half),
             },
             Surface::Plane {
-                origin: Point3::origin(),
-                normal: Vec3::unit_x(),
-                u_ref: Vec3::unit_y(),
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
             },
         ]);
         let dir = Vec3::new(0.0, half.sin(), half.cos());
@@ -10265,7 +11670,10 @@ mod tests {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: crate::CurveSelector::Witness(p0 + dir * (reach / 2.0)),
             },
-            carrier: Curve3::Line(geom::Line { origin: p0, dir }),
+            carrier: Curve3::Line(geom::Line {
+                origin: p0,
+                dir: geom::stated_direction(dir),
+            }),
             param_start: 0.0,
             param_end: 2.0 * reach,
         };
@@ -10275,7 +11683,7 @@ mod tests {
             p0,
             p1,
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -10373,7 +11781,7 @@ mod tests {
             (
                 forward(proved),
                 "the stored parameter interval is not shown to run forward (length \
-                 3.725290298461914e-9 m)",
+                 3.725e-9 m)",
             ),
             (
                 forward(zero(none)),
@@ -10524,70 +11932,6 @@ mod tests {
             );
             assert!(!error.to_string().contains(note), "{text}");
         }
-    }
-
-    /// **An undecided arm stays undecided when the wedge it quotes reads
-    /// zero**: a plane crossing a cylinder of in-band radius along a
-    /// ruling, at an angle whose wedge over that radius is inside the
-    /// zero band but which reads no class at the radius's own tolerance.
-    /// The arm gate cannot decide the radius, and its escalation quotes
-    /// the wedge's decided zero, a tagged rejection of its own, so the
-    /// edge refuses as the arm's undecided escalation, never as
-    /// [`CertifyError::ArmCollapsed`]: the collapse is the gate's
-    /// verdict, never read off the quoted margin.
-    #[test]
-    fn an_in_band_arm_quoting_a_zero_wedge_stays_undecided() {
-        let b = band();
-        let radius = (b.zero() + b.escalate()) / 2.0;
-        let sin = (b.zero() / b.escalate() + b.zero() / radius) / 2.0;
-        let normal = Vec3::new((1.0 - sin * sin).sqrt(), sin, 0.0);
-        let on = Point3::new(radius, 0.0, 0.0);
-        let (keys, lookup) = table(vec![
-            Surface::Cylinder {
-                origin: Point3::origin(),
-                axis: Vec3::unit_z(),
-                radius,
-                u_ref: Vec3::unit_x(),
-            },
-            Surface::Plane {
-                origin: on,
-                normal,
-                u_ref: Vec3::unit_z(),
-            },
-        ]);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(on + Vec3::unit_z() * 0.5),
-            },
-            carrier: Curve3::line(on, Vec3::unit_z()),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let end = on + Vec3::unit_z();
-        let err = EdgeCurve::certify(
-            spec,
-            on,
-            end,
-            &lookup,
-            geom_core::test_support::fixture_lever(1.0),
-            b,
-            NurbsLane::certified(),
-        )
-        .unwrap_err();
-        let CertifyError::Escalated {
-            check: CertCheck::TransversalityArm,
-            cause,
-            ..
-        } = err
-        else {
-            panic!("the arm escalates undecided: {err:?}");
-        };
-        assert_eq!(
-            (cause.predicate, cause.margin.rejected_sign()),
-            (Some("dihedral_arm_wedge"), Some(Sign::Zero)),
-            "the escalation quotes the wedge's decided zero: {cause:?}"
-        );
     }
 
     /// **The transversality margin's lever arm ends as a width, not an
@@ -10841,5 +12185,173 @@ mod general_arm_rows {
             band,
             &mut max,
         );
+    }
+}
+
+/// **An edge's locus is compared by its stored numbers** (the review of
+/// PR 9108, F1): two copies of one certified edge whose loci are over
+/// pairs that differ in a plane's frame `v` alone, which a frame's
+/// `Debug` does not print, differ in `locus` (`EdgeCurve::stored_differences`).
+/// Red under a comparison of the locus by `Debug`.
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod a_locus_is_compared_by_its_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_pair_apart_in_a_frames_v_alone_is_not_the_same_support() {
+        let (a, b) = planes_apart_in_v_alone();
+        let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(p0, p1),
+            p0,
+            p1,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            Band::linear(geom_core::Tol::witness()).expect("a band"),
+            NurbsLane::certified(),
+        )
+        .expect("the chord certifies");
+        let other = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let over = |plane: &Surface<f64>| {
+            LocusCertificate::derived(
+                edge.carrier(),
+                edge.params(),
+                [plane, &other],
+                band,
+                Default::default(),
+            )
+        };
+        // The control: the helper the comparison reads.
+        assert!(
+            over(&a).stored_numbers_equal(&over(&a)) && !over(&a).stored_numbers_equal(&over(&b)),
+            "the control: one support compares the same, the two planes' do not"
+        );
+        let with = |plane: &Surface<f64>| EdgeCurve {
+            certificate: Certificate {
+                locus: Some(over(plane)),
+                ..edge.certificate().clone()
+            },
+            ..edge.clone()
+        };
+        assert_eq!(
+            with(&a).stored_differences(&with(&a)),
+            Vec::<&str>::new(),
+            "the control: one locus is no difference"
+        );
+        assert_eq!(
+            with(&a).stored_differences(&with(&b)),
+            ["locus"],
+            "a locus over a pair apart in a plane's v alone"
+        );
+    }
+}
+
+#[cfg(test)]
+mod edge_contact_tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use super::*;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Point3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    fn frame(axis: Vec3<f64>, u: Vec3<f64>) -> geom::Frame<f64> {
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u)
+    }
+
+    /// **A contact the one reader decides the other class refuses the
+    /// certificate** (C7): two planes square to each other along the y
+    /// axis cross along all of it, so a `TangentIntersection` there is
+    /// refused; a unit sphere and a unit cylinder touch along all of their
+    /// equator, so an `Intersection` there is refused. Neither stands on
+    /// its samples as an unread edge does.
+    #[test]
+    fn a_contrary_contact_refuses_the_certificate() {
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let floor = Surface::Plane {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let wall = Surface::Plane {
+            frame: frame(Vec3::unit_x(), Vec3::unit_y()),
+        };
+        let axis = geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::unit_y()),
+        );
+        let crossing = edge_contact([&floor, &wall], &axis, (-1.0, 1.0), true, reach, band());
+        assert!(
+            matches!(
+                crossing,
+                Err(CertifyError::ContactContrary { crossing: true })
+            ),
+            "{crossing:?}"
+        );
+        assert!(edge_contact([&floor, &wall], &axis, (-1.0, 1.0), false, reach, band()).is_ok());
+        let ball = Surface::Sphere {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let pipe = Surface::Cylinder {
+            frame: frame(Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let equator = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let span = (0.0, 1.0);
+        let touch = edge_contact([&ball, &pipe], &equator, span, false, reach, band());
+        assert!(
+            matches!(
+                touch,
+                Err(CertifyError::ContactContrary { crossing: false })
+            ),
+            "{touch:?}"
+        );
+        assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
     }
 }

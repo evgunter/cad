@@ -95,7 +95,7 @@ fn lift3<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> Curve3<T> {
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     Curve3::Nurbs(Arc::new(
         NurbsCurve3::new(
-            Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+            Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
             ctl,
             w,
         )
@@ -111,7 +111,7 @@ fn lift2<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> NurbsCurve2<T> {
         .collect();
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     NurbsCurve2::new(
-        Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+        Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
         ctl,
         w,
     )
@@ -265,7 +265,7 @@ fn tilted_circle<T: Real>() -> Curve3<T> {
     Curve3::circle(
         Point3::new(f(-0.5), f(4.0), f(1.25)),
         Vec3::new(f(2.0 / 3.0), f(2.0 / 3.0), f(1.0 / 3.0)),
-        f(2.5),
+        geom_core::Size::fixture(f(2.5)),
         Vec3::new(f(1.0 / 3.0), f(-2.0 / 3.0), f(2.0 / 3.0)),
     )
 }
@@ -278,8 +278,8 @@ fn tilted_ellipse<T: Real>() -> Curve3<T> {
             Vec3::new(f(2.0 / 3.0), f(2.0 / 3.0), f(1.0 / 3.0)),
             Vec3::new(f(1.0 / 3.0), f(-2.0 / 3.0), f(2.0 / 3.0)),
         ),
-        f(2.5),
-        f(1.0),
+        geom_core::Size::fixture(f(2.5)),
+        geom_core::Size::fixture(f(1.0)),
     ))
 }
 
@@ -287,7 +287,9 @@ fn line<T: Real>() -> Curve3<T> {
     let f = T::from_f64;
     Curve3::line(
         Point3::new(f(1.0), f(-2.0), f(0.5)),
-        Vec3::new(f(0.3), f(-0.4), f(1.2)),
+        // `(3, −4, 12)/13`, unit over the reals: the probe's direction at
+        // every scalar, the Dual's derivative channel zero.
+        geom_core::UnitVec3::checked(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)).fixture_at(f),
     )
 }
 

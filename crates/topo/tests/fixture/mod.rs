@@ -71,19 +71,23 @@ pub struct Built<T: Real> {
 
 fn cylinder<T: Real>() -> Surface<T> {
     Surface::Cylinder {
-        origin: CYL_ORIGIN.map(T::from_f64),
-        axis: Vec3::new(T::zero(), T::zero(), T::one()),
-        radius: T::from_f64(CYL_RADIUS),
-        u_ref: Vec3::new(T::one(), T::zero(), T::zero()),
+        frame: geom::Frame::new(
+            CYL_ORIGIN.map(T::from_f64),
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        ),
+        radius: geom::Radius::fixture_at(CYL_RADIUS, geom_core::Tol::witness()),
     }
 }
 
 fn sphere<T: Real>() -> Surface<T> {
     Surface::Sphere {
-        center: Point3::new(T::zero(), T::zero(), T::zero()),
-        radius: T::from_f64(SPH_RADIUS),
-        axis: Vec3::new(T::zero(), T::zero(), T::one()),
-        u_ref: Vec3::new(T::one(), T::zero(), T::zero()),
+        frame: geom::Frame::new(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        ),
+        radius: geom::Radius::fixture_at(SPH_RADIUS, geom_core::Tol::witness()),
     }
 }
 
@@ -157,7 +161,7 @@ fn restrict(branch: &ssi::SsiBranch, frac: (f64, f64)) -> NurbsCurve3<f64> {
 }
 
 fn lift3<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 
 /// Build the fixture at `T`: the edge, and the rows the mint derives.
@@ -212,23 +216,23 @@ where
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
 
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let cyl_key = body
         .set_face_surface(
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: cylinder::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let sph_key = body
         .set_face_surface(
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: sphere::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

@@ -141,8 +141,8 @@ pub struct ChartMove<T: Real> {
 struct MovedPlane<T: Real> {
     old_key: SurfaceKey,
     normal: Vec3<T>,
-    /// `n · x = c` for the MOVED plane.
-    c: T,
+    /// A point of the MOVED plane: its stored origin, displaced.
+    at: Point3<T>,
     /// The rigid displacement the plane itself underwent.
     delta: Vec3<T>,
     /// The signed offset along the stored normal — the caller's number.
@@ -180,6 +180,10 @@ impl<T: Real> MovedPlane<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_planes_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -213,20 +217,23 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             let data = body
                 .face(face)
                 .ok_or(ReplaceFaceError::StaleFace { face })?;
-            let surface = data.surface();
-            let Surface::Plane { origin, normal, .. } = surface else {
+            let surface = data
+                .surface()
+                .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?;
+            let Surface::Plane { frame, .. } = surface else {
                 return Err(ReplaceFaceError::TogetherNonPlanar {
                     face,
                     kind: surface.kind(),
                 });
             };
-            let delta = *normal * m.distance;
+            let (origin, normal) = (frame.origin(), frame.axis());
+            let delta = normal * m.distance;
             planes.push((
                 face,
                 MovedPlane {
                     old_key: data.record().surface,
-                    normal: *normal,
-                    c: normal.dot(radius(*origin + delta)),
+                    normal,
+                    at: origin + delta,
                     delta,
                     distance: m.distance,
                     of_move,
@@ -286,6 +293,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     let solve = |group: &[VertexKey]| {
         let mut at: Vec<&MovedPlane<T>> = Vec::new();
         let mut arms: Vec<geom_core::Lever<T>> = Vec::new();
+        let mut anchor: Option<Point3<T>> = None;
         // The group's corners in vertex-arena order, as `at_vertex` holds them.
         let mut rows: Vec<usize> = group
             .iter()
@@ -294,15 +302,19 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         rows.sort_unstable();
         rows.dedup();
         for (vertex, here, planes) in rows.into_iter().map(|i| &at_vertex[i]) {
+            anchor.get_or_insert(*here);
             for p in planes {
                 if !at.iter().any(|q| q.same_move(p)) {
                     at.push(p);
                 }
             }
-            arms.extend(corner_arms(body, *vertex, *here));
+            arms.extend(corner_arms(body, *vertex)?);
         }
-        let planes: Vec<(Vec3<T>, T)> = at.iter().map(|p| (p.normal, p.c)).collect();
-        solve_planar_corner(group[0], &planes, &arms, band)
+        let planes: Vec<(Vec3<T>, Point3<T>)> = at.iter().map(|p| (p.normal, p.at)).collect();
+        let anchor = anchor.unwrap_or_else(|| {
+            unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
+        });
+        solve_planar_corner(group[0], anchor, &planes, &arms, band)
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked);
@@ -336,7 +348,8 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
 
     // ---- Decide: every edge's carrier and description. ----
     let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
-    for (edge, edge_data) in body.edges() {
+    for view in body.edge_views() {
+        let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
             continue;
         }
@@ -350,7 +363,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             point_at(start).unwrap_or_else(|| unplaced_in_scope(start)),
             point_at(end).unwrap_or_else(|| unplaced_in_scope(end)),
         );
-        let Some(curve) = body.edge_curve_linked(edge, edge_data).certified() else {
+        let Some(curve) = view.certified() else {
             return Err(ReplaceFaceError::CarrierLaneUnsupported {
                 edge,
                 what: "it has no curve to move",
@@ -395,7 +408,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 dir,
             }
             .param(p_start);
-            let origin = origin + ((p_start - old_start) - dir * slide);
+            let origin = origin + ((p_start - old_start) - dir.get() * slide);
             // The other endpoint is VERIFIED onto that line rather than
             // assumed onto it: it is a different corner solve, and two
             // solves agreeing is the claim being made.
@@ -436,14 +449,10 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         };
         // The edge's two planes as the door leaves them.
         let moved = |p: &MovedPlane<T>| match body.get_surface(p.old_key) {
-            Some(&Surface::Plane {
-                origin,
-                normal,
-                u_ref,
+            Ok(&Surface::Plane {
+                frame: carrier_frame,
             }) => Surface::Plane {
-                origin: origin + p.delta,
-                normal,
-                u_ref,
+                frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
             },
             _ => unreachable!("{:?} was read a plane in this call's plan phase", p.old_key),
         };
@@ -469,7 +478,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             declared,
                             band,
                         )
@@ -485,7 +496,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                                 crate::edge_faces(body, edge),
                                 &carrier,
                                 (t0, t1),
-                            ),
+                                band,
+                            )
+                            .bounds(),
                             band,
                         )
                     },
@@ -511,44 +524,25 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         };
         let p = plane_of(first).unwrap_or_else(|| unmoved_in_scope(first));
         let face = work.proven_face(first);
-        let Surface::Plane { origin, u_ref, .. } = face.surface().clone() else {
+        let Surface::Plane {
+            frame: carrier_frame,
+            ..
+        } = face.expect_described().clone()
+        else {
             unreachable!("{first:?}'s chart was read a plane in this call's plan phase")
         };
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            Surface::Plane {
-                origin: origin + p.delta,
-                normal: p.normal,
-                u_ref,
-            },
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(
+                first,
+                Surface::Plane {
+                    frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
+                },
+            )?),
             &m.faces,
         )?);
     }
     crate::replace_face::move_points_then_rechart(&mut work, &moved, charts, &specs, tol)?;
-    // Every edge OF THE SCOPE was just re-described, so its stored
-    // pcurve rows are stale — re-minted here for the same reason
-    // `replace_faces_offset` re-mints, and before the tier-2 gate that
-    // adopts the clone. A row outside the scope is not re-derived: the
-    // door did not touch its edge, so the row is exactly as fresh as it
-    // was found, which is what the `Maintains` posture claims.
-    //
-    // **KEPT although it is inert today, deliberately.** Only MINTING
-    // charts carry pcurve rows and a plane is not one, so on every body
-    // this door currently accepts the pass clears nothing and cannot go
-    // red — which means it is also not covered by any row here, and
-    // that is said rather than left for a reader to discover. It stays
-    // because the door's scope gate is the only thing making it inert:
-    // the curved corners that follow bring charts that DO mint, and a
-    // door that re-describes every edge in the scope without re-minting
-    // would be storing stale rows the moment they arrive. The census
-    // posture (`Maintains`, by re-minting) is therefore honest now and
-    // stays honest then.
-    let minting = scope.faces_in_scope();
-    crate::pcurves::mint_pcurves_of(&mut work, &minting, tol).map_err(|source| {
-        ReplaceFaceError::Pcurve {
-            source: source.for_driver(),
-        }
-    })?;
     // Tiers 1 and 2 over the WHOLE clone, in one walk (`Scope`'s docs
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")
@@ -576,15 +570,22 @@ fn asked_to_move<T: Decide>(
     }
 }
 
-/// The corner solve itself, over `(n̂, c)` plane equations — shared with
-/// the axial door, whose all-planar corners are exactly this problem.
+/// The corner solve itself, over planes given as `(n̂, a point of the
+/// plane)` — shared with the axial door, whose all-planar corners are
+/// exactly this problem.
+///
+/// The system is solved for the corner's offset from `anchor` (the
+/// corner before the move), so each right-hand side `n · (q − anchor)`
+/// carries rounding on the distance from the anchor to the plane's
+/// given point `q`, not on either's distance from the world origin.
 ///
 /// The zero-move short-circuit is the CALLER's: only the caller knows
 /// what motion was asked for, and metering a motion of zero here would
 /// call a stationary body's every corner singular.
 pub(crate) fn solve_planar_corner<T: Decide>(
     vertex: VertexKey,
-    at: &[(Vec3<T>, T)],
+    anchor: Point3<T>,
+    at: &[(Vec3<T>, Point3<T>)],
     arms: &[geom_core::Lever<T>],
     band: Band,
 ) -> Result<Point3<T>, ReplaceFaceError<T>> {
@@ -634,7 +635,8 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                     }
                 }
                 if resolvable {
-                    solved = Some(cramer(a, b, c, det));
+                    let rhs = |p: &(Vec3<T>, Point3<T>)| (p.0, p.0.dot(p.1 - anchor));
+                    solved = Some(anchor + cramer(&rhs(a), &rhs(b), &rhs(c), det));
                     break 'triples;
                 }
             }
@@ -650,7 +652,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     // corner whose planes do not concur has no offset point at all,
     // and guessing one is how a wrong body gets built.
     for p in at {
-        let residual = p.0.dot(radius(point)) - p.1;
+        let residual = p.0.dot(point - p.1);
         match decide("offset_together_concurrence", Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
             Ok(_) => {
@@ -665,48 +667,45 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     Ok(point)
 }
 
-/// Cramer's rule on three plane equations with a known determinant.
-fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T) -> Point3<T> {
-    let v = (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det;
-    Point3::new(v.x, v.y, v.z)
+/// Cramer's rule on three plane equations `n · x = c` with a known
+/// determinant.
+fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T) -> Vec3<T> {
+    (b.0.cross(c.0) * a.1 + c.0.cross(a.0) * b.1 + a.0.cross(b.0) * c.1) / det
 }
 
-/// A point read as the vector from the origin — the form a plane
-/// equation's `n · x` needs.
-fn radius<T: Real>(p: Point3<T>) -> Vec3<T> {
-    Vec3::new(p.x, p.y, p.z)
-}
-
-/// The chord length of every edge ending at a vertex — the lengths the
-/// corner's conditioning is levered by (see [`solve_planar_corner`]).
+/// How far every edge ending at a vertex reaches from it — the lengths
+/// the corner's conditioning is levered by (see
+/// [`solve_planar_corner`]), each read off the edge's cover from below
+/// ([`crate::cover::edge_reach_bounds`]): a corner is resolved only on a
+/// definite sign.
 ///
-/// **The axial door keeps its own copy, levered by ARC LENGTH, and the
-/// difference is load-bearing rather than a duplication to collapse.**
-/// A chord is the arc length here because this door's bodies are
-/// all-planar and a planar edge is a straight segment: no closed edge
-/// exists for a chord to read zero on. The axial door's do — a chart
-/// with ONE seam closes on itself — and a zero arm makes every meter
-/// read `Zero` and call a perfectly transversal corner degenerate,
-/// which is what it measured on the revolved tube.
-fn corner_arms<T: Real>(
+/// **The axial door keeps its own copy** (`offset_axial::corner_arms`):
+/// its edges include closed ones, a chart with ONE seam closing on
+/// itself, and its line and circle arms read lengths of their own. Here
+/// every edge is a straight segment, whose reach from its end is its
+/// length, so no edge reads zero.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::CarrierLaneUnsupported`] for an edge with no
+/// certified curve, whose reach no cover bounds.
+fn corner_arms<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
-    here: Point3<T>,
-) -> Vec<geom_core::Lever<T>> {
+) -> Result<Vec<geom_core::Lever<T>>, ReplaceFaceError<T>> {
+    let here = body.point_of(vertex, proven(&body.vertices, vertex, EntityId::Vertex));
     body.vertex_orbit_linked(vertex)
         .into_iter()
         .map(|he| {
-            let next = proven(&body.half_edges, he, EntityId::HalfEdge).next;
-            let far = linked(
-                &body.half_edges,
-                next,
-                EntityId::HalfEdge,
-                EntityId::HalfEdge(he),
-                "next",
-            )
-            .start;
-            let there = body.linked_vertex_point(far, EntityId::HalfEdge(next), "start");
-            geom_brep::ExtentBall::point(here).lever_from(there)
+            let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+            let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            // cover-reader: two-sided — each edge's reach from the corner, from below, levers the corner's determinant, which resolves only on a definite sign: on a line edge the cover is the reach itself, so a looser one lengthens the arm and resolves a corner sooner
+            crate::cover::edge_reach_bounds(body, edge, here)
+                .map(geom_brep::LeverBounds::below)
+                .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
+                    edge: key,
+                    what: "it has no curve to lever its corner by",
+                })
         })
         .collect()
 }
@@ -752,13 +751,10 @@ pub(crate) fn unplaced_in_scope(vertex: VertexKey) -> ! {
 /// statements were byte-identical twins and a fact spelled twice is a
 /// fact that drifts.
 ///
-/// **Narrowed to the scope, and only these two things.** (1) This
-/// partition: `of_solids` walks the named solids' shells and nothing
-/// else, so another solid's shells, faces, loops and half-edges are
-/// not read at all. (2) The closing pcurve pass
-/// ([`crate::pcurves::mint_pcurves_of`], over
-/// [`Scope::faces_in_scope`]): the rows of the scope's faces are
-/// re-derived and no others are read or written.
+/// **Narrowed to the scope, and only this.** The partition:
+/// `of_solids` walks the named solids' shells and nothing else, so
+/// another solid's shells, faces, loops and half-edges are not read at
+/// all.
 ///
 /// **Everything else a door does reads the whole body:**
 ///
@@ -892,7 +888,8 @@ impl Scope {
                     let f = body.linked_face(face, holder, "faces");
                     for member in f.boundary() {
                         self.vertices.insert(member.vertex(), solid);
-                        if let BoundaryMember::Edge { ek, .. } = member {
+                        if let BoundaryMember::Edge { edge, .. } = member {
+                            let ek = edge.key();
                             self.edges.insert(ek, solid);
                         }
                     }
@@ -902,14 +899,13 @@ impl Scope {
         }
     }
 
-    /// Every face of every solid this scope names — the faces a door's
-    /// closing pcurve pass is entitled to re-mint.
+    /// Every face of every solid this scope names.
     ///
     /// **In face-arena order**, and that is a contract, not an
     /// accident: it is read off the partition the walk already built,
     /// whose `SecondaryMap` iterates in key-slot order, so this is
-    /// exactly [`crate::pcurves::mint_pcurves`]'s own order restricted
-    /// to the scope. No second walk of the body, and nothing here can
+    /// exactly the body's own face order restricted to the scope. No
+    /// second walk of the body, and nothing here can
     /// fail — the entities were resolved when the scope was built.
     pub(crate) fn faces_in_scope(&self) -> Vec<FaceKey> {
         self.faces
@@ -1075,9 +1071,8 @@ pub(crate) fn scope_of_moves<T: Real>(
 #[cfg(test)]
 mod scope_walks {
     //! The scope walk and the doors over it, pinned on a two-solid
-    //! body: the scope's construction and re-scoping, the doors'
-    //! closing pcurve pass, and what a door does with a solid outside
-    //! its scope that is malformed or cannot be charted.
+    //! body: the scope's construction and re-scoping, and what a door
+    //! does with a solid outside its scope that is malformed.
 
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -1085,8 +1080,8 @@ mod scope_walks {
     use crate::body::Body;
     use crate::entity::{EntityId, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey};
     use crate::replace_face::ReplaceFaceError;
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Two unit boxes, ten apart, as two solids of one body — grafted
@@ -1198,45 +1193,39 @@ mod scope_walks {
         }
     }
 
-    /// **An out-of-scope face the pcurve lane cannot chart is not this
-    /// call's either** — the same shape as the row above, in the walk
-    /// that IS fully narrowed, so the door builds.
-    ///
-    /// The out-of-scope box wears a cylinder on one face: structurally
-    /// sound (tier 2 is clean), and a whole-body mint refuses it. The
-    /// door's scope-sized pass never reaches it.
+    /// **A corner levered by an edge with no curve refuses, naming the
+    /// lever.** The first box with one of its edges null scaffolding: the
+    /// corner solve reads each edge's reach from its corner, and the
+    /// scaffold has none, so the door refuses before it moves anything.
     #[test]
-    fn an_out_of_scope_faces_unmintable_chart_does_not_refuse_the_door() {
+    fn a_corner_on_an_edge_with_no_curve_refuses_its_lever() {
         let tol = Tol::witness();
-        let (mut body, first, second) = two_boxes();
-        let victim = body.faces_of_solid(second).expect("a live solid")[0];
-        body.set_face_surface(
-            victim,
-            crate::euler::FaceSurface::New {
-                surface: geom::Surface::Cylinder {
-                    origin: Point3::new(10.5, 0.5, 0.0),
-                    axis: Vec3::new(0.0, 0.0, 1.0),
-                    radius: 0.5,
-                    u_ref: Vec3::new(1.0, 0.0, 0.0),
-                },
-                sense: true,
+        let (mut body, first, _) = two_boxes();
+        let face = body.faces_of_solid(first).expect("a live solid")[0];
+        let he = body.face(face).unwrap().cycles().next().unwrap().1[0];
+        let edge = body.get_half_edge(he).unwrap().edge;
+        let (below_end, above_end) = body.edge_vertices(edge).unwrap();
+        let curve = body.get_edge(edge).unwrap().curve;
+        body.curves[curve] = crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Null(
+            crate::null::NullEdge {
+                below_end,
+                above_end,
             },
-        )
-        .unwrap();
+        ));
+        let moves = moves_of(&body, first, 0.1);
+        let got =
+            offset_planes_together(&mut body.clone(), &moves, Band::linear(tol).unwrap(), tol);
         assert!(
-            crate::validate::validate_closed(&body).is_ok(),
-            "the operand is structurally sound; only its charting is not"
+            matches!(
+                got,
+                Err(ReplaceFaceError::CarrierLaneUnsupported {
+                    what: "it has no curve to lever its corner by",
+                    ..
+                })
+            ),
+            "the corner's lever refuses on the scaffold edge, got {:?}",
+            got.map(|_| ())
         );
-        let mut whole = body.clone();
-        assert!(
-            crate::pcurves::mint_pcurves(&mut whole, tol).is_err(),
-            "a whole-body mint refuses this body"
-        );
-
-        let moves = moves_of(&body, first, 0.0);
-        let mut work = body.clone();
-        offset_planes_together(&mut work, &moves, Band::linear(tol).unwrap(), tol)
-            .expect("the door reads its scope, and its scope charts");
     }
 
     /// The scope walk's two hops answer DIFFERENTLY, and that is why it
@@ -1258,7 +1247,9 @@ mod scope_walks {
         // a stale key is the case this door promises to catch, and a
         // foreign key is the case it documents that it does not, so
         // only the first witnesses the refusal under test.
-        let scratch = body.mvfs(Point3::new(0.0, 0.0, 9.0), true).unwrap();
+        let scratch = body
+            .mvfs(Point3::new(0.0, 0.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let dead = scratch.face;
         body.kvfs(scratch.solid)
             .expect("the scratch solid dies whole");
@@ -1368,5 +1359,42 @@ mod scope_walks {
             );
         }
         assert_eq!(scope.faces_in_scope(), seconds);
+    }
+}
+
+#[cfg(test)]
+mod corner_solve {
+    #![allow(clippy::expect_used)]
+
+    use super::solve_planar_corner;
+    use crate::entity::VertexKey;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A corner far from the origin is solved to its own size.** Three
+    /// planes through `want`, two kilometres out, with near-dependent
+    /// normals (`det = 1e-4`), anchored at the corner before a move of a
+    /// tenth. Read from the world origin, each right-hand side carries
+    /// `u·|want|` and the point lands about `u·|want|/det ≈ 6e-9` off;
+    /// read from the anchor, the right-hand sides are a tenth long and
+    /// the point stands within the last add's rounding of `want`.
+    #[test]
+    fn a_far_corner_with_near_dependent_normals_is_solved_from_its_anchor() {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let before = Point3::new(1000.0, -2000.0, 1500.0);
+        let want = before + Vec3::new(0.0, 0.0, 0.1);
+        let planes = [
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1e-2, 0.0, 1.0),
+            Vec3::new(0.0, 1e-2, 1.0),
+        ]
+        .map(|n| (n, want));
+        let arms = [geom_core::test_support::fixture_lever(1.0)];
+        let got = solve_planar_corner(VertexKey::default(), before, &planes, &arms, band)
+            .expect("three transversal planes meet in a point");
+        let off = (got - want).norm();
+        assert!(
+            off <= 1e-11,
+            "the corner stands {off:e} from the planes' common point"
+        );
     }
 }

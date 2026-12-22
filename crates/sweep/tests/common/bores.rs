@@ -18,7 +18,7 @@
 
 use geom_core::{Point2, Point3, Vec3};
 use topo::splitting::{SplitPart, SplitPlane, split};
-use topo::{Body, FaceKey};
+use topo::{AtRestBody, Body, FaceKey};
 
 use super::cavity::{brick, cut, prism, rod};
 
@@ -78,9 +78,9 @@ pub fn section_faces(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<FaceKey> 
         .filter(|(fk, _)| {
             matches!(
                 half.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if normal.cross(plane.normal.get()).norm() < 1e-12
-                        && (*origin - plane.origin).dot(plane.normal.get()).abs() < 1e-12
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().cross(plane.normal.get()).norm() < 1e-12
+                        && (frame.origin() - plane.origin).dot(plane.normal.get()).abs() < 1e-12
             )
         })
         .map(|(k, _)| k)
@@ -90,6 +90,15 @@ pub fn section_faces(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<FaceKey> 
 /// `body` split by `plane` into `[below, above]`, each asserted to hold
 /// material and to pass tiers 1 and 3.
 pub fn halves_at_rest(what: &str, body: &Body<f64>, plane: &SplitPlane<f64>) -> [Body<f64>; 2] {
+    finished_halves(what, body, plane).map(AtRestBody::into_body)
+}
+
+/// [`halves_at_rest`], each half finished with its own records.
+pub fn finished_halves(
+    what: &str,
+    body: &Body<f64>,
+    plane: &SplitPlane<f64>,
+) -> [AtRestBody<f64>; 2] {
     let tol = geom_core::Tol::witness();
     let result = split(
         &sweep::test_support::finished("the operand", body.clone(), tol),
@@ -107,6 +116,6 @@ pub fn halves_at_rest(what: &str, body: &Body<f64>, plane: &SplitPlane<f64>) -> 
             Ok(()),
             "{what} {side}: tier 3"
         );
-        half.into_body()
+        half
     })
 }

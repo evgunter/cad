@@ -203,10 +203,10 @@ fn r1_a_scope_of_two_of_three_solids() {
 
 /// **The roles read is PER SOLID, counted at the funnel.** A shell's
 /// role is the side at infinity of its own faces, read off rays aimed at
-/// them (`side_at_infinity_*`), and a solid's orientation (check 7, at
-/// the result's gate) the same way: no read crosses another solid's
-/// faces. So the aimed-ray verdicts a shelling logs add up solid by
-/// solid: a plain pair reads twice what one plain block reads, and a
+/// them and recorded once as the side read (`side_read`), and a solid's
+/// orientation (check 7, at the result's gate) the same way: no read
+/// crosses another solid's faces. So the side reads a shelling logs add
+/// up solid by solid: a plain pair reads twice what one plain block reads, and a
 /// hollow solid beside a plain one reads exactly what the two read
 /// apart. A read that involved a neighbour's shells — escalating on a
 /// solid the caller did not ask about, or refusing one it did — would
@@ -222,7 +222,7 @@ fn r1_the_roles_read_is_per_hollow_solid() {
             .finish()
             .verdicts
             .iter()
-            .filter(|v| v.predicate.starts_with("side_at_infinity"))
+            .filter(|v| v.predicate == "side_read")
             .count()
     };
     let plain = || block(2.0, 3.0, 4.0, Tol::witness());
@@ -234,7 +234,7 @@ fn r1_the_roles_read_is_per_hollow_solid() {
         &beside(&hollow_box(), &plain(), 10.0),
     );
     println!(
-        "[r1] side_at_infinity verdicts: plain={one}, plain-pair={pair}, hollow-alone={lone}, \
+        "[r1] side reads: plain={one}, plain-pair={pair}, hollow-alone={lone}, \
          hollow+plain={mixed}"
     );
     assert!(
@@ -359,9 +359,9 @@ fn r1_the_lift_door_is_the_designated_faces_solids() {
         .filter(|&f| {
             matches!(
                 pair.face_surface(f),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if normal.x.abs() < 1e-9 && normal.z.abs() < 1e-9
-                        && (origin.y - (h - t1)).abs() < 1e-9
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().x.abs() < 1e-9 && frame.axis().z.abs() < 1e-9
+                        && (frame.origin().y - (h - t1)).abs() < 1e-9
             )
         })
         .collect();
@@ -473,9 +473,9 @@ fn r1_e2e_two_parts_one_body() {
         .filter(|&f| {
             matches!(
                 hollow.face_surface(f),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if normal.x.abs() < 1e-9 && normal.y.abs() < 1e-9
-                        && (origin.z - 4.0).abs() < 1e-9
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().x.abs() < 1e-9 && frame.axis().y.abs() < 1e-9
+                        && (frame.origin().z - 4.0).abs() < 1e-9
             )
         })
         .collect();
@@ -564,10 +564,11 @@ fn r1_naming_the_inner_wall_after_two_hollowings() {
     // the whole search a user must do to pick "the inner wall".
     let mut rows: Vec<String> = Vec::new();
     for (f, d) in twice.faces() {
-        if let Some(geom::Surface::Plane { origin, normal, .. }) = twice.face_surface(f)
-            && normal.x.abs() < 1e-9
-            && normal.y.abs() < 1e-9
+        if let Ok(geom::Surface::Plane { frame, .. }) = twice.face_surface(f)
+            && frame.axis().x.abs() < 1e-9
+            && frame.axis().y.abs() < 1e-9
         {
+            let (origin, normal) = (frame.origin(), frame.axis());
             let shell: ShellKey = d.shell;
             rows.push(format!(
                 "z={:.2} n_z={:+.0} solid={:?} shell={shell:?} face={f:?}",

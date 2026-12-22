@@ -49,7 +49,7 @@ use geom_core::Lever;
 pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Point3<T>) -> T {
     let a = apex.nappe_axis(like);
     let (z, rho) = geom::Line {
-        origin: apex.apex,
+        origin: apex.apex(),
         dir: a,
     }
     .height_and_distance(q);
@@ -87,7 +87,7 @@ pub(super) fn face_side_code<T: Decide>(
         }
         StarFace::Apex(apex) => apex,
     };
-    let q = reach.point(apex.apex, dir);
+    let q = reach.point(apex.apex(), dir);
     let offset = nappe_offset(apex, other.start, q);
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     let sign = decide("bool_fan_side", Margin::of(offset), band).map_err(escalate)?;
@@ -121,7 +121,7 @@ pub(super) fn fan_within_signs<T: Decide>(
     // A direction on the cone leaves the apex `cos α` along its nappe's
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
-    let along = dir.normalize().dot(apex.nappe_axis(s.start));
+    let along = dir.normalize().dot(apex.nappe_axis(s.start).get());
     if decide("bool_fan_nappe", Margin::levered(along, s.arm), band).map_err(escalate)?
         != Sign::Positive
     {
@@ -167,8 +167,9 @@ pub(super) type Side<'a, T> = (Operand, Option<(&'a Body<T>, VertexKey)>, &'a Bo
 /// asking again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Coincident {
-    /// The glue door glued the pair one carrier: its relation, recorded.
-    Glued(geom_brep::CarrierRelation),
+    /// The glue door glued the pair one carrier: a use of its verdict on
+    /// the pair's two faces.
+    Glued(super::CarrierUse),
     /// A curved face, or two fans of one cone, the door did not glue one
     /// carrier: C8's frontier, named by the operand whose face it is.
     Frontier(Operand),
@@ -205,7 +206,7 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 /// - Two faces' tangent planes: definitely tilted at the shorter arm
 ///   (`bool_faces_parallel`), their line, both rays. Parallel there, a
 ///   coincidence where the glue door glued the pair one carrier (`glued`,
-///   the relation it recorded) or a face is curved (whose unglued
+///   the verdict it recorded) or a face is curved (whose unglued
 ///   coincidence is the frontier's, C8); two plane faces the door did
 ///   not glue are [`Meeting::Parallel`] on that reading, which refuses
 ///   where their sectors overlap ([`unglued_parallel`]): an unglued Zero
@@ -231,14 +232,23 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 ///
 /// [`BooleanError::coincidence`] on an escalation; the section table's
 /// refusals; [`BooleanError::CurvedBooleanUnsupported`] on a tangency.
-pub(super) fn meeting<T: Decide>(
+pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
-    glued: Option<geom_brep::CarrierRelation>,
+    glued: Option<super::CarrierUse>,
     band: Band,
 ) -> Result<Meeting<T>, BooleanError> {
     use crate::bound_side::FaceShape;
     use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
+    // The use is the one minted on this pair's two faces, A's then B's.
+    let glued = glued.map(|verdict| {
+        let (fa, fb) = if a_op == Operand::A {
+            (a.face, b.face)
+        } else {
+            (b.face, a.face)
+        };
+        verdict.on(fa, fb)
+    });
     if let Some(fan) = Fan::of(a, b) {
         return Ok(
             match fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band)? {
@@ -265,7 +275,7 @@ pub(super) fn meeting<T: Decide>(
     match decide_magnitude_reported("bool_faces_parallel", tilt, band) {
         Ok((Magnitude::Positive, _)) => Ok(Meeting::Rays(vec![int, -int])),
         Ok((Magnitude::Zero, margin)) => match (glued, curved) {
-            (Some(relation), _) => Ok(Meeting::Coincident(Coincident::Glued(relation))),
+            (Some(verdict), _) => Ok(Meeting::Coincident(Coincident::Glued(verdict))),
             (None, Some(op)) => Ok(Meeting::Coincident(Coincident::Frontier(op))),
             (None, None) => Ok(Meeting::Parallel(geom_core::Decided {
                 sign: Sign::Zero,
@@ -301,7 +311,7 @@ pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanE
 /// # Errors
 ///
 /// As [`meeting`].
-pub(super) fn fan_meeting<T: Decide>(
+pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
     (a_op, a_site, a): Side<'_, T>,
     (b_op, b_site, b): Side<'_, T>,
     fan: Fan<'_, T>,
@@ -319,15 +329,13 @@ pub(super) fn fan_meeting<T: Decide>(
                 face: a.face,
                 kind: geom::SurfaceKind::Cone,
             };
-            let apart = match one_cone((pa, axa), (pb, axb), arm, band)? {
+            let axes = match one_cone((pa, axa.get()), (pb, axb.get()), arm, band)? {
                 Coaxial::OneCone => return Ok(Meeting::Coincident(Coincident::Frontier(a_op))),
                 Coaxial::Other => return Ok(Meeting::Rays(Vec::new())),
-                Coaxial::Apart(s) => s,
+                Coaxial::Apart(axes) => axes,
             };
-            let m = geom_brep::cone_cone_apex_meeting(
-                (axa, pa.half_angle.cos()),
-                (axb, pb.half_angle.cos()),
-            );
+            let m =
+                geom_brep::cone_cone_apex_meeting(axes, (pa.half_angle.get(), pb.half_angle.get()));
             // `disc` levered by the arm reads the two rulings' half-angle
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
@@ -335,16 +343,7 @@ pub(super) fn fan_meeting<T: Decide>(
             match decide("bool_fans_meet", Margin::levered(m.disc, arm), band).map_err(escalate)? {
                 Sign::Negative => Ok(Meeting::Rays(Vec::new())),
                 Sign::Zero => Err(tangency()),
-                // The rulings are read only where the axes place them to
-                // the band ([`conditioned`]); a meeting at the apex alone
-                // reads no ruling and needs no such gate.
-                Sign::Positive => match conditioned(apart, arm, band).map_err(escalate)? {
-                    Conditioned::Read => Ok(Meeting::Rays(m.rulings().to_vec())),
-                    Conditioned::Unread => Err(BooleanError::VertexPairAtConeApex {
-                        operand: a_op,
-                        face: a.face,
-                    }),
-                },
+                Sign::Positive => Ok(Meeting::Rays(m.rulings().to_vec())),
             }
         }
     }
@@ -373,9 +372,9 @@ pub(super) fn cones_share_apex<T: Decide>(
 }
 
 /// What [`one_cone`] reads of two fans at one apex.
-pub(super) enum Coaxial<T> {
-    /// Their axes are definitely apart, `‖a₁ × a₂‖` the given.
-    Apart(T),
+pub(super) enum Coaxial<T: geom_core::Real> {
+    /// Their axes are definitely apart.
+    Apart(geom_brep::ApartAxes<T>),
     /// One cone, one nappe: the same fan of rulings.
     OneCone,
     /// Coaxial, but on opposite nappes or of other apertures.
@@ -399,18 +398,17 @@ pub(super) fn one_cone<T: Decide>(
     band: Band,
 ) -> Result<Coaxial<T>, BooleanError> {
     let escalate = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
-    let apart = a.cross(b).norm();
-    if decide("bool_fans_coaxial", Margin::levered(apart, arm), band).map_err(escalate)?
-        != Sign::Zero
+    if let geom_brep::AxesPose::Apart(axes) =
+        geom_brep::ApartAxes::posed("bool_fans_coaxial", (a, b), arm, band).map_err(escalate)?
     {
-        return Ok(Coaxial::Apart(apart));
+        return Ok(Coaxial::Apart(axes));
     }
     let one_nappe = decide("bool_fan_nappe", Margin::levered(a.dot(b), arm), band)
         .map_err(escalate)?
         == Sign::Positive;
     let one_angle = decide(
         "bool_fans_one_cone",
-        Margin::levered(pa.half_angle - pb.half_angle, arm),
+        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
         band,
     )
     .map_err(escalate)?
@@ -422,47 +420,9 @@ pub(super) fn one_cone<T: Decide>(
     })
 }
 
-/// What [`conditioned`] reads of two fans' common rulings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Conditioned {
-    /// The axes place the rulings to the band.
-    Read,
-    /// Definitely not: the fans are nearly coaxial past what the
-    /// formula's arithmetic can place a ruling to.
-    Unread,
-}
-
-/// **Whether two fans' common rulings are read to the band**
-/// (`bool_fans_meet_conditioning`). The inputs are exact; what the
-/// closed form ([`geom_brep::cone_cone_apex_meeting`]) loses is its own
-/// arithmetic, and the rulings' turn about the axes' plane is read off
-/// `a₁ × a₂`, whose components each round by about `2u` (`u` the unit
-/// roundoff) on a length `s = ‖a₁ × a₂‖`: a direction placed to `~4u/s`,
-/// so a ruling at `arm` to `arm·4u/s`
-/// ([`geom_core::running::direction_rounding`]). Asked only where the fans cross
-/// along rulings, which is all it gates.
-///
-/// # Errors
-///
-/// The decision's diagnostic where it escalates: neither a refusal of
-/// the reading nor a tangency.
-pub(super) fn conditioned<T: Decide>(
-    s: T,
-    arm: Lever<T>,
-    band: Band,
-) -> Result<Conditioned, geom_core::Indeterminate> {
-    let spread = geom_core::running::direction_rounding(arm.length()) / s;
-    Ok(
-        match decide("bool_fans_meet_conditioning", Margin::of(spread), band)? {
-            Sign::Zero => Conditioned::Read,
-            Sign::Positive | Sign::Negative => Conditioned::Unread,
-        },
-    )
-}
-
 /// [`meeting`]'s plane-and-fan arm: the plane through the apex with unit
 /// outward `normal`, against the fan's face, through the section table.
-fn plane_fan<T: Decide>(
+fn plane_fan<T: geom_brep::ScalarLanes>(
     ((operand, site, fan), apex): (Side<'_, T>, &ConeApex<T>),
     normal: Vec3<T>,
     band: Band,
@@ -483,7 +443,7 @@ fn plane_fan<T: Decide>(
     let lines = match crate::chord_join::cone_apex_plane_section(
         fan_body,
         band,
-        (apex.apex, unit),
+        (apex.apex(), unit),
         fan.face,
         vertex,
     ) {
@@ -512,7 +472,7 @@ fn plane_fan<T: Decide>(
         let geom::Curve3::Line(geom::Line { dir, .. }) = line else {
             unreachable!("a cone's section ruling through its apex is a line")
         };
-        rays.push(apex.onto_nappe_of(dir, fan.start));
+        rays.push(apex.onto_nappe_of(dir.get(), fan.start));
     }
     Ok(Meeting::Rays(rays))
 }
@@ -624,7 +584,7 @@ pub(super) fn nappe_classes<T: Decide>(
         let arm = first.arm.min(s.arm);
         let axes = (apex.nappe_axis(first.start), other.nappe_axis(s.start));
         let one = matches!(
-            one_cone((apex, axes.0), (other, axes.1), arm, band)?,
+            one_cone((apex, axes.0.get()), (other, axes.1.get()), arm, band)?,
             Coaxial::OneCone
         ) && other.material_inside() == apex.material_inside();
         if !one {
@@ -670,16 +630,16 @@ mod rows {
         let o = Point3::new(0.0, 1.0, 0.0);
         let start = Vec3::new(h.sin(), -h.cos(), 0.0);
         for sense in [true, false] {
-            let apex = ConeApex {
-                apex: o,
-                axis: Vec3::new(0.0, 1.0, 0.0),
-                half_angle: h,
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
-                sense,
-            };
-            // Unsourced lever: a fixture's unit arm, with no edge to read it off.
-            let unit = Lever::unsourced(1.0);
+            let apex = ConeApex::stated(
+                o,
+                geom_core::UnitVec3::exact_y(),
+                h,
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::of_same_sense(sense),
+            );
+            let unit = geom_core::test_support::fixture_lever(1.0);
             let sector = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::from(key(1)),
                 start,
                 end: apex.ruling_from(start, core::f64::consts::FRAC_PI_2),
@@ -728,16 +688,16 @@ mod rows {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let side = down.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
         let start = down * half.cos() + side * half.sin();
-        let apex = ConeApex {
-            apex: Point3::new(0.0, 1.0, 0.0),
-            axis: down * -1.0,
-            half_angle: half,
-            u_ref: side,
-            sense: true,
-        };
-        // Unsourced lever: the grid's given arm, with no edge to read it off.
-        let arm = Lever::unsourced(arm);
+        let apex = ConeApex::stated(
+            Point3::new(0.0, 1.0, 0.0),
+            geom_core::UnitVec3::checked(down * -1.0),
+            half,
+            side,
+            geom_brep::FaceSense::ALONG,
+        );
+        let arm = geom_core::test_support::fixture_lever(arm);
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(face)),
             start,
             end: apex.ruling_from(start, core::f64::consts::FRAC_PI_2),
@@ -770,7 +730,10 @@ mod rows {
         let tilted = |rise: f64| Vec3::new(rise / arm, 0.0, 1.0).normalize();
         let plane = crate::bound_side::FaceBend::Plane;
         let fitted = crate::bound_side::FaceBend::Fitted;
-        let rest = Some(CarrierRelation::SameOpposite);
+        let faces = [1, 2].map(|n| super::super::sectors::flat_corner(up, arm, n, plane).face);
+        let stated =
+            super::super::CarrierUse::fixture_between(CarrierRelation::SameOpposite, faces);
+        let rest = Some(stated);
         let meet = |rise: f64, bend, glued| {
             meeting(
                 (
@@ -802,9 +765,7 @@ mod rows {
         assert!(
             matches!(
                 meet(zero, plane, rest),
-                Ok(Meeting::Coincident(Coincident::Glued(
-                    CarrierRelation::SameOpposite
-                )))
+                Ok(Meeting::Coincident(Coincident::Glued(by))) if by == stated
             ),
             "glued planes"
         );
@@ -839,32 +800,49 @@ mod rows {
         }
     }
 
-    /// **Two fans' common rulings are read only where the axes place them**
-    /// ([`conditioned`], [`meeting`]): the 0.5 rad cone against itself
-    /// tilted `1e-3` meets along two rulings; tilted `2e-8` (its axes
-    /// definitely apart at the row's fixed `1e-9` band, `arm·4u/s` definitely past
-    /// it), its rulings refuse by name, neither read nor called a
-    /// tangency; and fans of apertures `0.01` apart, tilted as little,
-    /// meet at the apex alone, which no ruling is read for, so the gate
-    /// does not ask.
+    /// Whether every ray of `rays` lies on both fans' cones, the fan about
+    /// `down` of half-angle `half` each, to its own rounding in azimuth
+    /// too ([`geom_brep::apex_ruling_miss`]).
+    fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
+        rays.iter().all(|&d| {
+            geom_brep::apex_ruling_miss(d, one, two)
+                .iter()
+                .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
+        })
+    }
+
+    /// **Two fans' common rulings are read wherever their axes stand
+    /// apart** ([`one_cone`], [`meeting`]): the 0.5 rad cone against
+    /// itself tilted `1e-3`, or `2e-8` (its axes definitely apart at the
+    /// row's fixed `1e-9` band), meets along two rulings on both cones;
+    /// tilted `5e-10`, coaxial at the band, it is one cone; and fans of
+    /// apertures `0.01` apart, tilted `2e-8`, meet at the apex alone.
     #[test]
-    fn a_fans_rulings_are_read_only_where_their_axes_place_them() {
+    fn a_fans_rulings_are_read_wherever_their_axes_stand_apart() {
         let down = Vec3::new(0.0, -1.0, 0.0);
         let tilted = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let meet = |a: &BoolSector<f64>, b: &BoolSector<f64>| {
             meeting((Operand::A, None, a), (Operand::B, None, b), None, band())
         };
         let one = fan_about(down, 0.5, 1);
-        match meet(&one, &fan_about(tilted(1e-3), 0.5, 2)) {
-            Ok(Meeting::Rays(rays)) => assert_eq!(rays.len(), 2),
-            other => panic!("tilted 1e-3: {other:?}"),
+        for t in [1e-3, 2e-8] {
+            match meet(&one, &fan_about(tilted(t), 0.5, 2)) {
+                Ok(Meeting::Rays(rays)) => {
+                    assert_eq!(rays.len(), 2, "tilted {t:e}");
+                    assert!(
+                        on_both(&rays, [(down, 0.5), (tilted(t), 0.5)]),
+                        "tilted {t:e}: {rays:?}"
+                    );
+                }
+                other => panic!("tilted {t:e}: {other:?}"),
+            }
         }
         assert!(
             matches!(
-                meet(&one, &fan_about(tilted(2e-8), 0.5, 3)),
-                Err(BooleanError::VertexPairAtConeApex { .. })
+                meet(&one, &fan_about(tilted(5e-10), 0.5, 3)),
+                Ok(Meeting::Coincident(_))
             ),
-            "tilted 2e-8"
+            "tilted 5e-10"
         );
         match meet(&one, &fan_about(tilted(2e-8), 0.51, 4)) {
             Ok(Meeting::Rays(rays)) => assert!(rays.is_empty()),
@@ -873,26 +851,24 @@ mod rows {
     }
 
     /// **Near-coaxial fans across the ε × arm × tilt grid** ([`meeting`],
-    /// [`one_cone`], [`conditioned`]): at bands `ε` = 1e-6, 1e-9 and
-    /// 1e-12 (escalating at `10ε`), arms 1e-3, 1 and 1e2, tilts 1e-3 down
-    /// to 1e-12. Fans of one aperture (sharing rulings) whose axes are
-    /// definitely apart (`arm·sin t` past `10ε`), and whose rulings the
-    /// formula places (`arm·4u/sin t` under `ε`), **build**: two rulings,
-    /// no refusal. Decided coaxial (`arm·sin t` under `ε`), they are one
-    /// cone's fans. Between, they read, are one cone or refuse by name
-    /// (`VertexPairAtConeApex`, or a decision's escalation), never a
-    /// tangency. With the axes apart, where the rulings are placed past
-    /// `20ε` they refuse `VertexPairAtConeApex`, and where the spread lies
-    /// in the gap (`2ε`–`5ε`) they escalate at the gate
-    /// (`bool_fans_meet_conditioning`): the row pins where the gate is.
-    /// Fans of apertures `0.1` apart meet at the apex alone
-    /// wherever the axes are decided, and escalate (`bool_fans_coaxial`)
-    /// only with `arm·sin t` in the gap.
+    /// [`one_cone`]): at bands `ε` = 1e-6, 1e-9 and 1e-12 (escalating at
+    /// `10ε`), arms 1e-3, 1 and 1e2, tilts 1e-3 down to 1e-12, the second
+    /// axis out of the first's plane and a rounding off unit. Fans whose
+    /// apertures differ by half the tilt (sharing rulings) and whose axes
+    /// are definitely apart (`arm·sin t` past `20ε`) **build**: two
+    /// rulings, each on both cones to its own rounding, in azimuth too
+    /// ([`geom_brep::apex_ruling_miss`]). Decided coaxial (`arm·sin t` under
+    /// `ε/2`), they are one cone's fans; between, they read, are one cone
+    /// or escalate (`bool_fans_coaxial`). No pair refuses its rulings once
+    /// its axes stand apart. Fans of apertures `0.1` apart meet at the
+    /// apex alone wherever the axes are decided.
     #[test]
-    fn near_coaxial_fans_meet_or_refuse_by_name_across_the_grid() {
+    fn near_coaxial_fans_meet_wherever_their_axes_stand_apart_across_the_grid() {
         let down = Vec3::new(0.0, -1.0, 0.0);
-        let tilted = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
-        let (mut built, mut refused, mut escalated) = (0, 0, 0);
+        // Out of the x–y plane and normalized, so the axis is a rounding
+        // off unit and `s·δ` is not zero.
+        let tilted = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.3 * t.sin()).normalize();
+        let (mut built, mut coaxial_rows) = (0, 0);
         for eps in [1e-6, 1e-9, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for arm in [1e-3, 1.0, 1e2] {
@@ -904,7 +880,6 @@ mod rows {
                         meeting((Operand::A, None, &a), (Operand::B, None, b), None, band)
                     };
                     let lever = arm * tilt.sin();
-                    let spread = geom_core::running::direction_rounding(arm) / tilt.sin();
                     let apart = lever > 20.0 * eps;
                     let coaxial = lever < 0.5 * eps;
                     match meet(&fan_at(tilted(tilt), 0.6, 2, arm)) {
@@ -914,52 +889,64 @@ mod rows {
                         Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
                         other => panic!("apertures apart, {what}: {other:?}"),
                     }
-                    let got = meet(&fan_at(tilted(tilt), 0.5, 3, arm));
+                    // Apertures half the tilt apart: they still cross, and
+                    // `cos α₁ − cos α₂` is not zero.
+                    let wider = 0.5 + 0.5 * tilt.sin();
+                    let got = meet(&fan_at(tilted(tilt), wider, 3, arm));
                     match &got {
-                        Ok(Meeting::Rays(rays)) => assert_eq!(rays.len(), 2, "shared, {what}"),
+                        Ok(Meeting::Rays(rays)) => {
+                            assert_eq!(rays.len(), 2, "shared, {what}");
+                            assert!(
+                                on_both(rays, [(down, 0.5), (tilted(tilt), wider)]),
+                                "shared, {what}: {rays:?}"
+                            );
+                        }
                         Ok(Meeting::Coincident(_)) => assert!(!apart, "shared, {what}: {got:?}"),
-                        Err(
-                            BooleanError::VertexPairAtConeApex { .. }
-                            | BooleanError::Escalated { .. },
-                        ) => {}
+                        Err(BooleanError::Escalated { .. }) if !apart && !coaxial => {}
                         other => panic!("shared, {what}: {other:?}"),
                     }
-                    if apart && spread < 0.5 * eps {
-                        assert!(
-                            matches!(&got, Ok(Meeting::Rays(r)) if r.len() == 2),
-                            "axes apart and placed, {what}: {got:?}"
-                        );
+                    if apart {
                         built += 1;
-                    }
-                    // The gate itself: axes apart, rulings past what the
-                    // formula places them to, refused by name; in the
-                    // band's gap, its own escalation.
-                    if apart && spread > 20.0 * eps {
-                        assert!(
-                            matches!(&got, Err(BooleanError::VertexPairAtConeApex { .. })),
-                            "axes apart, rulings unplaced, {what}: {got:?}"
-                        );
-                        refused += 1;
-                    }
-                    if apart && spread > 2.0 * eps && spread < 5.0 * eps {
-                        assert!(
-                            matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                                if diag.predicate == Some("bool_fans_meet_conditioning")),
-                            "axes apart, spread in the gap, {what}: {got:?}"
-                        );
-                        escalated += 1;
                     }
                     if coaxial {
                         assert!(
                             matches!(&got, Ok(Meeting::Coincident(_))),
                             "coaxial, {what}: {got:?}"
                         );
+                        coaxial_rows += 1;
                     }
                 }
             }
         }
-        assert!(built >= 19, "{built} apart pairs built");
-        assert!(refused > 0, "no grid point reaches the gate's refusal");
-        assert!(escalated > 0, "no grid point reaches the gate's escalation");
+        assert!(built >= 40, "{built} apart pairs built");
+        assert!(coaxial_rows > 0, "no grid point reads coaxial");
+    }
+
+    /// **The meeting acts on a use only on the pair it names.** Two flat
+    /// corners on one plane, glued: a use minted on another pair of faces
+    /// is a kernel defect where the meeting is handed it, and panics. Red
+    /// where `meeting` takes a use without checking it names its two
+    /// sectors' faces.
+    #[test]
+    #[should_panic(expected = "a one-carrier use checked on")]
+    fn the_meeting_takes_no_use_minted_on_another_pair() {
+        use geom_brep::CarrierRelation;
+        let plane = crate::bound_side::FaceBend::Plane;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (sa, sb) = (
+            super::super::sectors::flat_corner(up, 1e-3, 1, plane),
+            super::super::sectors::flat_corner(up, 1e-3, 2, plane),
+        );
+        let elsewhere = super::super::sectors::flat_corner(up, 1e-3, 3, plane).face;
+        let other = super::super::CarrierUse::fixture_between(
+            CarrierRelation::SameOpposite,
+            [sa.face, elsewhere],
+        );
+        let _ = meeting(
+            (Operand::A, None, &sa),
+            (Operand::B, None, &sb),
+            Some(other),
+            band(),
+        );
     }
 }

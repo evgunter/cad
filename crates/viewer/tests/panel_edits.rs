@@ -309,7 +309,7 @@ fn the_edit_doors_refuse_both_directions_of_the_count_divide() {
 fn the_load_door_refuses_a_count_literal_in_a_continuous_slot() {
     let tol = Tol::witness();
     let (doc, extrude, member) = literal_and_pattern_doc(tol);
-    let text = pncad::document::save(&doc, &[], tol).expect("the fixture saves");
+    let text = pncad::document::save(&doc, tol).expect("the fixture saves");
     pncad::document::load(&text, tol).expect("and loads back as it was written");
 
     let count = doc
@@ -339,7 +339,7 @@ fn the_load_door_refuses_a_count_literal_in_a_continuous_slot() {
 }
 
 #[test]
-fn an_expression_driven_dimension_refuses_with_the_affordance() {
+fn an_expression_driven_dimension_refuses_a_drag_with_the_affordance() {
     let tol = Tol::witness();
     let (doc, _profile, extrude) = common::parametric_plate(tol);
     let mut session = DocSession::inline(doc, tol);
@@ -358,10 +358,9 @@ fn an_expression_driven_dimension_refuses_with_the_affordance() {
     );
 
     let before = session.history().len();
-    let outcome = session.perform(SessionOp::SetSlot {
+    let outcome = session.perform(SessionOp::BeginGesture {
         node: extrude,
         slot: SlotId::Distance,
-        value: SlotValue::Continuous(0.02),
     });
     assert!(outcome.committed.is_empty(), "a refusal commits nothing");
     assert_eq!(session.history().len(), before, "and mints no history");
@@ -390,6 +389,47 @@ fn an_expression_driven_dimension_refuses_with_the_affordance() {
     }
 }
 
+/// **A number written over an expression-driven dimension replaces the
+/// expression**, as one undo step: the slot is then a literal of the
+/// number, its unit pickable, and one undo makes it driven again.
+#[test]
+fn a_number_over_an_expression_driven_dimension_replaces_it() {
+    let tol = Tol::witness();
+    let (doc, _profile, extrude) = common::parametric_plate(tol);
+    let mut session = DocSession::inline(doc, tol);
+    let driven = session.committed_doc().clone();
+    let before = session.history().len();
+    let outcome = session.perform(SessionOp::SetSlot {
+        node: extrude,
+        slot: SlotId::Distance,
+        value: SlotValue::Continuous(0.02),
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.history().len(), before + 1, "one history state");
+    let row = props::slot_rows(session.committed_doc(), extrude)
+        .into_iter()
+        .find(|row| row.slot == SlotId::Distance)
+        .expect("still there");
+    assert!(!row.driver.is_driven(), "a literal now: {row:?}");
+    assert_eq!(
+        row.value,
+        Ok(viewer::Reading::One(SlotValue::Continuous(0.02))),
+        "of the number written"
+    );
+    assert!(
+        session
+            .slot_unit_refusal(extrude, SlotId::Distance)
+            .is_none(),
+        "its unit can be picked"
+    );
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    assert!(
+        session.committed_doc().bit_eq(&driven),
+        "one undo makes it driven again"
+    );
+}
+
 #[test]
 fn the_affordance_navigates_to_the_driving_parameter_and_the_edit_lands_there() {
     let tol = Tol::witness();
@@ -397,10 +437,9 @@ fn the_affordance_navigates_to_the_driving_parameter_and_the_edit_lands_there() 
     let mut session = DocSession::inline(doc, tol);
     session.perform(SessionOp::Select(Selection::Node(extrude)));
     let Some(Refusal::DrivenByExpression { variables, .. }) = session
-        .perform(SessionOp::SetSlot {
+        .perform(SessionOp::BeginGesture {
             node: extrude,
             slot: SlotId::Distance,
-            value: SlotValue::Continuous(0.02),
         })
         .refusal
     else {
@@ -676,7 +715,9 @@ fn the_affordance_outranks_the_bookkeeping_refusal_it_causes() {
         "expected the affordance, got {shown:?}"
     );
     assert!(
-        shown.to_string().contains("edit the expression?"),
+        shown
+            .to_string()
+            .contains("edit the expression, or type a number over it"),
         "and it renders the affordance's wording: {shown}"
     );
     assert!(shown.rank() < Refusal::NoGesture.rank());
@@ -693,11 +734,11 @@ test_utils::f6_variants! {
         DrivenByExpression,
         NoSuchSlot,
         NoSuchVariable,
-        VariableIsDefined,
         NotOffered,
         OfferIsNamed,
         ConstantRefused,
         EmptyName,
+        NotAFileName,
         WrongNodeKind,
         PickedMember,
         NotABodyRead,
@@ -713,8 +754,10 @@ test_utils::f6_variants! {
         NothingToDo,
         Display,
         SlotUnit,
+        Range,
         NoDocumentDirectory,
         Workspace,
+        SaveNotHeld,
         SelfInstance,
         ProfileEditStale,
         BundleStale,
@@ -729,6 +772,8 @@ test_utils::f6_variants! {
         PlacementFails,
         StrandedPick,
         InTheProduct,
+        NoValue,
+        ClaimHeld,
     ];
 }
 
@@ -750,17 +795,16 @@ const REFUSAL_FIELDS: &[&str] = &["node:", "name:", "\""];
 /// **The universal is not asserted here, because a sample cannot hold
 /// it.** One of `Refusal`'s arms is `Edit`, which forwards a whole
 /// second vocabulary, so what decides the rendering is the payload's
-/// variant one level down — `crates/pncad-py/src/
-/// prose_census.rs` states exactly that failure mode, and a roster
-/// that picks its own samples excludes the failing mode by
-/// construction. The two vocabulary-wide halves live elsewhere, and
+/// variant one level down, and a roster that picks its own samples
+/// excludes the failing mode by construction. The two vocabulary-wide halves live elsewhere, and
 /// are named here so this row is not read as holding them:
 ///
 /// * **that every arm renders at all** is the compiler's
 ///   (`crates/viewer/README.md`, *A policy over an enum names every
 ///   variant*), which is why there is no `Refusal::ALL` to walk.
 /// * **that no rendering carries the field-brace fingerprint** is
-///   `prose_census`'s, a census over SITES rather than samples.
+///   `scripts/gates/prose-no-debug.sh`'s: no renderer formats with
+///   `Debug`, read at every SITE rather than sampled.
 ///
 /// The shape asserted below is F6's, through the one door that holds
 /// it ([`test_utils::f6::assert_f6`]): no brace, no `Debug` field
@@ -825,9 +869,18 @@ fn refusals_render_as_sentences() {
         .perform(SessionOp::BeginVariableGesture { var: absent })
         .refusal
         .expect("dragging an absent variable refuses");
+    // It names the variable as a mention, its id on the mention's
+    // hover rather than in the words (GUI-DESIGN G4).
     assert!(
-        lookup.to_string().contains(&absent.to_string()),
+        lookup
+            .said(pncad::document::Speaker::TAG, None)
+            .mentions()
+            .any(|mention| mention.var().map(|var| var.id()) == Some(absent)),
         "the lookup arm names the variable: {lookup}"
+    );
+    assert!(
+        !lookup.to_string().contains(&absent.to_string()),
+        "and says no id: {lookup}"
     );
     let kind = session
         .perform(SessionOp::AddExtrude {
@@ -1266,7 +1319,7 @@ fn an_expression_typed_into_a_parameter_defines_it() {
     let rows = props::defined_rows(session.doc());
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].var, base_r);
-    assert_eq!(rows[0].formula, "rim * 2.0");
+    assert_eq!(rows[0].definition.formula, "rim * 2.0");
     assert!(
         props::variable_rows(session.doc())
             .iter()
@@ -1409,7 +1462,7 @@ fn a_count_typed_over_a_length_refuses_as_a_value_of_another_kind() {
     );
     assert!(!shown.contains("definition offered"), "{shown}");
     assert_eq!(
-        props::defined_rows(session.doc())[0].formula,
+        props::defined_rows(session.doc())[0].definition.formula,
         "rim * 2.0",
         "the definition stands"
     );
@@ -1447,7 +1500,7 @@ fn a_defined_parameters_field_redefines_or_frees_it() {
     };
     text(&mut session, "rim * 2.0");
     let row = &props::defined_rows(session.doc())[0];
-    assert_eq!(row.formula, "rim * 2.0");
+    assert_eq!(row.definition.formula, "rim * 2.0");
     assert_eq!(
         row.value,
         Ok(viewer::Reading::One(SlotValue::Continuous(0.04)))
@@ -1470,7 +1523,7 @@ fn a_defined_parameters_field_redefines_or_frees_it() {
 
     text(&mut session, "rim + 1 mm");
     assert_eq!(
-        props::defined_rows(session.doc())[0].formula,
+        props::defined_rows(session.doc())[0].definition.formula,
         "rim + 1 mm",
         "a formula redefines it"
     );
@@ -1704,7 +1757,7 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     // Every Count-dimensioned slot, so the refusal is the DIMENSION's
     // and not one slot's: `SlotId::is_structural` is defined as this
     // dimension, so these are exactly the structural slots.
-    for slot in [SlotId::VDegree, SlotId::Stations, INDEX] {
+    for slot in [SlotId::VDegree, INDEX] {
         assert!(slot.is_structural(), "{slot:?} is not a structural slot");
         assert!(
             SlotValue::of(slot.expr_dimension(), f64::INFINITY).is_err(),
@@ -1731,6 +1784,81 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
         matches!(carried, SlotValue::Continuous(v) if v.is_nan()),
         "the continuous arm answered {carried:?} instead of carrying its value to the literal door"
     );
+}
+
+/// **A count slot's typed `0`, through the door the panel now sends
+/// it by** (`pane::properties::slot_doors`: a lone zero goes through the
+/// text door as `0`): the member read's index, a structural `Count`
+/// slot, is answered the same by `SetSlotExpression "0"` as by the
+/// number door's `SetSlot Count(0)` it replaced — the same refusal or
+/// the same document. Red if routing a count's zero through the text
+/// door changed what the person is told or what is written.
+#[test]
+fn a_count_slots_zero_is_answered_alike_by_both_doors() {
+    let tol = Tol::witness();
+    let (doc, _extrude, member) = literal_and_pattern_doc(tol);
+    let mut by_number = DocSession::inline(doc.clone(), tol);
+    let number = by_number.perform(SessionOp::SetSlot {
+        node: member,
+        slot: INDEX,
+        value: SlotValue::Count(0),
+    });
+    let mut by_text = DocSession::inline(doc, tol);
+    let text = by_text.perform(SessionOp::SetSlotExpression {
+        node: member,
+        slot: INDEX,
+        text: "0".to_owned(),
+    });
+    assert_eq!(
+        format!("{:?}", number.refusal),
+        format!("{:?}", text.refusal),
+        "the two doors answer a count's zero alike"
+    );
+    assert_eq!(number.committed.len(), text.committed.len());
+    let index = |session: &DocSession| {
+        props::slot_rows(session.committed_doc(), member)
+            .into_iter()
+            .find(|row| row.slot == INDEX)
+            .map(|row| format!("{:?} {:?}", row.value, row.driver))
+    };
+    assert_eq!(
+        index(&by_number),
+        index(&by_text),
+        "and leave the same index"
+    );
+}
+
+/// **A finite count no `i64` holds is refused, not saturated.** The
+/// cast saturates there too (`1e30` would commit `i64::MAX`), so the
+/// door refuses both ends; the largest values inside the range still
+/// come back as the counts they name, `i64::MIN` exactly.
+#[test]
+fn a_count_slot_refuses_a_finite_value_no_i64_holds() {
+    use pncad::document::DimensionError;
+
+    for value in [
+        1e30,
+        -1e30,
+        9.3e18,
+        -9.3e18,
+        f64::MAX,
+        f64::MIN,
+        2f64.powi(63),
+    ] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Err(DimensionError::CountOutOfRange),
+            "a Count slot read {value}, which no i64 holds"
+        );
+    }
+    let below = 2f64.powi(63) - 1024.0;
+    for (value, expected) in [(-(2f64.powi(63)), i64::MIN), (below, below as i64)] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Ok(SlotValue::Count(expected)),
+            "a Count slot refused {value}, which an i64 holds"
+        );
+    }
 }
 
 /// **A rename moves the name and nothing keyed by the id.**

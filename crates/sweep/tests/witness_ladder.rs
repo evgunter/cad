@@ -63,16 +63,9 @@ fn a_box_edge_resting_on_a_rim_answers_past_its_in_band_corner() {
         (BooleanOp::Intersect, None, None),
     ] {
         for (label, (p, q), want) in [("ab", (&a, &b), ab), ("ba", (&b, &a), ba)] {
-            let got = topo::boolean_op_with(
-                op,
-                p,
-                q,
-                &topo::BooleanInputs::default(),
-                SweepStrategy::Realized,
-                tol(),
-            )
-            .map(volume_of)
-            .unwrap_or_else(|e| panic!("{op:?} {label}: {e:?}"));
+            let got = topo::boolean_op_with(op, p, q, SweepStrategy::Realized, tol())
+                .map(volume_of)
+                .unwrap_or_else(|e| panic!("{op:?} {label}: {e:?}"));
             assert!(
                 match (got, want) {
                     (Some(v), Some(w)) => (v - w).abs() < 1e-9,

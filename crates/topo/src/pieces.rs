@@ -16,6 +16,24 @@
 //! moves nothing: beside at most one decided `Outer` it cannot make a
 //! second piece, and check 10 refuses it at the at-rest gate the
 //! caller runs next, where its scalar runs one (`ShellRoleUndecided`).
+//! A role refused because the base refused the body's copy (a dual's)
+//! refuses the sort wherever it stands ([`PieceSortError::RoleUnread`]):
+//! no gate at a dual reads a role.
+//!
+//! What a role is at each scalar the sort admits:
+//!
+//! - `f64` and the probe: the side its aimed rays read, or else the
+//!   sign of its volume certified through the scalar's own lane.
+//! - `Interval`: the same side, each decision certified over the
+//!   enclosures the body's intervals hold.
+//! - `Sym` over a certifying base: the base's reading run at `Sym`
+//!   itself, a margin identically zero deciding as zero.
+//! - A dual over `f64` or over `Interval`: the side its rays read on the
+//!   value channel, and where none reads, the sign of its volume read at
+//!   its base on the body copied out
+//!   ([`AtRestPolicy::roles_at_base`](crate::props::AtRestPolicy::roles_at_base)):
+//!   the base's role, or its refusal of the walk or of the copy; it states
+//!   nothing about the tangent.
 //!
 //! In a solid with two or more decided `Outer`s, every shell is read
 //! where it stands ([`witness_insides`], the crate's witness ladder,
@@ -26,14 +44,21 @@
 //! - a `Void`'s innermost encloser is its owner, and must be an `Outer`;
 //! - an `Outer`'s innermost encloser, if any, must be a `Void`: an
 //!   island stands in a cavity. An `Outer` straight inside another
-//!   `Outer` is overlapping material, which no piece is bounded by.
+//!   `Outer` of the same piece of material is overlapping material, which
+//!   no piece is bounded by.
 //!
 //! An encloser's own enclosers are read only when a shell has more than
-//! one, so a shell nothing asks about is probed once. The boolean hands
-//! over its sweep's certified face boxes, and two shells whose boxes are
-//! apart cannot nest and are never probed against each other (`Screen`),
-//! so its pieces side by side cost no probe and record no decision;
-//! `split` hands none, and every pair of its shells is probed.
+//! one, so a shell nothing asks about is probed once. Two shells that
+//! cannot nest are never probed against each other (`Screen`), which a
+//! caller states two ways. The boolean hands over its sweep's certified
+//! face boxes: two shells whose boxes are apart cannot nest, so its
+//! pieces side by side cost no probe and record no decision. The split
+//! of an operand of two or more solids hands the operand solid each
+//! shell descends from ([`Descent`]): those solids are separate pieces,
+//! overlapping or not, and a shell of one is never a cavity's island or
+//! an overlap of another's (DESIGN `[operations.operators]`, a one-input
+//! operation over an assembly acts on its pieces). With neither, every
+//! pair of shells is probed.
 //! A probe reads a ray that crosses nothing off
 //! the shell's role, already decided ([`ShellRead`]), rather than off a
 //! closed-form volume a curved face may not certify.
@@ -57,9 +82,9 @@
 use geom_core::{Band, Decide, Tol};
 
 use crate::body::Body;
-use crate::boolean::PointInSolidError;
 use crate::entity::{FaceKey, ShellKey, SolidKey};
-use crate::props::{QuadLane, ShellClassifyError, ShellRole};
+use crate::props::{ShellClassifyError, ShellRole};
+use crate::solid_contain::PointInSolidError;
 use crate::stands::{Insides, ShellRead, witness_insides};
 
 /// Why the sort could not read which piece a shell belongs to
@@ -87,9 +112,9 @@ pub enum PieceSortError {
     },
     /// The point-in-solid walk refused at a witness of the shell other
     /// than in band, or no witness decided and one read in band (its
-    /// reading). A cylinder × sphere difference reaches it, the walk
-    /// refusing the result's chorded sphere face (`PartialSphereFace`;
-    /// `sweep/tests/cylinder_sphere_frame.rs`, `Door::Pieces`).
+    /// reading). A difference keeping a torus face a spline chord trims
+    /// reaches it (`PartialTorusFace`;
+    /// `work/inside/point-in-solid-refuses-a-torus-face-bounded-by-a-spline-chord.md`).
     Probe {
         /// The shell.
         shell: ShellKey,
@@ -115,6 +140,16 @@ pub enum PieceSortError {
         /// The inner `Outer`.
         shell: ShellKey,
     },
+    /// A shell of a split's side whose faces descend from `solids`
+    /// operand solids, not one ([`Descent`]): two, a shell joining two
+    /// pieces of the assembly the split acts on piece by piece; none, a
+    /// shell the split's lineage does not state.
+    Descent {
+        /// The shell.
+        shell: ShellKey,
+        /// How many operand solids its faces descend from.
+        solids: usize,
+    },
     /// The move refused (a desync: every precondition it checks holds
     /// by construction here).
     Move(crate::euler::EulerOpError),
@@ -122,8 +157,8 @@ pub enum PieceSortError {
 
 // The shell rides in `Debug`; the message names it in words. The sort
 // can read an operand as well as a result (a split whose plane misses
-// its operand sorts the operand, which at a dual carries no verdict),
-// so a shape no verb builds may have been read from a file.
+// its operand sorts the operand), so a shape no verb builds may have
+// been read from a file.
 // Every arm is one sentence and then its one ending; an arm that
 // carries a refusal ends in that refusal's.
 impl PieceSortError {
@@ -171,6 +206,16 @@ impl PieceSortError {
                     .to_owned(),
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
             ),
+            Self::Descent { solids: 0, .. } => (
+                "a shell of a side of the split descends from no solid of the operand".to_owned(),
+                geom_core::KERNEL_DEFECT_ENDING,
+            ),
+            Self::Descent { .. } => (
+                "a shell of a side of the split joins material of two of the operand's solids, \
+                 which the split keeps apart as separate pieces"
+                    .to_owned(),
+                geom_core::NOT_YET_ENDING,
+            ),
             Self::Move(e) => (
                 format!(
                     "moving a piece into its own solid failed: {}",
@@ -192,7 +237,10 @@ impl std::error::Error for PieceSortError {}
 /// `face_box`, when given, is a certified padded box of a face: two
 /// shells whose faces' boxes hull apart are never probed against each
 /// other ([`Screen`]). The boolean passes its sweep's boxes; a caller
-/// without them passes `None` and every pair is probed.
+/// without them passes `None` and every pair is probed. `descent`, when
+/// given, names the operand solid each shell descends from, and two
+/// shells of different operand solids are never probed against each
+/// other.
 ///
 /// # Errors
 ///
@@ -201,13 +249,16 @@ pub(crate) fn sort_into_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     band: Band,
     tol: Tol,
-    quad: Option<QuadLane<T>>,
+    quad: Option<T::QuadLane>,
+    // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
+    descent: Option<Descent<'_>>,
 ) -> Result<(), PieceSortError> {
     let solids: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
     let mut moves = Vec::new();
     for solid in solids {
-        moves.extend(pieces_of(body, solid, band, tol, quad, face_box)?);
+        // cover-reader: prunes — the screen's face boxes for each shell: a bigger box costs a point-in-solid probe, never an answer
+        moves.extend(pieces_of(body, solid, band, tol, quad, face_box, descent)?);
     }
     for piece in moves {
         body.move_shells_to_new_solid(&piece)
@@ -223,8 +274,10 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     solid: SolidKey,
     band: Band,
     tol: Tol,
-    quad: Option<QuadLane<T>>,
+    quad: Option<T::QuadLane>,
+    // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
     face_box: Option<FaceBox<'_, T>>,
+    descent: Option<Descent<'_>>,
 ) -> Result<Vec<Vec<ShellKey>>, PieceSortError> {
     let Some(shells) = body.shells_of_solid(solid) else {
         return Ok(Vec::new());
@@ -244,6 +297,13 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
         .flatten()
         .filter(|r| r.role == ShellRole::Outer)
         .count();
+    // A role refused for want of the body's copy at the base refuses here,
+    // wherever it stands: no gate at this scalar reads a role.
+    if let Some(Err(refused)) = read.iter().find(|r| {
+        matches!(r, Err(PieceSortError::RoleUnread { source, .. }) if source.base_uncopied().is_some())
+    }) {
+        return Err(refused.clone());
+    }
     // At most one decided `Outer`: nothing moves, and a role left unread
     // here is refused by check 10 at the at-rest gate the caller runs
     // next, where its scalar runs one (`ShellRoleUndecided`).
@@ -252,7 +312,8 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     }
     let reads = read.into_iter().collect::<Result<Vec<_>, _>>()?;
 
-    let screen = Screen::of(body, &reads, face_box);
+    // cover-reader: prunes — the boolean's exit builds the face-box closure the screen reads: a bigger box costs a probe, never an answer
+    let screen = Screen::of(body, &reads, face_box, descent);
     let mut enclosers: Vec<Option<Vec<usize>>> = vec![None; reads.len()];
     let mut owner: Vec<Option<usize>> = vec![None; reads.len()];
     for i in 0..reads.len() {
@@ -346,41 +407,64 @@ fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
 /// the boolean's sweep boxes ([`crate::boxes::face_box`]).
 pub(crate) type FaceBox<'a, T> = &'a dyn Fn(&Body<T>, FaceKey) -> Option<bvh::Aabb>;
 
+/// The operand solid a shell of the sorted body descends from, named
+/// for every shell.
+pub(crate) type Descent<'a> = &'a dyn Fn(ShellKey) -> SolidKey;
+
+/// Whether two shells, loops or faces named `a` and `b` lie in two
+/// different operand solids: both named, and not the same.
+pub(crate) fn apart(a: Option<SolidKey>, b: Option<SolidKey>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a != b)
+}
+
 /// Each shell's box — the hull of its faces' [`FaceBox`]es — so two
 /// shells whose boxes are certified apart are never probed against each
 /// other: one cannot lie inside the other. A shell whose box does not
 /// build, or every shell when no `FaceBox` is given, is screened out of
-/// nothing.
-struct Screen(Vec<Option<bvh::Aabb>>);
+/// nothing by its box. Each shell's [`Descent`] too, when given: two
+/// shells descending from different operand solids are separate pieces
+/// and are never probed against each other.
+struct Screen {
+    boxes: Vec<Option<bvh::Aabb>>,
+    descent: Vec<Option<SolidKey>>,
+}
 
 impl Screen {
     fn of<T: Decide>(
         body: &Body<T>,
         reads: &[ShellRead],
+        // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
         face_box: Option<FaceBox<'_, T>>,
+        descent: Option<Descent<'_>>,
     ) -> Self {
-        Self(
-            reads
-                .iter()
-                .map(|r| {
-                    let face_box = face_box?;
-                    r.sel
-                        .faces()
-                        .iter()
-                        .try_fold(None, |hull: Option<bvh::Aabb>, &f| {
-                            let b = face_box(body, f)?;
-                            Some(Some(hull.map_or(b, |h| h.hull(&b))))
-                        })?
-                })
-                .collect(),
-        )
+        let boxes = reads
+            .iter()
+            .map(|r| {
+                // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
+                let face_box = face_box?;
+                r.sel
+                    .faces()
+                    .iter()
+                    .try_fold(None, |hull: Option<bvh::Aabb>, &f| {
+                        // cover-reader: prunes — the piece sort's screen over the result's face boxes: two shells whose boxes clear are never probed against each other; a bigger box costs a probe
+                        let b = face_box(body, f)?;
+                        Some(Some(hull.map_or(b, |h| h.hull(&b))))
+                    })?
+            })
+            .collect();
+        let descent = reads
+            .iter()
+            .map(|r| descent.map(|of| of(r.shell)))
+            .collect();
+        Self { boxes, descent }
     }
 
     fn may_meet(&self, i: usize, t: usize) -> bool {
-        match (&self.0[i], &self.0[t]) {
-            (Some(a), Some(b)) => a.overlaps(b),
-            _ => true,
-        }
+        let boxes_apart = match (&self.boxes[i], &self.boxes[t]) {
+            (Some(a), Some(b)) => !a.overlaps(b),
+            _ => false,
+        };
+        !boxes_apart && !apart(self.descent[i], self.descent[t])
     }
 }
 
@@ -410,8 +494,14 @@ mod tests {
     }
 
     fn sort(body: &mut Body<f64>) -> Result<(), PieceSortError> {
+        sort_at(body)
+    }
+
+    fn sort_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+    ) -> Result<(), PieceSortError> {
         let tol = Tol::witness();
-        sort_into_pieces(body, Band::linear(tol).unwrap(), tol, None, None)
+        sort_into_pieces(body, Band::linear(tol).unwrap(), tol, None, None, None)
     }
 
     /// **A cavity no piece surrounds refuses**: two side-by-side cubes
@@ -482,6 +572,48 @@ mod tests {
         assert_eq!(body.solids().count(), 1, "nothing moved");
     }
 
+    /// **Shells of different operand solids are never probed against
+    /// each other**: a hollow cube, a cube buried in its wall and a cube
+    /// in its cavity, each named its own operand solid by the descent
+    /// (the hollow cube's cavity its own), sort into three pieces, the
+    /// cavity kept with its owner; with no descent the buried cube is
+    /// overlapping material.
+    #[test]
+    fn a_descent_keeps_each_operand_solids_shells_its_own_piece() {
+        let shells = [
+            ([(0.0, 6.0), (0.0, 6.0), (0.0, 6.0)], false),
+            ([(1.0, 5.0), (1.0, 5.0), (1.0, 5.0)], true),
+            ([(0.2, 0.8), (0.2, 0.8), (0.2, 0.8)], false),
+            ([(2.0, 4.0), (2.0, 4.0), (2.0, 4.0)], false),
+        ];
+        let mut body = one_solid(&shells);
+        let order: Vec<_> = body.shells().map(|(k, _)| k).collect();
+        let mut named = slotmap::SlotMap::<crate::entity::SolidKey, ()>::with_key();
+        let piece = [named.insert(()), named.insert(()), named.insert(())];
+        let of = [piece[0], piece[0], piece[1], piece[2]];
+        let descent = |shell| of[order.iter().position(|&s| s == shell).unwrap()];
+        let mut plain = body.clone();
+        assert!(matches!(
+            sort(&mut plain),
+            Err(PieceSortError::Overlapping { shell }) if shell == order[2]
+        ));
+        let tol = Tol::witness();
+        sort_into_pieces(
+            &mut body,
+            Band::linear(tol).unwrap(),
+            tol,
+            None,
+            None,
+            Some(&descent),
+        )
+        .unwrap();
+        let mut filed: Vec<_> = body.solids().map(|(_, s)| s.shells.clone()).collect();
+        filed.sort();
+        let mut want = vec![order[..2].to_vec(), vec![order[2]], vec![order[3]]];
+        want.sort();
+        assert_eq!(filed, want, "three pieces, the cavity with its owner");
+    }
+
     /// **A thin sheet reads its role off its pair**: beside two cubes, a
     /// sheet `(1 + K)·ε` thick, whose signed volume stays in band but whose
     /// two faces are a definite pair, is a third piece of material.
@@ -505,21 +637,31 @@ mod tests {
     }
 
     /// The two cubes of the rows below beside a third whose every plane's
-    /// origin is NaN, so no aimed ray reads it and its `V/A` margin cannot
-    /// be read; `two` keeps both cubes, else only the first.
-    fn beside_a_poisoned_cube(two: bool) -> Body<f64> {
+    /// origin is NaN, at a dual: no aimed ray reads it, and the dual reads
+    /// its volume's sign at its base on the body copied out, which the
+    /// base refuses (an edge on a NaN plane does not certify; a certifying
+    /// scalar reads the sign off the cube's corners, which hold no NaN);
+    /// `two` keeps both cubes, else only the first.
+    fn beside_a_poisoned_cube(two: bool) -> Body<geom_core::Dual64> {
+        use geom_core::Real as _;
         let tol = Tol::witness();
-        let cube = ([(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)], false);
-        let other = ([(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)], false);
-        let mut body = if two {
-            one_solid(&[cube, other])
+        let cubes: &[[Range; 3]] = if two {
+            &[
+                [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+                [(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)],
+            ]
         } else {
-            one_solid(&[cube])
+            &[[(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)]]
         };
-        let mut poisoned = brick((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut body = Body::<geom_core::Dual64>::new();
+        for &[x, y, z] in cubes {
+            crate::graft_disjoint_all_keyed(&mut body, &brick(x, y, z, tol)).unwrap();
+        }
+        let nan = geom_core::Dual64::from_f64(f64::NAN);
+        let mut poisoned = brick::<geom_core::Dual64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
         for surface in poisoned.surfaces.values_mut() {
-            if let geom::Surface::Plane { origin, .. } = surface {
-                *origin = geom_core::Point3::new(f64::NAN, f64::NAN, f64::NAN);
+            if let Some(geom::Surface::Plane { frame, .. }) = surface.plain_mut_for_tests() {
+                *frame = frame.with_origin(geom_core::Point3::new(nan, nan, nan));
             }
         }
         crate::graft_disjoint_all_keyed(&mut body, &poisoned).unwrap();
@@ -527,51 +669,69 @@ mod tests {
         body
     }
 
-    /// **A role read over a poisoned volume is the kernel's, never a
-    /// loosening**: beside two cubes, a third whose every plane's origin
-    /// is NaN, so its volume cannot be read. Its sign is read off its
-    /// enclosure alone, which no tolerance reads otherwise, and a NaN is
-    /// no rounding a measurement limit covers, so no tolerance is offered
-    /// and the ending is the kernel's.
+    /// **A role read over a poisoned body is the kernel's or the file's,
+    /// never a loosening**: beside two cubes, a third whose every plane's
+    /// origin is NaN. At a dual its sign is read at the base on the body
+    /// copied out, and the base refuses the copy on an edge of a NaN
+    /// plane: a NaN is no rounding a measurement limit covers, so no
+    /// tolerance is offered and the ending is the kernel's or the file's.
     #[test]
     fn a_poisoned_role_beside_two_pieces_offers_no_tolerance() {
         let mut body = beside_a_poisoned_cube(true);
         let third = body.shells().nth(2).unwrap().0;
-        let err = sort(&mut body).expect_err("the third shell's margin is poisoned");
+        let err = sort_at(&mut body).expect_err("the third shell's margin is poisoned");
         assert!(
             matches!(err, PieceSortError::RoleUnread { shell, .. } if shell == third),
             "{err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(
-            text,
-            format!(
-                "whether a shell of the body bounds material or a cavity could not be decided, \
-                 so the piece it belongs to is unknown: the sign of a shell's volume cannot be \
-                 read: its volume could not be read (NaN or a refused enclosure). \
-                 {}",
-                geom_core::KERNEL_DEFECT_ENDING
-            ),
-            "the kernel's, with no tolerance offered"
+        let head = "whether a shell of the body bounds material or a cavity could not be decided, \
+                    so the piece it belongs to is unknown: a dual reads a volume's sign at its \
+                    base scalar, on the body copied out, and the base refused the copy: an edge: \
+                    the residual against one of the edge's surfaces at sample 0 escalated: margin \
+                    is invalid (NaN or a refused enclosure) against the ambiguity band";
+        assert!(text.starts_with(head), "{text}");
+        assert!(
+            text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+            "the kernel's or the file's: {text}"
         );
+        assert!(!text.contains("tolerance"), "no tolerance offered: {text}");
         assert_eq!(body.solids().count(), 1, "nothing moved");
     }
 
     /// **An undecided shell beside one decided `Outer` stays under its
-    /// solid** (the residue the sort leaves by design): the poisoned cube
-    /// beside one cube is a second piece that no reader can name, and the
-    /// sort moves nothing; check 10 refuses it at the at-rest gate.
+    /// solid** (the residue the sort leaves by design): at `f64`, a cube
+    /// whose surfaces are all pending, beside one cube, is a second piece
+    /// no reader can name, and the sort moves nothing; check 10 refuses it
+    /// at the at-rest gate. At a dual the same place refuses: its role is
+    /// refused for want of the body's copy at the base, which no gate at a
+    /// dual reads (the poisoned cube's copy refuses on its NaN planes).
     #[test]
     fn an_unread_shell_beside_one_piece_stays_under_its_solid() {
-        let mut body = beside_a_poisoned_cube(false);
+        let tol = Tol::witness();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut pending = brick::<f64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
+        for surface in pending.surfaces.values_mut() {
+            *surface = crate::SurfaceSlot::pending();
+        }
+        crate::graft_disjoint_all_keyed(&mut body, &pending).unwrap();
+        body.merge_all_solids().unwrap();
         let before: Vec<_> = body.shells().map(|(k, _)| k).collect();
-        sort(&mut body).expect("silent beside one decided Outer");
+        sort_at(&mut body).expect("silent beside one decided Outer");
         assert_eq!(filed_with(&body, before[1]), before, "nothing moved");
+        let mut dual = beside_a_poisoned_cube(false);
+        let poisoned = dual.shells().nth(1).unwrap().0;
+        match sort_at(&mut dual) {
+            Err(PieceSortError::RoleUnread { shell, source })
+                if shell == poisoned && source.base_uncopied().is_some() => {}
+            other => panic!("the dual refuses on the copy: {other:?}"),
+        }
+        assert_eq!(dual.solids().count(), 1, "nothing moved at the dual");
     }
 
     /// The solid holding `shell` after the sort, and its shells.
     fn filed_with(
-        body: &Body<f64>,
+        body: &Body<impl geom_core::Decide>,
         shell: crate::entity::ShellKey,
     ) -> Vec<crate::entity::ShellKey> {
         body.solids()

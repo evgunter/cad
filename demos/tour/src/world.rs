@@ -19,8 +19,7 @@
 //! scene means ([`moved_frame`]).
 //!
 //! A placement is one edit, the insert of the placement holding its
-//! whole bundle; [`Placed::edits`] is that edit, so a scene that
-//! exports its edit log replays exactly what it applied.
+//! whole bundle.
 //!
 //! **The product** is what a document says it is about, and the scene
 //! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
@@ -35,19 +34,10 @@ use pncad::document::{
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
 
-/// What a placement left: the document, the placement it minted, and
-/// the edits it applied, in order.
+/// What a placement left: the document and the placement it minted.
 pub struct Placed {
     pub doc: Doc<ProfileProgram>,
     pub placement: RecipeNodeId,
-    pub edits: Vec<DocEdit<ProfileProgram>>,
-}
-
-/// What setting the product left: the document and the edits it
-/// applied, in order.
-pub struct Producted {
-    pub doc: Doc<ProfileProgram>,
-    pub edits: Vec<DocEdit<ProfileProgram>>,
 }
 
 /// **The product set to `bodies`**: the one body itself, or a `⊔` of
@@ -57,16 +47,15 @@ pub struct Producted {
 /// # Panics
 ///
 /// If `bodies` is empty or an edit refuses.
-pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> Producted {
+pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> Doc<ProfileProgram> {
     let mut doc = doc.clone();
-    let mut edits = Vec::new();
     let product = match bodies {
         [] => panic!("a product is at least one body"),
         [one] => one.clone(),
         several => {
             let insert = DocEdit::InsertNode {
                 node: Box::new(pncad::document::Node::Assemble {
-                    members: pncad::document::Bodies::Spelled(
+                    members: pncad::document::Bodies::spelled(
                         several.iter().cloned().map(BodyRead::plain).collect(),
                     ),
                 }),
@@ -75,18 +64,15 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> P
             let applied = apply(&doc, &insert, tol)
                 .unwrap_or_else(|err| panic!("the product's bodies assemble: {err}"));
             doc = applied.doc;
-            edits.push(insert);
             Operand::Node(applied.record.minted.expect("an insert mints an id"))
         }
     };
     let set = DocEdit::SetProduct {
         product: Some(product),
     };
-    doc = apply(&doc, &set, tol)
+    apply(&doc, &set, tol)
         .unwrap_or_else(|err| panic!("the product is set: {err}"))
-        .doc;
-    edits.push(set);
-    Producted { doc, edits }
+        .doc
 }
 
 /// **The product said anew** as `bodies` ([`set_product`]): the `⊔` the
@@ -96,26 +82,22 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> P
 /// # Panics
 ///
 /// If `bodies` is empty or an edit refuses.
-pub fn replace_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> Producted {
+pub fn replace_product(
+    doc: &Doc<ProfileProgram>,
+    bodies: &[Operand],
+    tol: Tol,
+) -> Doc<ProfileProgram> {
     let held = doc
         .product()
         .and_then(|var| doc.operation_of(var))
         .filter(|&at| matches!(doc.node(at), Some(pncad::document::Node::Assemble { .. })));
-    let mut edits = Vec::new();
     let mut doc = doc.clone();
     if let Some(id) = held {
-        let delete = DocEdit::DeleteNode { id };
-        doc = apply(&doc, &delete, tol)
+        doc = apply(&doc, &DocEdit::DeleteNode { id }, tol)
             .unwrap_or_else(|err| panic!("the old product's `⊔` deletes: {err}"))
             .doc;
-        edits.push(delete);
     }
-    let set = set_product(&doc, bodies, tol);
-    edits.extend(set.edits);
-    Producted {
-        doc: set.doc,
-        edits,
-    }
+    set_product(&doc, bodies, tol)
 }
 
 /// One copy of `body` in the world where it stands ([`stand`]).
@@ -248,9 +230,13 @@ pub fn on_axis(
         on: Operand::Output {
             node: revolve,
             port: 1,
-        },
-        to,
-        orient,
+        }
+        .into(),
+        to: to.into(),
+        sensed: Some(pncad::document::Sensed {
+            sense: pncad::document::MateSense::Same,
+            orient,
+        }),
     };
     // The slide an axis mate leaves, written; its spin is the constant 0.
     let placed = Answer::of(doc, vec![mate], vec![(Coord::slide(slide.0), slide.1)]);
@@ -285,26 +271,22 @@ fn written(
     let applied =
         apply(doc, &edit, tol).unwrap_or_else(|err| panic!("the placement applies: {err}"));
     let placement = applied.record.minted.expect("an insert mints an id");
-    let doc = applied.doc;
-    let edits = vec![edit];
     Placed {
-        doc,
+        doc: applied.doc,
         placement,
-        edits,
     }
 }
 
-/// **A body where it stands in its space**, for a picture or a
-/// measurement read off it: the façade's read-out door
-/// ([`pncad::export::body_in_space`]), which composes the value's body
-/// into its space's coordinates. A body computed in its space's
-/// coordinates is itself.
+/// **A body where it stands in its space**, as the evaluation holds it:
+/// the façade's read-out door ([`pncad::export::body_in_space`]), which
+/// composes the value's body into its space's coordinates. A body
+/// computed in its space's coordinates is itself. The value reads as its
+/// body, and at `f64` it is the finished body
+/// ([`pncad::document::Held::at_f64`]) a door that takes one is handed.
 pub fn in_its_space<S: crate::scalar::Scalar>(
     body: &pncad::document::Framed<S>,
     tol: Tol,
-) -> pncad::topo::Body<S> {
-    pncad::topo::Body::clone(
-        &pncad::export::body_in_space(body, tol)
-            .unwrap_or_else(|e| panic!("a body composes into its space: {e}")),
-    )
+) -> pncad::document::Held<S> {
+    pncad::export::body_in_space(body, tol)
+        .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
 }

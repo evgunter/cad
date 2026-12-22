@@ -37,3 +37,8 @@ Have `instance_ui` read `instance_hidden_refusal` and let `hide_toggle`
 take the `Option<Refusal>`. `instance_ui`'s early return before the
 free-move probe (`addressable.is_err()`) reads the same value.
 
+
+§6 note (PR 8538): the tree's spelling is gone with `pane/features.rs`.
+The Properties body section (`ViewerBehavior::display_ui`) now reads
+`DocSession::body_toggle_refusal`, the op's admission, so the one
+toggle left that pushes `SetBodyOn` reads one spelling of it.

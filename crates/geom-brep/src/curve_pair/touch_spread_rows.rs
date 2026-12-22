@@ -143,6 +143,12 @@ fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect
 ///
 /// Every scale is in the session box and every ε admitted. Red where the
 /// spread is not read: each then reads one meeting.
+///
+/// A coverage witness: the escalations are pinned because these poses
+/// reach the spread's arm, not because escalating is the right answer
+/// (each pair touches once). A sound bound that answers one of them truly
+/// instead is an improvement; it re-pins the row onto another pose that
+/// reaches the arm, judged against the truth.
 #[test]
 fn the_subdivisions_touch_whose_spread_exceeds_the_band_escalates() {
     for (far, (a, b), eps, expect) in [
@@ -224,7 +230,10 @@ fn a_closed_forms_touch_is_held_to_its_angles_enclosure() {
                 iv(0.0, 2.0),
             ),
         };
-        let (x, y) = (x.map_scalar(widen), y.map_scalar(widen));
+        let (x, y) = (
+            x.fixture_at(geom_core::lift::Stated(widen)),
+            y.fixture_at(geom_core::lift::Stated(widen)),
+        );
         let got = meet(&Span::new(&x, tx), &Span::new(&y, ty), admitted(eps)).map_err(|e| e.fault);
         assert!(
             held(&got, expect),

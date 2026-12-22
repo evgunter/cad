@@ -35,7 +35,7 @@
 //!   unwrap pin is PR 6's).
 
 use geom::Surface;
-use geom::{Curve3, FitError, FitOutcome, NurbsCurve2};
+use geom::{Conic, Curve3, FitError, FitOutcome, NurbsCurve2};
 use geom_core::predicate::Band;
 use geom_core::spline::KnotVector;
 use geom_core::{KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE, Point2};
@@ -129,64 +129,51 @@ pub fn ellipse_pcurve_on_plane(
     t0: f64,
     t1: f64,
 ) -> Result<NurbsCurve2<f64>, PcurveError> {
-    let &Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = carrier
-    else {
+    let &Curve3::Ellipse(conic_k) = carrier else {
         return Err(PcurveError::WrongLane {
             expected: "an Ellipse carrier into a Plane chart",
         });
     };
     let &Surface::Plane {
-        origin: q,
-        normal: n,
-        u_ref: pu,
+        frame: carrier_frame,
     } = plane
     else {
         return Err(PcurveError::WrongLane {
             expected: "an Ellipse carrier into a Plane chart",
         });
     };
+    let (q, n, pu) = (
+        carrier_frame.origin(),
+        carrier_frame.axis(),
+        carrier_frame.u_ref(),
+    );
     let span = t1 - t0;
     if !(span.is_finite() && span > 0.0) {
         return Err(PcurveError::DegenerateSpan);
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if span > core::f64::consts::TAU {
         return Err(PcurveError::SpanExceedsPeriod);
     }
-    // Chart frame: S(u, v) = q + pu·u + pv·v with pv = n × pu.
+    // Chart frame: S(u, v) = q + pu·u + pv·v with pv = n × pu. Each
+    // chart coordinate of the arc is its height along that chart axis,
+    // read from the point the ellipse stores ([`geom::Position`]).
     let pv = n.cross(pu);
-    // The ellipse's chart-affine data: E(θ) = c₂ + A₂·cos θ + B₂·sin θ.
-    let e_v = axis.cross(u_ref);
-    let w0 = center - q;
-    let c2 = Point2::new(w0.dot(pu), w0.dot(pv));
-    let a2 = Point2::new(u_ref.dot(pu) * semi_u, u_ref.dot(pv) * semi_u);
-    let b2 = Point2::new(e_v.dot(pu) * semi_v, e_v.dot(pv) * semi_v);
-    // D9: all trig through the geom_core::Real routes (libm) — std
-    // f64 trig differs cross-platform in the last ulp, and PR 6 will
-    // STORE these caches (M2 fix, adversarial review).
-    let at = |theta: f64| -> Point2<f64> {
-        let (s, c) = geom_core::Real::sin_cos(theta);
-        Point2::new(c2.x + a2.x * c + b2.x * s, c2.y + a2.y * c + b2.y * s)
-    };
+    let position = conic_k.position();
+    let (hu, hv) = (position.height(q, pu), position.height(q, pv));
+    let at = |theta: f64| -> Point2<f64> { Point2::new(hu.at(theta), hv.at(theta)) };
     // Tangent-intersection "shoulder" of the segment [α, α + δ]: the
-    // unit-circle shoulder (cos(α+δ/2), sin(α+δ/2))/cos(δ/2) through
-    // the same affine map — control points map, weights transfer.
+    // arc's middle point pushed out from the centre by `1/cos(δ/2)`,
+    // stated from that point as `E(m) − E″(m)·(1 − cos(δ/2))/cos(δ/2)`
+    // (`E″` reads no position), the factor formed as `2·sin²(δ/4)`
+    // over `cos(δ/2)` so nothing cancels on a short segment.
     let shoulder = |alpha: f64, delta: f64| -> Point2<f64> {
         let m = alpha + delta * 0.5;
-        let (s, c) = geom_core::Real::sin_cos(m);
-        let k = 1.0 / geom_core::Real::cos(delta * 0.5);
-        Point2::new(
-            c2.x + (a2.x * c + b2.x * s) * k,
-            c2.y + (a2.y * c + b2.y * s) * k,
-        )
+        let push =
+            2.0 * geom_core::Real::sin(delta * 0.25).powi(2) / geom_core::Real::cos(delta * 0.5);
+        let bend = |h: &geom::ConicPoly<f64>| h.jet_at(m)[2].value;
+        Point2::new(hu.at(m) - bend(&hu) * push, hv.at(m) - bend(&hv) * push)
     };
     // ≤ 90° segments (Book §7.3's arbitrary-sweep chain).
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -262,6 +249,8 @@ pub fn ellipse_pcurve_on_cylinder(
     if !(span.is_finite() && span > 0.0) {
         return Err(PcurveError::DegenerateSpan);
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if span > core::f64::consts::TAU {
         return Err(PcurveError::SpanExceedsPeriod);
     }

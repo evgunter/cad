@@ -13,10 +13,9 @@
 //! change it exists to catch.
 //!
 //! **This is the shared answer, not the only one in the tree.**
-//! `crates/test-utils/tests/reader_census.rs` enumerates every site
-//! that reads Rust source as text and says which reader each uses; the
-//! readers still outside this module are named there with the track
-//! that owns each, and the shell gates under `scripts/gates/` have a
+//! `crates/test-utils/tests/reader_census.rs` holds every site that
+//! reads Rust source as text to reaching this module; the readers still
+//! outside it are named there with the track that owns each, and the shell gates under `scripts/gates/` have a
 //! second home of their own in awk. **Read the ledger for the count —
 //! this paragraph deliberately carries none**, because a number here
 //! is a copy that goes stale in the direction that matters.
@@ -1375,8 +1374,8 @@ pub fn file_module_decls(text: &str) -> Vec<String> {
 /// the `include_str!("all.rs")` handed to this function was the single
 /// extra one, so `named > mounted` held by a margin of exactly one —
 /// which one `#[path = "` written inside a string literal in an
-/// `all.rs` would have closed, silently, leaving that file's `Shared`
-/// ledger line to red as `stale`. The row is now
+/// `all.rs` would have closed, silently, leaving that file unread. The
+/// row is now
 /// [`crate::every_suite_file_is_aggregated!`], which carries those
 /// tokens in its expansion rather than in the file's text: every
 /// aggregator's margin is zero, and the census recognises the
@@ -1512,14 +1511,13 @@ pub fn aggregation_violations(tests_dir: &std::path::Path, all_rs: &str) -> Vec<
 ///
 /// # What the collapse cost, which is redundancy
 ///
-/// Fifteen copies were fifteen INDEPENDENTLY CHECKED facts.
-/// `crates/test-utils/tests/reader_census.rs` reads each `all.rs` and
-/// asserts a `Shared` ledger line against that file's own text, so a
-/// reversion in one of them red'd one file and named it. One macro is
-/// one fact: this body answers for fifteen call sites, and the file it
-/// lives in is dispositioned `Home`, which that row filters out before
-/// it looks at anything. Rewriting this expansion into a hand-rolled
-/// `read_dir` walk therefore leaves all fifteen `Shared` lines green.
+/// Fifteen copies were fifteen INDEPENDENTLY CHECKED facts: a reversion
+/// in one of them red'd one file and named it. One macro is one fact:
+/// this body answers for fifteen call sites, and
+/// `crates/test-utils/tests/reader_census.rs` reads each invoking file
+/// as reaching the shared lexer by its invocation alone. Rewriting this
+/// expansion into a hand-rolled `read_dir` walk therefore leaves every
+/// invoking file reading as converted.
 ///
 /// `the_aggregation_row_macro_reaches_the_shared_lexer` is the row that
 /// closes it, by reading THIS body as text and asserting it still calls
@@ -1661,7 +1659,8 @@ pub struct PredicateCensus {
 /// wrappers that forward to it, so the scan is for a `decide` token —
 /// with or without a suffix (`_flagged`, `_invariant`) and with or
 /// without a turbofish — followed by an argument list whose first
-/// argument is the name.
+/// argument is the name. A first argument that is a closure is never a
+/// name, so such a call is not a site.
 ///
 /// Three hand-rolled copies of this walk stood in three suites before
 /// it existed, and two of them were defeated by mutation with ordinary
@@ -1862,12 +1861,14 @@ pub fn predicate_census(src: &std::path::Path, carriers: &[NameCarrier]) -> Pred
                 }
             }
         }
-        for (needle, raw) in [("include!", &bare), ("#[path", &code)] {
+        // Both needles are code tokens, so the literal-blanked view finds
+        // every real one and none spelled inside a string.
+        for needle in ["include!", "#[path"] {
             let mut at = 0usize;
-            while let Some(hit) = raw[at..].find(needle) {
+            while let Some(hit) = bare[at..].find(needle) {
                 let start = at + hit;
                 at = start + needle.len();
-                out.unwalked.insert(format!("{rel}:{}", line(raw, start)));
+                out.unwalked.insert(format!("{rel}:{}", line(&bare, start)));
             }
         }
     }
@@ -1896,14 +1897,17 @@ pub fn predicate_census(src: &std::path::Path, carriers: &[NameCarrier]) -> Pred
 ///   `include!` or `#[path]` pulling source from outside `src` — a
 ///   `#[path = "x.rs"]` naming a file under `src`, which the walk reads
 ///   whole, is not a gap.
-/// - No declared carrier is stale: each [`NameCarrier`] matched
-///   something ([`PredicateCensus::unfound`]).
 /// - Every site whose name is a `const` names a declared
 ///   [`NameCarrier::Const`], which reads the name out of it.
 /// - Where the roster lists its indirect sites (`listed`, as
 ///   `(site, what carries the name there)`), the census's indirect sites
-///   are exactly those. A roster that admits them by a rule of its own
-///   passes `None` and holds them itself.
+///   are exactly those. A roster that passes `None` lists none, and is
+///   held instead to the one shape that hides names: an indirect site
+///   whose name is a bare parameter of its enclosing `fn` is a forwarder,
+///   and the forwarder must be a declared [`NameCarrier::Call`] (or be
+///   spelled `decide*`), so its callers' names are read
+///   ([`undeclared_forwarders`]). Any other indirect site — a field, a
+///   binding, another type's method — is silent.
 #[must_use]
 pub fn roster_violations(
     src: &std::path::Path,
@@ -1921,12 +1925,6 @@ pub fn roster_violations(
             out.push(format!("source the reader does not walk: {site}: {why}"));
         }
     }
-    out.extend(
-        census
-            .unfound
-            .iter()
-            .map(|carrier| format!("a declared carrier matched nothing in src: {carrier}")),
-    );
     let consts: std::collections::BTreeSet<&str> = carriers
         .iter()
         .filter_map(|carrier| match carrier {
@@ -1942,6 +1940,9 @@ pub fn roster_violations(
                 "a site names the const `{last}`, not declared a carrier: {site}"
             ));
         }
+    }
+    if listed.is_none() {
+        out.extend(undeclared_forwarders(src, census, carriers));
     }
     if let Some(listed) = listed {
         let named: std::collections::BTreeSet<&str> =
@@ -1995,6 +1996,104 @@ pub fn roster_violations(
                 None => out.push(format!("a FORWARDS entry that names no forwarder: {site}")),
             }
         }
+    }
+    out
+}
+
+/// **Every indirect site that is an undeclared forwarder**: its name is
+/// a bare parameter of the `fn` it stands in, and that `fn` is no
+/// declared [`NameCarrier::Call`] nor spelled `decide*`, so the names
+/// its callers hand it are read nowhere. Derived from the site and its
+/// file; no list.
+#[must_use]
+pub fn undeclared_forwarders(
+    src: &std::path::Path,
+    census: &PredicateCensus,
+    carriers: &[NameCarrier],
+) -> Vec<String> {
+    let calls: std::collections::BTreeSet<&str> = carriers
+        .iter()
+        .filter_map(|carrier| match carrier {
+            NameCarrier::Call(token) => Some(*token),
+            NameCarrier::Const(_) | NameCarrier::Table(_) => None,
+        })
+        .collect();
+    let mut out = Vec::new();
+    for site in &census.indirect {
+        let Some((file, scope, head)) = indirect_key(site) else {
+            continue;
+        };
+        let name = head.trim_start_matches(['&', '*']).trim();
+        if scope == "-"
+            || name.is_empty()
+            || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            || calls.contains(scope)
+            || scope.starts_with("decide")
+        {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(src.join(file)) else {
+            continue;
+        };
+        if fn_parameters(&code_only(&text), scope)
+            .iter()
+            .any(|params| params.iter().any(|p| p == name))
+        {
+            out.push(format!(
+                "a forwarder no carrier declares: `{scope}` hands its parameter `{name}` to a \
+                 decide site, so its callers' names are read nowhere — declare it a \
+                 `NameCarrier::Call`: {site}"
+            ));
+        }
+    }
+    out
+}
+
+/// The text-typed parameter names of every `fn` named `name` in `bare`
+/// (a code-only view), one list per item: each parameter whose type
+/// spells `str` (a name is a `&'static str`), by its pattern before the
+/// `:`, `mut` and `&` dropped. A parameter of any other type is no name,
+/// so a decide site handed one is another type's method, not a
+/// forwarder.
+fn fn_parameters(bare: &str, name: &str) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    for (at, _) in bare.match_indices("fn ") {
+        if !boundary_before(bare, at) {
+            continue;
+        }
+        let name_at = skip_ws(bare, at + 3);
+        if ident(bare, name_at) != name {
+            continue;
+        }
+        let mut open = skip_ws(bare, name_at + name.len());
+        if bare[open..].starts_with('<') {
+            let Some(end) = angle_end(bare, open) else {
+                continue;
+            };
+            open = skip_ws(bare, end + 1);
+        }
+        if !bare[open..].starts_with('(') {
+            continue;
+        }
+        let Some(close) = balanced_end(bare, open) else {
+            continue;
+        };
+        let list = &bare[open + 1..close];
+        let params = top_level_split(list, ',')
+            .into_iter()
+            .filter_map(|range| {
+                let param = list[range].trim();
+                let (pattern, ty) = param.split_once(':')?;
+                if !ty.contains("str") {
+                    return None;
+                }
+                let pattern = pattern.trim();
+                let pattern = pattern.trim_start_matches('&').trim();
+                let pattern = pattern.strip_prefix("mut ").unwrap_or(pattern).trim();
+                (!pattern.is_empty()).then(|| pattern.to_string())
+            })
+            .collect();
+        out.push(params);
     }
     out
 }
@@ -2175,6 +2274,15 @@ fn funnel_sites(bare: &str, code: &str) -> Vec<(SiteKind, String, usize)> {
         at = open + 1;
         let arg = code[open + 1..].trim_start();
         let arg_bare = &bare[bare.len() - arg.len()..];
+        // A closure at the head is no name, so the call is another type's
+        // `decide` method (`quantity`'s exact real), not a funnel site.
+        if arg_bare.starts_with('|')
+            || arg_bare
+                .strip_prefix("move")
+                .is_some_and(|tail| tail.trim_start().starts_with('|'))
+        {
+            continue;
+        }
         if let Some(names) = literal_tuple(arg_bare, arg) {
             out.extend(names.into_iter().map(|name| (SiteKind::Name, name, start)));
             continue;
@@ -2334,7 +2442,7 @@ fn read_references(files: &[(String, String)], all_test: bool) -> References {
         let bare = code_only(text);
         let code = code_and_literals(text);
         let in_test_file = all_test || mounted.iter().any(|dir| under_module(rel, dir));
-        let extents = cfg_test_extents(&bare);
+        let extents = test_only_extents(text);
         for (name, at) in referenced_names(&bare, &code) {
             let line_no = line(text, at);
             let site = format!("{rel}:{line_no}");
@@ -2374,26 +2482,74 @@ pub fn after_visibility(item: &str) -> &str {
     after
 }
 
-/// The byte ranges of the test-only items in a blanked view: those
-/// under `#[cfg(test)]` or `#[cfg(any(test, …))]` (a test-support
-/// feature beside `test`).
-fn cfg_test_extents(bare: &str) -> Vec<std::ops::Range<usize>> {
+/// The byte ranges of the test-only items in `text` (offsets valid in
+/// its blanked views too, [`code_only`]): those under a `#[cfg(…)]`
+/// that holds in no build without `test` or a test-only feature
+/// ([`test_only_cfg`]). `#[cfg(any(test, feature = "test-support"))]`
+/// is test-only; `#[cfg(any(test, feature = "app"))]` is not, since the
+/// app build compiles it.
+#[must_use]
+pub fn test_only_extents(text: &str) -> Vec<std::ops::Range<usize>> {
     const ATTR: &str = "#[cfg(";
+    let bare = code_only(text);
+    let code = code_and_literals(text);
     let mut out = Vec::new();
     let mut at = 0usize;
     while let Some(hit) = bare[at..].find(ATTR) {
         let start = at + hit;
         at = start + ATTR.len();
-        let rest = bare[at..].trim_start();
-        let test_only = rest.starts_with("test)") || {
-            rest.strip_prefix("any(")
-                .is_some_and(|inner| inner.trim_start().starts_with("test"))
+        let open = start + ATTR.len() - 1;
+        let Some(close) = balanced_end(&bare, open) else {
+            continue;
         };
-        if test_only && let Some(extent) = attributed_extent(bare, start) {
+        if test_only_cfg(&code[open + 1..close])
+            && let Some(extent) = attributed_extent(&bare, start)
+        {
             out.push(extent);
         }
     }
     out
+}
+
+/// **Whether a cfg predicate holds in no build without `test` or a
+/// test-only feature** (`test-support`, or a name ending `-testing`, the
+/// shapes `scripts/gates/test-features-dev-only.sh` keeps off shipped
+/// edges): `test`; `all(…)` with such a part; `any(…)` of nothing else.
+#[must_use]
+pub fn test_only_cfg(predicate: &str) -> bool {
+    let predicate = predicate.trim();
+    let inner = |head: &str| {
+        predicate
+            .strip_prefix(head)
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix('('))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .map(|args| {
+                top_level_split(args, ',')
+                    .into_iter()
+                    .map(|r| &args[r])
+                    .collect::<Vec<_>>()
+            })
+    };
+    if predicate == "test" {
+        return true;
+    }
+    if let Some(parts) = inner("all") {
+        return parts.iter().any(|part| test_only_cfg(part));
+    }
+    if let Some(parts) = inner("any") {
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|part| !part.trim().is_empty())
+            .collect();
+        return !parts.is_empty() && parts.iter().all(|part| test_only_cfg(part));
+    }
+    predicate
+        .strip_prefix("feature")
+        .map(str::trim_start)
+        .and_then(|rest| rest.strip_prefix('='))
+        .and_then(|rest| plain_string_literal(rest.trim()))
+        .is_some_and(|name| name == "test-support" || name.ends_with("-testing"))
 }
 
 /// The module paths (`<rel>` without `.rs`) that a test-only `mod
@@ -2423,7 +2579,7 @@ fn test_mounted(files: &[(String, String)]) -> Vec<String> {
         } else {
             join(&dir, &stem)
         };
-        for extent in cfg_test_extents(&bare) {
+        for extent in test_only_extents(text) {
             // Past the item's attributes, reading a `#[path]` among them.
             let mut item = extent.start;
             let mut path = None;
@@ -2460,6 +2616,72 @@ fn test_mounted(files: &[(String, String)]) -> Vec<String> {
 fn under_module(rel: &str, module: &str) -> bool {
     let path = rel.trim_end_matches(".rs");
     path == module || path.starts_with(&format!("{module}/"))
+}
+
+/// **Where production code under `src` names one of `words`**: each
+/// whole-word occurrence in code — comments and literals blanked ([`code_only`]) —
+/// outside a file a test-only `mod` mounts and outside a `#[cfg(test)]`
+/// or other test-only item ([`test_only_extents`]), as
+/// `<rel>:<line>`, `rel` relative to `src`. A guard that a name is
+/// reached only by tests reads this over every crate's `src/`.
+#[must_use]
+pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
+    production_hits(src, words, code_only, true)
+}
+
+/// **Where production code under `src` writes one of `literals`**, each
+/// spelled with its quotes (`"\"Escape\""`): [`production_sites`] over
+/// the view that keeps literals ([`code_and_literals`]) rather than the
+/// one that blanks them, for a key or a name taken by its spelling.
+#[must_use]
+pub fn production_literal_sites(src: &std::path::Path, literals: &[&str]) -> Vec<String> {
+    production_hits(src, literals, code_and_literals, false)
+}
+
+fn production_hits(
+    src: &std::path::Path,
+    needles: &[&str],
+    view: fn(&str) -> String,
+    whole_word: bool,
+) -> Vec<String> {
+    let files: Vec<(String, String)> = rust_sources(src)
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("a readable source file {}: {e}", path.display()));
+            let rel = path
+                .strip_prefix(src)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            (rel, text)
+        })
+        .collect();
+    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
+    // Blanking every file is the cost; a tree that spells none of the
+    // needles anywhere has no site to read.
+    if !files.iter().any(|(_, text)| spelled(text)) {
+        return Vec::new();
+    }
+    let mounted = test_mounted(&files);
+    let mut out = Vec::new();
+    for (rel, text) in &files {
+        if !spelled(text) || mounted.iter().any(|dir| under_module(rel, dir)) {
+            continue;
+        }
+        let seen = view(text);
+        let extents = test_only_extents(text);
+        for needle in needles {
+            for (at, _) in seen.match_indices(needle) {
+                if (!whole_word || word_at(&seen, at, needle))
+                    && !extents.iter().any(|e| e.contains(&at))
+                {
+                    out.push(format!("{rel}:{}", line(text, at)));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether `dir` is a directory holding a `.rs` file at any depth —
@@ -2648,7 +2870,7 @@ pub fn crate_roster(crate_dir: &std::path::Path) -> Option<Vec<NameCarrier>> {
 /// decided**: each `const NAME: &str` (or tuple or array of them) it
 /// declares. Never a reference site and never an arbitrary literal, so a
 /// hold is only ever a decide-shaped spelling of the name (the coverage
-/// row's `KNOWN_MISSING`). A closed type's table is not held: a roster
+/// row's holds). A closed type's table is not held: a roster
 /// declares it ([`NameCarrier::Table`]) and the census reads it.
 #[must_use]
 pub fn held_spellings(src: &std::path::Path) -> std::collections::BTreeSet<String> {
@@ -2989,6 +3211,75 @@ mod tests {
         file_module_decls, item_body, keeping, top_level_split, where_at,
     };
 
+    /// A cfg is test-only exactly when it holds in no build without
+    /// `test` or a test-only feature.
+    #[test]
+    fn a_cfg_is_test_only_when_no_shipped_build_compiles_it() {
+        for test_only in [
+            "test",
+            "all(test, feature = \"app\")",
+            "any(test, feature = \"test-support\")",
+            "any(test, feature = \"test-support\", feature = \"sweep-testing\")",
+            "any(test, feature = \"read-pins-testing\")",
+        ] {
+            assert!(super::test_only_cfg(test_only), "{test_only}");
+        }
+        for shipped in [
+            "feature = \"app\"",
+            "any(test, feature = \"app\")",
+            "not(test)",
+            "all(not(test), feature = \"app\")",
+            "target_family = \"wasm\"",
+        ] {
+            assert!(!super::test_only_cfg(shipped), "{shipped}");
+        }
+    }
+
+    /// The brief's three plants, and
+    /// the nested shapes the tree spells, read at the extents.
+    #[test]
+    fn planted_cfgs_are_classified_at_the_extents() {
+        let cases: &[(&str, bool)] = &[
+            ("any(test, feature = \"app\")", false),
+            ("all(test, feature = \"x\")", true),
+            ("not(test)", false),
+            (
+                "all(any(test, feature = \"test-support\"), not(target_family = \"wasm\"))",
+                true,
+            ),
+            (
+                "any(debug_assertions, test, feature = \"test-support\")",
+                false,
+            ),
+            (
+                "any(feature = \"sym-profile-testing\", feature = \"sym-revalue-testing\")",
+                true,
+            ),
+            ("feature = \"sweep-testing\"", true),
+            ("all(shared_generics, not(test))", false),
+            ("any(all(test, unix), feature = \"test-support\")", true),
+            ("any(all(unix, not(test)), test)", false),
+            ("all()", false),
+        ];
+        for (predicate, test_only) in cases {
+            let text = format!("#[cfg({predicate})]\nfn planted() {{ x(); }}\n");
+            let extents = super::test_only_extents(&text);
+            assert_eq!(!extents.is_empty(), *test_only, "{predicate}");
+        }
+    }
+
+    /// The extents follow the rule: an `any(test, feature = "app")`
+    /// item is production code.
+    #[test]
+    fn an_item_the_app_build_compiles_is_not_a_test_extent() {
+        let text = "#[cfg(any(test, feature = \"app\"))]\nfn shipped() {}\n\
+                    #[cfg(any(test, feature = \"test-support\"))]\nfn fixture() {}\n";
+        let extents = super::test_only_extents(text);
+        let named: Vec<&str> = extents.iter().map(|extent| &text[extent.clone()]).collect();
+        assert_eq!(named.len(), 1, "{named:?}");
+        assert!(named[0].contains("fixture"), "{named:?}");
+    }
+
     /// An item is read past ANY visibility, and a word that only starts
     /// with `pub` is not one; a test-only mount is found at each.
     #[test]
@@ -3020,6 +3311,29 @@ mod tests {
                 "`{vis}mod rows;`"
             );
         }
+    }
+
+    /// A production site is read, an item the app build compiles among
+    /// them; a test-mounted file, a `cfg(test)` or test-support item, a
+    /// comment, a literal and a longer identifier are not.
+    #[test]
+    fn production_sites_reads_only_production_code() {
+        let dir = std::env::temp_dir().join(format!("production_sites_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::write(
+            dir.join("lib.rs"),
+            "mod a;\n#[cfg(test)]\nmod rows;\nfn f() { mint(); mint_more(); }\n\
+             // mint()\nfn g() { let _ = \"mint()\"; }\n\
+             #[cfg(any(test, feature = \"test-support\"))]\nfn h() { mint(); }\n\
+             #[cfg(any(test, feature = \"app\"))]\nfn shipped() { mint(); }\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("a.rs"), "fn k() {\n    mint();\n}\n").unwrap();
+        std::fs::write(dir.join("rows.rs"), "fn t() { mint(); }\n").unwrap();
+        let sites = super::production_sites(&dir, &["mint"]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(sites, ["a.rs:2", "lib.rs:4", "lib.rs:10"]);
     }
 
     /// The keyword, not the letters: an identifier that contains
@@ -3395,6 +3709,19 @@ mod tests {
         );
     }
 
+    /// **A `decide` whose head is a closure is no site**, plain or
+    /// `move`, and a funnel inside that closure is still read.
+    #[test]
+    fn a_decide_handed_a_closure_is_no_site() {
+        let raw = "self.decide(|n, d| n < d); x.decide(move || decide(\"inner\", m, band));";
+        let sites = super::funnel_sites(&code_only(raw), &code_and_literals(raw));
+        let read: Vec<(bool, &str)> = sites
+            .iter()
+            .map(|(kind, text, _)| (matches!(kind, super::SiteKind::Name), text.as_str()))
+            .collect();
+        assert_eq!(read, [(true, "inner")], "{raw}");
+    }
+
     /// **A `let` binding of a local funnel is not a call**: its body and
     /// its call sites are, each read where it stands.
     #[test]
@@ -3506,10 +3833,41 @@ mod tests {
         assert_eq!(super::indirect_key("a.rs: read_identity#1(x)"), None);
     }
 
+    /// **A forwarder no carrier declares hides its callers' names, and
+    /// reds**: with no listed sites, a `decide` site whose name is a bare
+    /// text parameter of its `fn` reds unless that `fn` is a declared
+    /// `Call` carrier. A field, a local binding, or a parameter of
+    /// another type (another type's `decide*` method) stays silent.
+    #[test]
+    fn an_undeclared_forwarder_reds_with_no_list() {
+        let dir = std::env::temp_dir().join(format!("tu-forwarder-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            dir.join("a.rs"),
+            "fn my_gate(m: f64, name: &'static str) { decide(name, m); }\n\
+             fn declared_as<T>(name: &str) { decide(name, 0.0); }\n\
+             fn field(row: Row) { decide(row.name, 0.0); }\n\
+             fn local() { let name = pick(); decide(name, 0.0); }\n\
+             fn other(sys: &System) { decide(sys, 0.0); }\n\
+             fn caller() { my_gate(1.0, \"wrong_prefix_name\"); }\n",
+        )
+        .expect("write");
+        let carriers = [super::NameCarrier::Call("declared_as")];
+        let census = super::predicate_census(&dir, &carriers);
+        let said = super::roster_violations(&dir, &census, &carriers, None);
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(said.len(), 1, "{said:#?}");
+        assert!(
+            said[0].starts_with("a forwarder no carrier declares: `my_gate`"),
+            "{said:#?}"
+        );
+    }
+
     /// **The roster harness reports each kind of gap once and passes a
     /// clean tree**: a `#[path]` to a file under `src` is walked, one
-    /// outside it is not; a stale carrier, an undeclared const site, and
-    /// an indirect site missing from or stale in the list each red.
+    /// outside it is not; an undeclared const site, and an indirect site
+    /// missing from or stale in the list each red; a stale carrier does
+    /// not.
     #[test]
     fn the_roster_harness_names_each_gap() {
         let dir = std::env::temp_dir().join(format!("tu-roster-{}", std::process::id()));
@@ -3541,7 +3899,6 @@ mod tests {
         );
         let expect = [
             "source the reader does not walk: a.rs:3",
-            "a declared carrier matched nothing in src: Call(gone)",
             "a site names the const `OTHER`, not declared a carrier: a.rs: OTHER",
             "an indirect site not listed: a.rs: f: name",
             "a listed indirect site the census no longer finds: a.rs: stale",
@@ -3608,7 +3965,8 @@ mod tests {
     /// **An `include!` of a data file is walked; one of source is not**:
     /// the site is keyed at the line the `include!` stands on, even mid-
     /// line, and a data file under `src` spelling no `decide` is no
-    /// blind spot, while an included `.rs` file is.
+    /// blind spot, while an included `.rs` file is. Either needle spelled
+    /// inside a string literal is no site at all.
     #[test]
     fn an_included_data_file_is_no_blind_spot() {
         let dir = std::env::temp_dir().join(format!("tu-include-{}", std::process::id()));
@@ -3621,6 +3979,12 @@ mod tests {
         std::fs::write(dir.join("t.in"), "[1.0]\n").expect("write");
         std::fs::write(dir.join("b.rs"), "fn g() {\n    include!(\"c.rs\");\n}\n").expect("write");
         std::fs::write(dir.join("c.rs"), "fn h() {}\n").expect("write");
+        // Both needles spelled inside a string literal are no site.
+        std::fs::write(
+            dir.join("d.rs"),
+            "fn k(l: &str) -> bool {\n    l.starts_with(\"#[path = \\\"\") || l.contains(\"include!(\")\n}\n",
+        )
+        .expect("write");
         let census = super::predicate_census(&dir, &[]);
         let violations = super::roster_violations(&dir, &census, &[], None);
         std::fs::remove_dir_all(&dir).expect("cleanup");

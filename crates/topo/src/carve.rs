@@ -77,16 +77,16 @@ impl core::fmt::Display for CarveError {
             Self::Unresolved(unresolved) => write!(f, "{unresolved}"),
             Self::KeptStartsAtDropped { half_edge, vertex } => write!(
                 f,
-                "kept half-edge {half_edge:?} starts at vertex {vertex:?} of a dropped shell"
+                "kept half-edge {half_edge} starts at vertex {vertex} of a dropped shell"
             ),
             Self::KeptSharesEdge { half_edge, edge } => write!(
                 f,
-                "kept half-edge {half_edge:?} shares edge {edge:?} with a half-edge of a \
+                "kept half-edge {half_edge} shares edge {edge} with a half-edge of a \
                  dropped shell"
             ),
             Self::KeptLoopHoldsDropped { lone, vertex } => write!(
                 f,
-                "kept lone-vertex loop {lone:?} holds vertex {vertex:?} of a dropped shell"
+                "kept lone-vertex loop {lone} holds vertex {vertex} of a dropped shell"
             ),
         }
     }
@@ -165,11 +165,12 @@ pub(crate) fn carve<T: Decide>(
                 loops.push(l);
                 for member in members {
                     vertices.insert(member.vertex(), ());
-                    if let BoundaryMember::Edge { he, ek, edge, .. } = member {
+                    if let BoundaryMember::Edge { he, edge, .. } = member {
+                        let ek = edge.key();
                         hes.push(he);
                         // Each edge is claimed by its he_plus only (one
                         // removal per edge).
-                        if edge.he_plus == he {
+                        if edge.record().he_plus == he {
                             edges.push(ek);
                         }
                     }
@@ -327,10 +328,14 @@ mod tests {
     fn single_solid_refuses_with_the_count() {
         let mut body = Body::<f64>::new();
         assert_eq!(single_solid(&body), Err(NotOneSolid { solids: 0 }));
-        let first = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap().solid;
+        let first = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .solid;
         assert_eq!(single_solid(&body), Ok(first));
         for (solids, x) in [(2, 2.0), (3, 3.0), (4, 4.0)] {
-            body.mvfs(Point3::new(x, 0.0, 0.0), true).unwrap();
+            body.mvfs(Point3::new(x, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             assert_eq!(single_solid(&body), Err(NotOneSolid { solids }));
         }
     }

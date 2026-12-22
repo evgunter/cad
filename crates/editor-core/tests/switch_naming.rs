@@ -352,7 +352,7 @@ fn hole_circle_anchor_recovers_reversal() {
     // (R1's P1 executed the pre-fix mis-recovery {offset: 1,
     // reversed: false} here).
     let a = pv.naming.loops[1];
-    assert_eq!(a.program_loop, 1);
+    assert_eq!(a.kernel_loop, 1);
     assert!(a.reversed, "a CW-canonicalized CCW hole is REVERSED");
     // The program's own lowering (the primitive, replayed directly):
     // program segment 0 is the arc leaving (cx+r, cy) with bulge +1.
@@ -375,7 +375,7 @@ fn hole_circle_anchor_recovers_reversal() {
         );
         let canonical = pv.validated.loops()[1].segments()[c as usize];
         let (profile::SegmentKind::Arc { arc, .. }, profile::Segment::Arc(stored)) =
-            (canonical.kind, program.segments()[p_seg])
+            (canonical.kind, program.segments()[p_seg].segment())
         else {
             panic!("a circle's segments are arcs");
         };

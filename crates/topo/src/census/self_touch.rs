@@ -411,7 +411,7 @@ fn crossing_tetrahedra(lift: f64) -> Body<f64> {
 
     let mut body = Body::<f64>::new();
     let r0 = &rings[0];
-    let seed = body.mvfs(r0[0], true).unwrap();
+    let seed = body.mvfs(r0[0], geom_brep::FaceSense::ALONG).unwrap();
     let e01 = body
         .mev(
             MevSite::Lone {
@@ -473,7 +473,7 @@ fn crossing_tetrahedra(lift: f64) -> Body<f64> {
             f,
             FaceSurface::New {
                 surface: plane(&corners, tol()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -573,7 +573,7 @@ fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> crate::AtRestBody<f64> 
 fn built(what: &str, r: Result<BooleanResult<f64>, crate::BooleanError>) -> crate::AtRestBody<f64> {
     match r {
         Ok(BooleanResult::Body(r)) => {
-            if let Err(e) = validate_pseudomanifold(&r.body, &r.contacts, tol()) {
+            if let Err(e) = validate_pseudomanifold(&r.body, r.contacts(), tol()) {
                 panic!("{what}: {e:?}");
             }
             r.body
@@ -594,7 +594,7 @@ fn a_pit_resting_its_apex_on_the_floor_holds_tier_three_prime() {
     };
     assert_eq!(pit.body.solids.len(), 1, "one solid");
     assert_eq!(
-        pit.contacts.vertex_face().count(),
+        pit.contacts().vertex_face().count(),
         1,
         "the apex on the floor"
     );
@@ -1058,31 +1058,26 @@ fn the_mould_of_a_pyramid_on_a_plate_holds_tier_three_prime() {
     };
     assert_eq!(body.body.solids.len(), 1, "one solid");
     assert_eq!(
-        body.contacts.vertex_face().count(),
+        body.contacts().vertex_face().count(),
         1,
         "its apex on the plate"
     );
-    let inputs = crate::BooleanInputs {
-        records_b: body.contacts.carried(),
-        ..Default::default()
-    };
     let Ok(BooleanResult::Body(mould)) = crate::boolean_op_with(
         crate::BooleanOp::Subtract,
         &block((-1.0, 5.0), (-1.0, 5.0), (-1.0, 4.5)),
         &body.body,
-        &inputs,
         crate::SweepStrategy::Realized,
         tol(),
     ) else {
         panic!("the mould builds");
     };
     assert_eq!(
-        mould.contacts.vertex_face().count(),
+        mould.contacts().vertex_face().count(),
         1,
         "the cavity's corner"
     );
     assert_eq!(
-        validate_pseudomanifold(&mould.body, &mould.contacts, tol()),
+        validate_pseudomanifold(&mould.body, mould.contacts(), tol()),
         Ok(())
     );
 }
@@ -1201,7 +1196,7 @@ fn sheets_crossing_along_a_ray_of_the_link_cross() {
             cone(&[[1.0, 0.0, 0.0], [0.5, 0.8, 0.3], [0.5, 0.6, 0.5]], true),
             cone(
                 &[[-1.0, 0.0, 0.0], [-0.5, 0.8, 0.3], [-0.5, 0.6, 0.5]],
-                true,
+                (geom_brep::FaceSense::ALONG).same_sense(),
             ),
         ]
     };
@@ -1387,7 +1382,7 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
     let mut sunk = gaps();
     sunk.push(cone(
         &[[0.1, 0.9, -1.0], [-0.1, 0.9, -1.0], [0.0, 1.1, -1.0]],
-        true,
+        (geom_brep::FaceSense::ALONG).same_sense(),
     ));
     assert_eq!(
         read_with(holed(), sunk),

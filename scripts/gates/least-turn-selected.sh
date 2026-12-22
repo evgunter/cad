@@ -8,18 +8,20 @@
 # verdict and its conditioning, the lever against the run's rounding
 # reach. `RigidMotion::least_turn_selected` decides the pole alone. It is
 # for a turn that only selects (DESIGN `[scalars]`: a choice, never a
-# claim), whose landing no claim consumes. Its one such caller is the
-# path sweep's station step, which selects each station's roll as a
-# reference vector, while each lane mints the station's frame from the
-# tangent read there. A turn a claim consumes owes the conditioning, and
+# claim), whose landing no claim consumes. Its callers are the path
+# sweep's station step, which selects each station's roll as a reference
+# vector, while each lane mints the station's frame from the tangent read
+# there; and a face's chart a trace reads before the profile's loops
+# resolve, or a datum's turn minted before its readers, whose
+# conditioning each carriage that consumes it decides. A turn a claim
+# consumes owes the conditioning, and
 # nothing in the type tells the two apart, so the callers are pinned here.
 #
 # THE SCAN: every Rust file under crates/, demos/ and benches/ (src,
 # tests, examples and benches, `#[cfg(test)]` modules included), comments
 # and string literals stripped (`gate_rust_code`). The identifier
 # `least_turn_selected` is counted per file. CALLERS lists the files that
-# may name it and how many times: the home (its definition) and the
-# station step. A file the list does not name reds, and so does a count
+# may name it and how many times. A file the list does not name reds, and so does a count
 # that moved, so a second call beside the station step reds too. A new
 # caller is a design question first (does any claim consume the turn?),
 # and then a line here.
@@ -32,10 +34,13 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 HOME_FILE=crates/geom-core/src/linalg/rigid_motion.rs
-# file count: the definition, and the sweep's station step.
+# file count: the definition, the sweep's station step, and the chart
+# a face's frame or a datum selects before what it carries exists
+# (DESIGN `[placement]`, `[placement.datums]`).
 CALLERS=(
   "$HOME_FILE 1"
   'crates/sweep/src/skin.rs 1'
+  'crates/editor-core/src/mate/value.rs 1'
 )
 
 # Records on stdin (`FILE:LINE:TEXT`); prints `FILE COUNT` for each file
@@ -92,14 +97,25 @@ gate() {
     gate_error "least_turn_selected is named where CALLERS does not pin it (above): it decides no conditioning, so a caller is a turn no claim consumes (crates/sweep/README.md [sweep.frame]); a turn a claim consumes reads RigidMotion::least_turn, and a moved pin is a line in CALLERS"
     exit 1
   fi
-  gate_ok "least_turn_selected is named at its home and the sweep's station step only"
+  gate_ok "least_turn_selected is named only where CALLERS pins it"
 }
 
+# Every CALLERS pin is planted at its count, so a pin added to the list
+# is in the clean fixture the day it lands.
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/${HOME_FILE%/*}" "$1/crates/sweep/src"
+  mkdir -p "$1/${HOME_FILE%/*}"
   printf 'impl M {\n    pub fn least_turn_selected(a: A) -> M { m(a) }\n}\n' > "$1/$HOME_FILE"
-  printf 'pub fn step(a: A) -> M {\n    RigidMotion::least_turn_selected(a)\n}\n' > "$1/crates/sweep/src/skin.rs"
+  local entry file n i
+  for entry in "${CALLERS[@]}"; do
+    file=${entry% *}
+    n=${entry##* }
+    [ "$file" = "$HOME_FILE" ] && continue
+    mkdir -p "$1/${file%/*}"
+    for ((i = 0; i < n; i++)); do
+      printf 'pub fn step%d(a: A) -> M {\n    RigidMotion::least_turn_selected(a)\n}\n' "$i"
+    done > "$1/$file"
+  done
 }
 
 plant_new_caller() {

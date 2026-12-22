@@ -23,7 +23,7 @@ use geom_core::{RigidMotion, Turns};
 use profile::SketchPlane;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
-    BlendDecision, BlendError, CornerConfig, FILLET3_CORNER_RECOURSE, run_battery_for,
+    BlendDecision, BlendError, FILLET3_CORNER_RECOURSE, UnbuiltEnd, run_battery_for,
 };
 use sweep::test_support::{
     assert_naming_totality, block, finished, pocket_die, prism, prism_on, realized,
@@ -64,7 +64,7 @@ fn two_adjacent_top_edges_meet_at_a_mitre() {
             "two adjacent top edges",
         );
         assert_eq!(out.blend_faces.len(), 2, "two bands");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 1, "one mitre");
         assert_eq!(rec.turn_feet.len(), 1, "one turn foot");
     }
@@ -90,7 +90,7 @@ fn a_box_top_rim_turns_four_mitres() {
             "the top rim",
         );
         assert_eq!(out.blend_faces.len(), 4, "four bands");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), 4, "four mitres");
     }
 }
@@ -115,11 +115,7 @@ fn a_pocket_floor_rim_turns_four_concave_mitres() {
             -(verb.section() * 2.0 - 4.0 * overlap(verb)),
             "the pocket floor rim",
         );
-        assert_eq!(
-            out.naming.as_ref().expect("births").mitres.len(),
-            4,
-            "four mitres"
-        );
+        assert_eq!(out.naming.mitres.len(), 4, "four mitres");
     }
 }
 
@@ -168,7 +164,7 @@ fn an_extruded_pentagon_cap_rim_turns_at_every_vertex() {
             Verb::Fillet => perimeter * verb.section() - k * (5.0 / 3.0 - PI / 2.0) * D.powi(3),
         };
         let out = carve(&body, &rim, verb, removed, "a pentagon's cap rim");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         assert_eq!(rec.mitres.len(), n, "a mitre per vertex");
         if let Verb::Fillet = verb {
             let mut majors: Vec<f64> = rec
@@ -181,7 +177,8 @@ fn an_extruded_pentagon_cap_rim_turns_at_every_vertex() {
                         .and_then(|g| g.certified())
                         .expect("a certified mitre");
                     match *c.carrier() {
-                        geom::Curve3::Ellipse(geom::Ellipse { semi_u, semi_v, .. }) => {
+                        geom::Curve3::Ellipse(ellipse) => {
+                            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
                             assert!((semi_v - D).abs() < 1e-12, "the minor semi-axis is r");
                             semi_u
                         }
@@ -248,7 +245,7 @@ fn a_turn_foot_refuses_a_later_blend_of_its_edge_and_names_the_same_call() {
     let up = edge(&body, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         let out = verb.run(&body, &[front, left]).expect("the mitre builds");
-        let rec = out.naming.as_ref().expect("births");
+        let rec = &out.naming;
         let remnant = rec
             .meridian_remnants
             .iter()
@@ -261,10 +258,7 @@ fn a_turn_foot_refuses_a_later_blend_of_its_edge_and_names_the_same_call() {
         assert!(
             matches!(
                 err,
-                BlendError::UnsupportedCorner {
-                    corner: CornerConfig::NEdgeVertex { valence: 4 },
-                    ..
-                }
+                BlendError::UnbuiltEnd(UnbuiltEnd::Valence { valence: 4, .. })
             ),
             "{verb:?}: the turn foot refuses as a valence-4 vertex, got {err:?}"
         );
@@ -350,8 +344,9 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
     ] {
         let request = sweep::blend::BlendRequest {
             body: &body,
-            edges: rim.to_vec(),
-            size: D,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(rim.to_vec()),
+            size: geom_core::Size::fixture(D),
         };
         let band = Band::linear(tol()).expect("the run's band");
         let verdict = run_battery_for(&request, band, kind).expect("the battery admits");
@@ -371,7 +366,7 @@ fn an_isosceles_turn_is_recorded_as_a_value_decided_coincidence() {
             };
             assert_eq!(
                 row.cells,
-                turn.requested.map(cell),
+                turn.meet.trihedron.edges.map(cell),
                 "{kind:?}: the row names the turn's two requested edges"
             );
             assert_eq!(row.relation, topo::Relation::CommonFoot, "{kind:?}");
@@ -534,11 +529,7 @@ fn a_frustum_top_rim_mitres_at_leaning_walls() {
         });
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{verb:?}: tier 3, {e:?}"));
         assert_naming_totality(&body, &out, &rim, "the frustum's top rim");
-        assert_eq!(
-            out.naming.as_ref().expect("births").mitres.len(),
-            4,
-            "{verb:?}: four mitres"
-        );
+        assert_eq!(out.naming.mitres.len(), 4, "{verb:?}: four mitres");
         let (_, stray) = crate::band_planar_cut_off::arc_residual(&out);
         assert!(
             stray < 1e-12,
@@ -1054,10 +1045,7 @@ fn a_turn_foot_and_a_cut_off_foot_cross_where_the_screen_passes() {
         ];
         for verb in [Verb::Chamfer, Verb::Fillet] {
             match (verb.run(&body, &edges), crosses) {
-                (Err(BlendError::UnsupportedRunOut { detail, .. }), true) => assert!(
-                    detail.contains("feet cross or coincide on the rim they share"),
-                    "h = {h} ({verb:?}): the shared-rim meter refuses, got {detail}"
-                ),
+                (Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. })), true) => {}
                 (Ok(out), false) => {
                     validate_geometric(&out.body, tol())
                         .unwrap_or_else(|e| panic!("h = {h} ({verb:?}): tier 3, {e:?}"));
@@ -1120,8 +1108,9 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
         ] {
             let request = sweep::blend::BlendRequest {
                 body: &body,
-                edges: edges.clone(),
-                size: D,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(edges.clone()),
+                size: geom_core::Size::fixture(D),
             };
             let verdict = run_battery_for(&request, band, kind).unwrap_or_else(|e| {
                 panic!(
@@ -1131,12 +1120,18 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
             });
             assert!(!verdict.turns.is_empty(), "{what} ({kind:?}): a turn");
             for turn in &verdict.turns {
-                for (edge, face) in turn.requested.iter().zip(turn.others) {
+                for (edge, face) in turn
+                    .meet
+                    .trihedron
+                    .edges
+                    .iter()
+                    .zip(turn.meet.trihedron.others)
+                {
                     let link = verdict
                         .chains
                         .iter()
                         .flat_map(|c| c.links())
-                        .find(|l| l.edge == *edge)
+                        .find(|l| l.edge() == *edge)
                         .expect("the turn's link");
                     let (line, _) = if link.face_a == face {
                         &link.blend.trim_a
@@ -1146,7 +1141,7 @@ fn the_turn_foot_lies_on_both_trimlines_within_the_band() {
                     let geom::Curve3::Line(geom::Line { origin, dir }) = line else {
                         panic!("{what} ({kind:?}): a plane band's trimline is a line");
                     };
-                    let miss = (turn.foot - *origin).cross(*dir).norm() / dir.norm();
+                    let miss = (turn.foot - *origin).cross(dir.get()).norm() / dir.get().norm();
                     assert!(
                         miss <= band.zero() / 2.0,
                         "{what} ({kind:?}): the foot misses a trimline by {miss:e}, \

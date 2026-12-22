@@ -1,0 +1,68 @@
+---
+id: the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers
+kind: issue
+title: The system-libm census and its scopes gate do not hold a scope by what it covers, a certification site by its function, or two cfg corners
+status: open
+opened: 2026-12-05
+priority: P3
+cost: M
+---
+
+
+Filed by ONEROUND's system-libm unit (PR 8258) from its review, on
+`8c46b3392`. The two instruments are `scripts/system_libm_census.py`
+(the lint job's forced clippy over the library targets) and
+`scripts/gates/system-libm-calls.sh` (the wiring, and the pin of
+every `allow`/`expect` scope of `clippy::disallowed_methods` at
+`scripts/gates/system-libm-scopes.counts`: 153 in 70 files).
+
+**(i) The scopes pin counts spellings, not what a scope covers.**
+Each of these, written over a std call in a library file, moves no pin
+and passes the viewer job's or the interval job's plain clippy:
+
+```rust
+#[cfg_attr(not(test), allow(clippy::disallowed_methods))]
+pub fn a(x: f64) -> f64 { x.sin() }
+
+#[allow(clippy::style)]
+pub fn b(x: f64) -> f64 { x.cos() }
+
+#[allow(clippy::all)]
+pub fn c(x: f64) -> f64 { x.tan() }
+```
+
+and a call added inside a pinned scope moves nothing either, e.g. in
+`interval-transcendentals/src/trig.rs`, under its module's
+`#![expect(clippy::disallowed_methods, ...)]`, a function returning
+`x.exp() + x.hypot(1.0)`: that job's fmt, clippy and the gate pass. In
+the lint job's crates the forced census reads through every attribute
+and names all four, so the exposure is the viewer on a full-tier run
+(`--workspace --exclude viewer`) and `interval-transcendentals`.
+
+**(ii) `CERTIFICATION_SITES` is keyed by (file, callee), not by the
+enclosing function.** A `libm` trig site moved to another function of
+the same certification file, or one added as one is removed, keeps the
+count; a rise is red.
+
+**(iii) Of the 153 pinned scopes, 151 sit in crates the forced census
+already reads through any attribute.** There the pin does no work for
+this lint's purpose and is a per-file count of the conic doors' scopes
+(another census's), which a lane adding a conic `#[expect]` must move;
+it earns its keep only for the viewer and `interval-transcendentals`.
+
+**(iv) Not seen**: `cfg(not(debug_assertions))` items (neither library
+pass compiles them, `debug_assertions` being on in every profile here),
+and a call in a macro defined in a crate the scoped run did not select.
+
+**A row this unit moved off every pull request.** The adversarial row
+`mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it`
+went to the slow set in this unit (it read 0.250 s scaled against the
+0.25 s bar, for a test in a file the unit edited; alone, base and head
+alike at about 0.18 s), in the same unit that respelled `cert_cone`'s
+trig. It now runs on a pull request that edits `crates/mesh/src/cert.rs`,
+at the nightly and by `probe.yml`, not on every pull request.
+
+**What would close it**: hold a scope by the calls under it (the
+census's forced reading, run over the viewer and
+`interval-transcendentals` too, in place of the pin), key the
+certification sites by function, and say or close (iv).

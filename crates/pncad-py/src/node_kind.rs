@@ -51,6 +51,7 @@ use pncad::document::Node;
 pub fn node_kind<P>(node: &Node<P>) -> &'static str {
     match node {
         Node::Profile(_) => "profile",
+        Node::Path(_) => "path",
         Node::Extrude { .. } => "extrude",
         Node::Revolve { .. } => "revolve",
         Node::Tube { .. } => "tube",
@@ -67,6 +68,7 @@ pub fn node_kind<P>(node: &Node<P>) -> &'static str {
         Node::Assemble { .. } => "assemble",
         Node::Subtract { .. } => "subtract",
         Node::Place { .. } => "place",
+        Node::Datum { .. } => "datum",
         Node::World => "world",
         Node::Space => "space",
         Node::InstantiatePart { .. } => "instantiate_part",

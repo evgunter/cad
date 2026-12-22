@@ -23,8 +23,8 @@
 //! bored block — winds clockwise (`false`), and becomes a ring of the
 //! section face of its side that encloses it by the section nesting
 //! rule (`section_loops::nest`, applied in `nest_hole_sections`), so a
-//! holed section is one face; where nothing decides it, the hole keeps
-//! a face of its own that cancels the face around it.
+//! holed section is one face; where nothing decides it, the split
+//! refuses typed.
 //!
 //! The book's "the 'inner' loop should appear in the part Above, and
 //! the 'outer' loop in the part Below" is list-position convention
@@ -44,6 +44,14 @@
 //! one, so such a shell is a kernel defect, refused loudly
 //! ([`SplitFinishError::DegenerateSide`]).
 //!
+//! # Each side's half-space
+//!
+//! Before either side is gated, each is read against the plane
+//! (`held_in_half_spaces`): every cell a side holds lies in that side's
+//! closed half-space, the postcondition the carry's parted-record rule
+//! leans on. A side that fails it refuses
+//! ([`SplitFinishError::CellOffItsSide`]).
+//!
 //! # Slit traces
 //!
 //! A slit trace ([`super::join::SectionKind::Slit`]) is a tree of edges
@@ -55,6 +63,19 @@
 //! as a ring of the section face of its side containing it
 //! (`nest_slit`), so that side carries each edge as two coincident
 //! distinct edges of a zero-area ring (`crates/topo/README.md`, tier 3).
+//! Each of a slit's two edges is a copy the join minted of the edge it
+//! lies over ([`SplitNaming::edge_copies`]), and two copies of one edge
+//! on one side, a slit's, a ring's or two pieces', straight or curved, are
+//! recorded on that side ([`Sides::minted_contacts`]).
+//!
+//! # What each side holds
+//!
+//! Every cell a side holds is accounted for by the split's lineage
+//! ([`SplitResult::lineage`]), read through the side's fusions, merges and
+//! joins: an image of an operand cell (itself, a copy, a piece), a cell
+//! the cut minted in a division (a chord, a crossing), or a section face.
+//! A side that holds anything else refuses
+//! ([`FinishDesync::CellUnstated`], [`Sides::accounted`]).
 //!
 //! # Maximal faces (F7)
 //!
@@ -86,13 +107,14 @@
 use geom_core::{Decide, Real, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 
-use super::containment::{LoopContainment, point_in_loop};
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
+use crate::Cell;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
-use crate::boolean::{CarryRefusal, Cell};
+use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
+use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
 use crate::live::{BoundaryMember, proven};
@@ -158,30 +180,71 @@ mod raw {
         pub(in crate::splitting) below: RawPart<T>,
         pub(in crate::splitting) naming: SplitNaming,
         coincidences: Vec<crate::Coincidence>,
+        mints: super::PlaneMints,
     }
 
     impl<T: Real> RawSplit<T> {
-        /// The split's two sides and naming, recording `rows`.
+        /// The split's two sides and naming, recording `rows`, and the
+        /// edges lying in the plane its cut copied (`copied`).
         pub(in crate::splitting) fn from_reduction(
             rows: ReducedRows,
             (above, below): (RawPart<T>, RawPart<T>),
             naming: SplitNaming,
+            copied: Vec<super::CopiedEdge>,
         ) -> Self {
             Self {
                 above,
                 below,
                 naming,
-                coincidences: rows.0,
+                coincidences: rows.rows,
+                mints: super::PlaneMints {
+                    copied,
+                    one_run: rows.one_run,
+                },
             }
         }
 
-        /// Its sides, naming and record.
+        /// Its sides, naming, record and what it minted on the plane.
         pub(in crate::splitting) fn into_parts(
             self,
-        ) -> (RawPart<T>, RawPart<T>, SplitNaming, Vec<crate::Coincidence>) {
-            (self.above, self.below, self.naming, self.coincidences)
+        ) -> (
+            RawPart<T>,
+            RawPart<T>,
+            SplitNaming,
+            Vec<crate::Coincidence>,
+            super::PlaneMints,
+        ) {
+            (
+                self.above,
+                self.below,
+                self.naming,
+                self.coincidences,
+                self.mints,
+            )
         }
     }
+}
+
+/// **What the split minted on the plane that its records state**: the
+/// edges lying in the plane its cut copied, two of whose copies one side
+/// can hold ([`Sides::minted_contacts`]); and the operand vertices
+/// decided ON with one run on a side, which a section face can hold.
+#[derive(Debug)]
+pub(in crate::splitting) struct PlaneMints {
+    pub(in crate::splitting) copied: Vec<CopiedEdge>,
+    pub(in crate::splitting) one_run: Vec<(VertexKey, geom_core::MarginDiag)>,
+}
+
+/// **An edge lying in the plane that the cut copied**
+/// ([`SplitNaming::edge_copies`]' root), in the scratch body's keys, with
+/// the margin of the decision that put it in the plane, which its
+/// `SplitOn` row is decided at: read off its ends as the operand's
+/// vertices and whether it is a line, `None` where that decision was
+/// not taken ([`super::ReducedRows::edge_margin`]).
+#[derive(Clone, Copy, Debug)]
+pub(in crate::splitting) struct CopiedEdge {
+    pub(in crate::splitting) edge: EdgeKey,
+    pub(in crate::splitting) margin: Option<geom_core::MarginDiag>,
 }
 
 /// The result of a plane split: both sides, functionally.
@@ -195,123 +258,57 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
     /// wiring facts the naming layer consumes — never reconstructed
     /// by post-hoc inspection.
     pub naming: SplitNaming,
-    /// The coincidences the split decided from values (its pinches), in
-    /// the operand's keys ([`crate::coincidence`]).
+    /// The coincidences the split decided from values (its pinches, and
+    /// the operand edges ON the plane its slits lie over), in the
+    /// operand's keys ([`crate::coincidence`]).
     pub coincidences: Vec<crate::Coincidence>,
 }
 
 /// The operand's contact records carried onto the split's two sides
-/// ([`SplitResult::carry_contacts`]): each side's own list, each record
+/// ([`Sides::carried_across`]): each side's own list, each record
 /// citing the operand's record it is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SplitContacts {
+pub(in crate::splitting) struct SplitContacts {
     /// The records the above side holds.
     pub above: crate::boolean::ContactRecords,
     /// The records the below side holds.
     pub below: crate::boolean::ContactRecords,
 }
 
-impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
-    /// `records`, the operand's, carried onto the split's two sides
-    /// through [`Self::lineage`] ([`crate::ContactRecords::carried_through`],
-    /// at `band` through `region`), each side's records citing the
-    /// operand's.
+/// **The split's two sides and its naming, before or after the gate**:
+/// what its lineage and its record carry read.
+pub(in crate::splitting) struct Sides<'a, T: Real> {
+    above: Option<&'a Body<T>>,
+    below: Option<&'a Body<T>>,
+    naming: &'a SplitNaming,
+    /// What the split made of each operand cell, stated once
+    /// (`Self::state`).
+    lineage: crate::Lineage,
+}
+
+impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **`records`, the operand's, carried onto the two sides** through
+    /// [`Self::lineage`] ([`crate::ContactRecords::carried_through`], at
+    /// `band` through `region`), each side's records citing the
+    /// operand's. A record the cut parts, each cell reaching the cut by a
+    /// vertex the split decided on it, is consumed by the carry: it is a
+    /// meeting between the two sides across the cut, which no one side's
+    /// records state.
     ///
     /// # Errors
     ///
-    /// As [`crate::ContactRecords::carried_through`]; [`CarryRefusal::Parted`]
-    /// for a record whose cells the cut put on different sides.
-    pub fn carry_contacts(
+    /// As [`crate::ContactRecords::carried_through`].
+    pub(in crate::splitting) fn carried_across(
         &self,
         records: &crate::boolean::ContactRecords,
         band: geom_core::Band,
-        region: Option<crate::RegionLane<T>>,
+        region: Option<T::RegionLane>,
     ) -> Result<SplitContacts, CarryRefusal> {
-        self.carried(records, band, region, None)
-    }
-
-    /// **[`Self::carry_contacts`], a record the cut parts across the cut
-    /// retired**: a record whose two cells the cut puts on different
-    /// sides, each cell with an image on the cut, is a touch between the
-    /// two sides, as their meeting across the cut is, and no one side's
-    /// records state it. An image is on the cut where it is a face its
-    /// side holds of the plane ([`SplitNaming::plane_pieces`]) or a cell
-    /// bounding one. The records retired, by index in `records`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::carry_contacts`], whose [`CarryRefusal::Parted`] stands
-    /// for a parted record a cell of which has no image on the cut.
-    pub fn carry_contacts_across(
-        &self,
-        records: &crate::boolean::ContactRecords,
-        band: geom_core::Band,
-        region: Option<crate::RegionLane<T>>,
-    ) -> Result<(SplitContacts, Vec<u32>), CarryRefusal> {
-        let mut parted = Vec::new();
-        let carried = self.carried(records, band, region, Some(&mut parted))?;
-        let sides = self.sides();
-        let pieces: Vec<Vec<FaceKey>> = sides
-            .iter()
-            .map(|&(side, body)| self.naming.plane_pieces(side, body).faces)
-            .collect();
-        let on_cut = |s: usize, cell: Cell| {
-            let body = sides[s].1;
-            let piece = |f: FaceKey| pieces[s].contains(&f);
-            match cell {
-                Cell::Face(f) => piece(f),
-                Cell::Edge(e) => body.get_edge(e).is_some_and(|edge| {
-                    [edge.he_plus, edge.he_minus]
-                        .into_iter()
-                        .filter_map(|he| body.face_of_half_edge(he))
-                        .any(piece)
-                }),
-                Cell::Vertex(v) => body
-                    .faces_of_vertex(v)
-                    .is_some_and(|faces| faces.into_iter().any(piece)),
-            }
-        };
-        let mut retired = Vec::with_capacity(parted.len());
-        for parting in parted {
-            if !parting
-                .held
-                .iter()
-                .all(|held| held.iter().any(|&(s, c)| on_cut(s, c)))
-            {
-                return Err(CarryRefusal::Parted {
-                    record: parting.record,
-                });
-            }
-            retired.push(parting.record);
-        }
-        Ok((carried, retired))
-    }
-
-    /// The sides that hold material, each with its body.
-    fn sides(&self) -> Vec<(PlaneSide, &Body<T>)> {
-        [
-            (PlaneSide::Above, self.above.body()),
-            (PlaneSide::Below, self.below.body()),
-        ]
-        .into_iter()
-        .filter_map(|(side, body)| body.map(|b| (side, &**b)))
-        .collect()
-    }
-
-    /// `records` carried onto the sides, each record the cut parts
-    /// listed in `parted` where it is given.
-    fn carried(
-        &self,
-        records: &crate::boolean::ContactRecords,
-        band: geom_core::Band,
-        region: Option<crate::RegionLane<T>>,
-        parted: Option<&mut Vec<crate::boolean::Parting>>,
-    ) -> Result<SplitContacts, CarryRefusal> {
-        let sides = self.sides();
+        let sides = self.listed();
         let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
-        let carried = records.carried_onto(0, &self.lineage(), &bodies, band, region, parted)?;
+        let lists = records.carried_onto(0, &self.lineage, &bodies, band, region)?;
         let mut out = SplitContacts::default();
-        for ((side, _), list) in sides.iter().zip(carried) {
+        for ((side, _), list) in sides.iter().zip(lists) {
             match side {
                 PlaneSide::Above => out.above = list,
                 _ => out.below = list,
@@ -321,28 +318,306 @@ impl<T: crate::props::AtRestPolicy + Decide> SplitResult<T> {
     }
 }
 
-impl<T: crate::props::AtRestPolicy> SplitResult<T> {
-    /// **What the split made of each operand cell** (D1), in the scratch
-    /// keys both sides were carved from, read through each side's merges and joins:
-    /// a vertex the cut copied is kept under its key and its copies
-    /// (`SplitNaming::vertex_pairs`); an edge the cut split
-    /// (`SplitNaming::edge_pieces`) or a face it divided
-    /// (`SplitNaming::face_fragments`, the section faces excluded) is
-    /// divided, exhaustively, into its pieces and the cells the cut
-    /// minted between them, which are the cells of its pieces on a
-    /// section face. One plane made every cell the cut minted, so two
-    /// it minted on a record's two cells meet where the record puts them.
-    #[must_use]
-    pub fn lineage(&self) -> crate::Lineage {
-        use crate::lineage::{Descent, Division, Fate, Remainder, roots};
-        let bodies: Vec<&Body<T>> = [self.above.body(), self.below.body()]
-            .into_iter()
-            .flatten()
-            .map(|b| &**b)
+impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **The records of what the split minted on the plane** (`mints`),
+    /// each on the side that holds it, citing its `SplitOn` row, added to
+    /// `rows` where none cited it yet: two copies of one edge on one side
+    /// ([`Self::edge_pairs`]) and the one-run ON vertices a side holds
+    /// inside a section face ([`Self::one_run_vertices`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SplitFinishError::Desync`] and
+    /// [`SplitFinishError::ArcNotReadInPlane`] from the edge pairs;
+    /// [`SplitFinishError::OnVertexUnplaced`] from the vertices.
+    pub(in crate::splitting) fn minted_contacts(
+        &self,
+        PlaneMints { copied, one_run }: &PlaneMints,
+        rows: &mut Vec<crate::Coincidence>,
+        band: geom_core::Band,
+    ) -> Result<SplitContacts, SplitFinishError> {
+        let mut out = self.edge_pairs(copied, rows)?;
+        self.one_run_vertices(one_run, rows, band, &mut out)?;
+        Ok(out)
+    }
+
+    /// **The records of the operand vertices decided ON that a side holds
+    /// inside one of its section faces** (`one_run`, each with the margin
+    /// that decided it), pushed onto `out`: a vertex whose neighbourhood
+    /// leaves one run on a side mints no null edge, so where the side's
+    /// section face runs on round it (a pit's apex, with material on both
+    /// sides of the plane there) the side touches itself at the vertex.
+    /// Each is recorded on its side, a vertex–face record citing its
+    /// `SplitOn` row, added to `rows`.
+    ///
+    /// Only a vertex placed inside a section face is read here. One placed
+    /// on a vertex of a section face it does not bound lands on that
+    /// vertex's point key, a structural sharing that needs no record. Every
+    /// other placement records nothing, and whether a one-run ON verdict
+    /// that only places the cut is a coincidence at all is
+    /// `work/borders/a-split-records-an-on-vertex-only-where-it-leaves-two-runs.md`'s
+    /// question.
+    ///
+    /// # Errors
+    ///
+    /// [`SplitFinishError::OnVertexUnplaced`] where a section face's
+    /// containment door refuses the vertex.
+    fn one_run_vertices(
+        &self,
+        one_run: &[(VertexKey, geom_core::MarginDiag)],
+        rows: &mut Vec<crate::Coincidence>,
+        band: geom_core::Band,
+        out: &mut SplitContacts,
+    ) -> Result<(), SplitFinishError> {
+        for (side, body) in self.listed() {
+            for &(v, margin) in one_run {
+                let Some(vertex) = body.get_vertex(v) else {
+                    continue;
+                };
+                let at = body.point_of(v, vertex);
+                let bounded = body.faces_of_vertex(v).unwrap_or_default();
+                for (face, _) in body.faces() {
+                    if !self.naming.holds_section(face) || bounded.contains(&face) {
+                        continue;
+                    }
+                    let held = crate::held::Held::decided(at, margin);
+                    let placed = crate::contain::placement_on_carrier(body, face, held, band)
+                        .map_err(|error| SplitFinishError::OnVertexUnplaced {
+                            vertex: v,
+                            face,
+                            error,
+                        })?
+                        .0;
+                    if placed
+                        != crate::contain::CurvedPlacement::Trim(Some(crate::FaceContainment::In))
+                    {
+                        continue;
+                    }
+                    let row = super::split_on_row(rows, v, margin);
+                    let record = crate::coincidence::decided_vertex_on_face(body, v, face, row)
+                        .unwrap_or_else(|| {
+                            unreachable!(
+                                "vertex {v:?} bounds {face:?}, a face it was read inside, off that \
+                             face's boundary"
+                            )
+                        });
+                    match side {
+                        PlaneSide::Above => out.above.push(record),
+                        _ => out.below.push(record),
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<'a, T: Real> Sides<'a, T> {
+    /// **The records of two copies of one edge on one side**
+    /// (`copied`, each edge lying in the plane the cut copied): each
+    /// side's images of the edge ([`Self::lineage`], read through the
+    /// side's fusions, merges and joins), two or more of them on one side
+    /// being two runs of that side's material meeting along it; each pair
+    /// of them an edge–edge record citing the edge's `SplitOn` row, added
+    /// to `rows` where none cited it yet.
+    ///
+    /// # Errors
+    ///
+    /// [`FinishDesync::CoincidentMerged`] where a side's merge took one
+    /// of two or more images into a face, a touch no record states;
+    /// [`FinishDesync::CoincidentOneCell`] where a side's joins made two
+    /// of them one edge; [`SplitFinishError::ArcNotReadInPlane`] for an
+    /// edge whose decision in the plane was not taken.
+    fn edge_pairs(
+        &self,
+        copied: &[CopiedEdge],
+        rows: &mut Vec<crate::Coincidence>,
+    ) -> Result<SplitContacts, SplitFinishError> {
+        let lineage = &self.lineage;
+        let mut out = SplitContacts::default();
+        for copy in copied {
+            // The cells the lineage holds the edge by: itself and its
+            // copies, those a side holds.
+            let members: Vec<Cell> = match lineage.fate(Cell::Edge(copy.edge)) {
+                crate::lineage::Fate::Held(by) => by.cells().to_vec(),
+                _ => Vec::new(),
+            };
+            for (side, body) in self.listed() {
+                let mut held: Vec<Cell> = Vec::new();
+                for &m in &members {
+                    let at = lineage.joined(m);
+                    if !at.held_by(body) {
+                        continue;
+                    }
+                    if held.contains(&at) {
+                        let [a, b] = [m, at].map(|c| match c {
+                            Cell::Edge(e) => e,
+                            _ => copy.edge,
+                        });
+                        return Err(SplitFinishError::Desync(FinishDesync::CoincidentOneCell {
+                            edges: [a, b],
+                        }));
+                    }
+                    held.push(at);
+                }
+                if held.len() < 2 {
+                    continue;
+                }
+                let mut edges = Vec::with_capacity(held.len());
+                for c in held {
+                    match c {
+                        Cell::Edge(e) => edges.push(e),
+                        _ => {
+                            return Err(SplitFinishError::Desync(FinishDesync::CoincidentMerged {
+                                edge: copy.edge,
+                            }));
+                        }
+                    }
+                }
+                let margin = copy
+                    .margin
+                    .ok_or(SplitFinishError::ArcNotReadInPlane { edge: copy.edge })?;
+                let row = super::split_on_row(rows, copy.edge, margin);
+                for (i, &a) in edges.iter().enumerate() {
+                    for &b in &edges[i + 1..] {
+                        let record = crate::coincidence::decided_edge_pair(body, [a, b], row)
+                            .ok_or(SplitFinishError::Desync(FinishDesync::CoincidentOneCell {
+                                edges: [a, b],
+                            }))?;
+                        match side {
+                            PlaneSide::Above => out.above.push(record),
+                            _ => out.below.push(record),
+                        }
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// **Every cell each side holds is one the split's lineage accounts
+    /// for** ([`Self::lineage`]): an image of a cell of `operand`, the
+    /// body the split cut, in its keys, or of a cell the lineage states a
+    /// fate of (itself, a copy, a piece, or a cell the cut minted in a
+    /// division: a chord, a crossing), read through the side's fusions,
+    /// merges and joins; or a section face, or the face a merge kept for
+    /// one ([`SplitNaming::holds_section`]). Each cell a side's fusions,
+    /// merges and joins killed was held by that side before it ended
+    /// maximal, and is one the lineage names before them.
+    ///
+    /// # Errors
+    ///
+    /// [`FinishDesync::CellUnstated`] for the first cell a side holds or
+    /// held that is none of these.
+    pub(in crate::splitting) fn accounted(&self, operand: &Body<T>) -> Result<(), FinishDesync> {
+        let lineage = &self.lineage;
+        let input = operand
+            .vertices()
+            .map(|(v, _)| Cell::Vertex(v))
+            .chain(operand.edges().map(|(e, _)| Cell::Edge(e)))
+            .chain(operand.faces().map(|(f, _)| Cell::Face(f)));
+        let named: Vec<Cell> = input.chain(lineage.stated()).collect();
+        let images: std::collections::BTreeSet<Cell> =
+            named.iter().flat_map(|&c| lineage.images(c)).collect();
+        // The same before the sides' fusions, merges and joins: what a
+        // side held before it ended maximal.
+        let unread: std::collections::BTreeSet<Cell> = named
+            .iter()
+            .flat_map(|&c| lineage.fate(c).images())
             .collect();
-        let section = |f: FaceKey| self.naming.holds_section(f);
+        let section = |cell: Cell| matches!(cell, Cell::Face(f) if self.naming.holds_section(f));
+        // Every cell a side's fusions, merges and joins killed was a cell
+        // the side held.
+        let killed = self
+            .naming
+            .vertex_fusions
+            .rows()
+            .iter()
+            .map(|&(dead, _)| Cell::Vertex(dead))
+            .chain(
+                self.naming
+                    .edge_joins
+                    .iter()
+                    .flat_map(|(_, j)| [Cell::Vertex(j.vertex), Cell::Edge(j.gone)]),
+            )
+            .chain(self.naming.merge_groups.iter().flat_map(|(_, g)| {
+                g.absorbed
+                    .iter()
+                    .map(|&f| Cell::Face(f))
+                    .chain(g.killed_edges.iter().map(|&e| Cell::Edge(e)))
+                    .chain(g.killed_vertices.iter().map(|&v| Cell::Vertex(v)))
+            }));
+        for cell in killed {
+            if !section(cell) && !unread.contains(&cell) {
+                // The side that held it: the one holding what its end
+                // became.
+                let sides = self.listed();
+                let at = lineage.joined(cell);
+                let side = sides
+                    .iter()
+                    .find(|(_, b)| at.held_by(b))
+                    .or(sides.first())
+                    .map_or(PlaneSide::Above, |&(s, _)| s);
+                return Err(FinishDesync::CellUnstated { side, cell });
+            }
+        }
+        for (side, body) in self.listed() {
+            let held = body
+                .vertices()
+                .map(|(v, _)| Cell::Vertex(v))
+                .chain(body.edges().map(|(e, _)| Cell::Edge(e)))
+                .chain(body.faces().map(|(f, _)| Cell::Face(f)));
+            for cell in held {
+                if !section(cell) && !images.contains(&cell) {
+                    return Err(FinishDesync::CellUnstated { side, cell });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The sides that hold material, each with its body.
+    fn listed(&self) -> Vec<(PlaneSide, &'a Body<T>)> {
+        [
+            (PlaneSide::Above, self.above),
+            (PlaneSide::Below, self.below),
+        ]
+        .into_iter()
+        .filter_map(|(side, body)| body.map(|b| (side, b)))
+        .collect()
+    }
+
+    /// The split's two sides, `above` and `below`, and its naming, with
+    /// the lineage they state.
+    pub(in crate::splitting) fn of(
+        above: Option<&'a Body<T>>,
+        below: Option<&'a Body<T>>,
+        naming: &'a SplitNaming,
+    ) -> Self {
+        Self {
+            above,
+            below,
+            naming,
+            lineage: Self::state(above, below, naming),
+        }
+    }
+
+    /// What the split made of each operand cell
+    /// ([`SplitResult::lineage`]).
+    pub(in crate::splitting) fn lineage(&self) -> &crate::Lineage {
+        &self.lineage
+    }
+
+    fn state(
+        above: Option<&Body<T>>,
+        below: Option<&Body<T>>,
+        naming: &SplitNaming,
+    ) -> crate::Lineage {
+        use crate::lineage::{Descent, Division, Fate, roots};
+        let bodies: Vec<&Body<T>> = [above, below].into_iter().flatten().collect();
+        let section = |f: FaceKey| naming.holds_section(f);
         let joins: Vec<crate::boolean::EdgeJoin> =
-            self.naming.edge_joins.iter().map(|&(_, j)| j).collect();
+            naming.edge_joins.iter().map(|&(_, j)| j).collect();
         // Each copied vertex, and each root of the edge and face rows, is
         // stated once.
         let stated = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
@@ -350,30 +625,71 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
                 .with(cell, fate)
                 .unwrap_or_else(|e| unreachable!("the split states each cell once: {e:?}"))
         };
-        let merged = self
-            .naming
+        let merged = naming
             .merge_groups
             .iter()
             .flat_map(|(_, g)| g.substitutions());
         let mut lineage = crate::Lineage::new()
-            .through_fusions(&self.naming.vertex_fusions)
+            .through_fusions(&naming.vertex_fusions)
             .through_merges(merged)
             .through_joins(&joins)
-            .one_cut();
-        let mut copies: Vec<(crate::entity::VertexKey, Vec<Cell>)> = Vec::new();
-        for &(copy, original) in &self.naming.vertex_pairs {
-            match copies.iter_mut().find(|(o, _)| *o == original) {
-                Some((_, cs)) => cs.push(Cell::Vertex(copy)),
-                None => copies.push((original, vec![Cell::Vertex(copy)])),
-            }
-        }
-        for (original, copies) in copies {
-            let at = Cell::Vertex(original);
-            lineage = stated(lineage, at, Fate::Kept { at, copies });
-        }
-        for root in roots(self.naming.edge_pieces.rows()) {
-            let pieces: Vec<EdgeKey> = Descent::of(root, self.naming.edge_pieces.rows())
+            .one_cut(naming.on_the_cut());
+        // A cell's copies, itself among them, each held by a side as the
+        // side's fusions, merges and joins leave it.
+        let held = |lineage: &crate::Lineage, cells: Vec<Cell>| -> Vec<Cell> {
+            cells
+                .into_iter()
+                .filter(|&c| {
+                    let at = lineage.joined(c);
+                    bodies.iter().any(|b| at.held_by(b))
+                })
+                .collect()
+        };
+        // Each copied cell is held by its copies that a side holds: a side
+        // whose part of its neighbourhood is flat solid holds none.
+        let copied =
+            |lineage: crate::Lineage, rows: Vec<(Cell, Cell)>, skip: &dyn Fn(Cell) -> bool| {
+                let mut lineage = lineage;
+                for root in roots(&rows).into_iter().filter(|&r| !skip(r)) {
+                    let copies = held(&lineage, Descent::of(root, &rows).cells().collect());
+                    // A cell no side holds a copy of is left unstated, so the
+                    // carry refuses a record citing it (`CarryRefusal::Unmapped`).
+                    if let Some(by) = crate::Holders::of(copies) {
+                        lineage = stated(lineage, root, Fate::Held(by));
+                    }
+                }
+                lineage
+            };
+        let cells = |rows: &[(VertexKey, VertexKey)]| -> Vec<(Cell, Cell)> {
+            rows.iter()
+                .map(|&(c, o)| (Cell::Vertex(c), Cell::Vertex(o)))
+                .collect()
+        };
+        let edge_rows: Vec<(Cell, Cell)> = naming
+            .edge_copies
+            .rows()
+            .iter()
+            .map(|&(c, o)| (Cell::Edge(c), Cell::Edge(o)))
+            .collect();
+        let pieced = |c: Cell| match c {
+            Cell::Edge(e) => naming
+                .edge_pieces
+                .rows()
+                .iter()
+                .any(|&(n, f)| n == e || f == e),
+            _ => false,
+        };
+        lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
+        lineage = copied(lineage, edge_rows.clone(), &pieced);
+        for root in roots(naming.edge_pieces.rows()) {
+            // Each piece and the copies the cut made of it.
+            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
                 .cells()
+                .flat_map(|p| {
+                    Descent::of(p, naming.edge_copies.rows())
+                        .cells()
+                        .collect::<Vec<_>>()
+                })
                 .collect();
             let mut minted = Vec::new();
             for body in &bodies {
@@ -385,11 +701,25 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
                     let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
                         continue;
                     };
-                    for v in ends.into_iter().filter(|&v| on_section(v)) {
+                    for v in ends
+                        .into_iter()
+                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
+                    {
                         if !minted.contains(&Cell::Vertex(v)) {
                             minted.push(Cell::Vertex(v));
                         }
                     }
+                }
+            }
+            // And each vertex the cut decided on its plane between two
+            // pieces that a side's join made one edge again.
+            for (_, j) in &naming.edge_joins {
+                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
+                if between
+                    && naming.on_vertices.contains(&j.vertex)
+                    && !minted.contains(&Cell::Vertex(j.vertex))
+                {
+                    minted.push(Cell::Vertex(j.vertex));
                 }
             }
             lineage = stated(
@@ -398,45 +728,81 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Edge).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
-        let fragments: Vec<(FaceKey, FaceKey)> = self
-            .naming
+        let fragments: Vec<(FaceKey, FaceKey)> = naming
             .face_fragments
             .rows()
             .iter()
             .copied()
             .filter(|&(new, from)| !section(new) && !section(from))
+            // A fragment the join killed again is no piece: what it held
+            // is its holder's, and a row dividing a face off it divides
+            // it off that holder.
+            .filter(|&(new, _)| naming.face_absorbed.get(new).is_none())
+            .map(|(new, from)| (new, naming.face_absorbed.survivor(from)))
+            .filter(|&(new, from)| new != from)
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                for (g, _) in body.edges() {
-                    let Ok(sides) = crate::readback::edge_sides(body, g) else {
-                        continue;
-                    };
-                    let (f0, f1) = sides.faces();
-                    let chord = (section(f0) && pieces.contains(&f1))
-                        || (section(f1) && pieces.contains(&f0));
-                    if chord && !minted.contains(&Cell::Edge(g)) {
-                        minted.push(Cell::Edge(g));
-                    }
-                }
-            }
+            // The section chords the join minted dividing the face or one
+            // of its fragments, each a side holds as its joins leave it.
+            let minted: Vec<Cell> = naming
+                .section_chords
+                .rows()
+                .iter()
+                .filter(|&&(_, face)| naming.face_fragments.root(face) == root)
+                .map(|&(chord, _)| Cell::Edge(chord))
+                .filter(|&c| {
+                    let at = lineage.joined(c);
+                    bodies.iter().any(|b| at.held_by(b))
+                })
+                .collect();
             lineage = stated(
                 lineage,
                 Cell::Face(root),
                 Fate::Divided(Division {
                     pieces: pieces.into_iter().map(Cell::Face).collect(),
                     minted,
-                    remainder: Remainder::Exhaustive,
+                    removed: Vec::new(),
                 }),
             );
         }
         lineage
+    }
+}
+
+impl<T: crate::props::AtRestPolicy> SplitResult<T> {
+    /// **What the split made of each operand cell** (D1), in the scratch
+    /// keys both sides were carved from, read through each side's
+    /// fusions, merges and joins: a vertex on the plane or an edge lying in
+    /// it that the cut copied is held by each of its copies a side holds,
+    /// itself among them (`SplitNaming::vertex_copies`,
+    /// `SplitNaming::edge_copies`); an edge the cut split
+    /// (`SplitNaming::edge_pieces`) or a face it divided
+    /// (`SplitNaming::face_fragments`, the section faces excluded) is
+    /// divided, exhaustively, into its pieces and the cells the cut
+    /// minted between them. A face's minted cells are the section chords
+    /// the join logged dividing it (`SplitNaming::section_chords`); a copy
+    /// is stated by its copy row alone, never as a division's mint, and a
+    /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
+    /// piece. An edge's minted cells are its pieces' vertices on a section
+    /// face, and each vertex the cut decided on its plane between two
+    /// pieces that a side's join made one edge again, a graze's tangency,
+    /// which lies on no section face. One plane made every cell the cut
+    /// minted, so two it minted on a record's two cells meet where the
+    /// record puts them.
+    #[must_use]
+    pub fn lineage(&self) -> crate::Lineage {
+        Sides::of(
+            self.above.body().map(|b| &**b),
+            self.below.body().map(|b| &**b),
+            &self.naming,
+        )
+        .lineage()
+        .clone()
     }
 }
 
@@ -460,19 +826,38 @@ pub struct SplitNaming {
     /// log). Section faces appear here too (they are minted by the
     /// same mefs); consumers exclude the keys listed in `sections`.
     pub face_fragments: crate::lineage::FaceDivisions,
+    /// The fragments the join killed again, `(killed face, face holding
+    /// its region)` ([`crate::chord_join`]'s `ChordJoiner` log): a sliver
+    /// its `kef` merged into a neighbour, a hole it made a ring. A face
+    /// a fragment row names that a row here killed is no piece of the
+    /// face it was divided from.
+    pub face_absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every section chord the join minted, `(chord, face it divided)`,
+    /// in mint order, call-time keys: each chord other than a copy of an
+    /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
+    /// the other where it is minted, never both.
+    pub section_chords: crate::lineage::SectionChords,
     /// Crossing-split piece rows: `(new edge, divided-from edge)` in
     /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
     /// it was minted.
     pub edge_pieces: crate::lineage::SplitEdgeDivisions,
-    /// Null-edge vertex pairs `(copy, original)` from the reduction's
-    /// F9 records, in record order: each coincident copy with the
-    /// vertex it was minted at (the naming layer derives the copy's
-    /// parentage through the original's birth record). Which side
-    /// holds which is not fixed — a copy stands for whichever piece its
-    /// corner's arc holds — so consumers read a key's side from the body
-    /// that holds it.
-    pub vertex_pairs: Vec<(crate::entity::VertexKey, crate::entity::VertexKey)>,
+    /// Null-edge vertex copies `(copy, vertex it copies)` from the
+    /// reduction's F9 records, in mint order, each checked as it was
+    /// added: each coincident copy with the vertex it was minted at (the
+    /// naming layer derives the copy's parentage through the original's
+    /// birth record, [`crate::Minted::root`]). Which side holds which is
+    /// not fixed — a copy stands for whichever piece its corner's arc
+    /// holds — so consumers read a key's side from the body that holds
+    /// it.
+    pub vertex_copies: crate::lineage::VertexCopies,
+    /// Edge copies `(copy, edge it copies)` the join minted, in mint
+    /// order, each checked as it was added: each chord the join minted
+    /// along an edge lying in the plane, where the edge stood in for the
+    /// segment's other chord ([`crate::chord_join`]'s `ChordJoiner`
+    /// log). A slit's or a ring's two edges over an edge are both its
+    /// copies.
+    pub edge_copies: crate::lineage::EdgeCopies,
     /// The joins each side ended with ([`crate::Body::join_edges`](crate::construction::Construct::join_edges)), in
     /// the order made, with the side whose body they were made on: each
     /// row's `vertex` and `gone` edge are dead there, and `kept` holds
@@ -510,8 +895,12 @@ pub struct SplitNaming {
     /// ([`super::section_cones`]), `(dead, kept)` in the order their
     /// `kev`s ran, before the side's merges and joins: a dead vertex is
     /// held by the vertex that survives it, a copy as well as an
-    /// original ([`Self::vertex_pairs`]).
+    /// original ([`Self::vertex_copies`]).
     pub vertex_fusions: crate::lineage::Fusions,
+    /// The vertices the split decided on the plane: the operand vertices
+    /// it decided ON and the crossings and tangencies it minted there
+    /// ([`super::SplitReduction::on_vertices`]), in discovery order.
+    pub on_vertices: Vec<crate::entity::VertexKey>,
 }
 
 /// A side's faces that hold part of the tool plane
@@ -533,27 +922,19 @@ pub struct PlanePieces {
 }
 
 impl SplitNaming {
-    /// **The operand vertex `v` stands for**: `v` itself, or the end of
-    /// its chain of null-pair rows ([`Self::vertex_pairs`]), a copy of a
-    /// copy chased to the original.
-    ///
-    /// # Panics
-    ///
-    /// Where the rows cycle: each row is a copy with the vertex the null
-    /// edge that minted it was minted at, so it names an earlier key.
+    /// **The split's ON set**: [`Self::on_vertices`] and every copy of
+    /// one a null edge made ([`Self::vertex_copies`]), the vertices by
+    /// which a cell reaches the cut ([`crate::Lineage::on_the_cut`]).
     #[must_use]
-    pub fn original_of(&self, v: crate::entity::VertexKey) -> crate::entity::VertexKey {
-        let mut at = v;
-        for _ in 0..=self.vertex_pairs.len() {
-            match self.vertex_pairs.iter().find(|&&(copy, _)| copy == at) {
-                Some(&(_, original)) => at = original,
-                None => return at,
-            }
-        }
-        unreachable!(
-            "the null-pair rows cycle from {v:?}: each copy names the vertex it was minted at, \
-             an earlier key"
-        )
+    pub fn on_the_cut(&self) -> std::collections::BTreeSet<crate::entity::VertexKey> {
+        self.on_vertices
+            .iter()
+            .flat_map(|&v| {
+                crate::lineage::Descent::of(v, self.vertex_copies.rows())
+                    .cells()
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// Records one side's joins, with the side's `SplitEdge` records as
@@ -650,13 +1031,13 @@ impl SplitNaming {
 /// [`SplitFinishError::EdgeJoin`] where the merge's join refuses, and
 /// [`SplitFinishError::Merge`] for every other refusal of the merge or
 /// of the skipped faces' re-description. [`SplitFinishError::Desync`]
-/// where the merge names a placeholder face: a side carved from a
-/// finished operand has none.
+/// where the merge names a pending face: a side carved from a finished
+/// operand has none.
 pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     // Taken before the kills, which drop it (`SplitNaming::joined_lineage`).
@@ -697,7 +1078,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
         .merge_skipped
         .extend(merged.skipped.into_iter().map(|s| (side, s)));
     naming.record_joins(side, &split_from, merged.joins);
-    record_islands(body, side, naming, normal, tol)
+    record_islands(body, side, naming, plane, tol)
 }
 
 /// Records which ring of `side`'s finished plane pieces holds which
@@ -711,11 +1092,11 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
 /// [`SplitFinishError::NestingContradiction`] where two rings each read
 /// as enclosing the other around an island; [`SplitFinishError::Desync`]
 /// where a loop does not walk.
-fn record_islands<T: Decide>(
+fn record_islands<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     let pieces = naming.plane_pieces(side, body).faces;
@@ -730,17 +1111,18 @@ fn record_islands<T: Decide>(
         return Ok(());
     }
     let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
-    let side_normal = section_loops::section_normal(normal, side);
-    let nesting = section_loops::nest(body, rings, outlines, side_normal, band).map_err(
-        |fault| match fault {
-            section_loops::NestFault::Torn(key) => {
-                SplitFinishError::Desync(FinishDesync::Unresolved(key))
+    let side_plane = section_loops::section_frame(plane, side);
+    let nesting =
+        section_loops::nest(body, rings, outlines, side_plane, band, None).map_err(|fault| {
+            match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction(island) => {
+                    SplitFinishError::NestingContradiction { hole: island }
+                }
             }
-            section_loops::NestFault::Contradiction(island) => {
-                SplitFinishError::NestingContradiction { hole: island }
-            }
-        },
-    )?;
+        })?;
     for (ring, held) in nesting.regions {
         naming
             .islands
@@ -757,16 +1139,24 @@ impl Default for SplitNaming {
             face_fragments: crate::lineage::FaceDivisions::new(
                 crate::lineage::LineageRows::FaceDivisions,
             ),
+            face_absorbed: crate::lineage::Substitutions::new(
+                crate::lineage::LineageRows::Substitutions,
+            ),
+            section_chords: crate::lineage::SectionChords::new(),
             edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
-            vertex_pairs: Default::default(),
+            vertex_copies: crate::lineage::VertexCopies::new(
+                crate::lineage::LineageRows::VertexCopies,
+            ),
+            edge_copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             edge_joins: Default::default(),
             joined_lineage: Default::default(),
             merge_groups: Default::default(),
             merge_skipped: Default::default(),
             islands: Default::default(),
             vertex_fusions: crate::lineage::Fusions::new(crate::lineage::LineageRows::Fusions),
+            on_vertices: Default::default(),
         }
     }
 }
@@ -777,7 +1167,7 @@ impl Default for SplitNaming {
 pub enum FinishDesync {
     /// A key the finish was reading does not resolve.
     Unresolved(Unresolved),
-    /// The coplanar merge a side ends with left placeholder faces.
+    /// The coplanar merge a side ends with left pending faces.
     MergePlaceholders {
         /// The side whose merge left them.
         side: PlaneSide,
@@ -814,6 +1204,33 @@ pub enum FinishDesync {
         /// How many it holds.
         solids: usize,
     },
+    /// A side holding two or more copies of an edge lying in the plane
+    /// took one of them into a face by its coplanar merge: a copy bounds
+    /// a face of the cut and a wall leaving the plane, and one the merge
+    /// killed leaves its partner on the merged face's line, a touch no
+    /// record states.
+    CoincidentMerged {
+        /// The copied edge, in the scratch body's keys.
+        edge: EdgeKey,
+    },
+    /// Two copies of an edge lying in the plane are one edge on their
+    /// side, read through the side's joins.
+    CoincidentOneCell {
+        /// The two edges, in the side's keys.
+        edges: [EdgeKey; 2],
+    },
+    /// A side holds, or held before its fusions, merges and joins, a cell
+    /// the split's lineage does not account for: no operand cell's fate
+    /// names it (held, a copy, a piece, or a cell the cut minted in a
+    /// division), read through those fusions, merges and joins, and it is
+    /// no section face.
+    CellUnstated {
+        /// The side holding it; for a cell a side's fusion, merge or join
+        /// killed, the side holding what that cell became.
+        side: PlaneSide,
+        /// The cell, in the side's keys.
+        cell: Cell,
+    },
 }
 
 impl core::fmt::Display for FinishDesync {
@@ -822,20 +1239,20 @@ impl core::fmt::Display for FinishDesync {
             Self::Unresolved(unresolved) => write!(f, "in the body being split, {unresolved}"),
             Self::MergePlaceholders { side } => write!(
                 f,
-                "the merge of the piece on the {} side of the plane left placeholder faces",
+                "the merge of the piece on the {} side of the plane left pending faces",
                 side.word()
             ),
             Self::NullEdgeUncopied { vertex } => write!(
                 f,
-                "a null edge's record names no copy of vertex {vertex:?}, where it stands"
+                "a null edge's record names no copy of vertex {vertex}, where it stands"
             ),
             Self::SectionLoops { face } => write!(
                 f,
-                "cut face {face:?} is bounded by neither of its section's loops"
+                "cut face {face} is bounded by neither of its section's loops"
             ),
             Self::LoopNotACycle { face } => write!(
                 f,
-                "the loop under cut face {face:?} holds a lone vertex where the cut's \
+                "the loop under cut face {face} holds a lone vertex where the cut's \
                  outline runs"
             ),
             Self::SideEmpty { side } => write!(
@@ -843,18 +1260,34 @@ impl core::fmt::Display for FinishDesync {
                 "the cut leaves no shell on the {} side of the plane",
                 side.word()
             ),
-            Self::NoShell { solid } => write!(f, "solid {solid:?} holds no shell"),
+            Self::NoShell { solid } => write!(f, "solid {solid} holds no shell"),
             Self::SolidsUnmerged { solids } => write!(
                 f,
                 "the body being cut holds {solids} solids where its shells were filed \
                  under one"
+            ),
+            Self::CoincidentMerged { edge } => write!(
+                f,
+                "a merge of coplanar faces took into a face one of the copies the cut made of \
+                 edge {edge}, which lies in its plane"
+            ),
+            Self::CoincidentOneCell { edges } => write!(
+                f,
+                "the cut's coincident edges {edges} are one edge on their side",
+                edges = geom_core::prose::List(edges)
+            ),
+            Self::CellUnstated { side, cell } => write!(
+                f,
+                "the piece on the {} side of the plane holds {cell}, which the cut's \
+                 statement of what it made of each cell does not name",
+                side.word()
             ),
         }
     }
 }
 
 /// Typed failure of the finish step.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SplitFinishError {
     /// The body to split holds no solid, so there is nothing to cut. A
     /// caller reaches it by handing [`super::split`] an empty body.
@@ -977,15 +1410,16 @@ pub enum SplitFinishError {
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A section loop's winding about its chart normal has no sign, so
-    /// the section face's material side cannot be read: in the band
-    /// (`diag`), or (`None`) zero, or unread because the loop carries an
-    /// edge the winding does not read. The split's carrier gate admits only line,
+    /// the section face's material side cannot be read: in the band, or
+    /// decided zero (`diag`, the margin it was decided on), or (`None`)
+    /// unread because the loop carries an edge the winding does not
+    /// read. The split's carrier gate admits only line,
     /// circle and ellipse edges, so every section edge is one the
     /// winding reads.
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
-        /// The winding's diagnostic, when it escalated.
+        /// The winding's diagnostic, when the band decided it.
         diag: Option<geom_core::Indeterminate>,
     },
     /// The plane is tangent to a curved face along the section's
@@ -1006,11 +1440,22 @@ pub enum SplitFinishError {
         /// the island's plane piece (in its side's body).
         hole: FaceKey,
     },
+    /// An arc of the operand a slit runs over, read in the plane by its
+    /// ends' neighbourhoods, whose carrier the crossing reading did not
+    /// read lying in the plane (`Pose::Lies`): a window at an end, or a
+    /// touch. The slit's record would cite no decision that puts the arc
+    /// there, so the split refuses rather than read the arc's ends for it.
+    ArcNotReadInPlane {
+        /// The arc (in the operand's keys).
+        edge: EdgeKey,
+    },
+    /// A hole of the section no outline is decided to enclose
+    /// ([`super::UnplacedHole`], each hole its section face in the
+    /// discarded scratch body).
+    UnplacedHole(super::UnplacedHole<FaceKey>),
     /// A slit trace's slit, read definitely, lies in no section region of
     /// its side: no outline holds a vertex of it, or the innermost one
-    /// that does has it in a hole (`in_hole`), whether a ring of its own
-    /// or a hole the nesting rule left on a face of its own inside it, or
-    /// it lies on a loop. The slit lies on edges its side's material
+    /// that does has it in a ring (`in_hole`), or it lies on a loop. The slit lies on edges its side's material
     /// wraps round, which a section region of that side covers, so this
     /// is a kernel defect.
     SlitUnplaced {
@@ -1029,7 +1474,21 @@ pub enum SplitFinishError {
         /// The slit's face (in the discarded scratch body).
         slit: FaceKey,
         /// The walk's refusal.
-        error: crate::splitting::PointInLoopError,
+        error: crate::PointInLoopError,
+    },
+    /// A cell of a side is not read in that side's closed half-space
+    /// ([`held_in_half_spaces`]): the side holds material decided across
+    /// the plane, or a cell no reading vouches for ([`HalfSpaceReading`])
+    /// (a kernel bug: the
+    /// sides are sorted by the reduce's verdicts, which put every cell
+    /// of a shell on one side). `side` is the side that holds it.
+    CellOffItsSide {
+        /// The side holding the cell.
+        side: PlaneSide,
+        /// The cell, in the discarded scratch body's keys.
+        cell: EntityId,
+        /// What was read of it.
+        reading: HalfSpaceReading,
     },
     /// A finished side fails tier 2 ([`crate::validate_closed`]): a
     /// split never returns a body that is not a closed solid. Reached
@@ -1041,6 +1500,25 @@ pub enum SplitFinishError {
         /// The validator's findings.
         errors: Vec<crate::validate::ValidationError>,
     },
+    /// A contact record of the operand does not carry onto the sides
+    /// through the split's lineage
+    /// ([`crate::ContactRecords::carried_through`]).
+    Carry {
+        /// The carry's refusal.
+        refusal: CarryRefusal,
+    },
+    /// The containment door refused to place an operand vertex decided
+    /// ON the plane, with one run on its side, against a section face of
+    /// that side ([`Sides::minted_contacts`]). No input that reaches it
+    /// has been found.
+    OnVertexUnplaced {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The section face.
+        face: FaceKey,
+        /// The door's refusal.
+        error: crate::contain::ContainError,
+    },
     /// A side, sorted into its solids, is not a finished body
     /// ([`crate::AtRestPolicy::finish`], the gate the Boolean's result
     /// passes): every finding, each read through its family. `side` is
@@ -1049,6 +1527,18 @@ pub enum SplitFinishError {
         /// The side whose body failed.
         side: PlaneSide,
         /// The finish's findings.
+        findings: crate::NotFinished,
+    },
+    /// A side's gate read a recorded pair of it in the band
+    /// ([`crate::NotFinished::census_escalation`]): every finding is
+    /// such a reading, and `escalation` is the first. `side` is in the
+    /// caller's orientation.
+    ResultEscalated {
+        /// The side whose gate escalated.
+        side: PlaneSide,
+        /// The decision, its predicate and margin.
+        escalation: crate::CensusEscalation,
+        /// Every finding, each an in-band reading.
         findings: crate::NotFinished,
     },
     /// The join a side ends with ([`crate::Body::join_edges`](crate::construction::Construct::join_edges)) refused
@@ -1067,6 +1557,45 @@ pub enum SplitFinishError {
         /// Why the merge refused.
         error: crate::MergeCoplanarError,
     },
+}
+
+impl SplitFinishError {
+    /// **A side its finish refused**: the escalation it is where every
+    /// finding reads a recorded pair in the band
+    /// ([`Self::ResultEscalated`]), and otherwise every finding
+    /// ([`Self::ResultNotAtRest`]).
+    pub(super) fn at_rest(side: PlaneSide, findings: crate::NotFinished) -> Self {
+        match findings.census_escalation() {
+            Some(escalation) => Self::ResultEscalated {
+                side,
+                escalation,
+                findings,
+            },
+            None => Self::ResultNotAtRest { side, findings },
+        }
+    }
+}
+
+/// **What a side's cell read against its half-space**
+/// ([`SplitFinishError::CellOffItsSide`]).
+#[derive(Debug, Clone)]
+pub enum HalfSpaceReading {
+    /// A vertex the reduce placed on the other side.
+    Verdict(PlaneSide),
+    /// A vertex the reduce recorded no verdict for.
+    Unrecorded,
+    /// A curved edge's mid-parameter point, its offset decided across
+    /// the plane.
+    Point(geom_core::MarginDiag),
+    /// A curved edge with both ends ON whose carrier is not a conic, so
+    /// no reading at its midpoint decides its span.
+    NotConic,
+    /// An edge with no certified carrier to read.
+    Uncertified,
+    /// A face whose surface is neither a plane, a cylinder nor a cone,
+    /// whose reach along the normal is not read clear of the plane on
+    /// the side's side, or which has no surface to read.
+    Reach,
 }
 
 impl From<CarveError> for SplitFinishError {
@@ -1116,16 +1645,18 @@ pub(crate) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
     .map(drop)
     .map_err(|refusal| {
         let edge = match &refusal {
-            EulerOpError::RechartFalsifies { edge, .. } => *edge,
+            EulerOpError::DescriptionUncertified {
+                edge: crate::EdgeSubject::Keyed(edge),
+                ..
+            } => *edge,
             _ => return refusal.into(),
         };
         let carrier = restated
             .iter()
             .any(|(e, _)| *e == edge)
-            .then(|| body.get_edge(edge))
+            .then(|| body.edge(edge))
             .flatten()
-            .and_then(|e| body.get_curve_geom(e.curve))
-            .and_then(|geom| geom.certified())
+            .and_then(crate::live::EdgeView::certified)
             .map(|curve| curve.carrier().kind());
         match carrier {
             Some(kind) => of_attachment(edge, kind, refusal),
@@ -1158,13 +1689,13 @@ impl SplitFinishError {
                 defect_ended(f, at)
             }
             Self::TornComponent { shell } => {
-                write!(f, "component {shell:?} carries section faces of both sides")?;
+                write!(f, "component {shell} carries section faces of both sides")?;
                 defect_ended(f, at)
             }
             Self::UnclassifiableComponent { shell } => {
                 write!(
                     f,
-                    "component {shell:?} lies wholly in the plane, so it bounds no volume \
+                    "component {shell} lies wholly in the plane, so it bounds no volume \
                      and has no side"
                 )?;
                 defect_ended(f, at)
@@ -1189,6 +1720,17 @@ impl SplitFinishError {
             Self::WedgeEscalated { escalation, .. } => {
                 let diag = escalation.diag();
                 let question = match escalation.rung() {
+                    geom_brep::WedgeRung::Normal => {
+                        "whether a spline face along the cut has one normal there"
+                    }
+                    geom_brep::WedgeRung::Image => {
+                        "where along a spline face's chart the cut lies, which the kernel does \
+                         not yet read"
+                    }
+                    geom_brep::WedgeRung::Span => {
+                        "whether a spline face along the cut meets its neighbour the same way \
+                         between the points it is read at, which its normal bound does not carry there"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }
@@ -1222,6 +1764,21 @@ impl SplitFinishError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                if escalation.rung().is_chart_limit() {
+                    // A limit of the kernel's chart reading: no lever of
+                    // the cut moves it.
+                    return geom_brep::recourse::undecided_at(
+                        &diag,
+                        format_args!("{question}{at_station}"),
+                        at.map(|at| {
+                            geom_brep::recourse::not_yet(
+                                geom_brep::recourse::RefusedArm::Undecided(&diag),
+                                at,
+                            )
+                        }),
+                    )
+                    .fmt(f);
+                }
                 diag.undecided(
                     format_args!("{question}{at_station}"),
                     diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
@@ -1283,19 +1840,25 @@ impl SplitFinishError {
                 .fmt(f),
             Self::SectionWindingUndecided { diag: None, .. } => write!(
                 f,
-                "which side of a cut face is material cannot be read: its outline \
-                 encloses no area, or has an edge whose winding the kernel does not \
-                 read (spiric edges pinched near a torus's inner equator, or a spline \
-                 edge whose area it cannot enclose). Recourse: {}",
+                "which side of a cut face is material cannot be read: its outline has \
+                 an edge whose winding the kernel does not read (spiric edges pinched \
+                 near a torus's inner equator, or a spline edge whose area it cannot \
+                 enclose), or is a lone vertex. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {
                 write!(
                     f,
-                    "two cut faces each read as enclosing the other around hole {hole:?}"
+                    "two cut faces each read as enclosing the other around hole {hole}"
                 )?;
                 defect_ended(f, at)
             }
+            Self::UnplacedHole(hole) => write!(
+                f,
+                "{}. Recourse: {}",
+                hole.reason(),
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
             Self::SlitUnplaced {
                 slit,
                 in_hole: false,
@@ -1303,7 +1866,7 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} that no cut face encloses"
+                     across them, leave a slit {slit} that no cut face encloses"
                 )?;
                 defect_ended(f, at)
             }
@@ -1314,11 +1877,24 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} inside or against a hole of the \
+                     across them, leave a slit {slit} inside or against a hole of the \
                      cut face around it"
                 )?;
                 defect_ended(f, at)
             }
+            Self::ArcNotReadInPlane { .. } => write!(
+                f,
+                "an arc lying in the cut, which the material across it wraps, was not read \
+                 lying in the plane along its whole span, so the two edges the cut leaves \
+                 along it have no decision to record. Recourse: {}",
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
+            Self::OnVertexUnplaced { .. } => write!(
+                f,
+                "a corner of the body lying in the cut, its faces all on one side, could not \
+                 be placed against a cut face on its side. Recourse: {}",
+                super::SPLIT_COINCIDENCE_RECOURSE
+            ),
             Self::SlitHoming { error, .. } => error.render_as(
                 f,
                 "placing a slit an edge in the cut leaves",
@@ -1340,6 +1916,20 @@ impl SplitFinishError {
                 side.word(),
                 read_at(error, at)
             ),
+            Self::Carry { refusal } => refusal.write_at_a_door(f),
+            Self::ResultEscalated {
+                side, escalation, ..
+            } => escalation
+                .cause
+                .undecided(
+                    format_args!(
+                        "on the {} side of the plane, {}",
+                        side.word(),
+                        escalation.decision.subject()
+                    ),
+                    escalation.recourse(),
+                )
+                .fmt(f),
             Self::ResultNotAtRest { side, findings } => write!(
                 f,
                 "the piece on the {} side of the plane is not a finished body, so no body is \
@@ -1347,6 +1937,36 @@ impl SplitFinishError {
                 side.word(),
                 read_at(findings, at)
             ),
+            Self::CellOffItsSide {
+                side,
+                cell,
+                reading,
+            } => {
+                write!(
+                    f,
+                    "the piece on the {} side of the plane holds {cell}, which {}",
+                    side.word(),
+                    match reading {
+                        HalfSpaceReading::Verdict(_) => {
+                            "the plane's classification placed on the other side".to_owned()
+                        }
+                        HalfSpaceReading::Unrecorded => {
+                            "the plane's classification never placed".to_owned()
+                        }
+                        HalfSpaceReading::Point(_) => "reaches across the plane".to_owned(),
+                        HalfSpaceReading::NotConic => {
+                            "runs off the plane between two ends on it, along a curve no \
+                             reading here places"
+                                .to_owned()
+                        }
+                        HalfSpaceReading::Uncertified => "has no certified curve".to_owned(),
+                        HalfSpaceReading::Reach => {
+                            "is not read clear of the plane on that side".to_owned()
+                        }
+                    }
+                )?;
+                defect_ended(f, at)
+            }
             Self::ResultInvalid { side, errors } => match errors.as_slice() {
                 [first, ..] => write!(
                     f,
@@ -1354,6 +1974,7 @@ impl SplitFinishError {
                      finding(s)); the first: {}",
                     side.word(),
                     errors.len(),
+                    // reads-at: at_rest — the piece's finding is the at-rest gate's
                     read_at(first, geom_brep::recourse::at_rest(at)),
                 ),
                 [] => write!(
@@ -1381,7 +2002,8 @@ impl std::error::Error for SplitFinishError {}
 pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     red: SplitReduction<T>,
     completed: &[CompletedSection],
-    face_fragments: crate::lineage::FaceDivisions,
+    joined: super::join::JoinRows,
+    solids: Option<&super::OperandSolids>,
     tol: Tol,
 ) -> Result<RawSplit<T>, SplitFinishError> {
     // **The phase boundary, asserted.** The reduce and join phases
@@ -1404,6 +2026,46 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     // the two sides. The guard owns the borrow, so a refusal on the
     // way closes the scope by dropping it.
     let rows = red.coincidences;
+    let mut vertex_copies =
+        crate::lineage::VertexCopies::new(crate::lineage::LineageRows::VertexCopies);
+    for r in &red.null_edges {
+        let copy = r.attr.copy_at(r.at_vertex).ok_or(SplitFinishError::Desync(
+            FinishDesync::NullEdgeUncopied {
+                vertex: r.at_vertex,
+            },
+        ))?;
+        vertex_copies
+            .push((copy, r.at_vertex))
+            .map_err(SplitFinishError::LineageRow)?;
+    }
+    let super::join::JoinRows {
+        fragments: face_fragments,
+        absorbed: face_absorbed,
+        copies: edge_copies,
+        chords: section_chords,
+    } = joined;
+    // Each edge the cut copied, read where a copy of it stands: its ends
+    // as the operand's vertices, and the decision that put it in the
+    // plane. The edge itself may be gone (a spur the join pruned).
+    let mut copied = Vec::new();
+    for root in crate::lineage::roots(edge_copies.rows()) {
+        let Some(at) = crate::lineage::Descent::of(root, edge_copies.rows())
+            .cells()
+            .find(|&e| red.body.get_edge(e).is_some())
+        else {
+            return Err(unresolved(EntityId::Edge(root)));
+        };
+        let ends = red
+            .body
+            .edge_vertices(at)
+            .map(|(a, b)| [a, b].map(|v| vertex_copies.root(v)))
+            .ok_or_else(|| unresolved(EntityId::Edge(at)))?;
+        let line = crate::census::edge_is_line(&red.body, at);
+        copied.push(CopiedEdge {
+            edge: root,
+            margin: rows.edge_margin(root, ends, line),
+        });
+    }
     let mut reassembled = red.body;
     let mut body = reassembled.begin_surgery();
     let solid = operand_solid(&body)?;
@@ -1417,32 +2079,34 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // an ON vertex, which crosses the plane and mints a section
         // (`work/onecopy/an-uncut-split-at-a-shared-non-manifold-vertex-is-unbuilt.md`).
         let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
+        held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
         return Ok(RawSplit::from_reduction(
             rows,
             sides,
-            SplitNaming::default(),
+            SplitNaming {
+                on_vertices: red.on_vertices.clone(),
+                edge_pieces: red.edge_pieces,
+                vertex_copies,
+                edge_copies,
+                ..SplitNaming::default()
+            },
+            copied,
         ));
     }
     let mut naming = SplitNaming {
         sections: Vec::with_capacity(completed.len() * 2),
         face_fragments,
+        face_absorbed,
+        section_chords,
         edge_pieces: red.edge_pieces,
-        vertex_pairs: red
-            .null_edges
-            .iter()
-            .map(|r| {
-                let copy = r.attr.copy_at(r.at_vertex);
-                copy.map(|c| (c, r.at_vertex))
-                    .ok_or(SplitFinishError::Desync(FinishDesync::NullEdgeUncopied {
-                        vertex: r.at_vertex,
-                    }))
-            })
-            .collect::<Result<_, _>>()?,
+        vertex_copies,
+        edge_copies,
         edge_joins: Vec::new(),
         joined_lineage: Default::default(),
         merge_groups: Vec::new(),
         merge_skipped: Vec::new(),
         islands: Vec::new(),
+        on_vertices: red.on_vertices.clone(),
         vertex_fusions: crate::lineage::Fusions::new(crate::lineage::LineageRows::Fusions),
     };
 
@@ -1486,13 +2150,20 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
             slits.push((slit, slit_side));
             continue;
         }
-        let u_ref = below_chord_u_ref(&body, section, red.plane.normal)?;
+        // The section face's frame: the split plane's normal and the
+        // below loop's chord's part square to it
+        // ([`section_loops::chord_frame`]), run back on the side whose
+        // outward normal is the plane's negated
+        // ([`section_loops::section_normal`]'s sign), its `u_ref` kept.
+        let chord =
+            below_chord_frame(&body, section, red.plane.normal)?.with_origin(red.plane.origin);
         let normal_of =
             |side: PlaneSide| section_loops::section_normal(red.plane.normal.get(), side);
         let plane_for = |side: PlaneSide| Surface::Plane {
-            origin: red.plane.origin,
-            normal: normal_of(side),
-            u_ref,
+            frame: geom::Frame::of_motion(&match side {
+                PlaneSide::Above => chord.reversed(),
+                _ => chord,
+            }),
         };
         let ring_side = if ring == section.above_loop {
             PlaneSide::Above
@@ -1517,8 +2188,16 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // `RechartUndescribed`.
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
         let charts = vec![
-            Rechart::new(plane_for(ring_side), promoted.face, ring_sense),
-            Rechart::new(plane_for(other_side), section.face, outer_sense),
+            Rechart::new(
+                plane_for(ring_side),
+                promoted.face,
+                geom_brep::FaceSense::of_same_sense(ring_sense),
+            ),
+            Rechart::new(
+                plane_for(other_side),
+                section.face,
+                geom_brep::FaceSense::of_same_sense(outer_sense),
+            ),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);
@@ -1536,7 +2215,8 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         &mut body,
         &mut section_side,
         &mut naming,
-        red.plane.normal.get(),
+        red.plane.frame(),
+        solids,
         band,
         tol,
     )?;
@@ -1546,8 +2226,8 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
             slit,
             side,
             &naming,
-            red.plane.normal.get(),
-            band,
+            red.plane.frame(),
+            solids,
             tol,
         )?;
     }
@@ -1630,11 +2310,9 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     body.sweep_and_close();
     let above = carve(&reassembled, solid, &above_shells)?;
     let below = carve(&reassembled, solid, &below_shells)?;
-    Ok(RawSplit::from_reduction(
-        rows,
-        (RawPart::Body(above), RawPart::Body(below)),
-        naming,
-    ))
+    let parts = (RawPart::Body(above), RawPart::Body(below));
+    held_in_half_spaces(&parts, &red.sides, &red.plane, tol)?;
+    Ok(RawSplit::from_reduction(rows, parts, naming, copied))
 }
 
 /// Each section face that is a hole — sense `false`: its loop winds
@@ -1642,31 +2320,29 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
 /// face of its side that encloses it by the section nesting rule
 /// ([`section_loops::nest`]), and the hole's face dies (`kfmrh`). A
 /// section with holes is then one face whose rings are the holes'
-/// sections, the encoding tier 3 reads, rather than a face over the
-/// whole outline plus a coplanar face per hole that cancels it. The
-/// hole moves onto that face's chart first, its boundary restated with
-/// it, so the ring rides the chart of the face that keeps it.
+/// sections, the encoding tier 3 reads. The hole moves onto that face's
+/// chart first, its boundary restated with it, so the ring rides the
+/// chart of the face that keeps it.
 ///
 /// A hole joins a face only where it is decided disjoint from every
 /// hole that face took before it, in section order: tier 3 compares a
 /// ring with its face's outer loop only, so a ring that met another
 /// ring would pass it.
 ///
-/// **A hole the rule leaves unplaced, or the ring guard turns away,
-/// keeps its own face** — sound by cancellation for volumes,
-/// point-in-solid and tier 3, though tier 3′ reads what lies inside it
-/// on both faces
-/// (`work/heldrecords/a-hole-in-an-elliptic-section-keeps-a-face-of-its-own-that-tier-3-prime-refuses.md`).
-///
 /// # Errors
 ///
+/// [`SplitFinishError::UnplacedHole`] where the rule places a hole in
+/// no outline, or the ring guard turns it away: a hole kept on a face
+/// of its own would lie on the face around it, two faces of opposite
+/// sense over one area of the plane;
 /// [`SplitFinishError::NestingContradiction`]; [`SplitFinishError::Euler`]
 /// and [`SplitFinishError::Desync`] from the surgery.
 fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     section_side: &mut SecondaryMap<FaceKey, PlaneSide>,
     naming: &mut SplitNaming,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
+    solids: Option<&super::OperandSolids>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -1678,39 +2354,50 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             let data = body
                 .get_face(face)
                 .ok_or(unresolved(EntityId::Face(face)))?;
-            if data.sense {
+            if data.sense.same_sense() {
                 outlines.push((face, data.outer));
             } else {
                 holes.push(((face, data.outer), data.outer));
             }
         }
-        let side_normal = section_loops::section_normal(normal, side);
-        let nesting =
-            section_loops::nest(body, outlines, holes, side_normal, band).map_err(|fault| {
-                match fault {
-                    section_loops::NestFault::Torn(key) => {
-                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                    }
-                    section_loops::NestFault::Contradiction((hole, _)) => {
-                        SplitFinishError::NestingContradiction { hole }
-                    }
+        let side_plane = section_loops::section_frame(plane, side);
+        let nesting = section_loops::nest(body, outlines, holes, side_plane, band, solids)
+            .map_err(|fault| match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction((hole, _)) => {
+                    SplitFinishError::NestingContradiction { hole }
                 }
             })?;
+        if let Some(&(hole, _)) = nesting.unplaced.first() {
+            return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
+                hole,
+                beside: None,
+            }));
+        }
         for (parent, holes) in nesting.regions {
-            let mut rings: Vec<crate::entity::LoopKey> = Vec::new();
+            let mut rings: Vec<(FaceKey, crate::entity::LoopKey)> = Vec::new();
             for (hole, hole_loop) in holes {
-                let mut clear = true;
-                for &r in &rings {
-                    clear = clear
-                        && section_loops::outlines_disjoint(body, r, hole_loop, side_normal, band)
-                            .map_err(|section_loops::Torn(key)| {
-                                SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                            })?;
+                for &(ring, r) in &rings {
+                    if !section_loops::outlines_disjoint(
+                        body,
+                        r,
+                        hole_loop,
+                        side_plane.axis(),
+                        band,
+                    )
+                    .map_err(|section_loops::Torn(key)| {
+                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                    })? {
+                        return Err(SplitFinishError::UnplacedHole(super::UnplacedHole {
+                            hole,
+                            beside: Some(ring),
+                        }));
+                    }
                 }
-                if clear {
-                    rings.push(hole_loop);
-                    parent_of.insert(hole, parent);
-                }
+                rings.push((hole, hole_loop));
+                parent_of.insert(hole, parent);
             }
         }
     }
@@ -1755,7 +2442,7 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
         .get_face(parent)
         .ok_or(unresolved(EntityId::Face(parent)))?
         .surface;
-    let charts = vec![Rechart::shared(chart, face, false)];
+    let charts = vec![Rechart::shared(chart, face, geom_brep::FaceSense::AGAINST)];
     let stranded = body.stranded_by(&charts)?;
     let restated = section_plane_restatements(body, face, &stranded);
     rechart_section(body, charts, &restated, tol)?;
@@ -1770,15 +2457,14 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
 /// of the slit is read against the loops of the side's section faces on
 /// their own carriers ([`point_in_loop`]).
 ///
-/// A face's region is its outline less its rings, and less every hole
-/// the nesting rule left on a face of its own ([`nest_hole_sections`]:
-/// `sense` false) inside that outline. So the holder is the innermost
-/// outline holding the vertex, none of whose rings holds it, unless a
-/// hole of its own holding the vertex lies inside it, which takes the
-/// vertex out of its region. Section loops are disjoint, so one loop
-/// lies inside another exactly when a vertex of it does. A slit lies on
-/// edges its side's material wraps round, so it lies in some section
-/// region, clear of every loop.
+/// A face's region is its outline less its rings, every hole of the
+/// section among them ([`nest_hole_sections`]). So the holder is the
+/// innermost outline holding the vertex, none of whose rings holds it,
+/// among the outlines that may hold the slit at all: those of the slit's
+/// own operand solid ([`section_loops::may_hold`]). Those loops are
+/// disjoint, so one lies inside another exactly when a vertex of it
+/// does. A slit lies on edges its side's material wraps round, so it
+/// lies in some region of its own piece's section, clear of every loop.
 ///
 /// # Errors
 ///
@@ -1795,10 +2481,11 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
     slit: FaceKey,
     side: PlaneSide,
     naming: &SplitNaming,
-    normal: Vec3<T>,
-    band: geom_core::Band,
+    plane: geom::Frame<T>,
+    solids: Option<&super::OperandSolids>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let slit_loop = body
         .get_face(slit)
         .ok_or(unresolved(EntityId::Face(slit)))?
@@ -1808,26 +2495,27 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
             .map_err(|key| SplitFinishError::Desync(FinishDesync::Unresolved(key)))
     };
     let q = at(slit_loop)?;
-    let side_normal = section_loops::section_normal(normal, side);
     let read = |l, p| {
-        point_in_loop(body, l, side_normal, p, band)
+        point_in_loop(body, l, plane, p, band)
             .map_err(|error| SplitFinishError::SlitHoming { slit, error })
     };
     let unplaced = |in_hole| Err(SplitFinishError::SlitUnplaced { slit, in_hole });
-    // The outlines whose own rings leave the vertex inside them, and the
-    // holes on faces of their own that hold it.
-    let (mut outlines, mut holes, mut in_hole) = (Vec::new(), Vec::new(), false);
+    // The outlines whose own rings leave the vertex inside them: every
+    // section face of the side is an outline, its holes its rings
+    // (`nest_hole_sections`).
+    let (mut outlines, mut in_hole) = (Vec::new(), false);
     for face in side_sections(naming, side) {
         let data = body
             .get_face(face)
             .ok_or(unresolved(EntityId::Face(face)))?;
+        if !section_loops::may_hold(body, solids, data.outer, slit_loop).map_err(
+            |section_loops::Torn(key)| SplitFinishError::Desync(FinishDesync::Unresolved(key)),
+        )? {
+            continue;
+        }
         match read(data.outer, q)? {
             LoopContainment::Out => continue,
-            LoopContainment::OnBoundary => return unplaced(!data.sense),
-            LoopContainment::In if !data.sense => {
-                holes.push(data.outer);
-                continue;
-            }
+            LoopContainment::OnBoundary => return unplaced(false),
             LoopContainment::In => {}
         }
         let mut held = true;
@@ -1855,19 +2543,14 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         if all {
-            innermost.push((face, l));
+            innermost.push(face);
         }
     }
-    let (parent, outline) = match innermost[..] {
+    let parent = match innermost[..] {
         [one] => one,
-        [] if outlines.is_empty() => return unplaced(in_hole || !holes.is_empty()),
+        [] if outlines.is_empty() => return unplaced(in_hole),
         _ => return Err(SplitFinishError::NestingContradiction { hole: slit }),
     };
-    for &hole in &holes {
-        if inside(hole, outline)? {
-            return unplaced(true);
-        }
-    }
     ring_into(body, slit, parent, tol)
 }
 
@@ -1892,18 +2575,20 @@ pub(crate) fn section_plane_restatements<T: Decide>(
     let mut out: Vec<(EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> = Vec::new();
     for (_, members, _) in view.boundary_by_loop() {
         for member in members {
+            // loop-discard: audited — an Empty loop holds no edge, so it has no description to
+            // restate; describe_section_boundary, which re-describes the same loops right after,
+            // steps over it the same way
             let BoundaryMember::Edge {
-                ek: edge,
-                edge: edge_data,
-                ..
+                edge: edge_data, ..
             } = member
             else {
                 continue;
             };
+            let edge = edge_data.key();
             if !stranded.contains(&edge) || out.iter().any(|(e, _)| *e == edge) {
                 continue;
             }
-            let geom = body.edge_curve_linked(edge, edge_data);
+            let geom = edge_data.curve();
             let Some(curve) = geom.certified() else {
                 continue;
             };
@@ -1991,16 +2676,14 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let p0 = body.resolve_vertex_point(start, crate::live::Proven);
         let p1 = body.resolve_vertex_point(end, crate::live::Proven);
         let (surf_self, surf_other) = (
-            body.proven_face(face).surface(),
-            body.proven_face(other_face).surface(),
+            body.proven_face(face).expect_described(),
+            body.proven_face(other_face).expect_described(),
         );
-        let existing = body
-            .edge_curve_linked(edge, &edge_data)
-            .certified()
-            .cloned();
+        let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach = crate::wedge_reach(body, [face, other_face], carrier, interval);
+        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
@@ -2043,19 +2726,19 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                         unreachable!("{edge:?} has a certified carrier and two live faces")
                     });
                 match verdict {
-                    geom_brep::WedgeVerdict::InBand(escalation) => {
+                    geom_brep::WedgeClass::InBand(escalation) => {
                         return Err(SplitFinishError::WedgeEscalated { edge, escalation });
                     }
-                    geom_brep::WedgeVerdict::Mixed(stations) => {
+                    geom_brep::WedgeClass::Mixed(stations) => {
                         return Err(SplitFinishError::SmoothJoinRefuted {
                             edge,
                             mixed: Some(stations),
                         });
                     }
-                    geom_brep::WedgeVerdict::Crease { .. } => {
+                    geom_brep::WedgeClass::Crease => {
                         return Err(SplitFinishError::SmoothJoinRefuted { edge, mixed: None });
                     }
-                    geom_brep::WedgeVerdict::End { .. } | geom_brep::WedgeVerdict::Lamina
+                    geom_brep::WedgeClass::End { .. } | geom_brep::WedgeClass::Lamina
                         if !matches!(surf_other, Surface::Plane { .. }) =>
                     {
                         return Err(SplitFinishError::KnifeEdge(KnifeEdge {
@@ -2063,12 +2746,19 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                             at: KnifeEdgeSite::Edge(edge),
                         }));
                     }
-                    geom_brep::WedgeVerdict::Seam { .. }
-                    | geom_brep::WedgeVerdict::End { .. }
-                    | geom_brep::WedgeVerdict::Lamina => {}
+                    geom_brep::WedgeClass::Seam { .. }
+                    | geom_brep::WedgeClass::End { .. }
+                    | geom_brep::WedgeClass::Lamina => {}
                 }
                 // What the join stores is what its wedge demands, and
-                // a settled tangency demands a description.
+                // a settled tangency demands a description: only a mixed
+                // or in-band class has none (`WedgeWalk::description`),
+                // and both returned above. Beside a spline face a seam or
+                // a wedge end does not reach here (no span carries its
+                // tangency, so it is in band at `WedgeRung::Span`), and a
+                // lamina there is stored by its bend, the conventional
+                // description outside the tangency certificate's lane
+                // (`Settled::tangency`).
                 let Ok(demanded) = demanded else {
                     unreachable!("{edge:?}'s settled tangency demands a description")
                 };
@@ -2205,7 +2895,7 @@ impl ShellSides {
 }
 
 /// **The side of a shell no section touches**: every off-plane point of
-/// it reads the same side, so the ladder ([`geom_brep::ladder::climb`],
+/// it reads the same side, so the ladder ([`geom_core::ladder::climb`],
 /// [`Answering::Any`]) reads its cached vertex verdicts (face and cycle
 /// order), then, for a shell whose every vertex is ON, the first curved
 /// edge whose mid-parameter point is off the plane (`split_edge_side`):
@@ -2214,7 +2904,7 @@ impl ShellSides {
 /// where no later reading decides a side. `None` where every reading
 /// is ON.
 ///
-/// [`Answering::Any`]: geom_brep::ladder::Answering::Any
+/// [`Answering::Any`]: geom_core::ladder::Answering::Any
 fn shell_side<T: Decide>(
     body: &Body<T>,
     shell: ShellKey,
@@ -2222,7 +2912,7 @@ fn shell_side<T: Decide>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<Option<PlaneSide>, SplitFinishError> {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     enum Reading<T: Decide> {
         Vertex(VertexKey),
         Edge(EdgeKey, geom::Curve3<T>, (T, T)),
@@ -2239,16 +2929,18 @@ fn shell_side<T: Decide>(
             if seen_v.insert(vertex, ()).is_none() {
                 vertices.push(Reading::Vertex(vertex));
             }
-            let BoundaryMember::Edge { ek, edge, .. } = member else {
+            // loop-discard: audited — a blind spot, not a covered one — a lone-vertex loop holds
+            // the shell's only reading of that vertex, and skipping it can leave a shell whose one
+            // off-plane vertex is lone unplaced (refused Corrupt or UnclassifiableComponent, never
+            // misplaced); work/onecopy/a-shell-whose-only-off-plane-vertex-is-lone-is-unplaced.md
+            let BoundaryMember::Edge { edge, .. } = member else {
                 continue;
             };
+            let ek = edge.key();
             if seen_e.insert(ek, ()).is_some() {
                 continue;
             }
-            let Some(curve) = body
-                .get_curve_geom(edge.curve)
-                .and_then(crate::null::CurveGeom::certified)
-            else {
+            let Some(curve) = edge.certified() else {
                 continue;
             };
             if curve.carrier().is_curved() {
@@ -2256,6 +2948,7 @@ fn shell_side<T: Decide>(
             }
         }
     }
+    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
     match climb(
         Answering::Any,
         vertices.into_iter().chain(edges),
@@ -2264,17 +2957,13 @@ fn shell_side<T: Decide>(
                 Some(&side @ (PlaneSide::Above | PlaneSide::Below)) => Rung::Answers(side),
                 Some(PlaneSide::On) | None => Rung::Passes,
             },
-            Reading::Edge(edge, carrier, (t0, t1)) => {
-                let mid = carrier.eval(geom::bracket_mid((t0, t1)));
-                let offset = geom::plane_offset(plane.origin, plane.normal.get(), mid);
-                Rung::decide(
-                    "split_edge_side",
-                    geom_core::Margin::of(offset),
-                    band,
-                    |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
-                )
-                .map_kept(|diag| (edge, diag))
-            }
+            Reading::Edge(edge, carrier, span) => Rung::decide(
+                SPLIT_EDGE_SIDE,
+                geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
+                band,
+                |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
+            )
+            .map_kept(|diag| (edge, diag)),
         },
     ) {
         Climb::Answered { answer, .. } => Ok(Some(answer)),
@@ -2285,21 +2974,21 @@ fn shell_side<T: Decide>(
     }
 }
 
-/// The section's in-plane u axis ([`section_loops::chord_u_ref`] of
-/// the below loop, on the split's plane). Two adjacent corners of a
+/// The section's frame ([`section_loops::chord_frame`] of the below
+/// loop, on the split's plane), standing at the world origin. Two adjacent corners of a
 /// loop are distinct certified endpoints, so a chord is nonzero.
-fn below_chord_u_ref<T: Decide>(
+fn below_chord_frame<T: Decide>(
     body: &Body<T>,
     section: &CompletedSection,
     normal: UnitVec3<T>,
-) -> Result<Vec3<T>, SplitFinishError> {
+) -> Result<geom_core::RigidMotion<T>, SplitFinishError> {
     let points = loop_points_of(body, section.below_loop).map_err(|fault| {
         SplitFinishError::Desync(match fault {
             LoopStartsFault::Unresolved(key) => FinishDesync::Unresolved(key),
             LoopStartsFault::LoneVertex { face } => FinishDesync::LoopNotACycle { face },
         })
     })?;
-    Ok(section_loops::chord_u_ref(
+    Ok(section_loops::chord_frame(
         body,
         section.below_loop,
         &points,
@@ -2325,6 +3014,170 @@ fn section_sense<T: crate::props::AtRestPolicy>(
             SplitFinishError::SectionWindingUndecided { face, diag }
         }
     })
+}
+
+/// K name: a curved edge's mid-parameter point, its signed distance
+/// from the split plane (metres) ([`edge_mid_offset`]).
+const SPLIT_EDGE_SIDE: &str = "split_edge_side";
+
+/// The signed offset from `plane` of `carrier`'s point at the middle of
+/// `span`: the one reading of a curved edge's side, by [`shell_side`]
+/// and by [`held_in_half_space`].
+fn edge_mid_offset<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    plane: &super::SplitPlane<T>,
+) -> T {
+    let mid = carrier.eval(geom::bracket_mid(span));
+    geom::plane_offset(plane.origin, plane.normal.get(), mid)
+}
+
+/// **Each side holds only cells in its own closed half-space**, read
+/// before its gate: the postcondition the carry's parted-record rule
+/// leans on (a record whose cells reach the cut by an ON vertex is
+/// consumed as a meeting across it, which is sound only where no cell
+/// lies across). The sides were sorted by the reduce's cached vertex
+/// verdicts. This reads each side's vertices against those verdicts
+/// again, which catches a shell binned on the wrong side but not a wrong
+/// verdict, and measures its curved edges and its unarmed faces against
+/// the plane.
+///
+/// - **A vertex** holds the reduce's verdict ([`SplitReduction::sides`]):
+///   ON, or the side's own. Every vertex the finish holds has one: the
+///   operand's, the crossings and the null-edge copies.
+/// - **An edge** ([`edge_held`]): a line's offset from the plane is
+///   affine along it, so its ends bound it. A curved edge's
+///   mid-parameter point is read at the run's band, and a sign decided
+///   across refuses. Where both its ends are ON, that point decides the
+///   whole span: only a conic gets there, and a conic's offset in its
+///   angle, `a·cos t + b·sin t + c`, equal at the span's two ends, is
+///   symmetric about the span's middle, so the middle is its extreme
+///   (a closed conic's one vertex is a tangency, since the reduce cut it
+///   at any other meeting). A point read in band then holds the span
+///   within the band, which is not across. A curved edge of any other
+///   carrier with both ends ON refuses (`NotConic`): the carrier gate
+///   keeps a spline clear of the plane, and admits a spiric whole, so
+///   no reading here vouches for one's midpoint. An edge with no
+///   certified carrier refuses (`Uncertified`).
+/// - **A face**: a face of a kind the split cuts
+///   ([`super::classify::armed`]) is ruled: its offset is affine along
+///   each ruling, and every ruling segment of a face ends on its
+///   boundary, so its edges bound it. A face of any other kind passed
+///   the carrier gate only clear of the plane, and its reach along the
+///   normal ([`crate::census::face_reach_toward`], an enclosure at the
+///   body's scalar) is read clear on the side's side.
+///
+/// Each reading is a decision at the run's band on a value the scalar
+/// encloses: an `f64` offset carries its own rounding into the margin,
+/// and a certifying scalar's interval does the same. A refusal is a cell
+/// decided across, or one no reading here vouches for.
+///
+/// # Errors
+///
+/// [`SplitFinishError::CellOffItsSide`], naming the first cell, in
+/// vertex, edge then face arena order.
+fn held_in_half_spaces<T: crate::props::AtRestPolicy>(
+    (above, below): &(RawPart<T>, RawPart<T>),
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    plane: &super::SplitPlane<T>,
+    tol: Tol,
+) -> Result<(), SplitFinishError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
+    for (side, part) in [(PlaneSide::Above, above), (PlaneSide::Below, below)] {
+        if let RawPart::Body(body) = part {
+            held_in_half_space(body, side, sides, plane, band).map_err(|(cell, reading)| {
+                SplitFinishError::CellOffItsSide {
+                    side,
+                    cell,
+                    reading,
+                }
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// [`held_in_half_spaces`] on one side's body: the first cell it does
+/// not hold, with what was read of it.
+fn held_in_half_space<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    side: PlaneSide,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    plane: &super::SplitPlane<T>,
+    band: geom_core::Band,
+) -> Result<(), (EntityId, HalfSpaceReading)> {
+    for (vertex, _) in body.vertex_points() {
+        match sides.get(vertex) {
+            Some(&verdict) if verdict == side.opposite() => {
+                return Err((EntityId::Vertex(vertex), HalfSpaceReading::Verdict(verdict)));
+            }
+            Some(_) => {}
+            None => return Err((EntityId::Vertex(vertex), HalfSpaceReading::Unrecorded)),
+        }
+    }
+    for edge in body.edge_views() {
+        let cell = EntityId::Edge(edge.key());
+        let curve = edge
+            .certified()
+            .ok_or((cell, HalfSpaceReading::Uncertified))?;
+        let ends_on = body.edge_vertices(edge.key()).is_some_and(|(a, b)| {
+            [a, b]
+                .into_iter()
+                .all(|v| sides.get(v) == Some(&PlaneSide::On))
+        });
+        edge_held(curve.carrier(), curve.params(), ends_on, side, plane, band)
+            .map_err(|reading| (cell, reading))?;
+    }
+    for face in body.face_views() {
+        let key = face.key();
+        let kind = face
+            .surface()
+            .map_err(|crate::Pending| (EntityId::Face(key), HalfSpaceReading::Reach))?
+            .kind();
+        if super::classify::armed(kind) {
+            continue;
+        }
+        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
+        if !super::classify::reach_clears_on(reach, plane, side, band) {
+            return Err((EntityId::Face(key), HalfSpaceReading::Reach));
+        }
+    }
+    Ok(())
+}
+
+/// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
+/// `span`, both of whose ends are ON where `ends_on`, holds on `side`.
+fn edge_held<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    ends_on: bool,
+    side: PlaneSide,
+    plane: &super::SplitPlane<T>,
+    band: geom_core::Band,
+) -> Result<(), HalfSpaceReading> {
+    if !carrier.is_curved() {
+        return Ok(());
+    }
+    if ends_on
+        && !matches!(
+            carrier,
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+        )
+    {
+        return Err(HalfSpaceReading::NotConic);
+    }
+    // A point read in band is no evidence of material across: only a
+    // decided sign refuses.
+    match crate::validate::decide_reported(
+        SPLIT_EDGE_SIDE,
+        geom_core::Margin::of(edge_mid_offset(carrier, span, plane)),
+        band,
+    ) {
+        Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => {
+            Err(HalfSpaceReading::Point(d.margin))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Classifies one component shell (module docs): section-face seeds,
@@ -2402,7 +3255,7 @@ mod torn_hop_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(geom::Surface::Plane { origin, .. }) if (origin.z - 0.5).abs() < 1e-12
+                    Ok(geom::Surface::Plane { frame, .. }) if (frame.origin().z - 0.5).abs() < 1e-12
                 )
             })
             .map(|(k, _)| k)
@@ -2484,8 +3337,8 @@ mod smooth_arm_rows {
             .find(|(_, f)| {
                 matches!(
                     body.get_surface(f.surface),
-                    Some(Surface::Plane { origin, normal, .. })
-                        if (origin.z - 0.5).abs() < 1e-12 && normal.z.abs() == 1.0
+                    Ok(Surface::Plane { frame, .. })
+                        if (frame.origin().z - 0.5).abs() < 1e-12 && frame.axis().z.abs() == 1.0
                 )
             })
             .map(|(k, _)| k)
@@ -2504,11 +3357,16 @@ mod smooth_arm_rows {
         };
         let other = body.face_of_half_edge(mate).unwrap();
         let s_other = body.get_face(other).unwrap().surface;
-        let Some(Surface::Plane { normal, .. }) = body.get_surface(s_self).cloned() else {
+        let Ok(Surface::Plane {
+            frame: carrier_frame,
+            ..
+        }) = body.get_surface(s_self).cloned()
+        else {
             panic!("the section face is planar");
         };
-        let outward_up = (normal.z > 0.0) == sense_self;
-        body.get_face_mut(other).unwrap().sense = outward_up;
+        let normal = carrier_frame.axis();
+        let outward_up = (normal.z > 0.0) == sense_self.same_sense();
+        body.get_face_mut(other).unwrap().sense = geom_brep::FaceSense::of_same_sense(outward_up);
         let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
@@ -2534,10 +3392,8 @@ mod smooth_arm_rows {
     /// [`cylinder_under`] of radius `r`.
     fn cylinder_of_radius_under(mid: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
         Surface::Cylinder {
-            origin: mid - Vec3::unit_z() * r,
-            axis,
-            radius: r,
-            u_ref: Vec3::unit_z(),
+            frame: geom::Frame::new(mid - Vec3::unit_z() * r, axis, Vec3::unit_z()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         }
     }
 
@@ -2546,7 +3402,8 @@ mod smooth_arm_rows {
     /// section's: the two faces' outward normals opposed at the contact.
     fn opposed_wall(r: f64) -> (SectionEdge, FaceKey) {
         let mut edge = section_edge();
-        edge.body.surfaces[edge.s_other] = cylinder_of_radius_under(edge.mid, edge.along, r);
+        *edge.body.surface_mut(edge.s_other).unwrap() =
+            cylinder_of_radius_under(edge.mid, edge.along, r);
         let wall = edge
             .body
             .faces()
@@ -2592,7 +3449,10 @@ mod smooth_arm_rows {
         let band = Band::linear(tol()).unwrap();
         let reach = {
             let fx = section_edge();
-            crate::edge_wedge_reach(&fx.body, fx.edge).unwrap().length()
+            crate::edge_wedge_reach(&fx.body, fx.edge, band)
+                .unwrap()
+                .below()
+                .length()
         };
         let mean = (band.zero() * band.escalate()).sqrt();
         let (mut fx, _) = opposed_wall(reach * reach / (2.0 * mean));
@@ -2628,7 +3488,7 @@ mod smooth_arm_rows {
             along,
             ..
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, Vec3::unit_z().cross(along));
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, Vec3::unit_z().cross(along));
         let band = Band::linear(tol()).unwrap();
         match super::describe_section_boundary(&mut body, face, band, tol()) {
             Err(SplitFinishError::WedgeEscalated {
@@ -2683,11 +3543,9 @@ mod smooth_arm_rows {
             } = section_edge();
             let cos = (1.0 - sin * sin).sqrt();
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
-            body.surfaces[s_other] = Surface::Cylinder {
-                origin: mid - lean,
-                axis: along,
-                radius: 1.0,
-                u_ref: lean,
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
+                frame: geom::Frame::new(mid - lean, along, lean),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let refusal = super::describe_section_boundary(&mut body, face, band, tol())
                 .expect_err("a refused pairing refuses the split");
@@ -2726,11 +3584,9 @@ mod smooth_arm_rows {
             // The offer is true: just below it, the same pose describes.
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
-            body.surfaces[s_other] = Surface::Cylinder {
-                origin: mid - lean,
-                axis: along,
-                radius: 1.0,
-                u_ref: lean,
+            *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
+                frame: geom::Frame::new(mid - lean, along, lean),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
             if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
@@ -2760,7 +3616,7 @@ mod smooth_arm_rows {
             mid,
             along,
         } = section_edge();
-        body.surfaces[s_other] = cylinder_under(mid, along);
+        *body.surface_mut(s_other).unwrap() = cylinder_under(mid, along);
         let curve = body.get_edge(edge).unwrap().curve;
         let mut spec = body
             .get_curve_geom(curve)
@@ -2774,18 +3630,14 @@ mod smooth_arm_rows {
         };
         body.set_edge_curve(edge, spec, tol())
             .expect("plane against a unit cylinder along the edge certifies tangent");
-        let Some(Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+        let Ok(Surface::Plane {
+            frame: carrier_frame,
         }) = body.get_surface(s_self).cloned()
         else {
             panic!("the section face is planar");
         };
-        body.surfaces[s_other] = Surface::Plane {
-            origin,
-            normal,
-            u_ref,
+        *body.surface_mut(s_other).unwrap() = Surface::Plane {
+            frame: carrier_frame,
         };
         let band = Band::linear(tol()).unwrap();
         super::describe_section_boundary(&mut body, face, band, tol())
@@ -2886,7 +3738,7 @@ mod edge_on_faces_rows {
 
     use super::{SplitFinishError, of_attachment};
     use crate::entity::EdgeKey;
-    use crate::euler::{EulerOpError, RechartDoor};
+    use crate::euler::EulerOpError;
     use crate::geometry::SurfaceKey;
 
     /// **A section-boundary line chord's residual read in band is the
@@ -2913,15 +3765,9 @@ mod edge_on_faces_rows {
             sample: 8,
             cause: in_band(predicate),
         };
-        let at_both_doors = |error: CertifyError| {
-            [
-                EulerOpError::Certification { error },
-                EulerOpError::RechartFalsifies {
-                    door: RechartDoor::SetFaceSurfacesDescribing,
-                    edge,
-                    error,
-                },
-            ]
+        let keyed_or_minted = |error: CertifyError| {
+            [crate::EdgeSubject::Keyed(edge), crate::EdgeSubject::Minted]
+                .map(|edge| EulerOpError::DescriptionUncertified { edge, error })
         };
         for (check, predicate) in [
             (
@@ -2930,7 +3776,7 @@ mod edge_on_faces_rows {
             ),
             (CertCheck::ChartResidual, "pcurve_map_residual"),
         ] {
-            for refusal in at_both_doors(escalated(check, predicate)) {
+            for refusal in keyed_or_minted(escalated(check, predicate)) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
                 assert!(
                     matches!(
@@ -2979,7 +3825,7 @@ mod edge_on_faces_rows {
             escalated(CertCheck::Transversality, "dihedral_wedge"),
         ];
         for error in kernels {
-            for refusal in at_both_doors(error) {
+            for refusal in keyed_or_minted(error) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
                 assert!(
                     matches!(got, SplitFinishError::Euler(ref e) if *e == refusal),
@@ -3105,7 +3951,9 @@ mod whole_body_side_rows {
     fn a_shell_whose_one_vertex_is_lone_reads_that_vertexs_side() {
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(Point3::new(0.0, 1.0, 1.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 1.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::Above);
         match whole_body_side(body, &sides, &plane(Vec3::unit_z(), 0.0, tol), tol) {
@@ -3119,7 +3967,7 @@ mod whole_body_side_rows {
 
     /// **An offset that is not finite is a limit, not a side**: a plane
     /// whose origin lies at infinity puts every arc's midpoint `+∞` off
-    /// it, which reads no sign ([`geom_brep::ladder::decided`]), so the
+    /// it, which reads no sign ([`geom_core::ladder::decided`]), so the
     /// side refuses on the unreadable margin rather than answering Above.
     #[test]
     fn an_infinite_offset_refuses_on_an_unreadable_margin() {
@@ -3173,7 +4021,7 @@ mod desync_rows {
 
     use super::{
         CompletedSection, FinishDesync, PlaneSide, SectionKind, SplitFinishError,
-        below_chord_u_ref, classify_shell, whole_body_side,
+        below_chord_frame, classify_shell, whole_body_side,
     };
     use crate::body::Body;
     use crate::entity::{EntityId, FaceKey, LoopKey, ShellKey, SolidKey, VertexKey};
@@ -3217,7 +4065,9 @@ mod desync_rows {
             "two solids"
         );
         let mut hollow = Body::<f64>::new();
-        let seed = hollow.mvfs(Point3::new(0.0, 0.0, 1.0), true).unwrap();
+        let seed = hollow
+            .mvfs(Point3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         hollow.solids[seed.solid].shells.clear();
         assert!(
             matches!(
@@ -3236,7 +4086,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::On);
         let cut = classify_shell(
@@ -3270,7 +4122,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let stale = classify_shell(
             &body,
             ShellKey::default(),
@@ -3295,7 +4149,7 @@ mod desync_rows {
             below_loop,
             kind: SectionKind::Area { slit: Vec::new() },
         };
-        let lone = below_chord_u_ref(&body, &section(seed.r#loop), normal);
+        let lone = below_chord_frame(&body, &section(seed.r#loop), normal);
         assert!(
             matches!(
                 lone,
@@ -3304,7 +4158,7 @@ mod desync_rows {
             ),
             "a lone-vertex loop: {lone:?}"
         );
-        let torn = below_chord_u_ref(&body, &section(LoopKey::default()), normal);
+        let torn = below_chord_frame(&body, &section(LoopKey::default()), normal);
         assert!(
             matches!(
                 torn,
@@ -3333,7 +4187,7 @@ mod desync_rows {
                 FinishDesync::MergePlaceholders {
                     side: PlaneSide::Above,
                 },
-                "placeholder faces",
+                "pending faces",
             ),
             (
                 FinishDesync::NullEdgeUncopied { vertex },
@@ -3375,5 +4229,343 @@ mod desync_rows {
             empty.contains("Recourse:") && !empty.contains(defect_ending(Reading::Build)),
             "an empty operand is the caller's: {empty}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod parted_on_the_cut {
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::{RawPart, Sides};
+    use crate::body::Body;
+
+    /// **A record the cut parts is consumed only where each cell reaches
+    /// the cut** (`crates/topo/README.md`, the carry). Two bricks united
+    /// along the line `(1, 1, z)`, their pinch's vertex-pair record, split
+    /// by `x = 1`, which puts a brick on each side: carried through the
+    /// split's lineage, the record is consumed, its two cells on vertices
+    /// the split decided ON. The same carry with the ON set emptied, a
+    /// lineage defect, refuses it `Parted`. Red on a carry that consumes
+    /// every parted record, or none.
+    #[test]
+    fn a_parted_record_is_consumed_only_on_the_cut() {
+        let tol = Tol::witness();
+        let brick = |x, y| {
+            crate::test_support::finished(
+                "a brick",
+                crate::test_support_fixtures::brick::<f64>(x, y, (0.0, 1.0), tol),
+                tol,
+            )
+        };
+        let crate::BooleanResult::Body(pinch) = crate::union(
+            &brick((0.0, 1.0), (0.0, 1.0)),
+            &brick((1.0, 2.0), (1.0, 2.0)),
+            tol,
+        )
+        .unwrap() else {
+            panic!("the pinch is empty");
+        };
+        let records = crate::FinishedBody::records(&pinch.body).clone();
+        assert!(!records.is_empty(), "the pinch holds its record");
+        let mut operand = Body::clone(&pinch.body);
+        operand.merge_all_solids().unwrap();
+        let plane = crate::test_support::split_plane(
+            Point3::new(1.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            tol,
+        );
+        let (above, below, mut naming, ..) =
+            super::super::split_direct(&operand, &plane, None, tol)
+                .unwrap()
+                .into_parts();
+        let body = |p: RawPart<f64>| match p {
+            RawPart::Body(b) => b,
+            RawPart::Empty => panic!("a brick lies on each side"),
+        };
+        let (above, below) = (body(above), body(below));
+        let band = geom_core::Band::linear(tol).unwrap();
+        let carry = |naming: &super::SplitNaming| {
+            Sides::of(Some(&above), Some(&below), naming).carried_across(&records, band, None)
+        };
+        let on = carry(&naming).expect("the record parted on the cut is consumed");
+        assert!(
+            on.above.is_empty() && on.below.is_empty(),
+            "neither side carries the parted record: {on:?}"
+        );
+        naming.on_vertices.clear();
+        assert!(
+            matches!(
+                carry(&naming),
+                Err(crate::CarryRefusal::Parted { record: 0 })
+            ),
+            "with no vertex on the cut the parted record refuses"
+        );
+    }
+}
+
+/// **Each side holds only cells in its closed half-space**
+/// ([`held_in_half_spaces`]), read on each arm.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod half_space_rows {
+    use geom_core::{Band, Point3, Tol, Vec3};
+    use slotmap::SecondaryMap;
+
+    use super::{HalfSpaceReading, RawPart, SplitFinishError, edge_held, held_in_half_spaces};
+    use crate::body::Body;
+    use crate::carve::carve;
+    use crate::entity::{EntityId, VertexKey};
+    use crate::splitting::PlaneSide;
+    use crate::test_support_fixtures::{
+        CylFrame, cube_into, cyl_wall_sheet, sphere_cap, split_plane,
+    };
+
+    /// Each vertex's verdict by its height against `z = 0`, as the
+    /// reduce would read it at a clear offset; `on` for every vertex at
+    /// `z = 0`.
+    fn verdicts(body: &Body<f64>) -> SecondaryMap<VertexKey, PlaneSide> {
+        body.vertex_points()
+            .map(|(v, p)| {
+                let side = match p.z {
+                    z if z > 0.0 => PlaneSide::Above,
+                    z if z < 0.0 => PlaneSide::Below,
+                    _ => PlaneSide::On,
+                };
+                (v, side)
+            })
+            .collect()
+    }
+
+    fn the_refusal(got: Result<(), SplitFinishError>) -> (PlaneSide, EntityId, HalfSpaceReading) {
+        match got {
+            Err(SplitFinishError::CellOffItsSide {
+                side,
+                cell,
+                reading,
+            }) => (side, cell, reading),
+            other => panic!("the side's cell refuses as CellOffItsSide: {other:?}"),
+        }
+    }
+
+    /// **The mutant: a shell binned on the wrong side.** Two unit cubes
+    /// in one solid, one over `z ∈ [1, 2]` and one under `z ∈ [−2, −1]`,
+    /// the plane `z = 0` between them. Binned honestly, each side holds;
+    /// with the lower cube's shell sent above (the classification's
+    /// verdict flipped for that one shell), the above side refuses at a
+    /// vertex of it, by the verdict that put it below. Red where the
+    /// postcondition is not read: nothing before the side's gate measures
+    /// the sorted shells against the plane.
+    #[test]
+    fn a_shell_sent_to_the_wrong_side_refuses_at_its_vertex() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z + 1.0), tol);
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z - 2.0), tol);
+        let solid = body.merge_all_solids().unwrap().expect("one solid");
+        let sides = verdicts(&body);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), tol);
+        let shells: Vec<_> = body.shells_of_solid(solid).unwrap().to_vec();
+        let below_of = |shell| {
+            let face = body.get_shell(shell).unwrap().faces[0];
+            body.linked_face(face, EntityId::Shell(shell), "faces")
+                .boundary()
+                .all(|m| sides.get(m.vertex()) == Some(&PlaneSide::Below))
+        };
+        let (lower, upper): (Vec<_>, Vec<_>) = shells.iter().partition(|&&s| below_of(s));
+        assert_eq!((lower.len(), upper.len()), (1, 1), "one cube each side");
+        let honest = (
+            RawPart::Body(carve(&body, solid, &upper).unwrap()),
+            RawPart::Body(carve(&body, solid, &lower).unwrap()),
+        );
+        assert!(
+            held_in_half_spaces(&honest, &sides, &plane, tol).is_ok(),
+            "each cube holds on its own side"
+        );
+        let flipped = (
+            RawPart::Body(carve(&body, solid, &shells).unwrap()),
+            RawPart::Empty,
+        );
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&flipped, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Above, "the side holding the lower cube");
+        let EntityId::Vertex(v) = cell else {
+            panic!("a vertex of the lower cube names the refusal: {cell:?}")
+        };
+        assert_eq!(sides.get(v), Some(&PlaneSide::Below), "{v:?}");
+        assert!(
+            matches!(reading, HalfSpaceReading::Verdict(PlaneSide::Below)),
+            "{reading:?}"
+        );
+    }
+
+    /// **A vertex the reduce never placed refuses**: the two cubes binned
+    /// honestly, with one vertex's verdict dropped, refuse at that vertex
+    /// as `Unrecorded`. Red where a vertex with no verdict is passed.
+    #[test]
+    fn a_vertex_with_no_verdict_refuses_unrecorded() {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        cube_into(&mut body, |x, y, z| Point3::new(x, y, z + 1.0), tol);
+        let mut sides = verdicts(&body);
+        let (dropped, _) = body.vertex_points().nth(3).expect("a cube has 8 vertices");
+        sides.remove(dropped);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), tol);
+        let part = (RawPart::Body(body), RawPart::Empty);
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&part, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Above);
+        assert_eq!(
+            cell,
+            EntityId::Vertex(dropped),
+            "the vertex with no verdict"
+        );
+        assert!(
+            matches!(reading, HalfSpaceReading::Unrecorded),
+            "{reading:?}"
+        );
+    }
+
+    /// **A curved edge's midpoint read in band refuses nothing; one decided
+    /// across refuses.** The half-cylinder wall below the plane `y = h`,
+    /// its vertices at `y = 0` honestly `Below`: with its arcs' midpoints
+    /// (`y = 1`) in band of the plane the side holds, and with them decided
+    /// past it the side refuses at an arc. Red where an in-band midpoint
+    /// refuses.
+    #[test]
+    fn an_arc_read_in_band_holds_and_one_decided_across_refuses() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = |offset: f64| {
+            let mut body = Body::new();
+            cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(1.0),
+                (0.0, core::f64::consts::PI),
+                (0.0, 1.0),
+                tol,
+            );
+            let sides = body
+                .vertex_points()
+                .map(|(v, _)| (v, PlaneSide::Below))
+                .collect();
+            let plane = split_plane(Point3::new(0.0, 1.0 - offset, 0.0), Vec3::unit_y(), tol);
+            held_in_half_spaces(&(RawPart::Empty, RawPart::Body(body)), &sides, &plane, tol)
+        };
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        assert!(at(in_band).is_ok(), "an in-band midpoint is not across");
+        let (_, cell, reading) = the_refusal(at(2.0 * band.escalate()));
+        assert!(matches!(cell, EntityId::Edge(_)), "an arc: {cell:?}");
+        assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
+    }
+
+    /// **A spline between two ON ends refuses rather than read at a
+    /// point**: a cubic arch whose ends lie on the plane `y = 0` and which
+    /// bulges above it is not placed by its midpoint, on either side;
+    /// a circle arc in the same place is. Red where any curved carrier is
+    /// read at its midpoint.
+    #[test]
+    fn a_spline_with_both_ends_on_refuses_not_conic() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let p = |x, y| Point3::new(x, y, 0.0);
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                knots,
+                vec![p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        for side in [PlaneSide::Above, PlaneSide::Below] {
+            let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
+            assert!(
+                matches!(got, Err(HalfSpaceReading::NotConic)),
+                "{side:?}: {got:?}"
+            );
+        }
+        let circle = geom::Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(2.0),
+        ));
+        let half = (0.0, core::f64::consts::PI);
+        assert!(
+            edge_held(&circle, half, true, PlaneSide::Above, &plane, band).is_ok(),
+            "the arc above holds above"
+        );
+        assert!(
+            matches!(
+                edge_held(&circle, half, true, PlaneSide::Below, &plane, band),
+                Err(HalfSpaceReading::Point(_))
+            ),
+            "the arc above is decided across from below"
+        );
+    }
+
+    /// **A curved edge is read where its vertices say nothing**: a
+    /// half-cylinder wall whose four vertices lie on the plane `y = 0`
+    /// and whose two arcs bulge to `y = 1`. It holds above, and below it
+    /// refuses at an arc, decided across. Red where an edge is read by
+    /// its ends alone.
+    #[test]
+    fn an_arc_across_the_plane_refuses_where_its_ends_are_on() {
+        let tol = Tol::witness();
+        let mut body = Body::new();
+        cyl_wall_sheet(
+            &mut body,
+            CylFrame::canonical(1.0),
+            (0.0, core::f64::consts::PI),
+            (0.0, 1.0),
+            tol,
+        );
+        let sides = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::On))
+            .collect();
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        let above = (RawPart::Body(body.clone()), RawPart::Empty);
+        assert!(
+            held_in_half_spaces(&above, &sides, &plane, tol).is_ok(),
+            "the wall holds above"
+        );
+        let below = (RawPart::Empty, RawPart::Body(body));
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&below, &sides, &plane, tol));
+        assert_eq!(side, PlaneSide::Below);
+        assert!(matches!(cell, EntityId::Edge(_)), "an arc: {cell:?}");
+        assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
+    }
+
+    /// **A face neither planar nor ruled is read by its reach**: the
+    /// unit ball's cap below the rim `z = 0.5` holds below the plane
+    /// `z = 0.75`; sent above the rim's own plane, where its vertices and
+    /// rim arcs lie, it refuses at the cap, the one cell left to read.
+    /// Red where such a face is read by its boundary alone.
+    #[test]
+    fn a_sphere_face_across_the_plane_refuses_by_its_reach() {
+        let tol = Tol::witness();
+        let (body, cap) = sphere_cap(0.5, tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.75), Vec3::unit_z(), tol);
+        let below: SecondaryMap<VertexKey, PlaneSide> = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::Below))
+            .collect();
+        let part = (RawPart::Empty, RawPart::Body(body.clone()));
+        assert!(
+            held_in_half_spaces(&part, &below, &plane, tol).is_ok(),
+            "the cap holds below"
+        );
+        // The rim, lifted onto the plane: the cap still bulges below it.
+        let rim = split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z(), tol);
+        let on = body
+            .vertex_points()
+            .map(|(v, _)| (v, PlaneSide::On))
+            .collect();
+        let part = (RawPart::Body(body), RawPart::Empty);
+        let (side, cell, reading) = the_refusal(held_in_half_spaces(&part, &on, &rim, tol));
+        assert_eq!(side, PlaneSide::Above);
+        assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
+        assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
     }
 }

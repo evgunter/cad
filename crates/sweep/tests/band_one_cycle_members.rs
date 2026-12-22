@@ -151,7 +151,10 @@ pub(crate) fn cup_faces<T: Real + Bounds>(
 /// midpoint on the closed form.
 #[allow(clippy::too_many_arguments)] // the row's own reads, one per argument.
 pub(crate) fn assert_taken<
-    T: Decide + Bounds + AtRestPolicy<Finished = topo::AtRestBody<T>> + geom_core::CertifiedBounds,
+    T: topo::CertifiedPolicy
+        + Bounds
+        + AtRestPolicy<Finished = topo::AtRestBody<T>>
+        + geom_core::CertifiedBounds,
 >(
     verb: Verb,
     body: &Body<T>,
@@ -176,7 +179,7 @@ pub(crate) fn assert_taken<
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for f in cups {
         assert!(
             out.body.get_face(*f).is_none() && rec.dead.faces.contains(f),
@@ -194,8 +197,8 @@ pub(crate) fn assert_taken<
     );
     let c1 = topo::readback::euler_counts(&out.body);
     assert_eq!(
-        (c1.s, c1.genus().expect("a genus") + through),
-        (c0.s, c0.genus().expect("a genus")),
+        (c1.s, c1.h().expect("a genus") + through),
+        (c0.s, c0.h().expect("a genus")),
         "{what}: the shells hold and each through feature's handle goes"
     );
     let ((v0, pad0), (v1, pad1)) = (volume_enclosure(body), volume_enclosure(&out.body));
@@ -799,9 +802,7 @@ fn a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside() {
         ),
     );
     assert_eq!(
-        topo::readback::euler_counts(&body)
-            .genus()
-            .expect("a genus"),
+        topo::readback::euler_counts(&body).h().expect("a genus"),
         1,
         "the bore carries a handle"
     );
@@ -837,9 +838,7 @@ fn a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside() {
         ),
     );
     assert_eq!(
-        topo::readback::euler_counts(&body)
-            .genus()
-            .expect("a genus"),
+        topo::readback::euler_counts(&body).h().expect("a genus"),
         1,
         "the pin carries a handle"
     );

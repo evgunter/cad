@@ -234,11 +234,32 @@ impl core::fmt::Display for TraceStepFault {
             TraceStepFault::Carrier(fault @ TraceFault::Escalated(_)) => {
                 return write!(f, "{fault}");
             }
-            // The convention's refusal, in its own words, ended in its
-            // half's lever.
-            TraceStepFault::Carrier(TraceFault::Torus(refusal)) => {
-                f.write_str(&refusal.said("the face's", None))?;
-                refusal.convention.sized().lever
+            // An arc's frame: its pen on its centre names no seam, and a
+            // sketch plane with no normal names no axis. An in-band length
+            // is the band's escalation, in its own words.
+            TraceStepFault::Carrier(TraceFault::Frame(geom_core::OrthonormalizeError {
+                axis,
+                error,
+            })) => {
+                use geom_core::{OrthoAxis, UnitVec3Error};
+                if let UnitVec3Error::Escalated(diag) = error {
+                    return write!(f, "{}", TraceFault::Escalated(*diag));
+                }
+                let finite = matches!(error, UnitVec3Error::Degenerate);
+                match (axis, finite) {
+                    (OrthoAxis::V, true) => {
+                        f.write_str("the arc's pen stands on its centre, so it has no radius")?;
+                        "draw the arc from a pen off its centre"
+                    }
+                    (OrthoAxis::V, false) => {
+                        f.write_str("the arc's radius is not a finite length")?;
+                        "draw the arc from a pen a finite distance off its centre"
+                    }
+                    (OrthoAxis::U, _) => {
+                        f.write_str("the arc's sketch plane has no normal direction")?;
+                        "rebuild the frame the sketch is drawn on"
+                    }
+                }
             }
             TraceStepFault::Carrier(fault) => {
                 write!(f, "{fault}")?;
@@ -260,10 +281,16 @@ fn on_trace<S>(t: &ProgramTarget<S>) -> bool {
     matches!(t, ProgramTarget::OnTrace { .. })
 }
 
-/// Whether `t` is a target found from the pen: a trace's crossing, or a
-/// written coordinate along a heading.
-fn from_the_pen<S>(t: &ProgramTarget<S>) -> bool {
-    on_trace(t) || matches!(t, ProgramTarget::AtX(_) | ProgramTarget::AtY(_))
+/// **The faces, by place, whose traces `step`'s targets run onto**, in
+/// target order: every one, so a step of two targets is read whole.
+pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
+    targets(step)
+        .into_iter()
+        .filter_map(|target| match target {
+            ProgramTarget::OnTrace { face, .. } => Some(*face),
+            _ => None,
+        })
+        .collect()
 }
 
 /// **Whether `step` reads a face's trace**: only a profile drawn on a
@@ -276,28 +303,38 @@ pub(crate) fn step_reads_a_trace<S>(step: &ProgramStep<S>) -> bool {
 /// or a written coordinate along a heading. Only an evaluation's
 /// resolution replays the prefix ([`Traces`]).
 pub(crate) fn step_runs_from_the_pen<S>(step: &ProgramStep<S>) -> bool {
-    matches!(step, ProgramStep::AlongTrace { .. }) || step_targets(step, from_the_pen)
+    crate::step_handle::pen_run(crate::step_handle::shape_of_program(step)).is_some()
 }
 
 /// Whether a target of `step` is one `is` names.
 fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
-    let spec_reads = |spec: &ProgramArcData<S>| match spec {
-        ProgramArcData::Bulge { target, .. }
-        | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => is(target),
-        ProgramArcData::Radius { .. }
-        | ProgramArcData::Sweep { .. }
-        | ProgramArcData::ArcLen { .. } => false,
-    };
+    targets(step).into_iter().any(is)
+}
+
+/// **The targets `step` writes**, in order.
+fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
+    fn spec_target<S>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
+        match spec {
+            ProgramArcData::Bulge { target, .. }
+            | ProgramArcData::Via { target, .. }
+            | ProgramArcData::Center { target, .. } => Some(target),
+            ProgramArcData::Radius { .. }
+            | ProgramArcData::Sweep { .. }
+            | ProgramArcData::ArcLen { .. } => None,
+        }
+    }
     match step {
         ProgramStep::LineTo(t)
         | ProgramStep::ContinueTo(t)
         | ProgramStep::TangentArcTo(t)
-        | ProgramStep::ArcOnto(t) => is(t),
+        | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
-        | ProgramStep::ArcFillet { spec, .. } => spec_reads(spec),
-        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_reads(spec) || spec_reads(spec2),
+        | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
+        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_target(spec)
+            .into_iter()
+            .chain(spec_target(spec2))
+            .collect(),
         ProgramStep::AlongTrace { .. }
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
@@ -308,22 +345,103 @@ fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> 
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
-        | ProgramStep::CloseTo => false,
+        | ProgramStep::CloseTo => Vec::new(),
     }
+}
+
+/// **Whether a step found from the pen is a run here**: the order
+/// refusals its lowering earns from the step's shape and the tip it
+/// leaves from alone, asked by [`resolve_chain`] before it reads a
+/// value and by the edit and load doors
+/// ([`crate::ProfileProgram::lattice`]) with values erased. `ran_onto`
+/// is whether the step before ended on a trace
+/// ([`crate::step_handle::PenRun::reaches_a_trace`]).
+///
+/// # Errors
+///
+/// [`TraceStepFault::NoPen`], [`TraceStepFault::OffTrace`],
+/// [`TraceStepFault::NoHeading`] or [`TraceStepFault::NotARun`].
+pub(crate) fn pen_order(
+    run: crate::step_handle::PenRun,
+    ran_onto: bool,
+    at: profile::PenAt,
+) -> Result<(), TraceStepFault> {
+    use crate::step_handle::PenRun;
+    if at == profile::PenAt::NoPen {
+        return Err(TraceStepFault::NoPen);
+    }
+    match run {
+        PenRun::Heading if !ran_onto => Err(TraceStepFault::OffTrace),
+        PenRun::Leg { wants_director, .. } => match at {
+            profile::PenAt::Heading { directed } if directed == wants_director => Ok(()),
+            _ => Err(TraceStepFault::NoHeading),
+        },
+        PenRun::NotARun => Err(TraceStepFault::NotARun),
+        PenRun::Heading | PenRun::Arc => Ok(()),
+    }
+}
+
+/// **The first step of `shapes`, one loop's steps with values erased,
+/// whose pen order is wrong at every value** ([`pen_order`]), each pen
+/// step judged at the state the value-free walk leaves its tip in
+/// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
+/// stops at the first step it refuses, so a pen step past it is not
+/// judged. Asked by the edit and load doors
+/// ([`crate::ProfileProgram::lattice`]) and by an editor holding steps
+/// back before they reach a door. `shapes` are written loop `loop_`'s
+/// steps, each drawn once.
+#[must_use]
+pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal> {
+    let steps = crate::program::program_index(shapes.len());
+    pen_fault_at(
+        shapes,
+        &crate::LoopWrittenAt::once(loop_, shapes.len(), steps),
+    )
+}
+
+/// [`pen_fault`] over one kernel loop's steps, `at` its written address:
+/// the refusal names the written step the refusing kernel step draws.
+pub(crate) fn pen_fault_at(
+    shapes: &[crate::StepShape],
+    at: &crate::LoopWrittenAt,
+) -> Option<TraceRefusal> {
+    use crate::step_handle::{PenRun, pen_run, step_kernel};
+    let forms: Vec<profile::StepForm> = shapes.iter().copied().map(step_kernel).collect();
+    let states = profile::chain_states(&forms);
+    states.iter().enumerate().find_map(|(i, state)| {
+        let run = pen_run(shapes[i])?;
+        let ran_onto = i
+            .checked_sub(1)
+            .and_then(|p| pen_run(shapes[p]))
+            .is_some_and(PenRun::reaches_a_trace);
+        pen_order(run, ran_onto, state.pen())
+            .err()
+            .map(|fault| TraceRefusal {
+                loop_: at.loop_(),
+                step: at.written_step(i),
+                face: None,
+                fault,
+            })
+    })
 }
 
 /// **One chain loop resolved, reading its traces** at the lane scalar.
 /// Each step that reads no trace resolves as every step does; each that
-/// reads one lowers as the module docs say.
+/// reads one lowers as the module docs say. `loop_` is the written loop
+/// every refusal names, and `kernel_loop` the loop the guided pass's
+/// record is read at ([`crate::WrittenAt`]).
 ///
 /// # Errors
 ///
 /// [`ProgramResolveFault::Expr`] for an expression that does not resolve, and
 /// [`ProgramResolveFault::Trace`] for a step whose trace refuses.
-pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
+pub(crate) fn resolve_chain<
+    T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+>(
     steps: &[ProgramStep],
     env: &VarEnv<T>,
     loop_: u32,
+    kernel_loop: usize,
     traces: Option<&Traces<'_, T>>,
 ) -> Result<Vec<Step<T>>, ProgramResolveFault> {
     let mut out: Vec<Step<T>> = Vec::with_capacity(steps.len());
@@ -333,10 +451,10 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
     for (i, s) in steps.iter().enumerate() {
         let step = program_index(i);
         let ran_onto = reached.take();
-        if !step_runs_from_the_pen(s) {
+        let Some(run) = crate::step_handle::pen_run(crate::step_handle::shape_of_program(s)) else {
             out.push(crate::program::res_chain_step(s, env, loop_, step)?);
             continue;
-        }
+        };
         let refuse = |face: Option<u32>, fault| {
             ProgramResolveFault::Trace(TraceRefusal {
                 loop_,
@@ -371,13 +489,15 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
         // instead would be a second, differently typed report of one
         // refusal (`ReplayError<T>` is the lane's, and this fault is
         // the document's).
-        let record = traces.records.and_then(|r| r.get(loop_ as usize));
+        let record = traces.records.and_then(|r| r.get(kernel_loop));
         let pen = match profile::pen(&out, record, traces.tol) {
             Ok(pen) => pen,
             Err(_) => return Ok(out),
         };
+        let at = pen.map_or(profile::PenAt::NoPen, |pen| pen.state.pen());
+        pen_order(run, ran_onto.is_some(), at).map_err(|fault| refuse(None, fault))?;
         let Some(pen) = pen else {
-            return Err(refuse(None, TraceStepFault::NoPen));
+            unreachable!("`pen_order` refuses a tip with no pen")
         };
         let res = |e: &crate::VarId, arg: crate::StepArg| {
             crate::expr::eval_var::<T>(*e, arg.dimension(), env).map_err(|source| {
@@ -390,7 +510,7 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
         let lowered = match s {
             ProgramStep::AlongTrace { sense } => {
                 let Some((at, outward)) = ran_onto else {
-                    return Err(refuse(None, TraceStepFault::OffTrace));
+                    unreachable!("`pen_order` refuses a heading off a trace")
                 };
                 let tangent = tangent(face(at)?, outward, *sense);
                 Step::Toward {
@@ -401,13 +521,13 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
             ProgramStep::LineTo(target) | ProgramStep::ContinueTo(target) => {
                 // A director binds `line_to`'s heading; `continue_to`
                 // runs along the incoming tangent.
-                let wants_director = matches!(s, ProgramStep::LineTo(_));
-                let heading = match pen.heading {
-                    Some(h) if pen.directed == wants_director => h,
-                    _ => return Err(refuse(None, TraceStepFault::NoHeading)),
+                let Some(heading) = pen.heading else {
+                    unreachable!("`pen_order` refuses a leg with no heading")
                 };
                 let len = match target {
                     ProgramTarget::OnTrace { face: at, crossing } => {
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
                             .map_err(|fault| refuse(Some(*at), fault))?;
                         reached = Some((*at, hit.outward));
@@ -415,11 +535,15 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
-                        reach(x - pen.at.x, heading.x, band).map_err(|f| refuse(None, f))?
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
+                        reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
-                        reach(y - pen.at.y, heading.y, band).map_err(|f| refuse(None, f))?
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
+                        reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
                     | ProgramTarget::Start
@@ -438,6 +562,8 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
                     res(&c[0], crate::StepArg::CenterX)?,
                     res(&c[1], crate::StepArg::CenterY)?,
                 );
+                // question-mark: not-a-search — resolve_chain's steps are each read from the pen
+                // the step before left.
                 let (point, outward) =
                     arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
                         .map_err(|fault| refuse(Some(*at), fault))?;
@@ -448,7 +574,7 @@ pub(crate) fn resolve_chain<T: profile::ArcCarrierScalar>(
                     target: profile::Target::Point(point),
                 })
             }
-            _ => return Err(refuse(None, TraceStepFault::NotARun)),
+            _ => unreachable!("`pen_order` refuses a step that is no run"),
         };
         out.push(lowered);
     }
@@ -461,6 +587,20 @@ fn lift<T: Decide>(p: Point2<T>) -> Point3<T> {
 
 fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
+}
+
+/// A pen's heading in the body's coordinates: the sketch heading,
+/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
+/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
+/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
+/// interval arithmetic it encloses a unit vector.
+fn heading_in_body<T: Decide>(
+    face: &TracedFace<T>,
+    heading: geom_core::UnitVec2<T>,
+) -> geom_core::UnitVec3<T> {
+    geom_core::UnitVec3::checked(lift_vec(heading.get()))
+        .through_isometry(face.sketch_to_body.linear())
+        .0
 }
 
 /// The frame plane's point and normal, in the body's coordinates.
@@ -515,6 +655,26 @@ fn carrier_fault(fault: TraceFault) -> TraceStepFault {
     }
 }
 
+/// Where the written crossing stands among `crossings`, where it is
+/// among them: what a piece takes ([`kernel::ray_crossings_to`]).
+fn taken<T: geom_core::Real>(
+    crossing: TraceCrossing,
+) -> impl Fn(&[kernel::Crossing<T>]) -> Option<usize> {
+    let passage = match crossing.passage {
+        TracePassage::Enter => Passage::Enter,
+        TracePassage::Leave => Passage::Leave,
+    };
+    move |crossings: &[kernel::Crossing<T>]| {
+        let nth = (crossing.nth as usize).checked_sub(1)?;
+        crossings
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.passage == passage)
+            .nth(nth)
+            .map(|(at, _)| at)
+    }
+}
+
 /// The written crossing among `crossings`, or how many there were.
 fn pick<T: geom_core::Real>(
     crossings: Vec<kernel::Crossing<T>>,
@@ -539,22 +699,23 @@ fn pick<T: geom_core::Real>(
 /// The written crossing along `heading` from `pen`: its length along the
 /// heading, and the face's outward gradient there, in the body's
 /// coordinates.
-fn ray_to<T: Decide>(
+fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     face: &TracedFace<T>,
     pen: Point2<T>,
-    heading: Vec2<T>,
+    heading: geom_core::UnitVec2<T>,
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
     let surface = traced(face, band)?;
     let origin = face.sketch_to_body.transform_point(lift(pen));
-    let dir = face.sketch_to_body.transform_vec(lift_vec(heading));
-    let crossings = kernel::ray_crossings(
+    let dir = heading_in_body(face, heading);
+    let crossings = kernel::ray_crossings_to(
         surface,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
+        taken(crossing),
     )
     .map_err(carrier_fault)?;
     pick(crossings, crossing)
@@ -562,7 +723,7 @@ fn ray_to<T: Decide>(
 
 /// The written crossing of the arc about `centre` from `pen`, in sketch
 /// coordinates, and the face's outward gradient there, in the body's.
-fn arc_to<T: Decide>(
+fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     face: &TracedFace<T>,
     pen: Point2<T>,
     centre: Point2<T>,
@@ -572,7 +733,6 @@ fn arc_to<T: Decide>(
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
     let surface = traced(face, band)?;
     let radial = pen - centre;
-    let (radial_hat, radius) = radial.direction_and_length();
     let up = match winding {
         ArcSweep::Ccw => T::one(),
         ArcSweep::Cw => T::zero() - T::one(),
@@ -581,11 +741,20 @@ fn arc_to<T: Decide>(
     let circle = (
         map.transform_point(lift(centre)),
         map.transform_vec(Vec3::new(T::zero(), T::zero(), up)),
-        radius,
-        map.transform_vec(lift_vec(radial_hat)),
+        // The seam is the radial as drawn, not its direction: the
+        // kernel decides it a direction where it mints the circle's
+        // frame, so a pen on the centre refuses there, and mints the
+        // radius from its length after the frame.
+        map.transform_vec(lift_vec(radial)),
     );
-    let crossings =
-        kernel::circle_crossings(surface, face.sense, circle, band).map_err(carrier_fault)?;
+    let crossings = kernel::circle_crossings_to(
+        surface,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        circle,
+        band,
+        taken(crossing),
+    )
+    .map_err(carrier_fault)?;
     let hit = pick(crossings, crossing)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))
@@ -664,19 +833,19 @@ pub fn trace_marks(
         for (from, heading) in [
             (
                 Point2::new(centre.x - half, centre.y + across),
-                Vec2::new(1.0, 0.0),
+                geom_core::UnitVec2::exact_x(),
             ),
             (
                 Point2::new(centre.x + across, centre.y - half),
-                Vec2::new(0.0, 1.0),
+                geom_core::UnitVec2::exact_y(),
             ),
         ] {
             let origin = face.sketch_to_body.transform_point(lift(from));
-            let dir = face.sketch_to_body.transform_vec(lift_vec(heading));
+            let dir = heading_in_body(face, heading);
             let reach = reach_of(face, origin).map_err(TraceStepFault::Uncovered)?;
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
-                face.sense,
+                geom_brep::FaceSense::of_same_sense(face.sense),
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,
@@ -717,225 +886,5 @@ fn reach<T: Decide>(gap: T, rate: T, band: Band) -> Result<T, TraceStepFault> {
         Ok(Sign::Positive) => Ok(len),
         Ok(Sign::Zero | Sign::Negative) => Err(TraceStepFault::Unreached),
         Err(diag) => Err(escalated(diag)),
-    }
-}
-
-/// The funnel row a sketch plane's squareness to a traced face's axis is
-/// decided on: how far the picked plane turns off square across the
-/// traced carrier's reach, and how far it stands off the frame's origin.
-pub const TRACED_FRAME_SQUARE: &str = "traced_frame_square";
-
-/// **Why no frame could be read for a sketch tracing a face**
-/// ([`traced_frame`]).
-#[derive(Debug)]
-pub enum TracedFrameFault {
-    /// A pick is not a face selection on one name.
-    NotAFace,
-    /// The picked plane's body could not be read.
-    Body(crate::PinRefusal),
-    /// The picked plane face has no vertex off the traced face's axis to
-    /// stand the frame's origin by.
-    NoVertex,
-    /// A read refused as a profile drawn on the frame would: the traced
-    /// face has no axis (a plane, a sphere), the picked face is gone.
-    Read(Box<crate::NodeErrorKind>),
-    /// The picked face is not a plane.
-    NotAPlane {
-        /// Its carrier's kind.
-        carrier: geom::SurfaceKind,
-    },
-    /// The picked plane is not square to the traced face's axis.
-    NotSquare,
-    /// The band refused a decision.
-    Escalated(geom_core::Indeterminate),
-    /// The probe did not lower in the document.
-    Lower(Box<crate::EditError>),
-    /// The traced face has no cover to lever the squareness over.
-    Uncovered(topo::FaceUncovered),
-}
-
-impl core::fmt::Display for TracedFrameFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        use crate::sentence::Recourse;
-        let recourse = match self {
-            Self::NotAFace => {
-                f.write_str("a pick is not one face")?;
-                "pick one face for each"
-            }
-            Self::Body(e) => return write!(f, "{e}"),
-            Self::NoVertex => {
-                f.write_str("the picked plane has no vertex off the traced face's axis")?;
-                "pick a plane face with a corner or a seam"
-            }
-            Self::Read(e) => return write!(f, "{e}"),
-            Self::NotAPlane { carrier } => {
-                write!(
-                    f,
-                    "the picked face is on a {} carrier, not a plane",
-                    carrier.name()
-                )?;
-                "pick a plane face square to the traced face's axis"
-            }
-            Self::NotSquare => {
-                f.write_str("the picked plane is not square to the traced face's axis")?;
-                "pick a plane face square to the traced face's axis"
-            }
-            Self::Escalated(diag) => return write!(f, "a squareness in the sliver band ({diag})"),
-            Self::Lower(e) => return write!(f, "{e}"),
-            Self::Uncovered(why) => {
-                write!(f, "the traced face's region cannot be bounded: {why}")?;
-                "rebuild the traced face from finite, certified geometry"
-            }
-        };
-        write!(f, ". {}", Recourse(recourse))
-    }
-}
-
-impl core::error::Error for TracedFrameFault {}
-
-/// The body read and the one name of a face selection: a body, or one
-/// member of a family by its own name.
-fn face_pick(
-    pick: &crate::Operand,
-) -> Result<(&crate::BodyRead<crate::Formula>, &crate::StableName), TracedFrameFault> {
-    match pick {
-        crate::Operand::Select { body, names } => match names.as_slice() {
-            [name] => Ok((body, name)),
-            _ => Err(TracedFrameFault::NotAFace),
-        },
-        _ => Err(TracedFrameFault::NotAFace),
-    }
-}
-
-/// **The frame a sketch tracing `traced` stands on, in the plane of
-/// `plane`**: `Through` the traced face's own axis and a vertex of the
-/// picked plane face, its origin that vertex's foot on the axis, its `z`
-/// the axis. Nothing in it is a number read off the evaluation, so every
-/// evaluation reads it again: a moved or resized body moves the frame,
-/// and a sweep of a profile drawn on it, along a wall the axis is
-/// read off, is tangent to that wall by construction (the coincidence
-/// door's `SameConstruction`).
-///
-/// The picked face is checked against `ev`, as a profile drawn on the
-/// frame reads it: a plane, square to the axis, with a vertex off it.
-/// `plane` and `traced` are face selections (`Operand::select` of one
-/// name), each of a body or of one member of a family, `xs[i]` at counts
-/// the document holds (a count, or a free count), by the member's own
-/// name.
-///
-/// # Errors
-///
-/// [`TracedFrameFault`].
-pub fn traced_frame(
-    doc: &crate::ProfileDoc,
-    ev: &crate::Evaluation<f64>,
-    plane: &crate::Operand,
-    traced: &crate::Operand,
-    tol: Tol,
-) -> Result<crate::Operand, TracedFrameFault> {
-    use crate::names::{EntityKey, EntityRef};
-    use crate::pose::{PoseDef, RoleRead};
-    let (plane_body, plane_name) = face_pick(plane)?;
-    face_pick(traced)?;
-    let band = Band::linear(tol)
-        .map_err(|e| TracedFrameFault::Read(Box::new(crate::NodeErrorKind::Band(e))))?;
-    let (_, framed, table, _) =
-        crate::mate::corner::read_of_member(doc, ev, plane_body).map_err(TracedFrameFault::Body)?;
-    let solid = framed.body();
-    let name = |key| table.name_of(&EntityRef { body: 0, key }).cloned();
-    let Some((face, _)) = solid
-        .faces()
-        .find(|&(face, _)| name(EntityKey::Face(face)).as_ref() == Some(plane_name))
-    else {
-        return Err(TracedFrameFault::NotAFace);
-    };
-    let read = |def: PoseDef<crate::Operand, crate::Formula>| {
-        RoleRead::plain(crate::Operand::Pose(Box::new(def)))
-    };
-    let mut last = TracedFrameFault::NoVertex;
-    for (vertex, _) in solid.vertices() {
-        if !solid
-            .faces_of_vertex(vertex)
-            .is_some_and(|faces| faces.contains(&face))
-        {
-            continue;
-        }
-        let Some(vertex_name) = name(EntityKey::Vertex(vertex)) else {
-            continue;
-        };
-        let frame = crate::Operand::Pose(Box::new(PoseDef::Through {
-            axis: read(PoseDef::Axis { of: traced.clone() }),
-            point: read(PoseDef::Point {
-                of: crate::Operand::select(plane_body.clone(), vec![vertex_name]),
-            }),
-        }));
-        match square(doc, ev, &frame, plane, traced, band, tol) {
-            Ok(()) => return Ok(frame),
-            // A vertex on the axis has no foot to stand the origin by:
-            // the next may.
-            Err(fault @ TracedFrameFault::Read(_)) => last = fault,
-            Err(fault) => return Err(fault),
-        }
-    }
-    Err(last)
-}
-
-/// Whether `plane` is a plane square to `frame`'s `z` through its
-/// origin, read as a profile drawn on `frame` tracing `plane` and
-/// `traced` reads them.
-fn square(
-    doc: &crate::ProfileDoc,
-    ev: &crate::Evaluation<f64>,
-    frame: &crate::Operand,
-    plane: &crate::Operand,
-    traced: &crate::Operand,
-    band: Band,
-    tol: Tol,
-) -> Result<(), TracedFrameFault> {
-    let mut scratch = doc.clone();
-    let probe = crate::Node::Profile(crate::program::ProfileProgram {
-        loops: Vec::new(),
-        ids: Vec::new(),
-        on: Some(crate::DrawnOn {
-            frame: frame.clone(),
-            faces: vec![plane.clone(), traced.clone()],
-        }),
-    });
-    let crate::Node::Profile(program) = crate::edit::lower_node_into(&mut scratch, &probe)
-        .map_err(|e| TracedFrameFault::Lower(Box::new(e)))?
-    else {
-        unreachable!("a profile lowers to a profile")
-    };
-    let faces = crate::eval::traced_faces(&scratch, ev, &program, tol)
-        .map_err(|e| TracedFrameFault::Read(Box::new(e)))?;
-    let [picked, axial] = faces.as_slice() else {
-        unreachable!("a probe tracing two faces reads two")
-    };
-    let (origin, normal) = match picked.surface {
-        Ok(geom::Surface::Plane { origin, normal, .. }) => (origin, normal),
-        Ok(ref s) => return Err(TracedFrameFault::NotAPlane { carrier: s.kind() }),
-        Err(carrier) => return Err(TracedFrameFault::NotAPlane { carrier }),
-    };
-    let (at, z) = plane_in_body(picked);
-    // The traced face's reach about the frame's origin.
-    let reach = reach_of(
-        axial,
-        axial.sketch_to_body.transform_point(Point3::origin()),
-    )
-    .map_err(TracedFrameFault::Uncovered)?;
-    let decide = |margin| {
-        geom_core::k_stats::decide(TRACED_FRAME_SQUARE, margin, band)
-            .map_err(TracedFrameFault::Escalated)
-    };
-    // Unsourced lever: the traced face's farthest from the frame's origin plus the frame
-    // plane's offset, a scene size rather than a ball enclosing a consumed region.
-    let tilt = decide(Margin::levered(
-        normal.cross(z).norm(),
-        geom_core::Lever::unsourced(reach),
-    ))?;
-    let off = decide(Margin::of((origin - at).dot(z)))?;
-    match (tilt, off) {
-        (Sign::Zero, Sign::Zero) => Ok(()),
-        _ => Err(TracedFrameFault::NotSquare),
     }
 }

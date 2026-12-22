@@ -205,10 +205,7 @@ fn a_tetrahedron_inscribed_in_a_cube_interferes_at_every_pose() {
 /// The touches the census finds unrecorded on `body`, as records.
 fn recorded(body: &Body<f64>) -> ContactRecords {
     ContactRecords::from_iter(findings(body).iter().filter_map(|e| {
-        let [x, y] = topo::census_contact_row(e)?.cells.map(|c| match c {
-            topo::RowCell::Result { cell } => cell,
-            other => panic!("a cell of the body: {other:?}"),
-        });
+        let [x, y] = topo::census_contact_row(e)?.cells;
         Some(topo::Cited::new(
             topo::Contact::new(body, x, y).unwrap(),
             topo::Cites::decided(0),

@@ -10,7 +10,7 @@
 use crate::common;
 
 use common::{annulus, circle_h, l_profile, lens, profile, rect, rounded_rect, tol};
-use geom_core::{Arc2, Sign};
+use geom_core::{Arc2, ArcSweep};
 use profile::{LoopRole, SegmentKind, ValidatedProfile};
 
 /// Convenience: validate an f64 profile or panic with the error.
@@ -23,16 +23,14 @@ fn kinds(vp: &ValidatedProfile<f64>, li: usize) -> Vec<char> {
         .segments()
         .iter()
         .map(|s| match s.kind {
-            SegmentKind::Line => 'L',
+            SegmentKind::Line { .. } => 'L',
             SegmentKind::Arc {
-                turn: Sign::Positive,
+                turn: ArcSweep::Ccw,
                 ..
             } => '+',
             SegmentKind::Arc {
-                turn: Sign::Negative,
-                ..
+                turn: ArcSweep::Cw, ..
             } => '-',
-            SegmentKind::Arc { .. } => '?',
         })
         .collect()
 }
@@ -93,9 +91,9 @@ fn circle_as_two_arcs_is_the_minimal_closed_carrier() {
             } => {
                 assert!(centre.x.abs() < 1e-12 && centre.y.abs() < 1e-12);
                 assert!((radius - 2.0).abs() < 1e-12);
-                assert_eq!(turn, Sign::Positive);
+                assert_eq!(turn, ArcSweep::Ccw);
             }
-            SegmentKind::Line => panic!("circle segments must classify as arcs"),
+            SegmentKind::Line { .. } => panic!("circle segments must classify as arcs"),
         }
     }
 }
@@ -158,7 +156,7 @@ fn rounded_rectangle_alternates_lines_and_ccw_arcs() {
             assert!((centre.y - 0.5).abs() < 1e-12);
             assert!((radius - 0.5).abs() < 1e-12);
         }
-        SegmentKind::Line => panic!("corner must classify as an arc"),
+        SegmentKind::Line { .. } => panic!("corner must classify as an arc"),
     }
 }
 

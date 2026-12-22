@@ -103,9 +103,14 @@
 //! gate reads such pairs, holding a band: every collinear overlap of
 //! the result's edges ([`crate::census::collinear_overlaps`]), and the
 //! wedges on each ([`crate::census::line_wedges`]). Two curved edges
-//! on one curve are outside every reader, as they are outside the
-//! census's exact sweeps. A single cusp is one edge, so its revert, the
-//! knife slit, is unaffected.
+//! along one curve need a band to read, which this map does not hold, so
+//! it reverts them. ∖ reads them before it reverts an operand part
+//! (`crate::census::curved_overlaps`) and refuses
+//! [`RevertError::CoincidentArcs`]; where the two leave a vertex along
+//! one curve, tier 3 hands the coincidence to the at-rest gate, which
+//! refuses it unrecorded and reads its sides where a record backs it. A
+//! single cusp is one edge, so its revert, the knife slit, is
+//! unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is
@@ -140,11 +145,12 @@ use std::collections::BTreeSet;
 use geom::Surface;
 use geom_core::Real;
 
+use crate::SurfaceSlot;
 use crate::body::Body;
 use crate::census::CollinearOverlap;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, HalfEdgeKey};
 use crate::geometry::CurveKey;
-use crate::live::{FaceView, OPERATORS_KEEP_LINKS, Proven, dangling_link, link};
+use crate::live::{FaceView, OPERATORS_KEEP_LINKS, Proven, link};
 use crate::null::CurveGeom;
 
 /// **Which of the two exclusive encodings carries a face's reversal**
@@ -163,14 +169,11 @@ enum Reversal<T: Real> {
 impl<T: Real> Reversal<T> {
     fn of(surface: &Surface<T>) -> Self {
         match surface {
-            Surface::Plane {
-                origin,
-                normal,
-                u_ref,
-            } => Self::Chart(Surface::Plane {
-                origin: *origin,
-                normal: -*normal,
-                u_ref: *u_ref,
+            // The plane's frame run back: its normal and `v` negated, its
+            // `u` kept ([`geom_core::RigidMotion::reversed`]), so no axis
+            // is re-squared and a second reversal restores every bit.
+            Surface::Plane { frame } => Self::Chart(Surface::Plane {
+                frame: frame.reversed(),
             }),
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
@@ -192,7 +195,10 @@ impl<T: Real> Reversal<T> {
 /// is reverted** ([`Body::revert`]), on the record the reverted body
 /// holds for it: unchanged where the surface carries the reversal,
 /// flipped where the face does.
-pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: bool) -> bool {
+pub(crate) fn reverted_sense<T: Real>(
+    surface: &Surface<T>,
+    sense: geom_brep::FaceSense,
+) -> geom_brep::FaceSense {
     match Reversal::of(surface) {
         Reversal::Chart(_) => sense,
         Reversal::Sense => !sense,
@@ -245,7 +251,7 @@ impl<T: Real> Body<T> {
         // for this door.
         let turned_faces: BTreeSet<FaceKey> = self
             .face_views()
-            .filter(|face| Reversal::of(face.surface()).turns_chart())
+            .filter(|face| face.surface().is_ok_and(|s| Reversal::of(s).turns_chart()))
             .map(FaceView::key)
             .collect();
         let turned_images: BTreeSet<CurveKey> = self
@@ -256,11 +262,12 @@ impl<T: Real> Body<T> {
                     return false;
                 };
                 curve.description().chart().is_some_and(|chart| {
-                    Reversal::of(self.get_surface(chart.surface).unwrap_or_else(|| {
-                        dangling_link(
+                    Reversal::of(self.get_surface(chart.surface).unwrap_or_else(|miss| {
+                        crate::live::described_link(
                             GeomRef::Curve(key),
                             "chart image's surface",
-                            GeomRef::Surface(chart.surface),
+                            chart.surface,
+                            miss,
                         )
                     }))
                     .turns_chart()
@@ -357,10 +364,16 @@ impl<T: Real> Body<T> {
         for (he_key, element) in new_joints {
             out.write_joint(he_key, element);
         }
-        for (_, surface) in out.surfaces.iter_mut() {
-            match Reversal::of(surface) {
-                Reversal::Chart(reversed) => *surface = reversed,
-                Reversal::Sense => {}
+        for (_, slot) in out.surfaces.iter_mut() {
+            if let Ok(surface) = slot.described()
+                && let Reversal::Chart(reversed) = Reversal::of(surface)
+            {
+                *slot = match SurfaceSlot::plain(reversed) {
+                    Ok(plain) => plain,
+                    Err(crate::UncertifiedApprox) => {
+                        unreachable!("revert: an approximating surface keeps its chart")
+                    }
+                };
             }
         }
         // The reversed charts' images and rows go with their frames
@@ -401,7 +414,12 @@ impl<T: Real> Body<T> {
             let Some(reverted) = out.faces.get_mut(face.key()) else {
                 unreachable!("revert: `face` was iterated out of the arena `out` clones")
             };
-            reverted.sense = reverted_sense(face.surface(), reverted.sense);
+            // A pending face carries the reversal itself, as a spline
+            // face does.
+            reverted.sense = match face.surface() {
+                Ok(surface) => reverted_sense(surface, reverted.sense),
+                Err(_) => !reverted.sense,
+            };
         }
 
         #[cfg(debug_assertions)]
@@ -444,6 +462,16 @@ pub enum RevertError {
         /// Where it ends.
         to: String,
     },
+    /// **Two distinct edges lie along one curve**: the curved twin of
+    /// [`Self::CoincidentEdges`], read where ∖ reverts an operand part
+    /// (`boolean::ops::no_unjoined_coincidence`) by the census's one-curve
+    /// reading. The re-pairing is not built, so the reversal refuses.
+    CoincidentArcs {
+        /// The two edges, in arena order.
+        edges: [EdgeKey; 2],
+        /// A point of their common run.
+        at: String,
+    },
 }
 
 impl core::fmt::Display for RevertError {
@@ -452,6 +480,11 @@ impl core::fmt::Display for RevertError {
             Self::CoincidentEdges { from, to, .. } => write!(
                 f,
                 "two edges lie on one line from {from} to {to}: the complement pairs the faces \
+                 meeting there differently, and that re-pairing is not built"
+            ),
+            Self::CoincidentArcs { at, .. } => write!(
+                f,
+                "two edges lie along one curve through {at}: the complement pairs the faces \
                  meeting there differently, and that re-pairing is not built"
             ),
         }
@@ -467,28 +500,35 @@ mod tests {
     use geom_core::Tol;
 
     /// **A non-plane face reverts on its `sense` bit.**
-    /// `declined_cube`'s faces all share the `mvfs` `Nurbs` placeholder
-    /// surface, and revert: every face's `sense` flips, and
-    /// nothing else about a non-plane surface moves. (The full
+    /// `declined_cube`'s faces all share the `mvfs` pending slot, which
+    /// reverts as a non-plane surface does: every face's `sense` flips,
+    /// and nothing else moves. (The full
     /// involution/determinism/tier pins run on the geometric cube in
     /// `tests/m3_pr1_surgery.rs` and on real analytic surfaces in
     /// `crates/sweep/tests/m5_s12_curved_ops.rs`.)
     #[test]
     fn revert_flips_sense_on_non_plane_faces_instead_of_refusing() {
         let cube = declined_cube::<f64>(Tol::witness());
-        let before: Vec<bool> = cube.body.faces().map(|(_, f)| f.sense).collect();
+        let before: Vec<bool> = cube
+            .body
+            .faces()
+            .map(|(_, f)| f.sense.same_sense())
+            .collect();
         assert!(
             before.iter().all(|s| *s),
             "the seed states sense: true and every mef derives it"
         );
         let reverted = cube.body.revert().unwrap();
-        let after: Vec<bool> = reverted.faces().map(|(_, f)| f.sense).collect();
-        assert!(after.iter().all(|s| !*s), "every non-plane face flipped");
+        let after: Vec<bool> = reverted
+            .faces()
+            .map(|(_, f)| f.sense.same_sense())
+            .collect();
+        assert!(after.iter().all(|s| !*s), "every pending face flipped");
         // The surfaces themselves are untouched (the reversal is on the
         // face, not the chart), and the involution is bitwise.
         assert_eq!(
-            format!("{:?}", reverted.surfaces().collect::<Vec<_>>()),
-            format!("{:?}", cube.body.surfaces().collect::<Vec<_>>()),
+            format!("{:?}", reverted.described_surfaces().collect::<Vec<_>>()),
+            format!("{:?}", cube.body.described_surfaces().collect::<Vec<_>>()),
         );
         assert_eq!(
             format!("{:?}", reverted.revert().unwrap()),
@@ -497,7 +537,7 @@ mod tests {
     }
 
     /// **Every loop keeps its anchor.** `declined_cube`'s faces all
-    /// share the `mvfs` placeholder surface (not a plane), and a one-face
+    /// share the `mvfs` pending slot (not a plane), and a one-face
     /// body whose face is a plane carries a two-half-edge cycle: in both
     /// every reverted `first` is the source's, and the involution is
     /// bitwise. No stored byte depends on `first` (module docs), so one
@@ -535,45 +575,71 @@ mod tests {
     #[test]
     fn a_reverted_faces_sense_is_the_doors_answer_for_its_source() {
         let plane = geom::Surface::Plane {
-            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
-            normal: geom_core::Vec3::unit_z(),
-            u_ref: geom_core::Vec3::unit_x(),
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
         };
         let cylinder = geom::Surface::Cylinder {
-            origin: geom_core::Point3::new(0.0, 0.0, 0.0),
-            axis: geom_core::Vec3::unit_z(),
-            radius: 1.0,
-            u_ref: geom_core::Vec3::unit_x(),
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let cube = declined_cube::<f64>(Tol::witness()).body;
-        assert!(
-            cube.face_views()
-                .all(|face| matches!(face.surface(), geom::Surface::Nurbs(_))),
-            "the NURBS rows' fixture: every face of the cube is on a NURBS net"
+        let nurbs = crate::fixtures::patch_spanning(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            geom_core::Point3::new(1.0, 1.0, 1.0),
         );
         let rows = [
-            ("a plane", lone_face(plane.clone(), true), false),
-            ("a plane", lone_face(plane, false), false),
-            ("a cylinder", lone_face(cylinder.clone(), true), true),
-            ("a cylinder", lone_face(cylinder, false), true),
-            ("a NURBS net", cube.revert().unwrap(), true),
-            ("a NURBS net", cube, true),
+            (
+                "a plane",
+                lone_face(plane.clone(), geom_brep::FaceSense::ALONG),
+                false,
+            ),
+            (
+                "a plane",
+                lone_face(plane, geom_brep::FaceSense::AGAINST),
+                false,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
         ];
         for (kind, body, flips) in rows {
             let reverted = body.revert().unwrap();
             assert!(body.faces().count() > 0, "{kind}: a face to read");
             for face in body.face_views() {
                 let sense = body.get_face(face.key()).unwrap().sense;
-                let door = super::reverted_sense(face.surface(), sense);
+                let door = super::reverted_sense(face.surface().unwrap(), sense);
                 assert_eq!(
                     door,
-                    sense != flips,
-                    "{kind} at sense {sense}: the door's answer"
+                    if flips { !sense } else { sense },
+                    "{kind} at sense {sense:?}: the door's answer"
                 );
                 assert_eq!(
                     reverted.get_face(face.key()).unwrap().sense,
                     door,
-                    "{kind} at sense {sense}: the reverted face's sense is the door's"
+                    "{kind} at sense {sense:?}: the reverted face's sense is the door's"
                 );
             }
         }
@@ -581,10 +647,13 @@ mod tests {
 
     /// One face on `surface` at `sense` about a lone vertex, built
     /// through the Euler door alone.
-    fn lone_face(surface: geom::Surface<f64>, sense: bool) -> crate::Body<f64> {
+    fn lone_face(surface: geom::Surface<f64>, sense: geom_brep::FaceSense) -> crate::Body<f64> {
         let mut body = crate::Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(1.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         body.set_face_surface(
             seed.face,
@@ -599,18 +668,23 @@ mod tests {
     fn lone_plane_face() -> crate::Body<f64> {
         let mut plane = crate::Body::<f64>::new();
         let seed = plane
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         plane
             .set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Plane {
-                        origin: geom_core::Point3::new(0.0, 0.0, 0.0),
-                        normal: geom_core::Vec3::unit_z(),
-                        u_ref: geom_core::Vec3::unit_x(),
+                        frame: geom::Frame::new(
+                            geom_core::Point3::new(0.0, 0.0, 0.0),
+                            geom_core::Vec3::unit_z(),
+                            geom_core::Vec3::unit_x(),
+                        ),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -663,20 +737,17 @@ mod tests {
             (
                 "a dead `next`",
                 torn(&|b| b.get_half_edge_mut(e).unwrap().next = dead),
-                vec![format!("{e:?}'s next names"), format!("{dead:?}")],
+                vec![format!("half-edge {e}'s next names"), format!("{dead}")],
             ),
             (
                 "a half-edge on a dead edge",
                 torn(&|b| b.get_half_edge_mut(unanchored).unwrap().edge = EdgeKey::default()),
-                vec![
-                    format!("{unanchored:?}"),
-                    format!("{:?}", EdgeKey::default()),
-                ],
+                vec![format!("{unanchored}"), EdgeKey::default().to_string()],
             ),
             (
                 "a dead emanating half-edge",
                 torn(&|b| b.get_vertex_mut(v).unwrap().emanating = Some(dead)),
-                vec![format!("{v:?}'s emanating names"), format!("{dead:?}")],
+                vec![format!("vertex {v}'s emanating names"), format!("{dead}")],
             ),
             (
                 "a foreign `next`",
@@ -698,7 +769,7 @@ mod tests {
                         edge.he_minus = dead;
                     }
                 }),
-                vec![format!("{edge:?}")],
+                vec![format!("{edge}")],
             ),
             (
                 "an emanating half-edge that starts elsewhere",
@@ -741,21 +812,21 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let plane = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(circle.eval(0.0), true).unwrap();
+        let seed = body
+            .mvfs(circle.eval(0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -774,7 +845,7 @@ mod tests {
         )
         .unwrap();
         let curve = body.edges().next().unwrap().1.curve;
-        let copy = body.surfaces.insert(plane);
+        let copy = body.add_surface(plane);
         body.faces.get_mut(seed.face).unwrap().surface = copy;
         body.surfaces.remove(chart).unwrap();
         let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
@@ -813,23 +884,21 @@ mod tests {
         let circle = Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_z(),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
         let (t0, t1) = (0.0, core::f64::consts::PI);
         let (start, end) = (circle.eval(t0), circle.eval(t1));
         let plane = Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(start, true).unwrap();
+        let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -877,13 +946,20 @@ mod tests {
                 "u coefficients are untouched"
             );
         }
-        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y), (pl.y, ql.y)] {
+        // A circle's plane image is its heights (`Channel::Along`), which
+        // store a constant and the pair and no linear term: those three
+        // are negated bit for bit, and the linear term reads zero.
+        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y)] {
             assert_eq!(
                 (-before).to_bits(),
                 after.to_bits(),
                 "v coefficients are negated"
             );
         }
+        assert!(
+            pl.y == 0.0 && ql.y == 0.0,
+            "a conic's height has no linear term"
+        );
         let surfaces = |k| reverted.get_surface(k).cloned();
         // The control: the unmirrored image against the reverted plane
         // is the defect, its miss located over the span.
@@ -893,7 +969,7 @@ mod tests {
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified()
                 ),
@@ -906,7 +982,7 @@ mod tests {
                 start,
                 end,
                 surfaces,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

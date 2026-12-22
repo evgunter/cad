@@ -9,7 +9,7 @@
 //! `level_coincides_as`, at the arm the level's own dimension names; no
 //! flux arm groups rims any longer.
 //!
-//! **Which arm won: `minor`, the exact one.** A `RimLevel::Unit` pair
+//! **Which arm won: `minor`, the exact one.** A `UnitLevel` pair
 //! on the torus is a pair of MINOR-circle directions; the point
 //! deviation an angular difference between them induces is that
 //! difference at the minor radius, because that is the radius the
@@ -51,18 +51,15 @@ const MINOR: f64 = 0.001;
 /// a re-merge leaves a hair off level.
 fn gasket_band(va: f64, vb: f64, wobble: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let s = Surface::Torus {
-        center: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        major_radius: MAJOR,
-        minor_radius: MINOR,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(MAJOR, MINOR, geom_core::Tol::witness()),
     };
     let rim = |v: f64, u0: f64, u1: f64, a: u32, b: u32| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, MINOR * v.sin()),
                 v3(0.0, 0.0, 1.0),
-                MAJOR + MINOR * v.cos(),
+                geom_core::Size::fixture(MAJOR + MINOR * v.cos()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -76,7 +73,7 @@ fn gasket_band(va: f64, vb: f64, wobble: f64) -> (Surface<f64>, Vec<LoopEdge<f64
             Curve3::circle(
                 p3(MAJOR * u.cos(), MAJOR * u.sin(), 0.0),
                 v3(u.sin(), -u.cos(), 0.0),
-                MINOR,
+                geom_core::Size::fixture(MINOR),
                 v3(u.cos(), u.sin(), 0.0),
             ),
             v0,
@@ -120,7 +117,7 @@ fn a_rim_arc_split_within_epsilon_of_its_level_measures_at_its_own_level() {
     let (va, vb) = (0.2, 0.7);
     let wobble = 0.5 * band.zero() / MINOR;
     let (s, edges) = gasket_band(va, vb, wobble);
-    let got = curved_face(&s, &edges, true, band)
+    let got = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band)
         .expect("a rim wobbled half an epsilon still bounds the band");
     let exact = exact_area(va, vb);
     let strip = 0.4 * MINOR * (MAJOR + MINOR * va.cos()) * wobble;
@@ -143,7 +140,7 @@ fn a_rim_arc_well_outside_the_band_is_still_refused() {
     let (s, edges) = gasket_band(0.2, 0.7, 10.0 * band.escalate() / MINOR);
     assert!(
         matches!(
-            curved_face(&s, &edges, true, band),
+            curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::ChartLoopOpen)
         ),
         "a rim decisively off its level leaves the loop open"
@@ -156,7 +153,7 @@ fn a_rim_arc_well_outside_the_band_is_still_refused() {
 fn the_unwobbled_split_rim_measures_exactly() {
     let (va, vb) = (0.2, 0.7);
     let (s, edges) = gasket_band(va, vb, 0.0);
-    let got = curved_face(&s, &edges, true, band()).expect("computes");
+    let got = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()).expect("computes");
     let exact = exact_area(va, vb);
     assert!((got.area - exact).abs() / exact < 1e-12);
 }

@@ -21,9 +21,6 @@
 # M5  remove the LaminaWedge push                    -> 4 rows red:
 #     tier3_tests::{the_seam_is_legal..., the_second_order_band...},
 #     step-export m6_6::{ball_half_flip..., cut_cylinder_conic_trim...}.
-# M6  Dir::reversed as from_angle(ang + pi)          -> NOTHING red:
-#     profile (280 tests), editor-core, sweep all stay green. The
-#     "exact negation, never ang+pi" claim has no pin (review finding).
 set -euo pipefail
 run() { cargo test -p "$1" "$2" 2>&1 | grep -E "FAILED|test result" | tail -4; }
 
@@ -35,16 +32,3 @@ open(p,'w').write(s)
 EOF
 run geom-brep dihedral; run topo tier3_tests; run sweep m9_3_zip || true
 git checkout -- crates/geom-brep/src/dihedral.rs
-
-echo "== M6: Dir::reversed via ang + pi (expect: all green = the gap)"
-python3 - <<'EOF'
-p='crates/profile/src/path.rs'; s=open(p).read()
-s=s.replace('''    fn reversed(self) -> Self {
-        Self::from_unit(-self.unit)
-    }''','''    fn reversed(self) -> Self {
-        Self::from_angle(self.ang + T::pi())
-    }''')
-open(p,'w').write(s)
-EOF
-run profile "" || true
-git checkout -- crates/profile/src/path.rs

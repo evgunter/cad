@@ -4,10 +4,14 @@
 //! distance from a sphere, a wall or a torus, a function's crossings and
 //! extremes along a parameter (each refined, so a pair of crossings
 //! inside one sample cell is not missed), and a door's certified roots
-//! matched against them.
+//! matched against them; and two double-double oracles: [`exact`], a
+//! conic carrier's true crossings with a quadric or torus, and
+//! [`cone_cut`], a double cone cut by a plane, which the plane × cone
+//! rows here and in `sweep` judge a served line pair or ellipse against.
 
 use geom_core::{Point3, Vec3};
 
+pub mod cone_cut;
 pub mod exact;
 
 /// A uniformly drawn unit vector, away from the degenerate short ones,
@@ -25,14 +29,19 @@ pub fn unit(mut range: impl FnMut(f64, f64) -> f64) -> Vec3<f64> {
 /// The ring torus `(center, axis, big, small)`, its axis normalized and
 /// its `u_ref` any unit vector square to it — the one torus fixture the
 /// conic rows build.
-pub fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> geom::Surface<f64> {
+pub fn torus(
+    center: Point3<f64>,
+    axis: Vec3<f64>,
+    big: f64,
+    small: f64,
+    tol: geom_core::Tol,
+) -> geom::Surface<f64> {
     let axis = axis.normalize();
+    let frame = geom::Frame::admitted(center, axis, axis.orthonormal_basis().0)
+        .unwrap_or_else(|| geom::Frame::new(center, axis, axis.orthonormal_basis().0));
     geom::Surface::Torus {
-        center,
-        axis,
-        major_radius: big,
-        minor_radius: small,
-        u_ref: axis.orthonormal_basis().0,
+        frame,
+        ring: geom::RingTorus::fixture(big, small, tol),
     }
 }
 
@@ -48,27 +57,23 @@ pub fn distance_from_anchor(
     from: impl Fn(Point3<f64>) -> Vec3<f64>,
 ) -> f64 {
     match *s {
-        geom::Surface::Sphere { center, radius, .. } => from(center).norm() - radius,
-        geom::Surface::Cylinder {
-            origin,
-            axis,
-            radius,
-            ..
-        } => {
-            let q = from(origin);
-            (q - axis * q.dot(axis)).norm() - radius
+        geom::Surface::Sphere { frame, radius, .. } => {
+            let center = frame.origin();
+            from(center).norm() - radius.get()
         }
-        geom::Surface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        geom::Surface::Cylinder { frame, radius, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
+            let q = from(origin);
+            (q - axis * q.dot(axis)).norm() - radius.get()
+        }
+        geom::Surface::Torus { frame, ring, .. } => {
+            let major_radius = ring.major_radius();
+            let minor_radius = ring.minor_radius();
+            let (center, axis) = (frame.origin(), frame.axis());
             let q = from(center);
             let h = q.dot(axis);
             let rho = (q - axis * h).norm();
-            (rho - major_radius).hypot(h) - minor_radius
+            libm::hypot(rho - major_radius, h) - minor_radius
         }
         _ => unreachable!("the oracle reads spheres, walls and tori"),
     }
@@ -86,8 +91,8 @@ pub fn ellipse(c: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::C
     let u = Vec3::from_array(u);
     geom::Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::from_array(c), n, (u - n * u.dot(n)).normalize()),
-        a,
-        b,
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
     ))
 }
 
@@ -134,6 +139,27 @@ fn trough(v: &[f64], k: usize) -> Option<(usize, usize)> {
     (before && after).then_some((a, b))
 }
 
+/// A circle of radius `rho` through the point `depth` off a surface at
+/// `on` along its unit `normal` there, tangent to it in the unit
+/// direction `tangent`, its centre toward `n̂ cos b + (n̂ × t̂) sin b` from
+/// that point, so `θ = 0` is that point.
+pub fn graze(
+    on: Point3<f64>,
+    normal: Vec3<f64>,
+    tangent: Vec3<f64>,
+    (rho, depth, b): (f64, f64, f64),
+) -> geom::Curve3<f64> {
+    let toward = (normal * geom_core::Real::cos(b)
+        + normal.cross(tangent) * geom_core::Real::sin(b))
+    .normalize();
+    geom::Curve3::circle(
+        on + normal * depth - toward * rho,
+        toward.cross(tangent).normalize(),
+        geom_core::Size::fixture(rho),
+        toward,
+    )
+}
+
 /// The sign changes of `f` on `[t0, t1]`, each bisected to the bit. A
 /// pair inside one sample cell is found too, the first and last cells
 /// included: at every sampled local extremum of `|f|`, the extremum is
@@ -178,6 +204,361 @@ pub fn extremes(f: impl Fn(f64) -> f64, t0: f64, t1: f64) -> (f64, f64) {
         }
     }
     (lo, hi)
+}
+
+/// **The truth on a partial arc** ([`arc_truth`]).
+#[derive(Debug)]
+pub struct ArcTruth {
+    /// The residual is within `2Kε` at an end: a meeting or a graze in
+    /// band of an end is the end's to read, and a row sets the arc aside.
+    pub at_an_end: bool,
+    /// The least `|residual|` at an extreme of it inside the arc or at
+    /// an end: what a band classifies the arc's grazes by (a constant
+    /// residual's own).
+    pub least: f64,
+    /// The true crossings on the arc, at any turn of it.
+    pub roots: Vec<f64>,
+}
+
+/// **The truth on the arc `[t0, t1]` alone**: `residual` the surface's
+/// implicit residual along the carrier (what the band classifies), `roots`
+/// the true crossings round the turn (`exact::truth`), `k_eps` the band's
+/// escalation. A door reading local windows answers an arc whose own
+/// extremes are clear of the band, whatever the rest of the turn holds.
+pub fn arc_truth(
+    residual: impl Fn(f64) -> f64,
+    (t0, t1): (f64, f64),
+    roots: &[f64],
+    k_eps: f64,
+) -> ArcTruth {
+    // A conic's residual is a trigonometric polynomial of degree at most
+    // four: its extremes' basins are far wider than these cells.
+    const CELLS: usize = 4096;
+    let at = |k: usize| t0 + (t1 - t0) * k as f64 / CELLS as f64;
+    let v: Vec<f64> = (0..=CELLS).map(|k| residual(at(k))).collect();
+    // Each sampled extreme of the residual itself (strict on the left, so
+    // a flat stretch is none). One whose cell could swing it near the
+    // band is refined: a pair of crossings inside one cell is a trough
+    // near zero, which no sample reads. One past it is past it. A residual
+    // flat within the band has a near extreme in every cell; the nearest
+    // sixty-four are read, the stretch one-signed between them.
+    let mut near: Vec<(f64, usize, bool)> = Vec::new();
+    let mut least = residual(t0).abs().min(residual(t1).abs());
+    for k in 1..CELLS {
+        let swing = (v[k - 1] - v[k]).abs() + (v[k + 1] - v[k]).abs();
+        let low = v[k] < v[k - 1] && v[k] <= v[k + 1];
+        let high = v[k] > v[k - 1] && v[k] >= v[k + 1];
+        if !(low || high) {
+            continue;
+        }
+        if v[k].abs() < 4.0 * k_eps + 2.0 * swing {
+            near.push((v[k].abs(), k, low));
+        } else {
+            least = least.min(v[k].abs());
+        }
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for &(_, k, low) in near.iter().take(64) {
+        let x = golden(&residual, (at(k - 1), at(k + 1)), low);
+        least = least.min(residual(x).abs());
+    }
+    ArcTruth {
+        at_an_end: residual(t0).abs() < 2.0 * k_eps || residual(t1).abs() < 2.0 * k_eps,
+        least,
+        roots: roots
+            .iter()
+            .copied()
+            .filter(|&u| on_arc((t0, t1), u))
+            .collect(),
+    }
+}
+
+/// Whether `t` lies on the arc `[t0, t1]`, at any turn of it: its copy
+/// nearest the arc's middle compared with the two ends themselves, so an
+/// end is on its arc whatever a rounded midpoint and half-width read.
+pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
+    let mid = geom::mid_param(t0, t1);
+    let near = geom_core::period::Period::angle().near(t, mid);
+    t0 <= near && near <= t1
+}
+
+/// **Whether `cross`'s meetings on the arc `(t0, t1)` hold the settled
+/// standard** against the exact oracle `truth`, at the zero band `eps`,
+/// each read by where the span holds it ([`crate::curve_face::OnSpan`]):
+/// - an inside meeting stands on the arc, its point within `eps`, and
+///   stands for a true root on the arc no other inside meeting stands
+///   for, the carrier within `eps` at seventeen points from one to the
+///   other;
+/// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
+///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
+///   not a point of the arc: the end stands within `eps`, and the carrier
+///   from its parameter through the end to the true root it stands for is
+///   within `eps`, wherever the parameter lies; it accounts for every true
+///   root on the arc its run reaches so;
+/// - every true root on the arc is accounted for;
+/// - an end within `eps` whose stretch to the nearest true root (by
+///   angle, on the arc or off it) is within `eps` holds a meeting: C5's
+///   end rule owes it one.
+///
+/// An off-arc parameter is accepted only on a meeting held at an end;
+/// where along the arc a root stands is not judged. `Err` names the first
+/// failure.
+pub fn settled_meetings(
+    meetings: &[crate::curve_face::cross::Meeting<f64>],
+    truth: &exact::Truth,
+    (t0, t1): (f64, f64),
+    eps: f64,
+) -> Result<(), String> {
+    use crate::curve_face::cross::Place;
+    use crate::curve_pair::SpanEnd;
+    let mid = geom::mid_param(t0, t1);
+    let near = |t: f64| geom_core::period::Period::angle().near(t, mid);
+    let within = |a: f64, b: f64| {
+        (0..=16).all(|k| truth.distance_at(a + (b - a) * f64::from(k) / 16.0).abs() <= eps)
+    };
+    let on: Vec<f64> = truth
+        .roots
+        .iter()
+        .copied()
+        .filter(|&r| on_arc((t0, t1), r))
+        .map(near)
+        .collect();
+    let mut met = vec![false; on.len()];
+    for m in meetings {
+        let at = near(match m.place {
+            Place::Solved { t, .. } => t,
+            Place::Proposed(p) => p.candidate(),
+        });
+        match m.on_span.end() {
+            None => {
+                if !on_arc((t0, t1), at) {
+                    return Err(format!("an inside meeting at {at} stands off the arc"));
+                }
+                let off = truth.distance_at(at).abs();
+                if off > eps {
+                    return Err(format!("an inside meeting at {at} stands {off:e} m off"));
+                }
+                let Some(k) = (0..on.len()).find(|&k| !met[k] && within(at, on[k])) else {
+                    return Err(format!(
+                        "an inside meeting at {at} stands for no true root on the arc"
+                    ));
+                };
+                met[k] = true;
+            }
+            Some(end) => {
+                let e = if end == SpanEnd::Start { t0 } else { t1 };
+                let off = truth.distance_at(e).abs();
+                if off > eps {
+                    return Err(format!(
+                        "a meeting at the {end:?} {off:e} m off the surface"
+                    ));
+                }
+                if !within(at, e) {
+                    return Err(format!(
+                        "a meeting at the {end:?} whose root {at} is not joined to it within eps"
+                    ));
+                }
+                for (k, &r) in on.iter().enumerate() {
+                    if within(e, r) {
+                        met[k] = true;
+                    }
+                }
+            }
+        }
+    }
+    if let Some(k) = met.iter().position(|m| !m) {
+        return Err(format!("the true root {} on the arc is not met", on[k]));
+    }
+    for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
+        if truth.distance_at(e).abs() > eps {
+            continue;
+        }
+        let nearest = truth
+            .roots
+            .iter()
+            .map(|&r| geom_core::period::Period::angle().near(r, e))
+            .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
+        let owed = nearest.is_some_and(|r| within(e, r));
+        if owed && !meetings.iter().any(|m| m.on_span.end() == Some(end)) {
+            return Err(format!(
+                "the {end:?} stands on the surface joined to a root, and holds no meeting"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// **Whether a door's certified roots on the arc `(t0, t1)` hold the
+/// settled standard** against the exact oracle `truth`, at the zero band
+/// `eps` (`crates/geom-core/README.md` DL5.2: at `f64` a search proves
+/// which root a number stands for, not how near it lies): the roots are
+/// the oracle's in number on the arc; each, paired with the oracle's in
+/// order along the arc, stands for that root, the carrier within `eps`
+/// of the surface at seventeen points from one to the other; and each
+/// root's own point lies within `eps`. A root the door reports off the
+/// arc is not counted, but it must still stand for some true root of
+/// the turn the same way, so a root no true one accounts for fails
+/// rather than drops out. Where along the arc a root stands is not
+/// judged. `Err` names the first failure.
+pub fn settled(
+    found: &[f64],
+    truth: &exact::Truth,
+    (t0, t1): (f64, f64),
+    eps: f64,
+) -> Result<(), String> {
+    use core::f64::consts::TAU;
+    let mid = geom::mid_param(t0, t1);
+    // period: fixture — a test oracle or fixture compiled for test support
+    let near = |t: f64| t - ((t - mid) / TAU).round() * TAU;
+    let along = |roots: &[f64]| {
+        let mut v: Vec<f64> = roots
+            .iter()
+            .copied()
+            .filter(|&t| on_arc((t0, t1), t))
+            .map(near)
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let (got, want) = (along(found), along(&truth.roots));
+    if got.len() != want.len() {
+        return Err(format!(
+            "{} roots on the arc, the oracle {}: {got:?} {want:?}",
+            got.len(),
+            want.len()
+        ));
+    }
+    for (&t, &x) in got.iter().zip(&want) {
+        let off = truth.distance_at(t).abs();
+        if off > eps {
+            return Err(format!("root {t} stands {off:e} m off the surface"));
+        }
+        for k in 0..=16 {
+            let s = t + (x - t) * f64::from(k) / 16.0;
+            let gap = truth.distance_at(s).abs();
+            if gap > eps {
+                return Err(format!(
+                    "root {t} stands for {x} across {s}, {gap:e} m off the surface"
+                ));
+            }
+        }
+    }
+    // A root reported off the arc: some true root of the turn accounts
+    // for it, its nearest by angle, the carrier within `eps` between.
+    let stands_for = |t: f64, x: f64| {
+        // period: fixture — a test oracle or fixture compiled for test support
+        let x = t + (x - t + core::f64::consts::PI).rem_euclid(TAU) - core::f64::consts::PI;
+        (0..=16).all(|k| truth.distance_at(t + (x - t) * f64::from(k) / 16.0).abs() <= eps)
+    };
+    for &t in found.iter().filter(|&&t| !on_arc((t0, t1), t)) {
+        if !truth.roots.iter().any(|&x| stands_for(t, x)) {
+            return Err(format!(
+                "a root {t} off the arc that no true root of the turn accounts for"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// **Whether a door's roots hold the arc's truth** ([`arc_truth`]):
+/// `None` where the row sets the arc aside, `Some(false)` where an arc
+/// with an extreme inside `band` (its in-band reach) is answered or the
+/// roots the door places on the arc are not the truth's in number.
+/// `found` is the door's roots, none for a `Miss`; roots it reads off the
+/// arc, outside every window it dropped there, are not judged here.
+pub fn holds_on_arc(found: &[f64], truth: &ArcTruth, arc: (f64, f64), band: f64) -> Option<bool> {
+    if truth.at_an_end {
+        return None;
+    }
+    Some(
+        truth.least >= band
+            && found.iter().filter(|&&t| on_arc(arc, t)).count() == truth.roots.len(),
+    )
+}
+
+/// **What `cross` answered, as the safety rows judge a door's reading**
+/// ([`cross_reading`]).
+#[derive(Debug)]
+pub enum CrossReading {
+    /// A refusal, or a decided touch: the root doors' `Unsettled` (a
+    /// window, a tangency), which the rows permit wherever they permit
+    /// one.
+    Refused,
+    /// The pose's `Lies`: the doors' `On`.
+    Lies,
+    /// Its meetings' parameters on the span (an end's at that end, and a
+    /// `Through` pose's apex where the span holds it), none for `Apart`:
+    /// the doors' certified roots, or their `Miss`.
+    Roots(Vec<f64>),
+}
+
+impl CrossReading {
+    /// The reading in the root doors' shape, for a row's judge of a door
+    /// answer: a refusal is `Unsettled::Tangency` (the doors' limit, which
+    /// every safety row permits), `Lies` is `On`, the roots `Miss` or a
+    /// certified count (a count past the doors' room a `Meter` limit).
+    pub fn as_door(
+        &self,
+    ) -> Result<super::circle_roots::CircleRoots<f64>, crate::roots::Unsettled> {
+        use crate::roots::{OnCarrier, Roots, Unsettled};
+        match self {
+            Self::Refused => Err(Unsettled::Tangency),
+            Self::Lies => Ok(Roots::On(OnCarrier)),
+            Self::Roots(roots) => Roots::of(roots).ok_or(Unsettled::Meter {
+                row: "cross_reading_count",
+            }),
+        }
+    }
+}
+
+/// [`CrossReading`] of `cross`'s answer for `carrier` over `span` against
+/// `surface` at `band`: the production reading, beside a door row's
+/// wrapper leg.
+pub fn cross_reading(
+    carrier: &geom::Curve3<f64>,
+    span: (f64, f64),
+    surface: &geom::Surface<f64>,
+    band: geom_core::Band,
+) -> CrossReading {
+    use super::{Crossings, MeetingKind, OnSpan, Pose};
+    use crate::curve_pair::SpanEnd;
+    let on = crate::curve_pair::Span::new(carrier, span);
+    match super::cross(&on, surface, band) {
+        Err(_) => CrossReading::Refused,
+        Ok(Crossings {
+            pose: Pose::Lies(_),
+            ..
+        }) => CrossReading::Lies,
+        Ok(Crossings { pose, meetings }) => {
+            if meetings
+                .iter()
+                .any(|m| matches!(m.kind, MeetingKind::Touch { .. }))
+            {
+                return CrossReading::Refused;
+            }
+            let mut roots: Vec<f64> = meetings
+                .iter()
+                .map(|m| match m.on_span {
+                    OnSpan::Inside => m.place.value(),
+                    OnSpan::End(SpanEnd::Start)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Start,
+                        ..
+                    } => span.0,
+                    OnSpan::End(SpanEnd::Stop)
+                    | OnSpan::Joined {
+                        end: SpanEnd::Stop, ..
+                    } => span.1,
+                })
+                .collect();
+            if let Pose::Through(apex) = pose
+                && on_arc(span, apex.at)
+            {
+                roots.insert(0, apex.at);
+            }
+            CrossReading::Roots(roots)
+        }
+    }
 }
 
 /// The crossings of the true distance from `s` along `e` on `[t0, t1]`.
@@ -236,6 +617,7 @@ pub fn assert_matches_oracle(
 #[test]
 fn the_end_cells_are_searched() {
     use core::f64::consts::PI;
+    // period: fixture — a test oracle or fixture compiled for test support
     for (t0, t1) in [(0.0, 1.0), (-PI, PI), (2.5, 2.5 + 2.0 * PI)] {
         let cell = (t1 - t0) / f64::from(SAMPLES);
         let w = 0.1 * cell;

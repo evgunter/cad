@@ -495,8 +495,8 @@ fn operand_floor(ev: &Evaluation<f64>, target: RecipeNodeId) -> StableName {
                 key: EntityKey::Face(f),
                 ..
             }) => match body.body().face_surface(*f) {
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if origin.y == 1.0 && normal.y == 1.0 =>
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.origin().y == 1.0 && frame.axis().y == 1.0 =>
                 {
                     Some(n.clone())
                 }
@@ -706,7 +706,8 @@ fn operand_face_on(
                 key: EntityKey::Face(f),
                 ..
             }) => match body.body().face_surface(*f) {
-                Some(geom::Surface::Plane { origin, normal, .. }) => {
+                Ok(geom::Surface::Plane { frame, .. }) => {
+                    let (origin, normal) = (frame.origin(), frame.axis());
                     let off = (p[0] - origin.x) * normal.x
                         + (p[1] - origin.y) * normal.y
                         + (p[2] - origin.z) * normal.z;
@@ -1181,6 +1182,30 @@ fn moat_split_in(
     pin: Vec<(f64, f64)>,
     moat: Vec<(f64, f64)>,
 ) -> (Evaluation<f64>, RecipeNodeId, RecipeNodeId) {
+    let (doc, cut) = moat_cut(pocket, pin, moat);
+    let plane = fixture::plane_on(
+        &doc,
+        editor_core::Operand::output(cut, 0),
+        [0.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+    );
+    let (doc, sp) = insert(
+        doc,
+        Node::Split {
+            target: editor_core::Operand::output(cut, 0).into(),
+            tool: plane,
+        },
+    );
+    (fixture::run(&doc, &Default::default()), cut, sp)
+}
+
+/// [`moat_split_in`]'s block cut by its pocket and its moat, not split:
+/// the document and the cut's node.
+fn moat_cut(
+    pocket: Vec<(f64, f64)>,
+    pin: Vec<(f64, f64)>,
+    moat: Vec<(f64, f64)>,
+) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("split_section_moat", Tol::witness());
     let (doc, p) = on_frame(
         doc,
@@ -1222,27 +1247,13 @@ fn moat_split_in(
             tool: pocket.into(),
         },
     );
-    let (doc, cut) = insert(
+    insert(
         doc,
         Node::Subtract {
             from: editor_core::Operand::output(cut, 0).into(),
             tool: moat.into(),
         },
-    );
-    let plane = fixture::plane_on(
-        &doc,
-        editor_core::Operand::output(cut, 0),
-        [0.0, 1.0, 0.0],
-        [0.0, 1.0, 0.0],
-    );
-    let (doc, sp) = insert(
-        doc,
-        Node::Split {
-            target: editor_core::Operand::output(cut, 0).into(),
-            tool: plane,
-        },
-    );
-    (fixture::run(&doc, &Default::default()), cut, sp)
+    )
 }
 
 /// The names in `table` of `body`'s vertices at `p`: every row, a tie
@@ -1275,6 +1286,33 @@ fn named_vertices_at<'t>(
 /// An operand face, by a point of it and its normal ([`operand_face_on`]).
 type Wall = ([f64; 3], [f64; 3]);
 
+/// Each side of the split `sp` passes tier 3′ on its own records: where
+/// the cut crosses two edges on one pair of point keys, its two crossings
+/// share one key, and the pocket's two coincident corner edges the
+/// Boolean recorded edge–edge are carried onto each side's halves.
+fn assert_sides_pass_tier_3_prime(ev: &Evaluation<f64>, sp: RecipeNodeId, what: &str) {
+    for side in [SplitHalf::Above, SplitHalf::Below] {
+        let framed = ev
+            .value(sp)
+            .unwrap()
+            .payload
+            .output_body(side.output_body())
+            .unwrap();
+        let body = framed.body();
+        let records = framed.holding().records();
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{what}, {side:?}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(body, records, Tol::witness()),
+            Ok(()),
+            "{what}, {side:?}: tier 3′ on its records"
+        );
+    }
+}
+
 /// The split of [`moat_split`]'s block round the pin `pin`, with the moat
 /// `moat`, whose corners touch the pocket's wall at `touches`: below, the
 /// merged face is bounded by the moat's outer faces and the faces
@@ -1291,6 +1329,7 @@ fn assert_moat_split(
 ) {
     let (ev, cut, sp) = moat_split(pin.clone(), moat.clone());
     assert!(ev.value(sp).is_some(), "{:?}", ev.node_error(sp));
+    assert_sides_pass_tier_3_prime(&ev, sp, &format!("the moat {moat:?}"));
     let cut_body = ev.value(cut).unwrap().payload.output_body(0).unwrap();
     let cut_table = ev.table(ev.output_var(cut, 0).unwrap()).unwrap();
     let half = |side: SplitHalf| {
@@ -1419,6 +1458,7 @@ fn a_moat_reaching_the_block_walls_at_its_corners_quarters_both_sections() {
     let moat = vec![(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)];
     let (ev, cut, sp) = moat_split(square(1.5, 2.5), moat);
     assert!(ev.value(sp).is_some(), "{:?}", ev.node_error(sp));
+    assert_sides_pass_tier_3_prime(&ev, sp, "the moat reaching the block walls at its corners");
     let face = |p, n| operand_face_on(&ev, cut, p, n);
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let pin = |y| {
@@ -1519,10 +1559,10 @@ fn diamond(r: f64) -> Vec<(f64, f64)> {
 /// [`moat_split_in`] with the pocket the diamond whose corners touch
 /// the block's four walls, round the pin `[1.5, 2.5]²`, and the moat
 /// `moat` of area `area`: each half builds at its closed-form volume and
-/// passes tier 3′ with no contact records. At each pocket corner the rim
+/// passes tier 3′ on its own records. At each pocket corner the rim
 /// above the floor is two wedges meeting along a line, two coincident
-/// edges in the block's wall; the wall wraps round their foot on the
-/// plane, a full turn.
+/// edges in the block's wall, which the pocket's subtract records
+/// edge–edge; the wall wraps round their foot on the plane, a full turn.
 fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area: f64) {
     let (ev, _, sp) = moat_split_in(diamond(2.0), square(1.5, 2.5), moat.clone());
     assert!(ev.value(sp).is_some(), "{moat:?}: {:?}", ev.node_error(sp));
@@ -1533,13 +1573,13 @@ fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area
         (SplitHalf::Above, 2.0 * (16.0 - (union_area - 1.0))),
         (SplitHalf::Below, 16.0 - 0.5 * (moat_area - 1.0)),
     ] {
-        let body = ev
+        let framed = ev
             .value(sp)
             .unwrap()
             .payload
             .output_body(side.output_body())
-            .unwrap()
-            .body();
+            .unwrap();
+        let body = framed.body();
         let finished = topo::test_support::finished(
             "the split's half",
             topo::Body::clone(body),
@@ -1551,10 +1591,16 @@ fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area
             (got - want).abs() < 1e-9,
             "{moat:?} {side:?}: volume {got}, want {want}"
         );
+        let records = framed.holding().records();
         assert_eq!(
-            topo::validate_pseudomanifold(body, &topo::ContactRecords::default(), Tol::witness()),
+            topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{moat:?} {side:?}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(body, records, Tol::witness()),
             Ok(()),
-            "{moat:?} {side:?}: tier 3′"
+            "{moat:?} {side:?}: tier 3′ on its records"
         );
     }
 }
@@ -1579,4 +1625,91 @@ fn every_moat_round_a_diamond_pocket_touching_the_block_walls_splits_along_its_f
         assert_diamond_pocket_split(diamond(r), 8.0, 2.0 * r * r);
     }
     assert_diamond_pocket_split(square(0.0, 4.0), 16.0, 16.0);
+}
+
+/// **The kite moat's subtract names its edges where its result stands**
+/// (`[placement.frame]`: names are the same in any frame). The moat is a
+/// tool placed against the block, so the subtract's door moves it into
+/// the block's frame (`topo::boolean_placed`), and the names are minted
+/// against the operands as the door read them (`topo::PairTaken`). The
+/// whole evaluation, every body and every name table, is pinned at its
+/// digest (`fixture::digest::digest`).
+///
+/// *Breaks if* the names are minted against the operands as held, in
+/// their own frames: the moat's edges then read as merged seams.
+#[test]
+fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
+    let (ev, _, _) = moat_split(
+        square(1.5, 2.5),
+        vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
+    );
+    assert_eq!(
+        fixture::digest::digest(&ev),
+        0x5533_9c14_5231_454e,
+        "the kite moat's evaluation, bodies and name tables"
+    );
+}
+
+/// **The kite moat's two cuts name alike placed and moved by hand**: the
+/// per-PR guard of
+/// [`every_subtract_with_a_moved_operand_names_alike_placed_and_moved`],
+/// over the one fixture whose names tell an operand as held from it where
+/// the result stands. Its pocket and its moat are tools placed against
+/// the block, so each cut's door moves its tool, and each names its
+/// result against the tool as the door read it (`topo::PairTaken`) and,
+/// where the collector asks, against the tool moved by hand
+/// (`editor_core::test_support::subtract_names_of`).
+///
+/// *Breaks if* the names are minted against the operands as held, in
+/// their own frames.
+#[test]
+fn the_kite_moats_cuts_name_alike_placed_and_moved() {
+    let ((), rows) = editor_core::test_support::subtract_names_of(|| {
+        let (doc, _) = moat_cut(
+            square(0.5, 3.5),
+            square(1.5, 2.5),
+            vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
+        );
+        let _ = fixture::run(&doc, &Default::default());
+    });
+    assert_eq!(rows.len(), 2, "the pocket's cut and the moat's: {rows:?}");
+    assert!(
+        rows.iter().all(|(_, alike)| *alike),
+        "each cut names alike placed and moved: {rows:?}"
+    );
+}
+
+/// **Every subtract that moves an operand names alike placed and moved
+/// by hand**, over the corpus and the moat splits: each such subtract
+/// names its result against the operands the placed door read
+/// (`topo::PairTaken`) and, where the collector asks, against them
+/// moved by hand as a caller moved them before the door
+/// (`editor_core::test_support::subtract_names_of`). The two tables are
+/// one. *Breaks if* the names are minted against an operand as held, in
+/// its own frame.
+#[test]
+fn every_subtract_with_a_moved_operand_names_alike_placed_and_moved() {
+    let ((), rows) = editor_core::test_support::subtract_names_of(|| {
+        for d in crate::corpus::documents() {
+            let _ = crate::corpus::eval::<f64>(&d.doc);
+        }
+        for moat in [
+            vec![(2.0, 0.5), (3.5, 2.0), (2.0, 3.5), (0.5, 2.0)],
+            vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
+            vec![(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)],
+        ] {
+            let _ = moat_split(square(1.5, 2.5), moat);
+        }
+    });
+    assert!(
+        !rows.is_empty(),
+        "the corpus and the moats hold subtracts that move an operand"
+    );
+    let unlike: Vec<_> = rows.iter().filter(|(_, alike)| !alike).collect();
+    assert!(
+        unlike.is_empty(),
+        "{} of {} subtracts name unlike placed and moved: {unlike:?}",
+        unlike.len(),
+        rows.len()
+    );
 }

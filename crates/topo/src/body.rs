@@ -79,9 +79,9 @@ use crate::entity::{
     ShellKey, Solid, SolidKey, Vertex, VertexKey,
 };
 use crate::euler::EulerOpError;
-use crate::geometry::{CurveKey, PointKey, SurfaceKey};
+use crate::geometry::{CurveKey, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::joint::JointElement;
-use crate::live::{Arg, lookup};
+use crate::live::Arg;
 use crate::null::{CurveGeom, NullEdge, NullFacePair};
 use crate::provenance::Provenance;
 use crate::validate::ValidatorSeal;
@@ -214,7 +214,7 @@ impl Walk {
 /// use topo::Body;
 ///
 /// let mut body = Body::<f64>::new();
-/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+/// let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
 /// // A `VertexKey` is not a `ShellKey`: this example must NOT compile.
 /// let _ = body.get_shell(seed.vertex);
 /// ```
@@ -232,7 +232,7 @@ pub struct Body<T: Real> {
     // types since M2 PR 3; see `crate::geometry`).
     pub(crate) points: SlotMap<PointKey, Point3<T>>,
     pub(crate) curves: SlotMap<CurveKey, CurveGeom<T>>,
-    pub(crate) surfaces: SlotMap<SurfaceKey, Surface<T>>,
+    pub(crate) surfaces: SlotMap<SurfaceKey, SurfaceSlot<T>>,
     // M5 PR 6 pcurve caches (C4): the per-HALF-EDGE certified chart
     // image of an edge's carrier, a function of the edge and the face's
     // chart alone. Parallel to the half-edge arena exactly as
@@ -355,21 +355,65 @@ impl<T: Real> Body<T> {
     }
 
     /// Inserts a null-edge scaffolding entry
-    /// ([`CurveGeom::NullScaffold`] — see [`crate::null`]), returning
+    /// ([`CurveGeom::NoCarrier`] — see [`crate::null`]), returning
     /// its key.
     ///
     /// Crate-internal raw insertion: no validity promises (the attribute
     /// vertices may dangle — scaffolding coherence is the minting op's
     /// contract).
     pub(crate) fn add_null_curve(&mut self, attr: NullEdge) -> CurveKey {
-        self.curves.insert(CurveGeom::NullScaffold(attr))
+        self.curves
+            .insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)))
     }
 
-    /// Inserts surface geometry, returning its key.
+    /// Inserts a surface slot, returning its key.
     ///
-    /// Crate-internal raw insertion: no validity promises.
+    /// Crate-internal raw insertion: no validity promises beyond the
+    /// slot's own.
+    pub(crate) fn add_slot(&mut self, slot: SurfaceSlot<T>) -> SurfaceKey {
+        self.surfaces.insert(slot)
+    }
+
+    /// Inserts a plain surface (not an approximating one): a test's raw
+    /// insertion.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
     pub(crate) fn add_surface(&mut self, surface: Surface<T>) -> SurfaceKey {
-        self.surfaces.insert(surface)
+        self.add_slot(
+            SurfaceSlot::plain(surface).unwrap_or_else(|e| panic!("a test's plain surface: {e}")),
+        )
+    }
+
+    /// Inserts a plane on a plain slot, returning its key: a door's aux
+    /// plane, which is no approximating surface by its kind.
+    pub(crate) fn add_plane(&mut self, plane: Surface<T>) -> SurfaceKey {
+        match plane {
+            Surface::Plane { .. } => self.add_slot(crate::euler::plain_resolved(plane)),
+            other => unreachable!("add_plane: a {:?} is no plane", other.kind()),
+        }
+    }
+
+    /// Inserts a pending surface slot, returning its key.
+    pub(crate) fn add_pending_surface(&mut self) -> SurfaceKey {
+        self.surfaces.insert(SurfaceSlot::pending())
+    }
+
+    /// The plain surface at `key`, mutably: `None` for a stale key, a
+    /// pending slot or an approximating one. A test's way to restate a
+    /// surface in place.
+    #[cfg(test)]
+    pub(crate) fn surface_mut(&mut self, key: SurfaceKey) -> Option<&mut Surface<T>> {
+        self.surfaces.get_mut(key)?.plain_mut_for_tests()
+    }
+
+    /// Restates the slot at `key` as the plain `surface`, pending or
+    /// not: a test's stand-in for a describing door. Returns whether
+    /// `key` was live.
+    #[cfg(test)]
+    #[allow(clippy::expect_used)]
+    pub(crate) fn describe_slot_for_tests(&mut self, key: SurfaceKey, surface: Surface<T>) -> bool {
+        let slot = SurfaceSlot::plain(surface).expect("a test's plain surface");
+        self.surfaces.get_mut(key).map(|s| *s = slot).is_some()
     }
 
     /// Inserts a vertex with its birth provenance (D5), returning its key.
@@ -730,14 +774,14 @@ impl<T: Real> Body<T> {
     /// `None` (body untouched) if a vertex or `onto` does not resolve.
     ///
     /// The sibling of [`Body::move_vertices`], the one door that moves
-    /// vertices: this one changes which key a vertex sits on, never
-    /// where. No coordinate is read or written, so the premise that the
-    /// vertices already sit at `onto`'s point is the caller's, held by
-    /// its own records. The boolean's one caller (`zip::share_points`)
-    /// passes the keys the seam correspondence ties, whose pairs the
-    /// zips' scaffolding certifies coincident before any rebind, and the
-    /// keys its result's vertex-vertex records tie, each pair's gap
-    /// decided Zero there first (`boolean::ops::record_classes`).
+    /// vertices: this one changes which key a vertex sits on, and reads
+    /// and writes no coordinate. Its one production caller is the move
+    /// ([`Body::join_vertices_onto`]), which decides each vertex's
+    /// distance to `onto`'s point in the band and certifies every edge
+    /// ending at it there first. A vertex an op mints on a point its
+    /// body already holds lands on that key as it is made
+    /// ([`Body::split_edge_onto`], [`Body::mev_copy`](crate::construction::Construct::mev_copy)), and needs no
+    /// rebind.
     pub(crate) fn share_point(&mut self, vertices: &[VertexKey], onto: PointKey) -> Option<()> {
         self.points.get(onto)?;
         let old: Vec<PointKey> = vertices
@@ -896,11 +940,13 @@ impl<T: Real> Body<T> {
     /// [a foreign half-edge key passes through them](self#key-validity-stale-vs-foreign)
     /// rather than being caught.
     ///
-    /// **`None` is the only refusal this door can make**, so a caller
-    /// whose own refusal names which key went stale — the half-edge's,
-    /// or the loop it points at — keeps its own walk: collapsing it here
-    /// would replace a refusal that identifies an entity with one that
-    /// does not.
+    /// **`None` is the only refusal this door can make**, and a caller
+    /// attaches its own context to it. A caller that needs the loop key
+    /// itself keeps its own walk, and so does one whose refusal differs
+    /// per hop in kind: the stale key named as data (`splitting::join`'s
+    /// `he_face`), or the populations [`Body::solid_of_face`] sets out.
+    /// An internal-breach refusal that names the failed hop only in its
+    /// message text is no reason to.
     #[must_use]
     pub fn face_of_half_edge(&self, he: HalfEdgeKey) -> Option<FaceKey> {
         self.get_loop(self.get_half_edge(he)?.parent_loop)
@@ -934,10 +980,10 @@ impl<T: Real> Body<T> {
     /// The bit goes through the production door
     /// ([`Construct::set_face_sense`](crate::construction::Construct::set_face_sense)),
     /// which drops the face's rows where they are about the other side
-    /// of a chart with a singular set, and a face that stored rows is
-    /// minted again at `tol`, as a band door after it would: the rows
-    /// follow the bit, and the bit against the winding is the body's
-    /// one incoherence. A mint that refuses leaves the face without
+    /// of a chart with a singular set, and a face whose rows it dropped
+    /// is completed at `tol`, as the finish would: the rows follow the
+    /// bit, and the bit against the winding is the body's one
+    /// incoherence. A completion that refuses leaves the face without
     /// rows.
     ///
     /// Returns `None` if `face` is stale;
@@ -962,8 +1008,15 @@ impl<T: Real> Body<T> {
             .into_iter()
             .all(|he| out.pcurve(he).is_none());
         if stored && dropped {
-            // A refusal leaves the rows dropped, as the door left them.
-            let _ = crate::pcurves::mint_pcurves_of(&mut out, &[face], tol);
+            // Completion's one home, its tiers 1–2 precondition asked
+            // first. Either refusal leaves the face as found, rows
+            // dropped as the door left them, and the flipped body's
+            // finish reports it: a face completion refuses, or a body
+            // tiers 1 and 2 refuse, which completion does not read.
+            match crate::finish::complete_in_place(&mut out, tol) {
+                Ok(_refused) => {}
+                Err(_not_closed) => {}
+            }
         }
         Some(out)
     }
@@ -1000,6 +1053,20 @@ impl<T: Real> Body<T> {
     }
 
     /// **Failure-injection door** (`sweep-testing` only): a clone of
+    /// this body with curve `curve` removed and every edge that names it
+    /// left naming it, the state [`Self::with_entity_removed_for_tests`]
+    /// cannot reach because a curve is geometry, not an [`EntityId`].
+    ///
+    /// Returns `None` if `curve` is stale.
+    #[cfg(feature = "sweep-testing")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_curve_removed_for_tests(&self, curve: CurveKey) -> Option<Self> {
+        let mut out = self.clone();
+        out.curves.remove(curve).is_some().then_some(out)
+    }
+
+    /// **Failure-injection door** (`sweep-testing` only): a clone of
     /// this body with point `point` removed and every vertex that names
     /// it left naming it, the state [`Self::with_entity_removed_for_tests`]
     /// cannot reach because a point is geometry, not an [`EntityId`].
@@ -1020,12 +1087,20 @@ impl<T: Real> Body<T> {
     /// state a damaged file or a defective operation reaches at rest.
     ///
     /// Returns `None` if `key` is stale.
+    ///
+    /// # Panics
+    ///
+    /// On an approximating `moved`: it reaches a slot only with a
+    /// certificate ([`SurfaceSlot::certify`], [`SurfaceSlot::carried`]),
+    /// which this door does not take.
     #[cfg(feature = "sweep-testing")]
     #[doc(hidden)]
     #[must_use]
+    #[allow(clippy::panic)]
     pub fn with_surface_moved_for_tests(&self, key: SurfaceKey, moved: Surface<T>) -> Option<Self> {
         let mut out = self.clone();
-        *out.surfaces.get_mut(key)? = moved;
+        let slot = SurfaceSlot::plain(moved).unwrap_or_else(|e| panic!("{e}"));
+        *out.surfaces.get_mut(key)? = slot;
         Some(out)
     }
 
@@ -1102,8 +1177,8 @@ impl<T: Real> Body<T> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`] (role `"edge"`) when `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] when it is a null
-    /// edge, which has no carrier by type ([`CurveGeom::NullScaffold`]).
+    /// resolve; [`EulerOpError::NoCarrierCurve`] when it is a null
+    /// edge, which has no carrier by type ([`CurveGeom::NoCarrier`]).
     ///
     /// # Panics
     ///
@@ -1123,35 +1198,60 @@ impl<T: Real> Body<T> {
         edge: EdgeKey,
         from: Arg,
     ) -> Result<&EdgeCurve<T>, EulerOpError> {
-        let data = lookup(&self.edges, edge, EntityId::Edge, from)?;
-        self.edge_curve_linked(edge, data)
-            .certified()
-            .ok_or(EulerOpError::NullScaffoldCurve { curve: data.curve })
+        let view = self
+            .edge(edge)
+            .ok_or_else(|| from.miss(EntityId::Edge(edge)))?;
+        view.certified().ok_or(EulerOpError::NoCarrierCurve {
+            curve: view.record().curve,
+        })
     }
 
-    /// The surface geometry at `key`, or `None` if the key is stale;
-    /// [a foreign key is not caught](self#key-validity-stale-vs-foreign).
-    pub fn get_surface(&self, key: SurfaceKey) -> Option<&Surface<T>> {
+    /// The surface geometry at `key`: [`SurfaceMiss::Stale`] if the key
+    /// is stale, [`SurfaceMiss::Pending`] if its slot has no surface
+    /// yet; [a foreign key is not caught](self#key-validity-stale-vs-foreign).
+    ///
+    /// # Errors
+    ///
+    /// The two misses above.
+    pub fn get_surface(&self, key: SurfaceKey) -> Result<&Surface<T>, SurfaceMiss> {
+        self.surface_slot(key)
+            .ok_or(SurfaceMiss::Stale)?
+            .described()
+    }
+
+    /// The surface slot at `key`, described or pending, or `None` if the
+    /// key is stale; [a foreign key is not caught](self#key-validity-stale-vs-foreign).
+    pub fn surface_slot(&self, key: SurfaceKey) -> Option<&SurfaceSlot<T>> {
         self.surfaces.get(key)
     }
 
-    /// **The surface `face` is a region of**, or `None` where `face`
-    /// does not resolve; [a foreign key is not caught](self#key-validity-stale-vs-foreign).
+    /// The surface at `key` as a resolver closure hands it to geometry
+    /// ([`Body::get_surface`], owned).
+    pub(crate) fn resolve_surface(&self, key: SurfaceKey) -> Result<Surface<T>, SurfaceMiss> {
+        self.get_surface(key).cloned()
+    }
+
+    /// **The surface `face` is a region of**: [`SurfaceMiss::Stale`]
+    /// where `face` does not resolve, [`SurfaceMiss::Pending`] where its
+    /// surface is still pending; [a foreign key is not caught](self#key-validity-stale-vs-foreign).
     ///
     /// The public door from a face key to its surface, for a reader
-    /// outside this crate. `None` means exactly that the face key is
-    /// stale, and the caller decides what that means for its own input.
+    /// outside this crate; the caller decides what a miss means for its
+    /// own input.
     /// Inside the crate a face is read through a resolved
     /// `FaceView`, and nothing here calls this.
+    ///
+    /// # Errors
+    ///
+    /// The two misses above.
     ///
     /// # Panics
     ///
     /// Where a live face's surface key does not resolve, which only a
     /// kernel bug reaches (D2 row 4).
-    #[must_use]
     #[track_caller]
-    pub fn face_surface(&self, face: FaceKey) -> Option<&Surface<T>> {
-        Some(self.face(face)?.surface())
+    pub fn face_surface(&self, face: FaceKey) -> Result<&Surface<T>, SurfaceMiss> {
+        Ok(self.face(face).ok_or(SurfaceMiss::Stale)?.surface()?)
     }
 
     /// The D5 provenance of a topology entity, or `None` if the key is
@@ -1294,6 +1394,21 @@ impl<T: Real> Body<T> {
         }
     }
 
+    /// **A loop's vertices in cycle order, by the loop's key**: each
+    /// half-edge's start along [`Body::loop_cycle`], or a lone-vertex
+    /// loop's one vertex. `None` where the loop, or a link on the walk,
+    /// does not resolve.
+    pub(crate) fn loop_vertices(&self, r#loop: LoopKey) -> Option<Vec<VertexKey>> {
+        match self.loops.get(r#loop)?.boundary {
+            crate::entity::LoopBoundary::Cycle { first } => self
+                .loop_cycle(first)?
+                .into_iter()
+                .map(|he| self.half_edges.get(he).map(|h| h.start))
+                .collect(),
+            crate::entity::LoopBoundary::Empty { vertex } => Some(vec![vertex]),
+        }
+    }
+
     /// Whether `he` resolves and its `parent_loop` is `r#loop`.
     pub(crate) fn claims(&self, he: HalfEdgeKey, r#loop: LoopKey) -> bool {
         self.half_edges
@@ -1424,6 +1539,13 @@ impl<T: Real> Body<T> {
     #[track_caller]
     pub(crate) fn face_of_linked(&self, he: HalfEdgeKey) -> FaceKey {
         let parent = crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).parent_loop;
+        self.face_of_parent_loop(he, parent)
+    }
+
+    /// [`Body::face_of_linked`] for a half-edge whose record the caller
+    /// already read: `parent` is `he`'s `parent_loop`.
+    #[track_caller]
+    pub(crate) fn face_of_parent_loop(&self, he: HalfEdgeKey, parent: LoopKey) -> FaceKey {
         let face = crate::live::linked(
             &self.loops,
             parent,
@@ -1468,7 +1590,7 @@ impl<T: Real> Body<T> {
     /// state, and a stale key or a broken orbit is not.
     ///
     /// **`None` is the only refusal this door can make**, so a caller
-    /// whose refusal names WHICH hop failed keeps its own walk
+    /// whose refusal differs per hop in kind keeps its own walk
     /// ([`Body::face_of_half_edge`] states the rule).
     #[must_use]
     pub fn edges_of_vertex(&self, vertex: VertexKey) -> Option<Vec<EdgeKey>> {
@@ -1746,7 +1868,7 @@ impl<T: Real> Body<T> {
 
     /// **A face's loops in one sheet** ([`crate::pcurves::FaceLift`]):
     /// its outer loop's lift as [`Body::loop_lift`] reads it, and each
-    /// ring's moved by the one whole number of periods per closed
+    /// cycle ring's moved by the one whole number of periods per closed
     /// channel that puts the ring's first point in the region the outer
     /// loop's lift bounds, decided at `band` against the outer loop
     /// alone (`crate::pcurves`' ring rule).
@@ -1754,9 +1876,10 @@ impl<T: Real> Body<T> {
     /// # Errors
     ///
     /// [`crate::pcurves::RingPlacementError`]: a loop has no lift, the
-    /// outer loop or a ring does not close in the chart, the outer loop
-    /// of a ringed face or a ring is one vertex, or a ring has no one
-    /// decided place.
+    /// outer loop or a ring does not close in the chart, the face has no
+    /// outline (its outer loop is one vertex), or a ring has no one
+    /// decided place. A lone-vertex ring bounds no area and is no ring
+    /// of the lift.
     ///
     /// # Panics
     ///
@@ -1800,6 +1923,9 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_joint`](crate::construction::Construct::attach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE joint element the caller chose; tier 3 re-decides it
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn attach_joint(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1810,6 +1936,10 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_pcurve`](crate::construction::Construct::attach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE row the caller chose; every other row is untouched, and
+    // certifying this one is the caller's
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1820,12 +1950,18 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::detach_pcurve`](crate::construction::Construct::detach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE row the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve cache; coherence is tier
+    // 3's
     pub(crate) fn detach_pcurve(&mut self, half_edge: HalfEdgeKey) -> Option<PcurveCache<T>> {
         self.pcurves.remove(half_edge)
     }
 
     /// The door [`Construct::detach_joint`](crate::construction::Construct::detach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE joint element the caller chose
+    // tier1: survives — writes fields tier 1 does not constrain: pcurve joint element; coherence is
+    // tier 3's
     pub(crate) fn detach_joint(&mut self, half_edge: HalfEdgeKey) -> Option<JointElement> {
         self.joints.remove(half_edge)
     }
@@ -1842,8 +1978,17 @@ impl<T: Real> Body<T> {
         self.null_faces.get(face)
     }
 
-    /// All surface geometry, in slot-index order (deterministic per D9).
-    pub fn surfaces(&self) -> impl Iterator<Item = (SurfaceKey, &Surface<T>)> {
+    /// Every DESCRIBED surface, in slot-index order (deterministic per
+    /// D9); a pending slot is skipped — [`Body::surface_slots`] yields
+    /// every slot.
+    pub fn described_surfaces(&self) -> impl Iterator<Item = (SurfaceKey, &Surface<T>)> {
+        self.surfaces
+            .iter()
+            .filter_map(|(k, slot)| Some((k, slot.described().ok()?)))
+    }
+
+    /// Every surface slot, described or pending, in slot-index order.
+    pub fn surface_slots(&self) -> impl Iterator<Item = (SurfaceKey, &SurfaceSlot<T>)> {
         self.surfaces.iter()
     }
 }
@@ -1894,7 +2039,7 @@ mod tests {
 
     /// **The stored-curve read borrows the arena's carrier and answers
     /// each way of having none as itself**: a null edge is
-    /// `NullScaffoldCurve` naming its curve row, a stale key the
+    /// `NoCarrierCurve` naming its curve row, a stale key the
     /// caller's `Stale` edge under the role it was asked as.
     #[test]
     fn the_stored_curve_read_borrows_and_types_each_miss() {
@@ -1921,7 +2066,7 @@ mod tests {
         let curve = body.get_edge(null_edge).unwrap().curve;
         assert_eq!(
             body.stored_curve(null_edge).unwrap_err(),
-            EulerOpError::NullScaffoldCurve { curve },
+            EulerOpError::NoCarrierCurve { curve },
             "a null edge"
         );
         let stale = |role| {
@@ -1966,7 +2111,7 @@ mod tests {
         assert_eq!(body.vertices().count(), 0);
         assert_eq!(body.points().count(), 0);
         assert_eq!(body.curves().count(), 0);
-        assert_eq!(body.surfaces().count(), 0);
+        assert_eq!(body.surface_slots().count(), 0);
     }
 
     #[test]
@@ -2018,7 +2163,7 @@ mod tests {
     fn faces_of_solid_restricts_the_face_arena_to_one_solid() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // Arena order, and a restriction: `faces` yields all three.
         assert_eq!(body.faces().count(), 3);
@@ -2059,7 +2204,7 @@ mod tests {
     fn faces_of_solid_answers_arena_order_where_the_shell_walk_would_not() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // One solid, two shells, the minted shell listed LAST; then
         // move `face_b` into it so the shells interleave with the
@@ -2112,7 +2257,7 @@ mod tests {
     fn shells_of_solid_answers_the_solids_own_list_order_not_the_arenas() {
         let t = pillow(Tol::witness());
         let mut body = t.body;
-        let second = body.mvfs(origin(), true).unwrap();
+        let second = body.mvfs(origin(), geom_brep::FaceSense::ALONG).unwrap();
 
         // The pillow's shell refiled under the MINTED solid, so that
         // solid lists its own shell first and its list runs against

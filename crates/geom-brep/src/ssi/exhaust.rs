@@ -78,9 +78,9 @@ use geom_core::interval::max_bound;
 use geom_core::{Interval, Point3, SizedPass, SupSpeed};
 
 use super::SsiError;
-use super::enclose::{Box3, UvWindow, has_implicit_enclosure, implicit_enclosure};
+use super::enclose::{Box3, UvWindow, has_implicit_enclosure, implicit_sign_enclosure};
 use super::four::{Box4, PairBoxes};
-use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, defect_ending};
+use crate::recourse::{RefusedArm, RefusedSide, SizedDecision};
 
 /// The refinement floor, as a multiple of ε: a cell narrower than this
 /// is not split again. Fixed and named (C3: "a named constant tied to
@@ -449,18 +449,30 @@ impl FloorRefusal {
     #[must_use]
     pub fn ending(&self, reading: impl Into<crate::recourse::ReadAt>) -> String {
         let reading = reading.into();
+        self.end(reading).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`], which a door's
+    /// standing reads too. A floor that is not a length is the caller's
+    /// knobs: invalid input, row 1(a).
+    #[must_use]
+    pub fn end(&self, _reading: crate::recourse::ReadAt) -> crate::recourse::End<'static> {
+        use crate::recourse::End;
         let decision = match (self.fault, self.lane) {
             (FloorFault::NotALength, _) => {
-                return "Recourse: give the domain a feature extent and floor scale whose \
-                        floors are positive finite lengths"
-                    .to_owned();
+                return End::Text(
+                    "Recourse: give the domain a feature extent and floor scale whose \
+                     floors are positive finite lengths"
+                        .into(),
+                    Err(geom_core::ladder::Aborts),
+                );
             }
-            (FloorFault::DomainUnreadable, _) => return defect_ending(reading).to_owned(),
+            (FloorFault::DomainUnreadable, _) => return End::Defect,
             (FloorFault::Overflows, _) => CHART_TOO_SLOW,
             (FloorFault::BelowResolution { .. }, ExhaustLane::R3) => R3_SCALE,
             (FloorFault::BelowResolution { .. }, ExhaustLane::Chart { .. }) => CHART_SCALE,
         };
-        decision.recourse(RefusedArm::SignCertain(None), reading)
+        End::Sized(decision, RefusedArm::SignCertain(None))
     }
 }
 
@@ -715,12 +727,16 @@ enum SweepDuty<'a, C> {
         /// zero inward.
         clear: &'a [C],
     },
-    /// Stop at every cell `regular` holds, and return the centres of the
-    /// cells that are neither excluded nor regular at the floor, up to
-    /// [`REGULAR_SURVIVORS`]: the spline × implicit pose's regularity
-    /// sweep, which decides each cluster of them as a critical point or
-    /// declines.
-    Regular(&'a dyn Fn(C) -> bool),
+    /// Stop at every cell `regular` holds, and stop the sweep at the
+    /// first cell that is neither excluded nor regular at the floor,
+    /// handed to `unread`: the spline × implicit pose's regularity sweep,
+    /// which declines there.
+    Regular {
+        /// Whether a cell is accounted without reaching the floor.
+        regular: &'a dyn Fn(C) -> bool,
+        /// Takes the floor cell the sweep stops at.
+        unread: &'a dyn Fn(C),
+    },
 }
 
 /// Which certificate accounts for a cell ([`SweepDuty::accounts`]).
@@ -732,7 +748,9 @@ enum Accounted {
     Tube,
     /// A boundary contact's certified region.
     Contact,
-    /// The regularity sweep's: `∇φ` bounded off zero over it.
+    /// The regularity sweep's: `∇φ` bounded off zero over it, or the
+    /// cell inside a decided critical point's region, which holds `∇φ`'s
+    /// one zero.
     Regular,
 }
 
@@ -744,7 +762,7 @@ impl<C: SweepCell> SweepDuty<'_, C> {
     fn accounts(self, cell: C) -> Option<Accounted> {
         match self {
             Self::Seed => None,
-            Self::Regular(regular) => regular(cell).then_some(Accounted::Regular),
+            Self::Regular { regular, .. } => regular(cell).then_some(Accounted::Regular),
             Self::Account {
                 tubes,
                 regions,
@@ -841,8 +859,6 @@ struct SweepTally {
     excluded: u32,
     accounted: u32,
     contact: u32,
-    /// Cells the regularity sweep read regular.
-    regular: u32,
     refined: u32,
     max_depth: u32,
 }
@@ -877,8 +893,8 @@ impl SweepTally {
 /// places: at (ii), what accounts for a cell (nothing when seeding, a
 /// tube, region or clear cell when accounting, a regular cell for the
 /// regularity sweep), and at the floor, where seeding banks the
-/// survivor, accounting refuses, and the regularity sweep banks it too,
-/// to be decided as a critical point, up to [`REGULAR_SURVIVORS`].
+/// survivor, accounting refuses, and the regularity sweep hands it on and
+/// stops.
 /// Every other line — the budget,
 /// the bookkeeping, the exclude/account/refine ladder — is written once,
 /// so the never-silence refusal cannot be edited in one lane and
@@ -922,10 +938,7 @@ fn sweep<C: SweepCell>(
                     stats.contact += 1;
                     return Step::Settled;
                 }
-                Some(Accounted::Regular) => {
-                    stats.regular += 1;
-                    return Step::Settled;
-                }
+                Some(Accounted::Regular) => return Step::Settled,
                 None => {}
             }
             // (iii) refine, unless we are at the floor.
@@ -935,16 +948,9 @@ fn sweep<C: SweepCell>(
                         out.push(cell.seed());
                         Step::Settled
                     }
-                    // A cell the sweep cannot read is a critical point's to
-                    // decide; past the cap, there are more than one point
-                    // can hold, and the sweep stops.
-                    SweepDuty::Regular(_) => {
-                        out.push(cell.seed());
-                        if out.len() > REGULAR_SURVIVORS {
-                            Step::Stop(Ok(()))
-                        } else {
-                            Step::Settled
-                        }
+                    SweepDuty::Regular { unread, .. } => {
+                        unread(cell);
+                        Step::Stop(Ok(()))
                     }
                     SweepDuty::Account { .. } => Step::Stop(Err(
                         SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {
@@ -1015,8 +1021,9 @@ pub(crate) fn account_r3(
 }
 
 /// The ℝ³ lane's exclusion rule, over the one shared [`sweep`]: a cell
-/// is solution-free when a certified enclosure of either surface's
-/// implicit form over it does not contain zero.
+/// is solution-free when a certified enclosure of a function with
+/// either surface's implicit sign over it ([`implicit_sign_enclosure`])
+/// does not contain zero.
 fn sweep_r3(
     s1: &Surface<f64>,
     s2: &Surface<f64>,
@@ -1029,18 +1036,22 @@ fn sweep_r3(
         });
     }
     sweep(floor, duty, |cell| {
-        let e1 = implicit_enclosure(s1, cell);
-        let e2 = implicit_enclosure(s2, cell);
+        let e1 = implicit_sign_enclosure(s1, cell);
+        let e2 = implicit_sign_enclosure(s2, cell);
         if !e1.is_certified() || !e2.is_certified() {
-            // Both kinds are in the roster (above), so a refused
-            // enclosure is a degenerate operand, behind the doors' own
-            // radius and ring-convention decisions.
+            // Both kinds are in the roster (above), and none of them
+            // divides by a quantity its data can zero: a cylinder's or a
+            // sphere's radius is a witness ([`geom::Radius`]), a torus's
+            // radii a ring ([`geom::RingTorus`]), so `r > 0` and
+            // `|q|² + R² − r² > 0`; a cone's sign enclosure off its gate
+            // is its quadric. A refused enclosure is so a form that
+            // is no finite number over the cell: a placement or a size that
+            // is none (NaN, ∞), or whose square overflows the floats.
             return Err(SsiError::UnsupportedCertificate {
-                what: "a degenerate operand — a sphere, cylinder or torus tube of \
-                       zero radius, or a torus whose |q|² + R² − r² reaches zero (a \
-                       spindle or horn torus near its axis), each of which its \
-                       implicit form divides by — has no ring-computable implicit \
-                       enclosure, so its domain cannot be proved exhausted",
+                what: "an operand whose implicit form is no finite number over a cell \
+                       (its placement or size not finite, or too large to square) has no \
+                       ring-computable implicit enclosure, so its domain cannot be \
+                       proved exhausted",
             });
         }
         Ok(excludes_zero(e1) || excludes_zero(e2))
@@ -1074,6 +1085,23 @@ impl UvRect {
     /// included.
     pub(crate) fn holds(self, (u, v): (f64, f64)) -> bool {
         u >= self.u.0 && u <= self.u.1 && v >= self.v.0 && v <= self.v.1
+    }
+
+    /// The least rectangle holding both.
+    pub(crate) fn join(self, o: Self) -> Self {
+        Self {
+            u: (self.u.0.min(o.u.0), self.u.1.max(o.u.1)),
+            v: (self.v.0.min(o.v.0), self.v.1.max(o.v.1)),
+        }
+    }
+
+    /// The rectangle widened by `pu` along `u` and `pv` along `v` on
+    /// each side.
+    pub(crate) fn widened(self, (pu, pv): (f64, f64)) -> Self {
+        Self {
+            u: (self.u.0 - pu, self.u.1 + pu),
+            v: (self.v.0 - pv, self.v.1 + pv),
+        }
     }
 
     /// Whether the two rectangles meet, sides included.
@@ -1122,7 +1150,8 @@ impl UvRect {
         }
     }
 
-    fn contained_in(self, o: Self) -> bool {
+    /// Whether the rectangle lies in `o`, sides included.
+    pub(crate) fn contained_in(self, o: Self) -> bool {
         o.u.0 <= self.u.0 && self.u.1 <= o.u.1 && o.v.0 <= self.v.0 && self.v.1 <= o.v.1
     }
 }
@@ -1248,18 +1277,11 @@ pub(crate) fn account_chart_partner(
     Ok(tally.receipt(floor.lane, floor.width()))
 }
 
-/// The most floor cells the regularity sweep hands on to be decided as
-/// critical points (D9, a fixed rule): past it the sweep stops, and the
-/// pose declines.
-pub(crate) const REGULAR_SURVIVORS: usize = 256;
-
 /// **The regularity sweep**, chart lane, over the one shared [`sweep`]:
 /// a cell is excluded where `excluded` reads the partner's `φ` over it,
 /// `value`'s enclosure (the partner's form over the cell's box), as past
-/// it, and stops where
-/// `regular` holds. The answer is the centres of the cells neither holds
-/// at the floor, more than [`REGULAR_SURVIVORS`] of them where the sweep
-/// stopped; and how many cells read regular.
+/// it, and stops where `regular` holds. The first cell neither holds at
+/// the floor is handed to `unread`, and the sweep stops there.
 ///
 /// # Errors
 ///
@@ -1269,12 +1291,13 @@ pub(crate) fn sweep_chart_regular(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect, Interval) -> bool,
     regular: &dyn Fn(UvRect) -> bool,
-) -> Result<(Vec<(f64, f64)>, u32), SsiError> {
-    let (tally, survivors) = sweep(floor, SweepDuty::Regular(regular), |cell| {
+    unread: &dyn Fn(UvRect),
+) -> Result<(), SsiError> {
+    sweep(floor, SweepDuty::Regular { regular, unread }, |cell| {
         let phi = value(cell)?;
         Ok(excluded(cell, phi))
     })?;
-    Ok((survivors, tally.regular))
+    Ok(())
 }
 
 /// A box in the NURBS × NURBS lane's ℝ⁴ state space — the pair lane's
@@ -1395,14 +1418,15 @@ pub(crate) fn account_pair(
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
 /// is solution-free when a component of `S₁ − S₂`, enclosed by the two
-/// charts' first-order boxes over it, excludes zero.
+/// charts' boxes over it ([`PairBoxes::residual_unless`]), excludes
+/// zero.
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
     sweep(floor, duty, |cell| {
-        let f = pair.residual(cell.b);
+        let f = pair.residual_unless(cell.b, |f| f.iter().copied().any(excludes_zero));
         if f.iter().any(|c| !c.is_certified()) {
             return Err(SsiError::UnsupportedCertificate {
                 what: "the NURBS control-net enclosure refused over a cell — \
@@ -1427,25 +1451,26 @@ mod tests {
     use crate::ssi::SsiError;
 
     /// **The ℝ³ sweep's refusal arm**, below the pose that guards every
-    /// door to it: a zero-radius sphere has no ring-computable implicit
-    /// enclosure (it divides by `2r`), so the first cell's enclosure is
-    /// refused and the sweep says so typed, naming the cause, rather
-    /// than refining to its cell budget.
+    /// door to it: an operand whose implicit form is no finite number
+    /// over the root box (a ring torus so large that its form overflows
+    /// the floats, and one placed at NaN) has no ring-computable implicit
+    /// enclosure, so the first cell's enclosure is refused and the sweep
+    /// says so typed, naming the cause, rather than refining to its cell
+    /// budget.
     #[test]
-    fn a_zero_radius_operand_refuses_the_enclosure_typed() {
+    fn an_operand_no_float_holds_refuses_the_enclosure_typed() {
         use geom::Surface;
         use geom_core::{Point3, Vec3};
-        let point = Surface::Sphere {
-            center: Point3::new(0.0, 0.0, 0.0),
-            radius: 0.0,
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+        let frame = |x: f64| {
+            geom::Frame::new(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
         };
         let wall = Surface::Cylinder {
-            origin: Point3::new(0.03, 0.0, 0.0),
-            axis: Vec3::new(0.0, 0.0, 1.0),
-            radius: 0.08,
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: frame(0.03),
+            radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
         };
         let floor = SweepFloor::r3(
             Box3::around(Point3::new(0.0, 0.0, 0.0), 1.5),
@@ -1453,13 +1478,104 @@ mod tests {
             FloorKind::Seeding,
         )
         .unwrap();
-        match super::seed_r3(&wall, &point, floor) {
-            Err(SsiError::UnsupportedCertificate { what }) => {
-                assert!(what.contains("zero radius"), "{what}");
-                assert!(what.contains("cannot be proved exhausted"), "{what}");
+        for (what_torus, at, (big, small)) in [
+            ("overflowing", 0.0, (1e200, 1e199)),
+            ("at NaN", f64::NAN, (2.0, 0.5)),
+        ] {
+            let torus = Surface::Torus {
+                frame: frame(at),
+                ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            };
+            match super::seed_r3(&wall, &torus, floor) {
+                Err(SsiError::UnsupportedCertificate { what }) => {
+                    assert!(what.contains("no finite number over a cell"), "{what}");
+                    assert!(what.contains("cannot be proved exhausted"), "{what}");
+                }
+                other => panic!("{what_torus}: expected the enclosure refusal, got {other:?}"),
             }
-            other => panic!("expected the enclosure refusal, got {other:?}"),
         }
+    }
+
+    /// **Exhaustion over a cone terminates across the apex's plane, and
+    /// excludes no cell that holds the section.** Two planes against the
+    /// 45° cone about `z`, over a root box holding the apex and both
+    /// nappes: `z = 1`, which cuts the circle `ρ = 1`, and `x = 0`, which
+    /// holds the axis and cuts the rulings `y = ±z` through the apex.
+    /// Every cell the elevation's gate refuses (the apex's plane, the
+    /// axis) is decided by the quadric's sign or the plane's, so seeding
+    /// ends; the seeds lie on the section and reach every part of it:
+    /// each eighth of the circle, each of the four rays, and the apex,
+    /// whose cells only the quadric reads. Red with the cone off the
+    /// roster (`WrongLane`), with exclusion reading the gated elevation
+    /// (its first cell straddles the apex's plane and refuses), or with a
+    /// quadric that excludes a cell of the section.
+    #[test]
+    fn a_cone_sweep_ends_across_its_apex_plane() {
+        use geom_core::{Point3, Vec3};
+        let cone = crate::ssi::enclose::tests::cone(
+            [0.0; 3],
+            [0.0, 0.0, 1.0],
+            core::f64::consts::FRAC_PI_4,
+        );
+        let plane = |o: [f64; 3], n: Vec3<f64>, x: Vec3<f64>| geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(o[0], o[1], o[2]), n, x),
+        };
+        let seeds = |cut: &geom::Surface<f64>| {
+            let floor = SweepFloor::r3(
+                Box3::around(Point3::new(0.0, 0.0, 0.0), 1.25),
+                5e-2,
+                FloorKind::Seeding,
+            )
+            .unwrap();
+            match super::seed_r3(&cone, cut, floor) {
+                Ok(seeds) => seeds,
+                Err(e) => panic!("the sweep ends, not {e:?}"),
+            }
+        };
+        let circle = seeds(&plane(
+            [0.0, 0.0, 1.0],
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ));
+        let mut eighths = [false; 8];
+        for p in &circle {
+            let rho = p.x.hypot(p.y);
+            assert!(
+                (rho - 1.0).abs() < 0.1 && (p.z - 1.0).abs() < 0.1,
+                "a seed off the circle: {p:?}"
+            );
+            let turn = p.y.atan2(p.x).rem_euclid(core::f64::consts::TAU);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let k = ((turn / core::f64::consts::TAU * 8.0) as usize).min(7);
+            eighths[k] = true;
+        }
+        assert!(
+            eighths.iter().all(|&e| e),
+            "an eighth of the circle is unseeded: {eighths:?}"
+        );
+        let rulings = seeds(&plane(
+            [0.0; 3],
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        ));
+        let mut rays = [false; 4];
+        let mut apex = false;
+        for p in &rulings {
+            assert!(
+                p.x.abs() < 0.1 && (p.y.abs() - p.z.abs()).abs() < 0.15,
+                "a seed off the rulings: {p:?}"
+            );
+            // The eight floor cells about the apex are the only ones
+            // within this of it, and each is off the gate (its `h`
+            // reaches zero), so only the quadric reads them.
+            if (*p - Point3::origin()).norm() < 0.05 {
+                apex = true;
+            } else if p.y.abs().max(p.z.abs()) > 0.5 {
+                rays[usize::from(p.y > 0.0) + 2 * usize::from(p.z > 0.0)] = true;
+            }
+        }
+        assert!(apex, "the apex is unseeded: {rulings:?}");
+        assert!(rays.iter().all(|&r| r), "a ray is unseeded: {rays:?}");
     }
 
     fn unit_square() -> UvRect {
@@ -1693,18 +1809,13 @@ mod tests {
         use geom_core::{Point3, Vec3};
         let (big, small) = (1.0, 0.1);
         let torus = Surface::Torus {
-            center: Point3::origin(),
-            axis: Vec3::unit_z(),
-            major_radius: big,
-            minor_radius: small,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
         };
         let (c, rs) = (Point3::new(1.0, 0.0, 0.1), 0.15);
         let sphere = Surface::Sphere {
-            center: c,
-            radius: rs,
-            axis: Vec3::unit_z(),
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(c, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(rs, geom_core::Tol::witness()),
         };
         let root = Box3::around(Point3::origin(), big + small);
         let floor = root.width() / 512.0;

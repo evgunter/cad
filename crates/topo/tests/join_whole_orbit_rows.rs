@@ -33,7 +33,7 @@ fn exact(label: &str, op: Op, x: &AtRestBody<f64>, y: &AtRestBody<f64>, want: f6
     assert_eq!(validate_closed(&bb.body), Ok(()), "{label}: tier 2");
     assert_eq!(validate_geometric(&bb.body, tol), Ok(()), "{label}: tier 3");
     assert_eq!(
-        validate_pseudomanifold(&bb.body, &bb.contacts, tol),
+        validate_pseudomanifold(&bb.body, bb.contacts(), tol),
         Ok(()),
         "{label}: tier 3′"
     );
@@ -178,7 +178,7 @@ fn a_split_through_the_reflex_corner_whose_run_holds_the_whole_orbit() {
         // Every null-edge pair is `(copy, original)`, whichever end
         // the copy took: the corner's is the whole-orbit strut, whose
         // copy is its below end.
-        let pairs = &r.naming.vertex_pairs;
+        let pairs = r.naming.vertex_copies.rows();
         for &(copy, _) in pairs {
             assert!(
                 a.get_vertex(copy).is_none(),

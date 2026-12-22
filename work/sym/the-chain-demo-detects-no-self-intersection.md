@@ -2,11 +2,13 @@
 id: the-chain-demo-detects-no-self-intersection
 kind: issue
 title: the chain demo detects no self-intersection: adjacent links interpenetrate at every non-zero draw and nothing refuses — the study needs the clearance engine or a boolean before it can say so
-status: open
+status: closed
 opened: 2026-09-22
 priority: P1
 cost: H
 refs: [SYM-14, symbolic-tier-and-clearance-engine]
+branch: sym/chain-clearance
+closed: 2026-12-10
 ---
 
 
@@ -71,3 +73,71 @@ A unit from this row: Phase 1 measures the advisory lane's
 answer it; what the 512 draws say about the interference wedge) and the
 union door's refusal class; Phase 2 is the certified detection, which
 is CLEAR's composition row first.
+
+## Measured (2026-12-10)
+
+The blocker named above is gone (CLEAR's
+`symbolic-tier-and-clearance-engine` closed in PR 5928:
+`MinClearanceLane` and `SymbolicClearanceUnsupported` are deleted, and
+the clearance engine runs at `Sym<Interval>`). The measure retired in
+PR 6292; a clearance is now an assertion,
+`Node::clearance(a, b, ClearanceBounds::…)`. Measured on the study's
+document at two and four links, one assertion per adjacent pair of
+bars, written as a user writes it (release at opt-level 1, default ε):
+
+| door | lane | nominal | the whole box (±3σ) / the 512 draws |
+|---|---|---|---|
+| `clearance(bar k, bar k+1) ≥ 0` | `f64` (`monte_carlo`) | — | 512/512 undecided: `NeedsCertifyingLane`, by design |
+| same | `Interval` / `Sym<Interval>` (`assertion_at`) | refused `budget` (65 536 cell pairs) | refused `budget` |
+| `≥ 1 µm`, `≥ 10 µm` | `f64` | — | 512/512 undecided |
+| same | `Interval` / `Sym<Interval>` | **Violated** | **Violated** |
+| the product's `⊔` census (`run_checks`) | `f64`, per draw | adjacent bars: contact rows, no overlap; besides them 10 interference findings, each pin inside the bars it joins and the tip pin inside its target (`tests/gallery.rs` pins the 10) | adjacent bars overlap at every joint in 512/512 draws (423 of the 1 536 bar-bar findings unlocalized, still overlaps); the pin findings stand at every draw |
+| same | `Interval` | overlaps decided, all `Unlocalized` (no lane) | refused: the product does not finish |
+| same | `Sym<Interval>` | see the ATREST row | refused (product) or nested-session panic |
+
+**A clearance assertion is the wrong door for this chain.** E3 (as
+amended by fork row 267) reads the distance between the two point
+sets, and two bars butted end to end are at distance zero when they
+touch and when they overlap. `≥ c > 0` is violated at nominal, where
+nothing interpenetrates; `≥ 0` can never be decided at equality and
+refuses on budget. The result is the same at either `c` and on either
+lane, so it cannot tell a straight joint from a bent one.
+
+**The door that says it is the `⊔` census**, which the design ratifies
+for exactly this (DESIGN.md `[operations.operators]`: `⊔` "records a
+touch and reports an overlap as an interference finding"). The chain's
+product is already a `⊔` (`world::set_product`), so no new door is
+needed and the chain's geometry is unchanged. The census tells contact
+from overlap on the advisory lane. It has no reading on the certified
+lane yet.
+
+## Landed
+
+- `chain::census` reads the product's census at one evaluation, with
+  only the at-rest resident on. It returns the joints whose two bars
+  overlap, the count of every other overlap (the pins), and the count
+  of places the census could not look. A could-not-look finding names
+  no pair, so a joint left out of the set is undecided while that
+  count is non-zero. `chain::bent` is the shared "set the joints,
+  evaluate" step that the cell and the test both use.
+- `mcchain` runs the census on each replayed draw. It asserts that no
+  two bars overlap at nominal. It asserts that every joint bent past
+  `2·K·ε` of wedge depth, in a draw where the census looked
+  everywhere, is reported overlapping. Each joint must be asserted at
+  least once at the ε in force; by the cell's own estimate that is
+  nearly all 1 536 joint draws at the default ε, a few hundred at
+  1e-6, and all at 1e-12. The cell prints the whole census: the pin
+  overlaps at nominal and per draw, the draws where it could not
+  look, and the per-joint counts.
+- `tests/chain.rs`, in the tour's slow set: a two-link fixture. At
+  nominal and with only the base turned, no two bars overlap. With
+  joint 2 at ±3σ, joint 2 overlaps. In every case the census looks
+  everywhere.
+
+## Filed
+
+- ATREST `the-census-answers-no-interference-over-a-parameter-box`: the
+  certified half, which nothing answers yet.
+- COINCIDE `run-checks-inside-a-symbolic-session-nests-the-coincidence-doors-session`.
+- SYM `the-advisory-lane-counts-no-interference`: `monte_carlo`
+  carries no census, so the cell replays its draws to count.

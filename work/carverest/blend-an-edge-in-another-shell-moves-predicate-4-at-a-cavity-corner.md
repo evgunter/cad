@@ -21,5 +21,5 @@ corner appears to be read as a junction of the island link
 (`crates/sweep/tests/blend_band_reach.rs`,
 `a_co_requested_band_replaces_only_its_own_strip`, which pins the reach
 at the meter for this reason). Measure which vertex and which two links
-`walk_chains` (`crates/sweep/src/blend/battery.rs`) paired before
+`walk_chains` (`crates/sweep/src/blend/chain.rs`) paired before
 assuming a walk defect.

@@ -55,7 +55,7 @@ pub fn document() -> CorpusDoc {
     // are the sphere's coordinates.
     let placed = placed_in(&mut r, &sphere.body(), cone.body(), editor_core::stand());
     let whole = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             editor_core::BodyRead::plain(sphere.body()),
             placed.into(),
         ]),
@@ -65,7 +65,7 @@ pub fn document() -> CorpusDoc {
     CorpusDoc {
         name: "cone_on_sphere",
         about: "a revolved cone whose generator is typed tangent to a sphere, unioned with it",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: None, // revolved: π-valued

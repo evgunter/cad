@@ -13,7 +13,7 @@ cost: D
 ## Finding
 
 In `tools/tess-lint/tests/baseline_census.rs`, inside
-`five_of_the_seven_identity_entries_discriminate_nothing_among_the_sized_rows`:
+`these_identity_entries_discriminate_nothing_among_the_sized_rows`:
 
 ```rust
 for r in &sized {

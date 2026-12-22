@@ -13,7 +13,7 @@ use sweep::Revolution;
 use sweep::blend::battery::arm_roster;
 use sweep::blend::{
     BlendError, FILLET3_ASSEMBLY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    fillet_edges,
+    PairMiss, fillet_edges,
 };
 use sweep::test_support::{ROD_FILLET, rod_creases, rod_with_flat, spool};
 use topo::{Body, EdgeKey, query, validate_geometric};
@@ -63,8 +63,26 @@ fn the_spine_kind_sentence_refuses_the_coaxial_torus_rim_on_kind() {
     for e in rims {
         let (a, b) = surfaces_of(&s, e);
         let (t_axis, p_normal) = match (&a, &b) {
-            (Surface::Torus { axis, .. }, Surface::Plane { normal, .. })
-            | (Surface::Plane { normal, .. }, Surface::Torus { axis, .. }) => (*axis, *normal),
+            (
+                Surface::Torus {
+                    frame: torus_frame, ..
+                },
+                Surface::Plane {
+                    frame: plane_frame, ..
+                },
+            )
+            | (
+                Surface::Plane {
+                    frame: plane_frame, ..
+                },
+                Surface::Torus {
+                    frame: torus_frame, ..
+                },
+            ) => {
+                let normal = plane_frame.axis();
+                let axis = torus_frame.axis();
+                (axis, normal)
+            }
             _ => unreachable!(),
         };
         assert!(
@@ -74,9 +92,10 @@ fn the_spine_kind_sentence_refuses_the_coaxial_torus_rim_on_kind() {
         let err = fillet_edges(&s, &[e], 0.05, tol())
             .map(|_| ())
             .expect_err("the torus–plane rim refuses");
-        let BlendError::SpineUnsupported { supports, .. } = err.error else {
+        let BlendError::SpineUnsupported { supports, miss, .. } = err.error else {
             panic!("refused as spine-unsupported, got {:?}", err.error)
         };
+        assert_eq!(miss, PairMiss::Kinds, "refused on KIND, nothing measured");
         assert_eq!(
             supports,
             arm_roster(),

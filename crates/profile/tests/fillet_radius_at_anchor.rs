@@ -23,8 +23,9 @@
 //! - the boundary is never above the FLIP — the largest radius at which
 //!   this corner stops refusing with an entry, bisected on the replay to
 //!   adjacent floats — and where the corner itself flips there, the
-//!   margin at the flip is minus the gate's escalation threshold: the
-//!   band, read off the gate rather than a measured reach. Elsewhere the
+//!   margin at the flip, in the gate's currency (the run, times
+//!   min(R, ρ)/R on a circular leg), is minus the gate's escalation
+//!   threshold: the band, read off the gate rather than a measured reach. Elsewhere the
 //!   loop builds below it at the pair's other corner;
 //! - the sentence's radius X and its anchor distances S, typed back,
 //!   each leave a margin in `[0, ε/2]` — a Zero fit, the fillet ending
@@ -43,8 +44,8 @@
 use crate::common::{arc_arc, corners, grid_a, line_arc, on_circle, tol};
 use geom_core::{Point2, Tol};
 use profile::{
-    ArcSweep, Center, CornerReason, CornerRefusal, FilletLeg, Gate, LegFit, Open, PathError,
-    ProfileLoop, Start,
+    ArcSweep, Center, CornerReason, CornerRefusal, FilletLeg, Gate, Open, PathError, ProfileLoop,
+    Start,
 };
 use std::collections::BTreeMap;
 
@@ -288,7 +289,7 @@ fn refused_by_the_fit(res: &Built, at: Point2<f64>) -> bool {
 
 /// The name a refusal by another gate is counted under.
 fn refusal_name(e: &PathError<f64>) -> String {
-    match e {
+    match e.refusal() {
         PathError::Escalated { gate, .. } => format!("Escalated({gate:?})"),
         e => format!("{e:?}")
             .split([' ', '{', '('])
@@ -301,8 +302,9 @@ fn refusal_name(e: &PathError<f64>) -> String {
 /// The sentence one entry renders, as an author reads it.
 fn sentence(entry: &CornerRefusal<f64>, radius: f64) -> String {
     PathError::NoCornerOfPair {
-        radius,
+        radius: geom_core::Told::given(&radius, geom_core::Dimension::Length),
         corners: vec![entry.clone()],
+        radius_lever_of: Some(0),
     }
     .to_string()
 }
@@ -438,16 +440,34 @@ fn analyse(
     let CornerReason::AnchorOutsideTrimmedExtent {
         legs,
         overrun,
-        fit_reach,
         radius_at_anchor,
     } = &entry.reason
     else {
         unreachable!("an anchor-fit entry")
     };
+    // The exact-fit reach: half the fit band's coincidence threshold.
+    let fit_reach = profile::test_support::exact_fit_reach(
+        geom_core::Band::linear(tol()).expect("the run's band"),
+    );
+    let legs = &[
+        crate::common::LegNumbers::from(&legs[0]),
+        crate::common::LegNumbers::from(&legs[1]),
+    ];
     let esc = escalate();
     let x = p(entry.at);
     let sigma = cross(inc.dir_at(x), out.dir_at(x)).signum();
-    let Some(lever) = *radius_at_anchor else {
+    // A leg's exact run: the reach in fit margin, read as a run, the
+    // margin growing by at most ρ/R per unit of run (`sugar::Leg::exact_run`).
+    let exact_run = |c: &Carrier, y: f64| match c.kind {
+        Kind::Circle { rr, .. } => c
+            .rho(sigma, y)
+            .map_or(fit_reach, |rho| fit_reach * rr / rr.max(rho)),
+        Kind::Line { .. } => fit_reach,
+    };
+    let Some(lever) = radius_at_anchor
+        .as_ref()
+        .map(crate::common::LeverNumbers::from)
+    else {
         return cen.fail(n, format!("no radius at the anchor: {legs:?}"));
     };
     let bound = lever.boundary;
@@ -463,7 +483,7 @@ fn analyse(
             .collect()
     };
     let cands = cands_at(r);
-    let matches = |got: &[(f64, f64); 2], want: &[LegFit<f64>; 2]| {
+    let matches = |got: &[(f64, f64); 2], want: &[crate::common::LegNumbers; 2]| {
         got.iter().zip(want).all(|(&(sb, len), leg)| {
             (sb - leg.setback).abs() < 1e-9 * (1.0 + sb.abs())
                 && (len - leg.available).abs() < 1e-9 * (1.0 + len.abs())
@@ -510,10 +530,10 @@ fn analyse(
             format!("payload {bound} against the re-derived {derived}"),
         );
     }
-    // The window's far edge: each anchor `fit_reach` toward the corner.
+    // The window's far edge: each anchor its exact run toward the corner.
     let short = [
-        inc.point_at(FilletLeg::Incoming, x, got[0].1 - fit_reach),
-        out.point_at(FilletLeg::Outgoing, x, got[1].1 - fit_reach),
+        inc.point_at(FilletLeg::Incoming, x, got[0].1 - exact_run(&inc, r)),
+        out.point_at(FilletLeg::Outgoing, x, got[1].1 - exact_run(&out, r)),
     ];
     match bound_at(short, reported) {
         Some(c) if (c - lever.exact_fit_edge).abs() <= 1e-12 * bound => {}
@@ -568,10 +588,40 @@ fn analyse(
         None => cen.fail(n, "no flip found below r".into()),
         Some(f) if f < bound => cen.fail(n, format!("bound {bound} above the flip {f}")),
         Some(f) => {
+            // The gate's own margin (`sugar::Leg::fit`): how far the
+            // fillet's centre moves per unit of run, ρ/R on a circular
+            // leg and 1 on a straight one, times the sweep's sine under a
+            // quarter turn, where the margin is the landed fillet's
+            // clearance from the other leg. A straight pair's fit is the
+            // line×line closed form's run.
+            let straight = sides
+                .iter()
+                .all(|(c, _)| matches!(c.kind, Kind::Line { .. }));
+            let sweep = centres(&inc, &out, sigma, f)
+                .into_iter()
+                .find(|&o| branch_of(&inc, &out, o) == reported)
+                .map(|o| {
+                    let [a, b] = sides.map(|(c, _)| sub(c.tangent_point(o, sigma, f), o));
+                    if !straight && dot(a, b) > 0.0 {
+                        cross(a, b).abs() / (f * f)
+                    } else {
+                        1.0
+                    }
+                })
+                .unwrap_or(1.0);
+            let lever = |c: &Carrier| match c.kind {
+                Kind::Circle { rr, .. } => c.rho(sigma, f).map_or(1.0, |rho| rho / rr) * sweep,
+                Kind::Line { .. } => sweep,
+            };
             let margin = cands_at(f)
                 .into_iter()
                 .find(|c| c.0 == reported)
-                .map(|(_, legs)| legs.map(|(sb, len)| len - sb))
+                .map(|(_, [a, b])| {
+                    [
+                        (a.1 - a.0) * lever(&sides[0].0),
+                        (b.1 - b.0) * lever(&sides[1].0),
+                    ]
+                })
                 .map(|[a, b]| a.min(b));
             match margin {
                 Some(m) if (m + esc).abs() <= 0.05 * esc => cen.at_the_flip += 1,
@@ -609,7 +659,7 @@ fn analyse(
             }
             continue;
         };
-        if !exact_fit(s - legs[k].setback) || s > legs[k].setback + fit_reach {
+        if !exact_fit(s - legs[k].setback) || s > legs[k].setback + exact_run(&carrier, r) {
             cen.fail(
                 n,
                 format!("S {s} is outside its window from {}", legs[k].setback),
@@ -798,16 +848,81 @@ fn grid_a_bounds_are_the_anchor_fit_boundary() {
     pin_typed("grid A", &cen, GRID_A_TYPED);
 }
 
+/// **A pair's radius lever is its largest corner bound, read off the
+/// door.** Over grid A's refusals with two anchor-fit corners: the entry
+/// the envelope names is the one whose bound is largest, and the radius
+/// the pair's sentence offers is that bound told from below, never the
+/// smaller corner's.
+#[test]
+fn a_pairs_radius_lever_is_its_largest_corner_bound() {
+    let (mut pairs, mut apart) = (0_usize, 0_usize);
+    grid_a(|n, _case, _r, out| {
+        let Err(
+            refused @ PathError::NoCornerOfPair {
+                corners,
+                radius_lever_of,
+                ..
+            },
+        ) = out
+        else {
+            return;
+        };
+        let bounds: Vec<(usize, f64)> = corners
+            .iter()
+            .enumerate()
+            .filter_map(|(k, c)| match &c.reason {
+                CornerReason::AnchorOutsideTrimmedExtent {
+                    radius_at_anchor: Some(lever),
+                    ..
+                } => Some((k, crate::common::told(lever))),
+                _ => None,
+            })
+            .collect();
+        let [(_, a), (_, b)] = bounds[..] else {
+            return;
+        };
+        pairs += 1;
+        let (largest, smaller) = (a.max(b), a.min(b));
+        let named = radius_lever_of.and_then(|k| bounds.iter().find(|(at, _)| *at == k));
+        assert_eq!(
+            named.map(|(_, bound)| *bound),
+            Some(largest),
+            "case {n}: the pair names {radius_lever_of:?} of {bounds:?}"
+        );
+        let said = refused.to_string();
+        let typed = number_after(&said, "use a radius of ", " m or less")
+            .unwrap_or_else(|| panic!("case {n}: the pair offers no radius: {said}"));
+        assert!(
+            typed <= largest,
+            "case {n}: offers {typed} for the bounds {bounds:?}: {said}"
+        );
+        if largest - smaller > 1e-9 {
+            apart += 1;
+            assert!(
+                typed > smaller,
+                "case {n}: offers the smaller bound: {said}"
+            );
+        }
+    });
+    eprintln!("grid A: {pairs} pairs of anchor-fit corners with levers, {apart} with bounds apart");
+    assert!(
+        apart > 0,
+        "grid A holds no pair whose two radius bounds differ ({pairs} pairs)"
+    );
+}
+
 /// Grid A's counts per ε row.
 /// Grid A's typed-back `(X, S)` that another gate refuses, per ε row.
 const GRID_A_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (4, 3)), ("1e-12", (32, 0))];
 
 /// Counts per ε row.
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    ("1e-12", (3_185, 2_923, 262)),
+    // The half-turn class (`fillet_half_turn`) takes 58 corners within
+    // about 23° of a half turn, and their typed-back radii refuse in it.
+    ("1e-12", (3_127, 2_897, 230)),
 ];
 
 #[test]
@@ -845,7 +960,6 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
     }
     eprintln!("line×arc at ε = {}: {cen:?}", row());
     cen.assert_clean("line×arc");
-    assert_eq!(cen.below_the_flip, 0, "every line×arc bound is its flip");
     pin("line×arc", &cen, LINE_ARC_ROWS);
     pin_typed("line×arc", &cen, LINE_ARC_TYPED);
 }
@@ -853,13 +967,16 @@ fn line_arc_bounds_are_the_anchor_fit_boundary() {
 /// The line×arc grid's counts per ε row.
 /// The line×arc grid's typed-back `(X, S)` another gate refuses.
 const LINE_ARC_TYPED: &[(&str, (usize, usize))] =
-    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (0, 0))];
+    &[("1e-9", (0, 0)), ("1e-6", (0, 0)), ("1e-12", (6, 0))];
 
 /// Counts per ε row.
 const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
-    ("1e-12", (246, 246, 0)),
+    // Every bound is its flip but six, whose fillets below the bound turn
+    // within the half-turn class (`fillet_half_turn`), as their typed-back
+    // radii do.
+    ("1e-12", (246, 240, 6)),
 ];
 
 #[test]
@@ -929,6 +1046,7 @@ fn authoring_3608_names_the_radius_that_ends_at_its_anchor() {
     else {
         panic!("{entry:?}")
     };
+    let lever = crate::common::LeverNumbers::from(&lever);
     assert!(
         (lever.boundary - 0.361_629_480_311_458).abs() < 1e-15,
         "boundary {}",

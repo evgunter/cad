@@ -59,7 +59,7 @@ much of this surface as METHODS — `Node.fillet` for the kernel's
 `fillet_edges`, `Evaluation.select` for the free `select`, `Doc.apply`
 for `apply` — and renames where a Python keyword or convention demands
 it (`IN` is `inch`; `RecipeNodeId` is `NodeId`). So a curated name is
-accounted for in exactly one of three ways:
+accounted for in exactly one of four ways:
 
 1. `pncad.pyi` declares a top-level name spelled identically —
    `Doc`, `Node`, `Selector`, `SegTag`, `circle`, `Pose`. This is
@@ -111,12 +111,23 @@ accounted for in exactly one of three ways:
      member lists;
    - a TUPLE struct's fields have no names, so there is nothing for a
      namesake to spell and nothing to owe a row.
-2. `BOUND_AS` maps it to the Python spelling that answers the same
+2. A convention derives its Python spelling and the stub declares it.
+   For a curated name: an all-caps constant crosses lower-cased (`MM`
+   is `mm`). For a member: an arm of a matched enum crosses as a tag
+   word on its namesake's `variant` attribute (`EditError::UnknownNode`
+   is `EditError.variant == "unknown_node"`), the word minted by an
+   exhaustive match in `crates/pncad-py/src/tags.rs`. A convention
+   accounts nothing the stub does not declare, so a name or arm whose
+   derived spelling is absent is unaccounted and fails here. An
+   explicit row below takes precedence over a convention, and an enum
+   in `VARIANT_IS_NOT_THE_ARM` is skipped by the tag-word convention,
+   so each of its arms owes a row.
+3. `BOUND_AS` maps it to the Python spelling that answers the same
    question, and THAT SPELLING IS VERIFIED to exist in the stub — a
    mapping naming a spelling the stub does not declare fails. Without
    that check the roster would be decorative: any curated name could be
    waved off by writing a plausible method name beside it.
-3. `NOT_BOUND` lists it with the family it belongs to.
+4. `NOT_BOUND` lists it with the family it belongs to.
 
 What `BOUND_AS` claims: a Python caller can do the thing the curated
 Rust name does, at that spelling. What it does NOT claim: the same
@@ -131,8 +142,10 @@ not checked at all: nothing here verifies that Python's `Frame` is the
 BOTH DIRECTIONS DECAY, exactly as the Rust guard's do. An entry in
 either roster that is no longer a curated façade name is stale, and so
 is a `NOT_BOUND` entry Python has since started binding, or a
-`BOUND_AS` entry whose curated name Python now spells identically. A
-roster that only ever grows is a roster nobody is reading.
+`BOUND_AS` entry whose curated name Python now spells identically. So
+is a `BOUND_AS` or `MEMBERS_BOUND_AS` row that says exactly what a
+convention derives: the rosters hold only what a convention cannot
+produce. A roster that only ever grows is a roster nobody is reading.
 
 THE SURFACE-DEBT ID SPACE, WHICH THIS CENSUS OWNS
 -------------------------------------------------
@@ -192,6 +205,7 @@ import functools
 import importlib.util
 import re
 import unittest
+import unittest.mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -455,6 +469,97 @@ def arms_spelled_by_a_property(spelled, attributes):
     return out
 
 
+# --- the conventions, derived rather than listed ------------------------
+
+#: The attribute a matched enum's Python namesake carries its arm on as a
+#: tag word. Each word is minted by an exhaustive match in
+#: `crates/pncad-py/src/tags.rs`, so a kernel arm added without one stops
+#: the bindings compiling.
+TAG_ATTRIBUTE = "variant"
+
+#: Matched enums whose namesake's `variant` is NOT the arm's tag word, so
+#: the tag-word convention skips them and each arm owes its own row.
+VARIANT_IS_NOT_THE_ARM = {
+    "Resolution": "its `variant` is the failure's own arm; the verdict's "
+    "three arms are `status`",
+}
+
+
+def conventional_name_bindings(curated, top):
+    """`{NAME: spelling}` — every curated name not spelled identically
+    that a convention binds: an all-caps constant the stub declares
+    lower-cased at top level (`MM` -> `mm`)."""
+    return {
+        name: name.lower()
+        for name in curated
+        if name not in top and name.isupper() and name.lower() in top
+    }
+
+
+def conventional_member_bindings(spelled):
+    """`{Type::Arm: Type.variant}` — every arm of a matched enum that the
+    namesake does not spell, where the namesake declares the tag
+    attribute the arm crosses as."""
+    declarations = curated_declarations()
+    return {
+        f"{name}::{member}": f"{name}.{TAG_ATTRIBUTE}"
+        for name, member in unspelled_members(spelled)
+        if declarations[name][0].kind == "enum"
+        and name not in VARIANT_IS_NOT_THE_ARM
+        and f"{name}.{TAG_ATTRIBUTE}" in spelled
+    }
+
+
+def stale_exclusions(exclusions, spelled):
+    """Names in `exclusions` the tag-word convention would not apply to
+    anyway: no matched enum, or a namesake with no `variant`."""
+    declarations = curated_declarations()
+    return sorted(
+        name
+        for name in exclusions
+        if name not in declarations
+        or declarations[name][0].kind != "enum"
+        or f"{name}.{TAG_ATTRIBUTE}" not in spelled
+    )
+
+
+def unaccounted_names(curated, top):
+    """Curated names neither spelled identically, nor bound by a
+    convention, nor listed in a roster."""
+    conventional = conventional_name_bindings(curated, top)
+    return sorted(
+        n
+        for n in curated
+        if n not in top
+        and n not in conventional
+        and n not in BOUND_AS
+        and n not in NOT_BOUND
+    )
+
+
+def unaccounted_members(spelled):
+    """`Type::Member` keys neither spelled by the namesake, nor bound by
+    a convention, nor listed in a member roster."""
+    conventional = conventional_member_bindings(spelled)
+    return sorted(
+        key
+        for key in (f"{name}::{member}" for name, member in unspelled_members(spelled))
+        if key not in conventional
+        and key not in MEMBERS_BOUND_AS
+        and key not in MEMBERS_NOT_BOUND
+    )
+
+
+def redundant_rows(table, conventional):
+    """Rows of a bound-as roster that say exactly what a convention
+    already derives."""
+    return sorted(
+        f"{key} -> {spelling}"
+        for key, spelling in table.items()
+        if conventional.get(key) == spelling
+    )
+
+
 # --- the audit page's gap ids -----------------------------------------
 
 #: The `## `-level sections of `docs/guide/north-star-audit.md` that
@@ -529,7 +634,8 @@ def audit_gap_ids():
 
 #: Curated names Python binds under a DIFFERENT spelling. Each value is
 #: verified to exist in the stub, so an entry cannot wave a name away
-#: with a method that is not there.
+#: with a method that is not there. A row saying exactly what a
+#: convention derives is redundant, and `test_the_rosters_decay` fails it.
 #:
 #: Four spelling shifts account for all of it:
 #:
@@ -569,15 +675,13 @@ def audit_gap_ids():
 #:   tag is `EvaluationError.kind`;
 #:   `DocumentId` is the 32 hex digits `Doc.id` answers.
 #: - **A rename.** `RecipeNodeId` is `NodeId` (the stub says what it is
-#:   NOT: an arena key). The unit constants are lower-cased, and two
-#:   whose symbols are not Python identifiers shift further: `IN` is
-#:   `inch` because `in` is a keyword, and `PI` is `pi_rad` because its
-#:   symbol `pi rad` is two words. The stub comments on both at the
-#:   declaration. (Not counted here: the table grows a row whenever
-#:   `quantity` does, and a number written beside it would date at the
-#:   next one.)
+#:   NOT: an arena key). A unit constant crosses lower-cased, which is
+#:   derived (`conventional_name_bindings`) and owes no row; the two
+#:   whose symbols are not Python identifiers shift further and are
+#:   rows: `IN` is `inch` because `in` is a keyword, and `PI` is
+#:   `pi_rad` because its symbol `pi rad` is two words. The stub
+#:   comments on both at the declaration.
 BOUND_AS = {
-    "CM": "cm",
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
@@ -588,6 +692,15 @@ BOUND_AS = {
     "CopyRef": ("InterferenceFinding.a", "InterferenceFinding.a_member"),
     "Overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "Unlocalized": "InterferenceFinding.unlocalized",
+    # What a finding's assertion recourse determines. An interference's
+    # pair of faces is a tuple of the finding's own `FaceSite`s; a
+    # coincidence's claim is `Quieting`, authored as one action by
+    # `Doc.assert_quieting`.
+    "OpposedPair": "InterferenceFinding.quieting",
+    # Which of the two a loud finding carries: `CheckEvidence.quieting`
+    # or `InterferenceFinding.quieting`, each `None` where it carries
+    # none.
+    "CarriedAssertion": ("CheckEvidence.quieting", "InterferenceFinding.quieting"),
     # The measure builder records one action and answers what it
     # recorded: Python's `Doc.measure` is the builder and takes the
     # outcome up in place, answering its `Measured`.
@@ -644,7 +757,6 @@ BOUND_AS = {
     # (`fresh_unheld`, `fresh_kind`).
     "LowerFault": "EvalError.variant",
     "FreshFault": "EvalError.variant",
-    "DEG": "deg",
     "AssertionVerdict": "Verdict",
     # An assertion's claim is chosen by its constructor: a value against
     # a bound is `Node.assertion`, a clearance within its bounds
@@ -655,6 +767,10 @@ BOUND_AS = {
     # into the slot's word (`clearance_low`, `clearance_high`), the
     # word `EditError.slot` answers in and `DocEdit.set_param` takes.
     "BoundEnd": "EditError.slot",
+    # How a claim bounds crosses as the word `DocEdit.set_bound_shape`
+    # takes, and why a node cannot take one as the carrier's second word.
+    "BoundShape": "DocEdit.set_bound_shape",
+    "BoundShapeFault": "EditError.inner_variant",
     # A clearance verdict reads through the one `Verdict`: its state,
     # its refusal's class (with the sentence on `reason`), and the pair
     # that decided it, whose two points and distance are a
@@ -664,10 +780,14 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
-    "M": "m",
-    "MM": "mm",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
     # it ends up now that the collision is gone. `pncad.pyi` published
     # a `DimensionError` class that was the QUANTITY boundary's
@@ -698,17 +818,20 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
     # map reads the word off the class, so the fieldless mirror asks
     # the Python caller no new question.
     "NodeErrorClass": "EvaluationError.kind",
+    # What stood a body past the session box, on `NodeErrorKind`'s
+    # `PastSessionBox`: one class per kind (`past_session_box_placement`,
+    # `_profile_frame`, `_lift`, `_reflection`, `_computing_frame`), the
+    # `PartFault` row's flattening one level in.
+    "StoodBy": "EvaluationError.kind",
     "NodeValue": "Value",
     # The gather's refusal class, flattened to the tag its carrier
     # already publishes — the `NodeErrorKind` row's shape exactly.
@@ -726,23 +849,6 @@ BOUND_AS = {
     "Constraint": "Doc.bundle",
     "ConstraintKind": "Doc.bundle",
     # An instance's value: its copies' bodies are `Value.bodies`.
-    # THE CHART-COHERENCE VOCABULARY, curated at the prelude because
-    # `StepImport::Solid::coherence` hands a Rust caller the kernel's
-    # report whole and its discriminants are closed enums meant to be
-    # matched. Python receives the same facts through the OTHER
-    # consumer of the same kernel door — `CheckId::ChartCoherence`,
-    # whose evidence rows publish them — so each of the three below is
-    # the `NodeErrorKind` row's shape again, a curated type flattened
-    # onto its carrier's attributes.
-    #
-    # `CoherenceCondition` and `Unexaminable` share `chart_variant`
-    # because the tag alphabets are disjoint by construction and
-    # `tags.rs` says so; `CoherenceFinding`'s four numbers are four
-    # attributes of the same evidence row and `metres` is the one the
-    # claim is about.
-    "CoherenceCondition": "CheckEvidence.chart_variant",
-    "Unexaminable": "CheckEvidence.chart_variant",
-    "CoherenceFinding": "CheckEvidence.metres",
     "UnevaluatedReason": "Verdict.reason",
     "PI": "pi_rad",
     # `DistributionField` names WHICH offset of a distribution a fault
@@ -758,7 +864,7 @@ BOUND_AS = {
     # impl) and is passed as itself to `evaluate(doc, resolver=...)`;
     # `PartFault`'s arms and the `ResolveFault` classification inside
     # them cross as `EvaluationError.kind` tags — `part_no_resolver`,
-    # `part_pin_mismatch`, `part_epsilon_seam`, `part_unresolved`,
+    # `part_not_held`, `part_epsilon_seam`, `part_unresolved`,
     # `part_product_failed`, `part_product_poisoned`,
     # `part_product_failure_unrecorded`, `part_product`,
     # `part_reference_cycle`, `part_depth_exceeded`, `part_not_entered` —
@@ -871,12 +977,12 @@ BOUND_AS = {
     # arrives BESIDE it rather than in place of it, `None` on every
     # other arm.
     #
-    # Two values, and they are two different next moves: `plane`
-    # declining is a flatness question at the file's tolerance,
+    # One word per promotable kind, and the kinds lead different places:
+    # `plane` declining is a flatness question at the file's tolerance,
     # `cylinder` declining is an ill-conditioned axis and wants more
-    # of the patch. The match that mints them is exhaustive, so a
-    # third promotable kind stops the bindings compiling instead of
-    # joining one of these.
+    # of the patch. The match that mints them is exhaustive, so a new
+    # promotable kind stops the bindings compiling instead of joining
+    # one of these.
     #
     # No Python test row: firing the arm needs a file with a
     # multi-bound curved face on an ill-conditioned NURBS surface,
@@ -923,7 +1029,7 @@ BOUND_AS = {
     # value side's spelling: the carrier projects every field as an
     # attribute, so its discriminant is one of those fields — a word at
     # `kind`, with the one arm's payload beside it at `promoted_to`
-    # (which analytic kind certified, `PromotedKind`'s own two words)
+    # (which analytic kind certified, `PromotedKind`'s own words)
     # and `residual`, `None` on the other four arms. The word does NOT
     # fold the kind in: a caller reading "a patch was promoted" reads
     # `surface_promotion` whichever kind it was, and branches on the
@@ -933,9 +1039,14 @@ BOUND_AS = {
     # `NormalizationKind::ChartSingularityVertex`'s payload, at the same
     # spelling one attribute over: where the file put the pole or apex
     # import made a vertex, as `singularity` beside the `kind` word
-    # (`interior`, `inside_edge`, `valence_one_vertex`; `None` on every
+    # (`interior`, `inside_edge`; `None` on every
     # other arm), the way `promoted_to` carries `surface_promotion`'s.
     "SingularityFound": "StructureNormalization.singularity",
+    # `NormalizationKind::Snapped`'s payload, at the same spelling: which
+    # catalogue construction moved the surface, as `relation` beside the
+    # `kind` word (`coaxial`, `tangent`, `axis_normal`; `None` on every
+    # other arm).
+    "SnapRelation": "StructureNormalization.relation",
     # `CurvePromotion::kind`, the same rule one row over. Two words
     # (`circle`, `line` — the degree-1 follow-up, #388) and a map
     # rather than a literal because the recognizer's remaining named
@@ -1028,9 +1139,23 @@ BOUND_AS = {
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
+    # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
+    # refusal crosses as `not_a_path` at the carrier's second word, and
+    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    "PathFault": "EditError.path_fault",
+    # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
+    # refusal crosses as `stray_index_read` at the carrier's second
+    # word, and which seat read the index in the message.
+    "StraySeat": "EditError.inner_variant",
     # Which primitive a measure is, without its references: Python reads
     # it as the primitive's verb word.
     "MeasureVerb": "MeasurePrimitive.verb",
+    # A measure between two references, the verbs but the count of
+    # solids: Python reads it as the primitive's verb word too.
+    "PairMeasure": "MeasurePrimitive.verb",
+    # What a primitive reads, two references or one body: Python reads
+    # it as the primitive's references, as they were passed.
+    "MeasureReads": "MeasurePrimitive.refs",
     # `SelectionFault` is what `EditError::SelectionShape` carries, and
     # its arms cross at the carrier's second word.
     "SelectionFault": "EditError.inner_variant",
@@ -1074,7 +1199,8 @@ BOUND_AS = {
     # `different-shape`, and that reading was true when written: the
     # persistence door carried one attribute, so there was no Python
     # shape to point at. There is one now. `SnapshotError`'s arms and
-    # `ProgramFault`'s two mint a word apiece from an exhaustive match,
+    # the profile door's `ProgramRefusal` (whose own mapping is the edit
+    # door's) mint a word apiece from an exhaustive match,
     # so a kernel arm added without one stops the bindings compiling,
     # and the word rides `inner_variant` beside
     # the stage's own. `NonFiniteSite` is the one that does NOT cross
@@ -1087,7 +1213,6 @@ BOUND_AS = {
     # snapshot refusal's node ids and counts are the snapshot door's
     # surface, not the persistence door's. A mapping here claims the
     # discriminant crosses, and nothing more.
-    "ProgramFault": "PersistError.inner_variant",
     "SnapshotError": "PersistError.inner_variant",
     "NonFiniteSite": "PersistError.site",
     # THE STL DOOR'S TWO OPTION REFUSALS. Both were `different-shape`
@@ -1100,6 +1225,13 @@ BOUND_AS = {
     # bindings compiling.
     "SolidNameError": "StlError.character",
     "BinaryHeaderError": "StlError.len",
+    # THE STL DOOR'S READ of whether each solid's mesh bounds a region:
+    # both writers run it first and raise its refusal as `StlError`,
+    # its δ on `chordal` and what failed on `variant` (an exhaustive
+    # match, so an arm added stops the bindings compiling) with that
+    # arm's fields beside it.
+    "Unbounded": "StlError.chordal",
+    "BoundaryFailure": "StlError.variant",
     # THE TWO-TOLERANCE ESCALATION PAYLOAD, curated at the prelude
     # because THIRTEEN prelude refusals carry it and a Rust caller
     # holding an `Escalated` arm could not name what it held.
@@ -1126,9 +1258,11 @@ BOUND_AS = {
     # `MateFault` arm that carries it (`mate_unleverable`), and its
     # discriminant is the word that arm publishes: why one mated
     # part's reach was not in hand (`part_unresolved`, `face_unbounded`,
-    # `malformed_body`, `no_extent`, `no_finite_bound`), or why the
-    # lever the two form is out of the format's range (`out_of_range`)
-    # or under the band's zero threshold (`below_zero_band`). The
+    # `face_pending`, `malformed_body`, `no_extent`, `no_finite_bound`), or why the
+    # lever the two form is out of the format's range (`out_of_range`),
+    # under the band's zero threshold (`below_zero_band`), or past the
+    # run's rounding reach under every orientation
+    # (`past_rounding_reach`). The
     # instance a part's refusal is about crosses as
     # `MateFault.instance`, a copied shape's as `MateFault.shape`, and
     # a face that cannot be bounded names its kind in `MateFault.what`
@@ -1144,6 +1278,17 @@ BOUND_AS = {
     "SlideAxes": "MateFault.slides",
     # An orientation's axes are the words `Orientation` takes.
     "SignedAxis": "Orientation",
+    # A mate as a gesture takes it, its orientation unwritten where
+    # `Mate(on, to)` is given no `orient=`: `Mate` is it.
+    "Mating": "Mate",
+    # What a plane, axis or direction mate holds beside its poses, its
+    # sense and its orientation, are `Mate`'s own `sense=` and
+    # `orient=`.
+    "Sensed": "Mate.sense",
+    # A gesture's sense with the orientation written beside it, where
+    # one is: `Mate`'s own `sense=` and `orient=`, an orientation
+    # refused where no sense is written.
+    "SenseWritten": "Mate.sense",
     # A body's own frame at a corner it has, as a pose to read; a frame
     # it cannot read raises `EditError` under the pin refusal's own
     # word.
@@ -1151,10 +1296,13 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
-    # "Sketch on this face", one recorded action answering its four
-    # nodes.
-    "sketch_on_face": "Doc.sketch_on_face",
-    "SketchOutcome": "Doc.sketch_on_face",
+    # A profile drawn on a face, one recorded action answering the
+    # profile: `OnFace`'s orientation, spin, slides and traced faces are
+    # its keyword arguments, and the outcome is the document it leaves
+    # and the id it answers.
+    "draw_on_face": "Doc.draw_on_face",
+    "DrawnOnFace": "Doc.draw_on_face",
+    "OnFace": "Doc.draw_on_face",
     # A takeover, one recorded action answering the names it moved.
     "take_over": "Doc.take_over",
     "TakeOverOutcome": "Doc.take_over",
@@ -1400,7 +1548,6 @@ BOUND_AS = {
     "ProfilePieces": "Doc.pieces",
     "ProductReadFault": "EditError.inner_variant",
     "Pick": "PickRead",
-    "RAD": "rad",
     "RecipeNodeId": "NodeId",
     "ResolveFault": "EvaluationError.kind",
     "ValuePayload": "Value.kind",
@@ -1410,8 +1557,15 @@ BOUND_AS = {
     "Index": "VarDecl.index",
     "MemberAt": "Value.members",
     # Why an index is refused as declared crosses at the carrier's
-    # second word (`count_not_count`, `within_no_index`).
+    # second word (`count_not_count`, `after_no_index`, `after_taken`).
     "IndexFault": "EditError.inner_variant",
+    # Why a binder's yields are refused crosses at the carrier's second
+    # word (`not_a_binder`, `yield_is_index`, `yield_twice`,
+    # `yield_elsewhere`).
+    "YieldsFault": "EditError.inner_variant",
+    # Where an index stands in its binder: the binder's first index, or
+    # the index it follows (`VarDecl.index`'s `within`).
+    "IndexSeat": "VarDecl.index",
     # Why a source is refused as declared crosses at the carrier's second
     # word (`unresolved`, `written_in_place`, `kind`, `index_not_count`,
     # `fresh`).
@@ -1447,6 +1601,10 @@ BOUND_AS = {
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
     # with `measure_refusal == "unmet"` and the `stop`.
     "Unmet": "MassMeasurement.met",
+    # What a measurement may spend crosses as `Settle.within`'s float, a
+    # multiple of the surface's reading: `Budget::readings` is the one
+    # public form, so Python spells the multiple and not the type.
+    "Budget": "Settle.within",
     # The façade's lattice-backed loop door and the document layer's
     # node constructor answer the same question — a closed outline from
     # a coordinate table — one rung apart, which is the mapping rule's
@@ -1454,7 +1612,7 @@ BOUND_AS = {
     # loops-in-hand seat to spell the Rust door at: `Node.polygon`
     # names a frame and mints a node, and the refusals it can raise are
     # the same PATHS refusals, tagged (`polygon_too_few_vertices`,
-    # `junction_tangent`).
+    # `junction_turn_within_tolerance`).
     "polygon": "Node.polygon",
     "revolve": "Node.revolve",
     "save": "Doc.save",
@@ -1483,6 +1641,8 @@ BOUND_AS = {
     # body's records would spell exactly the mis-pairing tier 3′
     # exists to refuse.
     "validate_pseudomanifold": "Body.validate_pseudomanifold",
+    # The writers' door runs behind both writers' doors.
+    "read_bounds": "Mesh.to_stl_binary",
     "write_ascii": "Mesh.to_stl_ascii",
     "write_binary": "Mesh.to_stl_binary",
     # --- the analysis lane's free mass doors, which cross as METHODS
@@ -1505,6 +1665,36 @@ BOUND_AS = {
     # the LANE decides.
     "ParamBoxError": "EvaluationError.kind",
     "SeedError": "EvaluationError.kind",
+    # `ParamBoxError::AxisUnbound`'s reason, crossing inside that tag
+    # (`axis_unrepresentable` or `axis_needs_session`).
+    "SpanRefusal": "EvaluationError.kind",
+    # --- the certified range's doors and the two enums its answer
+    # reads as words. The search itself, its field, its seed and its
+    # answer types cross name for name (`src/py/range.rs`).
+    #
+    # `admit` and `Step` are the kernel module's own short names, which
+    # only read beside `range::`; Python has no such prefix, so the
+    # door says what it admits and a step's outcome is the word
+    # `RangeSearch.step` returns.
+    "admit": "admit_range",
+    "Step": "RangeSearch.step",
+    # The search's budget crosses as `RangeSearch`'s two keywords,
+    # `max_depth` and `max_replays`, with the leaf dials the kernel's
+    # defaults; `max_depth`'s default is `RangeBudget::for_seed`.
+    "RangeBudget": "RangeSearch",
+    # Why a side is undecided crosses as the word on `NotDecided.reason`,
+    # with `replays` and `width` its two payloads.
+    "Unproven": "NotDecided.reason",
+    # The schedule's one constant is a fact about the search's cost, read
+    # in the module docs; nothing a caller passes or reads names it.
+    "STALL_LEVELS": "RangeSearch",
+    # How a side ends: `SideEnd::Seed` is `reached_seed_end`, and
+    # `SideEnd::Different` is the `ProvenDifferent` on `different`. A
+    # side that has not ended has neither, which is `end() == None`.
+    "SideEnd": "RangeSide.reached_seed_end",
+    # What a proven difference is, as the word on `kind`; the node a
+    # standing change names rides on `ProvenDifferent.node`.
+    "DifferenceKind": "ProvenDifferent.kind",
 }
 
 # The family tags a NOT_BOUND entry may carry. A `gap:` entry names the
@@ -1520,8 +1710,8 @@ GAP = "gap"
 #: scene exercises them — the census's own founding finding, and the
 #: reason the module docstring's id-space section splits the two
 #: spaces the way it does. Where the audit page DOES define an id, an
-#: entry cites that instead and nothing is minted here: `G2` (sweep
-#: and tube), `G18` (the
+#: entry cites that instead and nothing is minted here: `G2` (the
+#: out-of-plane sweep), `G18` (the
 #: whole Python assembly series, whose row enumerates `assemble`,
 #: `solve_document`, `product`, `split` and `inline` by name), and
 #: `G1` for the Formula-in-a-profile-step residue its row records.
@@ -1560,8 +1750,8 @@ FAMILIES: dict[str, str] = {
     # THE MAP WAS EMPTY ONCE, and it could be again: every family the
     # LIB residual register's category B enumerated is closed
     # (B-READBACK, B-CHECKS, B-CANCEL, B-FACE-FRAME, B-PART,
-    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and neither of the two
-    # below comes from that register either.
+    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and none of the
+    # families below comes from that register either.
     #
     # THE FIRST IS A MEMBER-RULE FINDING: a member of a curated type
     # Python spells identically, so the name match accounted it and no
@@ -1695,6 +1885,17 @@ FAMILIES: dict[str, str] = {
     # since nothing bound folds the rows. `crates/pncad-py/*` is
     # LIB's ground; `work/pydoor/python-has-no-maintenance-net-door`
     # carries the finding.
+    "B-READS": (
+        "what a node reads and what reads it — `Doc::operand_reads` "
+        "(each read a node's operand seats make, as `OperandRead`) and "
+        "`Doc::read_index` (the whole document's reads and read-by, as "
+        "`ReadIndex`), which the viewer's Properties draw as links. "
+        "Python has no node-payload reader, so it cannot compose either "
+        "caller-side. Closing it needs a `Doc.reads(node)` / "
+        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "row asserting the inverse law on a corpus document "
+        "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
+    ),
     "B-MAINT-NET": (
         "the net of a sequence of accepted edits' maintenance rows — "
         "`MaintenanceNet`, pushed one applied edit at a time and "
@@ -1702,6 +1903,29 @@ FAMILIES: dict[str, str] = {
         "door that folds each `Doc.apply` result with the document it "
         "produced, a `pncad.pyi` entry on `Maintenance` for it, and one "
         "Python row asserting the net of a cascade whose rows cancel."
+    ),
+    # A node failure's site arrived with its door (VGEOM's
+    # `a-node-failure-carries-its-site-as-stable-names`): where a
+    # refusal stands, in its operands' names, and which of a combine's
+    # runs refused. The Python `EvaluationError` carries neither;
+    # `work/vgeom/python-binds-no-node-failure-site` carries the finding.
+    "B-SITE": (
+        "`NodeErrorKind::site` and `Site::at` on `EvaluationError`: the "
+        "cited entities, each a stable name with its operand's read and "
+        "place or said unnamed with why, and the judged pair or box "
+        "read's member. Closing it needs a Python shape for a site entry "
+        "and one test row per `NotNamed` reason."
+    ),
+    # A node's failure as one value arrived with the viewer's callout
+    # (work/ux/a-failure-reads-in-kernel-vocabulary.md, first unit), and
+    # the Python door was left reading the whole message.
+    "B-FAILURE": (
+        "`NodeError::failure` on `EvaluationError`: the decision's "
+        "headline and account told in the units the author wrote, and "
+        "its levers in the Python door's own spelling (a parameter to "
+        "change and the bound that passes, `.cusp()` for a declared "
+        "cusp). Closing it needs a Python shape for the value and one "
+        "test row per `FailureLever` arm."
     ),
 }
 
@@ -1822,7 +2046,7 @@ FAMILIES: dict[str, str] = {
 #:   Python's refusals carry theirs in the exception's message.
 #:
 #:   `UNDER_RECOURSE` left this bullet at LIB-G18b and is bound
-#:   top-level, on `PIN_MISMATCH_RECOURSE`'s precedent: an assembly
+#:   top-level, on `NOT_HELD_RECOURSE`'s precedent: an assembly
 #:   author's most-hit refusal is an under-determined mate, and a test
 #:   that wants to say "the refusal ends on its recourse" must not do it
 #:   by re-typing the sentence. `OVERCONSTRAINED_RECOURSE` is bound for
@@ -1862,8 +2086,7 @@ FAMILIES: dict[str, str] = {
 #: hands to Python.** The operation results and their geometry
 #: (`Extruded`, `Extrusion`, `Revolved`, `Revolution`, `Lofted`,
 #: `Filleted`, `AtRestBody`, `BooleanBody`, `BooleanResult`, `BooleanResultKind`,
-#: `Operand`, `Curve3`, `Surface`, `EdgeDescription`, `CurveSelector`, `Structural`,
-#: `ChartCoherenceLane`):
+#: `Operand`, `Curve3`, `Surface`, `EdgeDescription`, `CurveSelector`, `Structural`):
 #: the document layer consumes them and Python receives a `Value`. The
 #: profile ladder's rungs (`Profile`, `ProfileLoop`,
 #: `ValidatedLoop`, `ValidatedProfile`, `SegmentKind`,
@@ -1909,12 +2132,13 @@ FAMILIES: dict[str, str] = {
 #: time at the paragraph that describes the rosters rather than at
 #: the one that describes the mapping rule.
 #:
-#: - **G2 — the SWEEP half only.** `sweep_body`. The family used to
-#:   hold five names; the tube half closed at LIB-TUBE (see the
-#:   paragraph below) and `sweep_body` is what is left. Banked, not
-#:   merely unbound: `wire_sweep` refuses unconditionally (U4/LQ3,
-#:   kernel-owned), so a binding would add a door that cannot
-#:   succeed.
+#: - **G2 — the out-of-plane sweep.** `sweep_body`. The family used
+#:   to hold five names; the tube half closed at LIB-TUBE (see the
+#:   paragraph below), and a sweep along a planar chain of lines and
+#:   arcs is `Node.path` and `Node.sweep`. `sweep_body` is what is
+#:   left: the kernel's sweep along a NURBS spine, which a document
+#:   path cannot carry, because a path is planar and holds no
+#:   interpolated or 3-D leg.
 #: **G2's TUBE half is CLOSED** (LIB-TUBE). It held
 #: `tube_along_arc`, `tube_along_arc_hollow`, `TubeError` and
 #: `TubeWindow`, and its own row said what would close it: a
@@ -2051,13 +2275,13 @@ FAMILIES: dict[str, str] = {
 #: was real missing surface — the read-back carried the bool and
 #: Python could not read it, so the outward normal was unformable.
 #:
-#: What it binds: `Doc.sketch_on_face(body, face, outline, distance,
-#: spin)` — a body, an opaque face name and an angle — beside
-#: `Evaluation.face_carrier_kind` and `Pose.sense`. The positive form
-#: is `tests/test_face_frame.py`, where the three meet: the sketch's
-#: origin is the pose's, its normal is `sense * axis`, its +x is
-#: `u_ref` turned by the spin about that normal, and the face whose
-#: kind reads `Torus` is the face the sketch refuses.
+#: What it binds: `Doc.draw_on_face(body, face, outline, ...)` — a
+#: body, an opaque face name, and the chart's orientation, spin and
+#: slides — beside `Evaluation.face_carrier_kind` and `Pose.sense`.
+#: The positive form is `tests/test_face_frame.py`, where the three
+#: meet: the sketch's normal is `sense * axis`, its axes are the
+#: nearest orientation's turned by the spin about that normal, and the
+#: face whose kind reads `Torus` is the face the sketch refuses.
 #: **B-NOTATION is CLOSED and no longer a `gap` id here**
 #: (LIB-B-NOTATION), and it is the first family whose roster was
 #: HONEST about its own entries: it cited two names, `WrittenLength`
@@ -2276,6 +2500,14 @@ NOT_BOUND = {
     # (`Doc.output(split, 0 | 1)`), and that read is the half's own name
     # table, so the half is never a separate argument.
     "SplitHalf": SHAPE,
+    # What each end of a clearance holds as its shape changes: the
+    # reshape `DocEdit.set_bound_shape` runs behind its door, whose
+    # outcome Python reads back as the claim's bounds.
+    "ReshapedEnd": INTERIOR,
+    # The proof a mesh passed the STL writers' door: the read runs behind
+    # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
+    # one.
+    "Bounds": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -2303,6 +2535,11 @@ NOT_BOUND = {
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
     "Bodies": SHAPE,
+    # One entry of a spelled list: a read, or a splice `…xs` of a
+    # yield. Python spells a list's entries as operands and a family
+    # whole as `Node.union(xs)`; a splice beside an individual has no
+    # Python spelling.
+    "Spell": SHAPE,
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
@@ -2330,6 +2567,7 @@ NOT_BOUND = {
     # slots share is a `Var` it names first (`DocEdit.rename_var`).
     "FreshEntry": SHAPE,
     "Uncarried": SHAPE,
+    "NamedUncarried": SHAPE,
     "Affine3": SHAPE,
     "Applied": SHAPE,
     "Axis3": SHAPE,
@@ -2338,17 +2576,6 @@ NOT_BOUND = {
     "BinaryOptions": SHAPE,
     "BlendRefusal": SHAPE,
     "CONTACT_RECOURSE": SHAPE,
-    # The two CONTAINERS of the chart-coherence vocabulary whose three
-    # discriminants sit in `BOUND_AS` above. Python never holds
-    # either: the registry resident flattens the report into one
-    # `CheckFinding` per finding and one per unexamined loop, so the
-    # facts cross as rows of `ChecksReport.findings` rather than as a
-    # report object, and `Unexamined`'s face and loop are arena keys,
-    # which do not cross at all. The import door's own channel is
-    # unbound on the Python side for the reason `surface_census.rs`
-    # records against `examine_chart_coherence`.
-    "CoherenceReport": SHAPE,
-    "Unexamined": SHAPE,
     "CurveKindSet": SHAPE,
     "Dimension": SHAPE,
     # The sealed trait over the slot forms (`Formula`, `Expr`): a
@@ -2401,6 +2628,36 @@ NOT_BOUND = {
     # A space as a refusal speaks it: the world, its name, or the node
     # whose space it is. Python reads a refusal's spaces in its message.
     "SpokenSpace": SHAPE,
+    # A sentence as a value: its words and mentions, and the pieces a
+    # door writes it from. Python reads a
+    # refusal's sentence as the message text, each mention spelled; a
+    # mention's node rides as the payload's `NodeId`.
+    "Mention": SHAPE,
+    "Mentioned": SHAPE,
+    # A thing a sentence says only by its tag (an absent node, an
+    # unnamed space, a carry's read): Python reads it in the message
+    # text, spelled by its tag.
+    "ByTag": SHAPE,
+    "Put": SHAPE,
+    "Run": SHAPE,
+    "SaidName": SHAPE,
+    "SaidNode": SHAPE,
+    "SaidVar": SHAPE,
+    "Sentence": SHAPE,
+    # A sentence's told run: Python reads it in the message text, told
+    # in metres and radians as every refusal's text is.
+    "ToldText": SHAPE,
+    # A report as lines of sentences: Python takes its text.
+    "Lines": SHAPE,
+    "say": SHAPE,
+    "sentence": SHAPE,
+    "display_said": SHAPE,
+    # A load refusal said by the document the file spells: Python's
+    # `load` raises `PersistError`, whose message and payload carry the
+    # refusal, its nodes riding the payload as `NodeId`s.
+    "load_refusal_said": SHAPE,
+    "node_text": SHAPE,
+    "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
     # The names a deciding predicate's decisions are recorded under:
     # each `Settle` constructor fixes its own, which its docstring
@@ -2415,6 +2672,13 @@ NOT_BOUND = {
     # `EvaluationError.kind` — the same flattening the `UnitVec3`
     # bullet's `UnitVec3Error` records, one level in.
     "DirectionRefusal": SHAPE,
+    # A path sweep's refusal (`NodeErrorKind::PathSweep`'s payload): a
+    # cusp, a corner, or the kernel's chain sweep refusing. It crosses as
+    # the node error it is carried in, the tag `path_sweep` on
+    # `EvaluationError.kind` with its arm on `inner_kind`, the leg or
+    # corner it names on `EvaluationError.place` (`PathPlace`), and its
+    # prose the failure's own `str()`.
+    "PathSweepRefusal": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -2454,10 +2718,28 @@ NOT_BOUND = {
     "DocParamField": SHAPE,
     "EdgeKey": SHAPE,
     "EditRecord": SHAPE,
-    # Python's document keeps no edit log: `Doc.save` writes an empty
-    # log and `load` replays below the wrapper, so the replay door has
-    # no Python shape to bind.
+    # Python's document keeps no edit log and a save file holds none,
+    # so the replay door has no Python shape to bind.
     "apply_replayed": SHAPE,
+    # A stranded name's carrier: Python reads which store holds the name
+    # off the `Maintenance` row's own variant (`Strand` is a payload's,
+    # `StrandedSelection` a selection's, `StrandedAppearance` the
+    # appearance store's), so the carrier is never a separate value.
+    "NameCarrier": SHAPE,
+    "Site": f"{GAP}: B-SITE where a node failure stands, and which combine run refused",
+    "SiteEntry": f"{GAP}: B-SITE one entity a node failure cites",
+    "SiteName": f"{GAP}: B-SITE a cited entity's stable name, or why it has none",
+    "SiteOperand": f"{GAP}: B-SITE the operand a cited entity lies in",
+    "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
+    "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
+    "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
+    "Failure": f"{GAP}: B-FAILURE a node's failure as one value",
+    "DECLARE_A_CUSP": f"{GAP}: B-FAILURE the words of the act a cusp failure offers",
+    "FailureLever": f"{GAP}: B-FAILURE what a failure offers to change, resolved to the document",
+    "WrittenUnits": f"{GAP}: B-FAILURE the units a failure is told in, as its author wrote them",
+    "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
+    "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
+    "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2545,6 +2827,13 @@ NOT_BOUND = {
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
     "NodeResult": SHAPE,
+    # A family of members, which is no one value (`NodeResult::Members`),
+    # and the family of bodies a port of it yields, one place per member
+    # (`FamilyResult::bodies`): Python reads a family through a variable's
+    # bodies and members, never as a result shape of its own.
+    "FamilyResult": SHAPE,
+    "FamilyBodies": SHAPE,
+    "FamilyPlace": SHAPE,
     # The display-unit CODE a `FreeVar` carries. A one-byte index into
     # the unit table has no Python spelling and should not get one: a
     # notation reaches Python as its SYMBOL, which is what
@@ -2578,6 +2867,7 @@ NOT_BOUND = {
     # `str()`, and the stripped sentence is what a Rust carrier renders
     # inside its own. The phrase is read in that text.
     "Labelled": SHAPE,
+    "LabelledBy": SHAPE,
     "Labels": SHAPE,
     "PASS_A_RESOLVER": SHAPE,
     # The one recourse of a run out of its member budget: read in the
@@ -2650,6 +2940,11 @@ NOT_BOUND = {
     # order this answers is what a chrome needs to state a cost before
     # the click.
     "cascade_delete_order": SHAPE,
+    # The loop refusal a pick foretells before the write that answers it
+    # exists: the viewer's Draw on pick of a face, whose chart is read at
+    # the commit. Python has the write in hand and asks the door itself,
+    # `Doc.apply`, which refuses the same loop in the same words.
+    "reading_refusal": INTERIOR,
     "p2": SHAPE,
     "p3": SHAPE,
     # The kernel query seat (`topo::query`): its doors answer over a
@@ -2677,6 +2972,33 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What a failed profile wrote, kept beside its refusal
+    # (`Evaluation::written`): the loops the viewer draws in the
+    # failed profile's place, and the places on them its refusal
+    # names. A drawing's input; Python reads the refusal itself
+    # (`NodeError`), whose words name the same places.
+    "WrittenLoop": INTERIOR,
+    "WrittenLoops": INTERIOR,
+    "WrittenPlace": INTERIOR,
+    # What `resolve_loops` answers: the kernel's loops beside the map
+    # from each kernel loop and step to the written one. The map is also
+    # what the step-edges door reads its records through, so it, its
+    # per-loop entry and its constructor's refusal are that door's gap.
+    "ResolvedProgram": INTERIOR,
+    "WrittenAt": f"{GAP}: B-STEP-SEGMENTS the map from kernel to written "
+    "steps that door reads its records through",
+    "LoopWrittenAt": f"{GAP}: B-STEP-SEGMENTS one kernel loop's entry in that map",
+    "WrittenAtFault": f"{GAP}: B-STEP-SEGMENTS the refusal of a map built by hand",
+    # The face's chart read before anything is drawn there, and the
+    # orientation it writes nearest the face with why none reads: the
+    # viewer's trace preview, for the same reason. A chart seats only a
+    # profile's frame (`face_chart_unseated` anywhere else), and
+    # `Doc.draw_on_face` writes it, with the nearest orientation where
+    # `orient=None`; a face that reads no orientation is the chart's own
+    # refusal at `evaluate`.
+    "chart_on_face": INTERIOR,
+    "nearest_to_face": INTERIOR,
+    "FaceUnread": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -2720,25 +3042,22 @@ NOT_BOUND = {
     # document a carried finding is spoken over (`CarriedCoincidence.finding`).
     "PinnedDoc": INTERIOR,
     "Route": INTERIOR,
+    # One hop of a `Route`: the instance and the document holding it.
+    "RouteHop": INTERIOR,
     # The answers of `Doc::expr_reach` and `Doc::member_envs` (D10
     # `[repetition]`), the reads a reader that evaluates an expression
     # itself makes. Python evaluates through `evaluate`, which makes both
     # reads inside: the members they list cross as `Value.members` (each
     # member's index values beside its value), two unrelated indices as
-    # the `indices_unrelated` tag, and a member's `env` is a `VarEnv`,
+    # the `two_binders` tag, and a member's `env` is a `VarEnv`,
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    # A document's binders read once (D10 `[repetition]`), the memo a
+    # pass that spells many list entries reads (`Binders::spell`): no
+    # value a Python caller holds.
+    "Binders": INTERIOR,
     "Chamfered": INTERIOR,
-    # A lane trait, one registry over: a trait naming
-    # WHICH decision lanes carry a chart-coherence examination, written
-    # as a bound on the two registry doors. Python's `run_checks` is
-    # monomorphic at the `f64` lane, so a Python caller never chooses
-    # one and never needs to name the trait; what it does see is the
-    # lane's ANSWER, as the `chart_coherence` / `chart_coherence_
-    # unexamined` / `chart_coherence_unavailable` words on
-    # `CheckEvidence.variant`.
-    "ChartCoherenceLane": INTERIOR,
     "ContactRecords": INTERIOR,
     # What a contact record cites (D1 (ii)): its `ContactRecords`
     # carrier is interior, so the citation rides behind the same door.
@@ -2763,6 +3082,9 @@ NOT_BOUND = {
     # door.
     "ContactFinding": INTERIOR,
     "ContactRefusal": INTERIOR,
+    # `ContactRefusal::NotCertifiable`'s reaches (PR 7124): the same
+    # payload, behind the same door.
+    "ContactReach": INTERIOR,
     # THE PROFILE REFUSALS' PAYLOAD VOCABULARY, curated at the prelude
     # so a prelude-carried `ProfileError`, `CornerReason` or
     # `PathError` is matchable THROUGH the prelude rather than only
@@ -2789,11 +3111,8 @@ NOT_BOUND = {
     # `inconsistent_arc` with its check left behind. `Gate`,
     # `EscalatedAt` and `ArcRead` are the same footing: the escalation
     # arms' gate and site, and the read-back arms' read, crossing as
-    # the arm's word with the field left behind. `RecordedDirection`
-    # is `InconsistentDirection`'s and `DirectionBelowSceneResolution`'s,
-    # on `ArcCheck`'s footing.
+    # the arm's word with the field left behind.
     "ArcCheck": INTERIOR,
-    "RecordedDirection": INTERIOR,
     "ArcRead": INTERIOR,
     "ContactKind": INTERIOR,
     "EscalatedAt": INTERIOR,
@@ -2802,15 +3121,17 @@ NOT_BOUND = {
     "FilletLeg": INTERIOR,
     "FilletLegCarrier": INTERIOR,
     "SegmentRef": INTERIOR,
-    # `PathNoCornerReason::TurnWithinTolerance`'s lever: the reason
-    # itself crosses nowhere (`no_corner_for_fillet` is the whole
-    # word), so its lever kind does not either.
+    # `PathNoCornerReason::TurnWithinTolerance`'s and the junction and
+    # seam turn refusals' payload, and its lever kind: Python carries
+    # those refusals by tag and sentence (`no_corner_for_fillet`,
+    # `junction_turn_within_tolerance`, `seam_turn_within_tolerance`),
+    # so their payload does not cross either.
+    "LeveredTurn": INTERIOR,
     "TurnLever": INTERIOR,
     "ContentBits": INTERIOR,
-    # `BlendError::ConvexitySignFlip`'s payload and
-    # `UnsupportedCorner`'s, the other two of the blend four.
+    # `BlendError::ConvexitySignFlip`'s payload, and part of the
+    # run-out's odd edge (`OddEdge`).
     "Convexity": INTERIOR,
-    "CornerConfig": INTERIOR,
     "Curve3": INTERIOR,
     "ContactPair": INTERIOR,
     "GlueClass": INTERIOR,
@@ -2860,6 +3181,10 @@ NOT_BOUND = {
     "FilletLegShape": INTERIOR,
     "Filleted": INTERIOR,
     "Lofted": INTERIOR,
+    # `Lofted::one_wall_junctions`' reason: behind the same door as
+    # `Lofted`, a record of the loft's descriptions no door hands to
+    # Python.
+    "OneWall": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -2927,6 +3252,12 @@ NOT_BOUND = {
     # PROSE about a foreign prior, which `pncad.pyi`'s own paragraph
     # owns, not a missing binding for this payload.
     "Mispaired": INTERIOR,
+    # Why the memo took nothing from a prior: another document's
+    # (`Mispaired`, above), or a run under other options an op reads
+    # and no key hashes. The `evaluate` door here fixes those options,
+    # so only the first arm is reachable from Python, and it reaches
+    # Python as `Mispaired`'s does.
+    "PriorRefusal": INTERIOR,
     # A body value and the frame it computed in (D10 `[placement.frame]`):
     # Python reads a value's body as its `Body` handle, so the frame is
     # never a value there; `in_space` and its argument (`Composing`) are
@@ -2937,14 +3268,22 @@ NOT_BOUND = {
     # leaf (the switch at `topo::AtRestPolicy::leaf`): Python reads it as
     # the `Body` it derefs to, never as the enum.
     "Held": INTERIOR,
+    # What an evaluation holds for one pinned version, checked against
+    # the pin (`Evaluation::held_version`): the viewer session's Save
+    # copies a version the folder lacks from it. Python's write doors
+    # take the caller's sources and hold no session evaluation, so no
+    # Python caller has a question it answers.
+    "HeldVersion": INTERIOR,
     "in_space": INTERIOR,
     "Composing": INTERIOR,
     # What an evaluation built, counted (debug builds only): a row's
     # instrument, as `EvalOptions.parallel`'s schedule is.
     "EvalCounters": INTERIOR,
     # A second computing frame (`EvalOptions::computing_twist`): a test
-    # row's instrument, answer-preserving up to rounding, as
-    # `parallel` is, so no Python caller has a question it answers.
+    # row's instrument, which only a test build of the façade exports
+    # (`pncad`'s `test-support`). The shipped façade has neither the
+    # option nor this type; the entry stands because this census reads
+    # `pub use` text and no `cfg`.
     "ComputingTwist": INTERIOR,
     "NameTable": INTERIOR,
     "Operand": INTERIOR,
@@ -2999,6 +3338,16 @@ NOT_BOUND = {
     "ArcShape": INTERIOR,
     "StepShape": INTERIOR,
     "TargetShape": INTERIOR,
+    # The same shape's readings, and the value-free pen-order judgement
+    # the doors and the editor ask over it: a Python caller meets their
+    # answer as a door's refusal (`EditError`/`PersistError`'s `trace`
+    # word), never the shape itself.
+    "PenRun": INTERIOR,
+    "PenStep": INTERIOR,
+    "pen_fault": INTERIOR,
+    "pen_run": INTERIOR,
+    "shape_of_recorded": INTERIOR,
+    "step_kernel": INTERIOR,
     "SectionCircle": INTERIOR,
     "ProfileLoop": INTERIOR,
     # The loop the lattice constructed, carrying that provenance into
@@ -3026,12 +3375,45 @@ NOT_BOUND = {
     # `Evaluation.select` rather than by key. A key bundle has nothing
     # to project to a surface that holds names and never keys.
     "RevolvedKind": INTERIOR,
-    # `BlendError::UnsupportedCorner`'s second field, the policy
-    # `CornerConfig::policy` assigns (LIB-CUR4).
-    "RunOutPolicy": INTERIOR,
+    # `BlendError::UnbuiltEnd`'s payload, whose tag the blend's own tag
+    # reads one level in (`unbuilt_end_seam`, …), and the run-out's odd
+    # edge inside it.
+    "UnbuiltEnd": INTERIOR,
+    "OddEdge": INTERIOR,
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
+    # `BlendError::Size`'s payload, which the blend's tag (`size`)
+    # already names at the Python seam.
+    "BlendSizeRefusal": INTERIOR,
+    # The blend's definite refusals' margin (reading, band, predicate
+    # and the `Sign` it decided), and the payloads of
+    # `SpineUnsupported`/`ChamferArmUnsupported` and `KnifeEdge`: each
+    # rides inside a `BlendError`, whose tag already names it at the
+    # Python seam.
+    "ClassifiedMargin": INTERIOR,
+    "Sign": INTERIOR,
+    "PairMiss": INTERIOR,
+    "KnifeRefusal": INTERIOR,
+    # Where a blend link's faces meet, an edge or a line contact: the
+    # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
+    # refusals, each riding inside a `BlendError` whose tag names it, and
+    # the kernel request's key. Python's blend request names edges by
+    # name, and a contact's request through the document is DOCTAIL's
+    # `the-document-has-no-request-for-a-line-contact-blend`.
+    "Meet": INTERIOR,
+    # `BlendError::ContactUnbuilt`'s payload, which the blend's tag
+    # (`contact_unbuilt`) already names at the Python seam.
+    "ContactUnbuilt": INTERIOR,
+    # `BlendSite::Link`'s crescent: which of a line contact's two void
+    # crescents a refusal is at, inside the `BlendError` its tag names.
+    "Crescent": INTERIOR,
+    # `FaceClearanceUncertified`'s fit and its room, and the levers
+    # `BlendError::story` answers: interior as every blend payload is,
+    # since `BlendError` projects no arm into Python.
+    "ClearanceFit": INTERIOR,
+    "Room": INTERIOR,
+    "BlendLever": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
@@ -3107,6 +3489,14 @@ NOT_BOUND = {
     # answered this moves with it, because a caller replaying draws in
     # Python would then need exactly this reduction to compare.
     "summarize": INTERIOR,
+    # **The document a range search replays**, and the door that
+    # derives it: the input with the field's variable widened to the
+    # seed and every other spread cleared. The search derives it for
+    # itself, and the two things a caller reads off it are on the
+    # answer — `CertifiedRange.nominal` and `CertifiedRange.pinned`,
+    # the spreads the derivation cleared.
+    "DerivedRange": INTERIOR,
+    "derive": INTERIOR,
     # **The gathered-product doors, one family, and they are what the
     # binding CALLS.** `Product` is the document's product with
     # everything the gather knows about it, `product_recorded` is the
@@ -3142,6 +3532,9 @@ NOT_BOUND = {
     # `Value.body` and its pieces as the bodies it holds, and the
     # census through `run_checks`.
     "Carry": INTERIOR,
+    # How a value's body's records cite at that value: `Carry`'s own
+    # field, interior with it.
+    "Citing": INTERIOR,
     "run_checks_on": INTERIOR,
     # The registry with the coincidence door split off to run at rest,
     # for a frame that redraws on every edit: Python's `run_checks` is
@@ -3173,13 +3566,12 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
-    # --- gap: the SWEEP half of G2, still banked -------------------
-    # The tube half closed at LIB-TUBE; `sweep_body` did not, and the
-    # reason is not "no binding was written" — `wire_sweep` refuses
-    # unconditionally (U4/LQ3, kernel-owned). Binding a door that
-    # cannot succeed would move a name out of this list without
-    # moving anything a caller can do.
-    "sweep_body": f"{GAP}: G2 sweep (wire_sweep banked on U4/LQ3)",
+    # --- gap: G2, the out-of-plane sweep ----------------------------
+    # A sweep along a planar chain of lines and arcs is bound
+    # (`Node.path`, `Node.sweep`). `sweep_body` sweeps along a NURBS
+    # spine, and a document path is planar with no interpolated or 3-D
+    # leg (LIBRARY-DESIGN §L7 LQ3(a)), so no node carries its spine.
+    "sweep_body": f"{GAP}: G2 sweep along a NURBS spine, which no document path carries",
     # --- gap: the MC lane's draws ---------------------------------
     # UNLIKE the entry above, this one is not blocked on anything:
     # `mc::sample_offsets` exists, succeeds, and returns a map a
@@ -3410,9 +3802,9 @@ NOT_BOUND = {
     # already having a spelling; `BOUND_AS` says how, and
     # `tests/test_validate.py` is the positive form.
     # B-NAME-BUILDERS IS GONE FROM THIS ROSTER, closed at LIB-PYNAMES,
-    # and the id is gone from `FAMILIES` with it. All five names left
+    # and the id is gone from `FAMILIES` with it. All four names left
     # and none needed a `BOUND_AS`: `pncad.pyi` declares `band`,
-    # `band_pi`, `band_rim`, `meridian_vertex` and `carried` at those
+    # `band_rim`, `meridian_vertex` and `carried` at those
     # exact spellings, so rule 1 accounts them. It is B-FORMAT's case
     # with one difference worth the line: the family was chartered
     # over a door's ANSWER rather than its argument — the name TEXT
@@ -3445,9 +3837,19 @@ NOT_BOUND = {
     # disposition is argued here rather than inferred.
     #
     # WHAT WOULD MAKE THIS ROW STOP BEING HONEST, in `EvalOutcome`'s
-    # shape: a Python surface that evaluates at a certified scalar. On
-    # that day these are doors a caller can reach and every one of them
-    # owes a spelling or a `gap:`.
+    # shape: a Python surface that HOLDS a certified evaluation — a
+    # box, a leaf, a report. On that day these are doors a caller can
+    # reach and every one of them owes a spelling or a `gap:`.
+    #
+    # THE CERTIFIED RANGE IS NOT THAT DAY, and it is bound
+    # (`RangeSearch`, `src/py/range.rs`). It evaluates at the certified
+    # scalar INSIDE the kernel and answers in plain numbers, so nothing
+    # below crosses with it as a value. Four of these names lend it
+    # words and stay this row's: `DriveConfig`'s two budget counts are
+    # the `max_depth=` and `max_replays=` keywords, `RefusalReason` and
+    # `BudgetKind` are the words on `NotDecided.reason` and
+    # `NotDecided.budget`, and `DriveRefusal` is the word on
+    # `RangeRefusal.variant` for a nominal that does not build.
     #
     # A witness's parameter point is the same: offsets per variable
     # over a box, carried only by a decided clearance, which an `f64`
@@ -3462,6 +3864,8 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "NearPart": SHAPE,
+    "StrangerPart": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -3474,7 +3878,15 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
+    "DEFAULT_SYM_MAX_DEGREE": SHAPE,
+    "DEFAULT_SYM_MAX_TERMS": SHAPE,
+    "DEFAULT_SYM_RETRY": SHAPE,
     "DriveConfig": SHAPE,
     "DriveRefusal": SHAPE,
     "HistogramRow": SHAPE,
@@ -3484,7 +3896,13 @@ NOT_BOUND = {
     "MassBasis": SHAPE,
     "MassBudget": SHAPE,
     "MeasureAccounting": SHAPE,
+    "MemoDial": SHAPE,
+    "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
+    # Where a `Parted` refusal's records part, the payload of
+    # `RefusalReason`'s `Parted` arm; the Python word is `"parted"` alone.
+    "PartedAt": SHAPE,
+    "Parting": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
     "ReasonClass": SHAPE,
@@ -3499,10 +3917,16 @@ NOT_BOUND = {
     "SensitivityRefusal": SHAPE,
     "Stackup": SHAPE,
     "StackupRefusal": SHAPE,
+    "SymbolicDials": SHAPE,
     "Unavailable": SHAPE,
+    "Unsettled": SHAPE,
     "WorstCase": SHAPE,
     "assertion_at": SHAPE,
     "drive": SHAPE,
+    # A test door behind `pncad`'s `test-support` feature: a drive's
+    # witness as each lane records it at the nominal, for the suites
+    # that hold E6's lane-parity rule. The wheel is never built with it.
+    "lanes_at_the_nominal": INTERIOR,
     "leaf_histogram": SHAPE,
     "render_sensitivity": SHAPE,
     "report_key": SHAPE,
@@ -3528,6 +3952,11 @@ NOT_BOUND = {
     "BoundToRecord": SHAPE,
     "OwnRecord": SHAPE,
     "RecordMispairing": SHAPE,
+    # A dual's seeding (`EvalOptions::seeding`) and the reader's answer
+    # when a parameter is not seeded: both mean something only at a
+    # scalar that carries a tangent, which Python never evaluates at.
+    "Seeding": SHAPE,
+    "NotCarried": SHAPE,
 }
 
 
@@ -3545,17 +3974,18 @@ NOT_BOUND = {
 #: is actually about, which is the same reason `BOUND_AS` and `NOT_BOUND` are
 #: two tables rather than one column.
 #:
-#: THREE SHAPES ACCOUNT FOR ALL OF IT.
+#: A row the tag-word convention derives is redundant, and
+#: `test_the_member_rosters_decay` fails it. Three shapes account for every
+#: row that remains.
 #:
-#: - **An arm that crosses as a TAG WORD**, which is most of this table.
-#:   Python's exceptions carry their refusal as ATTRIBUTES, and the arm is a
-#:   `variant`/`kind` STRING rather than a bound payload class — the
-#:   flattened-payload bullet of `NOT_BOUND`, one level in. Each word is
-#:   minted by an exhaustive match in `crates/pncad-py/src/tags.rs`, so a
-#:   kernel arm added without one stops the bindings compiling; what the row
-#:   adds is the other direction, that a reader of the ARM can find the word.
-#:   A few VALUE enums cross the same way and are noted where their attribute
-#:   is not called `variant`.
+#: - **An arm that crosses as a TAG WORD somewhere other than its own
+#:   namesake's `variant`.** Python's exceptions carry their refusal as
+#:   ATTRIBUTES, and the arm is a STRING rather than a bound payload class —
+#:   the flattened-payload bullet of `NOT_BOUND`, one level in. The
+#:   conventional case, the word on the namesake's own `variant`, is derived
+#:   (`conventional_member_bindings`) and owes no row; a row here names the
+#:   other attribute (`Resolution.status`, `SelectRefusal.reason`) or the
+#:   other class (`ValidationFinding.variant`) the word rides on.
 #: - **An arm that crosses as a CONSTRUCTOR** — the `Node::Extrude` ->
 #:   `Node.extrude` shift, at the arms rule 1 could not see:
 #:   `DocEdit::SetStructuralParam` is one door per slot.
@@ -3578,15 +4008,6 @@ MEMBERS_BOUND_AS = {
     # builds one per dimension, so the arm is the three constructors.
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
-    # --- an arm that crosses as a TAG WORD -------------------------
-    # A crossing is whatever KIND of edge crossed the cut, and a mate
-    # is the only kind that can — so the one arm crosses as the one
-    # tag word. It was accounted by SPELLING until the arm's payload
-    # lost the `mate` field whose getter happened to share the arm's
-    # snake-cased name (`InterfaceCrossing::Mate`'s own doc argues why
-    # a crossing carries no provenance); the shape that hid it is
-    # listed in `ARMS_SPELLED_BY_A_PROPERTY`.
-    "InterfaceCrossing::Mate": "InterfaceCrossing.variant",
     # --- a kind no edge presents ------------------------------------
     # An edge on a periodic cubic (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
@@ -3602,11 +4023,6 @@ MEMBERS_BOUND_AS = {
     # spelled there.
     "Value::coord": "MateValue.coord",
     "Value::by": "MateValue.by",
-    # Why the at-rest check could not look, a value: the tag word.
-    "AtRestEvidence::NoLane": "AtRestEvidence.variant",
-    "AtRestEvidence::Malformed": "AtRestEvidence.variant",
-    "AtRestEvidence::InsideArrival": "AtRestEvidence.variant",
-    "AtRestEvidence::NotGathered": "AtRestEvidence.variant",
     # A part's own census findings, carried: a route is three facts and
     # Python reads all three without holding the type, and the
     # finding's nodes are said from the part's (`str(row.finding)`), a
@@ -3616,287 +4032,15 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
-    # The registry's evidence, a value: which resident found what.
-    "CheckEvidence::Connectedness": "CheckEvidence.variant",
-    "CheckEvidence::Escalated": "CheckEvidence.variant",
-    "CheckEvidence::Unsupported": "CheckEvidence.variant",
-    "CheckEvidence::NotAtRest": "CheckEvidence.variant",
-    "CheckEvidence::StaleExpectation": "CheckEvidence.variant",
-    "CheckEvidence::ChartCoherence": "CheckEvidence.variant",
-    "CheckEvidence::ChartCoherenceUnexamined": "CheckEvidence.variant",
-    "CheckEvidence::ChartCoherenceUnavailable": "CheckEvidence.variant",
-    "CheckEvidence::UnprovenCoincidence": "CheckEvidence.variant",
-    "CheckEvidence::Unused": "CheckEvidence.variant",
-    "ChecksError::Placement": "ChecksError.variant",
-    "ChecksError::Band": "ChecksError.variant",
-    "ChecksError::EvaluationOfAnotherDocument": "ChecksError.variant",
-    "ChecksError::Product": "ChecksError.variant",
-    "ChecksError::Canceled": "ChecksError.variant",
-    # What an accepted edit did that the caller did not ask for, read
-    # off `Doc.last_maintenance`: the offset a placing mate cleared, and
-    # the references a delete stranded — a payload name on its carrying
-    # node, an appearance key on the store.
-    #
-    # THE MEASUREMENT for the third of these, the same one this file
-    # makes at `SetAppearanceMeta`: a `stranded_appearance` needs a key
-    # in the appearance store, the only doors that write that store are
-    # `DocEdit::{SetAppearance, SetAppearanceMeta}`, and neither is
-    # bound because the facade leaves `Attr` and the record types out.
-    # So the arm is bound, tagged and readable, and no Python program
-    # can make one appear. Filed as
-    # `work/pydoor/stranded-appearance-is-bound-but-unreachable-from-python.md`.
-    # `Maintenance::StrandedSelection` has no such gap: `Node.fillet`
-    # takes a name selection and `DocEdit.delete_node` is bound.
-    "Maintenance::Strand": "Maintenance.variant",
-    "Maintenance::StrandedRead": "Maintenance.variant",
-    "Maintenance::StrandedAppearance": "Maintenance.variant",
-    "Maintenance::StrandedSelection": "Maintenance.variant",
-    # A re-target through `DocEdit.set_param` at `target_space` makes
-    # one appear.
-    "Maintenance::StrandedSpace": "Maintenance.variant",
-    # A re-target of the copy the product slot reads makes one appear.
-    "Maintenance::ProductOutsideWorld": "Maintenance.variant",
-    "Maintenance::AnonymousVarRemoved": "Maintenance.variant",
-    "Maintenance::ValueDropped": "Maintenance.variant",
-    "DistributionFault::NonFinite": "DistributionFault.variant",
-    "DistributionFault::SigmaNotPositive": "DistributionFault.variant",
-    "DistributionFault::NominalOutsideSupport": "DistributionFault.variant",
-    "EditError::UnknownNode": "EditError.variant",
-    "EditError::WorldIsUndeletable": "EditError.variant",
-    "EditError::ConstraintOnNonPlacement": "EditError.variant",
-    "EditError::SpaceMismatch": "EditError.variant",
-    "EditError::PickPath": "EditError.variant",
-    "EditError::PlacementReadsNoSource": "EditError.variant",
-    "EditError::SourceRead": "EditError.variant",
-    "EditError::ProductRead": "EditError.variant",
     "DocEdit::SetProduct": "Doc.set_product",
-    "EditError::UnknownConstraint": "EditError.variant",
-    "EditError::ProfileProgramRefused": "EditError.variant",
-    "EditError::UnresolvedInput": "EditError.variant",
-    "EditError::WouldCycle": "EditError.variant",
-    "EditError::SelectionShape": "EditError.variant",
-    "EditError::SelectionNameKind": "EditError.variant",
-    "EditError::PoseShape": "EditError.variant",
-    "EditError::IndexedRead": "EditError.variant",
-    "EditError::SetMembersOnNonList": "EditError.variant",
-    "EditError::SetLoftSectionsOnNonLoft": "EditError.variant",
-    "EditError::LoftShape": "EditError.variant",
-    "EditError::LoftSectionsSpelled": "EditError.variant",
-    "EditError::SetProgramOnNonProfile": "EditError.variant",
-    "EditError::LoftSectionCount": "EditError.variant",
-    "EditError::StepIdsRefused": "EditError.variant",
-    "EditError::SectionIdsRefused": "EditError.variant",
-    "EditError::NameStepNeverMinted": "EditError.variant",
-    "EditError::OperandUnresolved": "EditError.variant",
-    "EditError::AmbiguousOutput": "EditError.variant",
-    "EditError::DefinesNothing": "EditError.variant",
-    "EditError::UnknownSlot": "EditError.variant",
-    "EditError::SlotDimensionMismatch": "EditError.variant",
-    "EditError::StructuralSlotNeedsStructuralEdit": "EditError.variant",
-    "EditError::NotStructuralSlot": "EditError.variant",
-    "EditError::PayloadUnknownVarName": "EditError.variant",
-    "EditError::PayloadVarKind": "EditError.variant",
-    "EditError::ConstructionReadsObserved": "EditError.variant",
-    "EditError::AssertionDimension": "EditError.variant",
-    "EditError::SlotUnknownVarName": "EditError.variant",
-    "EditError::SlotVarKind": "EditError.variant",
-    "EditError::ContinuousVarCannotBeCount": "EditError.variant",
-    "EditError::UnknownVar": "EditError.variant",
-    "EditError::VarNameTaken": "EditError.variant",
-    "EditError::VarNameUnchanged": "EditError.variant",
-    "EditError::AnonymousVarUnread": "EditError.variant",
-    "EditError::SharedVarNeedsName": "EditError.variant",
-    "EditError::DeleteAnonymousVar": "EditError.variant",
-    "EditError::SlotUnresolvedVar": "EditError.variant",
-    "EditError::PayloadUnresolvedVar": "EditError.variant",
-    "EditError::FreshUnheld": "EditError.variant",
-    "EditError::FreshKind": "EditError.variant",
-    "EditError::FreshUnread": "EditError.variant",
-    "EditError::VarKindFixed": "EditError.variant",
-    "EditError::NotAFreeVar": "EditError.variant",
-    "EditError::VarIsAnOutput": "EditError.variant",
-    "EditError::DefinitionCycle": "EditError.variant",
-    "EditError::DefinitionTooLarge": "EditError.variant",
-    "EditError::DefinitionUnknownVarName": "EditError.variant",
-    "EditError::DefinitionUnresolvedVar": "EditError.variant",
-    "EditError::DefinitionVarKind": "EditError.variant",
-    "EditError::VarValueKindMismatch": "EditError.variant",
-    "EditError::VarCountHasNoUnit": "EditError.variant",
-    "EditError::VarCountHasNoDistribution": "EditError.variant",
-    "EditError::VarUnitMismatch": "EditError.variant",
-    "EditError::PathOffTree": "EditError.variant",
-    "EditError::Dimension": "EditError.variant",
-    "EditError::DeclareNamesMissingNode": "EditError.variant",
-    "EditError::ReadSiteMissingNode": "EditError.variant",
-    "EditError::NonFiniteVar": "EditError.variant",
-    "EditError::InvalidDistribution": "EditError.variant",
-    "EditError::RebindTargetMissingNode": "EditError.variant",
-    "EditError::RebindUnknownName": "EditError.variant",
-    "EditError::RebindKindMismatch": "EditError.variant",
-    "EditError::RebindIdentity": "EditError.variant",
-    "EditError::RebindNoReferences": "EditError.variant",
-    "EditError::WitnessOnNonSketch": "EditError.variant",
-    "EditError::DuplicateWitnessEntry": "EditError.variant",
-    "EditError::TakeOverRepeatsCopy": "EditError.variant",
-    "EditError::TakeOverNotASource": "EditError.variant",
-    "EditError::TakeOverSharedSource": "EditError.variant",
-    "EditError::SourceReaderRefused": "EditError.variant",
-    "EditError::EmptyWitnessBulk": "EditError.variant",
-    "EditError::NameUnresolvedInEvaluation": "EditError.variant",
-    "EditError::EvaluationOfAnotherDocument": "EditError.variant",
-    "EditError::RebindAppearanceCollision": "EditError.variant",
-    "EditError::AppearanceWrongKind": "EditError.variant",
-    "EditError::AppearanceNamesMissingNode": "EditError.variant",
-    "EditError::AppearanceBodyNotARead": "EditError.variant",
-    "EditError::AppearanceNotSet": "EditError.variant",
-    "EditError::InvalidTolerance": "EditError.variant",
-    "EditError::MetaUnversioned": "EditError.variant",
-    "EditError::MetaNonFinite": "EditError.variant",
-    "EditError::MetaNotSet": "EditError.variant",
-    "EditError::RebindMetadataCollision": "EditError.variant",
-    "EditError::IndicesUnrelated": "EditError.variant",
-    "EditError::PlacementAxis": "EditError.variant",
-    "EditError::MateRefused": "EditError.variant",
-    "EditError::UpdateOnNonInstance": "EditError.variant",
-    "EditError::PinUnchanged": "EditError.variant",
-    "EditError::LabelUnchanged": "EditError.variant",
-    "EvalError::UnresolvedVar": "EvalError.variant",
-    "EvalError::OutputRead": "EvalError.variant",
-    "EvalError::VarKindMismatch": "EvalError.variant",
-    "EvalError::DefinitionRefused": "EvalError.variant",
-    "EvalError::CountExprInContinuousEval": "EvalError.variant",
-    "EvalError::ContinuousExprInCountEval": "EvalError.variant",
-    "EvalError::CountOverflow": "EvalError.variant",
-    "EvalError::CountToScalarOutOfRange": "EvalError.variant",
-    "EvalError::IndexOutsideMember": "EvalError.variant",
-    "EvalError::ModByNonPositive": "EvalError.variant",
-    "EvalError::NonFiniteResult": "EvalError.variant",
-    # A name or fresh read evaluated outside a document: the lowering's
-    # own words ride `EvalError.variant` (`unlowered_name`, ...).
-    "EvalError::Unlowered": "EvalError.variant",
-    "FmtQuantityError::NonFinite": "FmtQuantityError.variant",
-    "HitTestError::Standing": "HitTestError.variant",
-    "HitTestError::EvaluationOfAnotherDocument": "HitTestError.variant",
-    "HitTestError::Ambiguous": "HitTestError.variant",
-    "HitTestError::AcrossSpaces": "HitTestError.variant",
-    "HitTestError::Unnamed": "HitTestError.variant",
-    "InlineError::UnknownNode": "InlineError.variant",
-    "InlineError::NotAnInstance": "InlineError.variant",
-    "InlineError::UnplaceablePart": "InlineError.variant",
-    "InlineError::Unresolved": "InlineError.variant",
-    "InlineError::EpsilonSeam": "InlineError.variant",
-    "InlineError::PartCarriesMetadata": "InlineError.variant",
-    "InlineError::VarNameConflict": "InlineError.variant",
-    "InlineError::UnreadPose": "InlineError.variant",
-    "InlineError::UnresolvedVarCrossesCut": "InlineError.variant",
-    "InlineError::SelectionSpansMembers": "InlineError.variant",
-    "InlineError::InstanceBodyNameReferenced": "InlineError.variant",
-    "InlineError::StrandedPartName": "InlineError.variant",
-    "InlineError::StrandedPartRead": "InlineError.variant",
-    "InlineError::NameOnDroppedStep": "InlineError.variant",
-    "InlineError::NameOnDroppedSection": "InlineError.variant",
-    "InlineError::Edit": "InlineError.variant",
-    "FlattenError::UnknownNode": "FlattenError.variant",
-    "FlattenError::NotAPlacement": "FlattenError.variant",
-    "FlattenError::NotTheIdentity": "FlattenError.variant",
-    "FlattenError::NotANewSpace": "FlattenError.variant",
-    "FlattenError::SpaceShared": "FlattenError.variant",
-    "FlattenError::ReadUncarried": "FlattenError.variant",
-    "FlattenError::SelectionSpansMembers": "FlattenError.variant",
-    "FlattenError::BothNamed": "FlattenError.variant",
-    "FlattenError::Edit": "FlattenError.variant",
-    "MateFault::PosesOfAnotherDocument": "MateFault.variant",
-    "MateFault::Overconstrained": "MateFault.variant",
-    "MateFault::NotOnTheCopy": "MateFault.variant",
-    "MateFault::KindsDiffer": "MateFault.variant",
-    "MateFault::NoChart": "MateFault.variant",
-    "MateFault::Backwards": "MateFault.variant",
-    "MateFault::Unoriented": "MateFault.variant",
-    "MateFault::SideUnevaluated": "MateFault.variant",
-    "MateFault::ReadUnevaluated": "MateFault.variant",
-    "MateFault::Unleverable": "MateFault.variant",
-    "MateFault::Unpinned": "MateFault.variant",
+    # A mate's sense and orientation, held together where its kind
+    # fixes a direction: Python's `Mate` reads them as its own `sense`
+    # and `orient`.
+    "Mate::sensed": "Mate.sense",
     # A bundle with no mate goes whole: `Doc.remove_mate` on any of its
     # values writes this edit (`DocEdit::removing`) and answers the
     # others' addresses.
     "DocEdit::RemoveConstraints": "Doc.remove_mate",
-    "NodePickError::Standing": "NodePickError.variant",
-    "NodePickError::NotABody": "NodePickError.variant",
-    "NodePickError::NoSuchBody": "NodePickError.variant",
-    "NodePickError::Tessellate": "NodePickError.variant",
-    "ParseError::UnexpectedChar": "ParseError.variant",
-    "ParseError::UnexpectedEnd": "ParseError.variant",
-    "ParseError::UnexpectedToken": "ParseError.variant",
-    "ParseError::TrailingInput": "ParseError.variant",
-    "ParseError::MalformedNumber": "ParseError.variant",
-    "ParseError::IntegerOverflow": "ParseError.variant",
-    "ParseError::RatioPartNotInteger": "ParseError.variant",
-    "ParseError::UnknownUnit": "ParseError.variant",
-    "ParseError::UnknownFunction": "ParseError.variant",
-    "ParseError::WrongArity": "ParseError.variant",
-    "ParseError::UnknownParam": "ParseError.variant",
-    "ParseError::Dimension": "ParseError.variant",
-    "PathError::JunctionTangent": "PathError.variant",
-    "PathError::JunctionCusp": "PathError.variant",
-    "PathError::CuspDoublesBackOverLeg": "PathError.variant",
-    "PathError::SeamTangent": "PathError.variant",
-    "PathError::SeamArrivalOffDirection": "PathError.variant",
-    "PathError::SeamArrivalLeverTooShort": "PathError.variant",
-    "PathError::ContinuationTargetOffRay": "PathError.variant",
-    "PathError::NoCornerForFillet": "PathError.variant",
-    "PathError::NoCornerOfPair": "PathError.variant",
-    "PathError::FilletOffsetLeverTooShort": "PathError.variant",
-    "PathError::FilletArcFlattenedInStorage": "PathError.variant",
-    "PathError::FilletCarrierBelowSceneResolution": "PathError.variant",
-    "PathError::ArcLegOnOpenFillet": "PathError.variant",
-    "PathError::SeamRetrimsArcFirstSide": "PathError.variant",
-    "PathError::NonpositiveLeg": "PathError.variant",
-    "PathError::NonpositiveFilletRadius": "PathError.variant",
-    "PathError::NonpositiveCircleRadius": "PathError.variant",
-    "PathError::NonpositiveRectangleSide": "PathError.variant",
-    "PathError::DegenerateArcSpec": "PathError.variant",
-    "PathError::ArcSweepNotShortOfFullTurn": "PathError.variant",
-    "PathError::CircleSplitCount": "PathError.variant",
-    "PathError::PolygonTooFewVertices": "PathError.variant",
-    "PathError::ZeroDirection": "PathError.variant",
-    "PathError::NonFiniteDirection": "PathError.variant",
-    "PathError::UnderflowedDirection": "PathError.variant",
-    "PathError::ArcViaCollinear": "PathError.variant",
-    "PathError::DegenerateArcChord": "PathError.variant",
-    "PathError::ArcCenterNotEquidistant": "PathError.variant",
-    "PathError::DegenerateArcCenter": "PathError.variant",
-    "PathError::ArcMissesAuthoredPoint": "PathError.variant",
-    "PathError::ArcMissBelowSceneResolution": "PathError.variant",
-    "PathError::FarEndAnchorWithoutFillet": "PathError.variant",
-    "PathError::Escalated": "PathError.variant",
-    "PathError::Band": "PathError.variant",
-    "PathError::Structure": "PathError.variant",
-    "PathError::UnderdeterminedLeg": "PathError.variant",
-    "PathError::OverdeterminedJunction": "PathError.variant",
-    "PersistError::NonFinite": "PersistError.variant",
-    "PersistError::ProfileProgram": "PersistError.variant",
-    "PersistError::Distribution": "PersistError.variant",
-    "PersistError::DisplayUnit": "PersistError.variant",
-    "PersistError::Serialize": "PersistError.variant",
-    "PersistError::HeaderId": "PersistError.variant",
-    "PersistError::IdMismatch": "PersistError.variant",
-    "PersistError::Parse": "PersistError.variant",
-    "PersistError::Unreadable": "PersistError.variant",
-    "PersistError::Dimension": "PersistError.variant",
-    "PersistError::EditReplay": "PersistError.variant",
-    "PersistError::ToleranceConflict": "PersistError.variant",
-    "PersistError::ToleranceInvalid": "PersistError.variant",
-    "ProductError::EvaluationOfAnotherDocument": "ProductError.variant",
-    "ProductError::EmptyProduct": "ProductError.variant",
-    "ProductError::StrandedProduct": "ProductError.variant",
-    "ProductError::ProductOutsideWorld": "ProductError.variant",
-    "ProductError::Graft": "ProductError.variant",
-    "ProductError::ProductInvalid": "ProductError.variant",
-    "ProductError::ContactLineage": "ProductError.variant",
-    "ProductError::Frame": "ProductError.variant",
-    "ReadbackError::Dangling": "ReadbackError.variant",
-    "ReadbackError::NoCanonicalFrame": "ReadbackError.variant",
-    "ReadbackError::NoCarrier": "ReadbackError.variant",
     # The VERDICT's three arms are `status`, not `variant`: `variant`
     # beside it is the failure's own arm, which is why the two words
     # are separate here (`ResolveError`/`ResolveIndeterminate` in
@@ -3917,105 +4061,25 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::Frame": "SelectRefusal.reason",
     "SelectRefusal::Family": "SelectRefusal.reason",
     "SelectRefusal::NoMember": "SelectRefusal.reason",
-    "SplitError::EmptyCut": "SplitError.variant",
-    "SplitError::UnknownCutNode": "SplitError.variant",
-    "SplitError::CutsTheWorld": "SplitError.variant",
-    "SplitError::PartIdCollides": "SplitError.variant",
-    "SplitError::SeveredEdge": "SplitError.variant",
-    "SplitError::RemainderReadUncarried": "SplitError.variant",
-    "SplitError::NoMaterial": "SplitError.variant",
-    "SplitError::UncutVarReference": "SplitError.variant",
-    "SplitError::SpaceStraddlesCut": "SplitError.variant",
-    "SplitError::DefinitionStraddlesCut": "SplitError.variant",
-    "SplitError::UnresolvedVarCrossesCut": "SplitError.variant",
-    "SplitError::Stopped": "SplitError.variant",
-    "SplitError::PartNameReachesRemainder": "SplitError.variant",
-    "SplitError::NameStraddlesCut": "SplitError.variant",
-    "SplitError::NameOnDroppedStep": "SplitError.variant",
-    "SplitError::NameOnDroppedSection": "SplitError.variant",
-    "SplitError::BodyNameCrossesCut": "SplitError.variant",
-    "SplitError::NameOutsidePartWorld": "SplitError.variant",
-    "SplitError::Pin": "SplitError.variant",
-    "SplitError::PartEdit": "SplitError.variant",
-    "SplitError::RemainderEdit": "SplitError.variant",
-    "StepImportError::Syntax": "StepImportError.variant",
-    "StepImportError::DanglingReference": "StepImportError.variant",
-    "StepImportError::WrongEntityType": "StepImportError.variant",
-    "StepImportError::MalformedRecord": "StepImportError.variant",
-    "StepImportError::UnsupportedEntity": "StepImportError.variant",
-    "StepImportError::UnsupportedUnit": "StepImportError.variant",
-    "StepImportError::NothingToImport": "StepImportError.variant",
-    "StepImportError::Structure": "StepImportError.variant",
-    "StepImportError::MissingUncertainty": "StepImportError.variant",
-    "StepImportError::InvalidEpsOverride": "StepImportError.variant",
-    "StepImportError::MalformedReal": "StepImportError.variant",
-    "StepImportError::Topology": "StepImportError.variant",
-    "StepImportError::Assembly": "StepImportError.variant",
-    "StepImportError::Adoption": "StepImportError.variant",
-    "StepImportError::RimOffWallBoundary": "StepImportError.variant",
-    "StepImportError::WallColumnStructure": "StepImportError.variant",
-    "StepImportError::RecognitionAmbiguous": "StepImportError.variant",
-    "StepImportError::Pcurves": "StepImportError.variant",
-    "StepImportError::Join": "StepImportError.variant",
-    "StepImportError::SingularityUndecided": "StepImportError.variant",
-    "StepImportError::SingularitySideUndecided": "StepImportError.variant",
-    "StepImportError::Placement": "StepImportError.variant",
-    "StepImportError::Instance": "StepImportError.variant",
-    "StepImportError::C0KnotUnsplit": "StepImportError.variant",
-    "StepImportError::TierInvalid": "StepImportError.variant",
-    "StlError::DegenerateTriangle": "StlError.variant",
-    "StlError::IndexOutOfRange": "StlError.variant",
-    "StlError::TooManyTriangles": "StlError.variant",
-    "StlError::Io": "StlError.variant",
-    "TessellateError::InvalidChordalTolerance": "TessellateError.variant",
-    "TessellateError::UnsupportedSurface": "TessellateError.variant",
-    "TessellateError::UnsupportedNurbsFace": "TessellateError.variant",
-    "TessellateError::UnsupportedCurve": "TessellateError.variant",
-    "TessellateError::NullScaffoldEdge": "TessellateError.variant",
-    "TessellateError::DomainUnread": "TessellateError.variant",
-    "TessellateError::EmptyLoop": "TessellateError.variant",
-    "TessellateError::MissingEntity": "TessellateError.variant",
-    "TessellateError::ResolutionOverflow": "TessellateError.variant",
-    "TessellateError::StepNotPositive": "TessellateError.variant",
-    "TessellateError::CertificateExceeded": "TessellateError.variant",
-    "TessellateError::RoundingUnresolved": "TessellateError.variant",
-    "TessellateError::Triangulation": "TessellateError.variant",
-    "TessellateError::SelfTouchingTrimLoop": "TessellateError.variant",
-    "TessellateError::PinchWedge": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedDomain": "TessellateError.variant",
-    "TessellateError::UnsupportedCurvedShape": "TessellateError.variant",
-    "TessellateError::MeridianFreeCurvedFace": "TessellateError.variant",
-    "TessellateError::SingleColumnCurvedFace": "TessellateError.variant",
-    "TessellateError::Band": "TessellateError.variant",
-    "TessellateError::TrimLoopOrientation": "TessellateError.variant",
-    "TessellateError::FoldedTriangle": "TessellateError.variant",
-    "TessellateError::UnresolvedWinding": "TessellateError.variant",
-    "TessellateError::BoundaryEar": "TessellateError.variant",
-    "TessellateError::SphereTrimShape": "TessellateError.variant",
-    "UpdateError::NoSuchReference": "UpdateError.variant",
-    "UpdateError::AlreadyPinned": "UpdateError.variant",
     # The one door that reports MANY faults at once, so the word rides
     # the FINDING rather than the exception: `len(findings) ==
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
+    "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",
     "ValidationError::Unmovable": "ValidationFinding.variant",
-    "ValidationError::SurfaceDatumUndecided": "ValidationFinding.variant",
-    "ValidationError::CurveDatumUndecided": "ValidationFinding.variant",
     "ValidationError::DanglingDescription": "ValidationFinding.variant",
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
-    "ValidationError::DegenerateTorus": "ValidationFinding.variant",
-    "ValidationError::DegenerateTorusEscalated": "ValidationFinding.variant",
-    "ValidationError::DegenerateSpindle": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableSurfaceDatum": "ValidationFinding.variant",
     "ValidationError::PoisonedCurveDatum": "ValidationFinding.variant",
-    "ValidationError::UnrepresentableCurveDatum": "ValidationFinding.variant",
+    "ValidationError::CreasedSurface": "ValidationFinding.variant",
+    "ValidationError::CreasedCurve": "ValidationFinding.variant",
     "ValidationError::EdgeCertification": "ValidationFinding.variant",
     "ValidationError::DescriptionNotAdjacent": "ValidationFinding.variant",
     "ValidationError::PlanarFaceResidual": "ValidationFinding.variant",
@@ -4042,6 +4106,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::WrapTipWithoutChartSingularity": "ValidationFinding.variant",
     "ValidationError::NegativeVolume": "ValidationFinding.variant",
     "ValidationError::SliverInsideOut": "ValidationFinding.variant",
+    "ValidationError::MergeableFacesAtRest": "ValidationFinding.variant",
+    "ValidationError::MergeUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::VolumeUncomputable": "ValidationFinding.variant",
     "ValidationError::VolumeSignUnresolved": "ValidationFinding.variant",
     "ValidationError::OrientationUndecided": "ValidationFinding.variant",
@@ -4055,8 +4121,11 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
+    "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",
@@ -4104,38 +4173,17 @@ MEMBERS_BOUND_AS = {
     "ValidationError::SolidWithoutShells": "ValidationFinding.variant",
     "ValidationError::ShellWithoutFaces": "ValidationFinding.variant",
     "ValidationError::EdgeAcrossShells": "ValidationFinding.variant",
-    "ValidationError::ComponentEulerViolation": "ValidationFinding.variant",
     "ValidationError::MissingProvenance": "ValidationFinding.variant",
     "ValidationError::LeakedProvenance": "ValidationFinding.variant",
     "ValidationError::ScaffoldingEmptyLoop": "ValidationFinding.variant",
     "ValidationError::ScaffoldingStrutVertex": "ValidationFinding.variant",
     "ValidationError::ShellDisconnected": "ValidationFinding.variant",
-    "ValidationError::NullScaffoldShared": "ValidationFinding.variant",
+    "ValidationError::NoCarrierShared": "ValidationFinding.variant",
     "ValidationError::LeakedNullFaceRecord": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceLoop": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
-    "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
+    "ValidationError::NoCarrierAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
-    # --- the analysis lane's arms, in this file's alphabet at last -
-    # `analysis.rs` joined `FACADE_FILES` at LIB-MC, so three types
-    # rule 1 had already accounted by spelling now owe their members
-    # too. All of them cross the way every refusal arm in this table
-    # crosses — as the word on `variant`, which is what a caller
-    # branches on.
-    "AnalysisPolicyError::QuantileMassOutOfRange": "AnalysisPolicyError.variant",
-    "MeasureUnavailable::BandHasNoMeasure": "MeasureUnavailable.variant",
-    # The advisory lane's three ways of having no estimate. The band
-    # arm CARRIES the `MeasureUnavailable` one line above, and its word
-    # is that refusal's own: the run cannot draw from a band for the
-    # same reason a mass door cannot price one, and two words for one
-    # fault would let a caller who already branches on
-    # `band_has_no_measure` miss it here. Its parameter rides on
-    # `McRefusal.param`, the node and the rendered cause of the third
-    # arm on `McRefusal.node` and `McRefusal.cause`.
-    "McRefusal::BandHasNoMeasure": "McRefusal.variant",
-    "McRefusal::NoSamples": "McRefusal.variant",
-    "McRefusal::NominalDoesNotBuild": "McRefusal.variant",
-    "McRefusal::Stopped": "McRefusal.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the
     # field is `dim` in the kernel and the reader is `dimension`, the
@@ -4146,6 +4194,9 @@ MEMBERS_BOUND_AS = {
     # read back only as two counts.
     "ClosedLoop::loop_": "ClosedLoop.vertex_count",
     "ClosedLoop::program": "ClosedLoop.step_count",
+    # An ended path is handed to `Node.path` the same way.
+    "OpenPath::chain": "OpenPath.leg_count",
+    "OpenPath::program": "OpenPath.step_count",
     # `Tied` is the arm the namesake spells; `Unique` is that attribute
     # being false.
     "Denotation::Unique": "Denotation.tied",
@@ -4157,7 +4208,7 @@ MEMBERS_BOUND_AS = {
     # (document, evaluation) pair. Four of its ten fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
-    # `Mispaired` entry's sentence in `NOT_BOUND` — the fact reaches
+    # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
@@ -4170,10 +4221,6 @@ MEMBERS_BOUND_AS = {
     # (`crates/pncad-py/src/py/refactor.rs`).
     "InlineOutcome::maintenance": "Doc.last_maintenance",
     "FlattenOutcome::maintenance": "Doc.last_maintenance",
-    # The replayed edit LIST crosses as its length; `Applied`/
-    # `EditRecord` are `different-shape` in `NOT_BOUND` and the records
-    # field is below with them.
-    "Loaded::edits": "Loaded.edit_count",
     # One patch at a time, by index, beside `patch_count`.
     "Mesh::patches": "Mesh.patch",
     # The entity-kind filter, named for what it does at the door.
@@ -4248,10 +4295,9 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #: `different-shape` and `behind-a-door` read as they do above. A `gap:`
 #: entry is OWED WORK and names the id that owns it. One of the ids here
 #: is chartered in `FAMILIES` by this rule's first run — the five
-#: `DocEdit` arms no Python constructor builds; the rule's other two
-#: findings, the two `Datum` arms and the `Mesh` field, are bound and
-#: gone from this table. The remaining entry cites `G2`, the audit's,
-#: beside `sweep_body` above.
+#: `DocEdit` arms no Python constructor builds; the rule's other
+#: findings, the two `Datum` arms, the `Mesh` field and the `Sweep` and
+#: `Path` node arms, are bound and gone from this table.
 MEMBERS_NOT_BOUND = {
     # A `⊔`'s piece as an evaluation holds it (`editor_core::Piece`),
     # which shares its name with Python's profile `Piece` and nothing
@@ -4263,6 +4309,7 @@ MEMBERS_NOT_BOUND = {
     "Piece::family": INTERIOR,
     "Piece::read": INTERIOR,
     "Piece::table": INTERIOR,
+    "Piece::through": INTERIOR,
     # The document a report was taken of, which the kernel's `render`
     # checks it is handed. Python's `McReport` holds that document
     # itself and renders from it, so there is no second document to
@@ -4304,6 +4351,7 @@ MEMBERS_NOT_BOUND = {
     # The replay structure is the lattice's own bookkeeping; no Python
     # value is ever one.
     "ClosedLoop::structure": INTERIOR,
+    "OpenPath::structure": INTERIOR,
     # THE THREE EDITS STILL WITH NO PYTHON DOOR, and each is a
     # different sentence now that LIB-EDITS has built the two that
     # were only missing. Those two left this roster ENTIRELY rather
@@ -4354,16 +4402,11 @@ MEMBERS_NOT_BOUND = {
     # them where a door refuses over them, `ExportError` with
     # `variant == "unplaced_below"`, its `parts` naming each.
     "Evaluation::epoch": INTERIOR,
+    # The records each part's run built (the symbolic scalar's session),
+    # which ride the evaluation for the gather and the drive; a Python
+    # caller reads a part's value, never its scope's record.
+    "Evaluation::parts_sym": INTERIOR,
     "Evaluation::appearance": SHAPE,
-    # `EditRecord` is `different-shape`: `Doc.apply` mutates in place and
-    # answers `Optional[NodeId]`, so there is no record list to hand
-    # back.
-    "Loaded::records": SHAPE,
-    # The one recipe node kind with no Python constructor, and it is not
-    # an omission: `wire_sweep` refuses unconditionally (U4/LQ3,
-    # kernel-owned), so the door could not succeed. `sweep_body` carries
-    # the same citation in `NOT_BOUND`.
-    "Node::Sweep": f"{GAP}: G2 sweep — no `Node.sweep`, `wire_sweep` refusing",
 }
 
 
@@ -4539,11 +4582,7 @@ class TestBindingCensus(unittest.TestCase):
         — which is what nothing was doing when the assembly, checks,
         picking, expression-read and content-pin families accumulated.
         """
-        unaccounted = sorted(
-            n
-            for n in self.curated
-            if n not in self.top and n not in BOUND_AS and n not in NOT_BOUND
-        )
+        unaccounted = unaccounted_names(self.curated, self.top)
         self.assertEqual(
             unaccounted,
             [],
@@ -4572,12 +4611,7 @@ class TestBindingCensus(unittest.TestCase):
         it. `Node::Union` and `DocEdit::SetMembers` were the same shape
         behind two more names this file accounts whole.
         """
-        unaccounted = sorted(
-            f"{name}::{member}"
-            for name, member in unspelled_members(self.members)
-            if f"{name}::{member}" not in MEMBERS_BOUND_AS
-            and f"{name}::{member}" not in MEMBERS_NOT_BOUND
-        )
+        unaccounted = unaccounted_members(self.members)
         self.assertEqual(
             unaccounted,
             [],
@@ -4585,7 +4619,8 @@ class TestBindingCensus(unittest.TestCase):
             "identically are neither spelled by the namesake nor listed: "
             "spell each on the namesake (an arm as a same-named class "
             "attribute or a snake-cased constructor, a field as a same-named "
-            "attribute), or add it to MEMBERS_BOUND_AS with the Python "
+            "attribute, an enum arm as a tag word on `variant`), or add it to "
+            "MEMBERS_BOUND_AS with the Python "
             "spelling that answers the same question, or to MEMBERS_NOT_BOUND "
             "with the family it belongs to.",
         )
@@ -4670,6 +4705,12 @@ class TestBindingCensus(unittest.TestCase):
             for row in rows
             if row in declared and row not in unspelled
         )
+        stale += [
+            f"{row} (the convention derives it; drop the row)"
+            for row in redundant_rows(
+                MEMBERS_BOUND_AS, conventional_member_bindings(self.members)
+            )
+        ]
         self.assertEqual(stale, [], "stale member rows — remove them")
 
     def test_the_rosters_decay(self):
@@ -4696,7 +4737,81 @@ class TestBindingCensus(unittest.TestCase):
             for n in BOUND_AS
             if n in self.top
         )
+        stale += [
+            f"{row} (the convention derives it; drop the mapping)"
+            for row in redundant_rows(
+                BOUND_AS, conventional_name_bindings(self.curated, self.top)
+            )
+        ]
         self.assertEqual(stale, [], "stale roster entries — remove them")
+
+    def test_the_conventions_bind_and_their_absence_reds(self):
+        """**The conventions, run rather than argued.**
+
+        A convention accounts a name or an arm only where the stub
+        declares the spelling it derives, so taking that spelling out
+        must bring the name back unaccounted, naming itself. And a row
+        saying exactly what a convention derives is redundant: the
+        decay tests red it, so the rosters hold only what a convention
+        cannot produce.
+        """
+        top = self.top - {"mm"}
+        self.assertNotIn("MM", unaccounted_names(self.curated, self.top))
+        self.assertIn(
+            "MM",
+            unaccounted_names(self.curated, top),
+            "the constant convention did not notice `mm` leaving the stub",
+        )
+        members = self.members - {"EditError.variant"}
+        self.assertNotIn("EditError::UnknownNode", unaccounted_members(self.members))
+        self.assertIn(
+            "EditError::UnknownNode",
+            unaccounted_members(members),
+            "the tag-word convention did not notice `EditError.variant` "
+            "leaving the stub",
+        )
+        self.assertEqual(
+            redundant_rows(
+                {"EditError::UnknownNode": "EditError.variant"},
+                conventional_member_bindings(self.members),
+            ),
+            ["EditError::UnknownNode -> EditError.variant"],
+            "a member row the convention derives was not read as redundant",
+        )
+        self.assertEqual(
+            redundant_rows(
+                {"MM": "mm"}, conventional_name_bindings(self.curated, self.top)
+            ),
+            ["MM -> mm"],
+            "a name row the convention derives was not read as redundant",
+        )
+
+    def test_the_tag_word_exclusions_hold_and_decay(self):
+        """An excluded enum's arms owe rows: a `Resolution` arm whose row
+        is gone comes back unaccounted rather than being waved through
+        by its `variant`. And an exclusion naming no matched enum whose
+        namesake declares `variant` excludes nothing, so it is stale."""
+        trimmed = {
+            k: v for k, v in MEMBERS_BOUND_AS.items() if k != "Resolution::Resolved"
+        }
+        with unittest.mock.patch.dict(globals(), {"MEMBERS_BOUND_AS": trimmed}):
+            self.assertIn(
+                "Resolution::Resolved",
+                unaccounted_members(self.members),
+                "an excluded enum's arm with no row was accounted by the "
+                "tag-word convention",
+            )
+        self.assertEqual(
+            stale_exclusions({"NoSuchEnum": "made up"}, self.members),
+            ["NoSuchEnum"],
+            "an exclusion naming no matched enum was not read as stale",
+        )
+        self.assertEqual(
+            stale_exclusions(VARIANT_IS_NOT_THE_ARM, self.members),
+            [],
+            "VARIANT_IS_NOT_THE_ARM names an enum the tag-word convention "
+            "would not apply to anyway — drop the exclusion",
+        )
 
 
 

@@ -72,7 +72,7 @@ use core::num::NonZeroUsize;
 use geom_core::linalg::lsq::{self, LsqError};
 use geom_core::spline::{Built, KnotAlgebraError, KnotVector, KnotVectorIssue, SplineError, basis};
 use geom_core::spline::{KnotSpan, Knots, SpanLocate};
-use geom_core::{KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE, Point2, Point3, Readable};
+use geom_core::{KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE, Point2, Point3, Readable, Share};
 
 use crate::curves::banded::{self, BandedLu};
 use crate::curves::{NurbsCurve2, NurbsCurve3};
@@ -130,6 +130,15 @@ pub enum FitError {
         params: usize,
         /// Points supplied.
         points: usize,
+    },
+    /// A parameter handed to [`Collocation::on`] with a knot vector does
+    /// not fit it: it is not finite, does not ascend past the one before
+    /// it, or lies outside its own basis function's support, where the
+    /// collocation matrix has a zero on its diagonal and no interpolant
+    /// on those knots exists (Schoenberg–Whitney).
+    ParamOffSupport {
+        /// Index of the offending parameter.
+        index: usize,
     },
     /// [`interpolate_columns`]'s rows are RAGGED: row `row` is
     /// `found` scalars wide where row 0 set the width at `width`.
@@ -198,6 +207,12 @@ impl geom_core::spline::Fact for FitError {
                  fitting stack needs one strictly-ascending finite parameter per point running \
                  exactly 0 to 1"
             ),
+            FitError::ParamOffSupport { index } => write!(
+                f,
+                "fit parameter {index} is not finite, does not ascend past the one before it, \
+                 or lies outside the support of its own basis function on the knot vector \
+                 named for the fit, so no interpolant on those knots exists"
+            ),
             FitError::Lsq(e) => write!(f, "the fit's linear system refused: {e}"),
             FitError::Structure(e) => write!(f, "the fit refused: {}", e.fact()),
             FitError::Assembly(e) => write!(
@@ -253,6 +268,11 @@ impl core::fmt::Display for FitError {
                 f,
                 "{fact}. Recourse: supply that, or ask through the door that takes no \
                  parameters and chord-parameterizes the data itself"
+            ),
+            FitError::ParamOffSupport { .. } => write!(
+                f,
+                "{fact}. Recourse: supply one ascending parameter inside each basis function's \
+                 support, such as the knot vector's Greville abscissae"
             ),
             FitError::RaggedRows { row, width, .. } => write!(
                 f,
@@ -349,27 +369,42 @@ fn averaged_knots(params: &[f64], degree: usize) -> Result<KnotVector, FitError>
     KnotVector::clamped(knots, degree).map_err(|e| FitError::Assembly(Built::new(e)))
 }
 
-/// The averaged knot vector this stack builds for `params` at
-/// `degree` (Book Eq. 9.8) — **exposed for consumers that must
-/// interpolate on a parameterization the curve stack does not own**.
+/// **The averaged knots (Book Eq. 9.8) of `count` uniform shares**
+/// `i / (count − 1)` at `degree`, each knot a [`Share`]: the mean of
+/// `degree` consecutive shares is the one quotient
+/// `(Σi) / (degree · (count − 1))`, so each interior knot is a point at
+/// every scalar and the same bits the `f64` structure reads, a literal
+/// at `Sym`.
 ///
-/// That is M5 PR 10's §10.3 skinning need: a lofted surface's
-/// v-direction structure is one knot vector shared by EVERY u-column,
-/// so the surface builder chooses the parameters once, asks for the
-/// knots once, and hands both to [`interpolate_columns`].
+/// For a parameterization that is structure (a station count's
+/// fractions, read from no value of the model), whose knots are
+/// constants of the construction; [`interpolate_columns_over`] takes
+/// them. Parameters read from the model average at `T`
+/// ([`interpolate_columns_in`]).
 ///
 /// # Errors
 ///
-/// [`FitError::TooFewPoints`] when `params.len() < degree + 1`;
-/// [`FitError::Structure`] for degree zero;
-/// [`FitError::ParamCountMismatch`] for parameters that are not a
-/// clamped ascending `0 → 1` parameterization; and
-/// [`FitError::Assembly`] if the averaged vector of valid parameters is
-/// not a valid clamped knot vector.
-pub fn averaged_knot_vector(params: &[f64], degree: usize) -> Result<KnotVector, FitError> {
-    check_degree(params.len(), degree)?;
-    check_ordered(params)?;
-    averaged_knots(params, degree)
+/// [`FitError::TooFewPoints`] when `count < degree + 1`;
+/// [`FitError::Structure`] for degree zero; and
+/// [`FitError::Assembly`] where the shares' averages are not a valid
+/// clamped knot vector (a count so large that neighbours round onto one
+/// `f64`).
+pub fn uniform_averaged_knots<T: SpanLocate>(
+    count: usize,
+    degree: usize,
+) -> Result<Knots<T>, FitError> {
+    check_degree(count, degree)?;
+    let end = NonZeroUsize::new(degree + 1).unwrap_or(NonZeroUsize::MIN);
+    let whole = degree * (count - 1);
+    let interior = (1..(count - degree)).map(|j| {
+        let sum: usize = (j..j + degree).sum();
+        (T::share(Share::of(sum, whole)), NonZeroUsize::MIN)
+    });
+    let runs = core::iter::once((T::zero(), end))
+        .chain(interior)
+        .chain(core::iter::once((T::one(), end)))
+        .collect();
+    Knots::new(runs, degree).map_err(|e| FitError::Assembly(Built::new(e)))
 }
 
 /// A refusal of the linear system the fit built.
@@ -406,7 +441,7 @@ fn check_degree(n: usize, degree: usize) -> Result<(), FitError> {
 /// or per section): a mismatch and a misordering are both
 /// [`FitError::ParamCountMismatch`], whose counts tell them apart. The
 /// one check of a caller's parameterization, read by every door that
-/// takes one (the fits here, `averaged_knot_vector`, and `sweep`'s
+/// takes one (the fits here, and `sweep`'s
 /// explicit-parameter skin and loft doors).
 ///
 /// # Errors
@@ -537,6 +572,35 @@ pub fn interpolate_columns_in<T: SpanLocate>(
     degree: usize,
     rows: &[Vec<T>],
 ) -> Result<(Knots<T>, Vec<Vec<T>>), FitError> {
+    interpolate_columns_held(params, degree, rows, None)
+}
+
+/// [`interpolate_columns_in`] over knots the caller states in place of
+/// the averages formed in `T`: for a parameterization that is structure
+/// (a count's fractions, read from no value of the model), whose
+/// averaged knots ([`uniform_averaged_knots`]) are constants of the
+/// construction, points at every scalar.
+///
+/// # Errors
+///
+/// [`interpolate_columns_in`]'s, and [`FitError::ParamCountMismatch`]
+/// for knots that are not `degree`'s over as many control rows as there
+/// are parameters.
+pub fn interpolate_columns_over<T: SpanLocate>(
+    params: &[T],
+    knots: Knots<T>,
+    rows: &[Vec<T>],
+) -> Result<(Knots<T>, Vec<Vec<T>>), FitError> {
+    let degree = knots.degree();
+    interpolate_columns_held(params, degree, rows, Some(knots))
+}
+
+fn interpolate_columns_held<T: SpanLocate>(
+    params: &[T],
+    degree: usize,
+    rows: &[Vec<T>],
+    stated: Option<Knots<T>>,
+) -> Result<(Knots<T>, Vec<Vec<T>>), FitError> {
     let n = params.len();
     if rows.len() != n {
         return Err(FitError::ParamCountMismatch {
@@ -559,7 +623,18 @@ pub fn interpolate_columns_in<T: SpanLocate>(
     }
     check_ordered(params)?;
     check_degree(n, degree)?;
-    let knots = averaged_knots_in(params, degree)?;
+    let knots = match stated {
+        Some(knots) => {
+            if knots.degree() != degree || knots.values().len() != n + degree + 1 {
+                return Err(FitError::ParamCountMismatch {
+                    params: n,
+                    points: knots.values().len().saturating_sub(degree + 1),
+                });
+            }
+            knots
+        }
+        None => averaged_knots_in(params, degree)?,
+    };
     let (first, basis) = banded_rows(params.iter().map(|u| unit_row_in(&knots, *u)), n);
     let lu = banded::factor(&first, &basis).map_err(lsq)?;
     let control = lu.solve(rows).map_err(lsq)?;
@@ -579,8 +654,7 @@ fn averaged_knots_in<T: SpanLocate>(params: &[T], degree: usize) -> Result<Knots
     let n = params.len();
     let end = NonZeroUsize::new(degree + 1).unwrap_or(NonZeroUsize::MIN);
     let mut runs = vec![(T::zero(), end)];
-    #[allow(clippy::cast_precision_loss)]
-    let p = T::from_f64(degree as f64);
+    let p = T::integer(degree);
     for j in 1..(n - degree) {
         let mut s = T::zero();
         for u in &params[j..j + degree] {
@@ -751,6 +825,43 @@ impl Collocation {
         check_ordered(params)?;
         check_degree(params.len(), degree)?;
         Self::on_knots(params, averaged_knots(params, degree)?)
+    }
+
+    /// Factor the collocation matrix of `params` on a knot vector the
+    /// caller names: one parameter per control point, ascending on the
+    /// vector's own domain, each inside its basis function's support
+    /// (the vector's Greville abscissae are). A curve fitted on it has
+    /// those knots exactly.
+    ///
+    /// # Errors
+    ///
+    /// [`FitError::ParamCountMismatch`] where the parameters are not one
+    /// per control point; [`FitError::ParamOffSupport`], naming the
+    /// first parameter that is not finite, does not ascend strictly past
+    /// the one before it, or lies outside its basis function's support
+    /// (the domain's two ends are inside the first and last functions');
+    /// and [`FitError::Lsq`] for a degenerate collocation system.
+    pub fn on(params: &[f64], knots: KnotVector) -> Result<Self, FitError> {
+        if params.len() != knots.control_count() {
+            return Err(FitError::ParamCountMismatch {
+                params: params.len(),
+                points: knots.control_count(),
+            });
+        }
+        let (list, degree, last) = (knots.knots(), knots.degree(), params.len() - 1);
+        let (lo, hi) = (list[0], list[list.len() - 1]);
+        let fits = |j: usize, u: f64| {
+            // Basis function `j` lives on `(list[j], list[j + degree + 1])`,
+            // and a clamped vector's first and last reach their domain end.
+            (list[j] < u && u < list[j + degree + 1])
+                || (j == 0 && u == lo)
+                || (j == last && u == hi)
+        };
+        let ascends = |j: usize| j == 0 || params[j - 1] < params[j];
+        if let Some(index) = (0..params.len()).find(|&j| !(ascends(j) && fits(j, params[j]))) {
+            return Err(FitError::ParamOffSupport { index });
+        }
+        Self::on_knots(params, knots)
     }
 
     /// Factor the collocation matrix of `params` on `knots`. A clamped
@@ -1351,6 +1462,86 @@ mod tests {
             bits(&banded),
             bits(&dense),
             "n = {n}: the banded fit lost identity"
+        );
+    }
+
+    /// **`Collocation::on` fits on the knots it is handed, and checks
+    /// what it is handed.** On a cubic with an interior knot of full
+    /// multiplicity, the Greville abscissae are one per control point,
+    /// ascending, each inside its basis function's support: the fit
+    /// through a curve's points there has those knots, bit for bit, and
+    /// is that curve. A parameter moved out of its function's support,
+    /// two out of order, and a non-finite one are each refused by index,
+    /// where the bare solve would factor a singular or a meaningless
+    /// system.
+    #[test]
+    fn collocation_on_named_knots_checks_its_parameters() {
+        let knots = || {
+            KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 0.6, 0.6, 1.0, 1.0, 1.0, 1.0],
+                3,
+            )
+            .unwrap()
+        };
+        let list = knots().knots().to_vec();
+        let greville: Vec<f64> = (0..8)
+            .map(|j| {
+                if list[j + 1] == list[j + 3] {
+                    list[j + 1]
+                } else {
+                    (list[j + 1] + list[j + 2] + list[j + 3]) / 3.0
+                }
+            })
+            .collect();
+        let shape = |t: f64| Point3::new(t, (3.0 * t).sin(), (t - 0.6).abs());
+        let points: Vec<Point3<f64>> = greville.iter().map(|t| shape(*t)).collect();
+        let collocation = Collocation::on(&greville, knots()).unwrap();
+        let fitted = NurbsCurve3::interpolate_on(&points, &collocation).unwrap();
+        assert_eq!(
+            fitted
+                .knot_values()
+                .runs()
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .collect::<Vec<f64>>(),
+            knots().knots(),
+            "the fit is on the knots it was handed"
+        );
+        for (t, q) in greville.iter().zip(&points) {
+            assert!(
+                (fitted.eval(*t) - *q).norm() <= 1e-14,
+                "the fit passes through its point at {t}"
+            );
+        }
+        // The break's parameter moved past the break: its basis function
+        // ends there.
+        let mut off = greville.clone();
+        off[3] = 0.61;
+        assert_eq!(
+            Collocation::on(&off, knots()).unwrap_err(),
+            FitError::ParamOffSupport { index: 3 },
+            "a parameter outside its basis function's support"
+        );
+        let mut swapped = greville.clone();
+        swapped.swap(1, 2);
+        assert_eq!(
+            Collocation::on(&swapped, knots()).unwrap_err(),
+            FitError::ParamOffSupport { index: 2 },
+            "parameters out of order"
+        );
+        let mut poisoned = greville.clone();
+        poisoned[5] = f64::NAN;
+        assert_eq!(
+            Collocation::on(&poisoned, knots()).unwrap_err(),
+            FitError::ParamOffSupport { index: 5 },
+            "a parameter that is not a number"
+        );
+        assert_eq!(
+            Collocation::on(&greville[..7], knots()).unwrap_err(),
+            FitError::ParamCountMismatch {
+                params: 7,
+                points: 8
+            },
+            "one parameter per control point"
         );
     }
 

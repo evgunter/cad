@@ -60,9 +60,11 @@
 //!   it and the seat still certifies.
 //! - **#945** — mates and patterns do not compose at all, which is
 //!   why this file has two assembly documents rather than one.
-//! - **#947 — the doubled recourse is CLOSED.** The pin-mismatch
-//!   recourse now reaches the author exactly once, from the store's
-//!   own `Display`; `update_door` is what holds that count down.
+//! - **#947 — the doubled recourse is CLOSED.** The not-held
+//!   recourse reaches the author exactly once: inside a part's failure
+//!   the store's sentence is the diagnosis alone, and the part's own
+//!   sentence (`PartFault`) states the recourse after it; `refusals`
+//!   is what holds that count down.
 //!   All three refusals the walk prints end on a recourse sentence,
 //!   each asserted here against the library's own constant
 //!   (`refusals`).
@@ -81,7 +83,7 @@
 //!   measured on the world's axes, carried onto the mated direction by
 //!   the least turn from where the mate's orientation puts the copy's,
 //!   and the spin is the turn left about the target face's own outward
-//!   normal, whichever side the rest's flip is written on. A seat on an
+//!   normal, whatever the rest's sense. A seat on an
 //!   upward face writes a turn about the world's vertical as it is, and
 //!   a seat under a downward face writes it negated (`stand_doc`).
 //!
@@ -102,11 +104,11 @@ use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, LoopProgram, Mate, MateFault, MateRef, Node, OVERCONSTRAINED_RECOURSE, Operand,
-    Orientation, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Severity,
-    SitedFace, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
-    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
-    run_checks, run_checks_on, save, solve_document, split, stand,
+    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
+    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, Severity,
+    SitedFace, SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply,
+    content_pin, evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named,
+    product_recorded, run_checks, run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -114,7 +116,7 @@ use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, RoleSeg, SegPat, Seg
 use pncad::topo::Body;
 use pncad::topo::EulerCounts;
 use pncad::topo::readback::euler_counts;
-use pncad::workspace::{PIN_MISMATCH_RECOURSE, Workspace, WorkspaceError, update_to_store};
+use pncad::workspace::{NOT_HELD_RECOURSE, Replaces, Workspace, WorkspaceError, update_to_store};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -149,8 +151,13 @@ const CRATE_SLIDE: f64 = 0.2;
 /// The point the stand swings about, in the turntable's own
 /// coordinates: the centre of the shelf's plan, on the floor.
 const PIVOT: [f64; 3] = [SHELF_LENGTH / 2.0, SHELF_DEPTH / 2.0, 0.0];
-/// The three swings the scene edits the turntable to, in degrees.
-const SWINGS: [f64; 3] = [30.0, 60.0, 90.0];
+/// The three swings the scene edits the turntable to, in degrees, each
+/// with the stop that renders the bench at it.
+const SWINGS: [(f64, &str); 3] = [
+    bench_swing("bench", 30.0),
+    bench_swing("bench60", 60.0),
+    bench_swing("bench90", 90.0),
+];
 
 /// Where the shelf's underside meets each post, in SHELF coordinates
 /// — the two seating points the stand's mates are authored against.
@@ -234,13 +241,6 @@ fn plane(instance: RecipeNodeId, local: &StableName) -> Operand {
     }))
 }
 
-/// `pose`, its sense reversed.
-fn flipped(pose: Operand) -> Operand {
-    Operand::Pose(Box::new(PoseDef::Flip {
-        pose: RoleRead::plain(pose),
-    }))
-}
-
 /// `plane` slid along its own normal by `by` metres — a standoff.
 fn standoff(plane: Operand, by: f64) -> Operand {
     Operand::Pose(Box::new(PoseDef::Slide {
@@ -251,13 +251,13 @@ fn standoff(plane: Operand, by: f64) -> Operand {
 }
 
 /// A face of the copy resting against a face of what it joins: the
-/// copy's plane equated with the other's FLIPPED, so the two outward
-/// normals face each other. `on` reads the copy the mate places.
+/// copy's plane and the other's, OPPOSED, so the two outward normals
+/// face each other. `on` reads the copy the mate places.
 fn rest(on: Operand, against: Operand) -> Mate<Formula> {
     Mate {
-        on,
-        to: flipped(against),
-        orient: Orientation::IDENTITY,
+        on: on.into(),
+        to: against.into(),
+        sensed: Some(Sensed::new(MateSense::Opposed)),
     }
 }
 
@@ -477,7 +477,7 @@ fn prism_part(
     );
     let copy = place(&mut doc, prism, tol);
     // What the part makes: its one copy.
-    crate::world::set_product(&doc, &[Operand::Node(copy)], tol).doc
+    crate::world::set_product(&doc, &[Operand::Node(copy)], tol)
 }
 
 /// The post: a square section, standing.
@@ -599,7 +599,7 @@ fn bundle(doc: &ProfileDoc, placement: RecipeNodeId) -> Vec<Constraint> {
 fn instance_body(ev: &Evaluation<f64>, instance: RecipeNodeId, what: &str, tol: Tol) -> Body<f64> {
     let payload = &ev.value(instance).expect("the instance evaluates").payload;
     match payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol),
+        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
         _ => panic!(
             "{what} is a {}, not an instance's copy",
             payload.kind_name()
@@ -675,6 +675,13 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
         .expect("the pitch is a length"),
         tol,
     );
+    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // the yield and the splice are written by hand until the pattern
+    // writers write the binder whole.
+    // The posts are the binder's yield: the world reads each member.
+    let row = doc.var_named("k").expect("the row's index");
+    let outputs = doc.outputs(pattern);
+    edit(&mut doc, &pncad::pattern::yields_edit(row, &outputs), tol);
     // The world: each member of the row, laid down — a copy of the one
     // indexed read `pattern[i]`.
     let mut posts = Vec::with_capacity(2);
@@ -706,7 +713,7 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
         .chain([shelf_i])
         .map(Operand::Node)
         .collect();
-    let doc = crate::world::set_product(&doc, &made, tol).doc;
+    let doc = crate::world::set_product(&doc, &made, tol);
     (doc, pattern, shelf_i)
 }
 
@@ -845,7 +852,7 @@ fn stand_doc(parts: &Parts, tol: Tol) -> Stand {
     );
     // What the stand is: its two posts and its shelf.
     let made = [post_a, shelf_i, post_b].map(Operand::Node);
-    let doc = crate::world::set_product(&doc, &made, tol).doc;
+    let doc = crate::world::set_product(&doc, &made, tol);
     Stand {
         doc,
         post_a,
@@ -897,7 +904,7 @@ fn bench(stand: &Stand, parts: &Parts, tol: Tol) -> Bench {
     );
     // The stand's product, the crate with it.
     let made = [stand.post_a, stand.shelf_i, stand.post_b, crate_i].map(Operand::Node);
-    let doc = crate::world::replace_product(&doc, &made, tol).doc;
+    let doc = crate::world::replace_product(&doc, &made, tol);
     Bench {
         doc,
         crate_i,
@@ -943,9 +950,11 @@ fn workspace(dir: &Path, tol: Tol) -> (Workspace, Parts) {
     let post = post_part(tol);
     let shelf = shelf_part(tol);
     let crate_doc = crate_part(tol);
-    ws.create(&post, tol).expect("write the post document");
-    ws.create(&shelf, tol).expect("write the shelf document");
-    ws.create(&crate_doc, tol)
+    ws.create(&post, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("write the post document");
+    ws.create(&shelf, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("write the shelf document");
+    ws.create(&crate_doc, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("write the crate document");
     let reference = |d: &ProfileDoc| DocRef {
         id: d.id(),
@@ -1059,6 +1068,7 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
         assembly.body,
         assembly.contacts,
     )
+    .of_product(doc, &ev, tol)
 }
 
 /// The assembled bench at its authored swing: the near post's world
@@ -1072,12 +1082,7 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
     // world's space — the near post by its pin, the rest because each
     // bundle's one mate pins it onto a copy that is — and no bundle
     // records a fault.
-    let poses = solve_document(
-        doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    );
+    let poses = SolvedPoses::of(doc, &ev);
     for (copy, what) in [
         (stand.post_a, "the near post"),
         (stand.shelf_i, "the shelf"),
@@ -1206,24 +1211,43 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
 /// The bench's material: two posts, a shelf and a crate.
 const BENCH_VOLUME: f64 = 2.0 * POST_VOLUME + SHELF_VOLUME + CRATE_VOLUME;
 
+/// One swing of the bench, checked and ready to render.
+struct Pose {
+    degrees: f64,
+    /// The stop that renders it.
+    name: &'static str,
+    /// The product at rest in the world, its STEP file the document's.
+    body: SceneBody,
+    /// What the swing's evaluation recomputed and reused.
+    counters: String,
+}
+
+/// **One swing**: the stop that renders the bench at it, then its angle
+/// in degrees. The stop's name comes first and as a literal at each
+/// call, so the north-star audit's roster scan reads every bench stop
+/// off [`SWINGS`] (`pncad`'s `the_north_star_audit_has_a_row_for_every_tour_stop`).
+const fn bench_swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
+    (degrees, name)
+}
+
 /// **The three poses**: one `SetVarValue` on `swing` each, every
 /// evaluation fed the one before it as its memo.
 ///
 /// A swing re-runs the four instances the turntable places, and
-/// nothing else. Each pose is checked against the chain composed here,
-/// its volume
-/// against the bench's material, and its at-rest check is run again.
+/// nothing else. Each pose is checked against the chain composed here
+/// and its volume against the bench's material, and its at-rest check
+/// is run again.
 fn poses(
     ws: &Workspace,
     stand: &Stand,
     bench: &Bench,
     authored: Evaluation<f64>,
     tol: Tol,
-) -> Vec<(f64, AtRest, String)> {
+) -> Vec<Pose> {
     let mut doc = bench.doc.clone();
     let mut prior = authored;
     let mut out = Vec::new();
-    for degrees in SWINGS {
+    for (degrees, name) in SWINGS {
         edit(
             &mut doc,
             &DocEdit::SetVarValue {
@@ -1279,7 +1303,7 @@ fn poses(
             "what re-keyed re-ran, and everything else was reused"
         );
         placed_as_composed(ws, stand, bench, &ev, degrees.to_radians(), tol);
-        far_post_solved(&doc, stand, &with_store(ws), degrees.to_radians(), tol);
+        far_post_solved(&doc, stand, &ev, degrees.to_radians());
         shelf_stays_on_the_pivot(&ev, stand, degrees, tol);
         let (gathered, _) = product_of(&doc, &ev, tol);
         let volume = pncad::topo::mass_properties(
@@ -1295,7 +1319,13 @@ fn poses(
             "a swing moves material and makes none: {BENCH_VOLUME} m^3, measured {volume}"
         );
         let gate = at_rest(&doc, &ev, tol);
-        out.push((degrees, gate, counters));
+        out.push(Pose {
+            degrees,
+            name,
+            body: SceneBody::at_rest(name, [0.55, 0.44, 0.30], gate.body, gate.contacts)
+                .of_product(&doc, &ev, tol),
+            counters,
+        });
         prior = ev;
     }
     out
@@ -1384,8 +1414,8 @@ fn placed_as_composed(
 /// no more — a solve that
 /// rotated it further and still landed its seating point would pass
 /// the translation check and put the part in sideways.
-fn far_post_solved(doc: &ProfileDoc, stand: &Stand, opts: &EvalOptions, swing: f64, tol: Tol) {
-    let solved = solve_document(doc, opts, &pncad::document::CancelToken::new(), tol)
+fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing: f64) {
+    let solved = SolvedPoses::of(doc, ev)
         .placement(doc, stand.post_b)
         .expect("the far post is placed");
     let (sin, cos) = swing.sin_cos();
@@ -1435,7 +1465,7 @@ fn part_product_body(ev: &Evaluation<f64>, part: &ProfileDoc, tol: Tol) -> Body<
     let (placement, _) = placed_body(part);
     let payload = &ev.value(placement).expect("the part evaluates").payload;
     match payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol),
+        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
         _ => panic!(
             "a part's placement is a {}, not a body",
             payload.kind_name()
@@ -1448,7 +1478,7 @@ fn points(body: &Body<f64>) -> Vec<[f64; 3]> {
     body.points().map(|(_, p)| [p.x, p.y, p.z]).collect()
 }
 
-/// The product at rest and its record set.
+/// The product at rest, as it stands in the world, and its record set.
 struct AtRest {
     body: Body<f64>,
     contacts: pncad::topo::ContactRecords,
@@ -1480,10 +1510,12 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
         "the stand must be at rest: {}",
         report.spoken(doc)
     );
-    AtRest {
-        body: product.body.into_body(),
-        contacts: product.contacts,
-    }
+    let contacts = product.contacts().clone();
+    let body = pncad::export::product_body_in_space(&product, tol)
+        .unwrap_or_else(|e| panic!("the stand stands in the world: {}", e.spoken(doc)))
+        .into_owned()
+        .into_body();
+    AtRest { body, contacts }
 }
 
 // ---- The refusal walk ----
@@ -1553,35 +1585,52 @@ fn refusals(ws: &Workspace, parts: &Parts, tol: Tol) {
     println!("   (2) overconstrained, at the door: {fault}");
 
     // (3) A REFERENCE PINNING THE WRONG VERSION. An assembly is a
-    // self-contained reproducible value: a part that changed on disk
-    // does not retarget it. Asking the store for a version it no
-    // longer holds is the typed pin refusal, and its recourse names
-    // the edit that legitimately moves a pin.
+    // self-contained reproducible value: a reference names a document
+    // by its id and a version of it by its pin, and the store serves a
+    // version only as the document's whose id asks. Asking for a
+    // version under an id that never held it is the typed refusal, and
+    // its recourse names the two ways on.
     //
     // THE TRIGGER HERE IS HAND-BUILT, and no user builds one: pairing
     // one document's id with another's pin is a `DocRef` nobody would
     // author. It is here because it reaches the refusal in one line
     // with no store mutation, so the walk can state the refusal's
-    // shape beside the other two. The USER-REACHABLE instance of the
-    // same refusal is in `update_door`, where a part legitimately
-    // changes on disk and the un-updated assembly stops resolving —
-    // that is the one that says what this costs an author.
+    // shape beside the other two. The store holds the shelf's version,
+    // and still does not draw it as the post.
     let stale = DocRef {
         id: post.id,
         pin: shelf.pin,
     };
     let err = ws
         .resolve(&stale, tol)
-        .expect_err("a pin the store does not hold cannot resolve");
+        .expect_err("a pin the post never held cannot resolve as the post");
     assert!(
-        matches!(err, WorkspaceError::PinMismatch { .. }),
-        "a moved pin is PinMismatch, got {err}"
+        matches!(err, WorkspaceError::NotHeld { .. }),
+        "a pin of another document is NotHeld, got {err}"
     );
     assert!(
-        err.to_string().contains(PIN_MISMATCH_RECOURSE),
+        err.to_string().contains(NOT_HELD_RECOURSE),
         "the refusal carries its recourse verbatim"
     );
-    println!("   (3) wrong pin: {err}");
+    let mut early = ProfileDoc::empty(DocumentId::derive("pncad-demo-wrong-pin"), tol);
+    let pinned = instance(&mut early, stale, Operand::Var(VarId::WORLD), tol);
+    let refused = run(&early, &with_store(ws), tol);
+    let refused = refused
+        .node_error(pinned)
+        .expect("an instance of a version its document never held refuses");
+    // The message a user reads carries the recourse EXACTLY ONCE, and
+    // this line is what holds that number down: the store's sentence
+    // is the diagnosis alone inside a part's failure, and the part's
+    // sentence states the recourse after it. Zero would mean an author
+    // is no longer told what to do; two would mean the store's sentence
+    // started stating it too. What only this line and the Python author
+    // suite hold is the COUNT, which a `contains` assertion cannot see.
+    assert_eq!(
+        refused.kind.to_string().matches(NOT_HELD_RECOURSE).count(),
+        1,
+        "the kernel-side message carries the recourse once"
+    );
+    println!("   (3) wrong pin: {}", refused.kind);
 }
 
 // ---- The recorded refactorings (A4) ----
@@ -1609,9 +1658,17 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         &pncad::document::Stop::default(),
     )
     .expect("cutting one pinned instance out is legal");
-    ws.create(&out.part, tol).expect("the new part is stored");
-    ws.resave(&out.remainder, tol)
-        .expect("the remainder is stored");
+    ws.create(&out.part, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the new part is stored");
+    let (_, read) = ws.head(layout.id(), tol).expect("the layout is stored");
+    ws.resave(
+        &out.remainder,
+        Replaces::Head(read),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the remainder is stored");
 
     let after_ev = run(&out.remainder, &with_store(ws), tol);
     let (after, after_names) = product_of(&out.remainder, &after_ev, tol);
@@ -1726,7 +1783,10 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     {
         Some(Node::Assemble {
             members: pncad::document::Bodies::Spelled(members),
-        }) => members.iter().map(|member| member.read).collect::<Vec<_>>(),
+        }) => members
+            .iter()
+            .map(|member| member.read().read)
+            .collect::<Vec<_>>(),
         other => panic!("the layout's product is a `⊔`, got {other:?}"),
     };
     let seat = members(layout)
@@ -1766,16 +1826,9 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     // for bit — where an instance sits is document data, and a round
     // trip that dropped it would still pass every name check above
     // while moving the part.
-    let solved = |doc: &ProfileDoc, placement| {
-        solve_document(
-            doc,
-            &with_store(ws),
-            &pncad::document::CancelToken::new(),
-            tol,
-        )
-        .placement(doc, placement)
-        .expect("the shelf is placed in the world")
-    };
+    let stood = SolvedPoses::of(layout, &before_ev)
+        .placement(layout, shelf_i)
+        .expect("the shelf is placed in the world");
     // The restored shelf stands in the part's world, a space of its
     // own, at the pose its bundle gives it; that space is placed into
     // the world at the identity, the remainder instance's bundle.
@@ -1787,12 +1840,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         on_the_world(&back.doc, back.placement),
         "the part's world is placed into the world by values alone"
     );
-    let poses = solve_document(
-        &back.doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    );
+    let poses = SolvedPoses::of(&back.doc, &back_ev);
     assert_eq!(
         poses.relative(back.placement),
         Some(Frame::IDENTITY),
@@ -1800,7 +1848,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     );
     assert_eq!(
         poses.relative(restored),
-        Some(solved(layout, shelf_i)),
+        Some(stood),
         "the round trip puts the shelf back where it stood, exactly"
     );
     println!(
@@ -1846,7 +1894,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         &pncad::document::Stop::default(),
     )
     .unwrap_or_else(|e| panic!("the patterned-post cell splits out: {e}"));
-    ws.create(&posts.part, tol)
+    ws.create(&posts.part, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the posts cell is stored");
     let store: Arc<dyn PartResolver> = Arc::new(ws.clone());
     let back = inline(&posts.remainder, posts.instance, &store, tol)
@@ -1903,14 +1951,9 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
 fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, tol: Tol) {
     println!("\n-- the update door: moving a pin is a recorded edit --");
     let before = run(&bench.doc, &with_store(ws), tol);
-    let crate_before = solve_document(
-        &bench.doc,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&bench.doc, bench.crate_i)
-    .expect("the crate is placed on the shelf");
+    let crate_before = SolvedPoses::of(&bench.doc, &before)
+        .placement(&bench.doc, bench.crate_i)
+        .expect("the crate is placed on the shelf");
     let (before_body, _) = product_of(&bench.doc, &before, tol);
     let before_volume = pncad::topo::mass_properties(
         &crate::booleans::at_rest(&before_body, tol),
@@ -1921,10 +1964,11 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     .enclosure
     .volume;
 
-    // The part changes on disk: a thicker board. The shelf is modelled
-    // from its UNDERSIDE up, so the face the posts' mates seat on does
-    // not move — which is what keeps the stand fitting. Its TOP moves,
-    // and that is what the crate meets (wall 1).
+    // The part changes on disk: a thicker board, saved over the head
+    // the walk read. The shelf is modelled from its UNDERSIDE up, so
+    // the face the posts' mates seat on does not move — which is what
+    // keeps the stand fitting. Its TOP moves, and that is what the
+    // crate meets (wall 1).
     let mut thicker = ws.resolve(&shelf, tol).expect("the shelf resolves");
     edit(
         &mut thicker,
@@ -1934,40 +1978,30 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&thicker, tol).expect("the new version is stored");
+    ws.resave(
+        &thicker,
+        Replaces::Head(shelf.pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the new version is stored");
 
     // Until the pin moves, the assembly still means what it meant: the
-    // reference names a version the store no longer holds, and the
-    // evaluation says so instead of silently taking the new one.
-    let stale = run(&bench.doc, &with_store(ws), tol);
-    let refused = stale
-        .node_error(stand.shelf_i)
-        .expect("an out-of-date pin is surfaced, never silently retargeted");
-    println!(
-        "   before the edit: the instance refuses — {}",
-        pin_fault(refused)
+    // store kept the version the reference names, so the bench is
+    // drawn as it was, the new board unseen, never silently taken.
+    let behind = run(&bench.doc, &with_store(ws), tol);
+    assert!(
+        behind.node_error(stand.shelf_i).is_none(),
+        "the store still serves the version the bench pins"
     );
-
-    // The message a user reads carries the recourse EXACTLY ONCE, and
-    // this line is what holds that number down: the store's sentence
-    // for a moved pin ends on `PIN_MISMATCH_RECOURSE`, and the resolve
-    // door appends nothing to that arm. Zero would mean the sentence
-    // dropped it and the kernel-side message no longer tells an author
-    // what to do; two would mean the door started appending it. The
-    // ZERO case is also held by `crates/viewer/tests/instance_authoring.rs`,
-    // which asserts the recourse on the badge; what only this line and
-    // the Python author suite hold is the COUNT, which is what a
-    // `contains` assertion cannot see.
+    let (behind_body, _) = product_of(&bench.doc, &behind, tol);
     assert_eq!(
-        refused
-            .kind
-            .to_string()
-            .matches(PIN_MISMATCH_RECOURSE)
-            .count(),
-        1,
-        "the kernel-side message carries the recourse once, from the store's sentence"
+        volume_bits(&behind_body, tol),
+        volume_bits(&before_body, tol),
+        "and the bench is drawn at that version, bit for bit"
     );
-    println!("   in full: {}", refused.kind);
+    println!("   before the edit: the bench still draws the board it pins");
 
     // The elaboration: "update this document everywhere", one recorded
     // per-reference edit per site, applied as a group.
@@ -1990,14 +2024,10 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // shelf's TOP face, so it rides up with the board by exactly the
     // thickness it gained, and the at-rest check passes the bench as it
     // stands.
-    let crate_after = solve_document(
-        &updated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&updated, bench.crate_i)
-    .expect("the crate is placed on the thicker shelf");
+    let after_poses = SolvedPoses::of(&updated, &after);
+    let crate_after = after_poses
+        .placement(&updated, bench.crate_i)
+        .expect("the crate is placed on the thicker shelf");
     let risen = crate_after.translation[2] - crate_before.translation[2];
     assert!(
         (risen - SHELF_THICKNESS * 0.5).abs() < 1e-12,
@@ -2036,19 +2066,11 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // lint, not a refusal. The post is referenced twice; move ONE with
     // the primitive and the lint reports the multiplicity with the
     // nodes holding each pin.
-    // Where the shelf sits on the posts as they are — read now, while
-    // the store still holds the version both posts pin: a seat's pose
-    // is read off the post's own cap face, so a solve of a document
-    // whose pin the store has moved past refuses that side rather than
-    // remember an old pose.
-    let shelf_before = solve_document(
-        &updated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&updated, stand.shelf_i)
-    .expect("the shelf is solved before the migration");
+    // Where the shelf sits on the posts as they are: read off `after`,
+    // the evaluation taken before either post is migrated.
+    let shelf_before = after_poses
+        .placement(&updated, stand.shelf_i)
+        .expect("the shelf is solved before the migration");
     let mut shorter = ws
         .resolve(
             &DocRef {
@@ -2066,7 +2088,15 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&shorter, tol).expect("the short post is stored");
+    let post_head = post_pin_of(&bench.doc, stand.post_a);
+    ws.resave(
+        &shorter,
+        Replaces::Head(post_head),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the short post is stored");
     let short_pin = content_pin(&shorter, tol).expect("the pin computes");
 
     assert!(
@@ -2092,24 +2122,19 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         lint[0].pins.iter().map(|s| s.nodes.len()).sum::<usize>()
     );
 
-    // GAP, met here and not worked around: the staged state the lint
-    // exists FOR cannot be evaluated. (AQ1, the open document-store
-    // question, is where "which version lives where" is decided.) A13 calls two pins of one id
-    // "legal and sometimes intended", but a workspace is one file per
-    // document id, so exactly one of the two pins can ever resolve —
-    // the site still holding the other refuses typed, naming its node.
-    // The lint is structural and answers; the evaluation cannot honor
-    // what the lint permits. Which version lives where is AQ1, the
-    // open document-store question, arriving at user scale.
+    // The staged state the lint exists FOR evaluates: A13 calls two
+    // pins of one id "legal and sometimes intended", and the store
+    // keeps both versions, so each site draws the post it pins.
     let staged_ev = run(&staged, &with_store(ws), tol);
-    let stranded = staged_ev
-        .node_error(stand.post_b)
-        .expect("the site still holding the old pin cannot resolve");
+    assert!(
+        [stand.post_a, stand.post_b]
+            .iter()
+            .all(|&post| staged_ev.node_error(post).is_none()),
+        "both versions of the post are served"
+    );
     println!(
-        "   staged state (gap): node {} still pins the previous version, and the store \
-         holds one file per id — {}",
-        stranded.node,
-        pin_fault(stranded)
+        "   staged state: one post at each version, both drawn — the store keeps every \
+         version a save gave it"
     );
 
     // So finish the migration the way A13 says: the whole-document
@@ -2133,14 +2158,10 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // the shelf's underside still holds, and the at-rest check passes both
     // seats. The face name is the state; the pose is derived.
     let ev = run(&migrated, &with_store(ws), tol);
-    let shelf_after = solve_document(
-        &migrated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&migrated, stand.shelf_i)
-    .expect("the shelf is solved after the migration");
+    let migrated_poses = SolvedPoses::of(&migrated, &ev);
+    let shelf_after = migrated_poses
+        .placement(&migrated, stand.shelf_i)
+        .expect("the shelf is solved after the migration");
     let dropped = shelf_before.translation[2] - shelf_after.translation[2];
     assert!(
         (dropped - 0.04).abs() < 1e-12,
@@ -2154,14 +2175,9 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     // crate rests on the shelf's top face, so it comes down with the
     // shelf by the same height; the at-rest check finds nothing on the
     // migrated bench.
-    let crate_migrated = solve_document(
-        &migrated,
-        &with_store(ws),
-        &pncad::document::CancelToken::new(),
-        tol,
-    )
-    .placement(&migrated, bench.crate_i)
-    .expect("the crate is solved after the migration");
+    let crate_migrated = migrated_poses
+        .placement(&migrated, bench.crate_i)
+        .expect("the crate is solved after the migration");
     let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
     assert!(
         (crate_dropped - 0.04).abs() < 1e-12,
@@ -2178,8 +2194,9 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     );
 
     // Undo is keeping the prior value: the migrated document is one
-    // the author can simply not adopt. Put both parts back, so the
-    // workspace a reader opens is the one the saved assemblies pin.
+    // the author can simply not adopt. Put both parts' heads back, so
+    // the files a reader opens are the versions the saved assemblies
+    // pin.
     edit(
         &mut shorter,
         &DocEdit::SetVarValue {
@@ -2188,7 +2205,14 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&shorter, tol).expect("the post is restored");
+    ws.resave(
+        &shorter,
+        Replaces::Head(short_pin),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the post is restored");
     edit(
         &mut thicker,
         &DocEdit::SetVarValue {
@@ -2197,31 +2221,20 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
         },
         tol,
     );
-    ws.resave(&thicker, tol).expect("the shelf is restored");
-    let restored = run(&bench.doc, &with_store(ws), tol);
-    assert!(
-        restored.node_error(stand.shelf_i).is_none(),
-        "the authored stand resolves again against the restored store"
+    let (_, thick_head) = ws.head(shelf.id, tol).expect("the shelf's head reads");
+    ws.resave(
+        &thicker,
+        Replaces::Head(thick_head),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the shelf is restored");
+    let (_, restored) = ws.head(shelf.id, tol).expect("the shelf's head reads");
+    assert_eq!(
+        restored, shelf.pin,
+        "the shelf's head is the version the bench pins"
     );
-}
-
-/// A failing instantiate node's seam fault, read the way a caller
-/// reads it — the CLASSIFICATION, not the store's paragraph. The three
-/// seam rules A4 singles out stay separately observable here without
-/// anyone parsing a rendered message.
-fn pin_fault(err: &pncad::document::NodeError) -> String {
-    match &err.kind {
-        pncad::document::NodeErrorKind::Part { doc_ref, fault } => match fault {
-            pncad::document::PartFault::Unresolved { fault, .. } => {
-                format!(
-                    "node {} reaches document {}: {fault:?}",
-                    err.node, doc_ref.id
-                )
-            }
-            other => format!("node {}: {other:?}", err.node),
-        },
-        other => format!("node {}: {other}", err.node),
-    }
 }
 
 /// The document id an instance references.
@@ -2250,16 +2263,12 @@ fn round_trip(ws: &Workspace, doc: &ProfileDoc, label: &str, tol: Tol) {
     let ev = run(doc, &with_store(ws), tol);
     let (body, names) = product_of(doc, &ev, tol);
 
-    let text = save(doc, &[], tol).expect("the document saves");
+    let text = save(doc, tol).expect("the document saves");
     let loaded = load(&text, tol).expect("and loads");
-    assert_eq!(
-        loaded.doc.id(),
-        doc.id(),
-        "identity survives the round trip"
-    );
+    assert_eq!(loaded.id(), doc.id(), "identity survives the round trip");
 
-    let ev2 = run(&loaded.doc, &with_store(ws), tol);
-    let (body2, names2) = product_of(&loaded.doc, &ev2, tol);
+    let ev2 = run(&loaded, &with_store(ws), tol);
+    let (body2, names2) = product_of(&loaded, &ev2, tol);
     assert_eq!(census(&body), census(&body2), "same census after reload");
     assert_eq!(
         volume_bits(&body, tol),
@@ -2322,10 +2331,12 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     );
 
     let (layout, pattern, shelf_i) = layout_doc(parts.post, parts.shelf, tol);
-    ws.create(&layout, tol).expect("the layout is stored");
+    ws.create(&layout, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the layout is stored");
     let stand = stand_doc(&parts, tol);
     let bench = bench(&stand, &parts, tol);
-    ws.create(&bench.doc, tol).expect("the bench is stored");
+    ws.create(&bench.doc, &[], pncad::workspace::Missing::Refuse, tol)
+        .expect("the bench is stored");
 
     let layout_body = layout_scene(&ws, &layout, pattern, tol);
     let authored = stand_scene(&ws, &stand, &bench, tol);
@@ -2341,7 +2352,15 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     // The refactoring walk rewrote the layout's file; the store's job
     // for the rest of this stop is to answer for the PARTS, so put the
     // authored layout back where a reader will look for it.
-    ws.resave(&layout, tol).expect("the layout is restored");
+    let (_, remainder) = ws.head(layout.id(), tol).expect("the layout's head reads");
+    ws.resave(
+        &layout,
+        Replaces::Head(remainder),
+        &[],
+        pncad::workspace::Missing::Refuse,
+        tol,
+    )
+    .expect("the layout is restored");
 
     update_door(&mut ws, &stand, &bench, parts.shelf, tol);
 
@@ -2380,24 +2399,23 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     posed
         .into_iter()
         .enumerate()
-        .map(|(i, (degrees, gate, counters))| {
-            let name: &'static str = match i {
-                0 => "bench",
-                1 => "bench60",
-                _ => "bench90",
-            };
-            let mut bodies = vec![SceneBody::at_rest(
-                name,
-                [0.55, 0.44, 0.30],
-                gate.body,
-                gate.contacts,
-            )];
-            let montage = i == 0;
-            let (caption, story, ops, note) = if montage {
-                bodies.extend(layout_body.take());
-                (
-                    format!("the bench — on a turntable at {degrees} deg, and flat-packed"),
-                    "the bench on its turntable at the first swing, and beside it the post and \
+        .map(
+            |(
+                i,
+                Pose {
+                    degrees,
+                    name,
+                    body,
+                    counters,
+                },
+            )| {
+                let mut bodies = vec![body];
+                let montage = i == 0;
+                let (caption, story, ops, note) = if montage {
+                    bodies.extend(layout_body.take());
+                    (
+                        format!("the bench — on a turntable at {degrees} deg, and flat-packed"),
+                        "the bench on its turntable at the first swing, and beside it the post and \
                      shelf documents laid out for shipping: ONE post instance patterned TWICE \
                      plus the shelf, nothing touching, which is A5's disjoint half where the \
                      at-rest check finds nothing at all. The bench: an ASSEMBLY document — two \
@@ -2406,7 +2424,7 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                      pin turning on a TURNTABLE whose swing is a document parameter — and a \
                      crate resting on the shelf's top face, set where it stands by values \
                      and placed on the shelf",
-                    "post.pncad + shelf.pncad + crate.pncad -> \
+                        "post.pncad + shelf.pncad + crate.pncad -> \
                      InstantiatePart (values on the world's axes, turned about the turntable's \
                      axis by swing) + InstantiatePart x2 -> SetConstraints x2 (a Rest, plane on \
                      flipped plane, and its slide x, slide y and spin, the whole bundle of the \
@@ -2418,37 +2436,38 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                      Place x2 of its members \
                      (values, a rotated pose) + InstantiatePart (values, a translated \
                      pose) -> A10 product gather -> assemble",
-                    format!(
-                        "{}. FLAT-PACKED: 3 solids, V = {:.6} m^3; every product entity \
+                        format!(
+                            "{}. FLAT-PACKED: 3 solids, V = {:.6} m^3; every product entity \
                          answers to a member-qualified name (the family's Member(k) over \
                          the part's own)",
+                            assembled(&counters),
+                            2.0 * POST_VOLUME + SHELF_VOLUME
+                        ),
+                    )
+                } else {
+                    (
+                        format!("the bench — on a turntable at {degrees} deg"),
+                        bench_story,
+                        bench_ops,
                         assembled(&counters),
-                        2.0 * POST_VOLUME + SHELF_VOLUME
-                    ),
-                )
-            } else {
-                (
-                    format!("the bench — on a turntable at {degrees} deg"),
-                    bench_story,
-                    bench_ops,
-                    assembled(&counters),
-                )
-            };
-            TourStop {
-                name,
-                caption,
-                montage,
-                story,
-                ops,
-                delta: 4e-3,
-                note: Some(note),
-                view: View {
-                    elev: 22.0,
-                    azim: -60.0,
-                    up: 'z',
-                },
-                bodies,
-            }
-        })
+                    )
+                };
+                TourStop {
+                    name,
+                    caption,
+                    montage,
+                    story,
+                    ops,
+                    delta: 4e-3,
+                    note: Some(note),
+                    view: View {
+                        elev: 22.0,
+                        azim: -60.0,
+                        up: 'z',
+                    },
+                    bodies,
+                }
+            },
+        )
         .collect()
 }

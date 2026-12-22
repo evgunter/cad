@@ -377,7 +377,16 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
 /// axis output is its 2-D line in the profile's own xy, so the
 /// direction's margin against the profile's normal (its own z) is
 /// identically zero — decided `Zero` at the symbolic scalar for every
-/// value of the box, and enclosing zero at `Interval`.
+/// value of the box, whose numeric channel encloses zero.
+///
+/// **The box is ε/64 on the heading angle, narrower than the band, for
+/// the revolve's own sake**: the row's subject is the axis margin, which
+/// needs the revolve built, and at the pair the revolve refuses from
+/// ε/16 (a pcurve's envelope encloses `[0, 1.09e-9]`, in the band) and
+/// from ε/4 (whether its heading line runs square to the axis encloses
+/// `±1.0e-9`, in the band): the geometry moves by about the band over
+/// such a box, which is a drive's cue to bisect rather than this row's
+/// subject (measured 2026-12-13).
 #[test]
 fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     let width = Tol::witness().eps() / 64.0;
@@ -403,18 +412,16 @@ fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
         UnitVec3::get(axis.dir()).z
     }
 
-    let ev = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-    let m = margin(&doc, &ev, axis);
-    assert!(m.lo() <= 0.0 && 0.0 <= m.hi(), "{m:?}");
-
     let budget = geom_core::SymBudget {
         max_terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
         max_degree: editor_core::drive::DEFAULT_SYM_MAX_DEGREE,
     };
-    let (decided, _) = geom_core::sym::with_session(budget, || {
+    let ((m, decided), _) = geom_core::sym::with_session(budget, || {
         let ev = evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-        margin(&doc, &ev, axis).sign_within(fixture::band())
+        let m = margin(&doc, &ev, axis);
+        (m.value(), m.sign_within(fixture::band()))
     });
+    assert!(m.lo() <= 0.0 && 0.0 <= m.hi(), "{m:?}");
     assert!(
         matches!(
             decided,
@@ -521,7 +528,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
     }));
     let (doc, _, ring) = fixture::circular(doc, block, meet, std::f64::consts::FRAC_PI_2, 3);
     let ev = eval(&doc);
-    format!("{:?}", ev.value(ring).expect("the ring builds").payload)
+    format!("{:?}", fixture::gathered(&ev, ring))
 }
 
 /// The spin that turns the world's x to `(0.6, 0, 0.8)` about its y:
@@ -928,10 +935,10 @@ fn the_load_door_refuses_a_malformed_pose_definition() {
     };
     let face_plane = face_plane.read;
     let id = |var: VarId| serde_json::to_string(&var).unwrap();
-    let text = editor_core::persist::save(&doc, &[], Tol::witness()).expect("saves");
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("saves");
     let back = editor_core::persist::load(&text, Tol::witness()).expect("loads as saved");
     assert_eq!(
-        editor_core::persist::save(&back.snapshot, &back.edits, Tol::witness()).unwrap(),
+        editor_core::persist::save(&back, Tol::witness()).unwrap(),
         text,
         "round-trips bit-identical"
     );
@@ -1009,7 +1016,7 @@ fn a_revolves_axis_output_is_the_axis_its_body_turns_about() {
     // wall's axis read off the revolve: its `to` side.
     let read = fixture::bundle(&doc, ring)
         .into_iter()
-        .find_map(|c| c.mate().map(|m| m.to))
+        .find_map(|c| c.mate().map(|m| m.to.read))
         .expect("the ring");
     let ((o1, d1), (o2, d2)) = (axis_of(port), axis_of(read));
     let slack = 8.0 * f64::EPSILON * 4.0;

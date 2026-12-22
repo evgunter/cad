@@ -110,7 +110,7 @@ node itself, naming the rigid step's components
 and the kernel's public constructors take them by name
 (`Node::transform(input, Step::Rigid { .. })`; Python's
 `Placement.rigid` is keyword-only). The worst hit keeps one hop:
-`TransformTool::op(translation, rotation_axis, …)` into
+`TransformTool::op(translation, rotation_axis, …)` (retired: the Place tool, PR 8219) into
 `SessionOp::AddTransform` and `Session::add_transform`'s own four
 positional arguments, which are this row's.
 
@@ -120,4 +120,4 @@ P1 → P3. A class of silent transpositions, none known to have happened: toolin
 
 ## Update (2026-11-02, PLACING, branch `placing/bundle-editor-transform`)
 
-The worst hit is gone: `TransformTool`, `SessionOp::AddTransform` and `Session::add_transform` retired, and the Transform tool opens the placement editor, whose values are typed per freedom (`Coord`).
+The worst hit is gone: `TransformTool`, `SessionOp::AddTransform` and `Session::add_transform` retired, and the Place tool opens the placement editor, whose values are typed per freedom (`Coord`).

@@ -121,3 +121,11 @@ E makes both halves sharper.
 Moved from TOPO to TOPOTAIL when TOPO dropped to P2 and split on its priority seam (`work/topotail/log.md`). TOPO kept the Euler surgery doors; this row is a torn-record, refusal-recourse or code-hygiene row, or a parked boolean or placement row.
 
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
+
+## 2026-12-01 — names this file cites that GERM S3a retired (PR 7998)
+
+`BooleanDecision::Radius`: retired with the section arms' radius guards on a cylinder
+and a sphere. Such a radius is decided once, where its surface is
+minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
+no section arm reads its sign. What this file says of those names is
+the state before that; what it says of a torus's tube or ring stands.

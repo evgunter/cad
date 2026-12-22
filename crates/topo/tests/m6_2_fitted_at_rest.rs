@@ -68,11 +68,14 @@ fn a_rung3_edge_at_rest_carries_its_projected_rows_and_its_edge_the_tube() {
     let degenerate =
         geom_brep::analytic_rung3(&built.carrier, span, &built.cylinder, &built.cylinder, band);
     assert!(
-        matches!(
-            degenerate,
-            Err(geom_brep::AnalyticRung3Refusal::TubeStraddles { .. }
-                | geom_brep::AnalyticRung3Refusal::TubeNotOneArc { .. })
-        ),
+        degenerate.as_ref().is_err_and(|e| {
+            e.tube_straddled()
+                || matches!(
+                    e,
+                    geom_brep::AnalyticRung3Refusal::TubeStraddles { .. }
+                        | geom_brep::AnalyticRung3Refusal::TubeNotOneArc { .. }
+                )
+        }),
         "TUBE: a pair that crosses nowhere has no tube: {degenerate:?}"
     );
     let findings = topo::pcurves::validate_pcurves(&built.body, band);
@@ -96,18 +99,17 @@ fn a_rung3_edge_at_rest_carries_its_projected_rows_and_its_edge_the_tube() {
             point(built.he_plus),
             point(built.he_minus),
             |k| built.body.get_surface(k).cloned(),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         )
         .expect("AT-REST: the edge re-certifies with its tube");
 }
 
-/// **A producer's closing mint re-derives the row.** The mint has a
-/// route to this face's rung-3 carrier (the projected image), so a
-/// second mint and a rigid map — which ends with that mint — leave
-/// projected rows, the same bits for the mint, and tier 3 reads the body
-/// clean.
+/// **The mint re-derives the row, and a rigid map carries it.** The
+/// mint has a route to this face's rung-3 carrier (the projected
+/// image), so a second mint leaves the same bits; a rigid map carries
+/// the projected rows, and tier 3 reads the body clean.
 #[test]
 fn a_producers_closing_mint_re_derives_the_projected_row() {
     let built = fixture::build::<f64>();
@@ -209,8 +211,16 @@ fn the_dual_holds_neither_lane_and_each_refusal_names_its_scalar() {
         panic!("the minted row is projected")
     };
     let (t0, t1) = built.carrier.domain();
-    let err = PcurveCache::certify_projected(*image, t0, t1, &carrier, &built.cylinder, band, None)
-        .expect_err("WITHHELD: a net's projected row with no door refuses");
+    let err = PcurveCache::certify_projected(
+        *image,
+        t0,
+        t1,
+        &carrier,
+        &built.cylinder,
+        band,
+        None::<geom_core::NoLane>,
+    )
+    .expect_err("WITHHELD: a net's projected row with no door refuses");
     assert!(
         matches!(
             err,
@@ -298,4 +308,33 @@ mod certified {
         let findings = topo::pcurves::validate_pcurves(&built.body, band);
         assert!(findings.is_empty(), "AT-REST: {findings:?}");
     }
+}
+
+/// **The loop's winding reads through the fitted door.** The cylinder
+/// face's loop holds the fitted carrier's projected row, which only the
+/// fitted door certifies: the winding read (`topo::loop_windings`, W2's)
+/// certifies it through the minting pass's own second pass, holding that
+/// door, and reads the loop's winding. Red where the read certifies the
+/// row at the closed-form door, which refuses it `FittedLaneUnsupported`.
+#[test]
+fn the_cylinder_faces_loop_reads_its_winding_through_the_fitted_door() {
+    let built = fixture::build::<f64>();
+    let band = Band::linear(Tol::witness()).unwrap();
+    let face = built
+        .body
+        .face_of_half_edge(built.he_plus)
+        .expect("the edge's half bounds a face");
+    let faces = [face, built.body.face_of_half_edge(built.he_minus).unwrap()];
+    let on_cylinder = faces
+        .into_iter()
+        .find(|&f| {
+            matches!(
+                built.body.face(f).unwrap().surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
+        .expect("one face of the edge is the cylinder's");
+    let read = topo::loop_windings(&built.body, on_cylinder, &built.cylinder, band)
+        .expect("the cylinder face's loop reads its winding");
+    assert_eq!(read.len(), 1, "one loop, read: {read:?}");
 }

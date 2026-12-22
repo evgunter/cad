@@ -119,7 +119,7 @@ fn boss_on_the_plate(turn: f64, through_union: bool) -> editor_core::Frame {
 /// **Test 24 (D′2): a value charts on the target space.** A boss rests
 /// on a side face of plate copy `B`, `B` turned 30° in the world, and
 /// `Slide(X) = 10`. The identity orientation puts the boss's bottom at
-/// `−z`, and the mated direction is the face's flipped outward normal
+/// `−z`, and the mated direction is the face's outward normal opposed,
 /// `−n`, `n = (cos θ, sin θ, 0)`; the slide is measured from the world's
 /// origin along the world's `x` as the least turn from `−z` onto `−n`
 /// carries it — `x' = (sin² θ, −sin θ cos θ, −cos θ)` — so the boss's
@@ -485,9 +485,9 @@ fn a_slide_value_sets_its_translation_with_no_width() {
     let start = fixture::fname(boss, RoleSeg::Cap(CapEnd::Start));
     let placed = Placed {
         mates: vec![editor_core::Mate {
-            on: fixture::plane(head(start)),
-            to: fixture::flip(top),
-            orient: editor_core::Orientation::IDENTITY,
+            on: fixture::plane(head(start)).into(),
+            to: top.into(),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         }],
         values: vec![
             (Coord::slide(TargetAxis::X), len(3.0)),
@@ -674,14 +674,14 @@ fn a_mate_reports_each_value_it_drops() {
     );
     assert_eq!(dropped[1].1, tilt, "the x link's row names `tilt`");
     let said: Vec<String> = editor_core::Maintenance::values_dropped(&applied.maintenance)
-        .map(|s| s.to_string())
+        .map(|s| editor_core::test_support::said_text(&s))
         .collect();
     assert_eq!(
         said,
         [format!(
             "{}'s placement was written again without the values on its spin about z, spin \
              about x and slide along z, which read tilt",
-            doc.spoken(copy)
+            editor_core::test_support::node_text(&doc.spoken(copy))
         )],
         "the four rows are said once, each freedom once, naming only the named variable"
     );
@@ -742,14 +742,14 @@ fn a_variable_dropped_twice_is_named_once() {
         )
         .expect("the rest is admitted");
     let said: Vec<String> = editor_core::Maintenance::values_dropped(&applied.maintenance)
-        .map(|s| s.to_string())
+        .map(|s| editor_core::test_support::said_text(&s))
         .collect();
     assert_eq!(
         said,
         [format!(
             "{}'s placement was written again without the values on its spin about z, spin \
              about x and slide along z, which read tilt",
-            doc.spoken(copy)
+            editor_core::test_support::node_text(&doc.spoken(copy))
         )],
         "tilt is named once"
     );

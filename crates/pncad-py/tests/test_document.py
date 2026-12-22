@@ -44,7 +44,7 @@ from pncad import (
 )
 from placing import against, axes_at, placed
 from spoken import tag
-from measuring import PINNED, met, pinned
+from measuring import BUDGET, PINNED, met, pinned
 
 
 def strands(doc):
@@ -247,9 +247,10 @@ class TestEvaluation(unittest.TestCase):
             evaluate(doc).value(profile_node).body()
         self.assertEqual(caught.exception.reason, "wrong_kind")
 
-    def test_an_extrude_goes_up_its_own_z_and_a_depth_is_a_size(self):
-        # An extrude lies in its own coordinates, from its profile's xy
-        # up its own +z; a depth is a size, so no sign turns it over.
+    def test_an_extrude_goes_along_its_own_z_by_a_signed_depth(self):
+        # An extrude lies in its own coordinates, between its profile's
+        # xy and the depth along its own z: a + depth above the plane, a
+        # - depth below it, and a zero depth refuses.
         doc = Doc()
         profile = doc.insert(
             Node.polygon(
@@ -266,11 +267,14 @@ class TestEvaluation(unittest.TestCase):
         self.assertEqual({p[2].meters for p in body.tessellate(1 * m).positions}, {0.0, 2.0})
 
         doc.apply(DocEdit.set_param(block, "distance", Formula.literal(-2 * m)))
+        body = evaluate(doc).value(block).body()
+        self.assertEqual({p[2].meters for p in body.tessellate(1 * m).positions}, {-2.0, 0.0})
+
+        doc.apply(DocEdit.set_param(block, "distance", Formula.literal(0 * m)))
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(block)
         self.assertEqual(caught.exception.kind, "extrude")
-        self.assertEqual(caught.exception.inner_kind, "negative_depth")
-        self.assertIn("a depth is a size", str(caught.exception))
+        self.assertEqual(caught.exception.inner_kind, "degenerate_extrusion")
 
     def test_boolean_union_through_the_document(self):
         # The post is strictly interior in x and y and pokes out of the
@@ -352,9 +356,9 @@ class TestEvaluation(unittest.TestCase):
         # The root cause's tag rides along: the ancestor's refusal.
         self.assertEqual(caught.exception.kind, "boolean")
         # The standing speaks each node as the evaluated document holds
-        # it: kind, label and tag.
+        # it: label and tag (kind and tag with no label).
         self.assertIn(
-            f'Union {tag(downstream)} is poisoned by the failure at Subtract "pocket" '
+            f'Union {tag(downstream)} is poisoned by the failure at "pocket" '
             f"({tag(cut)})",
             str(caught.exception),
         )
@@ -383,6 +387,22 @@ class TestTheUnionGluesItsContacts(unittest.TestCase):
         self.assertEqual(pinned(body).volume, 1.125)
         relations = [row.relation for row in ev.coincidences(fused)]
         self.assertEqual(relations, ["same_opposite"] + ["on_carrier"] * 4)
+
+    def test_an_assembly_lists_its_census_row(self):
+        """The same two slabs assembled, not fused: the `⊔`'s census
+        records the resting contact between its members, and the row
+        it decided is among the node's coincidences, the lower's top
+        against the upper's bottom, each named by its member's read."""
+        doc, lower, upper = self.stacked()
+        joined = doc.insert(Node.assemble([lower, upper]))
+        ev = evaluate(doc)
+        rows = ev.coincidences(joined)
+        self.assertEqual(
+            [(row.relation, row.site) for row in rows],
+            [("same_opposite", "census_at_rest")],
+        )
+        reads = {read for read, _ in rows[0].cells}
+        self.assertEqual(len(reads), 2, "one cell of each member")
 
     def test_a_stepped_pyramid_glues(self):
         """Three slabs stacked as a stepped pyramid meet in two resting
@@ -522,7 +542,7 @@ class TestDocumentIdentity(unittest.TestCase):
     def test_a_loaded_document_keeps_the_id_it_was_saved_under(self):
         doc = Doc()
         unit_box(doc, 1 * m, 1 * m, 1 * m)
-        self.assertEqual(load(doc.save()).doc.id, doc.id)
+        self.assertEqual(load(doc.save()).id, doc.id)
 
 
 class TestPersistence(unittest.TestCase):
@@ -540,9 +560,8 @@ class TestPersistence(unittest.TestCase):
         )
 
         loaded = load(text)
-        self.assertEqual(loaded.edit_count, 0)  # snapshot-only file
-        self.assertTrue(loaded.doc.bit_eq(doc), "load replays to the SAME document")
-        after = pinned(evaluate(loaded.doc).value(box).body()).volume
+        self.assertTrue(loaded.bit_eq(doc), "load answers the SAME document")
+        after = pinned(evaluate(loaded).value(box).body()).volume
         # D9: the same recipe replays to the same bits.
         self.assertEqual(struct.pack(">d", before), struct.pack(">d", after))
 
@@ -555,18 +574,13 @@ class TestPersistence(unittest.TestCase):
         # attribute is present and `None`, so a caller reads the
         # payload without first branching on `variant`.
         self.assertEqual(refusal.found, "not a document")
-        for absent in (
-            "inner_variant", "site", "node", "name", "unit", "declared",
-            "detail", "header", "snapshot", "line", "column", "index",
-            "process", "document",
-        ):
-            self.assertIsNone(getattr(refusal, absent), absent)
+        self.assert_carries_only(refusal, ("found",))
 
     def test_a_body_this_build_cannot_read_is_a_typed_refusal(self):
         """The format carries no schema version: a document a build
         cannot read refuses on the deserializer's own rejection, naming
         the vocabulary it could not place, with the regenerate recourse."""
-        body = '{"snapshot": {"no_such_field": 1}, "edits": []}'
+        body = '{"snapshot": {"no_such_field": 1}}'
         with self.assertRaises(pncad.PersistError) as caught:
             load(f"id: {'0' * 32}\n{body}")
         refusal = caught.exception
@@ -580,6 +594,50 @@ class TestPersistence(unittest.TestCase):
         self.assertGreater(refusal.column, 0)
         self.assertIn("no_such_field", refusal.detail)
         self.assertIsNone(refusal.found)
+
+    PERSIST_ATTRIBUTES = (
+        "inner_variant", "site", "node", "name", "unit", "declared",
+        "detail", "found", "header", "snapshot", "line", "column",
+        "process", "document",
+    )
+
+    def assert_carries_only(self, refusal, carried):
+        unknown = set(carried) - set(self.PERSIST_ATTRIBUTES)
+        self.assertFalse(unknown, f"not a PersistError attribute: {sorted(unknown)}")
+        for absent in set(self.PERSIST_ATTRIBUTES) - set(carried):
+            self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_a_body_the_json_reader_rejects_is_a_typed_refusal(self):
+        """Bytes that are not JSON at all: the reader's position and its
+        own words, on the attributes the unreadable arm uses for them."""
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(f"id: {'0' * 32}\n\n\n{{")
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "parse")
+        # The body starts after the header line: two blank lines put the
+        # truncated object on its third, so `line` and `column` differ.
+        self.assertEqual(refusal.line, 3)
+        self.assertGreater(refusal.column, 0)
+        self.assertIsInstance(refusal.detail, str)
+        self.assertGreater(len(refusal.detail), 0)
+        self.assert_carries_only(refusal, ("line", "column", "detail"))
+
+    def test_a_document_recorded_at_another_epsilon_names_both(self):
+        """One process holds one ε (D4): a file recorded at another
+        refuses, and says which ε is the process's and which the file's."""
+        doc = Doc()
+        unit_box(doc, 1 * m, 1 * m, 1 * m)
+        ambient = doc.epsilon
+        # Commits the process ε, or confirms it is this document's.
+        load(doc.save())
+        doc.apply(DocEdit.set_tolerance(ambient * 2))
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(doc.save())
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "tolerance_conflict")
+        self.assertEqual(refusal.process, ambient)
+        self.assertEqual(refusal.document, ambient * 2)
+        self.assert_carries_only(refusal, ("process", "document"))
 
     def test_a_saved_expression_the_dimension_checker_refuses_crosses_whole(self):
         """The load door's half of the never-strings contract.
@@ -741,7 +799,7 @@ class TestStepExport(unittest.TestCase):
         # form is checked by containment, measured through the import
         # gate's OWN certificate, so nothing here measures twice.
         report = import_step(step)
-        measured = report.measure(Settle.contains(3.0 - 1e-6, 3.0 + 1e-6))
+        measured = report.measure(Settle.contains(3.0 - 1e-6, 3.0 + 1e-6).within(BUDGET))
         self.assertEqual((measured.stop, measured.verdict), ("settled", True))
 
     def test_the_reports_measurement_is_not_a_second_computation(self):
@@ -771,10 +829,12 @@ class TestStepExport(unittest.TestCase):
         and each record row spells out its own payload.
 
         The exported box states no assembly and needs no re-minting, so
-        two of the three lists are empty and the third is not: the
-        assembly record is kept whether or not the file states one,
-        which is what makes `instances` an answer rather than a
-        leftover.
+        its promotions are empty and its ledger holds only the lines the
+        build anchors at their own point nearest the origin where the
+        file printed another point of the same line (`carrier_built`,
+        moved by nothing); the assembly record is kept whether or not the
+        file states one, which is what makes `instances` an answer rather
+        than a leftover.
         """
         doc = Doc()
         box = unit_box(doc, 2 * m, 3 * m, 0.5 * m)
@@ -782,7 +842,9 @@ class TestStepExport(unittest.TestCase):
         self.assertIsInstance(report.body, pncad.Body)
         self.assertIsInstance(report.measure(PINNED), pncad.MassMeasurement)
         self.assertGreater(report.eps_in, 0.0)
-        self.assertEqual(report.normalizations, [])
+        for row in report.normalizations:
+            self.assertEqual(row.kind, "carrier_built", row)
+            self.assertEqual(row.moved_by, 0.0, row)
         self.assertEqual(report.promotions, [])
         self.assertEqual(len(report.instances), 1, "one row per solid")
 
@@ -817,7 +879,7 @@ class TestStepExport(unittest.TestCase):
         self.assertEqual(caught.exception.kind, "profile")
 
     def test_the_export_refusal_speaks_the_node_as_the_document_holds_it(self):
-        """A node reaches prose as its kind, label and tag, never as a
+        """A node reaches prose as its label and tag (its kind and tag with no label), never as a
         Rust wrapper.
 
         The one part of an export refusal a caller can act on is which
@@ -834,7 +896,7 @@ class TestStepExport(unittest.TestCase):
             ev.step_string(sketch)
         message = str(caught.exception)
         self.assertNotIn("RecipeNodeId", message)
-        self.assertIn(f'export: Profile "base sketch" ({tag(sketch)}) evaluates', message)
+        self.assertIn(f'export: "base sketch" ({tag(sketch)}) evaluates', message)
 
     def test_every_step_option_reaches_the_written_file(self):
         """The whole `StepOptions` record is the door's keywords.
@@ -1099,6 +1161,46 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         self.assertEqual(angle.kind, across.kind)
         self.assertNotEqual(angle.inner_kind, across.inner_kind)
 
+    def test_a_blend_refusal_names_why_its_end_is_not_built(self):
+        # An L prism filleted on every edge but one: leaving out a top
+        # edge at the reflex corner asks that corner's odd edge with one
+        # other, whose fillet stops where its edge runs into the cut-off
+        # arc, and the inner word says so rather than a bare
+        # `unbuilt_end`.
+        doc = Doc()
+        chain = (
+            Open.at((0 * m, 0 * m))
+            .line_to((2 * m, 0 * m))
+            .line_to((2 * m, 1 * m))
+            .line_to((1 * m, 1 * m))
+            .line_to((1 * m, 2 * m))
+            .line_to((0 * m, 2 * m))
+            .line_to(Start)
+        )
+        prism = doc.insert(
+            Node.extrude(doc.insert(Node.profile(chain)), Formula.length_in(1, m))
+        )
+        edges = evaluate(doc).all_edges(prism)
+        self.assertEqual(len(edges), 18)
+        fillets = [
+            doc.insert(
+                Node.fillet(
+                    prism,
+                    Formula.length_in(0.1, m),
+                    [e for e in edges if e != left_out],
+                )
+            )
+            for left_out in edges
+        ]
+        ev = evaluate(doc)
+        words = set()
+        for node in fillets:
+            try:
+                ev.value(node)
+            except EvaluationError as refused:
+                words.add((refused.kind, refused.inner_kind))
+        self.assertIn(("fillet", "unbuilt_end_run_out"), words)
+
     def test_a_second_op_speaks_its_own_arms(self):
         doc = Doc()
         flat = doc.insert(Node.extrude(self.square(doc), Formula.length_in(0, m)))
@@ -1224,6 +1326,7 @@ EDIT_ATTRS = (
     "value_path",
     "pin",
     "fault",
+    "path_fault",
 )
 
 
@@ -1288,14 +1391,11 @@ class TestTheWholeProgramEdit(unittest.TestCase):
         self.assertEqual(evaluate(doc).resolve(box, rim).status, "resolved")
         self.assertEqual(doc.step(profile, 0, new[4]), s[3], "the kept step keeps its id")
         self.assertNotIn(doc.step(profile, 0, new[2]), s, "the new leg mints fresh")
-        # `Doc.save` writes the document as a SNAPSHOT with no log
-        # (the binding holds a value, not a history), so the reshaped
-        # program crosses in the snapshot and the loaded document
-        # re-saves to the same bytes.
+        # `Doc.save` writes the document's state, so the reshaped
+        # program crosses in it and the loaded document re-saves to the
+        # same bytes.
         text = doc.save()
-        loaded = load(text)
-        self.assertEqual(loaded.edit_count, 0)
-        self.assertEqual(loaded.doc.save(), text)
+        self.assertEqual(load(text).save(), text)
 
     def test_a_step_the_edit_drops_strands_the_fillets_name(self):
         """The same program with the wall's step left out of `keep`:
@@ -1367,7 +1467,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.bind = start.step
         opened = start.fillet(0.5 * m)
         self.fillet = opened.step
-        top = opened.toward(0, 1).to((2 * m, 2 * m)).line_to((0 * m, 2 * m))
+        far = opened.toward(0, 1).to((2 * m, 2 * m))
+        self.far = far.step
+        top = far.line_to((0 * m, 2 * m))
         self.top = top.step
         self.loop = top.line_to(Start)
         self.doc = Doc()
@@ -1380,18 +1482,23 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.assertNotEqual(a, self.doc.step(self.b, 0, self.top))
         self.assertEqual(self.doc.step_ids(self.a)[0][self.top.index], a)
 
-    def test_the_right_wall_is_the_fillets_run_out(self):
-        wall = self.doc.piece(self.a, 0, self.fillet.run_out)
-        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.fillet), Role.RunOut))
+    def test_the_right_wall_is_the_far_ends_leg(self):
+        wall = self.doc.piece(self.a, 0, self.far.leg)
+        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.far), Role.Leg))
         self.assertIn(wall, self.doc.pieces(self.a)[0])
 
     def test_the_accessors_are_the_verbs_role_list(self):
         self.assertEqual(self.top.leg.role, Role.Leg)
         self.assertEqual(
-            [self.fillet.run_in.role, self.fillet.arc.role, self.fillet.run_out.role],
-            [Role.RunIn, Role.Arc, Role.RunOut],
+            [self.fillet.run_in.role, self.fillet.arc.role],
+            [Role.RunIn, Role.Arc],
         )
-        for handle, role in ((self.top, "arc"), (self.fillet, "leg"), (self.bind, "leg")):
+        for handle, role in (
+            (self.top, "arc"),
+            (self.fillet, "leg"),
+            (self.fillet, "run_out"),
+            (self.bind, "leg"),
+        ):
             with self.assertRaises(AttributeError, msg=f"{handle!r}.{role}"):
                 getattr(handle, role)
         ring = circle_split((0 * m, 0 * m), 1 * m, 3, 0 * rad)
@@ -1683,7 +1790,7 @@ class TestNodeLabels(unittest.TestCase):
     def test_a_label_round_trips_through_save_and_load(self):
         doc = Doc("node-labels-save")
         sketch = self.sketch(doc, "floor plan")
-        loaded = load(doc.save()).doc
+        loaded = load(doc.save())
         self.assertEqual(loaded.label(sketch), "floor plan")
 
     def test_a_sentence_names_a_labelled_node_by_kind_label_and_tag(self):
@@ -1695,7 +1802,7 @@ class TestNodeLabels(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             doc.step_ids(slab)
         self.assertIn(
-            f'Extrude "floor slab" ({tag(slab)}) is not a profile',
+            f'"floor slab" ({tag(slab)}) is not a profile',
             str(caught.exception),
         )
 

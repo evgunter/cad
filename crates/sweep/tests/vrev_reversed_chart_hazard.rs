@@ -2,7 +2,7 @@
 //!
 //! `NurbsSurface::reversed_v` preserves the POINT SET, not the
 //! parameterization: the reversed chart answers at `v` what the source
-//! answered at `lo + hi − v`. Every parameter already recorded against
+//! answered at `−v`, on `[−hi, −lo]`. Every parameter already recorded against
 //! the old chart therefore means something else once the chart is
 //! swapped under its face. The swap disposes of one kind and not the
 //! other. The face's pcurve rows are stated IN the chart, so
@@ -21,7 +21,9 @@
 //! every reversed wall, and the wall rowless. (A seam on a reversed
 //! wall runs against its neighbour's `v` map, and re-derives as the
 //! column that runs the other way, so the rows are not lost for good:
-//! a re-mint restores them.) It exists so that a caller who reads
+//! a re-mint restores them.) The reversal turns each chart's normal
+//! round too, so a wall whose rows are re-minted and whose sense the
+//! swap states unchanged is inside out, and the sense check refuses it. It exists so that a caller who reads
 //! `reversed_v`'s "What this does not do" paragraph can see what the
 //! door does not do, rather than take its word for it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -66,28 +68,22 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
     let faces: Vec<_> = body.faces().map(|(fk, f)| (fk, f.surface)).collect();
     let mut reversed = 0usize;
     for (fk, sk) in faces {
-        let Some(Surface::Nurbs(n)) = body.get_surface(sk) else {
+        let Ok(Surface::Nurbs(n)) = body.get_surface(sk) else {
             continue;
         };
-        let n = (**n).clone();
-        let Ok(r) = n.reversed_v() else {
-            continue;
-        };
+        let r = n.reversed_v();
         // Lifts RechartStrandsDescriptions: the reversed chart under its face is the hazard the row measures.
         body.set_face_surface_unvouched_for_tests(
             fk,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(r)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the face key resolves");
         reversed += 1;
     }
-    assert_eq!(
-        reversed, 4,
-        "the prism's four walls are NURBS charts with a mirror-symmetric knots_v"
-    );
+    assert_eq!(reversed, 4, "the prism's four walls are NURBS charts");
 
     assert!(
         topo::validate(&body).is_ok(),
@@ -129,7 +125,9 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
     );
 
     // The rows are not lost for good: a re-mint restores every reversed
-    // wall's, and what is left is the stranded descriptions alone.
+    // wall's, and what is left is the stranded descriptions and, now that
+    // each wall's loops read on its chart again, each wall inside out: the
+    // swap stated `ALONG` on a chart whose normal the reversal turned.
     assert_eq!(
         topo::mint_pcurves(&mut body, tol),
         Ok(()),
@@ -137,11 +135,31 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
     );
     let after = topo::validate_geometric_structural(&body, tol)
         .expect_err("the stranded descriptions are still there");
+    let mut inside_out: Vec<_> = after
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::CurvedSenseInverted { face } => Some(*face),
+            _ => None,
+        })
+        .collect();
+    inside_out.sort();
+    let mut walls: Vec<_> = body
+        .faces()
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Nurbs(_))))
+        .map(|(fk, _)| fk)
+        .collect();
+    walls.sort();
+    assert_eq!(
+        inside_out, walls,
+        "each reversed wall is inside out: {after:?}"
+    );
     assert!(
-        after.len() == 4
-            && after
-                .iter()
-                .all(|e| matches!(e, ValidationError::DescriptionNotAdjacent { .. })),
-        "only the four stranded descriptions are left: {after:?}"
+        after.len() == 8
+            && after.iter().all(|e| matches!(
+                e,
+                ValidationError::DescriptionNotAdjacent { .. }
+                    | ValidationError::CurvedSenseInverted { .. }
+            )),
+        "only the four stranded descriptions and the four walls are left: {after:?}"
     );
 }

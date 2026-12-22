@@ -143,7 +143,7 @@ struct Sample {
 fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
     let payload = &ev.value(id).expect("the node evaluated").payload;
     match payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
         _ => panic!("a hole extrude evaluates to a body, got {payload:?}"),
     }
 }
@@ -155,8 +155,9 @@ fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
 fn hole_circle(body: &Body<f64>) -> (f64, f64, f64) {
     let mut found = None;
     for (fk, _) in body.faces() {
-        if let Some(Surface::Cylinder { origin, radius, .. }) = body.face_surface(fk) {
-            let seen = (origin.x, origin.y, *radius);
+        if let Ok(Surface::Cylinder { frame, radius, .. }) = body.face_surface(fk) {
+            let origin = frame.origin();
+            let seen = (origin.x, origin.y, radius.get());
             if let Some(prev) = found {
                 assert_eq!(
                     prev, seen,

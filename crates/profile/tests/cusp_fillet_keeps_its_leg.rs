@@ -31,16 +31,17 @@ fn bits(vs: &[Point2<f64>]) -> Vec<(u64, u64)> {
 fn assert_vertices(c: &ClosedLoop<f64>, want: &[(f64, f64)]) {
     let want: Vec<Point2<f64>> = want.iter().map(|&(x, y)| Point2::new(x, y)).collect();
     assert_eq!(
-        bits(c.loop_.as_loop().vertices()),
+        bits(c.loop_.clone().into_loop().vertices()),
         bits(&want),
         "vertices {:?}",
-        c.loop_.as_loop().vertices()
+        c.loop_.clone().into_loop().vertices()
     );
 }
 
 fn kinds(c: &ClosedLoop<f64>) -> Vec<&'static str> {
     c.loop_
-        .as_loop()
+        .clone()
+        .into_loop()
         .segments()
         .iter()
         .map(|s| match s {
@@ -53,8 +54,8 @@ fn kinds(c: &ClosedLoop<f64>) -> Vec<&'static str> {
 fn assert_replays(c: &ClosedLoop<f64>) {
     let (re, _) = replay_recording(&c.program, Tol::witness()).expect("replays");
     assert_eq!(
-        bits(re.as_loop().vertices()),
-        bits(c.loop_.as_loop().vertices())
+        bits(re.clone().into_loop().vertices()),
+        bits(c.loop_.clone().into_loop().vertices())
     );
     assert_eq!(re.constructed_joints(), c.loop_.constructed_joints());
 }
@@ -128,8 +129,8 @@ fn tangent_then_fillet_is_the_bare_fillet() {
     let c = build(Before::Tangent, 3.0).expect("builds");
     let b = build(Before::Nothing, 3.0).expect("builds");
     assert_eq!(
-        bits(c.loop_.as_loop().vertices()),
-        bits(b.loop_.as_loop().vertices())
+        bits(c.loop_.clone().into_loop().vertices()),
+        bits(b.loop_.clone().into_loop().vertices())
     );
     assert_eq!(c.loop_.constructed_joints(), b.loop_.constructed_joints());
 }

@@ -55,3 +55,13 @@ Found by the `cleave/recl-flanker` review (PR #4177).
 The `recl.rs` `flank_rep` site (`bool_flank_offset`) is deleted: an
 edge-edge site reads each flank bound's point against the other solid's
 line cone, normalizing nothing.
+
+- 2026-12-09 — another consumer (VERDICT, `verdict/blend-payloads`):
+  `crates/sweep/src/blend/arms.rs` `corner_chart` mints the corner
+  ball's frame through `UnitVec3::levered`, and
+  `crates/sweep/src/blend/build.rs` `corner_frame_refused` maps the
+  `Degenerate` arm to `UnbuiltEnd::DependentNormals { margin: None, .. }`
+  — the one raiser of that tag that cannot carry the
+  `ClassifiedMargin` its battery twin (`battery::corner_independence`)
+  now does, because the door hands back no reading. A `Degenerate`
+  carrying its decided margin would let the `Option` go.

@@ -54,8 +54,8 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
     let s = SymRules::shipped();
     assert_eq!(SymRules::default(), s, "one default");
     assert!(
-        s.trig_of_atan && s.early_ab && s.sqrt_square && s.pythagoras && s.common_factor,
-        "rule D, rules A/B per node and rule E ship: {s:?}"
+        s.trig_of_atan && s.early_ab && s.sqrt_square && s.pythagoras,
+        "rule D and rules A/B per node ship: {s:?}"
     );
     assert!(
         s.canonical_root && s.decision_read,
@@ -71,7 +71,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             && !off.early_ab
             && !off.sqrt_square
             && !off.pythagoras
-            && !off.common_factor
             && !off.manifest_sign
             && !off.canonical_root
             && !off.abs_square
@@ -123,7 +122,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early_ab: false,
             trig_of_atan: false,
             angle_sum: false,
-            common_factor: false,
             manifest_sign: false,
             canonical_root: false,
             abs_square: false,
@@ -131,9 +129,10 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: false,
             decision_read: false,
             registered: true,
+            read_door: true,
         },
         "`without_the_algebra` is M10-9's tier: A0 and the early walk and the door, and \
-         nothing of the algebra"
+         nothing of the algebra; the read door, which is no algebra, stays open"
     );
     assert_eq!(
         s,
@@ -145,7 +144,6 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             early_ab: true,
             trig_of_atan: true,
             angle_sum: true,
-            common_factor: true,
             manifest_sign: true,
             canonical_root: true,
             abs_square: true,
@@ -153,6 +151,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: true,
             decision_read: true,
             registered: true,
+            read_door: true,
         },
         "`shipped` is `without_the_algebra` with the twelve algebra dials on, and nothing else"
     );
@@ -171,11 +170,12 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// theorems outright (rule D with A/B per node, no value read, no axiom), and so
 /// are `carrier_matches_mapped_source` at every sample (rule D meets
 /// the two spellings) and `pcurve_map_residual` at every sample (rule
-/// D's A1 folds take the chart's phase — `atan2(0, r²/sqrt(r²))` is the
+/// D's A1 folds take the chart's phase — `atan2(0, r/r)` is the
 /// zero form; `cos π` on the negative frame is `−1`). What is left of
-/// each after the trig is the rim identity `‖q − c‖ = r`, and the
-/// circles store their authored radius as `|r|`, so the rim at a
-/// vertex folds onto it with no registration. `symbolic` does not fall
+/// each after the trig is a vertex's gap from its rim, and the circles
+/// store their radius as authored with each vertex `centre +
+/// radius·radial`, so the gap's numerator is the zero polynomial with
+/// no registration. `symbolic` does not fall
 /// anywhere: the plain form is asked first, so the algebra can only
 /// add.
 ///
@@ -213,6 +213,13 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// still takes. PCERT's closed-form bound (a stated harmonic image bounded by its residual's
 /// coefficients, main's `4121c920`) moves none of these counts: the stated images sit on moved
 /// copies whose certificates are carried, so none is metered again in the measuring frame.
+///
+/// **`line_span` is no longer asked.** Its eight, which A0 decided as
+/// comparisons of two rational constants, were the plate's rectangle
+/// read at its four corners' shared vertices, two a corner. Validation
+/// now takes an adjacent line pair's shared vertex by construction
+/// (`profile::seg`'s `line_line`), so the row pins that none is asked,
+/// with the algebra off or on.
 #[test]
 fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     let tol = Tol::witness();
@@ -231,7 +238,10 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     };
     // The split with the algebra off.
     assert_eq!(row(&off, "carrier_matches_mapped_source"), [196, 56]);
-    assert_eq!(pair(&off, "carrier_on_surface"), [288, 72]);
+    // Sixteen of the cylinder's are theorems of the plain form: a vertex
+    // is its centre plus the stored radius along its radial, so its gap
+    // from the wall has the zero polynomial for a numerator.
+    assert_eq!(pair(&off, "carrier_on_surface"), [304, 56]);
     assert_eq!(pair(&off, "witness_on_surface"), [32, 8]);
     assert_eq!(row(&off, "pcurve_map_residual"), [0, 36]);
     // The algebra on.
@@ -239,7 +249,7 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
         row(&on, "carrier_matches_mapped_source"),
         [252, 0],
         "rule D meets the pushforward and the carrier at every sample, and the rim at a \
-         vertex folds onto the authored |r|, so every one is a THEOREM"
+         vertex is the authored radius along its radial, so every one is a THEOREM"
     );
     assert_eq!(
         pair(&on, "carrier_on_surface"),
@@ -254,17 +264,18 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     assert_eq!(
         row(&on, "pcurve_map_residual"),
         [36, 0],
-        "the chart's phase `atan2(0, r²/sqrt(r²))` folds to the zero form (A1) and `cos π` \
-         on the negative frame to −1; the rim folds onto |r|, so every one of the 36 is a \
-         THEOREM"
+        "the chart's phase `atan2(0, r/r)` folds to the zero form (A1) and `cos π` \
+         on the negative frame to −1; the rim gap's numerator is the zero polynomial, so \
+         every one of the 36 is a THEOREM"
     );
-    assert_eq!(
-        row(&on, "line_span"),
-        [8, 0],
-        "the plate's eight `line_span` comparisons are between two rational CONSTANTS, \
-         which A0 decides exactly — THEOREMS, no value read \
-         (`work/decide/a0-leaves-max-and-min-of-constants-opaque`'s fix)"
-    );
+    for table in [&off, &on] {
+        assert!(
+            !table.contains_key("line_span"),
+            "the plate's only `line_span` decisions were its rectangle's four corners, two \
+             a corner; validation takes an adjacent line pair's shared vertex by construction \
+             (`profile::seg`'s `line_line`), so none is asked: {table:?}"
+        );
+    }
     for (p, before) in &off {
         let after = row(&on, p);
         assert!(
@@ -276,13 +287,19 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
 }
 
 /// **The plate needs no door.** Its circles store their authored
-/// carrier, the radius as `|r|`, so the rim identity `‖q − c‖ = r` that
-/// closed its scaffold residuals through the registered-identity door
-/// is the tier's own algebra: with the door shut, the split at the
-/// nominal is the shipped set's, row for row, and at `1.0e3 · ε` of the
-/// real study the plate certifies whole under the shipped set and
-/// under the shipped set with the door shut. With the algebra off it
-/// refuses there: M10-9's tier does not reach the plate's ceiling.
+/// carrier, the radius as authored, and each vertex is `centre +
+/// radius·radial`, so the rim identity `‖q − c‖ = r` that closed its
+/// scaffold residuals through the registered-identity door is the
+/// tier's own algebra: with the door shut, the split at the nominal is
+/// the shipped set's, row for row, and at `1.0e3 · ε` and `1.0e4 · ε`
+/// of the real study the plate certifies whole under the shipped set
+/// and under the shipped set with the door shut. M10-9's tier (the
+/// algebra off and the read door shut) certifies at `1.0e3 · ε` and
+/// refuses at `1.0e4 · ε`: it does not reach where the algebra does (its
+/// ceiling bisects to `2.42e3 · ε` at `ε = 1e-9` and the plain
+/// `Interval` lane's to `1.47e3 · ε`). With the read door open the
+/// algebra-off tier certifies at `1.0e4 · ε` too: the margins it leaves
+/// undecided there are read on their expressions.
 #[test]
 fn m10_10_the_plate_needs_no_door() {
     let tol = Tol::witness();
@@ -292,19 +309,34 @@ fn m10_10_the_plate_needs_no_door() {
         "the door shut moves no decision on the plate"
     );
     let eps = tol.eps();
-    let doc = crate::m10_7_plate::plate(5.0e-5 * 1.0e3 * eps, 1.0e-5 * 1.0e3 * eps, tol).0;
-    for (label, rules) in [
-        ("shipped", SymRules::shipped()),
-        ("door shut", SymRules::shipped_without_the_door()),
-    ] {
-        assert!(
-            certifies_whole(&doc, rules, tol),
-            "{label}: the plate certifies whole at 1e3·ε"
-        );
+    let at = |s: f64| crate::m10_7_plate::plate(5.0e-5 * s * eps, 1.0e-5 * s * eps, tol).0;
+    for scale in [1.0e3, 1.0e4] {
+        for (label, rules) in [
+            ("shipped", SymRules::shipped()),
+            ("door shut", SymRules::shipped_without_the_door()),
+        ] {
+            assert!(
+                certifies_whole(&at(scale), rules, tol),
+                "{label}: the plate certifies whole at {scale:e}·ε"
+            );
+        }
     }
+    let m10_9 = SymRules {
+        read_door: false,
+        ..SymRules::without_the_algebra()
+    };
     assert!(
-        !certifies_whole(&doc, SymRules::without_the_algebra(), tol),
-        "the algebra off does not: M10-9's tier refuses the plate at 1e3·ε"
+        certifies_whole(&at(1.0e3), m10_9, tol),
+        "the algebra off certifies the plate at 1e3·ε: the rim gap is a theorem of the \
+         plain form"
+    );
+    assert!(
+        !certifies_whole(&at(1.0e4), m10_9, tol),
+        "the algebra off does not reach 1e4·ε: M10-9's tier refuses the plate there"
+    );
+    assert!(
+        certifies_whole(&at(1.0e4), SymRules::without_the_algebra(), tol),
+        "the algebra off with the read door open reaches 1e4·ε"
     );
 }
 
@@ -329,9 +361,15 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         let doc = crate::m10_7_plate::plate(5.0e-5 * s, 1.0e-5 * s, tol).0;
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
+        // The within-band reader's first stage reads each rim's
+        // first-harmonic noise (`within_band_noise`) over the box, where
+        // its enclosure runs past the band (the rims' centres move with
+        // the spacing); past the band the stage hands on and limb 2
+        // answers the rim, as it did before the reader. That reading
+        // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0)
+            .filter(|e| e.over > 0 && e.predicate != "within_band_noise")
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the

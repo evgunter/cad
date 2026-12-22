@@ -23,11 +23,7 @@
 mod deny_unknown_fields_census;
 #[path = "hand_written_impl_census.rs"]
 mod hand_written_impl_census;
-#[path = "predicate_name_coverage.rs"]
-mod predicate_name_coverage;
 #[path = "reader_census.rs"]
 mod reader_census;
-#[path = "torus_verdict_matches.rs"]
-mod torus_verdict_matches;
 
 test_utils::every_suite_file_is_aggregated!();

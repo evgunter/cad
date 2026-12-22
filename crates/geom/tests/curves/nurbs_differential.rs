@@ -66,7 +66,7 @@ fn nurbs_circle() -> NurbsCurve3<f64> {
 }
 
 fn analytic_circle() -> Curve3<f64> {
-    Curve3::circle(center(), axis(), RADIUS, u_ref())
+    Curve3::circle(center(), axis(), geom_core::Size::fixture(RADIUS), u_ref())
 }
 
 /// Independent Bernstein oracle: hom point and derivatives (w.r.t. the
@@ -230,7 +230,7 @@ fn bezier_special_case_matches_binomial_closed_form() {
     }
 }
 
-/// The enum arm routes to the payload (and the placeholder poisons).
+/// The enum arm routes to the payload (and an all-poison net poisons).
 #[test]
 fn curve3_nurbs_arm_evaluates_the_payload() {
     let n = nurbs_circle();
@@ -243,12 +243,12 @@ fn curve3_nurbs_arm_evaluates_the_payload() {
             (b.x.to_bits(), b.y.to_bits(), b.z.to_bits())
         );
     }
-    let ph: Curve3<f64> = Curve3::nurbs_placeholder();
-    // ALL-poison, which is the placeholder's own promise: a
-    // first-channel read passes on a net poisoned only in x.
-    let pp = ph.eval(0.5);
+    let poisoned: Curve3<f64> = geom::test_support::poisoned_nurbs_segment();
+    // ALL-poison from an all-poison net: a first-channel read passes on
+    // a net poisoned only in x.
+    let pp = poisoned.eval(0.5);
     assert!(pp.x.is_nan() && pp.y.is_nan() && pp.z.is_nan());
-    for v in [ph.deriv(0.5), ph.deriv2(0.5)] {
+    for v in [poisoned.deriv(0.5), poisoned.deriv2(0.5)] {
         assert!(v.x.is_nan() && v.y.is_nan() && v.z.is_nan());
     }
 }
@@ -462,7 +462,7 @@ fn dual_channels_are_consistent_with_derivatives() {
         .map(|p| p.map(Dual64::constant))
         .collect();
     let nd = NurbsCurve3::new(
-        n64.knot_values().lift(Dual64::constant),
+        n64.knot_values().fixture_at(Dual64::constant),
         ctrl,
         n64.weights().iter().map(|w| Dual64::constant(*w)).collect(),
     )
@@ -507,7 +507,7 @@ fn dual_kink_convention_at_knot_follows_the_tie_break() {
     let n64 = NurbsCurve3::new(kv.clone(), ctrl64.clone(), vec![1.0; 5]).unwrap();
     let ctrl: Vec<Point3<Dual64>> = ctrl64.iter().map(|p| p.map(Dual64::constant)).collect();
     let nd = NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         ctrl,
         vec![Dual64::constant(1.0); 5],
     )
@@ -561,7 +561,7 @@ fn a_poison_parameter_evaluates_to_poison_in_every_channel() {
     ];
     let ctrl: Vec<Point3<Dual64>> = ctrl64.iter().map(|p| p.map(Dual64::constant)).collect();
     let nd = NurbsCurve3::new(
-        Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
+        Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
         ctrl,
         vec![Dual64::constant(1.0); 4],
     )
@@ -581,7 +581,7 @@ fn a_poison_parameter_evaluates_to_poison_in_every_channel() {
         assert!(all_nan(v), "ders at NaN, {name}: {v:?}");
     }
     let ci = NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         ctrl64.iter().map(|p| p.map(Interval::from_f64)).collect(),
         vec![Interval::from_f64(1.0); 4],
     )

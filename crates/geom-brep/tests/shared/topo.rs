@@ -56,7 +56,7 @@ pub(crate) fn sphere_rim<T: Real>(
         Curve3::circle(
             p3(0.0, 0.0, radius * v.sin()),
             v3(0.0, 0.0, 1.0),
-            T::from_f64(radius * v.cos()),
+            geom_core::Size::fixture(T::from_f64(radius * v.cos())),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -81,7 +81,7 @@ pub(crate) fn sphere_great<T: Real>(
         Curve3::circle(
             p3(0.0, 0.0, 0.0),
             v3(u.sin(), -u.cos(), 0.0),
-            T::from_f64(radius),
+            geom_core::Size::fixture(T::from_f64(radius)),
             v3(u.cos(), u.sin(), 0.0),
         ),
         t0,
@@ -102,7 +102,7 @@ pub(crate) fn torus_rim_circle<T: Real>(major: f64, minor: f64, v: f64) -> Curve
     Curve3::circle(
         p3(0.0, 0.0, minor * v.sin()),
         v3(0.0, 0.0, 1.0),
-        T::from_f64(major + minor * v.cos()),
+        geom_core::Size::fixture(T::from_f64(major + minor * v.cos())),
         v3(1.0, 0.0, 0.0),
     )
 }
@@ -115,7 +115,7 @@ pub(crate) fn torus_meridian_circle<T: Real>(major: f64, minor: f64, u: f64) -> 
     Curve3::circle(
         p3(major * u.cos(), major * u.sin(), 0.0),
         v3(u.sin(), -u.cos(), 0.0),
-        T::from_f64(minor),
+        geom_core::Size::fixture(T::from_f64(minor)),
         v3(u.cos(), u.sin(), 0.0),
     )
 }

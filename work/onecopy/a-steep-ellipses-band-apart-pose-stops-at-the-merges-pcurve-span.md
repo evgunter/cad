@@ -2,8 +2,10 @@
 id: a-steep-ellipses-band-apart-pose-stops-at-the-merges-pcurve-span
 kind: issue
 title: The steep ellipse's band-apart pose (k = 10) stops at the merge's pcurve span check once its join order is freed
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-11-10
+pr: 8886
 ---
 
 
@@ -26,3 +28,20 @@ That is an escalation at a real door, not a wrong body. But the pose's doc expec
 ## What closing it takes
 
 Read why the merged half-edge's pcurve span reads in band at `pcurve_interval_forward` on this pose. It may be the scale-moving door of `work/sect/a-bar-through-a-ball-refuses-at-a-door-that-moves-with-scale.md`, met one stage later, or the merge's own pcurve derivation on a short arc. Then either build the pose or name the door's limit, and move the row's `k = 10` expectation with it.
+
+## Closed
+
+Closed by PR 8886 (2026-12-10). The merge's pcurve span check
+(`pcurve_interval_forward`, check 2 in `crates/geom-brep/src/pcurve_cache.rs`)
+metered the finger's arc at the ellipse's global speed floor, its minor
+semi-axis; it now meters it at `span_rate`, the speed over the span
+itself (`geom::carrier_speed::speed_between`). The tier-3′ census read
+the same arc at the same global floor (`pm_census_curved_speed_floor`,
+`crates/topo/src/census/curved.rs`, `read`) and now reads it at
+`speed_between` too. At `k = 10` every op, both orders, builds `SOUND`
+at the closed form; at `k = 60` every op builds at it, and tier 3′
+escalates at `curve_carrier_gap`
+(`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`):
+`crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs`
+(`band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form`), whose
+closed form no longer reads the notch-top jump from the wrong side.

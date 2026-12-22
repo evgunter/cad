@@ -5,6 +5,7 @@
 //! latency data). All mutation goes through the pure
 //! [`crate::edit::apply`]; undo/redo is keeping prior values.
 
+use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::predicate::Decide;
@@ -935,7 +936,7 @@ impl Carrier {
 /// (`Maintenance::Strand`, `Maintenance::StrandedSelection`,
 /// `Maintenance::StrandedAppearance`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NameCarrier<'a> {
+pub enum NameCarrier<'a> {
     /// A name in a live node's payload; that node carries it.
     Payload {
         /// The node whose payload holds the name.
@@ -970,12 +971,130 @@ impl<'a> NameCarrier<'a> {
     /// answers for both `Strand` and `StrandedAppearance`, and a
     /// caller that needs the carrying node reads the class instead of
     /// the accessor.
-    pub(crate) fn name(self) -> &'a StableName {
+    pub fn name(self) -> &'a StableName {
         match self {
             Self::Payload { name, .. } | Self::Select { name, .. } | Self::Store { name, .. } => {
                 name
             }
         }
+    }
+}
+
+/// **Which of the document's seats read a variable** (VR2) — one
+/// variant per kind of reader, iterated by [`Doc::read_sites`].
+///
+/// Exhaustive the way [`Carrier`] is: [`Doc::reads_in`] maps a kind to
+/// its seats with no wildcard arm, and the roster row's `f6_variants!`
+/// weld writes a second such match, so a variant added here is an
+/// E0004 at both until it says what it reads.
+/// `tests::the_reader_roster_is_what_the_walk_iterates` reds on a
+/// variant missing from [`Readers::ALL`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Readers {
+    /// The nodes' slots and operands ([`Node::exprs`],
+    /// [`Node::operand_rows`]): one site per read, so a node reading a
+    /// variable at two seats reads it twice.
+    Nodes,
+    /// The variables' definitions ([`Doc::definition_reads`]): one site
+    /// per variable a definition reads, however often it reads it. A
+    /// selection only its source's placements' own `on` sides read is
+    /// part of those placements' reading of the source, not a reader
+    /// ([`Doc::own_source_selections`]).
+    Definitions,
+    /// The product slot ([`Doc::product`]): being the product is a use
+    /// (D10 `[operations]`), and the slot reads its body as a node's
+    /// body seat does.
+    Product,
+}
+
+impl Readers {
+    /// Every kind of reader, in the order [`Doc::read_sites`] walks
+    /// them.
+    pub(crate) const ALL: [Readers; 3] = [Readers::Nodes, Readers::Definitions, Readers::Product];
+}
+
+/// **One read of a variable, and the seat reading it** — the element of
+/// [`Doc::read_sites`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadSite {
+    /// A slot or an operand of a live node.
+    Node {
+        /// The node.
+        node: RecipeNodeId,
+        /// The operand seat reading it, `None` for a scalar slot.
+        seat: Option<crate::OperandSlot>,
+        /// The variable it reads.
+        read: VarId,
+    },
+    /// A variable's definition.
+    Definition {
+        /// The variable defined.
+        var: VarId,
+        /// The variable its definition reads.
+        read: VarId,
+    },
+    /// The product slot.
+    Product {
+        /// The body it reads.
+        read: VarId,
+    },
+}
+
+impl ReadSite {
+    /// The variable read.
+    pub(crate) fn read(self) -> VarId {
+        match self {
+            Self::Node { read, .. } | Self::Definition { read, .. } | Self::Product { read } => {
+                read
+            }
+        }
+    }
+}
+
+/// **One operand row of a node and what it reaches**
+/// ([`Doc::operand_reads`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperandRead {
+    /// The seat.
+    pub seat: crate::OperandSlot,
+    /// The variable read there.
+    pub read: VarId,
+    /// The nodes the read reaches, each once; empty for a read this
+    /// document does not resolve, or an instance's read of its own copy.
+    pub reaches: Vec<RecipeNodeId>,
+    /// Whether this is an instance's constraint reading its own copy,
+    /// which reaches no other node.
+    pub own_copy: bool,
+}
+
+/// **Who reads each node** ([`Doc::read_index`]): the inverse of every
+/// node's [`Doc::operand_reads`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadIndex {
+    by_read: BTreeMap<RecipeNodeId, Vec<(RecipeNodeId, crate::OperandSlot)>>,
+    copies: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+}
+
+impl ReadIndex {
+    /// **What reads `node`**: each node with an operand seat reaching it,
+    /// with that seat, readers in id order and each reader's seats in
+    /// field order. A body's placements are its readers at
+    /// [`crate::OperandSlot::Source`], and the placements standing in a
+    /// construction's own space its readers at
+    /// [`crate::OperandSlot::Space`].
+    #[must_use]
+    pub fn read_by(&self, node: RecipeNodeId) -> &[(RecipeNodeId, crate::OperandSlot)] {
+        self.by_read.get(&node).map_or(&[], Vec::as_slice)
+    }
+
+    /// **The placements copying a body of `node`**
+    /// ([`Doc::placements_of`]), in document order. A copy reads the body
+    /// at its source seat, so each is among [`Self::read_by`]'s source
+    /// readers; a copy of one piece of a placement (a pick) reads it
+    /// there too and copies no body of it.
+    #[must_use]
+    pub fn placements_of(&self, node: RecipeNodeId) -> &[RecipeNodeId] {
+        self.copies.get(&node).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -1089,13 +1208,27 @@ impl<P> Doc<P> {
             .collect()
     }
 
-    /// **The placements** (D10), in document order: every `Place` and
-    /// every instance, the nodes whose copies the product is made of
-    /// wherever their space reaches the world.
+    /// **The placements** (D10 `[placement.datums]`: a placement's
+    /// source is a body or nothing), in document order: every node that
+    /// holds a bundle ([`Node::bundle`]) — each `Place`, each instance
+    /// and each datum. [`Self::copies`] is the subset that copies, and
+    /// the read index's [`Self::placements_of`] asks among those.
     pub fn placements(&self) -> Vec<RecipeNodeId> {
         self.nodes
             .iter()
-            .filter(|(_, node)| matches!(node, Node::Place { .. } | Node::InstantiatePart { .. }))
+            .filter(|(_, node)| node.bundle().is_some())
+            .map(|(&id, _)| id)
+            .collect()
+    }
+
+    /// **The placements that make a copy** ([`Node::makes_a_copy`]), in
+    /// document order: every `Place` and every instance, the nodes whose
+    /// copies the product is made of wherever their space reaches the
+    /// world. A datum places a bare frame and is none of them.
+    pub fn copies(&self) -> Vec<RecipeNodeId> {
+        self.nodes
+            .iter()
+            .filter(|(_, node)| node.makes_a_copy())
             .map(|(&id, _)| id)
             .collect()
     }
@@ -1310,6 +1443,9 @@ impl<P> Doc<P> {
     /// every node's slot expressions (a profile's program arguments
     /// among them) and its payload expressions, a reader of a defined
     /// variable reading what its definition reads.
+    /// A node's expressions alone: what can move a node's result, its
+    /// operand rows and the operations it reads included, is
+    /// [`Self::free_reads`].
     pub fn var_readers(&self, var: VarId) -> Vec<RecipeNodeId>
     where
         P: crate::ProfilePayload,
@@ -1357,7 +1493,7 @@ impl<P> Doc<P> {
             Some(VarDef::Defined(expr)) => expr.var_reads(&mut reads),
             Some(VarDef::Index(index)) => {
                 index.count.var_reads(&mut reads);
-                reads.extend(index.within.map(|within| (within, Dimension::Count)));
+                reads.extend(index.after().map(|before| (before, Dimension::Count)));
             }
             Some(VarDef::Select(select)) => {
                 return core::iter::once(select.body.read)
@@ -1435,38 +1571,99 @@ impl<P> Doc<P> {
         !self.var_names.contains_key(&var) && self.free(var).is_some()
     }
 
-    /// **How many readers each variable has** (VR2): each slot holding
-    /// it — a measure's value leaves and an assertion's bound among
-    /// them (VR4) — each operand reading it, and each definition reading
-    /// it, however often that one definition reads it. The one census
-    /// of readers: the VR7 sweep ([`Self::unread_anonymous_vars`]) and
-    /// the share check ([`Self::shared_unnamed_vars`]) both ask it.
+    /// **How many readers each variable has** (VR2): one per read site
+    /// reading it — each slot holding it (a measure's value
+    /// leaves and an assertion's bound among them, VR4), each operand
+    /// reading it, each definition reading it, however often that one
+    /// definition reads it, and the product slot. The one census of
+    /// readers: the VR7 sweep ([`Self::unread_anonymous_vars`]), the
+    /// share check ([`Self::shared_unnamed_vars`]) and [`Self::unused`]
+    /// all ask it.
     pub fn reader_counts(&self) -> BTreeMap<VarId, usize>
     where
         P: crate::ProfilePayload,
     {
         let mut readers: BTreeMap<VarId, usize> = BTreeMap::new();
-        for node in self.nodes.values() {
-            let slots = node.exprs().into_iter().copied();
-            let operands = node.operand_rows().into_iter().map(|(_, var)| var);
-            for var in slots.chain(operands) {
-                *readers.entry(var).or_default() += 1;
-            }
-        }
-        let own = self.own_source_selections();
-        for var in self.vars.keys() {
-            if own.contains(var) {
-                continue;
-            }
-            for read in self
-                .definition_reads(*var)
-                .into_iter()
-                .collect::<BTreeSet<_>>()
-            {
-                *readers.entry(read).or_default() += 1;
-            }
+        for site in self.read_sites() {
+            *readers.entry(site.read()).or_default() += 1;
         }
         readers
+    }
+
+    /// **Whether anything reads `var`** ([`Self::reader_counts`]).
+    #[must_use]
+    pub fn is_read(&self, var: VarId) -> bool
+    where
+        P: crate::ProfilePayload,
+    {
+        self.read_sites().any(|site| site.read() == var)
+    }
+
+    /// **Whether nothing but the product slot reads `var`**: what a door
+    /// that replaces the product, or moves the body it reads, may delete
+    /// or move without stranding another reader.
+    #[must_use]
+    pub fn read_by_nothing_but_the_product(&self, var: VarId) -> bool
+    where
+        P: crate::ProfilePayload,
+    {
+        self.read_sites()
+            .all(|site| site.read() != var || matches!(site, ReadSite::Product { .. }))
+    }
+
+    /// **Every read of a variable the document holds, and the seat
+    /// reading it**: the one enumeration of readers, in [`Readers::ALL`]'s
+    /// order — the nodes in id order, then the definitions in
+    /// declaration order, then the product slot.
+    pub(crate) fn read_sites(&self) -> impl Iterator<Item = ReadSite> + '_
+    where
+        P: crate::ProfilePayload,
+    {
+        Readers::ALL
+            .into_iter()
+            .flat_map(move |readers| self.reads_in(readers))
+    }
+
+    /// The reads ONE kind of reader holds. Exhaustive with no wildcard
+    /// arm, which is what makes [`Readers`] the enumeration.
+    fn reads_in(&self, readers: Readers) -> Box<dyn Iterator<Item = ReadSite> + '_>
+    where
+        P: crate::ProfilePayload,
+    {
+        match readers {
+            Readers::Nodes => Box::new(self.nodes.iter().flat_map(|(&node, held)| {
+                let slots = held.exprs().into_iter().map(|&read| (None, read));
+                let operands = held
+                    .operand_rows()
+                    .into_iter()
+                    .map(|(seat, read)| (Some(seat), read));
+                slots
+                    .chain(operands)
+                    .map(move |(seat, read)| ReadSite::Node { node, seat, read })
+                    .collect::<Vec<_>>()
+            })),
+            Readers::Definitions => {
+                let own = self.own_source_selections();
+                Box::new(
+                    self.vars
+                        .keys()
+                        .copied()
+                        .filter(move |var| !own.contains(var))
+                        .flat_map(|var| {
+                            self.definition_reads(var)
+                                .into_iter()
+                                .collect::<BTreeSet<_>>()
+                                .into_iter()
+                                .map(move |read| ReadSite::Definition { var, read })
+                        }),
+                )
+            }
+            Readers::Product => Box::new(
+                self.product
+                    .into_iter()
+                    .map(|read| ReadSite::Product { read }),
+            ),
+        }
     }
 
     /// **The selections in a source that only that source's placements'
@@ -1533,8 +1730,9 @@ impl<P> Doc<P> {
 
     /// **What the person made and nothing uses** (D10 `[operations]`
     /// "The product"), read off the recipe alone. A use is a read (a
-    /// slot, an operand or a definition reading it), being the product,
-    /// or being what an assertion states, which is a read of its slot.
+    /// slot, an operand, a definition or the product slot reading it,
+    /// [`Self::reader_counts`]), and being what an assertion states is
+    /// a read of its slot.
     /// Reported are the tips: each operation with outputs none of which
     /// is used, in id order, and then each named variable nothing uses
     /// and no reported operation defines, in id order. What a tip reads
@@ -1546,9 +1744,7 @@ impl<P> Doc<P> {
     {
         let readers = self.reader_counts();
         // The world is exempt, named or not: one rule both passes read.
-        let used = |var: &VarId| {
-            *var == VarId::WORLD || readers.contains_key(var) || self.product == Some(*var)
-        };
+        let used = |var: &VarId| *var == VarId::WORLD || readers.contains_key(var);
         let mut defines: BTreeMap<RecipeNodeId, Vec<VarId>> = BTreeMap::new();
         for (&var, held) in &self.vars {
             if let Some((node, _)) = held.def().output() {
@@ -2000,8 +2196,8 @@ impl<P> Doc<P> {
         let mut at = var;
         let mut seen = BTreeSet::new();
         while seen.insert(at) {
-            if let Some(pick) = self.pick(at) {
-                at = pick.placement;
+            if let Some((copy, _)) = self.pick_path(at) {
+                at = copy;
             } else if self.source(at).is_some() {
                 at = self.source_root(at)?;
             } else {
@@ -2109,6 +2305,28 @@ impl<P> Doc<P> {
     /// **The pick `var` is defined by**, if it is one.
     pub fn pick(&self, var: VarId) -> Option<&crate::var::Pick> {
         self.vars.get(&var)?.def().pick()
+    }
+
+    /// **The copy a pick reaches into, and the path it reaches by**: a
+    /// pick of a pick reads the inner piece's piece, so its path is the
+    /// inner pick's then its own, down to the copy no pick defines. The
+    /// one composition every reader of a pick walks, what a pick reads
+    /// ([`Self::read_ports`]) among them. `None` where `var` is no pick;
+    /// a chain of picks that repeats
+    /// (which no door writes) ends at the repeat.
+    #[must_use]
+    pub fn pick_path(&self, var: VarId) -> Option<(VarId, Vec<VarId>)> {
+        self.pick(var)?;
+        let mut path = Vec::new();
+        let mut at = var;
+        let mut seen = BTreeSet::new();
+        while seen.insert(at)
+            && let Some(pick) = self.pick(at)
+        {
+            path.splice(0..0, pick.of.iter().copied());
+            at = pick.placement;
+        }
+        Some((at, path))
     }
 
     /// **The selection `var` is defined by**, if it is one.
@@ -2264,16 +2482,23 @@ impl<P> Doc<P> {
             // alone ([`Self::spaces_read`]).
             _ if space_definer(held).is_some() => None,
             VarDef::Output { node, port } => Some((*node, *port)),
-            // A selection of a source reaches what the source reads, as
-            // a read of the source does: `shell(bracket.top)` depends on
-            // `bracket`'s body, so redefining `bracket` downstream of the
-            // shell is a cycle and the shell evaluates after the body.
-            VarDef::Select(select) if self.source(select.body.read).is_some() => {
+            // A selection reaches what its body read reaches, as a read
+            // of that body does: `shell(bracket.top)` of a source depends
+            // on `bracket`'s body, so redefining `bracket` downstream of
+            // the shell is a cycle and the shell evaluates after the body;
+            // a selection of a pick, on the copy the pick reads.
+            VarDef::Select(select) => {
                 self.push_read_ports(select.body.read, out, seen);
                 None
             }
-            VarDef::Select(select) => self.defined_by(select.body.read),
-            VarDef::Pick(pick) => self.defined_by(pick.placement),
+            // A pick reaches what the copy it reads into reaches: through
+            // a pick of a pick, the outermost copy ([`Self::pick_path`]).
+            VarDef::Pick(_) => {
+                if let Some((copy, _)) = self.pick_path(var) {
+                    self.push_read_ports(copy, out, seen);
+                }
+                None
+            }
             // A source reaches what it reads: through another source, to
             // the operation defining the body.
             VarDef::Source(body) => {
@@ -2323,6 +2548,211 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **The node at which the recipe reads itself, counting a space read
+    /// by name** (D10 `[placement.spaces]`), or `None`: [`Self::read_loop`]
+    /// over [`Self::upstream`] and, besides, each space a node reads by
+    /// name ([`Self::spaces_read`]: a placement's or a datum's target).
+    /// The schedule does not see such a read, since a target is no input
+    /// to its evaluation, but a delete does: it takes the node placed
+    /// into a space with the node defining it
+    /// ([`crate::edit::cascade_delete_order`]). The graph draws no arrow
+    /// for it (a seat reading a space draws none), yet a frame read off a
+    /// datum placed into the space of what is drawn on it reads that
+    /// drawing back. The edit doors refuse an edit that leaves one
+    /// (`EditError::ReadsItsReader`), and the load door a file that holds
+    /// one.
+    pub fn reader_cycle(&self) -> Option<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        self.read_loop(None, None, true).map(ReadLoop::at)
+    }
+
+    /// **Every node that reads `node`, directly or through another
+    /// reader**, `node` left out: the closure of [`Self::inputs_of`] in
+    /// the reader direction, walked once over the reverse of those
+    /// edges. It changes only when the document does: a reader drawn
+    /// every frame holds it per revision.
+    pub fn readers(&self, node: RecipeNodeId, spaces: bool) -> BTreeSet<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut read_by: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
+        for reader in self.ids() {
+            for input in self.inputs_of(reader, spaces) {
+                read_by.entry(input).or_default().push(reader);
+            }
+        }
+        let mut reached = BTreeSet::new();
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            for &reader in read_by.get(&at).into_iter().flatten() {
+                if reader != node && reached.insert(reader) {
+                    stack.push(reader);
+                }
+            }
+        }
+        reached
+    }
+
+    /// **What `id` reads, as edges of the recipe**: [`Self::upstream`],
+    /// then, where `spaces`, each operation defining a space it reads by
+    /// name ([`Self::spaces_read`]) not already among them. The one
+    /// spelling of the edge set every walk over readers takes: the loop
+    /// checks ([`Self::read_loop`]), [`Self::readers`], and a delete's
+    /// walk (`edit::walk_readers`). Empty for a node this document does
+    /// not hold.
+    pub(crate) fn inputs_of(&self, id: RecipeNodeId, spaces: bool) -> Vec<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut inputs = self.upstream(id);
+        if spaces && let Some(node) = self.nodes.get(&id) {
+            for (_, at) in self.spaces_read(node) {
+                if !inputs.contains(&at) {
+                    inputs.push(at);
+                }
+            }
+        }
+        inputs
+    }
+
+    /// **The loop of reads the recipe holds, classified**, or `None`:
+    /// first a loop of [`Self::upstream`] alone ([`ReadLoop::Reads`]),
+    /// then one closed only by a space read by name ([`ReadLoop::Space`]).
+    /// Asked of the document as it stands, or, with `also`, as it would
+    /// be were `also.0` to read `also.1` besides what it reads: the
+    /// question a pick asks before the write that answers it exists.
+    /// Without `spaces` only the first is asked.
+    ///
+    /// The node named is the edit's, not the walk's: a loop of reads
+    /// names `edited` where it is on the loop, else the node the walk
+    /// met again; a loop through a space names the node placed into
+    /// that space — one whose space read closes a loop — `edited` where
+    /// it is one, else the lowest id.
+    pub(crate) fn read_loop(
+        &self,
+        edited: Option<RecipeNodeId>,
+        also: Option<(RecipeNodeId, RecipeNodeId)>,
+        spaces: bool,
+    ) -> Option<ReadLoop>
+    where
+        P: crate::ProfilePayload,
+    {
+        let inputs = |id: RecipeNodeId, spaces: bool| {
+            let mut inputs = self.inputs_of(id, spaces);
+            if let Some((reader, read)) = also
+                && reader == id
+                && !inputs.contains(&read)
+            {
+                inputs.push(read);
+            }
+            inputs
+        };
+        if let Some(cycle) = self.cycle_over(|id| inputs(id, false)) {
+            let at = edited
+                .filter(|edited| cycle.contains(edited))
+                .unwrap_or(cycle[0]);
+            return Some(ReadLoop::Reads(at));
+        }
+        if !spaces {
+            return None;
+        }
+        self.cycle_over(|id| inputs(id, true))?;
+        // A loop through a space and none through reads alone: every
+        // such loop crosses a space read that is no read, and its reader
+        // is the node placed. One whose space read closes a loop is one
+        // whose space's definer is reached back from it.
+        let placed: Vec<RecipeNodeId> = self
+            .ids()
+            .into_iter()
+            .filter(|&id| {
+                let reads = inputs(id, false);
+                let closing: Vec<RecipeNodeId> = inputs(id, true)
+                    .into_iter()
+                    .filter(|at| !reads.contains(at))
+                    .collect();
+                !closing.is_empty() && self.reaches(id, &closing, |n| inputs(n, true))
+            })
+            .collect();
+        let at = edited
+            .filter(|edited| placed.contains(edited))
+            .or_else(|| placed.first().copied())?;
+        Some(ReadLoop::Space(at))
+    }
+
+    /// Whether a walk of `inputs` from any of `from` reaches `to`.
+    fn reaches(
+        &self,
+        to: RecipeNodeId,
+        from: &[RecipeNodeId],
+        inputs: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
+    ) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut stack = from.to_vec();
+        while let Some(at) = stack.pop() {
+            if at == to {
+                return true;
+            }
+            if seen.insert(at) {
+                stack.extend(inputs(at));
+            }
+        }
+        false
+    }
+
+    /// **A loop of `inputs`**, `None` where there is none: an iterative
+    /// three-colour walk in id order of roots, answering the open walk
+    /// from the node met again, each node reading the next and the last
+    /// the first. A node's inputs are asked once, when the walk enters
+    /// it, so no table of every node's inputs is built first.
+    fn cycle_over(
+        &self,
+        inputs: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
+    ) -> Option<Vec<RecipeNodeId>> {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Color {
+            White,
+            Grey,
+            Black,
+        }
+        let mut color: BTreeMap<RecipeNodeId, Color> =
+            self.ids().iter().map(|&id| (id, Color::White)).collect();
+        for root in self.ids() {
+            if color.get(&root) != Some(&Color::White) {
+                continue;
+            }
+            // Stack of (node, its inputs, next-input-index) frames.
+            let mut stack = vec![(root, inputs(root), 0usize)];
+            color.insert(root, Color::Grey);
+            while let Some((id, ins, next)) = stack.last_mut() {
+                let Some(&input) = ins.get(*next) else {
+                    color.insert(*id, Color::Black);
+                    stack.pop();
+                    continue;
+                };
+                *next += 1;
+                match color.get(&input) {
+                    Some(Color::Grey) => {
+                        let from = stack
+                            .iter()
+                            .position(|(at, _, _)| *at == input)
+                            .unwrap_or(0);
+                        return Some(stack[from..].iter().map(|(at, _, _)| *at).collect());
+                    }
+                    Some(Color::White) => {
+                        color.insert(input, Color::Grey);
+                        stack.push((input, inputs(input), 0));
+                    }
+                    // Black (done) or a ref outside the map (dangling —
+                    // reported by ref checks, not the cycle walk).
+                    _ => {}
+                }
+            }
+        }
+        None
+    }
+
     /// **The operations `node` depends on** (D10: reading is the only
     /// dependency): the operations defining the variables its operands
     /// read ([`Node::operand_rows`]), then those defining the measured
@@ -2348,6 +2778,70 @@ impl<P> Doc<P> {
             .map_or_else(Vec::new, |n| self.upstream_of(node, n))
     }
 
+    /// **The free variables each node reads**, directly, through
+    /// definitions, or through the operations it reads (D10: reading is
+    /// the only dependency), for every node of the document: what can
+    /// move the node's result. [`Self::var_readers`] is the narrower
+    /// question an edit asks, which nodes' own expressions read one
+    /// variable, and follows neither operand rows nor operations.
+    ///
+    /// A node's own reads are `Doc::read_sites`'s node arm, its
+    /// expressions and its operand rows, each followed through its
+    /// definition ([`Self::definition_reads`]) down to free variables.
+    /// The operations it reads are [`Self::upstream`]'s, the edges it is
+    /// scheduled by, and it reads what each of them reads.
+    pub fn free_reads(&self) -> BTreeMap<RecipeNodeId, BTreeSet<VarId>>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut sets: BTreeMap<RecipeNodeId, BTreeSet<VarId>> = BTreeMap::new();
+        let mut operations: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
+        for (&id, node) in &self.nodes {
+            let mut free = BTreeSet::new();
+            let mut seen = BTreeSet::new();
+            let mut stack: Vec<VarId> = node
+                .exprs()
+                .into_iter()
+                .copied()
+                .chain(node.operand_rows().into_iter().map(|(_, var)| var))
+                .collect();
+            while let Some(var) = stack.pop() {
+                if !seen.insert(var) {
+                    continue;
+                }
+                match self.vars.get(&var).map(Var::def) {
+                    Some(VarDef::Free(_)) => {
+                        free.insert(var);
+                    }
+                    Some(_) => stack.extend(self.definition_reads(var)),
+                    None => {}
+                }
+            }
+            sets.insert(id, free);
+            operations.insert(id, self.upstream_of(id, node));
+        }
+        // To a fixed point rather than in an evaluation's order: the set
+        // is the document's, whether or not it schedules.
+        loop {
+            let mut grew = false;
+            for (id, read) in &operations {
+                let theirs: BTreeSet<VarId> = read
+                    .iter()
+                    .filter_map(|operation| sets.get(operation))
+                    .flatten()
+                    .copied()
+                    .collect();
+                let mine = sets.entry(*id).or_default();
+                let before = mine.len();
+                mine.extend(theirs);
+                grew |= mine.len() != before;
+            }
+            if !grew {
+                return sets;
+            }
+        }
+    }
+
     /// [`Self::upstream`] of a node read in this document at `id`, live
     /// or not.
     ///
@@ -2370,8 +2864,7 @@ impl<P> Doc<P> {
             .operand_rows()
             .into_iter()
             .filter(|&(seat, var)| !crate::mate::solve::own_copy_side(self, id, seat, var))
-            .flat_map(|(_, var)| self.read_ports(var))
-            .map(|(at, _)| at)
+            .flat_map(|(_, var)| self.port_reaches(var))
             .chain(observed);
         for id in at {
             if !out.contains(&id) {
@@ -2379,6 +2872,162 @@ impl<P> Doc<P> {
             }
         }
         out
+    }
+
+    /// **What `node` reads, seat by seat**: each operand row
+    /// ([`Node::operand_rows`], in field order) with the nodes its read
+    /// reaches ([`Self::port_reaches`], then a space's definer). Empty
+    /// for a node this document does not hold.
+    pub fn operand_reads(&self, node: RecipeNodeId) -> Vec<OperandRead>
+    where
+        P: crate::ProfilePayload,
+    {
+        let Some(held) = self.nodes.get(&node) else {
+            return Vec::new();
+        };
+        held.operand_rows()
+            .into_iter()
+            .map(|(seat, read)| {
+                let own_copy = crate::mate::solve::own_copy_side(self, node, seat, read);
+                let mut reaches = match own_copy {
+                    true => Vec::new(),
+                    false => self.port_reaches(read),
+                };
+                // A space holds nothing, so no port reaches it; it is read
+                // by name, and its definer is what reads it
+                // ([`Self::spaces_read`]).
+                let space = self.vars.get(&read).and_then(space_definer);
+                reaches.extend(space.filter(|at| !reaches.contains(at)));
+                OperandRead {
+                    seat,
+                    read,
+                    reaches,
+                    own_copy,
+                }
+            })
+            .collect()
+    }
+
+    /// **The operations a read of `var` reaches through its ports**
+    /// ([`Self::read_ports`]), each once, in read order: the dependency
+    /// half of what a read reaches, which [`Self::upstream_of`] and
+    /// [`Self::operand_reads`] both read.
+    fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+        let mut out: Vec<RecipeNodeId> = Vec::new();
+        for (at, _) in self.read_ports(var) {
+            if !out.contains(&at) {
+                out.push(at);
+            }
+        }
+        out
+    }
+
+    /// **Who reads what, over the whole document, built once**: every
+    /// node's [`Self::operand_reads`] inverted, and every placement under
+    /// the node whose body it copies ([`Self::copied_node`]). One walk of
+    /// the nodes; a caller asking of many nodes asks the index.
+    pub fn read_index(&self) -> ReadIndex
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut index = ReadIndex::default();
+        for &reader in self.nodes.keys() {
+            for OperandRead { seat, reaches, .. } in self.operand_reads(reader) {
+                for at in reaches {
+                    index.by_read.entry(at).or_default().push((reader, seat));
+                }
+            }
+            if let Some(copied) = self.copied_node(reader) {
+                index.copies.entry(copied).or_default().push(reader);
+            }
+        }
+        index
+    }
+
+    /// **What reads `node`**, for one question: each node with an operand
+    /// seat whose read reaches it ([`Self::operand_reads`]), with that
+    /// seat — what [`ReadIndex::read_by`] answers for every node at once.
+    pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
+    where
+        P: crate::ProfilePayload,
+    {
+        self.nodes
+            .keys()
+            .flat_map(|&reader| {
+                self.operand_reads(reader)
+                    .into_iter()
+                    .filter(|read| read.reaches.contains(&node))
+                    .map(move |read| (reader, read.seat))
+            })
+            .collect()
+    }
+
+    /// **The placements copying a body of `node`**, in document order,
+    /// for one question: each of [`Self::copies`] whose
+    /// [`Self::copied_node`] is `node` — what [`ReadIndex::placements_of`]
+    /// answers for every node at once. Every `placements_of` question
+    /// asks among the copies: a datum is a placement ([`Self::placements`])
+    /// that copies nothing, so it is the placement of no body.
+    pub fn placements_of(&self, node: RecipeNodeId) -> Vec<RecipeNodeId> {
+        self.copies()
+            .into_iter()
+            .filter(|&placement| self.copied_node(placement) == Some(node))
+            .collect()
+    }
+
+    /// **The node whose body the placement `placement` copies**: the
+    /// operation defining the body its source reads at the end of its
+    /// sources ([`Self::copy_chain`]). `None` for a node that copies
+    /// nothing, and for a pick's copy: a copy of one piece of another
+    /// placement reads that placement ([`Self::read_by`]) and copies no
+    /// body of it.
+    fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+        let root = *self.copy_chain(self.copied_read(placement)?).last()?;
+        self.vars.get(&root)?.def().output().map(|(node, _)| node)
+    }
+
+    /// **The placements copying `var`**, in document order: each whose
+    /// source's read passes through `var` ([`Self::copy_chain`]). A
+    /// member read of a family copies the family, so a copy of `xs[k]`
+    /// is a copy of `xs` and of the body `xs` reads; a copy of one piece
+    /// of a placement (a pick) is no copy of it. The takeover's
+    /// narrower question is [`Self::plain_copies_of`].
+    pub fn placements_of_var(&self, var: VarId) -> Vec<RecipeNodeId> {
+        self.copies()
+            .into_iter()
+            .filter(|&placement| {
+                self.copied_read(placement)
+                    .is_some_and(|read| self.copy_chain(read).contains(&var))
+            })
+            .collect()
+    }
+
+    /// **The placements whose source reaches the source `source` down
+    /// plain reads** (`take_over::sources_reading`), in document order:
+    /// what follows a redefinition of `source`. A member source (`m =
+    /// xs[k]`) is redefined with its family rather than handed on, so
+    /// the walk stops at one.
+    pub fn plain_copies_of(&self, source: VarId) -> Vec<RecipeNodeId> {
+        let plain = crate::take_over::sources_reading(self, source);
+        self.copies()
+            .into_iter()
+            .filter(|&placement| {
+                self.copied_read(placement)
+                    .is_some_and(|read| plain.contains_key(&read))
+            })
+            .collect()
+    }
+
+    /// **The variables a copy's source read passes through**, in read
+    /// order: each source down its definitions ([`Self::source_steps`],
+    /// `m`, `xs` for `m = xs[1]`, `xs = Row`), then the first read below
+    /// them that is no source (Row's body), the body copied.
+    fn copy_chain(&self, read: VarId) -> Vec<VarId> {
+        self.source_steps(read)
+            .iter()
+            .map(|&(at, _)| at)
+            .chain(self.source_root(read))
+            .collect()
     }
 
     /// **What is wrong with reading `held` at a seat admitting
@@ -2389,8 +3038,9 @@ impl<P> Doc<P> {
     /// each door's own question, asked before. The world defines no
     /// variable, so no read reaches it (D10).
     ///
-    /// A `Body` that reaches an index is a family of bodies (D10
-    /// `[repetition]`), so a seat admitting `Bodies` admits it.
+    /// A `Body` a binder yields is a family of bodies to every reader
+    /// (D10 `[repetition]`): a seat admitting `Bodies` admits it, and a
+    /// seat admitting one `Body` refuses it by kind, found `Bodies`.
     pub(crate) fn read_fault(
         &self,
         var: VarId,
@@ -2405,10 +3055,25 @@ impl<P> Doc<P> {
         // reaches an index; a source whose body is gone is its readers'
         // strand (VR7), which refuses at evaluation and is asked no kind at
         // rest: a delete leaves it, and the load keeps what the delete left.
+        let yielded = || {
+            let read = self.through_sources(var);
+            !read.is_indexed() && self.yielding(read.read).is_some()
+        };
+        // A mate side's selection reads a pattern whole, its names
+        // saying which member (`selection_body_kind`).
+        if held.kind() == crate::VarKind::Body
+            && expected != crate::SlotKind::Placeable
+            && expected.admits(held)
+            && yielded()
+        {
+            return Some(ReadFault::Kind {
+                found: crate::VarKind::Bodies,
+            });
+        }
         let family = || {
             held.kind() == crate::VarKind::Body
                 && expected == crate::SlotKind::Is(crate::VarKind::Bodies)
-                && (!self.var_reach(var).is_none()
+                && (yielded()
                     || (held.def().source().is_some() && self.unresolved_read(var).is_some()))
         };
         (!expected.admits(held) && !family()).then_some(ReadFault::Kind { found: held.kind() })
@@ -2427,8 +3092,17 @@ impl<P> Doc<P> {
         if found == 0 || self.unresolved_read(read).is_some() {
             return None;
         }
-        let rank = self.var_reach(read).chain().map_or(0, <[VarId]>::len);
+        let rank = self
+            .yielding(self.through_sources(read).read)
+            .map_or(0, |binder| self.binder_indices(binder).len());
         (found != rank).then_some(rank)
+    }
+
+    /// **The variable `node`'s first port defines** ([`Self::output`]
+    /// at port `0`), if `node` is live and has a port.
+    #[must_use]
+    pub fn first_output(&self, node: RecipeNodeId) -> Option<VarId> {
+        self.output(node, 0)
     }
 
     /// **The variable port `port` of `node` defines**
@@ -2684,23 +3358,25 @@ impl<P> Doc<P> {
     /// an operation's output as the value of its operation, and an
     /// unnamed definition as the value its one reader reads (VR7: it is
     /// spoken by its reader).
-    pub fn spoken_value(&self, id: VarId) -> String
+    pub fn spoken_value(&self, id: VarId) -> crate::Sentence
     where
         P: crate::ProfilePayload,
     {
-        if let Some(name) = self.var_names.get(&id) {
-            return name.to_string();
-        }
-        if let Some(node) = self.operation_of(id) {
-            return format!("the value of {}", self.spoken(node));
+        let by = crate::Speaker::of(self);
+        if let Some(node) = self.operation_of(id)
+            && !self.var_names.contains_key(&id)
+        {
+            return sentence!("the value of ", by.node(node));
         }
         match self
             .nodes
             .iter()
             .find(|(_, node)| node.exprs().contains(&&id))
         {
-            Some((&reader, _)) => format!("the value {} reads", self.spoken(reader)),
-            None => self.spoken_var(id).to_string(),
+            Some((&reader, _)) if !self.var_names.contains_key(&id) => {
+                sentence!("the value ", by.node(reader), " reads")
+            }
+            _ => sentence!(by.var(&self.spoken_var(id))),
         }
     }
 
@@ -3036,7 +3712,7 @@ impl<P> Doc<P> {
                 let v = match *free {
                     FreeVar::Continuous { dim, value, .. } => ParamValue::Continuous {
                         dim,
-                        value: T::from_f64(value),
+                        value: crate::expr::authored(value),
                     },
                     FreeVar::Count { value } => ParamValue::Count(value),
                 };
@@ -3333,11 +4009,30 @@ pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
     }
 }
 
+/// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadLoop {
+    /// A loop of [`Doc::upstream`] alone, named by a node on it.
+    Reads(RecipeNodeId),
+    /// A loop only a space read by name closes, named by the node
+    /// placed into that space.
+    Space(RecipeNodeId),
+}
+
+impl ReadLoop {
+    /// The node the refusal names.
+    pub(crate) fn at(self) -> RecipeNodeId {
+        match self {
+            Self::Reads(at) | Self::Space(at) => at,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::panic, clippy::expect_used)]
 
-    use super::{Carrier, Doc, NameCarrier};
+    use super::{Carrier, Doc, NameCarrier, Readers};
     use crate::appearance::AppearanceRecord;
     use crate::ident::{ContentPin, DocRef, DocumentId};
     use crate::names::{EntityKind, FaceName, StableName};
@@ -3351,6 +4046,12 @@ mod tests {
         /// leaves it non-exhaustive, and the census below compares
         /// this roster against [`Carrier::ALL`] in both directions.
         const CARRIER: Carrier = [Payloads, Selections, Appearance];
+    }
+
+    test_utils::f6_variants! {
+        /// **The document's kinds of reader**, welded to [`Readers`] as
+        /// [`CARRIER`] is to [`Carrier`].
+        const READERS: Readers = [Nodes, Definitions, Product];
     }
 
     fn name(node: u64, kind: EntityKind) -> StableName {
@@ -3396,6 +4097,29 @@ mod tests {
     /// about the two that exist — a carrying node or none — and a
     /// third that is neither is a design question this row cannot
     /// pose, only the build it breaks can.
+    /// **A kind of reader [`Readers::ALL`] does not name never walks**:
+    /// [`Doc::read_sites`] is driven by the array, as
+    /// [`Doc::name_carriers`] is by [`Carrier::ALL`] (the row below says
+    /// why the compiler does not hold this half).
+    #[test]
+    fn the_reader_roster_is_what_the_walk_iterates() {
+        let walked: Vec<String> = Readers::ALL
+            .iter()
+            .map(test_utils::f6::variant_identifier)
+            .collect();
+        let walked: Vec<&str> = walked.iter().map(String::as_str).collect();
+        if let Some(report) = test_utils::census::set_difference(
+            READERS.identifiers(),
+            &walked,
+            "the `Readers` roster and `Readers::ALL` disagree",
+            "in `Readers::ALL` and absent from the roster",
+            "in the roster and absent from `Readers::ALL`, which is what `Doc::read_sites` \
+             iterates — so this reader is never counted",
+        ) {
+            panic!("{report}");
+        }
+    }
+
     #[test]
     fn the_carrier_roster_is_what_the_walk_iterates() {
         let walked: Vec<String> = Carrier::ALL
@@ -3666,7 +4390,8 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
         // than recursing.
         self.memo.insert(id, None);
         let space = match self.doc.nodes.get(&id)? {
-            Node::Place { target, .. } | Node::InstantiatePart { target, .. } => Some(*target),
+            // A copy, or a datum's frame, is in its placement's target.
+            node if let Some(&target) = node.placement_target() => Some(target),
             // A `new_space()` defines a space and builds no body.
             Node::Space => None,
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
@@ -3752,17 +4477,8 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             [a, b, ..] => Some((*a, *b)),
             _ => None,
         };
-        match node {
-            Node::Place {
-                target,
-                constraints,
-                source: _,
-            } => self.targets_fault(*target, constraints),
-            Node::InstantiatePart {
-                target,
-                constraints,
-                ..
-            } => self.targets_fault(*target, constraints),
+        match (node.placement_target(), node.bundle()) {
+            (Some(&target), Some(constraints)) => self.targets_fault(target, constraints),
             _ => {
                 let reads = self.reached_all(node.operand_rows().into_iter().map(|(_, var)| var));
                 two(&reads)

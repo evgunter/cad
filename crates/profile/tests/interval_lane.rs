@@ -12,7 +12,7 @@
 use crate::common;
 
 use common::{annulus, lift, near_tangent_hole, profile, rect, tangent_hole, tol};
-use geom_core::{ErrorTextReading, Interval, Real, Sign};
+use geom_core::{ArcSweep, ErrorTextReading, Interval, Real, Sign};
 use geom_core::{Point2, Tol};
 use profile::{LoopRole, ProfileError, SegmentKind};
 
@@ -27,7 +27,7 @@ fn rectangle_validates_at_interval() {
         vp.loops()[0]
             .segments()
             .iter()
-            .all(|s| matches!(s.kind, SegmentKind::Line))
+            .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
     );
     // The canonical start's enclosure is the exact point (0, 0).
     let v0 = vp.loops()[0].vertices()[0];
@@ -43,11 +43,11 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
         .expect("annulus must validate at Interval");
     assert_eq!(vp.loops()[0].role(), LoopRole::Outer);
     assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
-    for (li, want) in [(0usize, Sign::Positive), (1, Sign::Negative)] {
+    for (li, want) in [(0usize, ArcSweep::Ccw), (1, ArcSweep::Cw)] {
         for s in vp.loops()[li].segments() {
             match s.kind {
                 SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
-                SegmentKind::Line => panic!("annulus segments are arcs"),
+                SegmentKind::Line { .. } => panic!("annulus segments are arcs"),
             }
         }
     }
@@ -89,6 +89,61 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         }
         other => panic!("expected escalation, got {other:?}"),
     }
+}
+
+/// **A hole that is one circle is read as a disc, not crossed by a
+/// ray.** The first candidate ray (0.5 rad) from the square's
+/// representative corner `(0, 0)` passes the centre `(1, 1)` at
+/// `cos 0.5 − sin 0.5 ≈ 0.398`, so over a hole radius
+/// `r ∈ [0.396, 0.416]` the ray's carrier truly crosses the circle at some members and
+/// misses it at others: a question about a ray the containment never
+/// needed, whose answer turns over the box while the containment does
+/// not. The square's corner is decided outside the hole's circle
+/// instead, and nothing escalates. The loops are taken as constructed
+/// at the symbolic scalar over the box, as the evaluator hands them.
+#[test]
+fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let ((role, escalations), _) =
+        geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let r = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("hole_r")),
+                Interval::from_bounds(0.396_25, 0.416_25),
+                0.396_25,
+                0.416_25,
+            );
+            let at = |v: f64| match v {
+                0.406_25 => r,
+                0.593_75 => Sym::from_f64(1.0) - r,
+                1.406_25 => Sym::from_f64(1.0) + r,
+                v => Sym::from_f64(v),
+            };
+            let loops = [
+                rect(0.0, 0.0, 2.0, 2.0),
+                common::circle_h(1.0, 1.0, 0.406_25),
+            ]
+            .iter()
+            .map(|lp| profile::ConstructedLoop::fixture(lp.fixture_at(at), Vec::new()))
+            .collect();
+            let bracket = Bracket::open();
+            let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops)
+                .validate(tol())
+                .expect("a square with a circle hole over a radius box validates");
+            let escalations: Vec<&'static str> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(|e| e.predicate())
+                .collect();
+            (vp.loops()[1].role(), escalations)
+        });
+    assert_eq!(role, LoopRole::Hole);
+    assert!(escalations.is_empty(), "escalated: {escalations:?}");
 }
 
 #[test]
@@ -145,7 +200,7 @@ fn tangent_joints_are_derived_alike_at_interval() {
     );
 
     // Joint 1 is a corner.
-    fn lie<T: Real>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
+    fn lie<T: geom_core::Decide>(lp: profile::ProfileLoop<T>) -> profile::ConstructedLoop<T> {
         profile::ConstructedLoop::fixture(lp, vec![1, 3, 4])
     }
     let at_f64 =
@@ -154,7 +209,9 @@ fn tangent_joints_are_derived_alike_at_interval() {
             .expect_err("must refuse at f64");
     let at_iv = profile::ConstructedProfile::new(
         profile::SketchPlane::xy(),
-        vec![lie(common::bracket().map_scalar(Interval::from_f64))],
+        vec![lie(
+            common::bracket().fixture_at(geom_core::Interval::from_f64)
+        )],
     )
     .validate(tol())
     .expect_err("must refuse at Interval");
@@ -247,7 +304,11 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
         .map(|f| (f.fit_in, f.fit_out))
         .collect();
     assert_eq!(fits, [(Sign::Zero, Sign::Zero)], "both runs are absent");
-    assert_eq!(closed.loop_.as_loop().vertices().len(), 2, "the half disc");
+    assert_eq!(
+        closed.loop_.clone().into_loop().vertices().len(),
+        2,
+        "the half disc"
+    );
     let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), vec![closed.loop_])
         .validate(tol())
         .expect("the half disc validates at Interval");
@@ -325,9 +386,10 @@ fn vesica_near_pick_agrees_with_the_f64_lane_at_interval() {
         .enumerate()
     {
         let mut channels = vec![("x", a.x, b.x), ("y", a.y, b.y)];
-        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) =
-            (f.loop_.segments()[k], iv.loop_.segments()[k])
-        {
+        if let (profile::Segment::Arc(e), profile::Segment::Arc(i)) = (
+            f.loop_.segments()[k].segment(),
+            iv.loop_.segments()[k].segment(),
+        ) {
             channels.push(("sweep", e.sweep, i.sweep));
         }
         for (what, exact, enc) in channels {
@@ -450,7 +512,6 @@ fn the_value_channel_refuses_an_arc_carrier_at_its_segment() {
 /// refuses as the tangent it is, with a margin narrow around zero.
 #[test]
 fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
-    use geom_core::Bounds;
     use std::f64::consts::{FRAC_PI_2, PI};
     let t = Tol::witness();
     let one = |v: f64| Interval::from_f64(v);
@@ -527,12 +588,14 @@ fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
         .expect("the computed point beside (1, 3)")
         .line_to(ip2(0.0, 3.0), t)
         .expect_err("a chord continuing the incoming direction is a tangent junction");
-    let profile::PathError::JunctionTangent { margin, .. } = err else {
-        panic!("expected the tangent refusal, got {err:?}");
+    let profile::PathError::JunctionTurnWithinTolerance { turn } = err else {
+        panic!("expected the zero-turn refusal, got {err:?}");
     };
+    let (lo, hi) = turn.sin_turn.pinned_ends();
     assert!(
-        margin.lo() <= 0.0 && 0.0 <= margin.hi() && margin.hi() - margin.lo() < 1e-12,
-        "the tangent junction's turn margin encloses zero narrowly, got {margin:?}"
+        lo <= 0.0 && 0.0 <= hi && hi - lo < 1e-12,
+        "the tangent junction's turn encloses zero narrowly, got {:?}",
+        turn.sin_turn
     );
 }
 

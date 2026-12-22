@@ -58,14 +58,14 @@ pub fn document() -> CorpusDoc {
     });
     let placed = r.against(cylinder, boss, &Frame::IDENTITY);
     let whole = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![cylinder.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![cylinder.into(), placed.into()]),
     });
     r.place_part(whole);
 
     CorpusDoc {
         name: "boss_tangent_by_value",
         about: "a boss whose wall's offset is typed equal to a cylinder's radius, unioned",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: None, // the cylinder is π-valued

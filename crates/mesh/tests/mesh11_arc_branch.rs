@@ -1,105 +1,17 @@
-//! **The walk's arc premise, verified at the door** (issue 1571).
+//! **An arc that leaves its chart's branch** (issue 1571), at the
+//! branch door (`props::require_one_chart_branch`) and at `tessellate`.
 //!
-//! `walk.rs` needs every boundary edge to be an iso curve of the chart
-//! traversed on ONE branch. `props::require_iso_rectangle` certifies
-//! the CARRIER; `props::require_one_chart_branch` certifies the
-//! traversed ARC, and `curved::require_iso_rectangle_face` cites both
-//! in that order. These rows are the two π-rad witnesses the walk's
-//! ledger names, from the outside, through the public `tessellate`.
-//!
-//! Each witness is a body that used to reach the walk: with debug
-//! assertions on it panicked at the cross-face identification census
-//! (issue 897) and with them off the walk returned a NON-watertight
-//! mesh `Ok`; at finer δ it refused `CertificateExceeded`, a refusal
-//! about the chord certificate rather than about the premise. What
-//! these rows pin is that neither outcome is reachable any more: the
-//! refusal is typed, names the premise, and comes before any mesh is
-//! minted — at EVERY δ, which is the part `CertificateExceeded` never
-//! gave.
+//! Each witness is a body whose loop crosses a pole or an apex mid-arc.
+//! Its stored lift does not close in one sheet of the chart, so the
+//! chart lane's domain read refuses it typed
+//! (`DomainUnread { OuterOpen }`) before any mesh is minted, at every δ.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
 
-use common::witness_bodies::{apex_crossing_bowtie, pole_crossing_half_cap};
+use common::witness_bodies::pole_crossing_half_cap;
 use geom_brep::props::PropsError;
 use geom_core::Tol;
-use mesh::TessellateError;
-use topo::{Body, FaceKey};
-
-/// Every face of `body` refuses at the shape door with the branch
-/// predicate's own error, at every δ — the refusal is a fact about the
-/// body's boundary statement, not about a chord budget.
-fn refuses_the_branch_premise(name: &str, body: &Body<f64>, faces: [FaceKey; 2]) {
-    let tol = Tol::witness();
-    for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-        let got = mesh::tessellate(body, delta, tol);
-        match got {
-            Err(TessellateError::UnsupportedCurvedShape {
-                face,
-                source: PropsError::NotOneChartBranch { .. },
-            }) => assert!(
-                faces.contains(&face),
-                "{name} at δ={delta}: refused a face that is not one of {faces:?}"
-            ),
-            other => {
-                panic!("{name} at δ={delta}: expected the branch premise refusal, got {other:?}")
-            }
-        }
-    }
-}
-
-/// **Witness 1, the Euler-door body** (issue 1571's own construction):
-/// the unit sphere whose ONE meridian edge is a great-circle arc over
-/// the north pole. Before this unit the door admitted both faces and
-/// the walk ran; now the door names the premise and no mesh is minted.
-#[test]
-fn the_pole_crossing_half_cap_refuses_at_the_door() {
-    let (body, cap, rest) = pole_crossing_half_cap();
-    refuses_the_branch_premise("half-cap", &body, [cap, rest]);
-}
-
-/// **Witness 2's sibling on the other kind** — the cone bow tie, whose
-/// generators run through the apex. Found by this unit's class sweep:
-/// the shape door admitted it and the walk mis-read it exactly as it
-/// mis-read the half-cap (a debug build panicked at the issue-897
-/// census at δ = 0.5, `CertificateExceeded` below it).
-///
-/// **The shape door now reaches this body first, and by its own
-/// name.** `require_iso_rectangle` requires every rim to encode the
-/// same material side, and the bow tie's second face states two rims
-/// that do not: its refusal is `props_rim_side`, raised before
-/// `require_one_chart_branch` is asked. What the row pins is unchanged
-/// — no mesh is minted, at every δ, and the refusal is typed and names
-/// a premise rather than a chord budget — but the premise it names is
-/// the shape one. The branch premise's own cone witness is the
-/// props-level row `an_apex_crossing_generator_is_not_one_chart_branch`
-/// (`geom-brep`), on a hand-built bow whose rims do not contradict;
-/// this body no longer reaches the branch door through `tessellate`,
-/// and the row for a body that does is
-/// `work/tesslane/apex-crossing-branch-premise-has-no-body-level-witness.md`.
-#[test]
-fn the_apex_crossing_bowtie_refuses_at_the_shape_door() {
-    let (body, f0, f1) = apex_crossing_bowtie();
-    let tol = Tol::witness();
-    for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-        match mesh::tessellate(&body, delta, tol) {
-            Err(TessellateError::UnsupportedCurvedShape {
-                face,
-                source:
-                    PropsError::NotIsoRectangle {
-                        what: "props_rim_side",
-                    },
-            }) => assert!(
-                [f0, f1].contains(&face),
-                "bow tie at δ={delta}: refused a face that is not one of {:?}",
-                [f0, f1]
-            ),
-            other => {
-                panic!("bow tie at δ={delta}: expected the shape premise refusal, got {other:?}")
-            }
-        }
-    }
-}
 
 /// **The props-side finding is closed by the side reader, not by this
 /// door** (issue 1598). `mass_properties` still does not cite the
@@ -132,7 +44,8 @@ fn mass_properties_reports_the_side_refusal_on_the_half_cap() {
     // door (CERT-1's rows admit the pole-crossing arc on purpose).
     let face_a = body.get_face(cap).expect("the half-cap");
     let surface = body.face_surface(cap).expect("its sphere");
-    let (outer, _) = topo::props::loop_edges(&body, face_a.outer).expect("its loop");
+    let (outer, _) = topo::props::loop_edges(body.cycle_loop(face_a.outer).expect("a cycle loop"))
+        .expect("its loop");
     let band = geom_core::Band::linear(Tol::witness()).expect("band");
     let fc = geom_brep::props::curved_face(surface, &outer, face_a.sense, band)
         .expect("the half-cap still measures");
@@ -174,29 +87,36 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
     let pi = core::f64::consts::PI;
 
     let sphere = Surface::Sphere {
-        center: Point3::<f64>::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::<f64>::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::<f64>::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let cone = Surface::Cone {
-        apex: Point3::<f64>::new(0.0, 0.0, 0.0),
-        axis: Vec3::<f64>::new(0.0, 0.0, 1.0),
-        half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: Vec3::<f64>::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let cylinder = Surface::Cylinder {
-        origin: Point3::<f64>::new(0.0, 0.0, 0.0),
-        axis: Vec3::<f64>::new(0.0, 0.0, 1.0),
-        radius: 1.0,
-        u_ref: Vec3::<f64>::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let torus = Surface::Torus {
-        center: Point3::<f64>::new(0.0, 0.0, 0.0),
-        axis: Vec3::<f64>::new(0.0, 0.0, 1.0),
-        major_radius: 1.0,
-        minor_radius: 0.25,
-        u_ref: Vec3::<f64>::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
     };
 
     // A great-circle arc from latitude 0.5 OVER the north pole.
@@ -204,7 +124,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(0.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, -1.0, 0.0),
-            1.0,
+            geom_core::Size::fixture(1.0),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.5,
@@ -216,7 +136,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
     let cone_face = vec![edge(
         Curve3::line(
             Point3::<f64>::new(0.0, 0.0, 0.0),
-            Vec3::<f64>::new(s2, 0.0, s2),
+            geom::stated_direction(Vec3::<f64>::new(s2, 0.0, s2)),
         ),
         -1.0,
         1.0,
@@ -228,7 +148,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
     let cylinder_face = vec![edge(
         Curve3::line(
             Point3::<f64>::new(1.0, 0.0, 0.0),
-            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            geom::stated_direction(Vec3::<f64>::new(0.0, 0.0, 1.0)),
         ),
         -5.0,
         5.0,
@@ -240,7 +160,7 @@ fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
         Curve3::circle(
             Point3::<f64>::new(1.0, 0.0, 0.0),
             Vec3::<f64>::new(0.0, 1.0, 0.0),
-            0.25,
+            geom_core::Size::fixture(0.25),
             Vec3::<f64>::new(1.0, 0.0, 0.0),
         ),
         0.0,

@@ -1,57 +1,127 @@
 # SCALAR — the plan
 
-The scalar doors and the readers over them: the certified-door family, margins and their recourse, unit directions, and the box driver's readings.
+The scalar doors and the readers over them: the certified-door family,
+margins and their recourse, unit directions, and the box driver's
+readings.
 
-Opened 2026-10-10 by FLUX's priority-seam cut (`work/README.md`,
-Track size), when FLUX measured 125.5 budget points against 30. FLUX
-kept the curved closed-form arms. Nothing dispatched.
+The slate is the board's (`python3 scripts/work.py status --program
+scalar`); this page says what order it is taken in and why.
 
-## The slate
+## The sitting's rows (P1)
 
-**29 budget points** of dispatchable work against a ceiling of 30.
+Three families, each taken in the order its files allow:
 
-| pri | item | cost | status | title |
-|---|---|---|---|---|
-| P1 | `patherror-display-renders-float-noise` | M | open | `PathError`'s Display arms render scalars with `{:?}`, so refusal sentences carry round-tripped float noise |
-| P2 | `interval-sin-theta-as-cross-over-norms-loses-the-shared-magnitude` | M | open | an interval sin θ spelled |n1×n2|/(|n1||n2|) carries the gradient magnitudes in numerator and denominator, so its enclosure is wider than the angle's, and on the chain that width sets the certifiable box at every ε above the default |
-| P3 | `a-band-decided-order-of-off-curve-feet-needs-k-above-two` | E | open | Ordering two points' feet by a band-decided reading is sound only for K > 2, and the K configuration admits any K > 1 |
-| P3 | `a-gate-rejection-of-a-decided-enclosure-bisects-to-budget` | E | open | drive: a gate's rejection of a DECIDED enclosure reads as Bisect, though no sub-box can change its sign |
-| P3 | `brk-has-no-certified-door` | M +design | open | Brk is a bracket carrier with no certified door, so extremal_angle_interval holds CertifiedEnclosure's NaN-end postcondition by hand |
-| P3 | `certified-door-suite-does-not-sweep-sym` | E | open | certified_door.rs sweeps f64, Interval and Probe but not Sym<T>, the fourth CertifiedEnclosure implementor |
-| P3 | `invalid-margin-recourse-cannot-tell-an-unimplemented-kind-from-bad-inputs` | M +design | open | An invalid-margin Indeterminate renders one recourse for poisoned inputs and for a surface kind with no implicit form (Nurbs/Approx), and the coincidence levers do not reach the second |
-| P3 | `ring-refusal-readers-are-spelled-by-hand-at-every-site` | M | open | The mignitude and the refuse-then-read reader are spelled by hand at every site: twelve copies of two three-liners |
-| P3 | `the-race-rows-leaves-need-two-amounts-where-they-needed-six` | M | open | The memo race row's chamber lost its far branch to the positive-depth rule, so its leaves need two distinct amounts where the reviewer's needed six |
-| P3 | `the-samplers-own-error-has-three-spellings-and-no-home` | M | open | The sampler's own error has three spellings and no shared home: the crate all three reach is geom-core |
-| P3 | `unit-direction-doors-drop-the-decided-margin-of-a-zero-length` | M | open | The unit-direction doors drop the decided margin of a zero length, so levered sites hand-spell decide-then-normalize |
-| P4 | `S114` | M | open | Duplications the fix passes did not reach (roll-up) |
-| P4 | `analysis-boxes-keep-an-axis-order-the-ids-already-give` | M | open | ParamBox and AnalyzedBox store an axis order that is now always id order |
-| P4 | `sqrt-up-respelled-where-a-zero-sup-moves-bits` | E | open | Three sites re-spell sqrt_up as sqrt().next_up(), which reads an exact zero sup as the smallest subnormal |
+- **The certify bridge's doors** (`crates/geom-core/README.md` DL5.3):
+  the pcurve door, slice by slice
+  (`the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`,
+  whose "What is left" lists the slices), with the rows that stand in
+  its way or ride beside it: the edge join's iso reading (before the
+  derive doors drop the incidence read), the three sites where a
+  certificate's verdict selects a construction (before the incidence
+  readers take `Certifies`), the fitted image's lift (with the slice
+  that gives `Pcurve::Fitted` and `General` an admitted net), and the
+  edge door's fold into the bridge.
+- **What a searched crossing's readers are handed** (DL5.2 as ruled on
+  `[ev]` PR 8145): the ring composite's bracket made an enclosure of
+  its root, then its readers (a leg's section side); a line's chart
+  cell that the closing cannot narrow.
+- **The dual's value channel** (`docs/DUAL-DESIGN.md` DL1, DL5.3): a
+  dual's pierce of a spline face, and a dual over an enclosure squaring
+  a frame through its base.
 
-## Order
+`stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`
+asks a decision per site and is weighed by designers before it is
+built. `from-computed-claims-a-zero-tangent-at-a-dual` is the family's
+parent and closes with its children.
 
-`patherror-display-renders-float-noise` is the P1. Its body carries a
-three-owner analysis, so read it before pricing a lane.
-`certified-door-suite-does-not-sweep-sym`, `sqrt-up-respelled…` and
-`a-band-decided-order…` are cheap openers. `ring-refusal-readers…`
-and `the-samplers-own-error…` are homes for a shared helper. Each
-says where the copies are; a lane re-measures them. `brk-has-no-certified-door`
-and `invalid-margin-recourse…` carry design questions for a designer
-pair. The drive rows (`a-gate-rejection…`, `analysis-boxes…`,
-`the-race-rows…`) were not on the D10 hold's ground at the cut, and
-the hold lifted when INTENT closed (2026-10-30, #6103), so nothing
-gates them.
+## The tail (P2 and below)
+
+Not this sitting's, except an easy row its context makes cheap.
+
+- **Interval readings of a drive** (P2):
+  `a-drive-compares-certificate-counts-as-branches`,
+  `a-constructors-whole-wedge-read-bisects-interval-drives-at-the-corner-sign`
+  and `an-undecided-margin-over-an-interval-box-ends-as-a-kernel-defect`
+  are one question from three sides: what a drive may bisect on, and
+  what an undecided margin over a box says. The first two carry design
+  questions.
+- **Margins that are not distances** (P2 H):
+  `a-mean-width-or-thickness-is-not-a-distance-margin` is the code half
+  of DESIGN `[tolerance.margins]`, site by site.
+- **Cheap openers**: `certified-door-suite-does-not-sweep-sym`,
+  `sqrt-up-respelled-where-a-zero-sup-moves-bits`,
+  `a-gate-rejection-of-a-decided-enclosure-bisects-to-budget`,
+  `a-rotation-about-an-exact-axis-widens-the-axis-it-turns-about`,
+  `band-k-is-spelled-escalate-over-zero-at-every-site`.
+- **Homes for a shared helper**:
+  `ring-refusal-readers-are-spelled-by-hand-at-every-site`,
+  `the-samplers-own-error-has-three-spellings-and-no-home`,
+  `hand-written-ulp-pads-stand-in-for-interval-arithmetic`. Each says
+  where the copies are; a lane re-measures them.
 
 ## Review posture
 
-FLUX's, inherited: the review tiers of `memories/orchestration-model.md`
-(orchestrator's read, single style or full review, or a dual under
-`docs/DUAL-REVIEW-PROTOCOL.md`, logged in `docs/DUAL-REVIEW-LOG.md`),
-named with its reason at dispatch. FLUX's posture holds here too: a
-spec requires a decide where it would otherwise assert a premise, and a
-narrower bound is not evidence a width fix is right; containment,
-tested against exact arithmetic, is.
+The review tiers of `memories/orchestration-model.md`, named with the
+reason at dispatch; implementers and reviewers are drawn under
+`docs/MODEL-COMPARE-PROTOCOL.md`. A spec requires a decide where it
+would otherwise assert a premise, and a narrower bound is not evidence
+a width fix is right: containment, tested against exact arithmetic, is.
+
+**Re-measure a row before dispatching it.** Most of this slate was
+filed in September and October against a tree that has since moved,
+and of the six P0 and P1 rows this sitting opened on, two were already
+fixed and two were waiting on a trigger no header named.
 
 ## Exit
 
 The slate is closed or re-homed. This plan sets no `## Exit criteria`,
 so the program closes without an exit walk.
+
+## From FRAME (merged 2026-11-20)
+
+Live state is `docs/doc-ledger/frame-merges-into-scalar.md`'s tail and the item files beside
+this plan, never this file. Branch prefix `frame/`; away-channel tag
+`(FRAME orchestrator)`; A/B band **5900-5999**, claimed in
+`docs/MODEL-AB-LOG.md`'s banding entry at the cut.
+
+### Lanes
+
+- **The doors, and the missing rule** — the program's spine, and the
+  one place it should produce a ruling rather than a unit first:
+  `two-doors-answer-an-axis-off-a-tangent-with-no-rule-for-which`,
+  `path-start-frame-is-the-only-frame-from-a-tangent-and-is-named-for-the-start`,
+  `frame-from-unit-aim-takes-perp-and-its-norm-as-an-unverifiable-pair`
+  (a witness the callee cannot check), and
+  `exact-frame-mints-cover-three-of-the-world-frames`. Four rows, one
+  question; an `[ev]` ruling on the rule probably precedes the units.
+- **What the constructors do to an undecided direction**:
+  `orthonormal-basis-poisons-vertical-planes` (the residue the
+  sign-hull unit's ruling does not itself close),
+  `normalize-overflow-yields-zero-axis` (a norm-squared overflow
+  silently becoming the ZERO vector), and
+  `rotation-about-re-divides-a-decided-axis` (a caller holding the
+  unit witness pays for the normalize again).
+- **A frame built where the normal is not settled**:
+  `a-widened-derived-placement-normalises-a-straddling-newell-sum`.
+- **What a direction's length is measured in**:
+  `direction-doors-refuse-finite-directions-normalize-now-answers` (the
+  doors at the format's ends) and
+  `authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band`
+  (a unit-less norm decided against the length band; moved here from
+  FLUXHOLD on 2026-10-26). One question per door, so one designer pass
+  can weigh both.
+
+Sibling on PROPS' ground, to consult rather than claim:
+`torus-meridian-orient-builds-a-frame-on-an-undecided-normalize` is
+this program's shape in `props/curved.rs`'s torus arm, which PROPS is
+working; read it, and announce a seam if a rule minted here should
+reach it.
+
+### Review posture
+
+The repo-wide tiers (`memories/orchestration-model.md`): each unit's
+tier and its reason are named in `log.md` at dispatch.
+
+### Exit shape
+
+Every item above landed or ruled; the walk convention applies.

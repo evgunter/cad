@@ -7,6 +7,7 @@
 
 use geom::NurbsSurface;
 use geom_core::Point3;
+use geom_core::scalar_map::Included as _;
 use geom_core::{Bounds, Interval, Point2, Real};
 use profile::SketchPlane;
 use sweep::skin::{loft_geometry, loft_parameters, segment_curve, sweep_geometry};
@@ -17,7 +18,7 @@ use common::chain;
 use geom_core::Tol;
 
 fn contained(surface: &NurbsSurface<f64>, grid: usize) {
-    let lifted = surface.map_scalar(Interval::from_f64);
+    let lifted = surface.included::<geom_core::Interval>();
     for i in 0..=grid {
         let u = i as f64 / grid as f64;
         for j in 0..=grid {
@@ -46,12 +47,8 @@ fn review_interval_containment_dense_loft_and_sweep() {
         contained(wall, 96);
     }
     // A curved path: rotated frames exercise every affine component.
-    let path = segment_curve(
-        0,
-        bulge_arc(Point2::new(0.0, 0.0), Point2::new(3.0, 3.0), 0.4),
-        geom_core::Affine3::identity(),
-    )
-    .expect("path");
+    let path =
+        segment_curve(bulge_arc(Point2::new(0.0, 0.0), Point2::new(3.0, 3.0), 0.4)).expect("path");
     let swept = sweep_geometry(&chain(1.0), SketchPlane::xy(), &path, 5, 3, Tol::witness())
         .expect("sweeps");
     for wall in &swept.walls[0] {

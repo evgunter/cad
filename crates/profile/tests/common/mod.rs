@@ -16,8 +16,8 @@ use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
 use profile::{
     ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, FilletLeg,
-    FilletLegCarrier, LegFit, LeverValue, Open, OverrunLegs, PathError, Profile, ProfileLoop,
-    Segment, SketchPlane, Start, test_support::bulge_loop,
+    FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop, Segment,
+    SketchPlane, Start, test_support::bulge_loop,
 };
 
 /// The quarter tangent `tan(Δθ/4)` a stored segment's sweep reads as —
@@ -49,10 +49,91 @@ pub fn segment_bits<T: Real>(segment: &Segment<T>) -> String {
 /// assertion carries the refusal in its message, so an empty slice
 /// reads as the wrong refusal rather than as a silent zero.
 pub fn corners<T: Real>(err: &PathError<T>) -> &[CornerRefusal<T>] {
-    match err {
+    match err.refusal() {
         PathError::NoCornerOfPair { corners, .. } => corners,
         _ => &[],
     }
+}
+
+/// **The largest radius a near-half-turn refusal names**, where the
+/// refusal has such an entry (`CornerReason::NearHalfTurn`): `Some(None)`
+/// where it names none.
+pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
+    corners(err).iter().find_map(|c| match &c.reason {
+        CornerReason::NearHalfTurn { radius, .. } => Some(radius.as_ref().map(|named| {
+            let (profile::HalfTurnRadius::LargestThatFits(told)
+            | profile::HalfTurnRadius::AtMost(told)) = named;
+            // The number the sentence prints, as a person types it back.
+            let shown = geom_core::Tell::told_in(told, geom_core::Notation::CANONICAL).to_string();
+            shown
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<f64>().ok())
+                .unwrap_or_else(|| panic!("a number in metres: {shown}"))
+        })),
+        _ => None,
+    })
+}
+
+/// **What the half-turn class takes from grid A at this ε row**:
+/// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
+/// the authorings that built and now refuse. At ε = 1e-12 a fillet
+/// within about 23° of a half turn refuses `NearHalfTurn`
+/// (`fillet_half_turn`); at the wider rows the run's rounding reach
+/// covers every grid-A corner. Pinned per row, measured on the commit
+/// that adds the class.
+pub fn grid_a_half_turn() -> (usize, usize, usize) {
+    match format!("{:e}", tol().eps()).as_str() {
+        "1e-12" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
+        _ => (0, 0, 0),
+    }
+}
+
+/// Grid A's anchor-fit entries the half-turn class takes at 1e-12, on
+/// the incoming and the outgoing leg, and the authorings it newly
+/// refuses ([`grid_a_half_turn`]).
+const HALF_TURN_IN: usize = 23;
+const HALF_TURN_OUT: usize = 35;
+const HALF_TURN_REFUSALS: usize = 27;
+
+/// **A request followed through the half-turn class**: the request at
+/// radius `r`; where its fillet turns so nearly a half turn that the
+/// run's rounding reach does not place it (`CornerReason::NearHalfTurn`:
+/// at ε = 1e-12, within about 23° of a half turn), the refusal's two
+/// levers in turn: the largest radius it names, which the decided-tangent
+/// arm builds where the legs hold it, then a radius well below, `r`
+/// halved until the fillet turns clear of the half turn.
+pub fn through_the_half_turn<B>(
+    r: f64,
+    mut build: impl FnMut(f64) -> Result<B, PathError<f64>>,
+) -> Result<B, PathError<f64>> {
+    let first = build(r);
+    let Err(e) = &first else { return first };
+    let Some(largest) = half_turn_radius(e) else {
+        return first;
+    };
+    if let Some(largest) = largest
+        && let Ok(built) = build(largest)
+    {
+        return Ok(built);
+    }
+    let mut below = 0.5 * r;
+    for _ in 0..8 {
+        match build(below) {
+            Err(e) if half_turn_radius(&e).is_some() => below *= 0.5,
+            built => return built,
+        }
+    }
+    build(below)
+}
+
+/// **A radius just under an existence bound**, `0.99·bound`, followed
+/// through the half-turn class ([`through_the_half_turn`]).
+pub fn below_the_bound<B>(
+    bound: f64,
+    build: impl FnMut(f64) -> Result<B, PathError<f64>>,
+) -> Result<B, PathError<f64>> {
+    through_the_half_turn(0.99 * bound, build)
 }
 
 /// **Which corners the refusal is about, exactly.**
@@ -82,12 +163,52 @@ pub fn assert_corners(err: &PathError<f64>, want: &[(f64, f64)], what: &str) {
 }
 
 /// Whether ANY entry of the envelope refused for the named shape.
-pub fn any_reason<T: Real>(err: &PathError<T>, pred: impl Fn(&CornerReason<T>) -> bool) -> bool {
+pub fn any_reason<T: Real>(err: &PathError<T>, pred: impl Fn(&CornerReason) -> bool) -> bool {
     corners(err).iter().any(|c| pred(&c.reason))
 }
 
+pub use geom_core::test_support::told;
+
+/// One leg of an anchor-fit entry as the numbers its payload was built
+/// from ([`told`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegNumbers {
+    pub carrier: FilletLegCarrier,
+    pub setback: f64,
+    pub available: f64,
+}
+
+impl From<&LegFit> for LegNumbers {
+    fn from(leg: &LegFit) -> Self {
+        Self {
+            carrier: leg.carrier.clone(),
+            setback: told(&leg.setback),
+            available: told(&leg.available),
+        }
+    }
+}
+
+/// A radius lever as the numbers it was built from: the largest radius
+/// that fits, and the far edge of the radii that end at the anchor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LeverNumbers {
+    pub boundary: f64,
+    pub exact_fit_edge: f64,
+}
+
+impl From<&geom_core::Told> for LeverNumbers {
+    fn from(lever: &geom_core::Told) -> Self {
+        Self {
+            boundary: told(lever),
+            exact_fit_edge: lever.pinned_edge().unwrap_or(f64::NAN),
+        }
+    }
+}
+
 /// The first entry refusing with the enclosing class, as its payload.
-pub fn enclosing<T: Real>(err: &PathError<T>) -> Option<(Option<FilletLeg>, T, T, Option<T>)> {
+pub fn enclosing<T: Real>(
+    err: &PathError<T>,
+) -> Option<(Option<FilletLeg>, f64, f64, Option<f64>)> {
     corners(err).iter().find_map(|c| match &c.reason {
         CornerReason::EnclosesLegCarrier {
             side,
@@ -96,9 +217,9 @@ pub fn enclosing<T: Real>(err: &PathError<T>) -> Option<(Option<FilletLeg>, T, T
             largest_tangent_radius,
         } => Some((
             *side,
-            *carrier_radius,
-            *offset_radius,
-            *largest_tangent_radius,
+            told(carrier_radius),
+            told(offset_radius),
+            largest_tangent_radius.as_ref().map(told),
         )),
         _ => None,
     })
@@ -109,23 +230,23 @@ pub fn enclosing<T: Real>(err: &PathError<T>) -> Option<(Option<FilletLeg>, T, T
 /// payload carries both legs; this is the one a single-leg sentence
 /// would have named, and the census suites that measure that number
 /// read it here.
-pub fn worse_leg<T: Real + PartialOrd>(
-    legs: &[LegFit<T>; 2],
-    overrun: OverrunLegs,
-) -> (FilletLeg, LegFit<T>) {
-    let margin = |l: &LegFit<T>| l.available - l.setback;
+pub fn worse_leg(legs: &[LegFit; 2], overrun: OverrunLegs) -> (FilletLeg, LegNumbers) {
+    let legs = [LegNumbers::from(&legs[0]), LegNumbers::from(&legs[1])];
+    let margin = |l: &LegNumbers| l.available - l.setback;
     match overrun {
-        OverrunLegs::One(FilletLeg::Outgoing) => (FilletLeg::Outgoing, legs[1]),
-        OverrunLegs::Both if margin(&legs[1]) < margin(&legs[0]) => (FilletLeg::Outgoing, legs[1]),
-        OverrunLegs::One(FilletLeg::Incoming) | OverrunLegs::Both => (FilletLeg::Incoming, legs[0]),
+        OverrunLegs::One(FilletLeg::Outgoing) => (FilletLeg::Outgoing, legs[1].clone()),
+        OverrunLegs::Both if margin(&legs[1]) < margin(&legs[0]) => {
+            (FilletLeg::Outgoing, legs[1].clone())
+        }
+        OverrunLegs::One(FilletLeg::Incoming) | OverrunLegs::Both => {
+            (FilletLeg::Incoming, legs[0].clone())
+        }
     }
 }
 
 /// The first entry refusing on the anchor fit, as its worse leg's
 /// numbers ([`worse_leg`]).
-pub fn anchor_fit<T: Real + PartialOrd>(
-    err: &PathError<T>,
-) -> Option<(FilletLeg, FilletLegCarrier, T, T)> {
+pub fn anchor_fit<T: Real>(err: &PathError<T>) -> Option<(FilletLeg, FilletLegCarrier, f64, f64)> {
     corners(err).iter().find_map(|c| match &c.reason {
         CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
             let (side, leg) = worse_leg(legs, *overrun);
@@ -137,18 +258,29 @@ pub fn anchor_fit<T: Real + PartialOrd>(
 
 /// An anchor-fit entry's payload: both legs, which of them overrun, and
 /// the radius lever.
-pub type AnchorFitPayload<T> = ([LegFit<T>; 2], OverrunLegs, Option<LeverValue<T>>);
+pub type AnchorFitPayload = ([LegNumbers; 2], OverrunLegs, Option<LeverNumbers>);
+
+fn payload(
+    legs: &[LegFit; 2],
+    overrun: OverrunLegs,
+    lever: Option<&geom_core::Told>,
+) -> AnchorFitPayload {
+    (
+        [LegNumbers::from(&legs[0]), LegNumbers::from(&legs[1])],
+        overrun,
+        lever.map(LeverNumbers::from),
+    )
+}
 
 /// The first anchor-fit entry's whole payload: both legs and the radius
 /// at the anchor.
-pub fn anchor_fit_payload<T: Real>(err: &PathError<T>) -> Option<AnchorFitPayload<T>> {
+pub fn anchor_fit_payload<T: Real>(err: &PathError<T>) -> Option<AnchorFitPayload> {
     corners(err).iter().find_map(|c| match &c.reason {
         CornerReason::AnchorOutsideTrimmedExtent {
             legs,
             overrun,
             radius_at_anchor,
-            ..
-        } => Some((*legs, *overrun, *radius_at_anchor)),
+        } => Some(payload(legs, *overrun, radius_at_anchor.as_ref())),
         _ => None,
     })
 }
@@ -207,7 +339,7 @@ pub fn lift<T: Real>(p: &Profile<f64>) -> Profile<T> {
         SketchPlane::xy(),
         p.loops
             .iter()
-            .map(|lp| lp.map_scalar(T::from_f64))
+            .map(|lp| lp.fixture_at(T::from_f64))
             .collect(),
     )
 }
@@ -237,7 +369,7 @@ pub fn replayed<T: profile::ArcCarrierScalar>(
         let (rec, structure) = profile::replay_recording(&program, tol())
             .unwrap_or_else(|e| panic!("loop {li} replays at f64: {e:?}"));
         let lifted: Vec<profile::Step<T>> =
-            program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+            program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
         guided.push(
             profile::replay_guided(&lifted, &structure, tol())
                 .unwrap_or_else(|e| panic!("loop {li} replays guided: {e:?}")),
@@ -262,12 +394,12 @@ pub fn plane_at<T: geom_core::Decide>(plane: SketchPlane<f64>) -> SketchPlane<T>
 }
 
 /// Replays a recorded `f64` program at `T`, at the suite tolerance: each
-/// step lifted through `Step::map_scalar(T::from_f64)`, the exact
+/// step lifted through `Step`'s walk, the exact
 /// embedding.
 pub fn try_replay_at<T: profile::ArcCarrierScalar>(
     program: &[profile::Step<f64>],
 ) -> Result<ConstructedLoop<T>, profile::ReplayError<T>> {
-    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
     profile::replay(&lifted, tol())
 }
 
@@ -503,7 +635,12 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
     let reach = tol.k() * tol.eps();
     let pieces = &closed.structure.pieces;
     let verts = closed.loop_.vertices();
-    let segs = closed.loop_.segments();
+    let segs: Vec<_> = closed
+        .loop_
+        .segments()
+        .iter()
+        .map(|s| s.segment())
+        .collect();
     let n = verts.len();
     for (k, p) in pieces.iter().enumerate() {
         // The incoming and arrival carriers per fillet verb: `None` is
@@ -624,7 +761,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                 let (a, e, bulge) = (
                     verts[k],
                     verts[(k + 1) % n],
-                    quarter_tan(&closed.loop_.segments()[k]),
+                    quarter_tan(&closed.loop_.segments()[k].segment()),
                 );
                 let mid = apex(a, e, bulge);
                 let quarter = bulge / (1.0 + (1.0 + bulge * bulge).sqrt());
@@ -653,31 +790,43 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
     }
 }
 
+/// Per authored step of `closed`, the span of segments it owns
+/// (`ReplayStructure::spans`).
+///
+/// # Panics
+///
+/// Where the record lays one step's pieces apart, which no replay
+/// records.
+pub fn owned_spans(closed: &ClosedLoop<f64>) -> Vec<profile::StepSpan> {
+    closed
+        .structure
+        .spans()
+        .unwrap_or_else(|| panic!("each step's pieces lie together: {:?}", closed.structure))
+}
+
 /// **The per-step segment span partitions the loop**: one span per
-/// authored step, in program order, the spans meeting end-to-start and
-/// covering every segment exactly once.
+/// authored step, the non-empty ones in program order, meeting
+/// end-to-start and covering every segment exactly once.
 ///
 /// Rides the same blanket funnel as the differential above, so it holds
 /// over every typed chain the suites author rather than a sampled few.
 ///
-/// **What it can and cannot catch, measured.** On a CHAIN the three
-/// clauses are what `Core::step_spans` makes true by construction: it
-/// derives every boundary from one non-decreasing `step_starts` vector
-/// and ends the last span at the closed chain's own length, so
-/// contiguity, the cover and the count hold however wrong the
-/// boundaries themselves are. A mutant that shifts every boundary one
-/// step later — a step credited with its NEIGHBOUR's segments — passes
-/// all three, and the row that reds on it is
-/// `editor-core/tests/edit_step_segments.rs`'s attribution section,
-/// which reads each step's own authored endpoint. What this DOES catch
-/// is a span minted outside that arithmetic against a loop it does not
-/// describe: `ReplayStructure::carrier(n)` is built from the carrier
-/// kernel's own vertex count at a different site from the loop this
-/// compares against, and a re-shaped `step_spans` that broke the
-/// partition would land here on the whole corpus rather than on
-/// whichever suite noticed.
+/// **What it can and cannot catch, measured.** On a CHAIN the cover and
+/// the count are true by construction: each step's span is the drawn
+/// pieces it owns, read off the record's pieces, and the replay asserts
+/// their count is the chain's own. What it catches there is an owner's
+/// pieces drawn out of program order. A mutant that credits every
+/// step with its NEIGHBOUR's segments passes, and the row that reds on
+/// it is `editor-core/tests/edit_step_segments.rs`'s attribution
+/// section, which reads each step's own authored geometry. A carrier
+/// form's spans are read off its schedule the same way, and its count
+/// is checked where the record is made. So what is left to catch is a
+/// record paired with a loop it was not read against: the closed
+/// loop's program, record and loop travel together from here, and a
+/// re-pairing that broke the partition would land here on the whole
+/// corpus rather than on whichever suite noticed.
 pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
-    let spans = &closed.structure.steps;
+    let spans = owned_spans(closed);
     assert_eq!(
         spans.len(),
         closed.program.len(),
@@ -685,12 +834,11 @@ pub fn assert_spans_partition(closed: &ClosedLoop<f64>) {
     );
     let n = closed.loop_.vertices().len();
     let mut next = 0;
-    for (j, span) in spans.iter().enumerate() {
+    for (j, span) in spans.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
         assert_eq!(
             span.start(),
             next,
-            "step {j}'s span starts where step {} left off",
-            j.wrapping_sub(1)
+            "step {j}'s span starts where the last step owning a segment left off"
         );
         next = span.end();
     }
@@ -717,8 +865,8 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
         assert_eq!(a.x.to_bits(), b.x.to_bits(), "vertex {i} x");
         assert_eq!(a.y.to_bits(), b.y.to_bits(), "vertex {i} y");
         assert_eq!(
-            segment_bits(&lowered.segments()[i]),
-            segment_bits(&replayed.segments()[i]),
+            segment_bits(&lowered.segments()[i].segment()),
+            segment_bits(&replayed.segments()[i].segment()),
             "segment {i}"
         );
     }
@@ -1256,7 +1404,7 @@ pub fn grid_a(
 /// Neither is the fillet corner's fit, whose gates classify on the
 /// exact band.
 pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
-    match e {
+    match e.refusal() {
         PathError::Escalated { source, .. }
             if source.predicate.is_some_and(|p| {
                 p.starts_with("path_junction_") || p == "path_fillet_joint_turn"
@@ -1264,7 +1412,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
         {
             Some(source.predicate.unwrap_or("<unnamed>"))
         }
-        PathError::JunctionTangent { .. } => Some("JunctionTangent"),
+        PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
     }
 }
@@ -1307,7 +1455,8 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     std::fs::remove_file(&out).expect("the child's file is removed");
     let mut taken = std::collections::BTreeSet::new();
     grid_a(|n, _, _, res| {
-        if let Err(PathError::Escalated { source, .. }) = res
+        if let Err(e) = res
+            && let PathError::Escalated { source, .. } = e.refusal()
             && source.predicate == Some("fillet_leg_fit")
         {
             taken.insert(n);
@@ -1457,7 +1606,7 @@ pub fn anchor_fit_at(
 
 /// The anchor-fit entry at the corner `at` (to 1e-9), as its whole
 /// payload: both legs and the radius at the anchor.
-pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitPayload<f64> {
+pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitPayload {
     corners(err)
         .iter()
         .find(|c| (c.at.x - at.0).abs() < 1e-9 && (c.at.y - at.1).abs() < 1e-9)
@@ -1466,8 +1615,7 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
                 legs,
                 overrun,
                 radius_at_anchor,
-                ..
-            } => Some((*legs, *overrun, *radius_at_anchor)),
+            } => Some(payload(legs, *overrun, radius_at_anchor.as_ref())),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no anchor-fit entry at {at:?} in {err:?}"))

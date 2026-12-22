@@ -40,7 +40,7 @@ fn ring(m: usize, turn: f64, profile: [(f64, f64); 2]) -> Surface<f64> {
     let h = turn / m as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..m {
-        ku.extend([sub_arc_joint(k, m); 2]);
+        ku.extend([sub_arc_joint(k, m).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -89,7 +89,7 @@ fn rim(r: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 1.0),
-        r,
+        geom_core::Size::fixture(r),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -115,9 +115,11 @@ impl Pair {
         let mut arena = SlotMap::with_key();
         let keys = [arena.insert(first), arena.insert(second)];
         let plane = arena.insert(Surface::Plane {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            u_ref: Vec3::new(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
         });
         Self { arena, keys, plane }
     }
@@ -150,8 +152,13 @@ impl Pair {
             spec,
             carrier.eval(t0),
             carrier.eval(t1),
-            |k| self.arena.get(k).cloned(),
-            geom_core::test_support::fixture_lever(1.0),
+            |k| {
+                self.arena
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -193,8 +200,13 @@ impl Pair {
             spec,
             p0,
             p1,
-            |k| self.arena.get(k).cloned(),
-            geom_core::test_support::fixture_lever(1.0),
+            |k| {
+                self.arena
+                    .get(k)
+                    .cloned()
+                    .ok_or(geom_brep::SurfaceMiss::Stale)
+            },
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             NurbsLane::certified(),
         )
@@ -372,9 +384,10 @@ fn a_shared_row_is_symmetric_in_its_pair() {
 }
 
 /// **The span is gated per wall.** The cylinder turns 1.4 rad, the
-/// annulus 1.2: over `(0, 1.3)` the rim runs past the annulus's row. D2's
-/// question finds no shared row, and the annulus's whole row stated over
-/// that span refuses, on the annulus.
+/// annulus 1.2: over `(0, 1.3)` the rim runs past the annulus's row. Both
+/// images are rows on their walls' sides, so D2's question picks the
+/// shared row, and its certificate refuses the span past the annulus's
+/// row, on the annulus: a finding, not a witness put in its place.
 #[test]
 fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
     let carrier = rim(1.0);
@@ -384,11 +397,10 @@ fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
         row(&carrier, past, pair.wall(0)),
         row(&carrier, (0.0, TURN), pair.wall(1)),
     ];
-    assert!(
-        pair.recover(&carrier, past, images.clone()).is_none(),
-        "a rim past the annulus's row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, images), &carrier, past);
+    let picked = pair
+        .recover(&carrier, past, images)
+        .expect("both images are rows on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, past);
     assert!(
         matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[1]),
         "the annulus refuses the span past its row, definitely: {got:?}"
@@ -446,23 +458,23 @@ fn both_operand_orders_recover_one_description() {
     );
 }
 
-/// **A rim a few bands off the row is no shared row.** Two hundred ε
-/// outside the unit circle, a score of escalation bands, the rim is no row of the cylinder: D2's
-/// question finds no shared row, so the boolean keeps today's witness,
-/// and a shared row stated for it anyway refuses typed on the wall
-/// whose row it is not.
+/// **A rim a few bands off the row is picked as a shared row, and its
+/// certificate refuses it.** Two hundred ε
+/// outside the unit circle, a score of escalation bands, the rim is no
+/// row of the cylinder. Handed the walls' rows, D2's question picks them
+/// (the pick reads the images, not the carrier), and the shared row's
+/// certificate refuses typed on the wall whose row it is not.
 #[test]
-fn a_rim_off_the_row_is_no_shared_row() {
+fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
     let params = (0.0, TURN);
     let pair = Pair::of(cylinder(1, TURN), annulus(1, TURN));
     let on = rim(1.0);
     let images = [0, 1].map(|i| row(&on, params, pair.wall(i)));
     let off = rim(1.0 + 200.0 * eps());
-    assert!(
-        pair.recover(&off, params, images.clone()).is_none(),
-        "a rim off the cylinder's row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, images), &off, params);
+    let picked = pair
+        .recover(&off, params, images)
+        .expect("both images are rows on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &off, params);
     assert!(
         matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[0]),
         "the cylinder refuses the off rim, definitely: {got:?}"
@@ -516,14 +528,14 @@ fn a_line_row_is_shared_only_on_both_walls_sides() {
         ));
         let images = [
             Pcurve::IsoLine {
-                p0: geom_core::Point2::new(c, 0.0),
-                pl: geom_core::Vec2::new(0.0, 1.0),
-                ends: None,
+                line: geom_brep::ChartLine::column(c),
+                at0: 0.0,
+                rate: 1.0,
             },
             Pcurve::IsoLine {
-                p0: geom_core::Point2::new(0.0, 0.0),
-                pl: geom_core::Vec2::new(1.0, 0.0),
-                ends: None,
+                line: geom_brep::ChartLine::row(0.0),
+                at0: 0.0,
+                rate: 1.0,
             },
         ];
         for (i, image) in images.iter().enumerate() {
@@ -552,12 +564,14 @@ fn a_line_row_is_shared_only_on_both_walls_sides() {
     }
 }
 
-/// **The sheet: a closed chart.** On rings that close (a whole turn), a
+/// **The sheet: a closed chart, where a picked row's certificate
+/// refuses.** On rings that close (a whole turn), a
 /// rim across the closure line lies on no single arc of a row, and a row
-/// shifted a period along the carrier states another arc: neither is
-/// recovered as a shared row, and a shifted row stated anyway refuses.
+/// shifted a period along the carrier states another arc. Handed as the
+/// walls' images, each is picked as a shared row, and its certificate
+/// refuses it.
 #[test]
-fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
+fn a_rim_across_a_closed_charts_closure_is_picked_as_a_shared_row_its_certificate_refuses() {
     let tau = std::f64::consts::TAU;
     let carrier = rim(1.0);
     let pair = Pair::of(cylinder(4, tau), annulus(4, tau));
@@ -580,9 +594,13 @@ fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
     let whole = [0, 1].map(|i| row(&carrier, (0.0, tau), pair.wall(i)));
     pair.certify(shared(&pair, whole.clone()), &carrier, (0.0, tau))
         .expect("the whole turn is the walls' shared row");
+    let picked = pair
+        .recover(&carrier, across, whole)
+        .expect("the whole turn's rows are on their walls' sides: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, across);
     assert!(
-        pair.recover(&carrier, across, whole).is_none(),
-        "a rim across the closure line reads no shared row"
+        matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[0]),
+        "a rim across the closure line refuses the whole turn's row: {got:?}"
     );
 
     // A period-shifted row: the image of `(0.2, 1.0)` with its arc moved
@@ -593,15 +611,17 @@ fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
         .expect("inside one arc, the shared row certifies");
     let shifted = images.map(|image| match image {
         Pcurve::IsoArc {
-            p0,
-            pd,
+            line,
+            g0,
+            gd,
             t0,
             angle,
             breaks,
             ends,
         } => Pcurve::IsoArc {
-            p0,
-            pd,
+            line,
+            g0,
+            gd,
             t0: t0 + tau,
             angle,
             breaks,
@@ -609,11 +629,10 @@ fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
         },
         other => panic!("an arc row: {other:?}"),
     });
-    assert!(
-        pair.recover(&carrier, inside, shifted.clone()).is_none(),
-        "a period-shifted row reads no shared row"
-    );
-    let got = pair.certify(shared(&pair, shifted), &carrier, inside);
+    let picked = pair
+        .recover(&carrier, inside, shifted)
+        .expect("a shifted row is still on its wall's side: the pick reads a shared row");
+    let got = pair.certify(picked, &carrier, inside);
     assert!(
         matches!(
             got,
@@ -688,37 +707,36 @@ fn tangent_at(ys: f64, lean: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
     ));
     let images = [
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(1.0, 0.0),
-            pl: geom_core::Vec2::new(0.0, 1.0),
-            ends: None,
+            line: geom_brep::ChartLine::column(1.0),
+            at0: 0.0,
+            rate: 1.0,
         },
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         },
     ];
     (Pair::of(floor, upright), line, images)
 }
 
-/// **A crossing angle that vanishes between the samples or at an end
-/// refuses.** The upright meets the floor along `x = 1` and leans
-/// `(y − y*)²` toward it, so the walls are tangent at `y*` alone: between
-/// the transversality samples (`y* = 0.19`), at either end, or on a sample
-/// (`y* = ½`); with `lean = 0` the upright folds back over the floor and
+/// **A crossing angle that vanishes between the samples refuses; one
+/// that vanishes at an end is read one order down there.** The upright
+/// meets the floor along `x = 1` and leans `(y − y*)²` toward it, so the
+/// walls are tangent at `y*` alone: between the transversality samples
+/// (`y* = 0.19`), on a sample (`y* = ½`), or at either end, where the
+/// sine closes at its second order and the row, an open cell (C7),
+/// certifies as one crossing; with `lean = 0` the upright folds back over the floor and
 /// its ruling at `y*` is a second branch crossing the rim. The cover of
 /// the row reads every one: where its least margin is definitely zero it
 /// refuses `NotTransverse`, where a piece cannot be read zero-free it
-/// escalates, and a sample on the tangency refuses there first.
+/// escalates, or, where the band is wide enough that the pieces about
+/// the tangency read touching, refuses the crossing as turning there
+/// (`ContactTurns`, which refuses it whichever way the rest would); else
+/// a sample on the tangency refuses there first.
 #[test]
 fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
-    for (ys, lean, escalates) in [
-        (0.19, 0.0, true),
-        (0.19, 2.0, true),
-        (0.0, 0.0, true),
-        (1.0, 0.0, true),
-        (0.5, 0.0, false),
-    ] {
+    for (ys, lean, escalates) in [(0.19, 0.0, true), (0.19, 2.0, true), (0.5, 0.0, false)] {
         let (pair, line, images) = tangent_at(ys, lean);
         let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
         let read = match got {
@@ -727,12 +745,25 @@ fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
                 ..
             }) => Some(true),
             Err(CertifyError::NotTransverse { .. }) => Some(false),
+            // A band wide enough that the pieces about the tangency read
+            // touching refuses the crossing as turning there, whichever
+            // way the rest would: at ε = 1e-6 it is, at the default ε
+            // and below it is not, and each row reads its own outcome.
+            Err(CertifyError::ContactTurns { .. }) if eps() >= 1e-7 => Some(escalates),
             _ => None,
         };
         assert_eq!(
             read,
             Some(escalates),
             "y* = {ys}, lean {lean}: walls touching on the row refuse their crossing: {got:?}"
+        );
+    }
+    for ys in [0.0, 1.0] {
+        let (pair, line, images) = tangent_at(ys, 0.0);
+        let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+        assert!(
+            got.is_ok(),
+            "y* = {ys}: the end read one order down: {got:?}"
         );
     }
 }
@@ -763,16 +794,16 @@ fn dipping_at(ys: f64, c: f64, delta: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 
 }
 
 /// **A crossing whose least bound lies in the band escalates; it is not a
-/// definite zero.** The walls dip to an angle of about `0.3 ε` at
+/// definite zero.** The walls dip to an angle of about `3 ε` at
 /// `y* = 0.19`, between the transversality samples, where every sample
-/// reads them clear of the band. The cover reads every piece there
-/// zero-free and positive, with no sign change: its least margin is a
-/// lower bound in the band, which tells no tangency from a crossing too
-/// shallow to read, so it escalates.
+/// reads them clear of the band. The reader's pieces there read the sine
+/// neither clear of the band nor inside its zero, with no sign change:
+/// that tells no tangency from a crossing too shallow to read, so it
+/// escalates.
 #[test]
 fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
     let e = eps();
-    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 0.3 * e);
+    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 3.0 * e);
     let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
     assert!(
         matches!(
@@ -784,6 +815,27 @@ fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
             })
         ),
         "a dip into the band between samples escalates at no sample: {got:?}"
+    );
+}
+
+/// **A crossing that dips inside the band's zero touches there.** The
+/// same walls dipping to about `0.3 ε`: the reader's piece at the dip
+/// reads the sine within the band's zero, a touch, beside pieces that
+/// cross, so the contact turns inside the row and it refuses, at no
+/// sample.
+#[test]
+fn a_crossing_that_dips_inside_the_bands_zero_turns() {
+    let e = eps();
+    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 0.3 * e);
+    let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+    assert!(
+        matches!(
+            got,
+            Err(CertifyError::ContactTurns {
+                turn: geom_brep::MixedStations::Turn { sign: false, .. }
+            })
+        ),
+        "a touch inside a crossing row turns: {got:?}"
     );
 }
 
@@ -817,9 +869,9 @@ fn a_sign_change_across_a_crease_is_no_tangency() {
         NurbsCurve3::new(k(), row.to_vec(), vec![1.0; 3]).unwrap(),
     ));
     let image = || Pcurve::IsoLine {
-        p0: geom_core::Point2::new(0.0, 0.0),
-        pl: geom_core::Vec2::new(1.0, 0.0),
-        ends: None,
+        line: geom_brep::ChartLine::row(0.0),
+        at0: 0.0,
+        rate: 1.0,
     };
     let pair = Pair::of(
         wall(Vec3::new(0.0, -1.0, 0.0)),
@@ -881,42 +933,43 @@ fn swapping_at(ys: f64, s: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
     ));
     let images = [
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(1.0, 0.0),
-            pl: geom_core::Vec2::new(0.0, 1.0),
-            ends: None,
+            line: geom_brep::ChartLine::column(1.0),
+            at0: 0.0,
+            rate: 1.0,
         },
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         },
     ];
     (Pair::of(floor, upright), line, images)
 }
 
 /// **A crossing that vanishes where a one-ulp nudge would skip is still
-/// read** (the PR 5959 re-review's row). Walls tangent at the row's start,
-/// at its end, and at a halving join (`y* = 3/16`, no sample), with both
-/// charts' row coordinate on `[s, s + 1]`: the same geometry as at `s = 0`
-/// (where every case refuses), but one ulp of the chart coordinate is now
-/// `s·2⁻⁵²`, wide enough that the margin one ulp inside an end clears the
-/// band. `s` is the least power of two whose ulp is `1000 ε`.
+/// read** (the PR 5959 re-review's row). Walls tangent at a halving join
+/// (`y* = 3/16`, no sample), with both charts' row coordinate on
+/// `[s, s + 1]`: the same geometry as at `s = 0`, where it refuses, but
+/// one ulp of the chart coordinate is now `s·2⁻⁵²`, wide enough that the
+/// margin one ulp inside an end clears the band. `s` is the least power
+/// of two whose ulp is `1000 ε`. (Tangent at the row's start or end, the
+/// sine closes there and is read one order down, C7:
+/// [`a_shared_row_reads_one_verdict_wherever_its_charts_sit`].)
 #[test]
 fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
     let s = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
-    for ys in [0.0, 1.0, 0.1875] {
-        let at_zero = {
-            let (pair, line, images) = swapping_at(ys, 0.0);
-            pair.certify(shared(&pair, images), &line, (0.0, 1.0))
-        };
-        assert!(at_zero.is_err(), "y* = {ys}, s = 0: refuses");
-        let (pair, line, images) = swapping_at(ys, s);
-        let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
-        assert!(
-            got.is_err(),
-            "y* = {ys}, s = {s}: walls tangent on the row certify as transverse"
-        );
-    }
+    let ys = 0.1875;
+    let at_zero = {
+        let (pair, line, images) = swapping_at(ys, 0.0);
+        pair.certify(shared(&pair, images), &line, (0.0, 1.0))
+    };
+    assert!(at_zero.is_err(), "y* = {ys}, s = 0: refuses");
+    let (pair, line, images) = swapping_at(ys, s);
+    let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
+    assert!(
+        got.is_err(),
+        "y* = {ys}, s = {s}: walls tangent on the row certify as transverse"
+    );
 }
 
 /// **The cover reads the same verdict wherever the charts sit.** The
@@ -924,18 +977,18 @@ fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
 /// the least power of two whose ulp is `1000 ε`: tangent inside the row,
 /// at a halving join (`y* = 3/16`) or between joins (`y* = 0.3`), the
 /// walls swap sides and the cover reads the turn, definitely; tangent at
-/// an end, the crossing's lower bound reaches the band with no sign change
-/// to read, and escalates; tangent off the row (`y* = −1`, `y* = 2`), the
+/// an end, the crossing's sine closes there and is read one order down
+/// (C7), so the row certifies as one crossing; tangent off the row (`y* = −1`, `y* = 2`), the
 /// walls cross along all of it and the row certifies.
 #[test]
 fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     for s in [0.0, 1.0, 1024.0, 2f64.powi(30), far] {
         for (ys, want) in [
-            (0.1875, "NotTransverse"),
-            (0.3, "NotTransverse"),
-            (0.0, "Escalated"),
-            (1.0, "Escalated"),
+            (0.1875, "ContactTurns"),
+            (0.3, "ContactTurns"),
+            (0.0, "Ok"),
+            (1.0, "Ok"),
             (-1.0, "Ok"),
             (2.0, "Ok"),
         ] {
@@ -943,7 +996,7 @@ fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
             let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
             let read = match &got {
                 Ok(_) => "Ok",
-                Err(CertifyError::NotTransverse { .. }) => "NotTransverse",
+                Err(CertifyError::ContactTurns { .. }) => "ContactTurns",
                 Err(CertifyError::Escalated {
                     check: geom_brep::CertCheck::Transversality,
                     ..
@@ -980,14 +1033,14 @@ fn an_interior_row_refuses_whichever_way_its_crease_folds() {
     ));
     let images = [
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.5, 0.0),
-            pl: geom_core::Vec2::new(0.0, 1.0),
-            ends: None,
+            line: geom_brep::ChartLine::column(0.5),
+            at0: 0.0,
+            rate: 1.0,
         },
         Pcurve::IsoLine {
-            p0: geom_core::Point2::new(0.0, 0.0),
-            pl: geom_core::Vec2::new(1.0, 0.0),
-            ends: None,
+            line: geom_brep::ChartLine::row(0.0),
+            at0: 0.0,
+            rate: 1.0,
         },
     ];
     let s = 0.1 * eps();
@@ -1026,7 +1079,7 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
     let h = TURN / M as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..M {
-        ku.extend([sub_arc_joint(k, M); 2]);
+        ku.extend([sub_arc_joint(k, M).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -1071,7 +1124,10 @@ fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     let Surface::Nurbs(f) = &flange else {
         unreachable!("a ring is a spline wall")
     };
-    let d = f.ders((sub_arc_joint(4, M) + sub_arc_joint(5, M)) / 2.0, 0.0);
+    let d = f.ders(
+        (sub_arc_joint(4, M).get() + sub_arc_joint(5, M).get()) / 2.0,
+        0.0,
+    );
     let n = d.du.cross(d.dv);
     assert!(
         (n * (1.0 / n.norm())).z.abs() < 1e-12,
@@ -1111,7 +1167,7 @@ fn curled_ring(m: usize, turn: f64, profile: [(f64, f64); 3]) -> Surface<f64> {
     let h = turn / m as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..m {
-        ku.extend([sub_arc_joint(k, m); 2]);
+        ku.extend([sub_arc_joint(k, m).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());
@@ -1184,8 +1240,9 @@ fn a_shared_row_admits_only_row_images() {
         "two arc rims along u are a shared row"
     );
     let Pcurve::IsoArc {
-        p0,
-        pd,
+        line,
+        g0,
+        gd,
         t0,
         angle,
         breaks,
@@ -1194,28 +1251,27 @@ fn a_shared_row_admits_only_row_images() {
     else {
         panic!("an arc rim");
     };
-    for (what, pd) in [
-        ("along v", geom_core::Vec2::new(0.0, pd.x)),
-        ("along neither", geom_core::Vec2::new(pd.x, pd.x)),
-    ] {
-        let moved = Pcurve::IsoArc {
-            p0,
-            pd,
-            t0,
-            angle,
-            breaks: breaks.clone(),
-            ends: Box::default(),
-        };
-        assert!(
-            SharedRow::new(
-                pair.pair(),
-                (pair.keys[0], ia.clone()),
-                (pair.keys[1], moved)
-            )
-            .is_none(),
-            "an arc image {what} is no row"
-        );
-    }
+    // The same arc held as a column: an arc image along `v` is no row.
+    // (An arc image along neither axis is unwritable: an iso image holds
+    // a line of its chart.)
+    let moved = Pcurve::IsoArc {
+        line: geom_brep::ChartLine::column(line.value),
+        g0,
+        gd,
+        t0,
+        angle,
+        breaks: breaks.clone(),
+        ends: Box::default(),
+    };
+    assert!(
+        SharedRow::new(
+            pair.pair(),
+            (pair.keys[0], ia.clone()),
+            (pair.keys[1], moved)
+        )
+        .is_none(),
+        "an arc image along v is no row"
+    );
 }
 
 // ---- the PR 5959 re-review 2 rows, ported ----
@@ -1344,10 +1400,13 @@ fn rr2_a_tangency_on_a_crease_refuses() {
 }
 
 /// RR2: tangent just past an end of the row (by δ), the walls swapping
-/// sides off the row: the closest crossing on the row is δ-shallow; at
-/// δ inside the band the row must not certify clear.
+/// sides off the row: the closest crossing on the row is δ-shallow. The
+/// row is an open cell (C7): its end is read one order down, where the
+/// sine's value is conceded within the band and its first order decides
+/// the crossing's sign, so the row certifies as one crossing, as it does
+/// with the tangency on the end itself.
 #[test]
-fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
+fn rr2_a_tangency_a_hair_past_an_end_is_read_one_order_down() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     let mut bad = Vec::new();
     for s in [0.0, far] {
@@ -1356,7 +1415,7 @@ fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
             let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
             let v = verdict(&got);
             eprintln!("past end ys={ys} s={s}: {v}");
-            if v == "Ok" {
+            if v != "Ok" {
                 bad.push((ys, s));
             }
         }
@@ -1365,7 +1424,7 @@ fn rr2_a_tangency_a_hair_past_an_end_does_not_certify_clear() {
 }
 
 /// **A certificate passes only over the span it was minted for**
-/// ([`geom_brep::side_row_certifies`]). A chart image handed in with its
+/// ([`geom_brep::certify_side_row`]). A chart image handed in with its
 /// certificate over `(0.3, 0.9)` is taken without a check over exactly
 /// that span: nothing is decided. Asked over a span that runs past the
 /// wall's turn, the same cache is certified again, like an uncertified
@@ -1388,18 +1447,24 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
     .expect("the row certifies over its own span");
     let certified = geom_brep::ChartImage::Certified(cache);
     let (same, read) = geom_core::k_stats::detached(|| {
-        geom_brep::side_row_certifies(&wall, &certified, (&carrier, span), band())
+        geom_brep::certify_side_row(&wall, &certified, (&carrier, span), band())
     });
-    assert!(same, "the certificate passes over its own span");
+    assert!(
+        same.is_ok(),
+        "the certificate passes over its own span: {same:?}"
+    );
     assert_eq!(
         read.recorded().verdicts.len(),
         0,
         "over its own span the certificate is taken, and nothing is decided again"
     );
     let (other, read) = geom_core::k_stats::detached(|| {
-        geom_brep::side_row_certifies(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
+        geom_brep::certify_side_row(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
     });
-    assert!(!other, "past the wall's turn the row does not certify");
+    assert!(
+        other.is_err(),
+        "past the wall's turn the row does not certify"
+    );
     assert!(
         !read.recorded().verdicts.is_empty(),
         "over another span the image is certified again"

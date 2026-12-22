@@ -108,7 +108,7 @@ pub fn document() -> CorpusDoc {
     };
     // The two halves rest on each other across the section.
     let whole = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![
+        members: editor_core::Bodies::spelled(vec![
             half(&r, SplitHalf::Above).into(),
             half(&r, SplitHalf::Below).into(),
         ]),
@@ -144,7 +144,7 @@ pub fn document() -> CorpusDoc {
     CorpusDoc {
         name: "part_select",
         about: "DOCM-2: a split's two halves read by port, and a row's middle member read as row[1]",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(whole),
         pin: Some(MassPin {

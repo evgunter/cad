@@ -233,7 +233,7 @@ fn arcs_of_a_half_turn_or_more_build() {
 /// of it, which the windowed meters pass.
 #[test]
 fn a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     for (hr, fits) in [(0.85, true), (0.95, false)] {
         let (body, truth, _) = keyhole(1.5 * PI, 0.0);
         let bore = outline::<f64>(&[(-hr, 1.0, 1.0), (hr, 1.0, 1.0)], -0.5, 1.5);
@@ -241,7 +241,6 @@ fn a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds() {
             BooleanOp::Subtract,
             &sweep::test_support::finished("the keyhole", body, tol()),
             &sweep::test_support::finished("the bore", bore, tol()),
-            &BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         )
@@ -275,7 +274,7 @@ fn a_hole_over_a_wide_arcs_band_refuses_and_one_clear_of_it_builds() {
 
 /// **Two arcs in one run**, equal and unequal: line, arc, line, arc,
 /// line around a rectangle's two right corners.
-fn two_arcs_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn two_arcs_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     (r1, r2): (f64, f64),
     r: f64,
@@ -339,7 +338,7 @@ fn s_run<T: Decide + topo::AtRestPolicy>((r1, r2): (f64, f64), turn: f64) -> Bod
     outline::<T>(&o, 0.0, 0.5)
 }
 
-fn s_run_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn s_run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     radii: (f64, f64),
     turn: f64,
@@ -590,7 +589,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
     let run = edges_at(&body, 0.5, |x, _| x > 1e-9);
     let rows = |edges: &[EdgeKey]| {
         let out = fillet_edges(&at_rest(&body, tol()), edges, 0.1, tol()).unwrap();
-        let r = out.naming.unwrap();
+        let r = out.naming;
         let sorted = |mut v: Vec<String>| {
             v.sort();
             v
@@ -642,7 +641,7 @@ fn an_open_mixed_runs_naming_does_not_depend_on_the_request_order() {
 /// arc's cylinder wall.
 #[test]
 fn a_curved_mate_with_a_ring_refuses_naming_it() {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let plate = l_plate::<f64>();
     let (y0, z0, hr) = (0.15, 0.2, 0.04);
     let tunnel = extruded(
@@ -658,7 +657,6 @@ fn a_curved_mate_with_a_ring_refuses_naming_it() {
         BooleanOp::Subtract,
         &sweep::test_support::finished("the plate", plate, tol()),
         &sweep::test_support::finished("the tunnel", tunnel, tol()),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -703,8 +701,9 @@ fn a_kinked_junction_refuses_chain_not_g1() {
     }
 }
 
-/// The certified scalar on the L-plate's run turned off the axes, whose
-/// contact edges stall at the tightest ε.
+/// The certified scalar on the L-plate's run turned off the axes: at
+/// the tightest ε its contact edges certify, and its section's shared row
+/// does not admit ([`assert_shared_row_unadmitted`]).
 #[test]
 fn a_turned_l_plates_run_builds_at_interval() {
     let turn = PI / 6.0;
@@ -736,21 +735,7 @@ fn a_turned_l_plates_run_builds_at_interval() {
         iv(0.1),
         (3, 2),
         (-1.0, l_truth(0.1)),
-        assert_contact_escalation,
-    );
-}
-
-/// **A turned run's trimline at `Interval` at the tightest ε**: its
-/// contact edge's certificate stalls on the cylinder's rung-3 reading,
-/// enclosing about `[0, 3e-12]` in that band, before any section is read
-/// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
-fn assert_contact_escalation(what: &str, e: &BlendError) {
-    let text = format!("{e:?}");
-    assert!(
-        text.contains("surgery contact edge")
-            && text.contains("AnalyticRung3")
-            && text.contains("Indeterminate"),
-        "{what}: at Interval at ε 1e-12 a turned run's contact edge stalls, got {e:?}"
+        assert_shared_row_unadmitted,
     );
 }
 
@@ -788,9 +773,8 @@ fn a_short_link_leaning_back_refuses_as_its_feet_cross() {
     ] {
         let got = got.map_err(|r| r.error);
         assert!(
-            matches!(&got, Err(BlendError::UnsupportedRunOut { detail, .. })
-                if detail.contains("beside a junction is shorter")
-                    && detail.ends_with("reduce the radius or setback")),
+            matches!(&got, Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::FeetCross { edge, .. }))
+                if run.contains(edge)),
             "{verb}: the short arm's feet cross, got {got:?}"
         );
     }

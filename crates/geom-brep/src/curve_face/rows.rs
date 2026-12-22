@@ -23,13 +23,18 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     let [x, y, z] = dir;
     Curve3::line(
         Point3::new(origin[0], origin[1], origin[2]),
-        Vec3::new(x, y, z).normalize(),
+        geom_core::UnitVec3::squared(Vec3::new(x, y, z)),
     )
 }
 
 /// The unit circle about the origin in `z = 0`, wound about `axis`.
 fn unit_circle(axis: Vec3<f64>) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), axis, 1.0, Vec3::unit_x())
+    Curve3::circle(
+        Point3::origin(),
+        axis,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    )
 }
 
 /// The quarter disc's boundary carriers, in walk order: the `x` axis
@@ -68,6 +73,7 @@ fn every_kind_pair_routes_to_its_door() {
                 (_, Spindle) => (Door::Sheet, false),
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
+                (Spiric, Plane) => (Door::SpiricPlane, true),
                 (Spiric, _) => (Door::Spiric, false),
                 (Nurbs, _) => (Door::SplineComposite, true),
                 (_, Plane) => (Door::PlaneCrossing, true),
@@ -223,7 +229,9 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
         .collect();
     let span = Span::new(&grazing, (-1.0, 1.0));
     let located = super::located(&span, &edges, &[], band());
-    let foot = grazing.nearest(Point3::new(0.0, 1.0, 0.0), 0.0).unwrap();
+    let geom::Nearest::At(foot) = grazing.nearest(Point3::new(0.0, 1.0, 0.0), 0.0) else {
+        unreachable!("a line's foot is its projection")
+    };
     assert!(!located.undecided.is_empty(), "the corner is refused");
     for u in &located.undecided {
         let (lo, hi) = u.window;
@@ -254,7 +262,8 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
 }
 
 /// **A boundary vertex within the band of a thin ellipse meets it.** An
-/// ellipse of semi-axes `a/b` from 100 to 1000, and a boundary edge
+/// ellipse of semi-axes `a/b` from 100 to 999 (inside the session box),
+/// and a boundary edge
 /// starting half the band's zero off it along its in-plane normal, at
 /// three parameters across the span, and leaving along that normal: the
 /// pass reads a meeting there, at the vertex's own parameter. Both of its
@@ -266,11 +275,11 @@ fn a_corner_in_the_gap_is_undecided_over_a_window_holding_it() {
 fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
     let band = Band::linear(geom_core::Tol::witness()).unwrap();
     let z = band.zero();
-    for ratio in [100.0, 1e3] {
+    for ratio in [100.0, 999.0] {
         let thin = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
-            ratio,
-            1.0,
+            geom_core::Size::fixture(ratio),
+            geom_core::Size::fixture(1.0),
         ));
         let swept = Span::new(&thin, (0.5, 2.5));
         for t in [0.9, 1.3, 2.1] {
@@ -279,7 +288,7 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
             let vertex = p + normal * (0.5 * z);
             let leaving = Curve3::Line(geom::Line {
                 origin: vertex,
-                dir: normal,
+                dir: geom::stated_direction(normal),
             });
             let edges = [(vertex, Span::new(&leaving, (0.0, 1.0)))];
             match boundary(&swept, &edges, &[], band) {
@@ -296,6 +305,40 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
     }
 }
 
+/// **A thin ellipse past the session box reads a vertex in its band
+/// conservatively**: the row above's ellipse at `a/b = 1000` reaches
+/// 1000.2 m from the origin, so its foot, on the pass's band-only path,
+/// is posed against the box standing in for the run's rounding reach
+/// `R`, and shallow (`geom::one_foot`): its reach is about twice the
+/// escalation, and the vertex half a zero off is read as the straddle of
+/// gap and reach, not met. Posed against `R` it is steep and met; `R` is
+/// owed to this path
+/// (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+#[test]
+fn a_vertex_in_the_band_of_a_thin_ellipse_past_the_box_is_read_conservatively() {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let z = band.zero();
+    let thin = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.2, -0.1, 0.4), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(1e3),
+        geom_core::Size::fixture(1.0),
+    ));
+    let swept = Span::new(&thin, (0.5, 2.5));
+    let (p, d) = thin.ders1(1.3);
+    let normal = Vec3::unit_z().cross(d).normalize();
+    let vertex = p + normal * (0.5 * z);
+    let leaving = Curve3::Line(geom::Line {
+        origin: vertex,
+        dir: geom::stated_direction(normal),
+    });
+    let edges = [(vertex, Span::new(&leaving, (0.0, 1.0)))];
+    let read = boundary(&swept, &edges, &[], band);
+    assert!(
+        !matches!(read, Ok(Boundary::Meets { .. })),
+        "past the box, the band-only pass does not meet it: {read:?}"
+    );
+}
+
 /// Review r2: zero-length-overlap poses are not runs.
 mod review_r2 {
     use super::*;
@@ -303,8 +346,8 @@ mod review_r2 {
     fn ellipse(axis: Vec3<f64>) -> Curve3<f64> {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
-            3.0,
-            1.0,
+            geom_core::Size::fixture(3.0),
+            geom_core::Size::fixture(1.0),
         ))
     }
 
@@ -421,8 +464,8 @@ mod review_r2 {
     fn a_round_ellipse_on_the_rim_arc() {
         let round = Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ));
         let along = read(&round, (0.2, 1.2));
         let rest = read(&round, (FRAC_PI_2, 2.0 * PI));
@@ -465,7 +508,9 @@ fn a_joint_between_two_runs_meets_the_span() {
 /// carries a listed prefix, and every listed prefix is decided there**
 /// ([`super::TABLE_K_PREFIX`], [`super::DOOR_K_PREFIXES`]). A door renamed, or a name added under a
 /// prefix the list does not hold, reds the first half; a prefix whose
-/// door moved away or was renamed reds the second. The census reader is
+/// door moved away or was renamed reds the second; a
+/// `curve_face_pose_*` row decided outside `curve_face/pose.rs`, a door
+/// deciding a class, reds the third. The census reader is
 /// `test_utils::source::predicate_census`; a name the doors hand in from
 /// a caller (`circle_roots`' rows) is an indirect site, listed here so a
 /// new one reds.
@@ -477,15 +522,39 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Call("HalfAngleRows"),
         NameCarrier::Call("QuarticRows"),
         NameCarrier::Call("SubdivisionRows"),
-        NameCarrier::Const("ROOT_SLACK"),
-        NameCarrier::Const("TORUS_ROOT_SLACK"),
         NameCarrier::Const("PAST_THE_BAND"),
         NameCarrier::Const("AT_THE_END"),
+        NameCarrier::Const("AT_CREASE"),
+        NameCarrier::Const("ROOT_ON"),
+        NameCarrier::Const("STRETCH"),
         NameCarrier::Const("PAST_THE_END"),
-        NameCarrier::Call("spread_signs"),
-        NameCarrier::Call("constant_residual_roots"),
+        NameCarrier::Const("CONE_APEX"),
+        NameCarrier::Const("CONE_DEFLATED_CLEAR"),
+        NameCarrier::Const("CONE_DEFLATED_DEPTH"),
+        NameCarrier::Const("CONE_DEFLATED_SIDE"),
+        NameCarrier::Const("CONE_ROOT_SLACK"),
+        NameCarrier::Const("END_ROOT_ORDER"),
+        NameCarrier::Const("END_ROOT_SPREAD"),
+        NameCarrier::Const("END_ROOT_WINDOW_CLEAR"),
+        NameCarrier::Const("END_ROOT_RIM_CARRIER"),
+        NameCarrier::Const("OVAL_IN_BAND"),
+        NameCarrier::Const("OVAL_SIDE"),
+        NameCarrier::Call("spread_readings"),
+        NameCarrier::Call("rounded_readings"),
+        NameCarrier::Call("harmonic_roots_as"),
+        NameCarrier::Call("constant_residual_as"),
+        NameCarrier::Call("plane_conic_offset_as"),
+        NameCarrier::Call("lane_first_as"),
+        NameCarrier::Call("harmonic_constant_as"),
+        NameCarrier::Call("circle_torus_shape_as"),
         NameCarrier::Call("gap_as"),
         NameCarrier::Call("apart_as"),
+        NameCarrier::Const("END_REACH"),
+        NameCarrier::Call("one_side_as"),
+        NameCarrier::Call("side_as"),
+        NameCarrier::Const("NARROW_CLEAR"),
+        NameCarrier::Const("NARROW_WINDING"),
+        NameCarrier::Const("WINDING"),
     ];
     let (table, doors) = (
         predicate_census(&src.join("curve_face.rs"), &carriers),
@@ -514,20 +583,29 @@ fn every_door_name_carries_a_listed_prefix() {
         census.unreadable,
         census.unwalked
     );
-    // The sites whose name is not a literal there: `circle_roots`' rows,
-    // which its callers name, and the carriers' own bodies (`row`). A new
-    // one is a name this row cannot see, so it reds until it is read or
-    // listed.
+    // The sites whose name is not a literal there: the first harmonic's
+    // root slack, which its door names, and the carriers' own bodies
+    // (`row`; the closed forms the pose and the within-band reader each
+    // decide under their own names). A new one is a name this row cannot see, so it reds until
+    // it is read or listed.
     let indirect: Vec<&str> = census.indirect.iter().map(String::as_str).collect();
     assert_eq!(
         indirect,
         [
-            "circle_roots.rs: constant_residual_roots: row",
-            "circle_roots.rs: harmonic_crossing: c0",
-            "circle_roots.rs: harmonic_crossing: rows.coaxial()",
-            "circle_roots.rs: harmonic_crossing: rows.noise()",
-            "circle_roots.rs: harmonic_crossing: rows.root_slack()",
-            "composite.rs: settle: row",
+            "circle_roots.rs: harmonic_roots_as: root_slack",
+            "cross.rs: decide_every: row",
+            "line_patch.rs: one_side_as: name",
+            "line_patch.rs: side_as: name",
+            "pose.rs: circle_torus_shape_as: constant",
+            "pose.rs: circle_torus_shape_as: meridian",
+            "pose.rs: circle_torus_shape_as: offset",
+            "pose.rs: circle_torus_shape_as: tilt",
+            "pose.rs: harmonic_constant_as: coaxial",
+            "pose.rs: harmonic_constant_as: constant",
+            "pose.rs: harmonic_constant_as: noise_row",
+            "pose.rs: harmonic_constant_as: reach_row",
+            "pose.rs: lane_first_as: second_harmonic",
+            "pose.rs: plane_conic_offset_as: parallel",
             "spline_face.rs: settle: row",
         ],
         "the census's indirect sites"
@@ -537,7 +615,28 @@ fn every_door_name_carries_a_listed_prefix() {
     assert_eq!(
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
-            "composite.rs: PAST_THE_BAND",
+            "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: BRACKET_BAND",
+            "composite/walk.rs: PAST_THE_BAND",
+            "composite/walk.rs: ROOT_ON",
+            "composite/walk.rs: STRETCH",
+            "conic_quadric.rs: CONE_APEX",
+            "conic_quadric.rs: CONE_DEFLATED_CLEAR",
+            "conic_quadric.rs: CONE_DEFLATED_DEPTH",
+            "conic_quadric.rs: CONE_DEFLATED_SIDE",
+            "conic_quadric.rs: CONE_ROOT_SLACK",
+            "cross.rs: END_REACH",
+            "end_root.rs: END_ROOT_ORDER",
+            "end_root.rs: END_ROOT_RIM_CARRIER",
+            "end_root.rs: END_ROOT_WINDOW_CLEAR",
+            "line_patch.rs: NARROW",
+            "line_patch.rs: NARROW_CLEAR",
+            "line_patch.rs: NARROW_WINDING",
+            "line_patch.rs: PAST_THE_BAND",
+            "line_patch.rs: PAST_THE_END",
+            "line_patch.rs: WINDING",
+            "spiric_plane.rs: OVAL_IN_BAND",
+            "spiric_plane.rs: OVAL_SIDE",
             "spline_face.rs: AT_THE_END",
             "spline_face.rs: PAST_THE_BAND",
             "spline_face.rs: PAST_THE_END",
@@ -553,10 +652,55 @@ fn every_door_name_carries_a_listed_prefix() {
         outside.is_empty(),
         "names decided in curve_face outside every listed prefix: {outside:?}"
     );
+    // The registry's subdivision bundles the doors under curve_face/ walk
+    // under (`crate::rows`): decided by the walk on the door's behalf.
+    let walked: Vec<&str> = [crate::rows::CIRCLE_TORUS, crate::rows::ELLIPSE_TORUS]
+        .iter()
+        .flat_map(|rows| [rows.clear(), rows.monotone(), rows.side(), rows.width()])
+        .collect();
     for (door, prefix) in super::DOOR_K_PREFIXES {
         assert!(
-            census.names.iter().any(|n| n.starts_with(prefix)),
+            census.names.iter().any(|n| n.starts_with(prefix))
+                || walked.iter().any(|n| n.starts_with(prefix)),
             "{door:?}'s prefix {prefix} is decided nowhere under curve_face/"
         );
     }
+    // The pose's rows are decided in the pose's module and nowhere else:
+    // no door decides a class.
+    let pose = predicate_census(&src.join("curve_face/pose.rs"), &carriers);
+    assert!(
+        pose.names.iter().any(|n| n.starts_with(POSE_PREFIX)),
+        "the pose decides no {POSE_PREFIX} row: {:?}",
+        pose.names
+    );
+    let mut stack = vec![src.join("curve_face"), src.join("curve_face.rs")];
+    let mut elsewhere = Vec::new();
+    while let Some(path) = stack.pop() {
+        if path.is_dir() {
+            stack.extend(
+                std::fs::read_dir(&path)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().path()),
+            );
+            continue;
+        }
+        if path.extension().is_none_or(|e| e != "rs") || path.ends_with("curve_face/pose.rs") {
+            continue;
+        }
+        let here = predicate_census(&path, &carriers);
+        elsewhere.extend(
+            here.names
+                .into_iter()
+                .filter(|n| n.starts_with(POSE_PREFIX))
+                .map(|n| format!("{}: {n}", path.display())),
+        );
+    }
+    assert!(
+        elsewhere.is_empty(),
+        "pose rows decided outside the pose: {elsewhere:?}"
+    );
 }
+
+/// The pose's rows' prefix: the table's own ([`super::TABLE_K_PREFIX`]),
+/// named for the module that decides them.
+const POSE_PREFIX: &str = "curve_face_pose_";

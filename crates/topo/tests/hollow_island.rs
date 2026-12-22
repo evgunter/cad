@@ -14,7 +14,7 @@
 use crate::common;
 
 use common::{brick, finished};
-use geom_core::Tol;
+use geom_core::{Dual64, Tol};
 use topo::{AtRestBody, Body, BooleanBody, BooleanResult, BooleanResultKind, ShellRole};
 
 fn tol() -> Tol {
@@ -405,64 +405,45 @@ fn crossing_body_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolic
     body.with_solids_merged_for_tests()
 }
 
-/// The split of `body` at a dual, whose at-rest gate runs nothing, on
-/// the plane z = 10, which misses it: one side is all of it, so the
-/// split sorts the whole operand into pieces.
-fn split_missing_at_a_dual(
-    body: Body<geom_core::Dual64>,
-) -> Result<topo::SplitResult<geom_core::Dual64>, topo::SplitError> {
-    use geom_core::Real as _;
-    let operand = topo::finish(body, tol()).expect("a dual's gate runs nothing");
-    let plane = topo::test_support::split_plane(
-        geom_core::Point3::new(0.0, 0.0, 10.0).map(geom_core::Dual64::from_f64),
-        geom_core::Vec3::new(0.0, 0.0, 1.0).map(geom_core::Dual64::from_f64),
-        tol(),
-    );
-    topo::split(&operand, &plane, tol())
+/// **A body whose pieces cannot be read is not a finished body**: two
+/// outer shells under one solid, crossing, refuse at the finish
+/// (`SolidOuterShells`), at `f64` and at a dual, whose finish is the
+/// base's gate over the body copied out, so no verb is handed one. The
+/// sort's own refusals are held elsewhere: `PieceSortError::Overlapping`
+/// by a document's split of an overlapping assembly
+/// (`editor-core` `ops_over_an_overlapping_assemble`), and both it and
+/// `Crossing` at the sort by `pieces.rs`'s rows.
+#[test]
+fn a_body_whose_pieces_cannot_be_read_does_not_finish() {
+    refused_as_two_outer_shells("the crossing body", &crossing_body());
+    refused_as_two_outer_shells("the crossing body at a dual", &crossing_body_at::<Dual64>());
 }
 
-/// **Each verb refuses a body whose pieces cannot be read, typed**: at
-/// `f64` the boolean, the split and the shell never take it, because two
-/// outer shells under one solid is not a finished body (the at-rest gate
-/// refuses `SolidOuterShells`). At a dual, whose gate runs nothing and
-/// whose door reads tier 2 and orientation but not the piece count, the
-/// split (a plane missing the body, so one side is all of it) sorts it
-/// and refuses `Pieces(Crossing)` too.
+/// **Overlapping material does not finish**: a cube filed straight inside
+/// another cube's solid, no cavity between, is not a finished body, at
+/// `f64` or at a dual, so neither the boolean nor the split takes it.
 #[test]
-fn every_verb_refuses_a_body_whose_pieces_cannot_be_read() {
-    let body = crossing_body();
-    refused_as_two_outer_shells("the crossing body", &body);
-    match split_missing_at_a_dual(crossing_body_at()) {
-        Err(topo::SplitError::Pieces(topo::PieceSortError::Crossing { .. })) => {}
-        other => panic!("the split at a dual: {:?}", other.map(|_| ())),
-    }
-}
-
-/// **Overlapping material refuses rather than splitting into two solids
-/// that overlap**: a cube filed straight inside another cube's solid, no
-/// cavity between, is not a finished body, so at `f64` neither the
-/// boolean nor the split takes it. At a dual the split (a plane missing
-/// the body) sorts it and refuses `Pieces(Overlapping)`.
-#[test]
-fn a_cube_inside_a_cube_under_one_solid_refuses_as_overlapping() {
+fn a_cube_inside_a_cube_under_one_solid_does_not_finish() {
     let mut body = cube(0.0, 6.0).into_body();
     topo::graft_disjoint_all_keyed(&mut body, &cube(2.0, 4.0)).unwrap();
     let body = body.with_solids_merged_for_tests();
     refused_as_two_outer_shells("the overlapping body", &body);
-    let at_dual =
-        |lo: f64, hi: f64| brick::<geom_core::Dual64>((lo, hi), (lo, hi), (lo, hi), tol());
+    let at_dual = |lo: f64, hi: f64| brick::<Dual64>((lo, hi), (lo, hi), (lo, hi), tol());
     let mut body = at_dual(0.0, 6.0);
     topo::graft_disjoint_all_keyed(&mut body, &at_dual(2.0, 4.0)).unwrap();
-    match split_missing_at_a_dual(body.with_solids_merged_for_tests()) {
-        Err(topo::SplitError::Pieces(topo::PieceSortError::Overlapping { .. })) => {}
-        other => panic!("the split at a dual: {:?}", other.map(|_| ())),
-    }
+    refused_as_two_outer_shells(
+        "the overlapping body at a dual",
+        &body.with_solids_merged_for_tests(),
+    );
 }
 
 /// `body`'s one solid holds two outer shells, and the at-rest gate
 /// refuses it on that alone.
-fn refused_as_two_outer_shells(what: &str, body: &topo::Body<f64>) {
-    let errors = topo::finish(body.clone(), tol())
+fn refused_as_two_outer_shells<T: geom_core::Decide + topo::AtRestPolicy>(
+    what: &str,
+    body: &topo::Body<T>,
+) {
+    let errors = topo::finish(topo::Built::of(body.clone()), tol())
         .expect_err("two outer shells under one solid is not a finished body");
     assert!(
         matches!(
@@ -471,4 +452,67 @@ fn refused_as_two_outer_shells(what: &str, body: &topo::Body<f64>) {
         ),
         "{what}: {errors:?}"
     );
+}
+
+/// This file's islands built at any scalar: an island in a cavity, a
+/// hollow operand's island landing as the void of its island's solid,
+/// and two islanded voids, each the result body.
+fn islands_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Vec<Body<T>> {
+    use topo::FinishedBody as _;
+    let cube = |lo: f64, hi: f64| {
+        topo::finish(
+            topo::Built::of(brick::<T>((lo, hi), (lo, hi), (lo, hi), tol())),
+            tol(),
+        )
+        .expect("the cube is at rest")
+    };
+    let take = |r: Result<BooleanResult<T>, topo::BooleanError>| match r.expect("the boolean runs")
+    {
+        BooleanResult::Body(b) => b.body,
+        BooleanResult::Empty => panic!("a body"),
+    };
+    let hollow = |lo: f64, hi: f64, cavities: &[(f64, f64)]| {
+        cavities.iter().fold(cube(lo, hi), |body, &(a, b)| {
+            take(topo::subtract(&body, &cube(a, b), tol()))
+        })
+    };
+    let island = take(topo::union(
+        &hollow(0.0, 6.0, &[(1.0, 5.0)]),
+        &cube(2.0, 4.0),
+        tol(),
+    ));
+    let b = take(topo::union(
+        &hollow(1.0, 5.0, &[(1.5, 4.5)]),
+        &cube(2.5, 3.5),
+        tol(),
+    ));
+    let landed = take(topo::subtract(&cube(0.0, 6.0), &b, tol()));
+    let wall = hollow(0.0, 6.0, &[(0.5, 2.5), (3.5, 5.5)]);
+    let two = take(topo::union(
+        &take(topo::union(&wall, &cube(1.0, 2.0), tol())),
+        &cube(4.0, 5.0),
+        tol(),
+    ));
+    [island, landed, two]
+        .into_iter()
+        .map(|b| b.into_body())
+        .collect()
+}
+
+/// **The islands sort at a dual as at `f64`**: each result's solids hold
+/// the shells `f64`'s do, and its body copied out to `f64` stores what
+/// the plain build's copy stores. Rays read every shell here, so no role
+/// is read at the dual's base: a differential of the sort, not of the
+/// base reading.
+#[test]
+fn the_islands_sort_at_a_dual_as_at_f64() {
+    use crate::dual_copies::assert_copies_alike;
+    use topo::test_support::pieces;
+    let plain = islands_at::<f64>();
+    let dual = islands_at::<geom_core::Dual64>();
+    for (i, (d, p)) in dual.iter().zip(&plain).enumerate() {
+        assert!(pieces(p).len() > 1, "island {i}: f64 sorts it into pieces");
+        assert_eq!(pieces(d), pieces(p), "island {i}: the dual's pieces");
+        assert_copies_alike(&format!("island {i}"), d, p, tol());
+    }
 }

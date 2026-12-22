@@ -14,8 +14,8 @@ use super::*;
 /// the loop is walked from the other ruling or meridian and the face is
 /// the region it bounds at either sense (module docs). The one spelling
 /// of the rule the sheet builders read.
-pub(super) fn loop_start(sense: bool, at: f64) -> f64 {
-    if sense { at } else { -at }
+pub(super) fn loop_start(sense: geom_brep::FaceSense, at: f64) -> f64 {
+    sense.signed(at)
 }
 
 /// **The points lie in the face**: each is placed `In` the face by the
@@ -40,8 +40,8 @@ pub(super) fn assert_in_face(
         .clear();
     let band = Band::linear(Tol::witness()).expect("the witness band");
     for p in points {
-        use crate::boolean::{ContainError, FaceContainment};
-        let at = crate::boolean::curved_face_containment(&outer_only, face, p, band);
+        use crate::contain::{ContainError, FaceContainment};
+        let at = crate::contain::curved_face_containment(&outer_only, face, p, band);
         let near = matches!(
             at,
             Ok(Some(

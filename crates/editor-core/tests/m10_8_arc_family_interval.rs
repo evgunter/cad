@@ -134,7 +134,7 @@ pub(crate) fn replay_retried(
     for name in box_.axes().keys() {
         name_param(
             geom_core::ParamSymbol::new(name.0.digest()),
-            &doc.spoken_var(*name).to_string(),
+            &editor_core::test_support::var_text(&doc.spoken_var(*name)),
         );
     }
     let opts = EvalOptions {
@@ -382,11 +382,6 @@ fn m10_8_ceilings_per_rule_set() {
             if let Some(set) = set {
                 println!("{}", crate::m10_8_harness::render_over_band(&set));
             }
-        }
-        let (lo, hi, set) = ceiling(doc_at, SymbolicDials::off(), tol);
-        println!("   {name} tier OFF     certifies x{lo:e}, refuses x{hi:e} of the real study");
-        if let Some(set) = set {
-            println!("{}", crate::m10_8_harness::render_over_band(&set));
         }
     }
 }

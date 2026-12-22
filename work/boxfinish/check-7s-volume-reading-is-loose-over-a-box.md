@@ -2,11 +2,12 @@
 id: check-7s-volume-reading-is-loose-over-a-box
 kind: issue
 title: Check 7's volume reading encloses a slab of volume [0.95, 1.05] as [-1.62, 4.13] over a ±0.05 box, and reads only below width 0.03
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-21
 priority: P2
 cost: M
-design: true
+pr: 9719
 ---
 
 
@@ -112,3 +113,60 @@ cancelled terms, what `tilt_slack` is for over a box (it covers a loop
 off its plane; over a box it is charged for a width that is not a
 tilt), and whether the reading may use the symbolic channel, where the
 slab's volume is its depth.
+
+## Measured (2026-11-22, the volume-premises review pass): a plane read off the walk's sums
+
+PR 7344 reads a curved closed-form face's term off the role walk's own
+sums at a scalar whose sums are enclosures, and leaves planes on
+`quad_lane::planar_face_about`. With the plane exclusion taken out of
+`topo::props` `walked_closed_form` (a mutant, never committed), the
+seamless drum of boxed radius `[0.7625, 0.8625]` (two plane caps
+bounded by one circle each, `Sym<Interval>`) reads `[1.7414568,
+2.4221352]` where it reads `[1.5338833, 2.6297088]` today: width 0.681
+against 1.096, the members' volumes (1.827, 2.074, 2.337) held by both.
+No row of `topo`'s or `sweep`'s slow set at the default ε changes
+colour under that mutant. So on a cap bounded by an arc the walk's own
+sum is the tighter reading, with no tilt slack; whether it may stand in
+for the plane formula in general (a loop standing off its stored plane)
+is this row's question.
+`crates/sweep/tests/volume_premises_over_a_box.rs`
+`a_planes_term_is_read_by_its_own_formula_over_a_box` pins today's
+reading and moves with the answer.
+
+## Parked on the read door (2026-12-06)
+
+A reported range is one of the reads ERROR-DESIGN E12 (Ev, PR 7852)
+sends through the value's expression; the volume is taken with
+`a-reported-measures-range-over-a-box-is-its-values-bracket`.
+
+## Closed (2026-12-21, PR 9719)
+
+**The sign half is answered.** It was decided by two designers, in
+agreement and without Ev (`analysis/design-fork/check-7-volume-over-a-box`).
+This also answers the row's third question, whether the reading may use the
+symbolic channel: it reads the expression wherever the scalar's sums are
+enclosures.
+
+- **Enclosing scalars** (`Interval`, `Sym<Interval>`): check 7 reads the role
+  walk's own sum through the scalar's own sign read, which at `Sym<Interval>`
+  is the read door.
+- **Scalars that round:** the interval re-derivation stays their certifying
+  read.
+- **The policy:** `topo::props::volume_sign` derives the choice from the
+  scalar's witness and its lane.
+  `walked_closed_form` is gone.
+- **The name:** the record keeps `positive_volume_exact` as the check's
+  certified name at every certifying scalar.
+- **A quadrature bracket** is read as its hull, one value.
+
+What it reads now:
+
+- the drum of `sweep`'s `volume_premises_over_a_box`: `[1.7414568, 2.4221352]`,
+  against `[1.5338833, 2.6297088]` before;
+- the two-parameter plate: whole, in one leaf.
+
+**The reported-range half is READREACH's.** The bracket an unresolved sign
+reports is now, at an enclosing scalar, the walk's own enclosure stepped
+outward (`SignCertificate::outward_volume`). It is named on
+`work/readreach/a-reported-measures-range-over-a-box-is-its-values-bracket.md`.
+(boxfinish/plate-past-the-junction lane)

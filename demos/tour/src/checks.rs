@@ -99,10 +99,10 @@ fn boolean_doc(
         &mut doc,
         match op {
             BooleanOp::Union => Node::Union {
-                members: Bodies::Spelled(vec![a.into(), b.into()]),
+                members: Bodies::spelled(vec![a.into(), b.into()]),
             },
             BooleanOp::Intersect => Node::Intersect {
-                members: Bodies::Spelled(vec![a.into(), b.into()]),
+                members: Bodies::spelled(vec![a.into(), b.into()]),
             },
             BooleanOp::Subtract => Node::Subtract {
                 from: a.into(),
@@ -118,8 +118,7 @@ fn boolean_doc(
         &placed.doc,
         &[pncad::document::Operand::Node(placed.placement)],
         tol,
-    )
-    .doc;
+    );
     let placement = placed.placement;
     let ev = evaluate::<f64>(
         &doc,

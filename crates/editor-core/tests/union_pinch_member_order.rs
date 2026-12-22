@@ -55,10 +55,10 @@ use topo::BooleanOp;
 fn pair_node(op: BooleanOp, a: RecipeNodeId, b: RecipeNodeId) -> editor_core::AuthoredNode {
     match op {
         BooleanOp::Union => Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
         BooleanOp::Intersect => Node::Intersect {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
         BooleanOp::Subtract => Node::Subtract {
             from: a.into(),
@@ -364,7 +364,10 @@ fn checked(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str, volume: f64) -> O
     if let Err(e) = topo::validate_geometric(&body, Tol::witness()) {
         panic!("{what}: tier 3 refused the body: {e:?}");
     }
-    let mesh = mesh::tessellate(&body, 1e-3, Tol::witness())
+    // The node's finished body with its records: a bare re-finish
+    // refuses the pinch's unrecorded edge overlap.
+    let finished = crate::corpus::finished_of(ev, id);
+    let mesh = mesh::tessellate(&finished, 1e-3, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}: tessellation refused: {e:?}"));
     let v = mesh::validate::signed_volume(&mesh);
     assert!(
@@ -374,7 +377,7 @@ fn checked(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str, volume: f64) -> O
     let none = ContactRecords::default();
     let value = ev.value(id).expect("node evaluated to a value");
     let contacts = match &value.payload {
-        ValuePayload::Boolean(BooleanValue::Body { .. }) => &*value.carry.contacts,
+        ValuePayload::Boolean(BooleanValue::Body { .. }) => &value.contacts(),
         _ => &none,
     };
     let verdict = topo::validate_pseudomanifold(&body, contacts, Tol::witness()).map_err(|es| {
@@ -447,7 +450,7 @@ fn far_end_backed(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) {
     let none = ContactRecords::default();
     let value = ev.value(id).expect("the node evaluated");
     let contacts = match &value.payload {
-        ValuePayload::Boolean(BooleanValue::Body { .. }) => &*value.carry.contacts,
+        ValuePayload::Boolean(BooleanValue::Body { .. }) => &value.contacts(),
         _ => &none,
     };
     let z = |v: topo::VertexKey| {
@@ -1334,7 +1337,7 @@ pub(crate) fn bridging(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
 /// Where the bridge folds last, after the plate, its edge meets the
 /// line's two coincident edges at two points, which topo does not build.
 pub(crate) const TWO_GERMS: &str =
-    "work/tangtail/an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt.md";
+    "work/tang/an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt.md";
 
 /// A table, key-free: each row's name by where its entities stand —
 /// a vertex at its point, an edge at its ends, a face at its vertices.

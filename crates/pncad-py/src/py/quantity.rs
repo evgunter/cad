@@ -15,8 +15,8 @@
 //! erased on the way out. `format` answers TEXT: the same magnitude
 //! rendered with the unit's own symbol beside it, at digits chosen so
 //! that reading the text back recovers the value's exact bits
-//! (`quantity::fmt`'s pin; the module docs there carry the
-//! derivation and the canonical-unit fallback that pays for it).
+//! (`quantity::fmt`'s pin: the shortest decimal of the unit that the
+//! unit's one door reads back as these bits).
 //!
 //! The distance between those two is the whole of what LIB-B-FORMAT
 //! closed. Choosing digits from a bare float is a decision — how many,
@@ -65,6 +65,7 @@ use crate::errors::{ErrorClass, QuantityOpMismatch, dimension_tag};
 use crate::py::typed_err;
 use crate::tags::fmt_quantity_error_tag;
 use pncad::document::Dimension;
+use pncad::geom_core::fold_signed_zero;
 use pncad::quantity as q;
 
 /// The dimension of a Python object, for mismatch reporting.
@@ -253,19 +254,10 @@ continuous_quantity!(Length, Dimension::Length, meters, {
     ///
     /// The pin, which is the reason to use this rather than an
     /// f-string: `doc.parse_formula(x.format(u))` evaluates to `x`
-    /// BIT-EXACTLY, for every finite length and every length unit.
-    /// The formatter searches the f64 quotients around
-    /// `meters / unit.factor` for one whose product with the factor
-    /// reproduces these bits, and renders the shortest.
-    ///
-    /// **The suffix is not guaranteed to be `unit`'s.** Some values
-    /// have no preimage in the asked unit at all — the multiply by
-    /// the factor steps over them — and those render in metres
-    /// instead, because the pin above is the promise and the suffix
-    /// is what pays for it. A length AUTHORED in the unit (`25 * mm`,
-    /// or parsed from `"25 mm"`) always keeps it; the fallback bites
-    /// values arrived at by arithmetic. Read the suffix off the text
-    /// rather than assuming it.
+    /// BIT-EXACTLY, for every finite length and every length unit. The
+    /// digits are the shortest decimal of `unit` that reads back so: a
+    /// number in a unit is its decimal times the unit's exact factor,
+    /// rounded once, here and at `25 * mm` alike.
     ///
     /// # Raises
     ///
@@ -303,16 +295,14 @@ continuous_quantity!(Angle, Dimension::Angle, radians, {
 
     /// This angle as DISPLAY TEXT in `unit` — `"90 deg"` — with
     /// digits chosen so the text reads back to this exact value
-    /// (`quantity::fmt_angle`). Same pin, same canonical fallback
-    /// (to radians here) and same caveats as `Length.format`.
+    /// (`quantity::fmt_angle`). Same pin as `Length.format`.
     ///
     /// `pi_rad` is the row this matters most for: a quarter turn
     /// written `0.5 * pi_rad` and one written `90 * deg` are the same
-    /// canonical radians to within an ulp, and NEITHER is exact, so
+    /// canonical radians, the float nearest a true quarter turn, so
     /// nothing but the unit you ask for distinguishes them —
     /// `format(pi_rad)` says `"0.5 pi rad"` and `format(deg)` says
-    /// `"90 deg"` for the respective values, each read back in the
-    /// notation it was authored in.
+    /// `"90 deg"`.
     ///
     /// # Raises
     ///
@@ -463,12 +453,6 @@ impl AngleUnit {
     }
 }
 
-/// Fold `-0.0` to `0.0` before hashing, so a hash never splits two
-/// values the IEEE equality above calls the same.
-fn fold_zero(v: f64) -> f64 {
-    if v == 0.0 { 0.0 } else { v }
-}
-
 /// A length as it was AUTHORED: canonical metres plus the notation it
 /// was written in (`quantity::WrittenLength`).
 ///
@@ -564,7 +548,7 @@ impl WrittenLength {
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
-        fold_zero(self.0.meters()).to_bits().hash(&mut h);
+        fold_signed_zero(self.0.meters()).to_bits().hash(&mut h);
         self.0.unit().symbol().hash(&mut h);
         h.finish()
     }
@@ -628,7 +612,7 @@ impl WrittenAngle {
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
-        fold_zero(self.0.radians()).to_bits().hash(&mut h);
+        fold_signed_zero(self.0.radians()).to_bits().hash(&mut h);
         self.0.unit().symbol().hash(&mut h);
         h.finish()
     }

@@ -1,7 +1,9 @@
 //! **What an op made of each cell it touched** (D1). An op's
 //! [`Lineage`] states, for each input cell it touched, one [`Fate`]:
-//! kept, substituted by a cell that holds its interior, divided into
-//! pieces and the cells minted between them, or removed. The record
+//! held whole, by each of the cells it names, every one holding its
+//! interior (the cell itself, its copies, or a cell that took it in);
+//! divided, into its pieces, the cells minted between them and the
+//! cells removed; or removed whole. The record
 //! carry ([`crate::ContactRecords::carried_through`]) reads it and nothing else,
 //! so a removal is stated, never read off a missing image.
 //!
@@ -13,8 +15,10 @@
 //! three lists of minted cells it reads back, checked the same way:
 //! each operand's null-edge copies (`NullEdgeCopies`) and edge splits
 //! (`EdgeDivisions`), and the zip's cone copies ([`ConeCopies`]); a
-//! split records its edge splits too ([`SplitEdgeDivisions`]). All five
-//! are one list of minted cells ([`Minted`]). Every list carries the
+//! split records its edge splits too ([`SplitEdgeDivisions`]), and the
+//! copies its cut makes of each vertex on its plane ([`VertexCopies`])
+//! and of each edge lying in it ([`EdgeCopies`]). All seven are one list
+//! of minted cells ([`Minted`]). Every list carries the
 //! [`LineageRows`] arm that names it, given where it is made: that enum
 //! is the one roster of lists.
 //! [`Descent`] is the walk division and copy rows need: a cell and
@@ -22,34 +26,61 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::boolean::{Cell, EdgeJoin};
+use crate::Cell;
+use crate::boolean::EdgeJoin;
 use crate::entity::FaceKey;
 
 /// **What an op made of one input cell.**
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fate {
-    /// The cell holds itself in the result, as `at` (its own key where
-    /// the op keeps keys, its key across a graft) and as each copy of it
-    /// the op cut (a vertex a split copied onto both of its sides, every
-    /// copy on the vertex's point). A kept cell has a result cell, so a
-    /// kept cell with none is not a fate.
-    Kept {
-        /// The cell as the result holds it.
-        at: Cell,
-        /// The copies, `at` excluded.
-        copies: Vec<Cell>,
-    },
-    /// A cell that holds its interior now: a merge's kept face, a
-    /// join's edge, a seam.
-    Substituted(Cell),
-    /// Divided into pieces and the cells the op minted between them.
+    /// Held whole by each of the cells it names, every one holding its
+    /// interior: the cell itself, a copy of it the op cut (a vertex on a
+    /// split's plane, an edge lying in it), or a cell that took it in (a
+    /// merge's face, a join's edge, a seam).
+    Held(Holders),
+    /// Divided into pieces, the cells the op minted between them, and
+    /// the cells it removed.
     Divided(Division),
-    /// Removed, with whatever lay under a touch on it.
+    /// Removed whole, with whatever lay under a touch on it.
     Removed,
 }
 
+/// **The cells a held cell is held by** ([`Fate::Held`]): at least one,
+/// each named once, in key order, none of them privileged.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Holders(Vec<Cell>);
+
+impl Holders {
+    /// The one cell `cell`.
+    #[must_use]
+    pub fn one(cell: Cell) -> Self {
+        Self(vec![cell])
+    }
+
+    /// The cells `cells`, each once: `None` where there are none.
+    #[must_use]
+    pub fn of(cells: impl IntoIterator<Item = Cell>) -> Option<Self> {
+        let cells: BTreeSet<Cell> = cells.into_iter().collect();
+        (!cells.is_empty()).then(|| Self(cells.into_iter().collect()))
+    }
+
+    /// The cells, in key order.
+    #[must_use]
+    pub fn cells(&self) -> &[Cell] {
+        &self.0
+    }
+
+    /// Whether `cell` is one of them.
+    #[must_use]
+    pub fn contains(&self, cell: Cell) -> bool {
+        self.0.contains(&cell)
+    }
+}
+
 /// **A cell's division**: its pieces, the cells the op minted between
-/// them, and whether the pieces exhaust it.
+/// them, and the cells it removed, each named. A touch on the cell lies
+/// on one of them; the carry consumes a record only where it lands on
+/// removed members alone, so a part the division does not name refuses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Division {
     /// The pieces, the one that kept the cell's key among them.
@@ -58,28 +89,30 @@ pub struct Division {
     /// pieces: the vertex that splits an edge, the chord that divides a
     /// face.
     pub minted: Vec<Cell>,
-    /// Whether the pieces and minted cells exhaust the cell.
-    pub remainder: Remainder,
-}
-
-/// Whether a division exhausts its cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Remainder {
-    /// The pieces and minted cells hold every point of the cell: a
-    /// split's.
-    Exhaustive,
-    /// The op removed the rest: a rim's opening, a blend's carved span,
-    /// a boolean's discarded fragments.
-    Removed,
+    /// The cells of the division the op removed (a boolean's discarded
+    /// fragments), in the keys of the body the carry reads them in
+    /// ([`crate::ContactRecords::carried_through_removing`]). That body
+    /// is not the result (the boolean's is its operand clones), so these
+    /// keys share no arena with `pieces` and `minted`, and no key check
+    /// between them means anything: a removed member is a part of the
+    /// cell no piece holds by the op's statement, not by key.
+    pub removed: Vec<Cell>,
 }
 
 /// How a carry backs two cells an op minted, one on each of a record's
-/// two cells, that meet at a point.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// two cells, that meet at a point, and a record the op parts.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MintedBacking {
     /// One cut made both, so they meet where the record puts them: the
-    /// landing cites the record alone. The split's one plane.
-    OneCut,
+    /// landing cites the record alone. The split's one plane, with the
+    /// vertices it decided on the cut (`on`, its ON set: the operand
+    /// vertices it decided ON, the crossings and tangencies it minted
+    /// there, and the copies of each), by which a record it parts is
+    /// read as reaching the cut.
+    OneCut {
+        /// The ON set, in the result bodies' keys.
+        on: std::sync::Arc<std::collections::BTreeSet<crate::entity::VertexKey>>,
+    },
     /// The op cannot back the meeting, and the carry refuses it.
     Refused,
 }
@@ -92,8 +125,8 @@ pub enum LineageError {
         /// The cell.
         cell: Cell,
     },
-    /// A removal stated for `cell` keeps all of it.
-    NotARemoval {
+    /// A statement made as a division or removal keeps `cell` whole.
+    KeepsWhole {
         /// The cell.
         cell: Cell,
     },
@@ -101,8 +134,7 @@ pub enum LineageError {
 
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
-/// is kept under its key. The carry lands a record on kept and
-/// substituted cells unread, relying on each image being on its input
+/// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
 /// cell's carrier and holding its old interior; an op that writes new
 /// geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
@@ -148,7 +180,7 @@ impl Lineage {
     /// [`LineageError::Restated`] where a different fate of `cell` was
     /// stated before: one cell has one fate, and an op that reaches a
     /// cell by two routes says which fate it is
-    /// ([`Self::with_removal`] merges two removals).
+    /// ([`Self::with_division`] merges two removals).
     pub fn with(mut self, cell: Cell, fate: Fate) -> Result<Self, LineageError> {
         match self.rows.entry(cell) {
             std::collections::btree_map::Entry::Occupied(before) => {
@@ -165,34 +197,35 @@ impl Lineage {
         }
     }
 
-    /// The lineage with `cell` removed, whole ([`Fate::Removed`]) or in
-    /// part ([`Fate::Divided`] with its remainder removed), merged with
-    /// a removal of it stated before: an op that removes part of a cell
-    /// by two routes removes the union, its pieces and minted cells
-    /// those of both, and a cell removed whole by one route and in part
-    /// by another keeps the part's pieces.
+    /// The lineage with `cell` removed whole ([`Fate::Removed`]) or
+    /// divided ([`Fate::Divided`]), merged with such a statement of it
+    /// made before: an op that divides a cell by two routes divides it
+    /// into the union, its pieces, minted and removed cells those of
+    /// both, and a cell removed whole by one route and divided by
+    /// another keeps the division.
     ///
     /// # Errors
     ///
-    /// [`LineageError::NotARemoval`] where `fate` keeps all of `cell`,
+    /// [`LineageError::KeepsWhole`] where `fate` keeps all of `cell`,
     /// and [`LineageError::Restated`] where `cell`'s fate was stated
     /// before as one that keeps all of it.
-    pub fn with_removal(mut self, cell: Cell, fate: Fate) -> Result<Self, LineageError> {
-        if !fate.removes() {
-            return Err(LineageError::NotARemoval { cell });
+    pub fn with_division(mut self, cell: Cell, fate: Fate) -> Result<Self, LineageError> {
+        if !matches!(fate, Fate::Removed | Fate::Divided(_)) {
+            return Err(LineageError::KeepsWhole { cell });
         }
         let merged = match self.rows.remove(&cell) {
             None | Some(Fate::Removed) => fate,
-            Some(Fate::Divided(mut d)) if d.remainder == Remainder::Removed => {
+            Some(Fate::Divided(mut d)) => {
                 if let Fate::Divided(more) = fate {
-                    for p in more.pieces {
-                        if !d.pieces.contains(&p) {
-                            d.pieces.push(p);
-                        }
-                    }
-                    for m in more.minted {
-                        if !d.minted.contains(&m) {
-                            d.minted.push(m);
+                    for (into, from) in [
+                        (&mut d.pieces, more.pieces),
+                        (&mut d.minted, more.minted),
+                        (&mut d.removed, more.removed),
+                    ] {
+                        for c in from {
+                            if !into.contains(&c) {
+                                into.push(c);
+                            }
                         }
                     }
                 }
@@ -249,15 +282,28 @@ impl Lineage {
     }
 
     /// The lineage of an op whose one cut made every pair of cells it
-    /// minted on a record's two cells ([`MintedBacking::OneCut`]).
+    /// minted on a record's two cells, the vertices it decided on the cut
+    /// `on` ([`MintedBacking::OneCut`]).
     #[must_use]
-    pub(crate) fn one_cut(mut self) -> Self {
-        self.meeting = MintedBacking::OneCut;
+    pub(crate) fn one_cut(
+        mut self,
+        on: std::collections::BTreeSet<crate::entity::VertexKey>,
+    ) -> Self {
+        self.meeting = MintedBacking::OneCut {
+            on: std::sync::Arc::new(on),
+        };
         self
     }
 
-    pub(crate) fn meeting(&self) -> MintedBacking {
-        self.meeting
+    /// The vertices the op decided on its cut, where it is one cut's
+    /// ([`MintedBacking::OneCut`]).
+    pub(crate) fn on_the_cut(
+        &self,
+    ) -> Option<&std::collections::BTreeSet<crate::entity::VertexKey>> {
+        match &self.meeting {
+            MintedBacking::OneCut { on } => Some(on),
+            MintedBacking::Refused => None,
+        }
     }
 
     /// The lineage of an op that glues a record's cells into one cell,
@@ -277,18 +323,23 @@ impl Lineage {
         self.glues
     }
 
-    /// `cell`'s fate: its row, else kept under its key.
+    /// `cell`'s fate: its row, else held by itself.
     #[must_use]
     pub fn fate(&self, cell: Cell) -> Fate {
-        self.rows.get(&cell).cloned().unwrap_or_else(|| Fate::Kept {
-            at: cell,
-            copies: Vec::new(),
-        })
+        self.rows
+            .get(&cell)
+            .cloned()
+            .unwrap_or_else(|| Fate::Held(Holders::one(cell)))
+    }
+
+    /// The cells the lineage states a fate of, in key order.
+    pub(crate) fn stated(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.rows.keys().copied()
     }
 
     /// Every cell of the result `cell`'s fate names, read through the
-    /// joins: the cell as kept, the substitute, or the pieces and minted
-    /// cells; none for a removed cell.
+    /// joins: the cells holding it, or the pieces and minted cells; none
+    /// for a removed cell.
     #[must_use]
     pub fn images(&self, cell: Cell) -> Vec<Cell> {
         let mut out: Vec<Cell> = Vec::new();
@@ -319,42 +370,31 @@ impl Lineage {
 
 impl Fate {
     /// Every cell of the result this fate names, before the joins: the
-    /// cell as kept, the substitute, or the pieces and minted cells.
+    /// cells holding it, or the pieces and minted cells.
     pub(crate) fn images(&self) -> Vec<Cell> {
         match self {
-            Self::Kept { at, copies } => core::iter::once(*at).chain(copies.clone()).collect(),
-            Self::Substituted(by) => vec![*by],
+            Self::Held(by) => by.cells().to_vec(),
             Self::Divided(d) => d.pieces.iter().chain(&d.minted).copied().collect(),
             Self::Removed => Vec::new(),
         }
     }
 
-    /// Every image but the minted cells, before the joins.
-    pub(crate) fn pieces(&self) -> Vec<Cell> {
+    /// The division, where the fate divides its cell.
+    pub(crate) fn division(&self) -> Option<&Division> {
         match self {
-            Self::Divided(d) => d.pieces.clone(),
-            _ => self.images(),
+            Self::Divided(d) => Some(d),
+            _ => None,
         }
     }
 
-    /// The cells the op minted in the cell, before the joins.
-    pub(crate) fn minted(&self) -> &[Cell] {
-        match self {
-            Self::Divided(d) => &d.minted,
-            _ => &[],
-        }
+    /// Whether the cell is held whole.
+    pub(crate) fn holds_whole(&self) -> bool {
+        matches!(self, Self::Held(_))
     }
 
-    /// Whether the op removed the cell, or part of it.
+    /// Whether the op removed the whole cell.
     pub(crate) fn removes(&self) -> bool {
-        matches!(
-            self,
-            Self::Removed
-                | Self::Divided(Division {
-                    remainder: Remainder::Removed,
-                    ..
-                })
-        )
+        matches!(self, Self::Removed)
     }
 }
 
@@ -369,7 +409,7 @@ enum Shape {
     ),
     Face {
         surface: crate::geometry::SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         points: BTreeSet<crate::geometry::PointKey>,
         curves: BTreeSet<crate::geometry::CurveKey>,
     },
@@ -470,8 +510,8 @@ impl SourceGeometry {
 
 /// **A cell's descent**: the cell and every cell the division rows
 /// (`(new cell, divided-from cell)`, in any order) divide off it or off
-/// one of its pieces; over copy rows (`(copy, vertex it copies)`), a
-/// vertex and every copy made of it or of one of its copies.
+/// one of its pieces; over copy rows (`(copy, cell it copies)`), a
+/// cell and every copy made of it or of one of its copies.
 pub(crate) struct Descent<K> {
     cells: BTreeSet<K>,
 }
@@ -542,6 +582,15 @@ pub enum LineageRows {
     /// A zip's cone copy list ([`ConeCopies`]): one row per copy it made
     /// of a pinch vertex, one per cone.
     ConeCopies,
+    /// A split's vertex copy list ([`VertexCopies`]): one row per copy a
+    /// null edge made of a vertex on the plane.
+    VertexCopies,
+    /// A cut's edge copy list ([`EdgeCopies`]): one row per chord a join
+    /// minted along an edge lying on its section segment.
+    EdgeCopies,
+    /// A cut's section chord list ([`SectionChords`]): one row per other
+    /// chord a join minted, with the face it divided.
+    SectionChords,
 }
 
 impl LineageRows {
@@ -559,6 +608,9 @@ impl LineageRows {
             Self::NullEdgeCopies(A) => "first operand's null-edge copy",
             Self::NullEdgeCopies(B) => "second operand's null-edge copy",
             Self::ConeCopies => "cone copy",
+            Self::VertexCopies => "vertex copy",
+            Self::EdgeCopies => "edge copy",
+            Self::SectionChords => "section chord",
         }
     }
 }
@@ -636,7 +688,7 @@ impl core::fmt::Display for RowRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "a {} row that {} ({:?})",
+            "a {} row that {} ({})",
             self.rows.word(),
             self.defect.word(),
             self.key
@@ -874,6 +926,79 @@ pub type SplitEdgeDivisions = Minted<crate::entity::EdgeKey>;
 /// (`mev_null`), so each row is `(copy, vertex it copies)`.
 pub type ConeCopies = Minted<crate::entity::VertexKey>;
 
+/// **A split's vertex copy list**: one row per end of a null edge other
+/// than the vertex it was minted at. A null edge mints its copy (`mev`),
+/// so each row is `(copy, vertex it copies)`.
+pub type VertexCopies = Minted<crate::entity::VertexKey>;
+
+/// **A cut's edge copy list**: one row per chord a join minted along a
+/// section segment an edge already lies on, where the adjacency skip
+/// let that edge stand in for the segment's other chord
+/// ([`crate::chord_join::JoinPlan`]). A join mints its copy (`mef`), so
+/// each row is `(copy, edge it copies)`.
+pub type EdgeCopies = Minted<crate::entity::EdgeKey>;
+
+/// **A cut's section chord list**: rows `(chord, face it divided)`, one
+/// per chord a join minted other than a copy ([`EdgeCopies`]), in mint
+/// order. [`Self::push`] refuses a chord an earlier row names
+/// ([`RowDefect::NotFresh`]): a mint hands out a fresh key, so a chord is
+/// one row, and the list is left as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionChords {
+    rows: Vec<(crate::entity::EdgeKey, FaceKey)>,
+    named: BTreeSet<crate::entity::EdgeKey>,
+}
+
+impl Default for SectionChords {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SectionChords {
+    /// An empty list.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            rows: Vec::new(),
+            named: BTreeSet::new(),
+        }
+    }
+
+    /// The list a refusal names this one as.
+    #[must_use]
+    pub fn tag(&self) -> LineageRows {
+        LineageRows::SectionChords
+    }
+
+    /// The rows, in the order they were added.
+    #[must_use]
+    pub fn rows(&self) -> &[(crate::entity::EdgeKey, FaceKey)] {
+        &self.rows
+    }
+
+    /// Appends `(chord, face)`.
+    ///
+    /// # Errors
+    ///
+    /// [`RowDefect::NotFresh`] where an earlier row names `chord`; the
+    /// list is left as it was.
+    pub(crate) fn push(
+        &mut self,
+        (chord, face): (crate::entity::EdgeKey, FaceKey),
+    ) -> Result<(), RowRefusal> {
+        if !self.named.insert(chord) {
+            return Err(RowRefusal::of(
+                LineageRows::SectionChords,
+                RowDefect::NotFresh,
+                chord,
+            ));
+        }
+        self.rows.push((chord, face));
+        Ok(())
+    }
+}
+
 /// **One operand's edge division list in a Boolean**: one row per edge
 /// its reduction split (`Body::split_edge`), `(new edge, divided-from
 /// edge)`.
@@ -985,11 +1110,12 @@ mod tests {
         (0..n).map(|_| arena.insert(())).collect()
     }
 
-    fn removed_part(pieces: &[FaceKey]) -> Fate {
+    fn removed_part(pieces: &[FaceKey], removed: &[FaceKey]) -> Fate {
+        let cells = |fs: &[FaceKey]| -> Vec<_> { fs.iter().map(|&f| Cell::Face(f)).collect() };
         Fate::Divided(Division {
-            pieces: pieces.iter().map(|&f| Cell::Face(f)).collect(),
+            pieces: cells(pieces),
             minted: Vec::new(),
-            remainder: Remainder::Removed,
+            removed: cells(removed),
         })
     }
 
@@ -1002,7 +1128,7 @@ mod tests {
         let cell = Cell::Face(f[0]);
         let stated = Lineage::new().with(cell, Fate::Removed).unwrap();
         assert_eq!(
-            stated.clone().with(cell, removed_part(&[f[1]])),
+            stated.clone().with(cell, removed_part(&[f[1]], &[])),
             Err(LineageError::Restated { cell }),
             "a different fate refuses"
         );
@@ -1013,47 +1139,50 @@ mod tests {
         );
     }
 
-    /// Two removals of one cell merge to the same fate in either order:
-    /// a part removal keeps its pieces over a whole removal, and two part
-    /// removals keep both's pieces. A removal over a fate that keeps the
-    /// cell refuses, as does a "removal" that keeps it. Red where the
-    /// later statement wins.
+    /// Two divisions or removals of one cell merge to the same fate in
+    /// either order: a division keeps its cells over a whole removal,
+    /// and two divisions keep both's pieces and removed members. One
+    /// over a fate that keeps the cell refuses, as does a "division"
+    /// that keeps it. Red where the later statement wins.
     #[test]
     fn removals_of_one_cell_merge_in_either_order() {
-        let f = faces(3);
+        let f = faces(5);
         let cell = Cell::Face(f[0]);
         let merged = |first: Fate, second: Fate| {
             Lineage::new()
-                .with_removal(cell, first)
-                .and_then(|l| l.with_removal(cell, second))
+                .with_division(cell, first)
+                .and_then(|l| l.with_division(cell, second))
                 .map(|l| l.fate(cell))
         };
         for (first, second) in [
-            (Fate::Removed, removed_part(&[f[1]])),
-            (removed_part(&[f[1]]), Fate::Removed),
+            (Fate::Removed, removed_part(&[f[1]], &[f[3]])),
+            (removed_part(&[f[1]], &[f[3]]), Fate::Removed),
         ] {
             assert_eq!(
                 merged(first, second),
-                Ok(removed_part(&[f[1]])),
+                Ok(removed_part(&[f[1]], &[f[3]])),
                 "whole and part"
             );
         }
         assert_eq!(
-            merged(removed_part(&[f[1]]), removed_part(&[f[2]])),
-            Ok(removed_part(&[f[1], f[2]])),
+            merged(
+                removed_part(&[f[1]], &[f[3]]),
+                removed_part(&[f[2]], &[f[4]])
+            ),
+            Ok(removed_part(&[f[1], f[2]], &[f[3], f[4]])),
             "two parts"
         );
-        let kept = Fate::Substituted(Cell::Face(f[1]));
+        let kept = Fate::Held(Holders::one(Cell::Face(f[1])));
         assert_eq!(
             Lineage::new()
                 .with(cell, kept.clone())
-                .and_then(|l| l.with_removal(cell, Fate::Removed)),
+                .and_then(|l| l.with_division(cell, Fate::Removed)),
             Err(LineageError::Restated { cell }),
             "a removal over a kept cell"
         );
         assert_eq!(
-            Lineage::new().with_removal(cell, kept),
-            Err(LineageError::NotARemoval { cell }),
+            Lineage::new().with_division(cell, kept),
+            Err(LineageError::KeepsWhole { cell }),
             "a removal that keeps the cell"
         );
     }
@@ -1222,8 +1351,8 @@ mod tests {
     /// **Every list the kernel makes names itself by what it records,
     /// not by its key type**: the lists in a Boolean's and a split's
     /// naming, made by their `Default`s, carry their own arm, though
-    /// vertex fusions and cone copies share a key type, and so do the
-    /// split's and an operand's edge divisions. Red if a `Default`
+    /// vertex fusions, cone copies and vertex copies share a key type,
+    /// and so do the split's edge divisions and edge copies. Red if a `Default`
     /// hands a list another list's arm.
     #[test]
     fn every_list_the_kernel_makes_names_itself() {
@@ -1236,6 +1365,9 @@ mod tests {
         let split = crate::splitting::SplitNaming::default();
         assert_eq!(split.face_fragments.tag(), LineageRows::FaceDivisions);
         assert_eq!(split.edge_pieces.tag(), LineageRows::EdgeDivisions(None));
+        assert_eq!(split.vertex_copies.tag(), LineageRows::VertexCopies);
+        assert_eq!(split.edge_copies.tag(), LineageRows::EdgeCopies);
+        assert_eq!(split.section_chords.tag(), LineageRows::SectionChords);
         let mut vertices: SlotMap<crate::entity::VertexKey, ()> = SlotMap::with_key();
         let v = vertices.insert(());
         assert_eq!(
@@ -1384,7 +1516,7 @@ mod tests {
         assert_eq!(
             row,
             format!(
-                "a face division row that mints a cell an earlier row already names ({:?})",
+                "a face division row that mints a cell an earlier row already names ({})",
                 Cell::Face(f[0])
             )
         );

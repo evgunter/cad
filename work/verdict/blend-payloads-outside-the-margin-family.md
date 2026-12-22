@@ -1,12 +1,15 @@
 ---
 id: blend-payloads-outside-the-margin-family
 kind: issue
-title: blend payloads outside the seven-field margin family: two dropped margins and the sweep's third blind spot
-status: open
+title: support_coaxiality's decided refusal drops its margin (SpineUnsupported, ChamferArmUnsupported), and ClassifiedMargin is missing from the prelude its payloads are matched through
+status: closed
 opened: 2026-09-04
 refs: [934, 931, 925]
 priority: P1
-cost: D
+cost: E
+closed: 2026-12-09
+pr: 8814
+branch: verdict/blend-payloads
 ---
 
 Found by the FILLET-E3 review (PR 1763). E3 fixed the seven
@@ -142,3 +145,56 @@ unit without an announced seam. Row 4 is LIB's.
 ## Pointer (FILLET sweep, 2026-09-06)
 
 Former `refs` `bare-f64-margin-payload-family` named FILLET items now deleted with that program's directory: `bare-f64-margin-payload-family` — FILLET E3, closed (PR 1763). Recoverable at the sweep SHA in `docs/DOC-LEDGER.md` (sweep 7).
+
+## Re-scoped (VERDICT triage, 2026-12-09)
+
+The four items above have diverged:
+
+1. **`support_coaxiality` drops its decided margin — still true, and
+   this row's core.** It now uses `classify_reported`, but on a decided
+   non-coaxial sign it refuses `BlendError::SpineUnsupported { edge,
+   supports }` with no number, and the chamfer's `classify_arm` maps
+   that to `ChamferArmUnsupported`, also without one.
+   `SpineUnsupported` is still raised margin-free from the table miss
+   too, so a sibling variant (or field) carrying `ClassifiedMargin`, for
+   both verbs, still fits. BAND's `dependent-normals-refusal-carries-no-margin-for-its-ending`
+   is the same class at another variant and is claimed into this
+   program to ride with it.
+2. **`corner_at` folds a neighbour's outcome** — reach shrunk since
+   band/bracket-end-vocabulary; moved onto CARVEREST's
+   `corner-config-indeterminate-has-no-real-body-witness`, which owns
+   whether any body reaches the tag at all.
+3. **The margin-sweep census** — the live instance is gone
+   (`MeterError::CurvatureHeadroom` carries the classified verdict;
+   PROFILE's payload margins are `Told`). Dropped.
+4. **Prelude matchability** — `pncad::prelude`'s blend payload block
+   states the rule ("a curated list owes MATCHABILITY"), yet
+   `ClassifiedMargin` (and its `Sign`) are absent. Rides with item 1.
+
+## Closed
+
+PR 8814 (`verdict/blend-payloads`). Item 1: `SpineUnsupported` and
+`ChamferArmUnsupported` carry `miss: PairMiss`, either `Kinds` or
+`NotCoaxial(ClassifiedMargin)`. It is a field rather than a sibling
+variant because the error is verb-neutral, the two variants exist per
+verb for their recourses, and each verb's recourse already covers both
+the kinds miss and the coaxiality miss; the PR body has the full
+argument. `trio_support_coaxiality` pins the margin through both verbs.
+Item 4: the prelude re-exports `ClassifiedMargin`, `Sign`, `PairMiss`
+and `KnifeRefusal`, with bullets and bare-name matchability pins. The
+sweep also fixed `UnbuiltEnd::FeetCross` (`feet_in_order`), and filed
+BAND's `a-junctions-decided-crease-refuses-without-its-margin` and
+LATHE's `revolve-decided-axis-refusals-drop-their-margin`.
+
+Fix pass (same PR, review APPROVE-WITH-FIXES): `ObliqueMixedCorner`
+carries `margin`, the `fillet3_cap_transverse` reading
+`mixed_corner_square` decided on (through `battery::cap_departure`, so
+it no longer builds an ellipse only to refuse). The text does not quote
+it: a definite lean offers no tolerance, and the row is at the word
+budget. Every non-test `ClassifiedMargin` is built through
+`ClassifiedMargin::of`. The readings are pinned at a non-unit scale:
+the junction's feet, an arc rim's feet (metered at radius 0.5) and the
+mixed corner's lean (an extent of 2 m). Mutants that drop each scale
+factor go red. The bounds allowlist moves battery.rs 21 -> 20, for
+`mixed_corner_square`. Filed BAND's
+`decided-feet-and-mixed-corner-refusals-end-on-a-lever-their-in-band-sibling-does-not`.

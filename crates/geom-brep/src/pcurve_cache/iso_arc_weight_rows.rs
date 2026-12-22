@@ -26,18 +26,19 @@ use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
 
 /// The scalars the rows certify at, each read at its upper end.
 pub(super) trait Scalar: Decide {
-    fn upper(self) -> f64;
+    /// A certified row's envelope at its upper end.
+    fn envelope(row: &PcurveCache<Self>) -> f64;
 }
 
 impl Scalar for f64 {
-    fn upper(self) -> f64 {
-        self
+    fn envelope(row: &PcurveCache<Self>) -> f64 {
+        row.certificate().envelope
     }
 }
 
 impl Scalar for Interval {
-    fn upper(self) -> f64 {
-        self.hi()
+    fn envelope(row: &PcurveCache<Self>) -> f64 {
+        row.certificate().envelope.hi()
     }
 }
 
@@ -135,7 +136,7 @@ impl ArcRow {
         Curve3::circle(
             Point3::new(f(0.0), f(0.0), f(0.0)),
             Vec3::new(f(0.0), f(0.0), f(1.0)),
-            f(self.radius),
+            geom_core::Size::fixture(f(self.radius)),
             Vec3::new(f(1.0), f(0.0), f(0.0)),
         )
     }
@@ -163,8 +164,8 @@ impl ArcRow {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         Surface::Nurbs(std::sync::Arc::new(
             NurbsSurface::new(
-                Knots::from(ku).lift(f),
-                Knots::from(kv).lift(f),
+                Knots::from(ku).fixture_at(f),
+                Knots::from(kv).fixture_at(f),
                 control,
                 weights,
             )
@@ -190,7 +191,7 @@ impl ArcRow {
             Ok(Some(image)) => {
                 match PcurveCache::certify(image, f(0.0), f(end), &carrier, &wall, band) {
                     Ok(c) => Verdict::Certified {
-                        envelope: c.certificate().envelope.upper(),
+                        envelope: T::envelope(&c),
                     },
                     Err(e) => Verdict::Refused(format!("{e:?}")),
                 }

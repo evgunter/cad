@@ -194,10 +194,10 @@ fn a_mate_between_placed_instances_seats_their_copies() {
     let ev = run(&doc, &with_resolver(store));
     let product = product_recorded(&doc, &ev, Tol::witness()).expect("the pair gathers");
     assert_eq!(
-        product.contacts.face_face().count(),
+        product.contacts().face_face().count(),
         1,
         "{:?}",
-        product.contacts
+        product.contacts()
     );
     assert!(
         crate::fixture::could_look(&doc, &ev).is_ok(),
@@ -221,7 +221,7 @@ fn a_mate_on_unplaced_operands_states_nothing_of_the_world() {
     let (doc, fused) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 fixture::copy(a, body),
                 fixture::copy(b, body),
             ]),
@@ -508,7 +508,7 @@ fn a_selection_of_one_member_of_a_family_reads_that_member() {
         },
     );
     assert!(
-        editor_core::persist::save(&doc, &[], Tol::witness()).is_ok(),
+        editor_core::persist::save(&doc, Tol::witness()).is_ok(),
         "a pose reading a family's member saves"
     );
     let measured = editor_core::measure(
@@ -533,7 +533,7 @@ fn a_selection_of_one_member_of_a_family_reads_that_member() {
         "the selection reads one member at a written index, so the measure is one measure"
     );
     assert!(
-        editor_core::persist::save(&measured.doc, &[], Tol::witness()).is_ok(),
+        editor_core::persist::save(&measured.doc, Tol::witness()).is_ok(),
         "the door's measure saves"
     );
 }

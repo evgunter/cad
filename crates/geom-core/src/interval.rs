@@ -53,7 +53,10 @@
 //! result always carries `Trv` — `DInterval::intersection` — would be
 //! refused on every result if this scalar ever exposed it. It does not;
 //! its one caller, `Certification::clamped_to`, reads its endpoints and
-//! keeps the enclosure's own decoration.
+//! keeps the enclosure's own decoration. The other meet in this file,
+//! [`Real::meet_readings`], does not call it: it takes the intersection
+//! from the two readings' endpoints and keeps the weaker one's
+//! decoration, so it is decorated as its readings are.
 //!
 //! # Certification semantics: truth containment, not f64 containment
 //!
@@ -135,7 +138,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use interval_transcendentals::{DInterval, Decoration};
 
-use crate::dual::KinkJacobian;
+use crate::dual::{Kink, KinkJacobian, Scale};
 use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
@@ -254,7 +257,8 @@ impl Interval {
     /// back one operand in place of an expression of both — the de
     /// Casteljau step's equal neighbours (`spline::blossom`) — where
     /// either answer is a sound enclosure and the operand is the
-    /// narrower. Never a coincidence decision (the no-`PartialEq`
+    /// narrower; and this scalar's [`Real::same_value`], where a
+    /// certificate's support is compared. Never a coincidence decision (the no-`PartialEq`
     /// rationale on the type stands): it picks between two sound
     /// enclosures and decides nothing. The decoration is in the
     /// comparison so the fast path cannot hand back a stronger claim
@@ -496,6 +500,10 @@ impl Neg for Interval {
 /// deterministic per D9 (bit-identical enclosures across platforms at
 /// pinned dependency versions).
 impl Real for Interval {
+    fn same_value(self, other: Self) -> bool {
+        self.same_enclosure(other)
+    }
+
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
     /// real, so a comparison here is a proof — two enclosures that do
     /// not meet prove the reals differ
@@ -507,7 +515,40 @@ impl Real for Interval {
 
     const NAME: &'static str = "interval";
 
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
+
+    fn certified<D: crate::CertifyHalf<Self>>(
+        half: D,
+    ) -> Result<Self::Carries<D::Record>, D::Finding> {
+        half.run()
+    }
+
+    type Admits<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Admission<C>;
+
+    fn admitted<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        held: &crate::real::Admission<C>,
+    ) -> &C {
+        held.value()
+    }
+
+    type Expression = crate::real::NoExpression;
+
+    fn expression(self) -> Option<crate::real::NoExpression> {
+        None
+    }
+
+    /// The enclosure itself: it carries no tangent.
+    type Value = Self;
+
+    fn without_tangent(self) -> Self {
+        self
+    }
+
+    fn view<F: crate::value_view::OverScalar>(
+        x: &F::At<Self>,
+    ) -> crate::value_view::ValueView<'_, F::At<Self>> {
+        crate::value_view::ValueView::Same(x)
+    }
 
     /// The point enclosure `[x, x]` with decoration `Com` — an exact
     /// embedding for every *finite* `f64`. NaN and ±∞ are not real
@@ -519,7 +560,19 @@ impl Real for Interval {
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::from_f64(x)
+    }
+
+    /// The point `[x, x]`: what is evaluated there encloses the
+    /// geometry's exact value at that point.
+    fn from_place(x: f64) -> Self {
+        Self(DInterval::point(x))
+    }
+
+    /// The enclosure's ends; an empty or ill-formed one does not read.
+    fn told_reading(&self) -> crate::told::Reading {
+        crate::told::Reading::enclosure(self.0.lo(), self.0.hi())
     }
 
     /// The exact point `[0, 0]`.
@@ -585,9 +638,11 @@ impl Real for Interval {
     ///
     /// Nothing is recorded here: an `Interval` carries no expression.
     /// The recording half is [`crate::Sym::register_equal`], which asks
-    /// this first. The same const is what makes a theorem this channel
-    /// contradicts an ASSERTION rather than a counted dispute
-    /// (`Sym<T>::sign_within`); a row pins the two together.
+    /// this first. The same const makes a zero the tier proves where
+    /// this channel's enclosure excludes zero a failed `debug_assert!`
+    /// (`sym::discharge_checked`), and a theorem the test instrument
+    /// finds under a definite sign its `Enclosure` event rather than a
+    /// `Rounded` one (`sym::contradiction`).
     fn register_equal(self, other: Self, _tol: Tol) -> crate::sym::SymRegistration {
         use crate::real::CertifiedEnclosure as _;
         use crate::sym::SymRegistration;
@@ -623,6 +678,343 @@ impl Real for Interval {
     /// reads the entire line and not poison.
     ///
     /// [`is_finite_length`]: crate::real::is_finite_length
+    /// **The polar enclosure, to second order.** For a stated frame `M`
+    /// (columns `u`, `v`, `w`) the rotation it names is its polar factor
+    /// `R = M(MᵀM)^(−1/2)`, the rotation nearest it. With `G = MᵀM − I`
+    /// (symmetric) and `η` an upper bound of `‖G‖_F`, which is at least
+    /// `‖G‖₂` and at least `‖|G|‖₂` (`|·|` entry by entry):
+    ///
+    /// - `(1 + x)^(−1/2) = Σₖ cₖ·xᵏ` with `cₖ = binom(−1/2, k)`, so
+    ///   `R = M − ½·M·G + M·Σₖ₌₂ cₖ·Gᵏ` wherever `‖G‖₂ < 1` (`G` is
+    ///   symmetric, so the series converges as its scalar does on the
+    ///   eigenvalues), and `|cₖ| ≤ 3/8` for `k ≥ 2`;
+    /// - entry by entry, for `k ≥ 2`, `|Gᵏ| ≤ |G|ᵏ = |G|·|G|ᵏ⁻²·|G|`, and an
+    ///   entry of `|G|ᵏ⁻²` is at most its spectral norm
+    ///   (`|aᵢⱼ| = |eᵢᵀAeⱼ| ≤ ‖A‖₂`), at most `‖|G|‖₂ᵏ⁻² ≤ ηᵏ⁻²` (and
+    ///   `|G|⁰ = I ≤ J`); so `|Σₖ₌₂ cₖGᵏ| ≤ (3/8)/(1 − η)·|G|·J·|G|`, `J`
+    ///   the all-ones matrix, whose `(l, j)` entry is `rₗ·cⱼ`, the row and
+    ///   column sums of `|G|`;
+    /// - so `|R − (M − ½·M·G)|ᵢⱼ ≤ ρᵢⱼ = (3/8)/(1 − η)·aᵢ·cⱼ`, with
+    ///   `aᵢ = Σₗ |Mᵢₗ|·rₗ`.
+    ///
+    /// Each entry is answered `(M − ½·M·G)ᵢⱼ ± ρᵢⱼ`, all of it in this
+    /// outward rounded arithmetic, so it encloses `Rᵢⱼ`. For a rounded
+    /// rigid frame `aᵢ` and `cⱼ` are each a few `u`, so `ρᵢⱼ` is of order
+    /// `u²` and the width is the rounding of `M − ½·M·G` itself; and a
+    /// column whose column of `G` vanishes (a column square to the others
+    /// and unit as stated) keeps its values exactly, as the polar factor
+    /// does (a frame block-diagonal in the world axes is so in `R`).
+    ///
+    /// `R` is a rotation and not a reflection where `det M > 0` with every
+    /// singular value positive (`η < 1`), since `det M = det U · det Vᵀ
+    /// · Πσᵢ` and `det R = det U · det Vᵀ` for `M = UΣVᵀ`. The determinant
+    /// is enclosed here too, and a frame whose determinant is not
+    /// certified positive, or whose `η` is not below one half, is
+    /// answered poisoned (every entry NaI): it names no rotation this
+    /// lift encloses.
+    ///
+    /// **Stated as points, the first-order term is exact.** Where every
+    /// entry of `m` is a finite point (a frame lifted from `f64`), `G` and
+    /// each entry's `M − ½·M·G` are formed as exact expansions
+    /// ([`crate::exact::Expansion`]) and enclosed once, so an entry's
+    /// width is the one rounding of an exact real plus `ρ`, not the
+    /// interval arithmetic's: about an ulp, where `G` read through
+    /// interval products is a few ulps of one wide and `M·G` carries that
+    /// width into every entry. Exactness needs no product below the
+    /// normal range; a stated entry under `2⁻⁴⁰⁰` in magnitude (zero
+    /// excepted) takes the interval path, which encloses too.
+    fn enclose_rotation(m: [[Self; 3]; 3]) -> Option<[[Self; 3]; 3]> {
+        let dot = |a: [Self; 3], b: [Self; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let exact = stated_points(&m);
+        let gram: Option<[[crate::exact::Expansion; 3]; 3]> = exact.map(|a| {
+            core::array::from_fn(|i| {
+                core::array::from_fn(|j| {
+                    let mut e = crate::exact::Expansion::default();
+                    for (x, y) in a[i].iter().zip(&a[j]) {
+                        e.add_expansion(&crate::exact::Expansion::product(*x, *y));
+                    }
+                    if i == j {
+                        e.add(-1.0);
+                    }
+                    e
+                })
+            })
+        });
+        let g: [[Self; 3]; 3] = core::array::from_fn(|i| {
+            core::array::from_fn(|j| match &gram {
+                Some(gram) => enclose_expansion(&gram[i][j], 0.0),
+                None => {
+                    let d = dot(m[i], m[j]);
+                    if i == j { d - Self::one() } else { d }
+                }
+            })
+        });
+        let frobenius = g
+            .iter()
+            .flatten()
+            .fold(Self::zero(), |acc, &x| acc + x.powi(2));
+        let eta = Real::sqrt(frobenius).hi();
+        let [u, v, w] = m;
+        let cross = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let det = dot(cross, w);
+        if !(eta < 0.5 && det.lo() > 0.0) {
+            let poison = Self::from_bounds(f64::NAN, f64::NAN);
+            return Some([[poison; 3]; 3]);
+        }
+        let e = Self::from_bounds(eta, eta);
+        let lever = Self::from_f64(0.375) / (Self::one() - e);
+        // `rₗ`, the row sums of `|G|` (`G` is symmetric, so they are its
+        // column sums `cⱼ` too), `l` a column of `M`.
+        let abs = |x: Self| Real::abs(x);
+        let sums: [Self; 3] = core::array::from_fn(|l| abs(g[l][0]) + abs(g[l][1]) + abs(g[l][2]));
+        // `aᵣ`, in world row `r`.
+        let reach: [Self; 3] = core::array::from_fn(|r| {
+            abs(m[0][r]) * sums[0] + abs(m[1][r]) * sums[1] + abs(m[2][r]) * sums[2]
+        });
+        let half = Self::from_f64(0.5);
+        // `(M·G)` column `j` is `Σₗ M_l · G_lj`, `M_l` column `l`.
+        Some(core::array::from_fn(|j| {
+            core::array::from_fn(|r| {
+                let rho = (lever * reach[r] * sums[j]).hi();
+                match (&gram, exact) {
+                    // `m[j][r] − ½ Σₗ m[l][r]·g[l][j]`, exact: `−½·m` is
+                    // exact (a power of two), and every product and sum an
+                    // expansion's.
+                    (Some(gram), Some(a)) => {
+                        let mut v = crate::exact::Expansion::default();
+                        v.add(a[j][r]);
+                        for l in 0..3 {
+                            v.add_expansion(&gram[l][j].scaled(-0.5 * a[l][r]));
+                        }
+                        enclose_expansion(&v, rho)
+                    }
+                    _ => {
+                        let mg = m[0][r] * g[0][j] + m[1][r] * g[1][j] + m[2][r] * g[2][j];
+                        m[j][r] - half * mg + Self::from_bounds(-rho, rho)
+                    }
+                }
+            })
+        }))
+    }
+
+    /// **The squared frame by its centered form**: `S(X) ⊆ S(m) +
+    /// Σₖ ∂ₖS(X)·(Xₖ − m)`, `m` a point of the box, the derivatives
+    /// enclosed over the whole box by forward-mode duals at this scalar
+    /// (the mean value theorem, entry by entry), met with the plain
+    /// evaluation `S(X)`. Each is an enclosure of every frame the box's
+    /// points square to, so their meet is too. Where an entry of the
+    /// centered form is not a finite enclosure (a box reaching a zero
+    /// length, whose derivatives are unbounded), or the plain entry is not
+    /// certified, that entry is the plain evaluation's. The two go
+    /// together: the duals' value channel is the plain evaluation over the
+    /// box bit for bit, and each entry's derivatives divide by that
+    /// entry's own denominators, so an entry the plain evaluation leaves
+    /// unbounded has an unbounded derivative too (over 200 000 boxes
+    /// leaning degenerate, none had one without the other).
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let x: [Self; 6] = [w[0], w[1], w[2], u[0], u[1], u[2]];
+        if !x.iter().all(|e| e.is_finite_enclosure()) {
+            return None;
+        }
+        let split = |a: [Self; 6]| ([a[0], a[1], a[2]], [a[3], a[4], a[5]]);
+        let (pw, pu) = split(x);
+        let plain = crate::linalg::squared_columns(pw, pu);
+        let mid: [Self; 6] = core::array::from_fn(|k| {
+            let (l, h) = (x[k].0.lo(), x[k].0.hi());
+            let m = (0.5 * l + 0.5 * h).clamp(l, h);
+            Self::from_bounds(m, m)
+        });
+        let (mw, mu) = split(mid);
+        let mut centered = crate::linalg::squared_columns(mw, mu);
+        let derivatives = crate::dual::squared_columns_derivatives(x);
+        for (k, d) in derivatives.iter().enumerate() {
+            let delta = x[k] - mid[k];
+            for c in 0..3 {
+                for r in 0..3 {
+                    centered[c][r] = centered[c][r] + d[c][r] * delta;
+                }
+            }
+        }
+        Some(core::array::from_fn(|c| {
+            core::array::from_fn(|r| {
+                let (p, q) = (plain[c][r], centered[c][r]);
+                if q.is_finite_enclosure() && p.is_certified() {
+                    Self::meet_readings(p, || q)
+                } else {
+                    p
+                }
+            })
+        }))
+    }
+
+    /// A certified point's `f64`: its two ends one bit pattern.
+    fn stated_point(self) -> Option<f64> {
+        stated_point(self)
+    }
+
+    /// The exact sum enclosed where every input is a stated point
+    /// ([`Real::stated_point`]) each of whose products is exact as an
+    /// expansion (every nonzero input within `2^±450`, so no product's
+    /// residual leaves the normal range); the plain enclosure elsewhere.
+    fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
+        let plain = || crate::real::plain_difference_dot(q, o, n);
+        let in_range = |x: &f64| *x == 0.0 || (2f64.powi(-450)..=2f64.powi(450)).contains(&x.abs());
+        let Some([q, o, n]) =
+            stated_points(&[q, o, n]).filter(|a| a.iter().flatten().all(in_range))
+        else {
+            return plain();
+        };
+        let e = crate::exact::Expansion::difference_dot(q, o, n);
+        if !e.is_finite() {
+            return plain();
+        }
+        enclose_expansion(&e, 0.0)
+    }
+
+    /// The exact expansions enclosed where every coefficient is a stated
+    /// point whose digits an exact expansion keeps
+    /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure
+    /// elsewhere, which is sound.
+    fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
+        let exact = (|| {
+            crate::exact::quartic_sign_algebra(
+                stated_point(p)?,
+                stated_point(q_hat)?,
+                stated_point(s)?,
+            )
+        })();
+        exact.map_or_else(
+            || crate::real::plain_quartic_sign_algebra(p, q_hat, s),
+            |parts| parts.map(|e| enclose_expansion(&e, 0.0)),
+        )
+    }
+
+    /// The exact expansions enclosed where every input is a stated point
+    /// whose digits an exact expansion keeps
+    /// ([`crate::exact::harmonic_belly`]) and the denominator is
+    /// definitely positive; the plain enclosure elsewhere, which is
+    /// sound. A frame lifted from `f64` states its axis and seam as
+    /// enclosures of the polar factor, not as points, so it reads the
+    /// plain enclosure ([`Real::harmonic_belly`]'s docs).
+    fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
+        let plain = || crate::real::plain_harmonic_belly(curve, o, n);
+        let point = |x: Self| stated_point(x).ok_or(());
+        let points = |v: [Self; 3]| -> Result<[f64; 3], ()> {
+            Ok([point(v[0])?, point(v[1])?, point(v[2])?])
+        };
+        let stated = (|| -> Result<_, ()> {
+            Ok((
+                crate::StoredHarmonic {
+                    at: points(curve.at)?,
+                    axis: points(curve.axis)?,
+                    u_ref: points(curve.u_ref)?,
+                    semi: (point(curve.semi.0)?, point(curve.semi.1)?),
+                    phase: (point(curve.phase.0)?, point(curve.phase.1)?),
+                },
+                points(o)?,
+                points(n)?,
+            ))
+        })();
+        let Ok((curve, o, n)) = stated else {
+            return plain();
+        };
+        let Some((squares, parts)) = crate::exact::harmonic_belly(curve, o, n) else {
+            return plain();
+        };
+        let [big_a, big_b, d] = parts.map(|e| enclose_expansion(&e, 0.0));
+        let rise = (big_a.powi(2) + big_b.powi(2)).sqrt() + d.abs();
+        if !(rise.is_certified() && Bounds::lo(rise) > 0.0) {
+            return plain();
+        }
+        enclose_expansion(&squares, 0.0) / rise
+    }
+
+    /// **The unit's enclosure**, the one-column case of
+    /// [`Real::enclose_rotation`]'s argument: for `v` with `g = |v|² − 1`
+    /// and `η ≥ |g|`, `v/|v| = v·(1 + g)^(−1/2) = v − ½·g·v + v·Σₖ₌₂ cₖgᵏ`,
+    /// so each component `vᵢ` lies within `ρᵢ = |vᵢ|·(3/8)·η²/(1 − η)` of
+    /// `(v − ½·g·v)ᵢ`, answered so with outward rounding (a zero component
+    /// stays zero); poisoned where `η` is not below one half.
+    ///
+    /// Stated as points (a direction lifted from `f64`), `g` and each
+    /// `vᵢ − ½·g·vᵢ` are exact expansions enclosed once, as in
+    /// [`Interval::enclose_rotation`]'s exact arm.
+    fn enclose_unit(v: [Self; 3]) -> Option<[Self; 3]> {
+        let exact = stated_points(&[v, v, v]).map(|a| a[0]);
+        let gram = exact.map(|a| {
+            let mut e = crate::exact::Expansion::default();
+            for c in a {
+                e.add_expansion(&crate::exact::Expansion::product(c, c));
+            }
+            e.add(-1.0);
+            e
+        });
+        let g = match &gram {
+            Some(gram) => enclose_expansion(gram, 0.0),
+            None => v[0].powi(2) + v[1].powi(2) + v[2].powi(2) - Self::one(),
+        };
+        let eta = Real::abs(g).hi();
+        if eta.is_nan() || eta >= 0.5 {
+            return Some([Self::from_bounds(f64::NAN, f64::NAN); 3]);
+        }
+        let e = Self::from_bounds(eta, eta);
+        let lever = Self::from_f64(0.375) * e.powi(2) / (Self::one() - e);
+        let half = Self::from_f64(0.5);
+        Some(core::array::from_fn(|i| {
+            let x = v[i];
+            let rho = (Real::abs(x) * lever).hi();
+            match (&gram, exact) {
+                (Some(gram), Some(a)) => {
+                    let mut w = crate::exact::Expansion::default();
+                    w.add(a[i]);
+                    w.add_expansion(&gram.scaled(-0.5 * a[i]));
+                    enclose_expansion(&w, rho)
+                }
+                _ => x - half * g * x + Self::from_bounds(-rho, rho),
+            }
+        }))
+    }
+
+    /// The intersection of the two enclosures, as
+    /// `Certification::meet` reads one: a refused reading refuses the
+    /// meet, and the decoration is the weaker reading's.
+    ///
+    /// **A disjoint meet is a kernel defect, loud.** Two sound
+    /// enclosures of one real cannot be disjoint, so an empty meet says
+    /// one of the two spellings is wrong: it fails a debug assertion, and
+    /// a release build answers NaI, poison every consumer refuses, never
+    /// an empty or arbitrary interval
+    /// (`meet_readings_of_two_disjoint_enclosures_is_a_defect`).
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let second = second();
+        if !first.is_certified() || !second.is_certified() {
+            return Self(DInterval::nai());
+        }
+        let (lo, hi) = (
+            first.0.lo().max(second.0.lo()),
+            first.0.hi().min(second.0.hi()),
+        );
+        if lo.is_nan() || hi.is_nan() || lo > hi {
+            debug_assert!(
+                false,
+                "meet_readings: two readings of one real are disjoint, [{}, {}] and [{}, {}]: \
+                 one spelling is wrong",
+                first.0.lo(),
+                first.0.hi(),
+                second.0.lo(),
+                second.0.hi()
+            );
+            return Self(DInterval::nai());
+        }
+        let (a, b) = (first.0.decoration(), second.0.decoration());
+        let weaker = if b < a { b } else { a };
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(weaker))
+    }
+
     fn is_bounded(self) -> bool {
         !Real::is_poison(self) && self.0.lo().is_finite() && self.0.hi().is_finite()
     }
@@ -774,6 +1166,19 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
+    /// An enclosure at every `self`. An enclosure wholly within the
+    /// series' reach is the series with its dropped tail enclosed (each
+    /// dropped term is smaller than the one before and of the other
+    /// sign, so the tail's factor lies in `[0, 1]`); any other is the
+    /// difference as written, which encloses everywhere.
+    fn less_sin(self) -> Self {
+        if self.0.abs().hi() <= crate::real::LESS_SIN_SERIES_BELOW {
+            crate::real::less_sin_series(self, Self::from_bounds(0.0, 1.0))
+        } else {
+            self - self.sin()
+        }
+    }
+
     /// Tight enclosure of the tangent; an enclosure containing a pole has
     /// unbounded range and a degraded decoration.
     fn tan(self) -> Self {
@@ -854,6 +1259,14 @@ impl Real for Interval {
 /// apart is driver/diagnostic code, which sees the decoration through
 /// [`Decide::sign_within`]'s [`MarginKind::Invalid`](crate::MarginKind::Invalid), not through this
 /// trait.)
+impl Interval {
+    /// Certified, with both ends finite: an enclosure a centered form can
+    /// take a point of, and add to.
+    fn is_finite_enclosure(self) -> bool {
+        self.is_certified() && self.0.lo().is_finite() && self.0.hi().is_finite()
+    }
+}
+
 impl Bounds for Interval {
     fn lo(self) -> f64 {
         self.0.lo()
@@ -878,16 +1291,33 @@ impl Bounds for Interval {
 /// laundered — a refused value arrives at `Trv`, which every
 /// certification door refuses.
 impl crate::real::CertifiedEnclosure for Interval {
+    fn bracket_read(self) -> Interval {
+        self
+    }
+
+    const DOOR: bool = false;
+
+    /// No door: the enclosure is its read.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         self.is_certified().then(|| (self.0.lo(), self.0.hi()))
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
+    }
+
+    fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+        value: C,
+    ) -> crate::real::Admission<C> {
+        crate::real::Admission::of(value)
     }
 }
 
@@ -1182,6 +1612,21 @@ impl KinkJacobian for Interval {
         Self(cap_decoration(factor, self.0.decoration()))
     }
 
+    type Settle = Decoration;
+
+    /// [`cap_decoration`]: the decided slot is only as trustworthy as
+    /// the values that decided it.
+    fn settle(self, cap: Decoration) -> Self {
+        Self(cap_decoration(self.0, cap))
+    }
+
+    type Tie = Decoration;
+
+    /// [`enclosure_hull_of`], capped by `cap` as a decided slot is.
+    fn tangent_hull(self, other: Self, cap: Decoration) -> Self {
+        Self(cap_decoration(enclosure_hull_of(self.0, other.0), cap))
+    }
+
     /// Strict separation selects (`self` certainly below keeps its own
     /// tangent, `other` certainly below takes the other's); any overlap —
     /// including a single shared endpoint, and in particular equal point
@@ -1193,24 +1638,21 @@ impl KinkJacobian for Interval {
     /// (both channels of a poisoned `min` are poison, mirroring `f64`'s
     /// NaN guard); the result's decoration is capped by the deciding
     /// values' ([`cap_decoration`]).
-    fn min_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn min_kink(self, other: Self) -> Kink<Self> {
         if self.0.is_nai() || other.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || other.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
-        let chosen = if self.0.hi() < other.0.lo() {
-            self_deriv.0
+        let cap = self.0.decoration().min(other.0.decoration());
+        if self.0.hi() < other.0.lo() {
+            Kink::First(cap)
         } else if other.0.hi() < self.0.lo() {
-            other_deriv.0
+            Kink::Second(cap)
         } else {
-            enclosure_hull_of(self_deriv.0, other_deriv.0)
-        };
-        Self(cap_decoration(
-            chosen,
-            self.0.decoration().min(other.0.decoration()),
-        ))
+            Kink::Hull(cap)
+        }
     }
 
     /// `[0, 0]` when the value enclosure certainly spans no integer step
@@ -1264,36 +1706,37 @@ impl KinkJacobian for Interval {
         ))
     }
 
-    /// Sign-definite `sign` selects `±abs_sign_factor(self)·self_deriv`
-    /// (σ applied as an exact negation — no extra rounding), decoration
-    /// capped by `sign`'s; a `sign` enclosure **containing zero** yields
-    /// the entire line, decorated ≤ `Def` — the sign flip is a jump of
-    /// `2·|self|` over zero width in `sign`, so no finite tangent
-    /// enclosure is honest (module-doc convention). The `sign` tangent
-    /// is not a parameter (discarded — σ is locally constant in `sign`
+    /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
+    /// as an exact negation of each slot's product — no extra rounding),
+    /// decoration capped by `sign`'s; a `sign` enclosure **containing
+    /// zero** yields the entire line in every slot, decorated ≤ `Def` —
+    /// the sign flip is a jump of `2·|self|` over zero width in `sign`,
+    /// so no finite tangent enclosure is honest (module-doc convention).
+    /// The `sign` tangent is discarded (σ is locally constant in `sign`
     /// wherever it is not jumping, and the jump case is already the
     /// entire line). Empty/NaI in either value poisons.
-    fn copysign_deriv(self, self_deriv: Self, sign: Self) -> Self {
+    fn copysign_kink(self, sign: Self) -> Scale<Self> {
         if self.0.is_nai() || sign.0.is_nai() {
-            return Self(DInterval::nai());
+            return Scale::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || sign.0.is_empty() {
-            return Self(DInterval::empty());
+            return Scale::Every(Self(DInterval::empty()));
         }
-        if sign.0.lo() > 0.0 {
-            let t = self.abs_sign_factor() * self_deriv;
-            Self(cap_decoration(t.0, sign.0.decoration()))
-        } else if sign.0.hi() < 0.0 {
-            let t = -(self.abs_sign_factor() * self_deriv);
-            Self(cap_decoration(t.0, sign.0.decoration()))
+        let negative = sign.0.hi() < 0.0;
+        if sign.0.lo() > 0.0 || negative {
+            Scale::By {
+                factor: self.abs_sign_factor(),
+                negate: negative,
+                settle: sign.0.decoration(),
+            }
         } else {
-            Self(cap_decoration(
+            Scale::Every(Self(cap_decoration(
                 DInterval::entire(),
                 self.0
                     .decoration()
                     .min(sign.0.decoration())
                     .min(Decoration::Def),
-            ))
+            )))
         }
     }
 
@@ -1301,49 +1744,88 @@ impl KinkJacobian for Interval {
     /// decision enclosure keeps that arm's tangent with the decoration
     /// capped by the decision's; an undecided one hulls both
     /// ([`enclosure_hull_of`]), decorated ≤ `Def` — the same tie-region
-    /// subgradient convention as [`KinkJacobian::min_deriv`]. The
+    /// subgradient convention as [`KinkJacobian::min_kink`]. The
     /// decision's NaI/empty poisons; a candidate tangent's poisons only
     /// through the arm that reads it.
-    fn select_le_zero_deriv(self, when_le_deriv: Self, when_gt_deriv: Self) -> Self {
+    fn select_le_zero_kink(self) -> Kink<Self> {
         if self.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
         if self.0.hi() <= 0.0 {
-            Self(cap_decoration(when_le_deriv.0, self.0.decoration()))
+            Kink::First(self.0.decoration())
         } else if self.0.lo() > 0.0 {
-            Self(cap_decoration(when_gt_deriv.0, self.0.decoration()))
+            Kink::Second(self.0.decoration())
         } else {
-            Self(cap_decoration(
-                enclosure_hull_of(when_le_deriv.0, when_gt_deriv.0),
-                self.0.decoration().min(Decoration::Def),
-            ))
+            Kink::Hull(self.0.decoration().min(Decoration::Def))
         }
     }
 
-    /// [`KinkJacobian::min_deriv`] mirrored: strict separation selects the
+    /// [`KinkJacobian::min_kink`] mirrored: strict separation selects the
     /// certainly-greater argument's tangent, any overlap hulls. Same
     /// poison and decoration conventions.
-    fn max_deriv(self, self_deriv: Self, other: Self, other_deriv: Self) -> Self {
+    fn max_kink(self, other: Self) -> Kink<Self> {
         if self.0.is_nai() || other.0.is_nai() {
-            return Self(DInterval::nai());
+            return Kink::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || other.0.is_empty() {
-            return Self(DInterval::empty());
+            return Kink::Every(Self(DInterval::empty()));
         }
-        let chosen = if self.0.lo() > other.0.hi() {
-            self_deriv.0
+        let cap = self.0.decoration().min(other.0.decoration());
+        if self.0.lo() > other.0.hi() {
+            Kink::First(cap)
         } else if other.0.lo() > self.0.hi() {
-            other_deriv.0
+            Kink::Second(cap)
         } else {
-            enclosure_hull_of(self_deriv.0, other_deriv.0)
-        };
-        Self(cap_decoration(
-            chosen,
-            self.0.decoration().min(other.0.decoration()),
-        ))
+            Kink::Hull(cap)
+        }
+    }
+}
+
+/// The stated entries of `m` as `f64`s, where every one is a certified
+/// finite point no product of two of which leaves the normal range
+/// ([`Interval::enclose_rotation`]'s exact arm); `None` otherwise.
+fn stated_points(m: &[[Interval; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+    let tiny = 2f64.powi(-400);
+    let mut out = [[0.0; 3]; 3];
+    for (j, col) in m.iter().enumerate() {
+        for (r, x) in col.iter().enumerate() {
+            let at = stated_point(*x)?;
+            if at != 0.0 && at.abs() < tiny {
+                return None;
+            }
+            out[j][r] = at;
+        }
+    }
+    Some(out)
+}
+
+/// `x` as the `f64` it states, where it is a certified finite point (its
+/// two ends one bit pattern); `None` otherwise ([`Real::stated_point`]).
+fn stated_point(x: Interval) -> Option<f64> {
+    let (lo, hi) = (x.0.lo(), x.0.hi());
+    (x.is_certified() && lo.to_bits() == hi.to_bits() && lo.is_finite()).then_some(lo)
+}
+
+/// An exact expansion's value, widened by `±slack`, enclosed: every
+/// component but the largest, and the slack, summed outward first at
+/// their own small scale, then the largest added once, so the one
+/// rounding at the value's scale is the last (about an ulp wide).
+fn enclose_expansion(e: &crate::exact::Expansion, slack: f64) -> Interval {
+    // from_f64: concrete — an expansion's components, each an exact f64
+    let from = <Interval as Real>::from_f64;
+    // No slack is the exact zero, not `[−0, 0]`: an exact frame's zero
+    // entry reads as the zero a mint at the scalar writes.
+    let small = if slack > 0.0 {
+        Interval::from_bounds(-slack, slack)
+    } else {
+        <Interval as Real>::zero()
+    };
+    match e.components().split_last() {
+        None => small,
+        Some((&head, rest)) => rest.iter().fold(small, |acc, &c| acc + from(c)) + from(head),
     }
 }
 
@@ -1380,6 +1862,61 @@ mod tests {
     /// would pad one step. So `x · ½`, `½ · x`, `x · (−½)` and
     /// `scale_pow2` all read the exact half here, and a halving by `·½`
     /// pads nothing.
+    /// **Two disjoint readings of one real are a kernel defect, loud**
+    /// (`Real::meet_readings`): `[1, 2]` and `[3, 4]` cannot both enclose
+    /// one real, so a debug build fails its assertion and a release build
+    /// answers NaI, never an empty or arbitrary interval.
+    /// **The polar enclosure's poison arm, at its threshold**: a frame
+    /// stretched along `x̂` so that `G = MᵀM − I` is `diag(g, 0, 0)`, its
+    /// determinant positive. Just under `g = ½` the read encloses a
+    /// rotation; just over it, where the remainder bound no longer holds,
+    /// it answers poison rather than a box that may miss the polar factor.
+    #[test]
+    fn a_frame_stretched_past_half_its_gram_defect_reads_poison() {
+        let read = |g: f64| {
+            let s = (1.0 + g).sqrt();
+            let col = |k: usize, x: f64| -> [Interval; 3] {
+                core::array::from_fn(|i| Interval::from_f64(if i == k { x } else { 0.0 }))
+            };
+            <Interval as Real>::enclose_rotation([col(0, s), col(1, 1.0), col(2, 1.0)])
+                .expect("Interval encloses")
+        };
+        let below = read(0.49);
+        assert!(
+            !Real::is_poison(below[0][0]) && below[0][0].lo() <= 1.0 && 1.0 <= below[0][0].hi(),
+            "η 0.49 encloses the identity: {:?}",
+            below[0][0]
+        );
+        let over = read(0.501);
+        assert!(
+            over.iter().flatten().all(|x| Real::is_poison(*x)),
+            "η past ½ reads poison: {over:?}"
+        );
+    }
+
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "two readings of one real are disjoint")
+    )]
+    fn meet_readings_of_two_disjoint_enclosures_is_a_defect() {
+        let got = <Interval as Real>::meet_readings(Interval::from_bounds(1.0, 2.0), || {
+            Interval::from_bounds(3.0, 4.0)
+        });
+        assert!(Real::is_poison(got), "a disjoint meet poisons: {got:?}");
+    }
+
+    /// Two overlapping readings meet at their intersection, the tighter
+    /// enclosure of the real both enclose.
+    #[test]
+    fn meet_readings_of_two_overlapping_enclosures_is_their_intersection() {
+        let got = <Interval as Real>::meet_readings(Interval::from_bounds(1.0, 3.0), || {
+            Interval::from_bounds(2.0, 4.0)
+        });
+        assert_eq!((got.lo(), got.hi()), (2.0, 3.0));
+        assert!(got.is_certified());
+    }
+
     #[test]
     fn a_halving_is_exact_below_the_two_prod_floor() {
         let least = f64::MIN_POSITIVE;
@@ -1933,47 +2470,59 @@ mod tests {
         assert!(empty.abs_sign_factor().0.is_empty());
         assert!(!empty.abs_sign_factor().0.is_nai());
 
-        // min_deriv: a Trv value on either side caps the selected tangent.
-        let selected = trv_value.min_deriv(tangent, iv(10.0, 11.0), iv(9.0, 9.0));
+        // min_kink: a Trv value on either side caps the selected tangent.
+        let selected = trv_value
+            .min_kink(iv(10.0, 11.0))
+            .apply(tangent, iv(9.0, 9.0));
         assert_eq!((selected.lo(), selected.hi()), (3.0, 3.0));
         assert_eq!(selected.0.decoration(), Decoration::Trv);
         // Clean separation keeps the chosen tangent's decoration.
-        let selected = clean.min_deriv(tangent, iv(10.0, 11.0), iv(9.0, 9.0));
+        let selected = clean.min_kink(iv(10.0, 11.0)).apply(tangent, iv(9.0, 9.0));
         assert_eq!(selected.0.decoration(), Decoration::Com);
         // The hull's decoration is the min of the tangents' (deliberately
         // NOT 1788's unconditional Trv for set ops — doc on enclosure_hull_of):
         // a Trv tangent hulled with a Com one yields Trv.
         let trv_tangent = iv(-1.0, 4.0).sqrt();
-        let hulled = clean.min_deriv(trv_tangent, iv(1.0, 3.0), tangent);
+        let hulled = clean.min_kink(iv(1.0, 3.0)).apply(trv_tangent, tangent);
         assert_eq!((hulled.lo(), hulled.hi()), (0.0, 3.0));
         assert_eq!(hulled.0.decoration(), Decoration::Trv);
-        let hulled = clean.min_deriv(tangent, iv(1.0, 3.0), tangent);
+        let hulled = clean.min_kink(iv(1.0, 3.0)).apply(tangent, tangent);
         assert_eq!(hulled.0.decoration(), Decoration::Com);
         // Poisoned VALUES poison the tangent outright (both-channel
         // poison, mirroring f64's NaN guard in the value channel's min).
         assert!(
             Interval::from_f64(f64::NAN)
-                .min_deriv(tangent, clean, tangent)
+                .min_kink(clean)
+                .apply(tangent, tangent)
                 .0
                 .is_nai()
         );
-        assert!(empty.min_deriv(tangent, clean, tangent).0.is_empty());
+        assert!(empty.min_kink(clean).apply(tangent, tangent).0.is_empty());
         // A poisoned TANGENT inside the hull region propagates poison.
-        assert!(clean.min_deriv(empty, iv(1.0, 3.0), tangent).0.is_empty());
         assert!(
             clean
-                .min_deriv(Interval::from_f64(f64::NAN), iv(1.0, 3.0), tangent)
+                .min_kink(iv(1.0, 3.0))
+                .apply(empty, tangent)
+                .0
+                .is_empty()
+        );
+        assert!(
+            clean
+                .min_kink(iv(1.0, 3.0))
+                .apply(Interval::from_f64(f64::NAN), tangent)
                 .0
                 .is_nai()
         );
 
-        // max_deriv mirrors: certainly-greater selects.
-        let selected = iv(5.0, 6.0).max_deriv(tangent, clean, iv(9.0, 9.0));
+        // max_kink mirrors: certainly-greater selects.
+        let selected = iv(5.0, 6.0).max_kink(clean).apply(tangent, iv(9.0, 9.0));
         assert_eq!((selected.lo(), selected.hi()), (3.0, 3.0));
-        let other_selected = clean.max_deriv(tangent, iv(5.0, 6.0), iv(9.0, 9.0));
+        let other_selected = clean.max_kink(iv(5.0, 6.0)).apply(tangent, iv(9.0, 9.0));
         assert_eq!((other_selected.lo(), other_selected.hi()), (9.0, 9.0));
         // Overlap hulls.
-        let hulled = iv(1.0, 3.0).max_deriv(tangent, iv(2.0, 4.0), iv(9.0, 9.0));
+        let hulled = iv(1.0, 3.0)
+            .max_kink(iv(2.0, 4.0))
+            .apply(tangent, iv(9.0, 9.0));
         assert_eq!((hulled.lo(), hulled.hi()), (3.0, 9.0));
     }
 
@@ -2168,22 +2717,29 @@ mod tests {
         );
         assert!(iv(-4.0, -1.0).sqrt().floor_jacobian_factor().0.is_empty());
 
-        // copysign_deriv: definite sign selects ±abs′·tangent…
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(1.0, 2.0));
+        // copysign_kink: definite sign selects ±abs′·tangent…
+        let t = iv(2.0, 3.0).copysign_kink(iv(1.0, 2.0)).apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (7.0, 7.0));
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(-2.0, -1.0));
+        let t = iv(2.0, 3.0)
+            .copysign_kink(iv(-2.0, -1.0))
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, -7.0));
         // …a straddling magnitude hulls through abs′…
-        let t = iv(-1.0, 2.0).copysign_deriv(iv(7.0, 7.0), iv(1.0, 2.0));
+        let t = iv(-1.0, 2.0)
+            .copysign_kink(iv(1.0, 2.0))
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, 7.0));
         // …and a zero-containing sign is the entire line, Def-capped.
-        let t = iv(2.0, 3.0).copysign_deriv(iv(7.0, 7.0), iv(-1.0, 1.0));
+        let t = iv(2.0, 3.0)
+            .copysign_kink(iv(-1.0, 1.0))
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (f64::NEG_INFINITY, f64::INFINITY));
         assert_eq!(t.0.decoration(), Decoration::Def);
         // Poison in either deciding value poisons the tangent.
         assert!(
             iv(2.0, 3.0)
-                .copysign_deriv(iv(7.0, 7.0), Interval::from_f64(f64::NAN))
+                .copysign_kink(Interval::from_f64(f64::NAN))
+                .apply(iv(7.0, 7.0))
                 .0
                 .is_nai()
         );

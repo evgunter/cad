@@ -31,14 +31,13 @@ use std::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_OFFSET_LEVER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
-    Gate, Open, PathError, ProfileError, Start, Step, StructureRefusal, StructureRefusalKind,
-    replay_guided, replay_recording,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
+    ProfileError, Start, Step, StructureRefusal, StructureRefusalKind, replay_guided,
+    replay_recording,
 };
 
 use crate::fillet_recourse_followability::{
-    bend, lever_lens, lever_lens_least_lever, line_arc_internal, mixed_corner, short_leg_at_angle,
-    two_lobes,
+    bend, line_arc_internal, mixed_corner, short_leg_at_angle, two_lobes,
 };
 
 fn tol() -> Tol {
@@ -72,15 +71,18 @@ fn guided(refusal: &StructureRefusal) -> Option<Door> {
 }
 
 fn path<V>(result: Result<V, PathError<f64>>) -> Door {
-    match result {
-        Ok(_) => Door::Built,
-        Err(e @ PathError::Escalated { site, gate, .. }) => Door::Escalated {
-            gate,
-            site: Some(site),
+    let e = match result {
+        Ok(_) => return Door::Built,
+        Err(e) => e,
+    };
+    match e.refusal() {
+        PathError::Escalated { site, gate, .. } => Door::Escalated {
+            gate: *gate,
+            site: Some(*site),
             text: e.to_string(),
         },
-        Err(PathError::Structure(r)) => guided(&r).unwrap_or_else(|| Door::Refused(r.to_string())),
-        Err(other) => Door::Refused(format!("{other:?}")),
+        PathError::Structure(r) => guided(r).unwrap_or_else(|| Door::Refused(r.to_string())),
+        other => Door::Refused(format!("{other:?}")),
     }
 }
 
@@ -144,17 +146,18 @@ fn guided_line_circle(eps0: f64) -> Door {
     match replay_guided(&steps, &structure, tol()) {
         Ok(_) => Door::Built,
         Err(e) => match &e.kind {
-            profile::ReplayErrorKind::Path(PathError::Structure(r)) => {
-                guided(r).unwrap_or_else(|| Door::Refused(e.to_string()))
-            }
-            profile::ReplayErrorKind::Path(PathError::Escalated { gate, site, .. }) => {
-                Door::Escalated {
+            profile::ReplayErrorKind::Path(source) => match source.refusal() {
+                PathError::Structure(r) => {
+                    guided(r).unwrap_or_else(|| Door::Refused(e.to_string()))
+                }
+                PathError::Escalated { gate, site, .. } => Door::Escalated {
                     gate: *gate,
                     site: Some(*site),
                     text: e.to_string(),
-                }
-            }
-            _ => Door::Refused(e.to_string()),
+                },
+                _ => Door::Refused(e.to_string()),
+            },
+            profile::ReplayErrorKind::Transition { .. } => Door::Refused(e.to_string()),
         },
     }
 }
@@ -292,16 +295,6 @@ const DRIVEN: &[Driven] = &[
         run: |e| path(short_leg_at_angle(500.0 * e, 1e-4, 0.05)),
     },
     Driven {
-        id: "the offset lever",
-        gate: Gate::FilletOffsetLever,
-        lever: FILLET_OFFSET_LEVER_RECOURSE,
-        offers: false,
-        run: |e| {
-            let big = 3e10 * e;
-            path(lever_lens(big, lever_lens_least_lever(big, e) + 5.0 * e))
-        },
-    },
-    Driven {
         id: "a straight pair's degenerate corner turn",
         gate: Gate::PathCornerTurn,
         lever: profile::FILLET_ANCHOR_TURN_RECOURSE,
@@ -346,7 +339,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "for tangency onto a new carrier use .tangent()",
+        lever: "if smooth, declare it: .tangent()",
         offers: false,
         run: |e| {
             path(
@@ -412,6 +405,12 @@ const DRIVEN: &[Driven] = &[
 /// The gates no door in this suite drives in band, each with why.
 const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::FilletLegReach, EXACT),
+    (
+        Gate::FilletHalfTurn,
+        "decided on its enclosure's sign (`Band::enclosure_sign`), `least_turn`'s \
+         conditioning: a point reads its sign, and only an `Interval` straddling the reach \
+         is undecided (`fillet_centre`'s half-turn rows decide it both ways)",
+    ),
     (Gate::CanonicalOrderX, EXACT),
     (Gate::CanonicalOrderY, EXACT),
     (
@@ -429,6 +428,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::ArcCarrierResolution, NO_FIXTURE),
     (Gate::ArcDiameterClearance, NO_FIXTURE),
     (Gate::ArcLanding, NO_FIXTURE),
+    (Gate::ArcRadius, NO_FIXTURE),
     (Gate::ArcSpan, NO_FIXTURE),
     (Gate::ArcStartOnCarrier, NO_FIXTURE),
     (Gate::ArcSweepLength, NO_FIXTURE),
@@ -474,24 +474,23 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
+    (Gate::PathLineReach, READ_BACK),
     (Gate::PathRectangleSide, NO_FIXTURE),
-    (Gate::PathRunOutCarrier, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
-    (Gate::SegmentDirection, NO_FIXTURE),
     (
         Gate::SegmentDirectionAxis,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
+        "read only at a symbolic scalar, where a chord's component is proved zero as an \
+         expression: no f64 door reads it (audit row F43; its refusal is \
+         `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
     (
         Gate::SegmentDirectionSign,
         "read outside the log at the least band, a choice between two sound spellings: \
          it never refuses (audit row F43)",
     ),
-    (Gate::SegmentDirectionResolution, NO_FIXTURE),
     (Gate::SegmentGap, NO_FIXTURE),
 ];
 
@@ -707,14 +706,14 @@ const FILLET_LEVERS: &[(&str, &str)] = &[
         profile::FILLET_NO_CORNER_RECOURSE,
     ),
     (
-        "FILLET_OFFSET_LEVER_RECOURSE",
-        profile::FILLET_OFFSET_LEVER_RECOURSE,
-    ),
-    (
         "FILLET_ENCLOSING_RECOURSE",
         profile::FILLET_ENCLOSING_RECOURSE,
     ),
     ("FILLET_FIT_RECOURSE", profile::FILLET_FIT_RECOURSE),
+    (
+        "FILLET_HALF_TURN_RECOURSE",
+        profile::FILLET_HALF_TURN_RECOURSE,
+    ),
     (
         "FILLET_LEG_EXTENT_RECOURSE",
         profile::FILLET_LEG_EXTENT_RECOURSE,

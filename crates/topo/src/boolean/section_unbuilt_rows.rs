@@ -13,7 +13,7 @@ use geom::{PieceWalkRefusal, SurfaceKind};
 use geom_brep::recourse::Reading;
 use geom_brep::{
     CarryError, CarryErrorKind, CarryRefusal, CarryRefusalKind, LoopTubeRefusal, NoCarrier,
-    WindsRefusal,
+    PadsStop, WindsRefusal,
 };
 use strum::{IntoEnumIterator as _, VariantArray as _};
 use test_utils::refusal::Admission;
@@ -36,6 +36,9 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
         CarryRefusalKind::March => one(CarryRefusal::March(geom_brep::SsiError::InvalidMarchTol {
             value: -1.0,
         })),
+        CarryRefusalKind::SideRow => one(CarryRefusal::SideRow(
+            geom_brep::SsiError::InvalidMarchTol { value: -1.0 },
+        )),
         CarryRefusalKind::Winds => each("Winds", WindsRefusal::VARIANTS, CarryRefusal::Winds),
         CarryRefusalKind::PadShort => vec![
             (
@@ -58,9 +61,12 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
             LoopTubeRefusal::VARIANTS,
             CarryRefusal::TubeUnread,
         ),
-        CarryRefusalKind::PadsMeet => one(CarryRefusal::PadsMeet {
-            pads: [0.05, 0.06],
-            gap: 0.09,
+        CarryRefusalKind::PadsMeet => each("PadsMeet", PadsStop::VARIANTS, |stop| {
+            CarryRefusal::PadsMeet {
+                pads: [0.05, 0.06],
+                gap: 0.09,
+                stop,
+            }
         }),
         CarryRefusalKind::Unwalked => each(
             "Unwalked",
@@ -149,11 +155,18 @@ fn a_refused_carry_renders_as_its_refusal() {
 /// **The spans of a door-ended arm's text a filed row owns**, admitted
 /// the shared way (`test_utils::refusal::problems_admitting`): an
 /// admission whose span the text no longer holds is itself a problem.
-const ADMITTED: &[Admission<'static>] = &[Admission {
-    row: "March",
-    span: "ssi:",
-    filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
-}];
+const ADMITTED: &[Admission<'static>] = &[
+    Admission {
+        row: "March",
+        span: "ssi:",
+        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+    },
+    Admission {
+        row: "SideRow",
+        span: "ssi:",
+        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+    },
+];
 
 /// **The door-ended arms a filed row owns a missing recourse for.** An
 /// admission masks a span of text, and a missing recourse has none, so
@@ -161,7 +174,7 @@ const ADMITTED: &[Admission<'static>] = &[Admission {
 /// entry is a problem.
 const NO_RECOURSE_FILED: &[(&str, &str)] = &[(
     "Refused",
-    "work/germtail/a-section-refused-at-the-glue-door-ends-on-no-recourse.md",
+    "work/germ/a-section-refused-at-the-glue-door-ends-on-no-recourse.md",
 )];
 
 #[test]

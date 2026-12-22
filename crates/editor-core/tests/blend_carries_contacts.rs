@@ -52,8 +52,7 @@ fn edge_named(ev: &Evaluation<f64>, node: RecipeNodeId, a: [f64; 3], b: [f64; 3]
 fn held(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) -> usize {
     ev.value(id)
         .unwrap_or_else(|| panic!("{what}: {:?}", failure(ev, id)))
-        .carry
-        .contacts
+        .contacts()
         .rows()
         .len()
 }
@@ -84,7 +83,7 @@ fn blended(
     let (doc, reader) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![blend.into()]),
+            members: Bodies::spelled(vec![blend.into()]),
         },
     );
     (doc, blend, reader)
@@ -113,8 +112,7 @@ fn a_blend_clear_of_a_pinch_carries_the_unions_records() {
         let cited: Vec<_> = ev
             .value(blend)
             .unwrap()
-            .carry
-            .contacts
+            .contacts()
             .cites()
             .flat_map(|cites| cites.iter().collect::<Vec<_>>())
             .collect();
@@ -145,7 +143,7 @@ fn pinch_union(label: &str) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(members.iter().map(|&m| m.into()).collect()),
+            members: Bodies::spelled(members.iter().map(|&m| m.into()).collect()),
         },
     )
 }
@@ -154,8 +152,7 @@ fn pinch_union(label: &str) -> (ProfileDoc, RecipeNodeId) {
 fn records(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<topo::Contact> {
     ev.value(id)
         .unwrap_or_else(|| panic!("{:?}", failure(ev, id)))
-        .carry
-        .contacts
+        .contacts()
         .rows()
         .iter()
         .map(|row| row.record)
@@ -229,7 +226,7 @@ fn stacked() -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Assemble {
-            members: Bodies::Spelled(vec![a.into(), b.into()]),
+            members: Bodies::spelled(vec![a.into(), b.into()]),
         },
     )
 }

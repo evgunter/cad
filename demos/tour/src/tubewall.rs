@@ -34,6 +34,9 @@
 //! tube's: same surface, same window, same δ, so `tube_along_arc`'s
 //! outer half-walls and this elbow's must mesh identically, and a
 //! sizing change that moved one and not the other would be a fork.
+//! And it pins the RECIPE spelling: one placed `Node::HollowTube`
+//! evaluates to this elbow, its census, stored bits, per-class triangle
+//! counts, corners, volume and area equal to the door's.
 //!
 //! The torus pins the cavity: `Revolved::cavities` names it,
 //! `classify_shells` gives it the `Void` role, and its signed volume is
@@ -41,19 +44,14 @@
 //! for directly rather than inferred from the difference of two
 //! numbers.
 //!
-//! # The standing gate the torus scene declares
+//! # The torus scene's STEP
 //!
-//! **The full-period hollow tube cannot leave as STEP.** The writer
-//! reads its cavity as the void it is and refuses it,
-//! `VoidShellUnsupported`, because it does not write `BREP_WITH_VOIDS`
-//! yet — the gate the hollow ring hits at export and which
-//! `docs/KERNEL-VERBS.md` says this shape "joins".
-//! Until this scene, that sentence was an EXPECTATION: nothing in the
-//! tree ran a hollow tube through the STEP writer. The scene declares
-//! the frontier at the body (`SceneBody::step_at_frontier`), which runs
-//! the export on every pass and fails the tour if the refusal ever
-//! changes variant or stops — the same self-retiring shape as klein's
-//! wall 6, on a different door's shape.
+//! **The full-period hollow tube leaves as STEP and comes back.** The
+//! writer reads its cavity as the void it is and writes one
+//! `BREP_WITH_VOIDS`; the scene imports that text back
+//! ([`crate::step_round_trip`]), and the import is one solid with one
+//! cavity and the same volume — the hollow ring's answer, on the
+//! parameter door's shape.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -73,11 +71,18 @@
 //!    surface, and the assertion below is on triangle counts, which is
 //!    the strongest statement the tour can make without reaching into
 //!    the sizing lane.
-//! 3. **`step_at_frontier` is the whole STEP story for BOTH hollow
-//!    curved bodies now, and they retire together.** The hollow ring's
-//!    pin, klein's wall 6, and this one all name one gate. The retire
-//!    note below says so, so a lane that widens the classifier finds
-//!    all three from any one of them.
+//! 3. **The elbow has a recipe spelling, and it is the same body.**
+//!    `recipe_elbow` writes it as one `Node::HollowTube` in a `Doc` —
+//!    the node a person modelling a bent pipe would reach for — placed
+//!    onto this scene's `+y` axis, and the scene holds the two equal:
+//!    census, stored bits, triangle counts per face class (outer walls,
+//!    inner walls, caps), corners, and volume and area to the bit. The
+//!    hollow ring (`ring`) is the PROFILE door's spelling of a hollow
+//!    tube and stays one; this is the parameter door's, through the
+//!    document.
+//! 4. **Both hollow curved bodies round-trip through STEP.** The
+//!    hollow ring and this torus are one shape through two doors, and
+//!    each re-imports as one solid with its one cavity.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -99,6 +104,10 @@ use crate::{SceneBody, TourStop, View};
 // `verbs_tubewall.rs`'s constants too, R for R and window for window.)
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
+use pncad::document::{
+    CancelToken, Coord, Dimension, Doc, DocEdit, EvalOptions, Formula, Node, ProfileProgram,
+    TargetAxis, apply, evaluate,
+};
 
 /// The wall thickness — the one number the solid door has no seat for
 /// (`verbs_tubewall.rs::WALL`).
@@ -129,11 +138,72 @@ fn hollow(window: TubeWindow<f64>, tol: Tol) -> pncad::sweep::Revolved<f64> {
     .expect("the hollow tube builds")
 }
 
+/// **The same elbow, as a recipe** — one `Node::HollowTube`, the
+/// spelling a person modelling in a `Doc` writes for "a bent pipe of
+/// this radius and this wall", placed so its spine axis stands on the
+/// world's `+y` where the door call above puts it. The node is built
+/// about its own `z`, its window read from its own `x`; a quarter turn
+/// back about `x` carries that `z` onto `+y` and leaves `x` where it
+/// is.
+fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
+    let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a finite length");
+    let ang = |v: f64| Formula::literal(v, Dimension::Angle).expect("a finite angle");
+    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("hollow-elbow", tol);
+    let node = Node::HollowTube {
+        major_radius: len(R),
+        // Qualified because this module also holds the sweep door's
+        // `TubeWindow`, a different type under the same name
+        // (work/pydoor/the-preludes-tube-window-is-not-the-tube-nodes.md).
+        window: pncad::document::TubeWindow::Arc {
+            t0: ang(T0),
+            t1: ang(T1),
+        },
+        minor_radius: len(OUTER),
+        wall: len(WALL),
+    };
+    // Inserted by hand: Rust's document authoring has no `Doc::insert`
+    // (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md).
+    let applied = apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        },
+        tol,
+    )
+    .expect("the edit applies");
+    doc = applied.doc;
+    let tube = applied.record.minted.expect("insert mints an id");
+    let placed = crate::world::in_world_by(
+        &doc,
+        tube,
+        vec![(
+            Coord::Spin(Some(TargetAxis::X)),
+            crate::world::turn(4, true),
+        )],
+        tol,
+    );
+    let ev = evaluate::<f64>(
+        &placed.doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let value = ev
+        .value(placed.placement)
+        .expect("the placed hollow tube evaluated");
+    match value.payload.one_body() {
+        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
+        _ => panic!("expected a body, got {:?}", value.payload),
+    }
+}
+
 /// Every torus wall's stored minor radius, as the body holds it.
 fn stored_minors(body: &Body<f64>) -> Vec<f64> {
     body.faces()
         .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Some(Surface::Torus { minor_radius, .. }) => Some(*minor_radius),
+            Ok(Surface::Torus { ring, .. }) => Some(ring.minor_radius()),
             _ => None,
         })
         .collect()
@@ -172,7 +242,7 @@ fn wall_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh, r: f64) -> Vec<usi
         .filter(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(Surface::Torus { minor_radius, .. }) if minor_radius.to_bits() == r.to_bits()
+                Ok(Surface::Torus { ring, .. }) if ring.minor_radius().to_bits() == r.to_bits()
             )
         })
         .map(|(k, _)| {
@@ -188,6 +258,19 @@ fn wall_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh, r: f64) -> Vec<usi
     // of wall meshes" rather than "the same faces in the same iteration
     // order". Face order is the slotmap's business, and a reorder would
     // false-red an assertion that is about the SCHEDULE.
+    counts.sort_unstable();
+    counts
+}
+
+/// The triangle count of every planar face of `body` — the elbow's
+/// annular caps — read off `mesh`, sorted as [`wall_triangles`] is.
+fn cap_triangles(body: &Body<f64>, mesh: &pncad::mesh::Mesh) -> Vec<usize> {
+    let mut counts: Vec<usize> = mesh
+        .patches
+        .iter()
+        .filter(|p| matches!(body.face_surface(p.face), Ok(Surface::Plane { .. })))
+        .map(|p| p.triangles.len())
+        .collect();
     counts.sort_unstable();
     counts
 }
@@ -297,6 +380,67 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // shifting the tessellation baseline's per-scene total.
     assert_eq!((ve, ee, fe), (8, 12, 6), "elbow census");
 
+    // ---- the same elbow through the recipe: `Node::HollowTube` ----
+    let twin = recipe_elbow(tol);
+    assert_intent_stored_bit_exact(&twin, "the recipe elbow");
+    assert_eq!(
+        (
+            twin.shells().count(),
+            twin.vertices().count(),
+            twin.edges().count(),
+            twin.faces().count(),
+        ),
+        (1, ve, ee, fe),
+        "the recipe's hollow tube has the door's census"
+    );
+    let twin_mesh =
+        pncad::mesh::tessellate(&twin, DELTA_ELBOW, tol).expect("the recipe elbow tessellates");
+    let door_caps = cap_triangles(&elbow.body, &elbow_mesh);
+    assert_eq!(door_caps.len(), 2, "the door's elbow has two planar caps");
+    for (class, twin_counts, door_counts) in [
+        (
+            "outer walls",
+            wall_triangles(&twin, &twin_mesh, OUTER),
+            outer_here.clone(),
+        ),
+        (
+            "inner walls",
+            wall_triangles(&twin, &twin_mesh, INNER),
+            inner_here.clone(),
+        ),
+        ("caps", cap_triangles(&twin, &twin_mesh), door_caps),
+    ] {
+        assert_eq!(
+            twin_counts, door_counts,
+            "the recipe elbow's {class} mesh at the door's triangle counts at δ = {DELTA_ELBOW}"
+        );
+    }
+    // The meshes and the measures below cannot see a mirrored window,
+    // so the placement is held to the door's frame by its corners.
+    let corners = |b: &Body<f64>| {
+        let mut ps: Vec<[f64; 3]> = b.vertex_points().map(|(_, p)| [p.x, p.y, p.z]).collect();
+        ps.sort_by(|a, b| a.partial_cmp(b).expect("finite coordinates"));
+        ps
+    };
+    for (got, want) in corners(&twin).iter().zip(corners(&elbow.body)) {
+        let gap = (0..3).map(|k| (got[k] - want[k]).abs()).fold(0.0, f64::max);
+        assert!(
+            gap < 1e-12,
+            "the placed recipe elbow's corner {got:?} stands where the door's {want:?} does"
+        );
+    }
+    let twin_props =
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&twin, tol), tol, crate::printed())
+            .expect("mass properties");
+    assert_eq!(
+        (
+            twin_props.enclosure.volume,
+            twin_props.enclosure.surface_area
+        ),
+        (props.enclosure.volume, props.enclosure.surface_area),
+        "the recipe and the door build one solid: V and A equal to the bit"
+    );
+
     out.push(TourStop {
         name: "hollowelbow",
         caption: "THE WINDOWED HOLLOW ELBOW (a wall, and an open bore)".to_string(),
@@ -317,7 +461,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         ops: "sweep::tube_along_arc_hollow(origin, +y, +x, R = 2, Arc{t0 = 0.25, \
               t1 = 1.75}, r = 0.5, wall = 0.125): the annular section is a second \
               directly constructed traversal at r - wall, handed to the SAME revolve \
-              machinery as a hole loop — no second construction, no fork",
+              machinery as a hole loop — no second construction, no fork. Its recipe \
+              twin is Node::HollowTube, the same five numbers in a Doc, placed",
         delta: DELTA_ELBOW,
         note: Some(format!(
             "{ve} vertices, {ee} edges, {fe} faces in ONE shell and no cavity — a \
@@ -332,7 +477,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              At δ = {DELTA_ELBOW} the outer walls mesh at {outer_here:?} triangles — \
              EQUAL, face for face, to the solid `tube_along_arc` panel's, since they are \
              the same surface over the same window — and the inner walls at \
-             {inner_here:?}",
+             {inner_here:?}. The SAME elbow written as a recipe — one \
+             Node::HollowTube {{ major_radius, window: Arc, minor_radius, wall }}, placed \
+             a quarter turn about x so its own z stands on +y — evaluates to this body: \
+             the same census, the same stored bits, the same triangle counts on its \
+             outer walls, inner walls and caps, the same corners, and V and A equal to \
+             the bit",
             props.enclosure.volume, props.enclosure.surface_area
         )),
         // `tube`'s camera: the ring lies in the world XZ plane (its
@@ -423,6 +573,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // per shell, 2 half-tube walls, 2 seam meridians, 2 full-period
     // rims and 2 vertices, twice over.
     assert_eq!((vt, et, ft), (4, 8, 4), "torus-shell census");
+    let trip = crate::step_round_trip("hollowtorus", &torus.body, tol);
 
     out.push(TourStop {
         name: "hollowtorus",
@@ -431,8 +582,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // 2026-08-30) — see `hollowelbow` above and `ring::hollowring`,
         // which is this same shape through the profile door and goes
         // with it. The cavity, its `Void` shell role and the negated
-        // bore volume are printed; the STEP standing gate still runs
-        // on every pass.
+        // bore volume are printed; the STEP round trip still runs on
+        // every pass.
         montage: false,
         story: "the SAME door, the same spine and the same wall, closed on itself. At \
                 the full period the inner wall stops being a visible surface and \
@@ -453,13 +604,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              {:.9} m³, the bore's own capacity negated by the orientation convention. \
              Drawn see-through at 45 because a cavity cannot be read from an opaque \
              render at any camera — the elbow panel next door is the same wall with the \
-             ends OPEN, which is why that one needs no transparency. Its remaining wall \
-             is STEP: the writer reads the cavity as a void and refuses it \
-             (VoidShellUnsupported: no BREP_WITH_VOIDS yet), which docs/KERNEL-VERBS.md \
-             predicted for this shape and this scene now PROBES on every pass. δ = {DELTA_TORUS} rather than the elbow's \
+             ends OPEN, which is why that one needs no transparency. It leaves as STEP — \
+             one BREP_WITH_VOIDS, the cavity its void — and imports back as one solid \
+             with {} cavity and V = {:.9} m³. δ = {DELTA_TORUS} rather than the elbow's \
              {DELTA_ELBOW}: the full period sweeps 2π of spine where the window sweeps \
              {theta}, so the same chord budget would cost 4.2x the mesh",
-            props_t.enclosure.volume, props_t.enclosure.surface_area, voids[0].enclosure.volume
+            props_t.enclosure.volume,
+            props_t.enclosure.surface_area,
+            voids[0].enclosure.volume,
+            trip.voids,
+            trip.volume
         )),
         // The hollow ring's camera, for the same reason and on the same
         // kind of body: the tube axis is +y, and this elevation shows
@@ -471,22 +625,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         },
         bodies: vec![
             SceneBody::plain("hollowtorus", [0.52, 0.60, 0.78], torus.body.into_body())
-                .transparent(45)
-                .step_at_frontier(
-                    |e| {
-                        matches!(
-                            e,
-                            pncad::step_export::StepExportError::VoidShellUnsupported { .. }
-                        )
-                    },
-                    "the writer writes BREP_WITH_VOIDS now. Say so \
-                     in klein's findings entry 7 and in docs/KERNEL-VERBS.md's hollow-ring \
-                     STEP row, and retire ALL FOUR probes of this one gate together: \
-                     klein's WALL 6, the `ring` scene's `step_at_frontier`, \
-                     `torusvessel`'s, and this one — the ring is the profile door's \
-                     shape, this is the parameter door's, the vessel is `shell`'s, and a \
-                     void-writing exporter retires all of them",
-                ),
+                .transparent(45),
         ],
     });
 

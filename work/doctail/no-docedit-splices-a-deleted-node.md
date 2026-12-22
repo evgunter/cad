@@ -2,10 +2,11 @@
 id: no-docedit-splices-a-deleted-node
 kind: issue
 title: Deleting a feature from the middle of a chain takes one re-point per reader and then a delete; no single edit splices, and "primary input" is still unruled
-status: deferred
+status: closed
 opened: 2026-08-31
 priority: P0
-cost: D
+cost: M
+closed: 2026-12-12
 ---
 
 ## Restated (2026-10-08, INTENT stage 2 unit B)
@@ -203,3 +204,21 @@ Moved to DOCTAIL, still deferred. What remains is the one-edit convenience and t
 ## Evidence (2026-11-08, `placing-copy-reads`, the 6353 build)
 
 The open question, which input survives a delete, is answered for the viewer's delete by continuation (DM6 as narrowed on PR 6353): `editor_core::continuation::splice` hands each reader to what the deleted node continues — a fillet's, a chamfer's or a shell's input, an operator's one remaining operand, a cut's target once its tool goes — as `SetParam`/`SetMembers`/`SetProduct`/`Rebind` edits in one action (`Recording::delete_by_continuation`); `SessionOp::DeleteNode` uses it. Nothing continues for a boolean's deleted target, a split, a loft or a placement, so those still cascade. Whether this row closes is the DOCTAIL owner's call.
+
+## Closed (2026-12-12, DOCTAIL orchestrator, with Ev's agreement in chat)
+
+The survivor policy this row held open is ruled. DM6 as narrowed on
+`[ev]` PR 6353 (`crates/editor-core/REFERENCES.md`, "DM6 — No edit
+infers a re-point"): no edit picks a survivor, and the delete gesture
+splices by continuation (`editor_core::continuation::splice`, used by
+the viewer session's delete). A fillet, chamfer or shell continues its
+input, an operator left with one operand continues that operand, a cut
+whose tool goes continues its target; nothing else continues anything,
+and its readers go with it. DM4's flat operators remain the answer for
+a chain like the die's. A chain a flat operator cannot flatten that a
+user needs to edit from the middle is filed fresh if one turns up.
+`cost: D` re-priced `M` on touch.
+
+Downstream: REFS's `a-verdicts-other-nodes-are-said-by-tag-once-deleted`
+was parked here; its trigger (an edit that rewires a live reader reaching
+the session) fired with the session's continuation delete, so it opens.

@@ -18,11 +18,10 @@ use topo::construction::Construct;
 
 use std::sync::Arc;
 
-use editor_core::mate::SurfaceKind;
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, Mate, MateFault, MateRef,
-    Node, NodeErrorKind, NodeResult, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId,
-    ResolveFault, content_pin, product,
+    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, MateFault, MateRef, Node,
+    NodeErrorKind, NodeResult, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId, ResolveFault,
+    content_pin, product,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, insert, len, on_frame, revolve_about, run, solve};
@@ -290,27 +289,19 @@ fn a2_a_cylinder_parts_reach_is_at_least_its_far_rim() {
     );
 }
 
-/// **A body with a face whose reach cannot be bounded refuses typed,
-/// naming the face and its kind.** No document door builds such a
-/// face — every face a validated body can hold has a cover — so the
-/// arm is pinned at the unit level on a hand-built body: the Euler
-/// `mvfs` seed, whose one face stands on the all-poison NURBS
-/// placeholder, which has no cover.
+/// **A body with a face that has no surface yet refuses typed, naming
+/// the face.** No document door builds such a face — tier 3 refuses a
+/// pending face at rest — so the arm is pinned at the unit level on a
+/// hand-built body: the Euler `mvfs` seed, whose one face is pending.
 #[test]
-fn a4_a_face_whose_reach_cannot_be_bounded_refuses_typed() {
+fn a4_a_pending_face_refuses_typed() {
     let mut body = topo::Body::<f64>::new();
     let made = body
-        .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .expect("the seed vertex-face-shell");
     let refusal =
-        editor_core::mate::body_reach(&body, band()).expect_err("the placeholder has no bound");
-    assert_eq!(
-        refusal,
-        ReachRefusal::FaceUnbounded {
-            face: made.face,
-            kind: SurfaceKind::Nurbs,
-        }
-    );
+        editor_core::mate::body_reach(&body, band()).expect_err("a pending face has no bound");
+    assert_eq!(refusal, ReachRefusal::FacePending { face: made.face });
     // The same answer through the door the solve reads.
     assert_eq!(
         editor_core::mate::part_reach(&body, band()).err(),
@@ -354,8 +345,8 @@ fn a5_a_mated_part_is_evaluated_exactly_once() {
 
 /// Two instances of a box, the first pinned to the world and the
 /// second seated flush on it, through the door: the mated
-/// document the edit rows work on, with its log as the file carries
-/// it, and the seat's constraints.
+/// document the edit rows work on, the log of edits that authored it,
+/// and the seat's constraints.
 #[allow(clippy::type_complexity)]
 fn seated(
     label: &str,
@@ -540,7 +531,7 @@ fn a6_no_edit_asks_the_store() {
         .apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Union {
-                    members: editor_core::Bodies::Spelled(vec![
+                    members: editor_core::Bodies::spelled(vec![
                         fixture::copy(b, body),
                         fixture::copy(c, body),
                     ]),
@@ -588,12 +579,14 @@ fn a6_no_edit_asks_the_store() {
     );
 }
 
-/// **A saved document whose seat is taken apart replays
-/// bit-identically with no store**: the log is its edits, and replay
-/// re-applies them without evaluating — the copy the unseated seat
-/// pinned stands by the identity bundle, not re-pinned.
+/// **A document whose seat is taken apart saves, loads and replays
+/// bit-identically with no store**: the load reads the saved state,
+/// and replay (`ProfileDoc::replay`, in memory) re-applies the log
+/// without evaluating — the copy the unseated seat pinned stands by the
+/// identity bundle, not re-pinned.
 ///
-/// *Breaks if* replay consults a part, or re-pins what the log unseated.
+/// *Breaks if* replay or load consults a part, or replay re-pins what
+/// the log unseated.
 #[test]
 fn a6_a_saved_unseating_replays_bit_identically_with_no_store() {
     let (doc, [a, b], _, _, mut log, _) = seated("msolve6-a6-replay");
@@ -603,11 +596,9 @@ fn a6_a_saved_unseating_replays_bit_identically_with_no_store() {
         .expect("the unseating applies")
         .doc;
     log.push(remove);
-    let empty = ProfileDoc::empty(live.id(), Tol::witness());
-    let text = editor_core::save(&empty, &log, Tol::witness()).expect("saves");
+    let text = editor_core::save(&live, Tol::witness()).expect("saves");
     let loaded = editor_core::load(&text, Tol::witness()).expect("loads with no store");
-    assert!(loaded.doc.bit_eq(&live), "the document replays bit for bit");
-    assert_eq!(loaded.edits, log, "the log comes back as saved");
+    assert!(loaded.bit_eq(&live), "the document loads bit for bit");
     let replayed = ProfileDoc::replay(live.id(), &log, Tol::witness()).expect("replays");
     assert!(replayed.bit_eq(&live));
     assert!(
@@ -624,10 +615,9 @@ fn a6_a_saved_unseating_replays_bit_identically_with_no_store() {
 /// symlink, which is not a second corpus) — the four the row names,
 /// and it asserts that is what it walked — loads with no store in
 /// hand and re-saves byte for byte. The re-save is structural rather
-/// than lucky: `load` returns each entry as parsed, and replay performs
-/// exactly an entry's rows — a non-empty list re-applied verbatim, an
-/// empty one refused if its edit performs any — so the log that comes
-/// back is both the one the file holds and the one its replay did.
+/// than lucky: a file holds the document's state, `load` returns that
+/// state as parsed and validated, consulting no part, and `save`
+/// writes the canonical form of the same state.
 #[test]
 fn c5_every_checked_in_document_loads_with_no_store_and_re_saves_identically() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -661,7 +651,7 @@ fn c5_every_checked_in_document_loads_with_no_store_and_re_saves_identically() {
         let text = std::fs::read_to_string(path).expect("readable");
         let loaded = match editor_core::load(&text, Tol::witness()) {
             Ok(loaded) => loaded,
-            // D4's seam, before any replay: a document authored at
+            // D4's seam, the load door's last check: a document authored at
             // another ε refuses at THIS process's ε, typed. That is the
             // load door's own answer on the other ε rows and not this
             // row's subject.
@@ -681,7 +671,7 @@ fn c5_every_checked_in_document_loads_with_no_store_and_re_saves_identically() {
             Err(e) => panic!("{}: loads with no store: {e}", path.display()),
         };
         loaded_count += 1;
-        let again = editor_core::save(&loaded.snapshot, &loaded.edits, Tol::witness())
+        let again = editor_core::save(&loaded, Tol::witness())
             .unwrap_or_else(|e| panic!("{}: re-saves: {e}", path.display()));
         assert_eq!(again, text, "{}: re-saves byte for byte", path.display());
     }
@@ -783,7 +773,8 @@ fn true_reach(body: &topo::Body<f64>) -> (f64, usize) {
     let (mut best, mut circles) = (0.0_f64, 0usize);
     for (fk, _) in body.faces() {
         for (lk, _, _) in body.face(fk).expect("a live face").loops() {
-            let (edges, _) = topo::props::loop_edges(body, lk).expect("the loop walks");
+            let (edges, _) = topo::props::loop_edges(body.cycle_loop(lk).expect("a cycle loop"))
+                .expect("the loop walks");
             for e in &edges {
                 match &e.carrier {
                     geom::Curve3::Line(_) => {
@@ -902,10 +893,11 @@ fn a6_a_mate_chained_to_a_refused_one_removes_like_any_other() {
     let doc = ProfileDoc::empty(DocumentId::derive("msolve6-p3c"), Tol::witness());
     let (doc, b) = insert(doc, fixture::mated_instance(doc_ref));
     let (doc, c) = insert(doc, fixture::mated_instance(doc_ref));
-    let rest_on = |to| Mate {
-        on: fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))),
-        to: fixture::flip(to),
-        orient: editor_core::Orientation::IDENTITY,
+    let rest_on = |to: editor_core::Operand| {
+        fixture::opposed(
+            fixture::plane(fixture::head_at(b, in_part(b, body, CapEnd::Start))),
+            to,
+        )
     };
     // A floor's top, and a second turned `0.25` about the world's `x`.
     let (doc, level, _) = fixture::floor(doc, Vec::new());

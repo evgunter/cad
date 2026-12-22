@@ -120,7 +120,7 @@ fn ellipse_edges(body: &Body<f64>) -> Vec<EdgeKey> {
 
 fn faces_where(body: &Body<f64>, kind: fn(&geom::Surface<f64>) -> bool) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| body.face_surface(*fk).is_some_and(kind))
+        .filter(|(fk, _)| body.face_surface(*fk).is_ok_and(kind))
         .map(|(k, _)| k)
         .collect()
 }
@@ -176,8 +176,12 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(body, 1e-3, tol)
-        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),

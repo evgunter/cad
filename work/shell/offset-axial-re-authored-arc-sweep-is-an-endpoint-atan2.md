@@ -2,7 +2,8 @@
 id: offset-axial-re-authored-arc-sweep-is-an-endpoint-atan2
 kind: issue
 title: offset_axial re-authors a moved sketch arc's sweep as atan2 of its endpoints, folding past a half turn
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-10-02
 priority: P2
 cost: E
@@ -31,3 +32,12 @@ source arc's `sweep` (negated only if the move reverses orientation).
 Whether the move can reverse orientation is the owner's call.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+## Closed
+
+Already fixed on main. `crates/topo/src/offset_axial.rs`, `reauthor`'s
+`SketchSegment::Arc` arm, no longer takes the endpoint `atan2` as the
+sweep: it hands it to `keep_turn` with `covered` (the source arc's
+`was.sweep` times its range's span), which reads the subtended angle
+nearest the turn the replaced edge covers. A source arc past a half turn
+therefore keeps its side of the cut, as the row asked.

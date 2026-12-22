@@ -2,10 +2,11 @@
 id: pick-refuses-a-crossing-within-rounding-of-a-plane
 kind: issue
 title: the certified determinant refuses a crossing whose ray lies within rounding of the triangle's plane
-status: open
+status: closed
 opened: 2026-09-16
 priority: P2
 cost: H
+closed: 2026-11-30
 ---
 
 
@@ -53,3 +54,33 @@ synthetic. That makes it an interval and error propagation question
 (P2), not a live wrong answer on normal geometry. The fix shape the
 row names, an exact fallback for uncertified candidates only, is
 unchanged.
+
+## Closed by `vgeom/pick-band` (PR 7928, 2026-12-01)
+
+The certified determinant is gone, and **a graze is met, not missed**.
+The pick has no graze (`crates/editor-core/src/resolve/pick.rs`, module
+docs and `crossed`): whether a ray meets a triangle is the ray's side of
+each edge, at any slope. Where it meets it is a point of the triangle,
+a convex combination of the corners weighted by those same edge
+orientations, with the parameter read off that point.
+
+A shallow slope slides the crossing along the ray, inside its plane. So
+the point's distance from that plane — what every order verdict reads —
+keeps the rounding of its height, and the slope changes only which
+crossings tie through the band. The one ray that crosses nothing is one
+lying exactly in the triangle's plane (all three orientations zero):
+an edge-on triangle covers no pixel, and its edges and neighbours
+answer.
+
+The residue this row names, a ray within rounding of a plane crossing
+its open interior, is therefore answered by that face. Pinned by:
+- `every_slope_crosses_a_planar_face_whatever_its_triangles_size`;
+- `a_shallow_crossing_is_a_point_of_its_triangle`;
+- `a_floor_met_before_its_far_edge_answers_in_front_of_the_wall_past_it`;
+- `pick3_early_out::a_face_seen_at_six_degrees_is_picked`;
+- `pick3_early_out::twins_tie_at_every_slope`.
+
+What remains near a face's unshared edge is the edge test's own pole,
+filed as `work/vgeom/a-face-past-a-free-edge-can-answer-for-it-at-a-shallow-slope.md`.
+`crates/viewer/tests/review_pick_r2.rs`, which measured the old refusal,
+is deleted.

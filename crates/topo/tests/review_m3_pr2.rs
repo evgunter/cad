@@ -33,15 +33,23 @@ fn plane_y<T: geom_core::Decide>(y: f64, ny: f64) -> SplitPlane<T> {
     )
 }
 
-/// `body` does not finish, for one reason: the edge its straight profile
-/// corner leaves between two coplanar walls stays a scaffold. So no split
-/// door takes it, and the row reads the reduction past the door.
+/// `body` does not finish, for one reason: its straight profile corner
+/// leaves an edge between two coplanar walls, which stays a scaffold and
+/// which the merge would kill. So no split door takes it, and the row
+/// reads the reduction past the door.
 fn refused_for_its_straight_corner(body: &Body<f64>) {
-    let errors = topo::finish(body.clone(), Tol::witness())
+    let errors = topo::finish(topo::Built::of(body.clone()), Tol::witness())
         .expect_err("a straight corner keeps a scaffold between coplanar walls");
     assert!(
-        matches!(errors.as_slice(), [ValidationError::ScaffoldAtRest { .. }]),
-        "the one finding is the straight corner's scaffold: {errors:?}"
+        matches!(
+            errors.as_slice(),
+            [
+                ValidationError::ScaffoldAtRest { edge },
+                ValidationError::MergeableFacesAtRest { edge: across, .. },
+            ] if edge == across
+        ),
+        "the findings are the straight corner's scaffold and its two walls' one plane: \
+         {errors:?}"
     );
 }
 
@@ -355,7 +363,7 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
                 // (Fix pass MINOR-2: the refusal now carries the crossing site
                 // — edge + straddling endpoints — with the typed error nested.)
                 Err(SplitReduceError::CrossingInsertion { source, .. })
-                    if matches!(*source, topo::EulerOpError::Certification { .. }) =>
+                    if matches!(*source, topo::EulerOpError::DescriptionUncertified { .. }) =>
                 {
                     assert!(
                         band.zero() < 1e-10,
@@ -403,10 +411,7 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
             // (a)+(b): extended-precision residual (two_prod/two_sum) of each
             // stored crossing point.
             let two_sum = geom_core::exact::two_sum;
-            let two_prod = |a: f64, b: f64| {
-                let p = a * b;
-                (p, a.mul_add(b, -p))
-            };
+            let two_prod = geom_core::exact::two_product;
             let mut max_residual: f64 = 0.0;
             for &v in &red.on_vertices {
                 assert_eq!(red.sides[v], PlaneSide::On, "declared ON");
@@ -435,13 +440,13 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
             // passes refuses it, naming its null edges. The declared-ON cache
             // in `red.sides` is therefore the only currency downstream — which
             // is exactly the declared-coincidence design, pinned here.
-            let errors = topo::finish(red.body.clone(), Tol::witness())
+            let errors = topo::finish(topo::Built::of(red.body.clone()), Tol::witness())
                 .expect_err("the reduced body is not a finished body");
             assert!(
                 !errors.is_empty()
                     && errors
                         .iter()
-                        .all(|e| matches!(e, ValidationError::NullEdgeAtRest { .. })),
+                        .all(|e| matches!(e, ValidationError::NoCarrierAtRest { .. })),
                 "the at-rest gate names the reduced body's null edges: {errors:?}"
             );
         },
@@ -501,8 +506,8 @@ fn r7_enters_material_oblique_independent() {
     // normal is its negation — the two faces are the same chart read
     // through the two sense signs, which is the only way to mint one.
     let chart = Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0);
-    let n = OutwardNormal::from_chart(chart, true);
-    let n_rev = OutwardNormal::from_chart(chart, false);
+    let n = OutwardNormal::from_chart(chart, geom_brep::FaceSense::ALONG);
+    let n_rev = OutwardNormal::from_chart(chart, geom_brep::FaceSense::AGAINST);
     // A direction with negative component along n: into material.
     let into = Vec3::new(-1.0, 1.0, 0.5);
     assert!(into.dot(chart) < 0.0, "fixture sanity");

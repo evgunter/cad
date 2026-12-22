@@ -139,10 +139,10 @@ pub fn document() -> CorpusDoc {
     // ---- the cutting tool: one placement of the master per pip ----
     let pips: Vec<editor_core::BodyRead<Formula>> = placements()
         .into_iter()
-        .map(|values| editor_core::BodyRead::plain(r.copies(master, values)))
+        .map(|values| editor_core::BodyRead::plain(r.copy(master, values)))
         .collect();
     let tool = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(pips),
+        members: editor_core::Bodies::spelled(pips),
     });
     let pipped = r.insert(Node::Subtract {
         from: cube.into(),
@@ -154,7 +154,7 @@ pub fn document() -> CorpusDoc {
     CorpusDoc {
         name: "die_tool",
         about: "the die's multi-shell cutting tool: six pip placements, one union",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(pipped),
         // π-valued spherical caps are not dyadic — see the module docs.

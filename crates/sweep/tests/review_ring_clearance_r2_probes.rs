@@ -38,18 +38,19 @@ use geom_core::{Point2, Sign, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::{realized, revolved_about_y, rim_arcs_at};
+use sweep::test_support::{RealizedBody, RevolvedBody, keyed, revolved_about_y};
 use topo::boolean::BooleanOp;
-use topo::{Body, FaceKey, validate_geometric};
+use topo::{EdgeKey, FaceKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
 /// A cylinder of radius 1 and height 1 about the y axis, repaired: its
-/// flat top is ONE plane disc whose whole outer cycle is the top rim.
-fn cylinder() -> Body<f64> {
-    let mut b = revolved_about_y(
+/// flat top is ONE plane disc whose whole outer cycle is the top rim,
+/// its vertex [`TOP`].
+fn cylinder() -> RevolvedBody<f64> {
+    let mut b = keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(1.0, 0.0), 0.0),
@@ -72,7 +73,18 @@ fn cylinder() -> Body<f64> {
 /// The ball's poles lie on the axis the top face's normal runs along,
 /// which is what the boolean's plane×sphere section asks for
 /// (`test_support::ball_poled_z`'s note, one axis over).
-fn pipped(dc: f64, pr: f64) -> Body<f64> {
+/// [`cylinder`]'s top rim, at its vertex `(1, 1)`.
+const TOP: usize = 2;
+
+/// The pipped cylinder's boolean record, whose seam is the pip rim
+/// ([`RealizedBody::seam_rim`]), and the cylinder's top rim as the cut
+/// keeps it.
+struct Pipped {
+    made: RealizedBody,
+    top: Vec<EdgeKey>,
+}
+
+fn pipped(dc: f64, pr: f64) -> Pipped {
     let ball = revolved_about_y(
         vec![(Point2::new(0.0, -pr), 1.0), (Point2::new(0.0, pr), 0.0)],
         Revolution::Full,
@@ -83,14 +95,21 @@ fn pipped(dc: f64, pr: f64) -> Body<f64> {
         &geom_core::RigidMotion::translation(Vec3::new(dc, 1.0, 0.0)).unwrap(),
     )
     .expect("the pip's rigid motion");
-    realized(BooleanOp::Subtract, &cylinder(), &ball, tol())
+    let cylinder = cylinder();
+    let made = keyed::realized(BooleanOp::Subtract, &cylinder, &ball, tol());
+    let top = made.a_rim(&cylinder.rim(0, TOP));
+    Pipped { made, top }
 }
 
 /// The top face of the pipped cylinder: the plane host whose outer
 /// cycle is the top rim and which carries the pip rim as its one RING.
-fn ringed_top(body: &Body<f64>) -> FaceKey {
-    let arcs = rim_arcs_at(body, 1.0, 1.0);
-    assert_eq!(arcs.len(), 2, "the top rim is two arcs");
+fn ringed_top(
+    Pipped {
+        made: body,
+        top: arcs,
+    }: &Pipped,
+) -> FaceKey {
+    assert_eq!(arcs.len(), 1, "the top rim is one closed edge");
     let ed = body.get_edge(arcs[0]).unwrap();
     [ed.he_plus, ed.he_minus]
         .into_iter()
@@ -117,8 +136,9 @@ fn ringed_top(body: &Body<f64>) -> FaceKey {
 #[test]
 fn a_non_coaxial_ring_carries_through_the_hostless_annulus_trim() {
     let (dc, pr, r) = (0.5, 0.30, 0.1);
-    let body = pipped(dc, pr);
-    let host = ringed_top(&body);
+    let pipped = pipped(dc, pr);
+    let body = &pipped.made;
+    let host = ringed_top(&pipped);
     assert_eq!(
         body.get_face(host).unwrap().rings.len(),
         1,
@@ -128,8 +148,8 @@ fn a_non_coaxial_ring_carries_through_the_hostless_annulus_trim() {
         (1.0 - r) - (dc + pr) > 0.09,
         "the containment margin is definitely positive"
     );
-    let arcs = rim_arcs_at(&body, 1.0, 1.0);
-    let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
+    let arcs = &pipped.top;
+    let out = fillet_edges(&sweep::test_support::at_rest(body, tol()), arcs, r, tol())
         .expect("the top rim carves over a pip");
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(
@@ -168,8 +188,10 @@ fn the_boolean_route_to_the_exact_containment_backstop_is_blocked() {
         want < -0.009,
         "the containment margin is definitely negative"
     );
-    let body = pipped(dc, pr);
-    let arcs = rim_arcs_at(&body, 1.0, 1.0);
+    let Pipped {
+        made: body,
+        top: arcs,
+    } = pipped(dc, pr);
     let err = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &arcs, r, tol())
         .expect_err("a ring outside the trim circle refuses")
         .error;
@@ -212,14 +234,14 @@ fn a_non_coaxial_ladder_trim_circle_carves_inside_its_boundary_and_refuses_outsi
     let (pr, r) = (0.30_f64, 0.05_f64);
     let si = ((pr + r) * (pr + r) - r * r).sqrt();
 
-    let carves = pipped(0.65, pr);
+    let carves = pipped(0.65, pr).made;
     let clear = 1.0 - (0.65 + si);
     assert!(
         clear > 0.0 && clear < 0.01,
         "the containment margin is positive and small"
     );
-    let arcs = rim_arcs_at(&carves, pr, 1.0);
-    assert_eq!(arcs.len(), 2, "the pip rim is two arcs");
+    let arcs = carves.seam_rim();
+    assert_eq!(arcs.len(), 1, "the pip rim is one closed edge");
     let out = fillet_edges(
         &sweep::test_support::at_rest(&carves, tol()),
         &arcs,
@@ -229,13 +251,13 @@ fn a_non_coaxial_ladder_trim_circle_carves_inside_its_boundary_and_refuses_outsi
     .expect("the nested trim circle carves");
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
 
-    let refuses = pipped(0.68, pr);
+    let refuses = pipped(0.68, pr).made;
     let want = 1.0 - (0.68 + si);
     assert!(
         want < -0.02,
         "the containment margin is definitely negative"
     );
-    let arcs = rim_arcs_at(&refuses, pr, 1.0);
+    let arcs = refuses.seam_rim();
     let err = fillet_edges(
         &sweep::test_support::at_rest(&refuses, tol()),
         &arcs,

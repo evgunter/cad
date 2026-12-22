@@ -48,17 +48,13 @@ fn surface<T: Real>(cyl: bool, c: Point3<f64>, a: Vec3<f64>, radius: f64) -> geo
     let u_ref = a.cross(Vec3::new(0.3, -0.5, 0.8)).normalize();
     if cyl {
         geom::Surface::Cylinder {
-            origin: pt(c),
-            axis: vc(a),
-            radius: T::from_f64(radius),
-            u_ref: vc(u_ref),
+            frame: geom::Frame::new(pt(c), vc(a), vc(u_ref)),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         }
     } else {
         geom::Surface::Sphere {
-            center: pt(c),
-            radius: T::from_f64(radius),
-            axis: vc(a),
-            u_ref: vc(u_ref),
+            frame: geom::Frame::new(pt(c), vc(a), vc(u_ref)),
+            radius: geom::Radius::fixture_at(radius, geom_core::Tol::witness()),
         }
     }
 }
@@ -97,7 +93,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
         let cyl = k % 2 == 0;
         let convex = (k / 2) % 2 == 0;
         let (c, a, radius) = (point(&mut r, 2.0), unit(&mut r), r.log_uniform(0.05, 3.0));
-        let round = Round::of(&surface::<f64>(cyl, c, a, radius), convex).expect("round");
+        let round = Round::of(
+            &surface::<f64>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let q = point(&mut r, 3.0);
         let want = written(cyl, convex, c, a, radius, q);
         let at = round.offset(q).expect("off the axis");
@@ -140,7 +140,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
         // The Interval lane over a box of 1e-9 about each input.
         let wide = |v: f64| Interval::from_bounds(v - 1e-9, v + 1e-9);
         let wp = |q: Point3<f64>| Point3::new(wide(q.x), wide(q.y), wide(q.z));
-        let iround = Round::of(&surface::<Interval>(cyl, c, a, radius), convex).expect("round");
+        let iround = Round::of(
+            &surface::<Interval>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let ig = iround
             .lowest_on((wp(x0), wp(x1)))
             .expect("an enclosure off the axis");
@@ -155,7 +159,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
                 Dual::constant(q.z),
             )
         };
-        let dround = Round::of(&surface::<Dual<f64>>(cyl, c, a, radius), convex).expect("round");
+        let dround = Round::of(
+            &surface::<Dual<f64>>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let dg = dround.lowest_on((dp(x0), dp(x1))).expect("off the axis");
         if (dg.value - got).abs() > 1e-12 || !dg.deriv.is_finite() {
             bad.push(format!("dual reads {dg:?}, f64 {got}"));
@@ -385,7 +393,7 @@ fn a_cell_against_a_round_face_reads_by_its_carrier_about_any_axis() {
             let link = turned_link(at, &rot, &(pose.cell)());
             let round = Round::of(
                 &surface::<f64>(pose.cyl, at + rot(pose.centre), rot(pose.axis), r),
-                pose.convex,
+                geom_brep::FaceSense::of_same_sense(pose.convex),
             )
             .expect("round");
             let got = rest::by_round(&link, &round, 0.5, b);
@@ -424,14 +432,13 @@ fn a_cell_against_a_round_face_reads_by_its_carrier_about_any_axis() {
 fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across() {
     let c = |x: f64| Dual::constant(x);
     let cp = |q: Point3<f64>| Point3::new(c(q.x), c(q.y), c(q.z));
-    let cv = |q: Vec3<f64>| Vec3::new(c(q.x), c(q.y), c(q.z));
     let o = Point3::new(0.4, -0.3, 1.1);
     let a = Vec3::new(0.3, -0.5, 0.8).normalize();
     let across = Vec3::new(0.8, 0.0, -0.3).normalize();
     let pin = Round::cylinder(
         geom::Line {
             origin: cp(o),
-            dir: cv(a),
+            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
         },
         Dual::variable(1.0),
         true,
@@ -464,7 +471,7 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
     let fixed = Round::cylinder(
         geom::Line {
             origin: cp(o),
-            dir: cv(a),
+            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
         },
         c(1.0),
         true,
@@ -519,7 +526,7 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
     let bore = Round::cylinder(
         geom::Line {
             origin: Point3::origin(),
-            dir: v(0.0, 0.0, 1.0),
+            dir: geom_core::UnitVec3::exact_z(),
         },
         1.0,
         false,
@@ -529,4 +536,81 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
         TouchVerdict::Crossing,
         "the rays meet the wall again within reach"
     );
+}
+
+/// **A round's least along a segment carries its total derivative**:
+/// a sphere and a cylinder off the axes, each sense, a segment whose
+/// least is interior (convex) or an end (concave), each end moved along
+/// its own direction, at `Dual` against a central difference of the
+/// `f64` reading. The convex least is interior, a smooth stationary
+/// point, so holding its parameter fixed costs the derivative nothing;
+/// the concave least is an end. Red if a least is not where its sense
+/// puts it, or the interior candidate's freezing were not the
+/// envelope's.
+#[test]
+fn a_rounds_least_carries_its_total_derivative() {
+    let (c, a) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());
+    let (x0, d0) = (Point3::new(-2.0, 0.6, 0.1), v(0.3, -0.2, 0.5));
+    let (x1, d1) = (Point3::new(1.8, -0.4, 0.9), v(-0.1, 0.4, 0.2));
+    let dual = |q: Point3<f64>, d: Vec3<f64>| {
+        Point3::new(
+            Dual::new(q.x, d.x),
+            Dual::new(q.y, d.y),
+            Dual::new(q.z, d.z),
+        )
+    };
+    let mut bad = Vec::new();
+    for (cyl, convex) in [(false, true), (false, false), (true, true), (true, false)] {
+        let what = format!("cylinder {cyl}, convex {convex}");
+        let round = Round::of(
+            &surface::<f64>(cyl, c, a, 1.0),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
+        let dround = Round::of(
+            &surface::<Dual<f64>>(cyl, c, a, 1.0),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
+        let at = |h: f64| {
+            round
+                .lowest_on((x0 + d0 * h, x1 + d1 * h))
+                .expect("off the axis")
+        };
+        let got = dround
+            .lowest_on((dual(x0, d0), dual(x1, d1)))
+            .expect("off the axis");
+        let ends = round
+            .offset(x0)
+            .expect("off the axis")
+            .min(round.offset(x1).expect("off the axis"));
+        if convex && got.value > ends - 1e-3 {
+            bad.push(format!(
+                "{what}: the least {} is not interior ({ends})",
+                got.value
+            ));
+        }
+        if !convex && got.value != ends {
+            bad.push(format!(
+                "{what}: the least {} is not an end's ({ends})",
+                got.value
+            ));
+        }
+        let step = 1e-6;
+        let fd = (at(step) - at(-step)) / (2.0 * step);
+        if (got.value - at(0.0)).abs() > 1e-12 {
+            bad.push(format!(
+                "{what}: the dual reads {}, f64 {}",
+                got.value,
+                at(0.0)
+            ));
+        }
+        if (got.deriv - fd).abs() > 1e-6 {
+            bad.push(format!(
+                "{what}: derivative {}, central difference {fd}",
+                got.deriv
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

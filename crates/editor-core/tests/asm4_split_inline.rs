@@ -638,16 +638,16 @@ fn row3_uncut_param_reference_refuses() {
     assert!(out.part.var_named("h").is_some());
 }
 
-/// Row 3c — inline of a stale pin is the resolver's PinMismatch,
+/// Row 3c — inline of a pin the store does not hold is the resolver's NotHeld,
 /// typed; the reference is never silently retargeted.
 #[test]
-fn row3_inline_of_stale_pin_is_pin_mismatch() {
+fn row3_inline_of_an_unheld_pin_is_not_held() {
     let mut store = PartStore::default();
     let doc_ref = store.insert(part("asm4-r3i-part", 0.0, 1.0), Tol::witness());
     let host = ProfileDoc::empty(DocumentId::derive("asm4-r3i"), Tol::witness());
     let (host, id) = insert(host, crate::fixture::mated_instance(doc_ref));
-    // The referenced document moves on under the same id: the pin the
-    // host carries no longer holds.
+    // The fixture store keeps one version per id, so the version the
+    // host pins is no longer held once the document moves on.
     store.insert(part("asm4-r3i-part", 0.0, 2.0), Tol::witness());
     match inline(
         &host,
@@ -656,9 +656,9 @@ fn row3_inline_of_stale_pin_is_pin_mismatch() {
         Tol::witness(),
     ) {
         Err(InlineError::Unresolved { failure }) => {
-            assert_eq!(failure.fault, ResolveFault::PinMismatch);
+            assert_eq!(failure.fault, ResolveFault::NotHeld);
         }
-        other => panic!("expected Unresolved(PinMismatch), got {other:?}"),
+        other => panic!("expected Unresolved(NotHeld), got {other:?}"),
     }
 }
 
@@ -720,7 +720,7 @@ fn row3_further_typed_refusals() {
     let (host, consumer) = insert(
         host,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 // The part's product is its one copy: the instance's copy
                 // is read whole.
                 editor_core::BodyRead::plain(editor_core::Operand::Node(inst)),
@@ -739,7 +739,7 @@ fn row3_further_typed_refusals() {
     assert!(
         inlined
             .doc
-            .operation_of(members[0].read)
+            .operation_of(members[0].read().read)
             .is_some_and(|at| at != inst),
         "the reader reads the spliced copy"
     );
@@ -882,14 +882,14 @@ fn row5_interface_record_exists_and_round_trips() {
         }
         other => panic!("expected the instance, got {other:?}"),
     }
-    let text = save(&out.remainder, &[], Tol::witness()).expect("saves");
+    let text = save(&out.remainder, Tol::witness()).expect("saves");
     assert!(
         !text.contains("\"interface\""),
         "the empty record is absent from the wire (pin stability)"
     );
     let loaded = load(&text, Tol::witness()).expect("loads");
-    assert!(loaded.doc.bit_eq(&out.remainder), "the round trip is exact");
-    match loaded.doc.node(out.instance) {
+    assert!(loaded.bit_eq(&out.remainder), "the round trip is exact");
+    match loaded.node(out.instance) {
         Some(Node::InstantiatePart { interface, .. }) => {
             assert!(interface.is_empty(), "absent-on-wire IS the empty record");
         }
@@ -917,28 +917,28 @@ fn split_pair_round_trips_persistence_and_still_evaluates_identically() {
     )
     .expect("legal");
     let part_loaded = load(
-        &save(&out.part, &[], Tol::witness()).expect("part saves"),
+        &save(&out.part, Tol::witness()).expect("part saves"),
         Tol::witness(),
     )
     .expect("part loads");
     let rem_loaded = load(
-        &save(&out.remainder, &[], Tol::witness()).expect("remainder saves"),
+        &save(&out.remainder, Tol::witness()).expect("remainder saves"),
         Tol::witness(),
     )
     .expect("remainder loads");
-    assert!(part_loaded.doc.bit_eq(&out.part));
-    assert!(rem_loaded.doc.bit_eq(&out.remainder));
+    assert!(part_loaded.bit_eq(&out.part));
+    assert!(rem_loaded.bit_eq(&out.remainder));
     assert_eq!(
-        content_pin(&part_loaded.doc, Tol::witness()).expect("pins"),
+        content_pin(&part_loaded, Tol::witness()).expect("pins"),
         content_pin(&out.part, Tol::witness()).expect("pins"),
         "the pin is stable across the wire"
     );
 
     let mut store2 = PartStore::default();
     store2.insert(part("asm4-per-part", 0.0, 1.0), Tol::witness());
-    store2.insert(part_loaded.doc, Tol::witness());
-    let ev2 = run(&rem_loaded.doc, &with_resolver(store2));
-    let (body2, _) = product_named(&rem_loaded.doc, &ev2, Tol::witness()).expect("gathers");
+    store2.insert(part_loaded, Tol::witness());
+    let ev2 = run(&rem_loaded, &with_resolver(store2));
+    let (body2, _) = product_named(&rem_loaded, &ev2, Tol::witness()).expect("gathers");
     assert_eq!(census(&body1), census(&body2));
     same_volume(&body1, &body2, "the loaded pair keeps the volume");
 }
@@ -1101,7 +1101,10 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
             assert_eq!(name.name(), &body_name);
             let msg = format!("{}", SplitError::BodyNameCrossesCut { name });
             assert!(
-                msg.contains(&format!("the output body of {}", doc.spoken(ids[1]))),
+                msg.contains(&format!(
+                    "the output body of {}",
+                    editor_core::test_support::node_text(&doc.spoken(ids[1]))
+                )),
                 "the message names the name: {msg}"
             );
             assert!(
@@ -1202,7 +1205,8 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
                 }
             );
             assert!(
-                msg.contains(&doc.spoken(fillet).to_string()) && msg.contains("outside the cut"),
+                msg.contains(&editor_core::test_support::node_text(&doc.spoken(fillet)))
+                    && msg.contains("outside the cut"),
                 "the message names the site and the fault: {msg}"
             );
         }
@@ -1223,7 +1227,7 @@ fn a_reaching_name_names_the_earliest_node_outside_the_cut_in_document_order() {
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     let ev = run(&doc, &EvalOptions::default());
@@ -1313,7 +1317,7 @@ fn a_reaching_name_names_a_live_node_before_a_deleted_one() {
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![a.into(), b.into()]),
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
     let ev = run(&doc, &EvalOptions::default());
@@ -1431,15 +1435,13 @@ fn inline_param_epsilon_and_metadata_refusals_fire_typed() {
     // key into a saved snapshot and load it back).
     let mut store = PartStore::default();
     let part_doc = part("asm4-min2-meta-part", 0.0, 1.0);
-    let text = save(&part_doc, &[], Tol::witness()).expect("saves");
+    let text = save(&part_doc, Tol::witness()).expect("saves");
     let injected = text.replace(
         "\"metadata\": {}",
         "\"metadata\": {\n    \"note\": \"x\"\n  }",
     );
     assert_ne!(text, injected, "the fixture's metadata key was found");
-    let carrying = load(&injected, Tol::witness())
-        .expect("the carrying document loads")
-        .doc;
+    let carrying = load(&injected, Tol::witness()).expect("the carrying document loads");
     assert_eq!(carrying.metadata().len(), 1);
     let carrying = crate::fixture::assemble_world_copies(carrying);
     let doc_ref = store.insert(carrying, Tol::witness());
@@ -1495,7 +1497,8 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
             assert_eq!(
                 minter_label(&name),
                 Some("left leg"),
-                "the instance's body name is the host's, spoken from it: {name}"
+                "the instance's body name is the host's, spoken from it: {name}",
+                name = editor_core::test_support::said_text(&name)
             );
             let msg = format!("{}", InlineError::InstanceBodyNameReferenced { name });
             assert!(
@@ -1589,7 +1592,8 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
                 assert_eq!(
                     minter_label(&name),
                     Some("part body"),
-                    "a carried name is the part's, spoken from it: {name}"
+                    "a carried name is the part's, spoken from it: {name}",
+                    name = editor_core::test_support::said_text(&name)
                 );
                 let msg = format!("{}", InlineError::StrandedPartRead { name, read });
                 assert!(
@@ -1654,6 +1658,7 @@ fn reshaped_component(
         let dropped = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][position],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         let (doc, id) = insert(
             doc,
@@ -1795,7 +1800,12 @@ fn a_name_on_a_dropped_step_refuses_a_split_and_an_inline() {
     ) {
         Err(SplitError::NameOnDroppedStep { name, step }) => {
             assert_eq!((name.name(), step), (&dropped, dropped_step));
-            assert_eq!(minter_label(&name), Some("walled block"), "{name}");
+            assert_eq!(
+                minter_label(&name),
+                Some("walled block"),
+                "{name}",
+                name = editor_core::test_support::said_text(&name)
+            );
         }
         other => panic!("expected NameOnDroppedStep, got {other:?}"),
     }
@@ -1816,7 +1826,8 @@ fn a_name_on_a_dropped_step_refuses_a_split_and_an_inline() {
             assert_eq!(
                 minter_label(&name),
                 Some("walled block"),
-                "a carried name is the part's, spoken from it: {name}"
+                "a carried name is the part's, spoken from it: {name}",
+                name = editor_core::test_support::said_text(&name)
             );
         }
         other => panic!("expected NameOnDroppedStep, got {other:?}"),
@@ -1947,6 +1958,7 @@ fn lateral_edge(body: RecipeNodeId, step: editor_core::StepId) -> StableName {
         path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
             step,
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         })],
     }
 }

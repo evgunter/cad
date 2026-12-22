@@ -35,7 +35,7 @@ measured yet.** Read each in full before porting it.
 | ~~`ring_path`'s lead-point read~~ | **ported** (`onecopy/refusal-standing`, QML T2): `path_parity` climbs every (piece, arc) pair; any pair at which the path says nothing answers `None`, a pair in band is kept, the rest fold the parity | — |
 | `offset_derive::nearest` | an argmin | **filed** (`onecopy/refusal-standing`, QML T2): `an-argmin-by-decided-comparison-is-spelled-three-ways` (a copy of `join::keep_nearer`, and the argmin rule is a design question) |
 | ~~`sweep::loft::stacking::rim_pinned`~~ | **ported** (`onecopy/refusal-standing`, QML T1): `read_identity` over the rows | — |
-| `boolean::edge_join::joinable` (the chart-class read over the two surfaces) | **WHICH** (place_off ruling, QML T1): the carrying surface is in the locus compared; the `?` stands | — |
+| ~~`boolean::edge_join::joinable` (the chart-class read over the two surfaces)~~ | **gone** (TANG, `tang/edge-join-pair-loci`, 2026-11-29): an `OnPair` joins on its carrier, read at every station with an Off answering first (`edge_join::one_carrier`), so no loop over the two charts is left | — |
 
 `offset_derive::nearest` is listed for its argument, not as a clear
 port. An in-band comparison between the best so far and a candidate

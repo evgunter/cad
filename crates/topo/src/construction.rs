@@ -50,10 +50,9 @@ pub trait Construct<T: geom_core::Real> {
     /// boolean leaves a void shell — [`crate::Solid`].)
     ///
     /// **Minting order** (D9, exact): point, surface, vertex, solid,
-    /// shell, loop, face. The seed face's surface is the
-    /// [`Surface::Nurbs`](geom::Surface::Nurbs) representable-unimplemented placeholder —
-    /// the honest "no description yet" state (module docs, geometry
-    /// policy): a construction attaches the real surface via
+    /// shell, loop, face. The seed face's surface slot is pending
+    /// ([`crate::SurfaceSlot::pending`]) — "no description yet" (module
+    /// docs, geometry policy): a construction attaches the real surface via
     /// [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) once it exists; a body reaching rest
     /// with it fails tier 3.
     ///
@@ -65,7 +64,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// None today — `mvfs` has no preconditions (it consumes nothing).
     /// The `Result` keeps the operator signatures uniform.
-    fn mvfs(&mut self, point: Point3<T>, sense: bool) -> Result<MvfsCreated, EulerOpError>
+    fn mvfs(
+        &mut self,
+        point: Point3<T>,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MvfsCreated, EulerOpError>
     where
         T: Decide;
     /// MEV — *make edge, vertex*: split a vertex's edge fan (or grow a
@@ -83,7 +86,7 @@ pub trait Construct<T: geom_core::Real> {
     /// **Geometry** (module docs, M2 policy): `curve` is certified
     /// against the endpoints **old vertex's point → `point`** (the
     /// `he_plus` forward order — `he_plus` runs old → new) before any
-    /// mutation; failure is [`EulerOpError::Certification`], body
+    /// mutation; failure is [`EulerOpError::DescriptionUncertified`], body
     /// untouched. Chord-line sugar: [`Body::mev_line`](crate::construction::Construct::mev_line).
     ///
     /// **Pcurve rows** ([`crate::pcurves`]): a face the new halves join
@@ -118,7 +121,7 @@ pub trait Construct<T: geom_core::Real> {
     /// spec; the gate's own docs carry the argument for why an
     /// operator re-certifies exactly rather than re-fitting. A **null
     /// edge** the run moves one end of (one of its halves in the run,
-    /// the other not) is refused [`EulerOpError::RebasedNullEdge`]; one
+    /// the other not) is refused [`EulerOpError::RebasedNoCarrier`]; one
     /// whose two halves are both in the run moves whole and is carried.
     /// The one-half refusal stands even where `point` is the old
     /// vertex's own: the gate does not ask whether `point` is
@@ -177,12 +180,12 @@ pub trait Construct<T: geom_core::Real> {
     /// equal start vertices ([`EulerOpError::FanStartMismatch`]).
     /// `Lone`: the loop resolves ([`BadArgument::Stale`](crate::BadArgument::Stale)); it is empty
     /// ([`EulerOpError::LoopNotEmpty`]). Then, for both sites, the
-    /// geometry gate: `curve` certifies ([`EulerOpError::Certification`];
+    /// geometry gate: `curve` certifies ([`EulerOpError::DescriptionUncertified`];
     /// an interval that runs no clear length forward or past a full turn
     /// is the caller's, [`geom_brep::CertifyError::StatedInterval`]);
     /// and at a `Fan` site, per edge of the moved run in run order: the
     /// edge is not a null edge the run moves one end of
-    /// ([`EulerOpError::RebasedNullEdge`]), and its carrier re-certifies
+    /// ([`EulerOpError::RebasedNoCarrier`]), and its carrier re-certifies
     /// against the endpoints the move gives it
     /// ([`EulerOpError::RebasedCarrier`]). The first edge of the run to
     /// fail names the refusal. Last, the pcurve rows, for both sites:
@@ -210,6 +213,63 @@ pub trait Construct<T: geom_core::Real> {
         &mut self,
         site: MevSite,
         point: Point3<T>,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<MevCreated, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy;
+    /// **Fuses the two vertices at the ends of `joint`** onto `keep`,
+    /// one of them ([`crate::Joint`]): the other is moved onto `keep`'s
+    /// stored point, then joined to it by a null joint, which is killed.
+    ///
+    /// The move is a decision: the distance between the two stored
+    /// points, read in the band, joins at Zero, refuses
+    /// [`EulerOpError::PointsApart`] apart and
+    /// [`EulerOpError::PointsUndecided`] in the band; and every edge
+    /// ending at the moved vertex is certified again there
+    /// ([`EulerOpError::RebasedCarrier`]). Two vertices already on one
+    /// stored point (a copy [`Body::mev_copy`](crate::construction::Construct::mev_copy) or
+    /// [`Body::mev_null`](crate::construction::Construct::mev_null) made) move nothing and decide nothing. The
+    /// joint has no carrier ([`crate::null`]), so nothing is certified
+    /// for it, and its kill moves nothing. A joint across one loop
+    /// divides the face first (`mef`, [`crate::Fused::divided`]); across
+    /// two it joins them (`mekr`).
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::Argument`] where a half-edge of `joint` does not
+    /// resolve or `keep` is neither of its ends
+    /// ([`BadArgument::NotAJointEnd`](crate::BadArgument::NotAJointEnd));
+    /// the joint's refusals of its site (`mef`'s
+    /// [`EulerOpError::NotSameLoop`]; `mekr`'s
+    /// [`EulerOpError::SameLoop`], [`EulerOpError::NotSameFace`] and
+    /// [`EulerOpError::RingIsOuter`]), decided before the move; the
+    /// move's refusals above; `kev_describing`'s. A refusal before the
+    /// joint is minted leaves the body untouched.
+    fn fuse(
+        &mut self,
+        joint: crate::Joint,
+        keep: VertexKey,
+        tol: Tol,
+    ) -> Result<crate::Fused, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy;
+    /// [`Body::mev`](crate::construction::Construct::mev) whose new vertex is a copy of the old one:
+    /// it sits on the old vertex's stored point (one `PointKey`), so the
+    /// two are one point by structure and a later join of them decides
+    /// nothing ([`crate::null`]). `curve` runs from that point round to
+    /// itself, a closed carrier of positive length (a whole turn), and
+    /// is certified there as [`Body::mev`](crate::construction::Construct::mev) certifies its edge; the
+    /// moved run of a fan site keeps its point, so nothing of it moves.
+    ///
+    /// # Errors
+    ///
+    /// As [`Body::mev`](crate::construction::Construct::mev).
+    fn mev_copy(
+        &mut self,
+        site: MevSite,
         curve: EdgeCurveSpec<T>,
         tol: Tol,
     ) -> Result<MevCreated, EulerOpError>
@@ -247,7 +307,7 @@ pub trait Construct<T: geom_core::Real> {
     /// vertex **on the site's old vertex's point** (the same
     /// `PointKey` — structural coincidence, no comparison; D1 tier 3′
     /// reads two vertices on one point as structural sharing) joined by a
-    /// **null edge** whose curve entry is [`CurveGeom::NullScaffold`](crate::CurveGeom::NullScaffold)
+    /// **null edge** whose curve entry is [`CurveGeom::NoCarrier`](crate::CurveGeom::NoCarrier)
     /// carrying the F9 side attribute (`new_side` declares which side
     /// the new vertex faces; the old vertex takes the other).
     ///
@@ -268,7 +328,7 @@ pub trait Construct<T: geom_core::Real> {
     ///   door needs no `Tol`.
     ///
     /// Tier 1 accepts the result; tier 2 refuses it at rest
-    /// ([`crate::ValidationError::NullEdgeAtRest`]).
+    /// ([`crate::ValidationError::NoCarrierAtRest`]).
     ///
     /// **Pcurve rows** ([`crate::pcurves`]): the null edge has no
     /// carrier to derive its halves' rows from, so the loop it joins is
@@ -429,7 +489,7 @@ pub trait Construct<T: geom_core::Real> {
     /// key is not the old one's `curve`'s description is
     /// adjacency-coherent with the two
     /// ([`EulerOpError::DescriptionNotAdjacent`], `edge: None`), and
-    /// `curve` certifies ([`EulerOpError::Certification`]) — the order
+    /// `curve` certifies ([`EulerOpError::DescriptionUncertified`]) — the order
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) asks them in. Then, where the new face's key
     /// is not the old one's, no edge of the run is stranded
     /// ([`EulerOpError::RechartStrandsDescriptions`], every one named,
@@ -469,9 +529,10 @@ pub trait Construct<T: geom_core::Real> {
     /// - distinct end vertices ⇒ the chord line between their points
     ///   ([`EdgeCurveSpec::line_between`]);
     /// - a self-loop site (`Lone`, `Chords` with `he1 == he2`, or both
-    ///   halves starting at one vertex) ⇒ the canonical scaffolding
-    ///   circle at the shared point
-    ///   ([`EdgeCurveSpec::self_loop_circle_at`]).
+    ///   halves starting at one vertex) ⇒ a self-loop with no carrier
+    ///   ([`crate::NoCarrier::SelfLoop`]), certified nothing and asked
+    ///   nothing, until [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) describes it; its
+    ///   halves hold their loops open, as a null edge's do.
     ///
     /// The dispatch is **structural** (key equality, never a scalar
     /// comparison); two *distinct* vertices at coincident coordinates
@@ -503,8 +564,8 @@ pub trait Construct<T: geom_core::Real> {
     /// were complete, has its merged loop re-minted with both halves in
     /// it before any mutation, on the terms `mev` states.
     ///
-    /// **Minting order** (D9, exact): curve (placeholder, anchored at the
-    /// target anchor vertex's coordinates), edge, `he_plus`, `he_minus`.
+    /// **Minting order** (D9, exact): curve, edge, `he_plus`,
+    /// `he_minus`.
     /// **Kill order**: the ring loop (with its provenance entry and every
     /// null-face record naming it, as a null-face record lives only while
     /// its face holds both loops it names — [`crate::null`]), after the
@@ -525,7 +586,7 @@ pub trait Construct<T: geom_core::Real> {
     /// the ring is not that face's outer loop
     /// ([`EulerOpError::RingIsOuter`]). Then the geometry gate: `curve`
     /// certifies against the anchors' points, u → w in the `he_plus`
-    /// forward order ([`EulerOpError::Certification`]; `crate::euler`
+    /// forward order ([`EulerOpError::DescriptionUncertified`]; `crate::euler`
     /// module docs, M2 geometry policy). Last, the pcurve rows, as
     /// [`Body::mev`](crate::construction::Construct::mev) states them: the face's row plan is minted
     /// ([`EulerOpError::PcurveMint`]). Chord sugar: [`Body::mekr_chord`](crate::construction::Construct::mekr_chord).
@@ -555,9 +616,9 @@ pub trait Construct<T: geom_core::Real> {
     /// [`Body::mekr`](crate::construction::Construct::mekr) with derived scaffolding geometry — the
     /// polyhedral/migration sugar (see `crate::euler`'s geometry
     /// policy): the chord line between the two anchor vertices' points
-    /// (`EdgeCurveSpec::line_between`), or the canonical scaffolding
-    /// circle when both anchors are one vertex (structural key
-    /// equality — `EdgeCurveSpec::self_loop_circle_at`).
+    /// (`EdgeCurveSpec::line_between`), or a self-loop with no carrier
+    /// until described when both anchors are one vertex (structural key
+    /// equality — [`crate::NoCarrier::SelfLoop`]).
     ///
     /// # Errors
     ///
@@ -692,22 +753,20 @@ pub trait Construct<T: geom_core::Real> {
     ) -> Result<MfkrhCreated, EulerOpError>
     where
         T: Decide;
-    /// [`Body::mfkrh`](crate::construction::Construct::mfkrh) with [`FaceSurface::New`] holding the
-    /// `Surface::Nurbs` placeholder — the new face is born with the
-    /// honest "no description yet" surface (`crate::euler`'s geometry
-    /// policy; replace it via [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) before rest).
-    /// Mirrors the M1 fresh-surface semantics for the migrated suites
-    /// and for promotions whose real surface is not yet known.
+    /// [`Body::mfkrh`](crate::construction::Construct::mfkrh) with [`FaceSurface::Pending`]:
+    /// the new face is born with no surface yet (`crate::euler`'s geometry
+    /// policy; describe it via [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) before rest),
+    /// for promotions whose real surface is not yet known.
     ///
-    /// The placeholder is a fresh payload, so it is never the demoting
-    /// face's chart: `mfkrh` writes `sense`, the caller's provisional
+    /// The pending slot is fresh, so it is never the demoting face's
+    /// chart: `mfkrh` writes `sense`, the caller's provisional
     /// bit, as stated, and drops the promoted ring's rows — a spline
     /// chart, so none is owed there and this keys-only door never
     /// refuses for one. The caller states the honest bit, and mints the
     /// rows, when it gives the face a real surface.
     ///
     /// **The new face is chartless.** No description names the
-    /// placeholder's fresh key and no certificate vouches on it, so of
+    /// pending slot's fresh key and no certificate vouches on it, so of
     /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s questions ([`Body::vouch_move`]) it asks only
     /// the strand, as [`RechartDoor::MfkrhPlug`](crate::RechartDoor::MfkrhPlug): a ring with an edge
     /// whose description would name no key its faces wear is refused.
@@ -719,7 +778,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// As [`Body::mfkrh`](crate::construction::Construct::mfkrh), the re-chart refusals naming
     /// [`RechartDoor::MfkrhPlug`](crate::RechartDoor::MfkrhPlug).
-    fn mfkrh_plug(&mut self, ring: LoopKey, sense: bool) -> Result<MfkrhCreated, EulerOpError>
+    fn mfkrh_plug(
+        &mut self,
+        ring: LoopKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MfkrhCreated, EulerOpError>
     where
         T: Decide;
     /// KEV — *kill edge, vertex*: the inverse of [`Body::mev`](crate::construction::Construct::mev). Kills
@@ -761,14 +824,16 @@ pub trait Construct<T: geom_core::Real> {
     /// `Body::certify_rebased_run`'s docs). It carries what structure
     /// answers: an empty merged fan, a killed null edge, and a null
     /// member with both halves in the fan; a null member with one half
-    /// in it refuses [`EulerOpError::RebasedNullEdge`].
+    /// in it refuses [`EulerOpError::RebasedNoCarrier`].
     ///
-    /// A killed null edge moves nothing because its two vertices hold
-    /// one point: [`Body::mev_null`](crate::construction::Construct::mev_null) mints them so, and both re-basing
-    /// gates refuse to move one end of one. The doors that move
-    /// vertices (`replace_face`, `offset_*`, through
+    /// A killed edge with no carrier ([`crate::null`]) moves nothing
+    /// because its two vertices hold one stored point, which its mint
+    /// checked: [`Body::mev_null`](crate::construction::Construct::mev_null) copies the point, a null joint is
+    /// refused across two ([`EulerOpError::JointAcrossPoints`]), and
+    /// both re-basing gates refuse to move one end of one. The doors
+    /// that move vertices (`replace_face`, `offset_*`, through
     /// `Body::move_vertices`) take tier-2-valid bodies, which hold no
-    /// null edge.
+    /// edge without a carrier.
     ///
     /// A merge that moves nothing, or moves its members within band,
     /// goes through `kev_describing(he, &[], tol)`
@@ -784,7 +849,7 @@ pub trait Construct<T: geom_core::Real> {
     /// where the merged fan is not empty and the killed edge is not a
     /// null edge, per merged member in orbit order, it is not a null
     /// edge the merge moves one end of
-    /// ([`EulerOpError::RebasedNullEdge`]); last, no member is certified
+    /// ([`EulerOpError::RebasedNoCarrier`]); last, no member is certified
     /// ([`EulerOpError::MergeRebasesCarriers`], naming all of them).
     /// Before the merged fan, where the unsplice crosses each killed half
     /// whole and the killed edge is not a null edge, no side stores the
@@ -880,19 +945,18 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`EulerOpError::DescriptionNotAdjacent`], or
     /// [`BadArgument::Stale`](crate::BadArgument::Stale) for a key the
     /// spec names that does not resolve); the spec certifies against
-    /// the merged endpoints ([`EulerOpError::RebasedCarrier`] naming the
-    /// edge). Then,
+    /// the merged endpoints ([`EulerOpError::DescriptionUncertified`]
+    /// naming the edge). Then,
     /// where the merged fan is not empty, the killed edge is not a null
     /// edge and a member is left unlisted, the unlisted members pass the
-    /// re-basing gate in orbit order ([`EulerOpError::RebasedNullEdge`]
+    /// re-basing gate in orbit order ([`EulerOpError::RebasedNoCarrier`]
     /// / [`EulerOpError::RebasedCarrier`] naming the first that fails).
     /// So an empty merged fan with an empty list asks nothing past the
     /// structural list but the released loops' rows (last), where the
     /// two doors part: one refuses, this one mints. Then, where the
     /// unsplice is general and the killed edge is not a null edge (each
     /// killed half is crossed whole), `tol` builds a band
-    /// ([`EulerOpError::Certification`] with
-    /// [`geom_brep::CertifyError::Band`]) and each killed half's turn is
+    /// ([`EulerOpError::Band`]) and each killed half's turn is
     /// decided at it ([`EulerOpError::KillTurnUndecided`] naming the
     /// first half, `he` before its mate, whose turn is not decided). Then,
     /// where a member is listed, the site mint over the faces its halves
@@ -900,8 +964,8 @@ pub trait Construct<T: geom_core::Real> {
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s). Last, where the killed edge is a
     /// null edge, the site mint over every other face its halves are on
     /// that a loop it releases leaves with a gap
-    /// ([`Body::plan_released_rows`]: [`EulerOpError::Certification`]
-    /// where `tol` builds no band).
+    /// ([`Body::plan_released_rows`]: [`EulerOpError::Band`] where
+    /// `tol` builds no band).
     ///
     /// # Errors
     ///
@@ -1012,7 +1076,7 @@ pub trait Construct<T: geom_core::Real> {
     /// described against a key neither of its faces wears, then a
     /// certified edge landing on a chart its description does not name,
     /// unless the two keys share one payload or the surviving face
-    /// wears the "no chart yet" placeholder. [`Body::kef_describing`](crate::construction::Construct::kef_describing)
+    /// is pending. [`Body::kef_describing`](crate::construction::Construct::kef_describing)
     /// takes the move with its re-descriptions under a band.
     ///
     /// # Precondition check order
@@ -1068,11 +1132,11 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`BadArgument::Stale`](crate::BadArgument::Stale)), was not
     /// listed before ([`EulerOpError::DuplicateRedescription`]), has a
     /// half in the remnant ([`EulerOpError::NotMovedEdge`]), is not a
-    /// null edge ([`EulerOpError::NullScaffoldCurve`]), is
+    /// null edge ([`EulerOpError::NoCarrierCurve`]), is
     /// adjacency-coherent after the kill
     /// ([`EulerOpError::DescriptionNotAdjacent`]) and certifies
-    /// ([`EulerOpError::RechartFalsifies`]; `tol` builds the band,
-    /// [`EulerOpError::Certification`]); then no unlisted edge strands
+    /// ([`EulerOpError::DescriptionUncertified`]; `tol` builds the band,
+    /// [`EulerOpError::Band`]); then no unlisted edge strands
     /// ([`EulerOpError::RechartUndescribed`]); then, onto another chart
     /// that is not chartless, every certified moved edge no description
     /// names there is vouched for by residual on a plane
@@ -1488,16 +1552,13 @@ pub trait Construct<T: geom_core::Real> {
     /// `ring_move` re-glues the per-shell component partition (a face
     /// glues all its loops — validator pass 11), so unlike the Euler
     /// operators its tier-1 preservation is not a per-surgery
-    /// Euler-vector fact. It holds anyway, by the separating-curve
-    /// argument (independently derived by the PR 5 review): validator
-    /// passes 3/4/6 force every component to be a closed oriented
-    /// surface, and on a genus-0 component every ring cycle is a
-    /// separating (Jordan) curve — so a cross-component move
-    /// re-partitions the complex into pieces that are again closed
-    /// surfaces with `χ = 2(1 − g)`, `g ≥ 0`; a NON-separating ring
-    /// forces its component's genus ≥ 1 before the move, and a move can
-    /// merge at most two components, so no move manufactures odd χ or
-    /// negative genus. Exercised continuously by the seqgen fuzz lane
+    /// Euler-vector fact. Tier 1 is preserved by the records: the ring
+    /// keeps its half-edges, mates and vertices, and only its owning
+    /// face changes, within one shell. That every component then still
+    /// reads an even χ with `g ≥ 0` is the per-component theorem of
+    /// checks 1–7 and 10 (`crate::euler_theorem`), not a check: no
+    /// move can manufacture odd χ or negative genus. Exercised
+    /// continuously by the seqgen fuzz lane
     /// (`ring_move` is a candidate mutator) and by the promoted review
     /// sweeps (`tests/review_m1_pr5.rs`: every `ring_move` to depth 2
     /// over adversarial fixtures, including the non-separating-ring
@@ -1568,7 +1629,7 @@ pub trait Construct<T: geom_core::Real> {
     /// FLOOR is not read here: a carrier whose speed collapses (a spline
     /// that stops, whose `speed_lower_bound` is not positive) passes on
     /// its chord and is refused by its children's certification, check 2's
-    /// `nurbs_span_meter` ([`EulerOpError::Certification`]).
+    /// `nurbs_span_meter` ([`EulerOpError::DescriptionUncertified`]).
     ///
     /// **Surgery** (derived from the interior-left rule, replacing the
     /// book's `lmev(e->he1, e->he2->nxt, p)`): with parent halves
@@ -1590,21 +1651,22 @@ pub trait Construct<T: geom_core::Real> {
     /// rule); `v.emanating` is rebound to `n⁻` iff it was `hm` (which
     /// no longer starts at v); all other anchors are untouched.
     ///
-    /// **Minting order** (D9, exact): point, first-child curve,
-    /// second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
+    /// **Minting order** (D9, exact): point (none where the split lands
+    /// on a held vertex's key, the crate's `split_edge_onto`), first-child
+    /// curve, second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
     /// order**: the parent's curve iff orphaned, after the parent edge
     /// is repointed to the first-child curve.
     ///
     /// # Precondition check order
     ///
     /// `edge` resolves ([`crate::BadArgument::Stale`]); its curve entry
-    /// is certified ([`EulerOpError::NullScaffoldCurve`] — null
+    /// is certified ([`EulerOpError::NoCarrierCurve`] — null
     /// scaffolding has nothing to split); the interiority trilean
     /// (above); a tangent child's description by the must-carry rule
     /// over the child ([`EulerOpError::SplitSmoothEscalated`],
     /// [`EulerOpError::SplitSmoothBendEscalated`],
     /// [`EulerOpError::SplitSmoothRefuted`]); both child specs certify
-    /// ([`EulerOpError::Certification`] — endpoints
+    /// ([`EulerOpError::DescriptionUncertified`] — endpoints
     /// `start(hp) → carrier(t)` and `carrier(t) → end(hp)`, he_plus
     /// forward order on each child, through the scalar's edge door).
     ///
@@ -1617,8 +1679,7 @@ pub trait Construct<T: geom_core::Real> {
     /// no angular placement, is the parent's restricted to the
     /// sub-interval. Either is certified through the door that states
     /// it (`PcurveCache::certify_stated_image`: `PcurveCache::certify` for an exact row,
-    /// `certify_projected`, `certify_fitted` or `certify_general` for
-    /// the rest, the last three through the scalar's
+    /// the fitted door for the rest, through the scalar's
     /// [`crate::AtRestPolicy::fitted_lane`]). Both children are
     /// certified in the plan phase
     /// ([`crate::pcurves::split_cache`]), so a face this op touches is
@@ -1632,8 +1693,7 @@ pub trait Construct<T: geom_core::Real> {
     /// one is undecided the op refuses
     /// ([`EulerOpError::SplitJointUndecided`]) rather than write an
     /// element nothing decided. A half-edge with no row keeps none: the op carries
-    /// what is there, and minting what is missing is the producer's
-    /// closing mint.
+    /// what is there, and the finish completes what is missing.
     ///
     /// The carry is exact on every chart; two readers of the split body are
     /// narrower, both stated at `split_cache`. On a SPLINE chart the
@@ -1704,8 +1764,8 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// [`BooleanError::JoinUndecided`], the kill's own refusal
     /// ([`BooleanError::Euler`]), a carrier the joined edge cannot be
-    /// restated on ([`BooleanError::JoinCarrierUnsupported`]), the
-    /// description's, or the re-mint's ([`BooleanError::Pcurves`]).
+    /// restated on ([`BooleanError::JoinCarrierUnsupported`]), or the
+    /// description's.
     fn join_edges(&mut self, band: Band, tol: Tol) -> Result<Vec<EdgeJoin>, BooleanError>
     where
         T: Decide + crate::props::AtRestPolicy;
@@ -1773,8 +1833,7 @@ pub trait Construct<T: geom_core::Real> {
     /// Tier-1 preservation: components move **whole**, so every edge's
     /// two faces stay in one shell (pass 10) and each new shell's
     /// complex is exactly one component with its old per-component
-    /// Euler–Poincaré count (pass 11) — the partition is re-labeled,
-    /// never re-cut.
+    /// Euler–Poincaré count — the partition is re-labeled, never re-cut.
     ///
     /// # Errors
     ///
@@ -1830,6 +1889,31 @@ pub trait Construct<T: geom_core::Real> {
     fn move_shells_to_new_solid(&mut self, shells: &[ShellKey]) -> Result<SolidKey, EulerOpError>
     where
         T: Decide;
+    /// Refiles every shell of `donor` under `keeper`, appended to
+    /// `keeper`'s shells in `donor`'s order, and removes `donor`:
+    /// [`Body::move_shells_to_new_solid`](crate::construction::Construct::move_shells_to_new_solid)
+    /// run backwards. Not an Euler operator; ownership moves and nothing
+    /// else, every shell keeping its key and faces. Folding a solid into
+    /// itself changes nothing.
+    ///
+    /// **Ownership, not material coherence**, as at
+    /// `move_shells_to_new_solid`: a caller owns the pairing it files.
+    /// Two pieces of material under one solid are construction state,
+    /// which tier 3's check 10 refuses
+    /// ([`ValidationError::SolidOuterShells`](crate::ValidationError::SolidOuterShells)).
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `donor` or `keeper` does not resolve.
+    /// All checks precede any mutation (atomic).
+    ///
+    /// # Panics
+    ///
+    /// Where a shell `donor` lists does not resolve: on a tier-1-valid
+    /// body a solid's shells are live.
+    fn fold_solid_into(&mut self, donor: SolidKey, keeper: SolidKey) -> Result<(), EulerOpError>
+    where
+        T: Decide;
     /// Replaces `edge`'s curve geometry with a freshly certified
     /// attachment of `curve`, returning the new curve key. The
     /// certification endpoints are the edge's own vertices' points in
@@ -1864,8 +1948,8 @@ pub trait Construct<T: geom_core::Real> {
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge` does not
     /// resolve; [`EulerOpError::DescriptionNotAdjacent`] on a
     /// description whose surfaces are not the edge's faces' surfaces;
-    /// [`EulerOpError::Certification`] on a failed gate, the scalar's
-    /// edge door ([`crate::AtRestPolicy::attach_edge`]);
+    /// [`EulerOpError::DescriptionUncertified`] on a failed gate, the scalar's
+    /// edge door ([`geom_brep::EdgeCurve::attach`]);
     /// [`EulerOpError::PcurveMint`] where a face is
     /// re-minted and a half-edge of it does not resolve.
     /// The body is untouched on `Err`.
@@ -2053,7 +2137,7 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// # Precondition check order
     ///
-    /// `tol` builds a band ([`EulerOpError::Certification`]). Per chart
+    /// `tol` builds a band ([`EulerOpError::Band`]). Per chart
     /// in order, per face in order: the face resolves
     /// ([`BadArgument::Stale`](crate::euler::BadArgument::Stale)), was not listed before
     /// ([`EulerOpError::FaceMovedTwice`]), a shared chart's key resolves
@@ -2062,11 +2146,11 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`EulerOpError::SenseContradictsChart`]). Per listed edge in
     /// order: it resolves (`BadArgument::Stale`), was not listed
     /// before ([`EulerOpError::DuplicateRedescription`]), is not a null
-    /// edge ([`EulerOpError::NullScaffoldCurve`]), its spec is
+    /// edge ([`EulerOpError::NoCarrierCurve`]), its spec is
     /// adjacency-coherent on the moved charts
     /// ([`EulerOpError::DescriptionNotAdjacent`]) and certifies at its
     /// endpoints through the scalar's edge door
-    /// ([`EulerOpError::RechartFalsifies`]). Then no unlisted
+    /// ([`EulerOpError::DescriptionUncertified`]). Then no unlisted
     /// edge is stranded ([`EulerOpError::RechartUndescribed`], every one
     /// named). Then per moved face in order onto a chart that is not its
     /// old one, per loop (outer, then rings) and half-edge in cycle
@@ -2113,8 +2197,7 @@ pub trait Construct<T: geom_core::Real> {
     /// bit changes.** A joint on a pole or an apex stores the turn there
     /// on the face's side ([`crate::joint`]), so a flipped face's rows
     /// are about its other side: they are dropped
-    /// ([`Body::sides_agree`]), and the face is minted again by its
-    /// producer's closing mint.
+    /// ([`Body::sides_agree`]), and the finish completes the face again.
     ///
     /// Not an Euler operator (no topology changes) and not a numeric
     /// decision (a `bool` is written, nothing compared); tier 1 is
@@ -2124,7 +2207,11 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `face` does not
     /// resolve. The body is untouched on `Err`.
-    fn set_face_sense(&mut self, face: FaceKey, sense: bool) -> Result<(), EulerOpError>
+    fn set_face_sense(
+        &mut self,
+        face: FaceKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<(), EulerOpError>
     where
         T: Decide;
     /// **A stored edge restated under a new description**: `edge` keeps
@@ -2138,7 +2225,7 @@ pub trait Construct<T: geom_core::Real> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge`
-    /// does not resolve; [`EulerOpError::NullScaffoldCurve`] on an edge
+    /// does not resolve; [`EulerOpError::NoCarrierCurve`] on an edge
     /// with no certified curve; then [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
     ///
     /// # Panics
@@ -2196,7 +2283,7 @@ pub trait Construct<T: geom_core::Real> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] on an edge whose curve
+    /// resolve; [`EulerOpError::NoCarrierCurve`] on an edge whose curve
     /// carries no certified geometry to re-state;
     /// [`EulerOpError::RestJoinUndecided`] and
     /// [`EulerOpError::RestJoinMixed`] where the rule over a pair is in
@@ -2252,8 +2339,8 @@ pub trait Construct<T: geom_core::Real> {
     /// was certified against THIS half-edge's carrier, THIS face's
     /// surface, and a branch consistent with its loop. That is the
     /// tier-3 pcurve pass's job ([`crate::pcurves::validate_pcurves`]),
-    /// which re-derives all three and never consults the stored
-    /// certificate.
+    /// which reads all three from the body and reads the stored
+    /// certificate only where they are its support.
     ///
     /// The ordinary producer is [`crate::pcurves::mint_pcurves`], which
     /// the splitting lane runs on every side it mints.
@@ -2309,7 +2396,11 @@ pub trait Construct<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> Construct<T> for Body<T> {
-    fn mvfs(&mut self, point: Point3<T>, sense: bool) -> Result<MvfsCreated, EulerOpError>
+    fn mvfs(
+        &mut self,
+        point: Point3<T>,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MvfsCreated, EulerOpError>
     where
         T: Decide,
     {
@@ -2328,6 +2419,32 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: crate::props::AtRestPolicy,
     {
         Body::mev(self, site, point, curve, tol)
+    }
+
+    fn fuse(
+        &mut self,
+        joint: crate::Joint,
+        keep: VertexKey,
+        tol: Tol,
+    ) -> Result<crate::Fused, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy,
+    {
+        Body::fuse(self, joint, keep, tol)
+    }
+
+    fn mev_copy(
+        &mut self,
+        site: MevSite,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<MevCreated, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy,
+    {
+        Body::mev_copy(self, site, curve, tol)
     }
 
     fn mev_line(
@@ -2420,7 +2537,11 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::mfkrh_minting(self, ring, surface, tol)
     }
 
-    fn mfkrh_plug(&mut self, ring: LoopKey, sense: bool) -> Result<MfkrhCreated, EulerOpError>
+    fn mfkrh_plug(
+        &mut self,
+        ring: LoopKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<MfkrhCreated, EulerOpError>
     where
         T: Decide,
     {
@@ -2626,6 +2747,13 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::move_shells_to_new_solid(self, shells)
     }
 
+    fn fold_solid_into(&mut self, donor: SolidKey, keeper: SolidKey) -> Result<(), EulerOpError>
+    where
+        T: Decide,
+    {
+        Body::fold_solid_into(self, donor, keeper)
+    }
+
     fn set_edge_curve(
         &mut self,
         edge: EdgeKey,
@@ -2676,7 +2804,11 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::set_face_surfaces_describing(self, charts, redescriptions, tol)
     }
 
-    fn set_face_sense(&mut self, face: FaceKey, sense: bool) -> Result<(), EulerOpError>
+    fn set_face_sense(
+        &mut self,
+        face: FaceKey,
+        sense: geom_brep::FaceSense,
+    ) -> Result<(), EulerOpError>
     where
         T: Decide,
     {

@@ -82,7 +82,7 @@ fn r2_the_floor_is_the_escalation_threshold_from_both_sides() {
         let face = split_half_cap(b, PI / 2.0 - d);
         let door = require_one_chart_branch(&sphere(), &face, bd);
         let shape = require_iso_rectangle(&sphere(), &face, bd);
-        let fc = curved_face(&sphere(), &face, true, bd);
+        let fc = curved_face(&sphere(), &face, geom_brep::FaceSense::ALONG, bd);
         let area_rel = fc
             .as_ref()
             .map(|f| (f.area - exact).abs() / exact)
@@ -133,17 +133,15 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
     let bd = band();
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let cone = Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     };
     let cone_rim = |v: f64, u0: f64, u1: f64, a, b| {
         edge(
             Curve3::circle(
                 p3(0.0, 0.0, v * s),
                 v3(0.0, 0.0, 1.0),
-                (v * s).abs(),
+                geom_core::Size::fixture((v * s).abs()),
                 v3(1.0, 0.0, 0.0),
             ),
             u0,
@@ -154,7 +152,10 @@ fn r2_the_cone_floor_is_the_escalation_threshold_from_both_sides() {
     };
     let generator = |u: f64, v0: f64, v1: f64, a, b| {
         edge(
-            Curve3::line(p3(0.0, 0.0, 0.0), v3(u.cos() * s, u.sin() * s, s)),
+            Curve3::line(
+                p3(0.0, 0.0, 0.0),
+                crate::shared::point::unit3(u.cos() * s, u.sin() * s, s),
+            ),
             v0,
             v1,
             a,
@@ -220,9 +221,9 @@ fn r2_a_saturated_span_with_the_pole_antipodal_to_its_midpoint() {
             great(0.0, t1, t0 + 4.0 * PI, 1, 0),
         ];
         let door = require_one_chart_branch(&sphere(), &pair, bd);
-        let fc = curved_face(&sphere(), &pair, true, bd).map(|f| f.area);
+        let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, bd).map(|f| f.area);
         let refused = |what: &&'static str| *what == "props_meridian_span_winding";
-        if !matches!(&door, Err(PropsError::NotIsoRectangle { what }) if refused(what)) {
+        if !matches!(&door, Err(PropsError::SpanUncertified { what }) if refused(what)) {
             door_wrong.push((delta, verdict(&door)));
         }
         if !matches!(
@@ -273,8 +274,8 @@ fn r2_the_l_shaped_complement_at_the_predicate() {
     let cap = vec![rim(b, 0.0, PI, 0, 1), great(0.0, PI - b, b, 1, 0)];
     let ell = vec![rim(b, PI, 0.0, 1, 0), great(0.0, b, PI - b, 0, 1)];
     assert_eq!(require_iso_rectangle(&sphere(), &ell, bd), Ok(()));
-    let fc_cap = curved_face(&sphere(), &cap, true, bd).expect("cap");
-    let fc_ell = curved_face(&sphere(), &ell, true, bd);
+    let fc_cap = curved_face(&sphere(), &cap, geom_brep::FaceSense::ALONG, bd).expect("cap");
+    let fc_ell = curved_face(&sphere(), &ell, geom_brep::FaceSense::ALONG, bd);
     println!(
         "R2-L cap flux={} area={} | L {fc_ell:?}",
         fc_cap.flux, fc_cap.area
@@ -328,13 +329,11 @@ fn r2_the_saturated_span_sign_is_a_rounding_residual() {
         let t0 = PI / 2.0 - delta;
         let t1 = t0 + 2.0 * PI + 2.0 * delta;
         let e = great(0.0, t0, t1, 0, 1);
-        let Curve3::Circle(geom::Circle {
-            frame: geom::Frame { axis: n_c, .. },
-            ..
-        }) = e.carrier
-        else {
+        let Curve3::Circle(circle @ geom::Circle { .. }) = e.carrier else {
             unreachable!()
         };
+        let frame = circle.frame();
+        let n_c = frame.axis();
         let w0 = e.carrier.eval(e.t0) - p3(0.0, 0.0, 0.0);
         let sa = w0.dot(axis) / RS;
         let ca = n_c.cross(w0).dot(axis) / RS;
@@ -346,7 +345,7 @@ fn r2_the_saturated_span_sign_is_a_rounding_residual() {
             neg += 1;
         }
         let pair = vec![e, great(0.0, t1, t0 + 4.0 * PI, 1, 0)];
-        let area = curved_face(&sphere(), &pair, true, bd).map(|f| f.area);
+        let area = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, bd).map(|f| f.area);
         if !matches!(
             area,
             Err(PropsError::SphereLoop {

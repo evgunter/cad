@@ -19,7 +19,7 @@ Demonstrated scenario (reviewer probe, reproduced): fill a `RevolveTool` with pi
 
 Sweep targets (everything in layer 3 that holds a `RecipeNodeId` across turns):
 - `viewer::revolvetool::RevolveTool` (both seats) — module doc now states the hazard honestly and names this issue;
-- `viewer::matetool::MateTool` — `FaceSelection::node` inside its held picks (its `StableName` half resolves honestly; the node field is the aliasing half);
+- `viewer::placement::PlacementEditor` — `FaceSelection::node` inside its held picks (its `StableName` half resolves honestly; the node field is the aliasing half);
 - `viewer::session::Selection::Node` (and `FaceSelection::node` inside `Selection::Face`) — `Standing` answers presence by id lookup, so a reused id reads as present.
 
 Per-frame `reconcile`/`standing` guards the deleted-node case only; it cannot distinguish "the same id, a different node". Candidate directions (not adjudicated here): a document identity+generation stamp carried beside held ids and checked at consume time; clearing tools/selection on every history REPLACEMENT (open/new already clear selection — undo/redo do not clear tools); or stable-name-shaped node references for layer-3 holds. Whatever the mechanism, the fix should be one rule for all three holders, not three local patches.

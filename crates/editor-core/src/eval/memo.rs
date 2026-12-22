@@ -4,7 +4,14 @@
 //! the ambient tolerance (ε and k enter every decision the ops make,
 //! so they are inputs by D9's replay identity). Bit-exact floats in,
 //! so same key ⇒ same inputs ⇒ (D9 determinism) same output: the key
-//! IS the correctness proof for reuse.
+//! IS the correctness proof for reuse, within one document and one
+//! run's options. A value's bits are its exact representation at its
+//! scalar ([`ContentBits`]): at the symbolic scalar that is its number
+//! and its expression's id. What no key hashes is held at the memo's
+//! door: a prior of another document, or run under other options an op
+//! reads, is refused whole (`PriorRefusal`); an instance is served only
+//! over the part row its prior carried; a clearance's verdict that
+//! cites the `f64` rebuild's point is served only at that point.
 //!
 //! # Hasher choice (spec D4)
 //!
@@ -34,12 +41,15 @@ use geom_core::Real;
 pub struct ContentKey(pub u128);
 
 /// A node's NAMING key (issue #95, disposition 2 — M4 PR 5):
-/// `naming_key(N) = H(content_key(N), [(input_id_i,
+/// `naming_key(N) = H(content_key(N), [(read_i, input_id_i,
 /// naming_key(input_i)), …])` — computed like a content key but
-/// INCLUDING input node ids, composing recursively through the DAG.
-/// Names embed minting node ids (N1) while content keys exclude them
-/// (D8), so the naming half of a memoized value is a pure function of
-/// THIS key, not of the content key; a memo hit additionally requires
+/// INCLUDING input node ids and the variable each read comes through,
+/// composing recursively through the DAG. Names embed minting node ids
+/// (N1) and the reads they are carried through, while content keys
+/// exclude both (D8; the one id a content key can hash is in the name
+/// of a value with no expression at the symbolic scalar,
+/// `eval::node_mints`), so the naming half of a memoized value is a pure
+/// function of THIS key, not of the content key; a memo hit additionally requires
 /// naming-key equality, else the op re-runs (geometry bit-identical
 /// by D9, names honestly re-derived). The recursion is what catches
 /// the grandparent case: re-pointing an input two hops up changes
@@ -138,25 +148,51 @@ impl Default for KeyHasher {
 /// The bit representation of an evaluated scalar, fed to content keys
 /// (spec D4: "evaluated expression values AS BITS"). Implemented for
 /// the scalars evaluation instantiates at (f64, Interval, the
-/// K-telemetry `Probe`, and `Dual` over any of them); a new scalar
-/// joins by stating its exact representation here.
+/// K-telemetry `Probe`, and `Dual` and `Sym` over any of them); a new
+/// scalar joins by stating its exact representation here: everything
+/// of the value a node's op can read.
 ///
-/// # `Dual` feeds BOTH channels — the memo's seed-soundness law
+/// # `Dual` feeds the value and EVERY slot — the memo's seed-soundness law
 ///
-/// A dual's exact representation is its two channels, and both feed
-/// (`docs/DUAL-DESIGN.md` DL2): the value channel's representation,
-/// then the tangent channel's, each through the base scalar's own
-/// `feed`, separated by position exactly as every other multi-field
-/// feed. No explicit seed identifier enters the key because none is
-/// needed — the memo principle is *same key ⇒ same input bits ⇒ (D9)
-/// same output* (module docs), and feeding both channels extends it
-/// verbatim: under two different seeded parameters, a node downstream
-/// of a seed differs in tangent bits (distinct keys, no cross-pass
-/// contamination), while a node downstream of neither carries
-/// identical value+tangent bits in both passes (same key, and the
-/// reuse is sound — bit-equal inputs, deterministic dual ops). A
-/// value-channel-only feed would collide two seeds' passes on every
-/// node the moment a prior is threaded.
+/// A dual's exact representation is its value and every slot of its
+/// tangent, and all of them feed (`docs/DUAL-DESIGN.md` DL2): the value
+/// channel's representation, then each slot's in slot order, each
+/// through the base scalar's own `feed`, separated by position exactly
+/// as every other multi-field feed. No explicit seed identifier enters
+/// the key because none is needed — the memo principle is *same key ⇒
+/// same input bits ⇒ (D9) same output* (module docs), and feeding every
+/// slot extends it verbatim: under two seedings that differ in a slot,
+/// a node downstream of that slot's parameters differs in that slot's
+/// bits (distinct keys, no cross-pass contamination), while a node
+/// whose every slot agrees in both passes shares the key, and the reuse
+/// is sound — bit-equal inputs, deterministic dual ops. A feed that
+/// skipped a slot would collide two seedings' passes on every node
+/// that differs only there.
+///
+/// Values of two scalars never meet under one key: a prior is an
+/// `Evaluation` at the run's own scalar, so a K-slot run takes no
+/// one-slot prior (nor another count's), whatever the bytes. At the
+/// same scalar it does:
+///
+/// ```
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual64x4, Tol};
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<Dual64x4>) {
+///     let _ = editor_core::evaluate_recorded::<Dual64x4>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
+///
+/// ```compile_fail,E0308
+/// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
+/// use geom_core::{Dual64, Dual64x4, Tol};
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<Dual64>) {
+///     let _ = editor_core::evaluate_recorded::<Dual64x4>(
+///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
+///     );
+/// }
+/// ```
 ///
 /// The impl is a compiler fact a doctest keeps honest, beside the
 /// base-scalar companion, so the pair measures a real bound:
@@ -171,38 +207,56 @@ pub trait ContentBits: Real {
     fn feed(&self, h: &mut KeyHasher);
 }
 
+/// The float's 64 bits: all an `f64` is.
 impl ContentBits for f64 {
     fn feed(&self, h: &mut KeyHasher) {
         h.write_f64_bits(*self);
     }
 }
 
-/// Both channels, value first (trait docs): a dual's exact
-/// representation IS the pair, and the tangent bits are what keep two
-/// seeds' passes out of each other's memo entries. The `Real` bound on
-/// the where-clause is the trait's own (`ContentBits: Real`), stated
-/// on `Dual<T>` because the base scalar alone does not imply it.
-impl<T: ContentBits> ContentBits for geom_core::Dual<T>
+/// The value, then every slot of the tangent in slot order (trait
+/// docs): a dual's exact representation IS the value and its slots, and
+/// the tangent bits are what keep two seedings' passes out of each
+/// other's memo entries — two seedings share an entry only where every
+/// slot's bits agree. At one slot the feed is the value then the one
+/// derivative. The `Real` bound on the where-clause is the trait's own
+/// (`ContentBits: Real`), stated on the dual because the base scalar
+/// alone does not imply it.
+impl<T: ContentBits, D: geom_core::Tangent<T>> ContentBits for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Real,
+    geom_core::Dual<T, D>: Real,
 {
     fn feed(&self, h: &mut KeyHasher) {
         self.value.feed(h);
-        self.deriv.feed(h);
+        self.deriv.each(|d| d.feed(h));
     }
 }
 
-/// **The symbolic tier feeds the VALUE's bits only** (E12): provenance
-/// is not content. Two builds that computed the same numbers by
-/// different routes memoize the same entry — which is what a content
-/// key is for — and a DAG node id, which is a fact about how a number
-/// was written rather than about the number, never enters one.
+/// **The wrapped scalar's representation, then the expression** (E12):
+/// a symbolic value's exact representation is the number it carries and
+/// the expression it was written as, and a node reads both — the
+/// expression is what its decisions are proved over — so two inputs
+/// with one number and two expressions are two inputs. The expression
+/// feeds as its DAG node id, a content hash of the expression's syntax
+/// (`geom_core::sym`), the same in every session; a value with no
+/// expression feeds the name it was minted under
+/// (`geom_core::sym::mint`). The id is the one `Sym` carries, whatever
+/// it wraps: under a `Dual` each channel is a symbolic value and feeds
+/// its own, and over a `Dual` the tangent has no expression and is the
+/// wrapped scalar's bits.
 impl<T: ContentBits> ContentBits for geom_core::Sym<T>
 where
     geom_core::Sym<T>: Real,
 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "content key: a content key hashes the value's bits beside its node; it reads no sign"
+    )]
     fn feed(&self, h: &mut KeyHasher) {
-        self.value.feed(h);
+        self.value().feed(h);
+        let id = self.node().bits();
+        h.write_u64(id as u64);
+        h.write_u64((id >> 64) as u64);
     }
 }
 
@@ -219,6 +273,8 @@ impl ContentBits for geom_core::Probe {
     }
 }
 
+/// The two endpoints' bits and the decoration: all an enclosure is.
+///
 /// RETIREMENT-SCHEDULED bit-identity consumer (DESIGN.md M4; the
 /// ci.yml tripwire allowlists this file): unlike the coincidence
 /// checkers the retirement targets, this site HASHES the exact

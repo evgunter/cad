@@ -18,13 +18,15 @@
 
 use core::convert::Infallible;
 
-use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, Real};
 
 /// A root finder's decided answer about a residual along a carrier
 /// (module docs).
 #[derive(Debug, Clone, Copy)]
 pub enum Roots<T, const N: usize, C = Infallible> {
-    /// A certified count of zero: the carrier misses the surface.
+    /// A certified count of zero: the carrier misses the surface, on the
+    /// arc that was read (a door's wrapper reads its arc only, so a
+    /// meeting off it is no meeting here).
     Miss,
     /// The residual is a zero constant along the carrier: it lies on the
     /// surface.
@@ -166,9 +168,26 @@ pub enum Unsettled {
     /// The residual's form degenerates where the band reads its leading
     /// term zero (a line along a cone's generator).
     Degenerate,
+    /// Nothing decides whether the span lies on the surface: the
+    /// within-band reader at the kernel's limit
+    /// (`PoseRefusal::KernelLimit`), as the root doors' test readers and
+    /// the boolean trace read it.
+    KernelLimit,
     /// A meeting within the band of a crease of a spline carrier, where
     /// it has no tangent to read a crossing by.
     Crease,
+    /// A searched crossing whose place is not the same at every parameter
+    /// the bracket its search closed on holds: a reading that would place
+    /// it (inside a face or on its boundary, at a span's end, apart from
+    /// another meeting) does not hold at every candidate, or is not read
+    /// at each (at an enclosure scalar, a bracket whose ends stand apart),
+    /// or the bracket's length has no bound
+    /// ([`geom_core::solved::Unadmitted::Unbounded`]: a carrier whose
+    /// speed has no bound). At `f64` the bracket is a float step or a
+    /// few for a steep crossing, and for a ring composite's shallow one
+    /// about twice the band over the sine, which can reach an end or a
+    /// boundary; at an enclosure scalar it spans the members' crossings.
+    Reach,
 }
 
 impl Unsettled {
@@ -185,38 +204,44 @@ impl Unsettled {
             Self::CountDisagrees { .. } => "the built roots disagree with the certified count",
             Self::AtApex => "a root at a cone's apex",
             Self::Degenerate => "a residual whose leading term vanishes",
+            Self::KernelLimit => "a carrier the kernel cannot read within the band of the surface",
             Self::Crease => "a meeting at a spline's crease",
+            Self::Reach => {
+                "a crossing whose place along its edge is not the same at every point its search could not tell apart"
+            }
         }
     }
 
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]), per
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]), per
     /// case and exhaustive, so a case added here states its own:
     ///
     /// - a meeting within the band of a cone's apex stands as every such
-    ///   reading does ([`crate::ladder::Refusal::of_apex`]);
+    ///   reading does ([`geom_core::ladder::Refusal::of_apex`]);
     /// - a line along a cone's generator is a limit, its lead decided
-    ///   zero: a pose the crossing layer does not read (row 2);
+    ///   zero: a pose the crossing layer does not read (row 2); so is the
+    ///   within-band reader at the kernel's limit;
     /// - a meeting at a spline's crease aborts until it is split: its
     ///   producers name a floor refusal near a crease, and a meeting not
     ///   decided apart from one (in band, or decided zero), so the abort
     ///   is not the class of every case it carries, and a ladder that
     ///   reads one splits it first;
     /// - every other case did not settle on no margin and in a way the
-    ///   band or a budget moves ([`crate::ladder::Rung::Unsettled`]).
+    ///   band or a budget moves ([`geom_core::ladder::Rung::Unsettled`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a meeting at a crease, not yet split.
-    pub const fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a meeting at a crease, not yet split.
+    pub const fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::AtApex => Ok(Refusal::of_apex()),
-            Self::Degenerate => Ok(Refusal::Limit),
+            Self::Degenerate | Self::KernelLimit => Ok(Refusal::Limit),
             Self::Crease => Err(Aborts),
             Self::Tangency
             | Self::Meter { .. }
             | Self::Exhausted
             | Self::Floor
+            | Self::Reach
             | Self::Resolvent
             | Self::CountDisagrees { .. } => Ok(Refusal::Unsettled),
         }
@@ -235,6 +260,9 @@ pub enum RootFault {
     /// `N`. A sign change on a piece read clear, the residual and its
     /// harmonics disagreeing by more than the noise the walk charges.
     ImpossibleCount,
+    /// A walk that charges its jet's rounding (a root-slack meter, a
+    /// touch reader) was handed a jet read with no claim about it.
+    UnchargedJet,
 }
 
 impl RootFault {
@@ -244,6 +272,9 @@ impl RootFault {
         match self {
             Self::ImpossibleCount => {
                 "a root finder located a count of roots its residual cannot have"
+            }
+            Self::UnchargedJet => {
+                "a root finder that charges its jet's rounding was handed a jet with no claim on it"
             }
         }
     }
@@ -274,16 +305,6 @@ impl From<Unsettled> for RootRefusal {
     }
 }
 
-/// **How far `value` lies past zero at the least its rounding allows**:
-/// `value − noise`, and zero where that is not positive. The one
-/// spelling of the rule that reads an in-band extreme less its noise,
-/// so roots only the noise parts read as one touch
-/// (`curve_pair::pose`'s root gap, and the touch of
-/// [`crate::half_angle::certified_subdivision_touching`]).
-pub fn past_noise<T: Decide>(value: T, noise: T) -> T {
-    (value - noise).max(T::zero())
-}
-
 /// **The refusal of a walk that cut nowhere definite**: a touch on the
 /// first reading it met in the band's gap (`gap`), told as the caller's
 /// `touch`, or [`Unsettled::Tangency`] where every reading it tried
@@ -295,6 +316,28 @@ pub fn touch_or_tangency<R: From<Unsettled>>(
     touch: impl FnOnce(Indeterminate) -> R,
 ) -> R {
     gap.map_or_else(|| Unsettled::Tangency.into(), touch)
+}
+
+/// **A stored root the solved-value door refused**, told as the walk's
+/// refusal: a residual read definitely off is [`Unsettled::Meter`] under
+/// the door's row, one in the band's escalation the caller's
+/// `escalated`, an enclosure that bounded no reach [`Unsettled::Reach`],
+/// and a candidate outside the enclosure its own search proved the
+/// caller's `fault`, a kernel fault. The one spelling of that mapping
+/// for the walks that admit their own roots
+/// ([`crate::curve_face::spline_face`]).
+pub fn unadmitted<R: From<Unsettled>>(
+    refused: geom_core::solved::Unadmitted,
+    escalated: impl FnOnce(Indeterminate) -> R,
+    fault: impl FnOnce() -> R,
+) -> R {
+    use geom_core::solved::Unadmitted;
+    match refused {
+        Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+        Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+        Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Outside { .. } => fault(),
+    }
 }
 
 impl From<RootFault> for RootRefusal {
@@ -309,29 +352,14 @@ impl From<Indeterminate> for RootRefusal {
     }
 }
 
-/// The signs of both ends of `[value − spread, value + spread]`, each
-/// decided under `row`: the one reading of a value known only to within
-/// `spread`.
+/// **The two ends of `[value − spread, value + spread]`, each decided
+/// under `row`**: the one reading of a value known only to within
+/// `spread`, each end's reading kept for a caller that names a straddle
+/// of the two ([`geom_core::k_stats::straddle`]).
 ///
 /// # Errors
 ///
 /// The band's escalation when either end lies in its gap.
-pub fn spread_signs<T: Decide>(
-    row: &'static str,
-    value: T,
-    spread: T,
-    band: Band,
-) -> Result<(Sign, Sign), Indeterminate> {
-    let (below, above) = spread_readings(row, value, spread, band)?;
-    Ok((below.sign, above.sign))
-}
-
-/// [`spread_signs`], keeping each end's reading, for a caller that names
-/// a straddle of the two ([`geom_core::k_stats::straddle`]).
-///
-/// # Errors
-///
-/// As [`spread_signs`].
 pub fn spread_readings<T: Decide>(
     row: &'static str,
     value: T,
@@ -343,27 +371,23 @@ pub fn spread_readings<T: Decide>(
     Ok((below, above))
 }
 
-/// The sign of a residual's extreme read as `value` with error at most
-/// `noise` ([`spread_signs`]): ends that disagree read `Zero`. `noise`
-/// must bound the whole error, rounding included.
+/// **The two ends of a rounded value's enclosure, each decided under
+/// `row`**: [`spread_readings`] of a [`geom_core::Rounded`], its ends its
+/// own ([`geom_core::Rounded::lower_end`], [`geom_core::Rounded::upper_end`]).
 ///
 /// # Errors
 ///
-/// As [`spread_signs`].
-pub fn extreme_sign<T: Decide>(
+/// The band's escalation when either end lies in its gap.
+pub fn rounded_readings<T: Decide>(
     row: &'static str,
-    value: T,
-    noise: T,
+    read: geom_core::Rounded<T>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
-    let (below, above) = spread_signs(row, value, noise, band)?;
-    Ok(if below == above { below } else { Sign::Zero })
+) -> Result<(geom_core::Decided, geom_core::Decided), Indeterminate> {
+    let below = geom_core::k_stats::decide_reported(row, Margin::of(read.lower_end()), band)?;
+    let above = geom_core::k_stats::decide_reported(row, Margin::of(read.upper_end()), band)?;
+    Ok((below, above))
 }
 
-/// The angle from an extreme of a first harmonic `c₀ + A·cos ψ` to its
-/// roots, where that extreme has crossed zero by `ratio` of the swing
-/// `2A` (`ratio ∈ [0, 1]`): `2·asin(√ratio)`, which reads the extreme to
-/// its own relative precision.
-pub fn arc_past<T: Real>(ratio: T) -> T {
-    T::from_f64(2.0) * ratio.sqrt().asin()
-}
+/// The angle from an extreme of a first harmonic to its roots: geom's
+/// [`geom::arc_past`], its one home.
+pub use geom::arc_past;

@@ -105,14 +105,16 @@
 //!    band crosses the outer wall and the reach meter refuses it
 //!    (`FaceClearance`). The meridian arc stays the authoring: it is
 //!    exact and free, and the roll is the check that the two agree. On
-//!    the partial revolve the open rim's ends meet the cut faces, and
-//!    that corner does not classify (`UnsupportedCorner {
-//!    Indeterminate }`, wall 2).
-//! 4. **Neither join can start** (walls 3, 4). `union` and `subtract`
-//!    stop at one place (`wall3_pinned`): the join's germ pair of the
-//!    bulb's cone and the loop's spline wall has no section arm to frame
-//!    it (`GermFrameUnsupported`). Every op reads the pair through the
-//!    same doors, so the subtract stops where the union does. So the
+//!    the partial revolve the open rim's ends meet the cut faces, where
+//!    an open chain's curved link has no built end (`UnsupportedChain`
+//!    on the rim arc, wall 2).
+//! 4. **Neither join can finish** (walls 3, 4). `union` and `subtract`
+//!    stop at one place (`wall3_pinned`): the germ frame of a cone face
+//!    of the bulb against a spline wall of the loop has no arm
+//!    (`GermFrameUnsupported { Cone, Nurbs }`). Past the loop's seams
+//!    ending on the neck cylinder's edge, read through the boundary pass
+//!    (an end's stretch is the end's), every op reads the pair through
+//!    the same doors, so the subtract stops where the union does. So the
 //!    bottle cannot be one
 //!    body, and the self-intersection — the neck piercing the bulb,
 //!    the one place a Klein bottle MUST cross itself in 3-space —
@@ -121,8 +123,9 @@
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
 //!    its stacking statement is the loft's fold over adjacent station
 //!    pairs, each decided against both its sections' normals (issue
-//!    368). Its mesh was wall 8 (its semicircle walls' C0 knot, which
-//!    the mesher refused until #5499 cut along it); its tier-3 sign
+//!    368). Its mesh was wall 8 (the C0 knot its walls carried, which
+//!    the mesher refused until #5499 cut along it; the sweep now cuts
+//!    each wall at its sub-arc joints, so no wall carries one); its tier-3 sign
 //!    was wall 5 (the sign walk stopped at the quadrature's reporting
 //!    budget until the walk refined past it).
 //!
@@ -145,17 +148,13 @@
 //!    `tubewall::hollowtorus` (the full period, whose bore is a
 //!    cavity). Never a probe here and none is owed: the gap was a
 //!    MISSING PARAMETER, so there was nothing to refuse.
-//! 7. **The one-call hollow ring BUILDS; its STEP export is the wall**
-//!    (wall 6 — re-baselined by VERBS-RING). A full revolve of a
-//!    holed profile no longer refuses: the annulus revolves into a
-//!    two-shell solid (torus + toroidal cavity) through the shared
-//!    void-insertion door, tier-valid, and the probe asserts that
-//!    build every run. What the shape still cannot do is leave as a
-//!    STEP file: the writer reads the cavity as the void it is and
-//!    refuses it, `VoidShellUnsupported`, because it does not write
-//!    `BREP_WITH_VOIDS` yet
-//!    (`work/export/step-export-refuses-every-hollow-body.md`) —
-//!    recorded here and never worked around.
+//! 7. **The one-call hollow ring BUILDS and round-trips through STEP**
+//!    (wall 6, retired). A full revolve of a holed profile revolves
+//!    into a two-shell solid (torus + toroidal cavity) through the
+//!    shared void-insertion door, tier-valid, and the writer writes it
+//!    as one `BREP_WITH_VOIDS`, the cavity its void, which imports back
+//!    as one solid with its one cavity ([`crate::step_round_trip`]).
+//!    Both are asserted every run.
 //! 8. **Edge selection by adjacent surface kinds works at BOTH
 //!    seats.** `select_where` + `GeomPred::AdjacentKinds` says "the
 //!    cone×cylinder corners" over an `Evaluation` (the die scene says
@@ -228,7 +227,7 @@ use pncad::geom_core::{KnotVector, Point3, RigidMotion, Tol, Turns, UnitVec3};
 use pncad::prelude::{ConstructedLoop, Open, Start, SurfaceKindSet, circle, query};
 use pncad::prelude::{Convexity, SurfaceKind};
 use pncad::profile::SketchPlane;
-use pncad::sweep::blend::{BlendError, CornerConfig, fillet_edges};
+use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey};
@@ -378,6 +377,8 @@ pub fn meridian_at(alpha: f64, rf: f64, rrim: f64, rloop: f64) -> Meridian {
 /// finding 1 in its most concrete form.
 pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     let half = S::from_f64(WALL / 2.0);
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     Open.at(p2::<S>(m.ri, ZTOP))
         .toward(S::from_f64(0.0), S::from_f64(-1.0), tol)
         .expect("the neck runs down")
@@ -424,7 +425,11 @@ fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     // The outer flare's straight run, from the rim's tangent point
     // back up to the sharp corner: the line parameter itself, since
     // `dir` is a unit vector.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let flare_run = S::from_f64(((m.ro - m.g_out.0) / m.dir.0).abs());
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     Open.at(p2::<S>(m.ri, ZTOP))
         .line_to(corner(m.g_in, m.ri), tol)
         .expect("the neck runs down to the sharp corner")
@@ -532,6 +537,8 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
     [m.ro, m.ri]
         .into_iter()
         .map(|r| {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             circle(p2::<S>(cx, 0.0), S::from_f64(r), tol)
                 .expect("a wall")
                 .into()
@@ -542,25 +549,26 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
 /// `section` swept along `spine` by `sweep_body` at `stations`
 /// stations and v-degree `v_degree`, from the world frame at the
 /// spine's start turned onto its start tangent ([`frame_across`]). The
-/// section is built in `f64`, so it
-/// enters `S` as the computed values it is; the body comes out at `S`.
+/// spine is built in `f64`, so its start point and tangent enter `S` as
+/// the computed values they are; the section is drawn at `S`.
 pub fn swept_loop<S: Scalar>(
     spine: &NurbsCurve3<f64>,
-    section: &[ConstructedLoop<f64>],
+    section: &[ConstructedLoop<S>],
     stations: usize,
     v_degree: usize,
     tol: Tol,
 ) -> Result<Body<S>, LoftError> {
     let (t0, _) = spine.domain();
     let (start, tangent) = spine.ders1(t0);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = frame_across(
         start.map(S::from_computed),
         tangent.map(S::from_computed),
         tol,
     );
-    let section: Vec<ConstructedLoop<S>> = section.iter().map(|lp| lp.lift_computed()).collect();
     sweep_body::<S>(
-        &section,
+        section,
         SketchPlane::from_frame(place),
         spine,
         stations,
@@ -581,14 +589,8 @@ pub struct Bottle<S: Scalar> {
 pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     let m = meridian();
     let spine = exact_spine(&m);
-    let top = swept_loop::<S>(
-        &spine,
-        &annulus::<f64>(&m, 0.0, tol),
-        STATIONS,
-        V_DEGREE,
-        tol,
-    )
-    .expect("the annulus sweeps along the loop's whole spine");
+    let top = swept_loop::<S>(&spine, &annulus::<S>(&m, 0.0, tol), STATIONS, V_DEGREE, tol)
+        .expect("the annulus sweeps along the loop's whole spine");
     Bottle {
         bulb: finished(
             "the bulb",
@@ -600,12 +602,15 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: a germ pair of the bulb's cone face and the
-/// loop's spline wall, whose section has no arm to name the frame its
-/// germ line turns in (the NURBS × cone section). The loop's start-cap
-/// rim arc, which lies on the bulb's neck cylinder beside the loop's
-/// spline wall, is taken before it. Both faces are pinned by key and by
-/// their surfaces' kinds as the two operands hold them. Shared with
+/// Wall 3's pinned refusal: the germ frame of a cone face of the bulb
+/// against a spline wall of the loop has no arm
+/// (`GermFrameUnsupported { Cone, Nurbs }`), the bulb's face `6v1` and
+/// the loop's `3v3`. The stop before it, a seam of the loop ending on the
+/// neck cylinder's edge read in band (`CurvedPierceEscalated`,
+/// `Crossing(OnEdge)`), reads through the boundary pass: the seam's
+/// meeting with the edge takes its stretch, and the run past it, placed
+/// once, lies off the cylinder's face. Its faces are pinned by key, and
+/// by kind as the two operands hold them. Shared with
 /// `verbs_gate_r1_probes`, so the two cannot drift.
 pub fn wall3_pinned<S: Scalar>(
     e: &BooleanError,
@@ -614,18 +619,20 @@ pub fn wall3_pinned<S: Scalar>(
 ) -> bool {
     let BooleanError::GermFrameUnsupported {
         a_face,
-        a_kind: SurfaceKind::Cone,
+        a_kind,
         b_face,
-        b_kind: SurfaceKind::Nurbs,
+        b_kind,
     } = e
     else {
         return false;
     };
     let kind_of = |body: &AtRestBody<S>, f| body.face_surface(f).map(|s| s.kind());
     format!("{a_face:?}") == "FaceKey(6v1)"
-        && format!("{b_face:?}") == "FaceKey(4v1)"
-        && kind_of(bulb, *a_face) == Some(SurfaceKind::Cone)
-        && kind_of(top, *b_face) == Some(SurfaceKind::Nurbs)
+        && format!("{b_face:?}") == "FaceKey(3v3)"
+        && *a_kind == SurfaceKind::Cone
+        && *b_kind == SurfaceKind::Nurbs
+        && kind_of(bulb, *a_face) == Ok(SurfaceKind::Cone)
+        && kind_of(top, *b_face) == Ok(SurfaceKind::Nurbs)
 }
 
 /// Wall 4's pinned refusal: wall 3's (`wall3_pinned`), and the same
@@ -669,11 +676,15 @@ fn roll_the_meridian_blends<S: Scalar>(
 ) -> Body<S> {
     let (inner, outer) = corners_by_wall(sharp, corners);
     let half = WALL / 2.0;
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let once = fillet_edges(sharp, &[inner], S::from_f64(m.rf + half), tol)
         .unwrap_or_else(|e| panic!("the inner corner rolls at RF + WALL/2: {e:?}"))
         .body;
     // The outer corner's key survives the first roll: that blend's
     // surgery touches the inner wall's faces only.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("once", once, tol),
         &[outer],
@@ -728,6 +739,8 @@ fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
     let n = pncad::sweep::blend::battery::CHAIN_SAMPLES;
     let pts: Vec<_> = (0..n)
         .map(|i| {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             let f = S::from_f64(f64::from(i) / f64::from(n - 1));
             carrier.eval(t0 + (t1 - t0) * f)
         })
@@ -792,20 +805,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the loop's mesh volume {v_mesh} is outside Pappus's A·L = {pappus} ± {allowance:e}: \
          the swept body is not the authored loop"
     );
-    // The census: two annular caps and two semicircular walls per
-    // side — a hollow tube, so one handle.
+    // The census: two annular caps and four quarter-turn walls per
+    // side, each circle's two half turns cut at their sub-arc joints —
+    // a hollow tube, so one handle.
     let census = euler_counts(&top);
     assert_eq!(
-        (
-            census.v,
-            census.e,
-            census.f,
-            census.r,
-            census.s,
-            census.genus()
-        ),
-        (8, 12, 6, 2, 1, Ok(1)),
-        "the loop is one genus-1 shell of 6 faces; got {census:?}"
+        (census.v, census.e, census.f, census.r, census.s, census.h()),
+        (16, 24, 10, 2, 1, Ok(1)),
+        "the loop is one genus-1 shell of 10 faces; got {census:?}"
     );
 
     // Findings entry 10, executed: the same cylinder, said four ways.
@@ -815,16 +822,19 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // run-ADJACENCY decision inside one loop, and these two runs are
     // not adjacent, so each gets its own surface key: 12 faces on 12
     // keys, four of them cylinders that are geometrically two.
-    let (faces, surfaces) = (bulb.faces().count(), bulb.surfaces().count());
+    let (faces, surfaces) = (bulb.faces().count(), bulb.described_surfaces().count());
     assert_eq!(
         (faces, surfaces),
         (12, 12),
         "got {faces} faces on {surfaces} surfaces"
     );
     let cylinders: Vec<(Point3<f64>, f64)> = bulb
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(_, s)| match s {
-            pncad::topo::Surface::Cylinder { origin, radius, .. } => Some((*origin, *radius)),
+            pncad::topo::Surface::Cylinder { frame, radius, .. } => {
+                let origin = frame.origin();
+                Some((origin, radius.get()))
+            }
             _ => None,
         })
         .collect();
@@ -848,9 +858,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let (t0, t1) = spine.domain();
     let ends = [spine.ders1(t0), spine.ders1(t1)];
     let caps: Vec<(Point3<f64>, pncad::geom_core::Vec3<f64>)> = top
-        .surfaces()
+        .described_surfaces()
         .filter_map(|(_, sf)| match sf {
-            pncad::topo::Surface::Plane { origin, normal, .. } => Some((*origin, *normal)),
+            pncad::topo::Surface::Plane { frame, .. } => {
+                let (origin, normal) = (frame.origin(), frame.axis());
+                Some((origin, normal))
+            }
             _ => None,
         })
         .collect();
@@ -1036,6 +1049,8 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     pncad::topo::validate_geometric(&near.body, tol)
         .unwrap_or_else(|e| panic!("r = 1.4: tier 3, got {e:?}"));
     for r in [1.5, 1.6] {
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         match fillet_edges(&sharp_full, &[inner], S::from_f64(r), tol) {
             Err(e)
                 if matches!(
@@ -1059,32 +1074,26 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         far.map(|_| ()).map_err(|e| e.error)
     );
     // Wall 2: the SAME corner on a partial revolve. Its rim is open, so
-    // the chain ends where the rim meets the revolve's cut faces, and
-    // the corner there does not classify.
+    // the chain ends where the rim meets the revolve's cut faces, and an
+    // open chain's curved link has no built end there.
     let (inner, _) = corners_by_wall(&sharp_part, &part_edges);
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     crate::walls::wall(
         "bottle",
         2,
         "fillet the neck→flare corner on a partial revolve (open rim) at the radius the \
          band authors for that wall",
         fillet_edges(&sharp_part, &[inner], S::from_f64(m.rf + WALL / 2.0), tol),
-        |e| {
-            matches!(
-                e.error,
-                BlendError::UnsupportedCorner {
-                    corner: CornerConfig::Indeterminate,
-                    ..
-                }
-            )
-        },
+        |e| matches!(e.error, BlendError::UnsupportedChain { edge, .. } if edge == inner),
         "roll the partial revolve's corners as the full revolve's are rolled",
     );
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
     // annular faces — the REST mate — and the union refuses past them,
-    // at the join: the loop's spline wall against the bulb's cone has
-    // no section arm to frame its germ line.
-    crate::walls::wall(
+    // at the join: a cone face of the bulb meets a spline wall of the
+    // loop, a germ frame with no arm.
+    crate::walls::join_wall(
         "bottle",
         3,
         "join the loop to the bulb (annular mate)",
@@ -1096,7 +1105,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // Wall 4: the self-intersection. A Klein bottle immersed in
     // 3-space MUST cross itself once; the honest picture cuts the
     // flare where the neck goes through.
-    crate::walls::wall(
+    crate::walls::join_wall(
         "bottle",
         4,
         "cut the flare where the descending neck passes through it",
@@ -1119,10 +1128,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // as revolve(outer) − revolve(hole-as-outer) through the shared
     // void-insertion door (the degenerate no-crossing arm), so the
     // probe asserts the two-shell tier-valid build it used to pin as
-    // a refusal. The wall that REMAINS for this shape is its STEP
-    // export: the writer refuses its cavity as a void (no
-    // BREP_WITH_VOIDS) — OFFSET-DESIGN O6's standing demo gate,
-    // recorded here and never worked around.
+    // a refusal. Its STEP export, the wall that remained, is retired
+    // too: the ring leaves as BREP_WITH_VOIDS and comes back, and both
+    // stay live below.
     let ring_plane = meridian_plane::<S>();
     let ring =
         validated(ring_plane, annulus::<S>(&m, RLOOP, tol), tol).expect("the annulus validates");
@@ -1149,11 +1157,6 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         Ok(()),
         "the hollow ring is tier-3 valid"
     );
-    println!(
-        "   wall 6 — RETIRED as a refusal: the annulus revolves to a two-shell \
-         hollow ring in one call (VERBS-RING); the shape's remaining wall is \
-         its STEP export, probed next"
-    );
     // f64: `step_export` is a rendering/interchange-side door and
     // takes the run's own numbers (the wall-7 posture).
     let ring_f64 = validated(meridian_plane::<f64>(), annulus::<f64>(&m, RLOOP, tol), tol)
@@ -1168,30 +1171,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         tol,
     )
     .expect("the hollow ring builds at f64");
-    crate::walls::wall(
-        "bottle",
-        6,
-        "export the hollow ring as STEP (a multi-shell curved solid)",
-        pncad::step_export::step_string(
-            &hollow64.body,
-            &pncad::step_export::StepOptions {
-                product_name: "hollow_ring".into(),
-                ..Default::default()
-            },
-            tol,
-        ),
-        |e| {
-            matches!(
-                e,
-                pncad::step_export::StepExportError::VoidShellUnsupported { .. }
-            )
-        },
-        "record that the writer writes BREP_WITH_VOIDS, update \
-         findings entry 7 (the O6 demo-gates list row), and retire the `ring`, \
-         `tubewall::hollowtorus` and `torusvessel` scenes' `step_at_frontier` \
-         declarations, which pin this same refusal on the rendered hollow ring, on the \
-         parameter door's hollow torus and on the shelled torus-walled vessel — one \
-         gate, four probes, retiring together",
+    let trip = crate::step_round_trip("hollow_ring", &hollow64.body, tol);
+    println!(
+        "   wall 6 RETIRED — the annulus revolves to a two-shell hollow ring in one \
+         call (VERBS-RING), and it leaves as STEP and imports back as one solid with \
+         {} cavity, V = {:.9} m³",
+        trip.voids, trip.volume
     );
 
     // Wall 7 is RETIRED, per its own instruction: `mesh::planar`'s
@@ -1222,9 +1207,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         (30.0, 0.85),
         (34.0, 1.00),
     ] {
-        let body = bulb::<f64>(
-            band::<f64>(&meridian_at(alpha_deg * PI / 180.0, RF, rim, RLOOP), tol),
-            Revolution::Full,
+        let body = crate::booleans::at_rest(
+            &bulb::<f64>(
+                band::<f64>(&meridian_at(alpha_deg * PI / 180.0, RF, rim, RLOOP), tol),
+                Revolution::Full,
+                tol,
+            ),
             tol,
         );
         let m = pncad::mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| {
@@ -1241,13 +1229,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // Wall 8, RETIRED by #5499: the `circle` loop's mesh. Each wall is
-    // two semicircles, a semicircle is not one rational Bézier, so
-    // every lofted wall carries an interior knot of multiplicity =
-    // degree — a C0 crease the mesher refused by name until the
-    // trimmed lane learned to cut along it
-    // (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`).
-    // The scene's own loop is that loop, and its stop meshes it at the
+    // Wall 8, RETIRED: the `circle` loop's mesh. A semicircle is not one
+    // rational Bézier, so its wall carried an interior knot of
+    // multiplicity = degree, a C0 crease the mesher refused by name
+    // (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`);
+    // the sweep now cuts the wall there, one quarter turn a wall. The
+    // scene's own loop is that loop, and its stop meshes it at the
     // stop's δ, so a regression reappears there.
 
     // Wall 9, RETIRED: the loop sweeping along its exact spine. The

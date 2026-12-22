@@ -1,15 +1,15 @@
 //! **The half-angle ladder, and the subdivision that answers**: the
 //! certified real roots, round a whole turn, of a residual along a conic
 //! that is a trigonometric polynomial in the conic's own angle. The
-//! caller (a "door") computes the residual's harmonics and names their
-//! rows; what this answers is a value or a typed refusal
+//! caller (a "door") forms the residual's polynomial along the conic
+//! ([`geom::ConicPoly`]) and names its rows; what this answers is a value or a typed refusal
 //! ([`RootRefusal`]), and the caller's own decision and error
 //! vocabulary wrap it.
 //!
 //! A residual that is a trigonometric polynomial `F(θ)` of degree TWO —
 //! a circle against a torus's implicit, or against a cylinder wall it is
 //! tilted to, an ellipse against a sphere or a wall — has at most four
-//! roots round the turn. [`half_angle_roots`] answers it with
+//! roots round the turn. [`half_angle_roots_past`] answers it with
 //! [`certified_subdivision`], decided on the residual itself in the
 //! band's own metres (its docs: Taylor bounds on pieces, each piece
 //! clear or monotone, each root bisected and read ON the surface, a
@@ -18,8 +18,8 @@
 //! on a convex piece where the plain walk refuses one.
 //!
 //! The subdivision is not bound to degree two: a residual of degree `N`
-//! (at most [`MAX_DEGREE`]) has at most `2N` roots, and its Taylor and
-//! noise bounds read every harmonic up to `N`. An ellipse against a
+//! (at most [`MAX_DEGREE`]) has at most `2N` roots, and its Taylor
+//! bounds read every degree up to `N`. An ellipse against a
 //! torus's implicit is of degree four, an octic in the half-angle with no
 //! ladder, and it goes to the subdivision alone with a root-slack meter
 //! ([`RootSlack`]).
@@ -28,7 +28,7 @@
 //! tangent half-angle `t = tan(φ/2)`, `F·(1 + t²)²` is a quartic in `t`,
 //! which the certified quartic ladder ([`crate::quartic`]) decides; an in-band
 //! sign it meets escalates ([`RootRefusal::Escalated`]), and that `Err` is
-//! all [`half_angle_roots`] keeps. Its answers are dropped: they are
+//! all [`half_angle_roots_past`] keeps. Its answers are dropped: they are
 //! decided in its root variable `τ`, arc length only to first order
 //! about the anchor (and along an ellipse only up to the ratio of its
 //! semi-axes), and measured, it placed roots fifteen zero bands off the
@@ -63,21 +63,19 @@
 //! **Units.** The ladder's root variable is the LENGTH `τ = 2ρ·t`; its
 //! lever, the length its roots spread over, is each door's own.
 //!
-//! # The harmonics' noise
+//! # The form's noise
 //!
-//! `F`'s harmonics are sums of terms much larger than `F` where the
+//! `F`'s coefficients are sums of terms much larger than `F` where the
 //! crossings live, so at `f64` their rounding is an error in `F` of about
 //! `u·T` (`T` a bound on the terms' magnitudes, [`geom_core::SHORT_CHAIN_ULPS`] of them
 //! charged): `noise`, a residual error of `noise / f_per_metre` metres,
 //! `f_per_metre` the door's floor on `|F|` per metre of residual. The
-//! subdivision charges it to every Taylor term it reads (its docs), so a
-//! pose whose noise is past the band refuses there, unless the door
-//! reads `F` locally ([`Terms::Local`]): `F` and its derivatives read
-//! at the carrier point, each charged its own rounding, and a bound on
-//! `|F⁗|` of the door's own (the circle × torus door draws it from its
-//! harmonics, `noise` charged). A
-//! rounding estimate on `f64`, run on every scalar; the `Interval` lane
-//! carries its own enclosure.
+//! subdivision reads each Taylor term with the bound that holds at its
+//! point ([`Terms::Poly`], [`geom::ConicPoly::jet_at`]), or the door's
+//! own jet ([`Terms::Local`]): `F` and its derivatives read at the
+//! carrier point, each charged its own rounding, and a bound on `|F⁗|`
+//! of the door's own. A rounding estimate on `f64`, run on every
+//! scalar; the `Interval` lane carries its own enclosure.
 //!
 //! The ladder meters the same noise before it runs: a reading definitely
 //! past the band keeps it from running, and any other — one in the band's
@@ -85,22 +83,24 @@
 //! The rounding of its own later stages (the anchor rotation, the pole
 //! division, the rescale, the depression) is left to its band decisions.
 
-use crate::ladder::{Answering, Climb, Rung, climb, decided};
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
+use crate::piece::{Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
-/// The most harmonics [`certified_subdivision`] reads: a conic against a
-/// torus ([`crate::ConicTorusHarmonics`]).
+/// The highest degree [`certified_subdivision`] reads: a conic against a
+/// torus ([`crate::ConicTorusForm`]).
 pub const MAX_DEGREE: usize = 4;
 
-/// What [`certified_subdivision`] (and so [`half_angle_roots`]) answers
-/// about a residual round the whole turn: [`Roots::Miss`], or a
+/// What [`certified_subdivision`] answers about a residual round the
+/// whole turn (a door's wrapper reads only its arc of it, so its `Miss`
+/// is a miss of the arc): [`Roots::Miss`], or a
 /// certified count (even, at most twice the residual's degree) of
 /// carrier parameters `θ`, each within `π` of the arc's midpoint
 /// ([`geom_core::period::Period::near`]). A
@@ -108,126 +108,16 @@ pub const MAX_DEGREE: usize = 4;
 /// has no [`Roots::On`] arm.
 pub type TrigRoots<T> = Roots<T, { 2 * MAX_DEGREE }>;
 
-/// A trigonometric polynomial `Σₖ cos[k]·cos kθ + sin[k]·sin kθ` of
-/// degree `degree ≤ MAX_DEGREE`; coefficients past `degree`, and
-/// `sin[0]`, are not read.
-pub struct TrigPoly<T> {
-    /// The cosine coefficients, by harmonic.
-    pub cos: [T; MAX_DEGREE + 1],
-    /// The sine coefficients, by harmonic.
-    pub sin: [T; MAX_DEGREE + 1],
-    /// The highest harmonic read.
-    pub degree: u8,
-}
-
-impl<T: geom_core::Real> TrigPoly<T> {
-    /// The harmonics `1..=N` read, `N` the degree capped at four, each
-    /// with its `k` as a scalar.
-    fn harmonics(&self) -> impl Iterator<Item = (usize, T)> {
-        (1..=self.degree.min(4)).map(|k| (usize::from(k), T::from_f64(f64::from(k))))
-    }
-
-    /// **A bound on the true `F`'s `|F⁗|`** where the harmonics are
-    /// within `noise` of it: `Σ k⁴Aₖ`, the error charged at `N⁴·noise`
-    /// (Bernstein's inequality at degree `N`, carried on the top
-    /// harmonic's term).
-    pub fn fourth_bound(&self, noise: T) -> T {
-        let top = usize::from(self.degree.min(4));
-        self.harmonics().fold(T::zero(), |acc, (k, kf)| {
-            let amp = (self.cos[k].powi(2) + self.sin[k].powi(2)).sqrt();
-            let amp = if k == top { amp + noise } else { amp };
-            acc + kf.powi(4) * amp
-        })
-    }
-
-    /// **`F` and its first three derivatives at `t`**, each with a bound
-    /// on its distance from the true one where the harmonics are within
-    /// `noise` of it: the `k`-th derivative of an error bounded by
-    /// `noise` is bounded by `Nᵏ·noise` (Bernstein's inequality, degree
-    /// `N`). The `j`-th derivative's harmonic `k` is `kʲ` times the
-    /// harmonic turned by `jπ/2`: the four turns repeat with period four.
-    pub fn taylor_at(&self, t: T, noise: T) -> [(T, T); 4] {
-        let mut sc = [(T::zero(), T::one()); MAX_DEGREE + 1];
-        for (k, kf) in self.harmonics() {
-            sc[k] = (kf * t).sin_cos();
-        }
-        let derivative = |j: u8| {
-            self.harmonics().fold(T::zero(), |acc, (k, kf)| {
-                let (sk, ck) = sc[k];
-                let (c, s) = (self.cos[k], self.sin[k]);
-                let lever = kf.powi(i32::from(j));
-                match j % 4 {
-                    0 => acc + lever * (c * ck + s * sk),
-                    1 => acc + lever * (s * ck - c * sk),
-                    2 => acc - lever * (c * ck + s * sk),
-                    _ => acc + lever * (c * sk - s * ck),
-                }
-            })
-        };
-        let value = self.harmonics().fold(self.cos[0], |acc, (k, _)| {
-            acc + self.cos[k] * sc[k].1 + self.sin[k] * sc[k].0
-        });
-        let top = self.degree.min(4);
-        let deg = T::from_f64(f64::from(top));
-        [
-            (value, noise),
-            (derivative(1), deg * noise),
-            (derivative(2), deg.powi(2) * noise),
-            (derivative(3), deg.powi(3) * noise),
-        ]
-    }
-}
-
-/// A trigonometric polynomial of degree two,
-/// `c₀ + c₁ cos θ + s₁ sin θ + c₂ cos 2θ + s₂ sin 2θ`: what
-/// [`half_angle_roots`] takes, since its quartic in the tangent half-angle
-/// describes no higher degree.
-#[derive(Clone, Copy)]
-pub struct DegreeTwo<T> {
-    /// The constant.
-    pub c0: T,
-    /// The first harmonic's cosine coefficient.
-    pub c1: T,
-    /// The first harmonic's sine coefficient.
-    pub s1: T,
-    /// The second harmonic's cosine coefficient.
-    pub c2: T,
-    /// The second harmonic's sine coefficient.
-    pub s2: T,
-}
-
-impl<T: geom_core::Real> DegreeTwo<T> {
-    /// `c₀ + c₁ cos θ + s₁ sin θ + c₂ cos 2θ + s₂ sin 2θ`.
-    pub fn new(c0: T, c1: T, s1: T, c2: T, s2: T) -> Self {
-        Self { c0, c1, s1, c2, s2 }
-    }
-
-    /// The same polynomial as a [`TrigPoly`].
-    #[must_use]
-    pub fn poly(&self) -> TrigPoly<T> {
-        let z = T::zero();
-        TrigPoly {
-            cos: [self.c0, self.c1, self.c2, z, z],
-            sin: [z, self.s1, self.s2, z, z],
-            degree: 2,
-        }
-    }
-}
-
 /// Where [`certified_subdivision`] works: the arc `[t0, t1]` its roots
 /// are reported about, the carrier's top speed `|C′|` (metres per
-/// radian), `noise`, a bound on the `f64` evaluation error of `F` from
-/// its harmonics (in `F`'s units), and `F`'s units per metre of the
-/// residual `residual` reads: `f_per_metre`, a FLOOR on
-/// `|F| / |residual|` (which turns `noise` into metres), and
+/// radian), and `F`'s units per metre of the residual `residual` reads:
+/// `f_per_metre`, a FLOOR on `|F| / |residual|` (which turns the
+/// ladder's noise into metres, [`HalfAngleFrame::noise_reading`]), and
 /// `f_per_metre_hi`, a CEILING on it wherever `|residual|` is below
 /// `residual_reach`, so that `|residual| ≥ min(residual_reach,
 /// |F| / f_per_metre_hi)` everywhere — the lower bound a clear piece is
 /// read in. A door whose `F` IS that residual passes exactly `1` for
 /// both ratios and no reach (`None`: the ceiling holds everywhere).
-///
-/// `noise` is read only where `F` comes from harmonics
-/// ([`Terms::Harmonics`]), and by the ladder's noise meter.
 pub struct SubdivisionFrame<T> {
     /// The arc's start.
     pub t0: T,
@@ -235,8 +125,6 @@ pub struct SubdivisionFrame<T> {
     pub t1: T,
     /// The carrier's top speed, metres per radian.
     pub speed_hi: T,
-    /// The bound on `F`'s `f64` evaluation error, in `F`'s units.
-    pub noise: T,
     /// The floor on `|F| / |residual|`.
     pub f_per_metre: T,
     /// The ceiling on `|F| / |residual|` below `residual_reach`.
@@ -247,35 +135,76 @@ pub struct SubdivisionFrame<T> {
 
 /// **What [`certified_subdivision`] reads `F` from.**
 #[derive(Clone, Copy)]
-pub enum Terms<'a, T> {
-    /// Its harmonics, the true `F` to within the frame's `noise`: each
-    /// Taylor term is read off them and charged its share
-    /// ([`TrigPoly::taylor_at`]), and `|F⁗|` is bounded by their
-    /// amplitudes ([`TrigPoly::fourth_bound`]).
-    Harmonics(&'a TrigPoly<T>),
-    /// `F` read at the carrier point, with no harmonics ([`Local`]).
+pub enum Terms<'a, T: geom_core::Real> {
+    /// The polynomial along the conic ([`geom::ConicPoly`]): each Taylor
+    /// term read at the point with the bound that holds there, and
+    /// `|F⁗|` bounded by its coefficients ([`geom::ConicPoly::fourth_bound`]).
+    Poly(&'a geom::ConicPoly<T>),
+    /// `F` read at the carrier point by the door's own jet ([`Local`]).
     Local(Local<'a, T>),
 }
 
-/// **`F` read locally**: its jet at a carrier parameter, each term with
-/// a bound on its rounding, a bound on `|F⁗|` over every angle, and the
-/// degree `F` has as a trigonometric polynomial (at most four), which
-/// bounds the roots round the turn. A reading of the true `F` that does
-/// not pass through harmonics, so posing `F` about a far origin charges
-/// it nothing.
+/// **`F` read locally**: its jet at a carrier parameter, how `|F⁗|` is
+/// bounded ([`Fourth`]), and the degree `F` has as a trigonometric
+/// polynomial (at most four), which bounds the roots round the turn. A
+/// reading of the true `F` that does not pass through harmonics, so
+/// posing `F` about a far origin charges it nothing.
 #[derive(Clone, Copy)]
 pub struct Local<'a, T> {
-    /// `F`, `F′`, `F″` and `F‴` at a parameter.
-    pub at: &'a Jet<'a, T>,
-    /// The bound on `|F⁗|` over every angle.
-    pub fourth: T,
+    /// `F`, `F′`, `F″` and `F‴` at a parameter ([`LocalJet`]).
+    pub at: LocalJet<'a, T>,
+    /// How `|F⁗|` is bounded: over every angle, or per piece.
+    pub fourth: Fourth<'a, T>,
     /// `F`'s degree.
     pub degree: u8,
 }
 
+/// **How a door bounds `|F⁗|`** ([`Local::fourth`]).
+#[derive(Clone, Copy)]
+pub enum Fourth<'a, T> {
+    /// One bound over every angle.
+    Everywhere {
+        /// The bound on `|F⁗|`.
+        bound: T,
+        /// A ceiling on `|F| / |residual|` over each piece `[m − w, m + w]`,
+        /// `per_metre(m, w)`, read in place of the frame's
+        /// `f_per_metre_hi`; `None`, the frame's.
+        per_metre: Option<&'a dyn Fn(T, T) -> T>,
+    },
+    /// A bound per piece ([`PerPiece`]), the frame's ceiling on `|F|` per
+    /// metre read on every piece.
+    PerPiece(PerPiece<'a, T>),
+}
+
+/// **A bound on `|F⁗|` over each piece** `[m − w, m + w]`, `over(m, w)`,
+/// or `None` where the piece may reach where `F`'s jet is not read (a
+/// spine its reading divides by): such a piece is decided on its value
+/// alone, `|F|` moving at most `slope_hi` per radian, and is clear or
+/// cut, never read monotone.
+#[derive(Clone, Copy)]
+pub struct PerPiece<'a, T> {
+    /// The piece's bound, or `None`.
+    pub over: &'a dyn Fn(T, T) -> Option<T>,
+    /// A bound on `|F′|` everywhere.
+    pub slope_hi: T,
+}
+
 /// `F` and its first three derivatives at a carrier parameter, each
 /// with a bound on its rounding ([`Local`]).
-pub type Jet<'a, T> = dyn Fn(T) -> [geom_core::Rounded<T>; 4] + 'a;
+pub type Jet<'a, T> = dyn Fn(T) -> [Rounded<T>; 4] + 'a;
+
+/// **How a door reads `F`'s jet** ([`Local::at`]).
+#[derive(Clone, Copy)]
+pub enum LocalJet<'a, T> {
+    /// Each term with a bound on its rounding, which the walk's Taylor
+    /// bounds charge.
+    Charged(&'a Jet<'a, T>),
+    /// Each term's value as read, with no claim about its rounding: the
+    /// walk reads the values alone (`crates/geom-core/README.md` DL5.2).
+    /// A walk with a root-slack meter or a touch reader charges a jet's
+    /// rounding, and refuses this one as [`RootFault::UnchargedJet`].
+    Read(&'a dyn Fn(T) -> [T; 4]),
+}
 
 /// **The root-slack meter** a caller of [`certified_subdivision`] may
 /// hand it: `residual`, the surface's residual (metres) at a carrier
@@ -293,9 +222,10 @@ pub type Jet<'a, T> = dyn Fn(T) -> [geom_core::Rounded<T>; 4] + 'a;
 /// slope where the true root can be, which is at least `F`'s least slope
 /// there over `f_per_metre_hi`. That slope is read on a window about the
 /// root twice the slack it gives (Taylor about the root; the window is
-/// used only when that slack fits inside it), else on the whole piece,
-/// which holds the true root: a piece can pass the monotone test with a
-/// least slope barely above zero. At the carrier's top speed that is an
+/// used only when the root's own slope clears its bound and that slack
+/// fits inside it), else on the whole piece, which holds the true root:
+/// a piece can pass the monotone test with a least slope barely above
+/// zero. At the carrier's top speed that is an
 /// arc length,
 /// and it must be definitely inside the band under `row`, or the span
 /// and trim decisions the caller makes on the root are made on the wrong
@@ -312,7 +242,7 @@ pub struct RootSlack<'a, T> {
     /// The row the slack is decided under.
     pub row: &'static str,
     /// The surface's residual, with a running bound on its rounding.
-    pub residual: &'a dyn Fn(T) -> geom_core::Rounded<T>,
+    pub residual: &'a dyn Fn(T) -> Rounded<T>,
     /// The ceiling on `|F| / |residual|` near the surface.
     pub f_per_metre_hi: T,
 }
@@ -350,28 +280,47 @@ pub struct Touch<T> {
     pub spread: T,
 }
 
-/// Where [`half_angle_roots`] works: the subdivision's frame (`walk`)
+/// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
+/// the ladder's quartic, its half-angle coefficients formed about the
+/// candidate anchor ([`geom::ConicPoly::half_angle_about`]) from a
+/// polynomial along the conic of degree at most two. A polynomial of
+/// degree below two is lifted to two by the `(1 + t²)` it was formed
+/// without.
+fn quartic_about<T: geom_core::Real>(f: &geom::ConicPoly<T>, anchor: T) -> [T; 5] {
+    let a = f.half_angle_about(anchor);
+    match f.degree() {
+        0 => [a[0], T::zero(), T::from_f64(2.0) * a[0], T::zero(), a[0]],
+        1 => [a[0], a[1], a[0] + a[2], a[1], a[2]],
+        _ => [a[0], a[1], a[2], a[3], a[4]],
+    }
+}
+
+/// Where [`half_angle_roots_past`] works: the subdivision's frame (`walk`)
 /// and its local reading of `F` where the door has one (`jet`),
 /// the carrier's least speed `|C′|` (a circle's radius; an ellipse's
-/// semi-minor axis; the top speed is `walk`'s), and the ladder's `lever`
-/// (a length).
+/// semi-minor axis; the top speed is `walk`'s), the ladder's `lever`
+/// (a length), and `noise`, a bound on the `f64` evaluation error of the
+/// ladder's form (in `F`'s units), which the ladder's noise meter reads.
 pub struct HalfAngleFrame<'a, T> {
     /// The subdivision's frame.
     pub walk: SubdivisionFrame<T>,
     /// `F` read locally for the subdivision, where the door has it
-    /// ([`Local`]); the ladder reads the harmonics either way.
+    /// ([`Local`]); the ladder reads its form either way.
     pub jet: Option<Local<'a, T>>,
     /// The carrier's least speed.
     pub speed_lo: T,
     /// The length the ladder's roots spread over.
     pub lever: T,
+    /// The bound on the ladder's form's `f64` evaluation error, in `F`'s
+    /// units.
+    pub noise: T,
 }
 
 impl<T: Decide> HalfAngleFrame<'_, T> {
-    /// The ladder's noise meter's reading: the harmonics' evaluation
+    /// The ladder's noise meter's reading: its form's evaluation
     /// error, `noise / f_per_metre`, in metres of residual.
     pub fn noise_reading(&self) -> T {
-        self.walk.noise / self.walk.f_per_metre
+        self.noise / self.walk.f_per_metre
     }
 }
 
@@ -384,46 +333,13 @@ const POLE_CONDITIONING: f64 = 1.0 / 16.0;
 /// [`POLE_CONDITIONING`]).
 const POLE_CANDIDATES: u32 = 32;
 
-/// **The certified real roots of a degree-2 trigonometric polynomial
-/// `F(θ)` along a conic** (module docs). General over the surface: `residual` is
-/// the surface's residual (metres) along the carrier, which must share
-/// `F`'s sign. The answer is [`certified_subdivision`]'s; the half-angle
-/// ladder runs first and only its escalations are kept.
-///
-/// `slack` is the subdivision's root-slack meter: an answer rests on
-/// the roots it reports.
-///
-/// # Errors
-///
-/// [`RootRefusal::Escalated`], the ladder's in-band sign, and the
-/// subdivision's [`RootRefusal`]: a touch, a limit or a fault.
-pub fn half_angle_roots<T: Decide>(
-    f: &DegreeTwo<T>,
-    residual: impl Fn(T) -> T,
-    frame: HalfAngleFrame<'_, T>,
-    rows: &HalfAngleRows,
-    slack: &RootSlack<'_, T>,
-    band: Band,
-) -> Result<TrigRoots<T>, RootRefusal> {
-    ladder_roots(f, &residual, &frame, rows, band)?;
-    let poly = f.poly();
-    certified_subdivision(
-        frame.jet.map_or(Terms::Harmonics(&poly), Terms::Local),
-        &residual,
-        &frame.walk,
-        rows.verify(),
-        Some(slack),
-        band,
-    )
-}
-
-/// [`half_angle_roots`]'s ladder: the quartic in the tangent half-angle
+/// [`half_angle_roots_past`]'s ladder: the quartic in the tangent half-angle
 /// (module docs). It answers nothing but an escalation (the `Err`): its
 /// quartic's count and roots are not read, and [`certified_subdivision`]
 /// decides the roots in the residual's own metres.
 #[allow(clippy::too_many_lines)] // the anchor search and the quartic, one walk
 fn ladder_roots<T: Decide>(
-    f: &DegreeTwo<T>,
+    f: &geom::ConicPoly<T>,
     residual: &impl Fn(T) -> T,
     frame: &HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows,
@@ -435,9 +351,8 @@ fn ladder_roots<T: Decide>(
         lever,
         ..
     } = *frame;
-    let DegreeTwo { c0, c1, s1, c2, s2 } = *f;
-    // **The noise meter** (module docs, "The harmonics' noise"): where
-    // the harmonics' evaluation error, `noise / f_per_metre` metres, is
+    // **The noise meter** (module docs, "The form's noise"): where
+    // the form's evaluation error, `noise / f_per_metre` metres, is
     // definitely past the band's escalation threshold, the ladder does
     // not run, so it cannot escalate on its own rounding; the
     // subdivision, which charges that noise, answers alone. A reading in
@@ -448,13 +363,13 @@ fn ladder_roots<T: Decide>(
     // state.
     match decide(rows.noise(), Margin::of(frame.noise_reading()), band) {
         Ok(Sign::Positive) => return Ok(()),
+        // discard: not-a-search — the noise meter's reading in the gap runs the ladder, which then
+        // reads (and keeps) its own margins; no search passes over it.
         Ok(Sign::Zero | Sign::Negative) | Err(_) => {}
     }
     let two = T::from_f64(2.0);
     let four = T::from_f64(4.0);
-    let six = T::from_f64(6.0);
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let amplitude = c0.abs() + hypot(c1, s1) + hypot(c2, s2);
+    let amplitude = f.sup();
     let mid = (t0 + t1) / two;
     // An arc length that must be a LOWER bound (the root variable, the
     // conditioning margin) is metered at `speed_lo`; one that must be an
@@ -467,9 +382,9 @@ fn ladder_roots<T: Decide>(
     // none off it is well conditioned. Thirty-two steps are what make
     // the list complete: some candidate always passes the conditioning
     // floor unless `F` is identically zero (module docs).
-    let step = T::tau() / T::from_f64(f64::from(POLE_CANDIDATES));
+    let step = T::tau() / T::integer(POLE_CANDIDATES);
     let shifts = (0..=POLE_CANDIDATES / 2).flat_map(|k| {
-        let k = T::from_f64(f64::from(k));
+        let k = T::integer(k);
         [step * k, T::zero() - step * k]
     });
     // `k = 0` yields the zero shift twice; the second copy is dropped.
@@ -488,20 +403,9 @@ fn ladder_roots<T: Decide>(
             Ok(_) => {}
             Err(kept) => return kept.into(),
         }
-        // The harmonics about the anchor: the first rotates by `θₐ`, the
-        // second by `2θₐ`.
-        let (sa, ca) = anchor.sin_cos();
-        let (s2a, c2a) = (two * anchor).sin_cos();
-        let (c1, s1) = (c1 * ca + s1 * sa, s1 * ca - c1 * sa);
-        let (c2, s2) = (c2 * c2a + s2 * s2a, s2 * c2a - c2 * s2a);
-        // `F·(1 + t²)²` in `t = tan(φ/2)`, low coefficient first.
-        let a = [
-            c0 + c1 + c2,
-            two * s1 + four * s2,
-            two * c0 - six * c2,
-            two * s1 - four * s2,
-            c0 - c1 + c2,
-        ];
+        // `F·(1 + t²)²` in `t = tan(φ/2)`, low coefficient first,
+        // formed about the anchor.
+        let a = quartic_about(f, anchor);
         let lead = a[4];
         // A pole conditioned past the floor goes on; one at or under it
         // passes.
@@ -551,7 +455,7 @@ fn ladder_roots<T: Decide>(
 
 /// The pieces the whole turn is cut into before [`certified_subdivision`]
 /// starts.
-const SUBDIVISION_START: u32 = 16;
+pub(crate) const SUBDIVISION_START: u32 = 16;
 
 /// Where a piece may be split, as shares of its width, tried in order
 /// until the residual's sign there is definite. The same shares, of one
@@ -577,42 +481,30 @@ const SUBDIVISION_START: u32 = 16;
 ///   `0.88` of its piece: `k` levels down, a piece is at most `0.88ᵏ` of
 ///   a sixteenth of the turn, and the width row is reached in a number
 ///   of levels logarithmic in the band.
-pub(crate) const SPLITS: [f64; 9] = [
-    0.472_135_954_999_579_4,
-    0.3,
-    0.618,
-    0.2,
-    0.8,
-    0.4,
-    0.55,
-    0.12,
-    0.88,
+pub(crate) const SPLITS: [geom_core::Lit; 9] = [
+    geom_core::lit!(0.472_135_954_999_579_4),
+    geom_core::lit!(0.3),
+    geom_core::lit!(0.618),
+    geom_core::lit!(0.2),
+    geom_core::lit!(0.8),
+    geom_core::lit!(0.4),
+    geom_core::lit!(0.55),
+    geom_core::lit!(0.12),
+    geom_core::lit!(0.88),
 ];
 
-/// The bisection steps that locate a root in its monotone piece: enough
-/// to reach the scalar's resolution from a sixteenth of a turn.
-const BISECTIONS: u32 = 64;
-
-/// **The bracket about `g`'s one sign change on `(l, r)`**, halved
-/// [`BISECTIONS`] times: to two adjacent scalars from a sixteenth of a
-/// turn.
-fn sign_change<T: Decide>(g: &impl Fn(T) -> T, l: T, r: T) -> (T, T) {
-    let two = T::from_f64(2.0);
-    let (mut lo, mut hi) = (l, r);
-    let at_lo = g(l);
-    for _ in 0..BISECTIONS {
-        let c = (lo + hi) / two;
-        let product = g(c) * at_lo;
-        lo = product.select_le_zero(lo, c);
-        hi = product.select_le_zero(c, hi);
-    }
-    (lo, hi)
-}
+/// The row a metered root's own slope is read under
+/// ([`Rounded::divisor`]), which picks its lever's arm ([`RootSlack`]).
+const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
+/// The residual's sign at a halving of a conic's root's bracket, proved.
+const BISECTED_SIDE: &str = "half_angle_bisected_side";
+/// `G′`'s sign at a halving towards a touch's turn, proved.
+const TURN_SLOPE: &str = "half_angle_turn_slope";
 
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
 /// by subdivision decided in the RESIDUAL's metres.** It is
-/// [`half_angle_roots`]' answer at `N = 2`, the ladder before it keeping
+/// [`half_angle_roots_past`]' answer at `N = 2`, the ladder before it keeping
 /// only its escalations, and the whole answer at `N = 4` (e.g. an ellipse
 /// against a torus).
 ///
@@ -647,8 +539,8 @@ fn sign_change<T: Decide>(g: &impl Fn(T) -> T, l: T, r: T) -> (T, T) {
 ///   [`Unsettled::Meter`], the residual's step between two adjacent
 ///   scalars being past the band — and, where the caller hands
 ///   a [`RootSlack`] meter, its slack must be definitely inside the band
-///   too, or it refuses [`Unsettled::Meter`]. The bisection closes on two adjacent scalars, and the root is
-///   the one whose residual is nearer zero;
+///   too, or it refuses [`Unsettled::Meter`]. The bisection closes on two adjacent scalars
+///   ([`Bisected`]), and the root is the one whose residual is nearer zero;
 /// - otherwise the piece is split, until its arc length is inside the
 ///   band (`width`): a piece that small, neither clear nor monotone,
 ///   holds a double root — a tangency — and the walk refuses it
@@ -670,24 +562,25 @@ fn sign_change<T: Decide>(g: &impl Fn(T) -> T, l: T, r: T) -> (T, T) {
 /// [`RootFault::ImpossibleCount`] for an odd count round the turn or more
 /// roots than the degree allows.
 ///
-/// The same Taylor bound, over a piece of a harmonic, is
-/// `curve_pair::pose::window`'s.
+/// The Taylor bound is `piece::Taylor`, which
+/// `curve_pair::pose::window` and `pair_section::gap` read too.
 ///
 /// `F` shares the residual's sign. The clear margin is read in metres
 /// through the CEILING `f_per_metre_hi` (capped at `residual_reach`), so
 /// it is a lower bound on the residual's least magnitude over the piece —
 /// read through a floor it would overstate it, and a carrier within the
 /// band could read clear.
-/// `terms` says where `F` is read ([`Terms`]): off rounded harmonics,
-/// each Taylor term charged its share of `noise` and `M₄` bounded by
-/// their amplitudes, or locally, from the door's jet and its own `M₄`.
+/// `terms` says where `F` is read ([`Terms`]): off the polynomial along
+/// the conic, each Taylor term with the bound that holds at its point
+/// and `M₄` bounded by its harmonics, or locally, from the door's jet
+/// and its own `M₄`.
 ///
 /// **Without a meter** (`slack` `None`) a root is only a scalar whose
 /// residual, as evaluated, reads ON beside a sign change of it: within
 /// one scalar step of a true root of that evaluation, not within the
 /// band of the true root, and a pair inside the band of a true graze
 /// can stand for none. No answer rests on such roots: every door that
-/// answers meters its walk ([`half_angle_roots`] takes its meter by
+/// answers meters its walk ([`half_angle_roots_past`] takes its meter by
 /// type; `ellipse_torus`'s `torus_walk` takes an `Option` that only its
 /// own rows pass as `None`), and the meterless walks are the ruling
 /// charts' uncharged reading, which only chooses a refusal's row, and
@@ -700,7 +593,201 @@ pub fn certified_subdivision<T: Decide>(
     slack: Option<&RootSlack<'_, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, band).map(|t| t.roots)
+    subdivision(terms, residual, frame, rows, slack, None, false, band)
+        .map(|walk| walk.held().roots)
+}
+
+/// **[`certified_subdivision`] read past what it refuses**: a refused
+/// piece is recorded with its window and the walk goes on, so the roots it
+/// answers are every root outside the windows. A window is where its
+/// meetings lie, the refused piece or a refused root's slack about it,
+/// its middle within `π` of the arc's midpoint (it may run past `±π`
+/// from it); how much wider a reader holds it, and where it meets the
+/// caller's arc at each turn, are the reader's to read (`curve_face`'s W2,
+/// W3). The turn's parity and degree checks read only a walk with no
+/// window: the count inside one is unknown.
+///
+/// # Errors
+///
+/// As [`certified_subdivision`], for the turn as a whole: no first cut,
+/// the piece budget, or an impossible count where every piece was read.
+pub fn certified_subdivision_past<T: Decide>(
+    terms: Terms<'_, T>,
+    residual: &impl Fn(T) -> T,
+    frame: &SubdivisionFrame<T>,
+    rows: &SubdivisionRows,
+    slack: Option<&RootSlack<'_, T>>,
+    band: Band,
+) -> Result<ReadPast<T>, RootRefusal> {
+    subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
+        roots: walk.roots,
+        brackets: walk.brackets,
+        refused: walk.refused,
+    })
+}
+
+/// **The certified real roots of a degree-2 trigonometric polynomial
+/// `F(θ)` along a conic** (module docs). General over the surface: `residual` is
+/// the surface's residual (metres) along the carrier, which must share
+/// `F`'s sign. The answer is [`certified_subdivision_past`]'s, read past what it
+/// refuses; the half-angle ladder runs first and only its escalations
+/// are kept, its in-band sign refusing the turn whole.
+///
+/// `slack` is the subdivision's root-slack meter: an answer rests on
+/// the roots it reports.
+///
+/// # Errors
+///
+/// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
+/// [`certified_subdivision_past`] refuses for the turn as a whole.
+pub fn half_angle_roots_past<T: Decide>(
+    f: &geom::ConicPoly<T>,
+    residual: impl Fn(T) -> T,
+    frame: HalfAngleFrame<'_, T>,
+    rows: &HalfAngleRows,
+    slack: &RootSlack<'_, T>,
+    band: Band,
+) -> Result<ReadPast<T>, RootRefusal> {
+    ladder_roots(f, &residual, &frame, rows, band)?;
+    let terms = frame.jet.map_or(Terms::Poly(f), Terms::Local);
+    certified_subdivision_past(
+        terms,
+        &residual,
+        &frame.walk,
+        rows.verify(),
+        Some(slack),
+        band,
+    )
+}
+
+/// **The bracket a root was bisected to** ([`ReadPast::brackets`], and
+/// a ring composite's crossing, `curve_face::composite::Bracket`): the
+/// two scalars the bisection closed on, on a stretch its walk showed
+/// holds one root, with the residual's sign proved one way at the first
+/// and the other way, or zero, at the second
+/// ([`crate::piece::sign_change`]), read on the scalars the root is
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each is a parameter the
+/// residual's sign is proved at, so the two together hold every member's
+/// root. The root reported is one of them, or between them.
+///
+/// Only a walk makes one: that the stretch holds one root is the walk's
+/// own proof, which a reader of the bracket cannot make again, so a
+/// bracket is never a pair of numbers a caller states. What a reader can
+/// read again is the residual's sign at its two ends, at the scalars it
+/// was proved at.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct Bisected<T> {
+    lo: T,
+    hi: T,
+    speed_hi: T,
+}
+
+impl<T: Real> Bisected<T> {
+    /// The two scalars, in the walk's order along the piece.
+    pub const fn ends(&self) -> (T, T) {
+        (self.lo, self.hi)
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.speed_hi * (self.hi - self.lo).abs()
+    }
+
+    /// A bracket a row states, as the walk would have closed it on a
+    /// carrier of top speed `speed_hi`.
+    #[cfg(test)]
+    pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
+        Self { lo, hi, speed_hi }
+    }
+}
+
+impl<T: Decide> Bisected<T> {
+    /// **The bracket a walk closes on `(l, r)`**, a stretch it showed
+    /// holds one root, `side` the residual's proved side at a parameter
+    /// ([`crate::piece::sign_change`]), the carrier at most `speed_hi`
+    /// fast over it.
+    pub(crate) fn closed(side: &impl Fn(T) -> Side, (l, r): (T, T), speed_hi: T) -> Self {
+        let (lo, hi) = sign_change(side, (l, r));
+        Self { lo, hi, speed_hi }
+    }
+}
+
+/// **What [`certified_subdivision_past`] read**: the roots outside every
+/// window, each within `π` of the arc's midpoint, and the windows, each
+/// with what refused it, in the walk's order.
+#[derive(Clone, Debug)]
+pub struct ReadPast<T> {
+    /// The roots.
+    pub roots: Vec<T>,
+    /// Each root's bracket, in the roots' order.
+    pub brackets: Vec<Bisected<T>>,
+    /// The windows, each with what refused it and, where it is one
+    /// root's slack about it, that root ([`Located`]).
+    pub refused: Vec<Refused<T>>,
+}
+
+/// A window of [`ReadPast`]: where its meetings lie, why the walk
+/// refused it, and the root it holds where it is that root's slack.
+pub type Refused<T> = ((T, T), RootRefusal, Option<Located<T>>);
+
+/// [`subdivision`]'s walk: its roots, touches and refused pieces.
+struct Walk<T> {
+    roots: Vec<T>,
+    brackets: Vec<Bisected<T>>,
+    touches: Vec<Touch<T>>,
+    refused: Vec<Refused<T>>,
+}
+
+/// **A root the walk located and its slack meter refused**
+/// ([`RootSlack`]): the root bisected on its monotone piece, and the
+/// parameters its slack away each side, held as a bracket's two scalars
+/// and read as one ([`Self::ends`], [`Self::length`]), though the
+/// residual's sign is proved at neither.
+///
+/// The piece holds one root of `F`, and the true one lies within the
+/// slack of the root bisected: so the window holds the piece's root.
+/// It is not clipped to the piece, so past the piece's ends it may hold
+/// roots of `F` that other pieces read too. Where along it the piece's
+/// root stands is what the meter could not read to the band.
+///
+/// Only a walk makes one: the meter's bound is the walk's own reading,
+/// which a reader of the two scalars cannot make again.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct Located<T> {
+    root: T,
+    slack: Bisected<T>,
+}
+
+impl<T: Real> Located<T> {
+    /// The root the walk bisected.
+    pub const fn root(&self) -> T {
+        self.root
+    }
+
+    /// The parameters that hold the piece's root, ascending.
+    pub const fn ends(&self) -> (T, T) {
+        self.slack.ends()
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.slack.length()
+    }
+}
+
+impl<T: Real> Walk<T> {
+    /// A walk that stopped at its first refusal, which therefore refused
+    /// nothing it answers, as [`Touching`].
+    fn held(self) -> Touching<T> {
+        // At most `2N ≤ 2·MAX_DEGREE` roots: the walk's degree check held.
+        Touching {
+            roots: Roots::of(&self.roots)
+                .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity")),
+            touches: self.touches,
+        }
+    }
 }
 
 /// **[`certified_subdivision`] that places a touch** where the walk
@@ -708,10 +795,10 @@ pub fn certified_subdivision<T: Decide>(
 /// whose ends read one side. Let `G = ±F` be positive at those ends, and
 /// `c` the least `G″` on the piece, from the same Taylor terms and
 /// charges as the monotone reading. Where `c` and the slopes `G′` toward
-/// the extremum at the ends read positive (`convex`), the piece holds
-/// `G`'s one extremum `θ*` and no root or two (a double root counted
-/// twice). `θ*` is bisected on `F′`, and the residual there is read
-/// (`side`).
+/// the extremum at the ends, each moved toward zero by its bound, read
+/// positive (`convex`), the piece holds `G`'s one extremum `θ*` and no
+/// root or two (a double root counted twice). `θ*` is bisected on `F′`
+/// as read, and the residual there is read (`side`).
 ///
 /// - **ON** (the zero band). `G″ ≥ c > 0` on the piece, read, so `G` is
 ///   convex there with its least at its one extremum, and
@@ -757,12 +844,12 @@ pub fn certified_subdivision_touching<T: Decide>(
     touch: &TouchRows,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, None, Some(touch), band)
+    subdivision(terms, residual, frame, rows, None, Some(touch), false, band).map(Walk::held)
 }
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
 /// given ([`certified_subdivision_touching`]).
-#[allow(clippy::too_many_lines)] // one walk: the cut, the pieces, the bisection
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one walk: the cut, the pieces, the bisection
 fn subdivision<T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
@@ -770,33 +857,76 @@ fn subdivision<T: Decide>(
     rows: &SubdivisionRows,
     slack: Option<&RootSlack<'_, T>>,
     touch: Option<&TouchRows>,
+    past: bool,
     band: Band,
-) -> Result<Touching<T>, RootRefusal> {
+) -> Result<Walk<T>, RootRefusal> {
     let SubdivisionFrame {
         t0,
         t1,
         speed_hi,
-        noise,
         f_per_metre,
         f_per_metre_hi,
         residual_reach,
+        ..
     } = *frame;
     let two = T::from_f64(2.0);
-    let (degree, fourth_hi) = match terms {
-        Terms::Harmonics(f) => (f.degree.min(4), f.fourth_bound(noise)),
+    // How `|F⁗|` is bounded: a polynomial's by its coefficients, over
+    // every angle; a local reading's as its door says.
+    let (degree, top) = match terms {
+        Terms::Poly(f) => (
+            f.degree(),
+            Fourth::Everywhere {
+                bound: f.fourth_bound(),
+                per_metre: None,
+            },
+        ),
         Terms::Local(local) => (local.degree, local.fourth),
     };
     let n_deg = usize::from(degree);
     // `F` and its first three derivatives at `t`, each with a bound on
     // its distance from the true one: the door's jet where it reads `F`
-    // locally, else the harmonics' ([`TrigPoly::taylor_at`]).
-    let taylor = |t: T| -> [(T, T); 4] {
+    // locally, else the polynomial's at the point.
+    let read = match terms {
+        Terms::Local(Local {
+            at: LocalJet::Read(read),
+            ..
+        }) => {
+            if slack.is_some() || touch.is_some() {
+                return Err(RootFault::UnchargedJet.into());
+            }
+            Some(read)
+        }
+        _ => None,
+    };
+    // A charged jet, which every reader of a term's bound reads: the slack
+    // meter and the touch reader, which a `Read` jet never reaches (above).
+    let taylor = |t: T| -> [Rounded<T>; 4] {
         match terms {
-            Terms::Local(local) => (local.at)(t).map(|r| (r.value, r.error)),
-            Terms::Harmonics(f) => f.taylor_at(t, noise),
+            Terms::Local(Local {
+                at: LocalJet::Charged(jet),
+                ..
+            }) => jet(t),
+            Terms::Poly(f) => f.jet_at(t),
+            Terms::Local(Local {
+                at: LocalJet::Read(_),
+                ..
+            }) => unreachable!("a read jet is refused before a charged reader"),
         }
     };
-    let (six, twenty_four) = (T::from_f64(6.0), T::from_f64(24.0));
+    // `F` at `t` and the Taylor bounds over the piece of half-width `w`
+    // about it, on the jet as the door reads it.
+    let piece_at = |t: T, top: T, w: T| -> (T, Taylor<T>) {
+        match read {
+            Some(read) => {
+                let jet = read(t);
+                (jet[0], Taylor::of_values(jet, top, w))
+            }
+            None => {
+                let jet = taylor(t);
+                (jet[0].value, Taylor::over(jet, top, w))
+            }
+        }
+    };
     let definitely_as = |row, m: T| matches!(decide(row, Margin::of(m), band), Ok(Sign::Positive));
     // The first reading in the band's gap at a cut the walk tried: what a
     // walk that can cut nowhere definite refuses on.
@@ -822,13 +952,13 @@ fn subdivision<T: Decide>(
     // `θ` is an angle by construction: one turn of it, cut and closed.
     let turn = Period::<T>::angle();
     let n = SUBDIVISION_START;
-    let piece = turn.length() / T::from_f64(f64::from(n));
+    let piece = turn.length() / T::integer(n);
     let base = (t0 + t1) / two - turn.half();
     let mut ends: Vec<(T, Sign)> = (0..n)
         .filter_map(|k| {
-            let from = base + piece * T::from_f64(f64::from(k));
+            let from = base + piece * T::integer(k);
             SPLITS.iter().find_map(|&share| {
-                let t = from + piece * T::from_f64(share);
+                let t = from + piece * T::lit(share);
                 side(t).map(|s| (t, s))
             })
         })
@@ -858,112 +988,174 @@ fn subdivision<T: Decide>(
     let mid = geom::mid_param(t0, t1);
     let reported = |t: T| geom_core::period::Period::angle().near(t, mid);
     let mut roots: Vec<T> = Vec::new();
+    let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
-    let walk = bisect(pieces, |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
+    // A piece neither settled nor refused: cut at a share whose sign is
+    // definite, until its arc length is inside the band.
+    let cut_piece = |l: T, sl: Sign, r: T, sr: Sign| {
+        if !definitely_as(rows.width(), speed_hi * (r - l)) {
+            return Step::Stop((None, Unsettled::Tangency.into()));
+        }
+        first_in_gap.set(None);
+        let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
+            let c = l + (r - l) * T::lit(share);
+            side(c).map(|s| (c, s))
+        }) else {
+            return Step::Stop((None, uncut()));
+        };
+        Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
+    };
+    let mut visit = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| {
         let half = (r - l) / two;
         let m = l + half;
-        // The true `F`'s derivatives at `m`, each widened by its bound.
-        let [(f0, e0), (f1, e1), (f2, e2), (f3, e3)] = taylor(m);
-        let (d1_lo, d1_hi) = (f1.abs() - e1, f1.abs() + e1);
-        let d2_hi = f2.abs() + e2;
-        let d3_hi = f3.abs() + e3;
-        let fall = d1_hi * half
-            + d2_hi * half.powi(2) / two
-            + d3_hi * half.powi(3) / six
-            + fourth_hi * half.powi(4) / twenty_four;
-        let clear = (f0.abs() - fall - e0) / f_per_metre_hi;
+        // The piece's bound on `|F⁗|` and its ceiling on `|F|` per metre
+        // of residual: the everywhere bound and the door's ceiling per
+        // piece, else the frame's ([`Fourth::Everywhere`]); or the door's
+        // bound per piece and the frame's ceiling ([`Fourth::PerPiece`]).
+        let (fourth_hi, f_per_metre_hi) = match top {
+            Fourth::Everywhere { bound, per_metre } => (
+                bound,
+                per_metre.map_or(f_per_metre_hi, |over| over(m, half)),
+            ),
+            Fourth::PerPiece(cell) => {
+                let fourth = match (cell.over)(m, half) {
+                    Some(bound) => bound,
+                    None => {
+                        // Decided on its value alone: `|F|` moves at most
+                        // `slope_hi` per radian, and the piece is clear or cut.
+                        let clear = (piece_at(m, T::zero(), T::zero()).0.abs()
+                            - cell.slope_hi * half)
+                            / f_per_metre_hi;
+                        let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
+                        if definitely_as(rows.clear(), clear) {
+                            return Step::Settled;
+                        }
+                        return cut_piece(l, sl, r, sr);
+                    }
+                };
+                (fourth, f_per_metre_hi)
+            }
+        };
+        // The true `F` over the piece, from its jet at `m`.
+        let (_, piece) = piece_at(m, fourth_hi, half);
+        let clear = piece.least / f_per_metre_hi;
         let clear = residual_reach.map_or(clear, |reach| clear.min(reach));
         if definitely_as(rows.clear(), clear) {
             return Step::Settled;
         }
-        let most_bend = d2_hi + d3_hi * half + fourth_hi * half.powi(2) / two;
-        let least_slope =
-            d1_lo - d2_hi * half - d3_hi * half.powi(2) / two - fourth_hi * half.powi(3) / six;
-        if definitely_as(rows.monotone(), speed_hi * least_slope / most_bend) {
+        let least_slope = piece.least_slope;
+        if definitely_as(rows.monotone(), speed_hi * least_slope / piece.most_bend) {
             if sl == sr {
                 return Step::Settled;
             }
             // Bisected on the residual evaluated at the point, not on `F`
-            // from its harmonics: the two share their zero set, and near a
-            // graze `|F′|` is small enough that the harmonics' rounding
+            // from its coefficients: the two share their zero set, and near
+            // a graze `|F′|` is small enough that their rounding
             // moves `F`'s sign change along the arc by more than the band.
-            let close = |l: T, r: T| sign_change(residual, l, r);
-            let nearer = |(lo, hi): (T, T)| {
-                let (at_lo, at_hi) = (reported(lo), reported(hi));
-                (residual(at_lo).abs() - residual(at_hi).abs()).select_le_zero(at_lo, at_hi)
-            };
-            let on = |t: T| {
-                matches!(
-                    decide(rows.side(), Margin::of(residual(t)), band),
-                    Ok(Sign::Zero)
-                )
+            let close = |l: T, r: T| {
+                let side =
+                    |t: T| geom_core::k_stats::prove(BISECTED_SIDE, Margin::sign_of(residual(t)));
+                let start = match side(l) {
+                    Ok(s @ (Sign::Positive | Sign::Negative)) => s,
+                    _ => sl,
+                };
+                sign_change(&|t| Side::of(side(t), start), (l, r))
             };
             let (lo, hi) = close(l, r);
-            // Re-read once, not a minimum (`scripts/gates/argmin-folds.tsv`,
-            // recompute): the root off its line is closed again on the
-            // moved piece, and no two candidates are compared.
-            let mut root = nearer((lo, hi));
-            if !on(root) {
-                // Moved by the turn it is reported at, which is `2π` only to
-                // rounding, the root stands on a line read with rounding of
-                // its own: the bracket is closed again on the piece moved
-                // by that turn, on the scalars the root is reported at.
-                let turn = lo - reported(lo);
-                root = nearer(close(l - turn, r - turn));
-                match decide(rows.side(), Margin::of(residual(root)), band) {
-                    Ok(Sign::Zero) => {}
-                    Err(diag) => return Step::Stop(RootRefusal::Touch(diag)),
-                    // Definitely off beside a sign change: the residual's
-                    // step between adjacent scalars is past the band.
-                    Ok(Sign::Positive | Sign::Negative) => {
-                        return Step::Stop(Unsettled::Meter { row: rows.side() }.into());
-                    }
+            // A root is reported on the copy of the turn nearest the arc's
+            // midpoint, and a turn is `2π` only to rounding: the residual
+            // at a scalar of that copy is not the one the bisection read a
+            // turn away. So a root reported a turn from where it was found
+            // is bisected again on its piece moved to that copy, and its
+            // bracket's ends are two scalars of the copy it is reported
+            // on, with the sign change read at them. The copy is the one
+            // `near` names the root by, by its one decision, and both ends
+            // are moved by that count.
+            let (lo, hi) = match turn.near_turns(lo, mid) {
+                Some(0) => (lo, hi),
+                Some(k) => {
+                    let by = turn.times(k);
+                    close(l + by, r + by)
+                }
+                None => (T::from_f64(f64::NAN), T::from_f64(f64::NAN)),
+            };
+            let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
+            let bracket = Bisected { lo, hi, speed_hi };
+            match decide(rows.side(), Margin::of(residual(root)), band) {
+                Ok(Sign::Zero) => {}
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                // Definitely off beside a sign change: the residual's
+                // step between adjacent scalars is past the band.
+                Ok(Sign::Positive | Sign::Negative) => {
+                    return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
                 }
             }
             if let Some(meter) = slack {
                 // `|F|` at the root, true to within `reach`: the true root
                 // lies within `reach / L` of it wherever `|F′| ≥ L` holds
-                // that far. `L` is read on a window about the root twice
-                // that width at the root's own slope — valid when the
-                // slack it gives fits inside it — and otherwise on the
-                // whole piece, which holds the true root.
+                // that far ([`RootSlack`]).
                 let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
-                let [_, (g1, e1), (g2, e2), (g3, e3)] = taylor(root);
-                let near = g1.abs() - e1;
-                let w = (two * reach / near).min(half).max(T::zero());
-                let window = near
-                    - (g2.abs() + e2) * w
-                    - (g3.abs() + e3) * w.powi(2) / two
-                    - fourth_hi * w.powi(3) / six;
-                let lever =
-                    (reach - window * w).select_le_zero(window.max(least_slope), least_slope);
+                let at_root = taylor(root);
+                let lever = at_root[1]
+                    .divisor(ROOT_SLOPE_ROOM)
+                    .map_or(least_slope, |_| {
+                        // Any width will do: `reach ≤ window · w` below is
+                        // what admits the window's slope. The room is the one
+                        // the divisor just read positive.
+                        let w = (two * reach / at_root[1].room()).min(half);
+                        let window = Taylor::over(at_root, fourth_hi, w).least_slope;
+                        (reach - window * w).select_le_zero(window.max(least_slope), least_slope)
+                    });
                 let arc = speed_hi * reach / lever;
                 match decide(meter.row, Margin::of(arc), band) {
                     Ok(Sign::Zero | Sign::Negative) => {}
                     Ok(Sign::Positive) | Err(_) => {
-                        return Step::Stop(Unsettled::Meter { row: meter.row }.into());
+                        // The true root lies within the slack of it.
+                        let slack = reach / lever;
+                        return Step::Stop((
+                            Some(Located {
+                                root,
+                                slack: Bisected {
+                                    lo: root - slack,
+                                    hi: root + slack,
+                                    speed_hi,
+                                },
+                            }),
+                            Unsettled::Meter { row: meter.row }.into(),
+                        ));
                     }
                 }
             }
             roots.push(root);
+            brackets.push(bracket);
             return Step::Settled;
         }
         if let Some(touch) = touch
             && sl == sr
         {
-            let toward = if sl == Sign::Positive {
-                T::one()
-            } else {
-                T::zero() - T::one()
-            };
+            // `G = ±F`, positive at the piece's ends.
+            let oriented = |r: Rounded<T>| if sl == Sign::Positive { r } else { -r };
             let exactly = |x: T| geom_core::k_stats::prove(touch.convex(), Margin::of(x)).ok();
-            let curve = toward * f2 - e2 - d3_hi * half - fourth_hi * half.powi(2) / two;
-            let slope = |t: T| toward * taylor(t)[1].0;
+            // A lower bound on `G″` over the piece where it is positive,
+            // the one place it is read.
+            let curve = oriented(taylor(m)[2]).toward_zero() - piece.bend_drift;
+            // Locates `θ*` and bounds nothing: the spread charges `F′`'s
+            // bound, and the end signs are proved past it below.
+            let slope = |t: T| oriented(taylor(t)[1]).value;
+            let slope_past_its_bound = |t: T| exactly(oriented(taylor(t)[1]).toward_zero());
             if exactly(curve) == Some(Sign::Positive)
-                && exactly(slope(l)) == Some(Sign::Negative)
-                && exactly(slope(r)) == Some(Sign::Positive)
+                && slope_past_its_bound(l) == Some(Sign::Negative)
+                && slope_past_its_bound(r) == Some(Sign::Positive)
             {
-                let (lo, hi) = sign_change(&slope, l, r);
+                let (lo, hi) = sign_change(
+                    &|t| {
+                        Side::of(
+                            geom_core::k_stats::prove(TURN_SLOPE, Margin::sign_of(slope(t))),
+                            Sign::Negative,
+                        )
+                    },
+                    (l, r),
+                );
                 let at = (lo + hi) / two;
                 if matches!(
                     decide(rows.side(), Margin::of(residual(at)), band),
@@ -973,9 +1165,10 @@ fn subdivision<T: Decide>(
                     // least near `θ*`: where `G ≤ 0`, `|F|` is at most
                     // the fall, and the residual at most that over the
                     // floor.
-                    let [(g0, e0), (g1, e1), _, _] = taylor(at);
-                    let slope_hi = g1.abs() + e1;
-                    let fall = (e0 - toward * g0).max(T::zero()) + slope_hi.powi(2) / (two * curve);
+                    let [g0, g1, _, _] = taylor(at);
+                    let slope_hi = g1.magnitude();
+                    let fall = (-oriented(g0)).upper_end().max(T::zero())
+                        + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
                             touches.push(Touch {
@@ -984,7 +1177,7 @@ fn subdivision<T: Decide>(
                             });
                             return Step::Settled;
                         }
-                        Err(diag) => return Step::Stop(RootRefusal::Touch(diag)),
+                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
                         Ok(Sign::Positive | Sign::Negative) => {}
                     }
                 }
@@ -993,37 +1186,57 @@ fn subdivision<T: Decide>(
         // The clear margin is a lower bound on the residual, not a
         // reading of it: a looser bound reads it lower, so where it falls
         // says how good the bound is, not how near the carrier passes.
-        if !definitely_as(rows.width(), speed_hi * (r - l)) {
-            return Step::Stop(Unsettled::Tangency.into());
+        cut_piece(l, sl, r, sr)
+    };
+    // Read past: a refused piece is recorded and the walk goes on. Each
+    // window is the piece, or a root's slack, where its meetings lie, its
+    // middle within half a turn of the arc's (the piece moved by the turn
+    // its middle is reported at).
+    let mut refused: Vec<Refused<T>> = Vec::new();
+    let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
+        let ((l, _), (r, _)) = piece;
+        match (visit(piece), past) {
+            (Step::Settled, _) => Step::Settled,
+            (Step::Halve(halves), _) => Step::Halve(halves),
+            (Step::Stop((_, why)), false) => Step::Stop(why),
+            (Step::Stop((window, why)), true) => {
+                let middle = l + (r - l) / two;
+                let moved = middle - reported(middle);
+                let at = window.map_or((l - moved, r - moved), |w| w.ends());
+                refused.push((at, why, window));
+                Step::Settled
+            }
         }
-        first_in_gap.set(None);
-        let Some((c, sc)) = SPLITS.iter().find_map(|&share| {
-            let c = l + (r - l) * T::from_f64(share);
-            side(c).map(|s| (c, s))
-        }) else {
-            return Step::Stop(uncut());
-        };
-        Step::Halve([((l, sl), (c, sc)), ((c, sc), (r, sr))])
     });
     match walk {
         Ok(None) => {}
         Ok(Some(why)) => return Err(why),
         Err(_) => return Err(Unsettled::Exhausted.into()),
     }
+    if !refused.is_empty() {
+        // The count inside a window is unknown: the turn's parity and
+        // degree are not read.
+        return Ok(Walk {
+            roots,
+            brackets,
+            touches,
+            refused,
+        });
+    }
     // Round the closed turn the ends' signs change an even number of
     // times, and every change on a monotone piece was bisected; an odd
     // count therefore means a change on a piece read CLEAR — the residual
-    // and its harmonics disagreeing by more than `noise` — and more than
+    // and `F` disagreeing by more than their bounds — and more than
     // `2N` is more than a degree-`N` polynomial has. Either way a root was
     // lost or invented, and nothing is certified.
     if roots.len() + 2 * touches.len() > 2 * n_deg || roots.len() % 2 == 1 {
         return Err(RootFault::ImpossibleCount.into());
     }
-    // At most `2N ≤ 2·MAX_DEGREE` roots: the capacity holds them.
-    Ok(Touching {
-        roots: Roots::of(&roots)
-            .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity")),
+    Ok(Walk {
+        roots,
+        brackets,
         touches,
+        refused,
     })
 }
 
@@ -1043,6 +1256,7 @@ mod subdivision_guard_rows {
 
     use core::f64::consts::PI;
 
+    use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
     const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
@@ -1057,19 +1271,81 @@ mod subdivision_guard_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
         };
-        certified_subdivision(
-            Terms::Harmonics(f),
-            residual,
-            &frame,
-            &ROWS,
-            None,
-            Band::new(eps, 10.0 * eps).unwrap(),
+        f.read(noise, |terms| {
+            certified_subdivision(
+                terms,
+                residual,
+                &frame,
+                &ROWS,
+                None,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        })
+    }
+
+    /// **The walk reads the polynomial along the conic at the point**
+    /// ([`Terms::Poly`]): an ellipse of semi-axes `1e4` and `3e3`, held on
+    /// its arc at its vertex, against a sphere of radius `0.5` whose
+    /// centre stands `0.3` off the vertex across the ellipse's plane. Its
+    /// form's coefficients are of the semi-axes' size, so its whole-turn
+    /// noise stands past the band (asserted), while each value read
+    /// beside the vertex carries the bound that holds there. The walk
+    /// certifies the two crossings, each on the sphere. Red where the
+    /// arm reads a whole-turn noise in place of the point's bound.
+    #[test]
+    fn the_walk_reads_the_polynomial_at_the_point() {
+        let (a, b) = (1e4, 3e3);
+        let anchor = geom_core::Point3::new(3.0, -2.0, 1.0);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let ellipse = geom::Curve3::ellipse_anchored(
+            anchor,
+            n,
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
         )
+        .unwrap();
+        let conic = ellipse.conic().unwrap();
+        let (centre, r) = (anchor + n * 0.3, 0.5);
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(centre, n, geom_core::Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let form = crate::conic_sphere_form(conic, centre, r);
+        assert!(
+            form.f.noise() > 1e-12,
+            "the whole-turn noise {:e} stands past the band",
+            form.f.noise()
+        );
+        let wa = 4.0 / b;
+        let frame = SubdivisionFrame {
+            t0: -wa,
+            t1: wa,
+            speed_hi: conic.speed_hi(),
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| crate::implicit_residual(&sphere, conic.point_at(t));
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let got = certified_subdivision(Terms::Poly(&form.f), &residual, &frame, &ROWS, None, band);
+        let Ok(Roots::Certified(found)) = got else {
+            panic!("the walk did not certify the two crossings: {got:?}")
+        };
+        assert_eq!(found.count(), 2, "{:?}", found.roots());
+        for &t in found.roots() {
+            assert!(
+                residual(t).abs() <= band.zero(),
+                "a root off the sphere at {t}"
+            );
+            assert!(
+                (t.abs() * b - 0.4).abs() < 1e-3,
+                "a root at {t}, not at ±0.4/b"
+            );
+        }
     }
 
     /// The residual's sign changes round the turn, read on a grid fine
@@ -1159,8 +1435,8 @@ mod subdivision_guard_rows {
     fn a_fourth_harmonic_graze_is_not_read_clear() {
         let piece = core::f64::consts::TAU / f64::from(SUBDIVISION_START);
         let (l, r) = (
-            (-PI + piece * 7.0) + piece * SPLITS[0],
-            (-PI + piece * 8.0) + piece * SPLITS[0],
+            (-PI + piece * 7.0) + piece * SPLITS[0].get(),
+            (-PI + piece * 8.0) + piece * SPLITS[0].get(),
         );
         let at = l + (r - l) / 2.0;
         let (s3, c3) = (3.0 * at).sin_cos();
@@ -1178,13 +1454,14 @@ mod subdivision_guard_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise: 0.0,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
         };
         let band = Band::new(1e-9, 1e-8).unwrap();
-        match certified_subdivision(Terms::Harmonics(&f), &value, &frame, &ROWS, None, band) {
+        match f.read(0.0, |terms| {
+            certified_subdivision(terms, &value, &frame, &ROWS, None, band)
+        }) {
             Ok(Roots::Certified(found)) => {
                 let count = found.count();
                 assert_eq!(count, truth, "certified {count} roots of {truth}");
@@ -1245,6 +1522,321 @@ mod subdivision_guard_rows {
             }
             other => panic!("{other:?} for a residual crossing twice, once at a"),
         }
+    }
+
+    /// **A touch's fall charges `F`'s own bound at the extremum.**
+    /// `F = 1 − cos(θ − 0.3) + 10⁻¹¹` read locally, a hair off zero at its
+    /// least: read exactly, the piece about the least is one touch. With
+    /// `F` within `2·10⁻⁸` there (two escalation bands), `F` may reach
+    /// `−2·10⁻⁸` between the roots that bound admits, so the fall is past
+    /// the band and no touch is placed. Read at the fall's other end
+    /// (`−G − e₀`) the bound drops out and the touch stands on a value
+    /// the reading does not hold.
+    #[test]
+    fn a_touchs_fall_charges_the_values_bound() {
+        let (eps, a, delta) = (1e-9, 0.3, 1e-11);
+        let touching = |e0: f64| {
+            let jet = move |t: f64| {
+                let (s, c) = (t - a).sin_cos();
+                let mut terms = [1.0 - c + delta, s, c, -s].map(Rounded::exact);
+                terms[0].error = e0;
+                terms
+            };
+            let frame = SubdivisionFrame {
+                t0: -0.5,
+                t1: 0.5,
+                speed_hi: 1.0,
+                f_per_metre: 1.0,
+                f_per_metre_hi: 1.0,
+                residual_reach: None,
+            };
+            certified_subdivision_touching(
+                Terms::Local(Local {
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: f64| 1.0 - (t - a).cos() + delta,
+                &frame,
+                &crate::rows::COPLANAR,
+                &crate::rows::COPLANAR_TOUCH,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+            .map(|t| t.touches.len())
+        };
+        let exact = touching(0.0);
+        assert!(
+            matches!(exact, Ok(1)),
+            "{exact:?}: an exact reading of the least is one touch"
+        );
+        let charged = touching(2e-8);
+        assert!(
+            !matches!(charged, Ok(n) if n > 0),
+            "{charged:?}: a touch placed where F's bound reaches two bands past zero"
+        );
+    }
+
+    /// **A root whose own slope has no room is metered on its piece.**
+    /// `F = sin(θ − 0.3)` read locally, its jet exact but for `F′` within
+    /// `10⁻⁶` of a root, where the bound is `2` against a slope of `1`:
+    /// the root's reading does not hold `F′` off zero, though each piece's
+    /// midpoint reads it monotone. The slack is then the residual's bound
+    /// over the piece's least slope (about `0.9`): `10⁻¹²` is inside the
+    /// band and the roots are certified; `10⁻⁷`, ten bands, refuses the
+    /// meter. Read on the root's own negative room, the second's arc is
+    /// negative and it is certified.
+    /// **A jet read with no claim on its rounding is refused by a walk
+    /// that charges it** ([`LocalJet::Read`], [`RootFault::UnchargedJet`]):
+    /// the same `sin (θ − a)` handed as a `Read` jet to a walk with a
+    /// root-slack meter is a kernel fault, not an answer; with no meter it
+    /// answers its two roots.
+    #[test]
+    fn a_read_jet_handed_to_a_metered_walk_is_a_fault() {
+        let eps = 1e-9;
+        let a = 0.3;
+        let read = |t: f64| {
+            let (s, c) = (t - a).sin_cos();
+            [s, c, -s, -c]
+        };
+        let frame = SubdivisionFrame {
+            t0: -0.5,
+            t1: 0.5,
+            speed_hi: 1.0,
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| Rounded::exact((t - a).sin());
+        let walk = |slack: Option<&RootSlack<'_, f64>>| {
+            certified_subdivision(
+                Terms::Local(Local {
+                    at: LocalJet::Read(&read),
+                    fourth: Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: f64| (t - a).sin(),
+                &frame,
+                &ROWS,
+                slack,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        };
+        let meter = RootSlack {
+            row: "half_angle_guard_root_slack",
+            residual: &residual,
+            f_per_metre_hi: 1.0,
+        };
+        assert!(
+            matches!(
+                walk(Some(&meter)),
+                Err(RootRefusal::Fault(RootFault::UnchargedJet))
+            ),
+            "a metered walk on a read jet answered"
+        );
+        match walk(None) {
+            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
+            other => panic!("{other:?} for the read jet with no meter"),
+        }
+    }
+
+    #[test]
+    fn a_root_slope_inside_its_bound_is_metered_on_the_piece() {
+        let eps = 1e-9;
+        let a = 0.3;
+        let jet = |t: f64| {
+            let (s, c) = (t - a).sin_cos();
+            let mut terms = [s, c, -s, -c].map(Rounded::exact);
+            terms[1].error = if s.abs() < 1e-6 { 2.0 } else { 0.0 };
+            terms
+        };
+        let metered = |bound: f64| {
+            let frame = SubdivisionFrame {
+                t0: -0.5,
+                t1: 0.5,
+                speed_hi: 1.0,
+                f_per_metre: 1.0,
+                f_per_metre_hi: 1.0,
+                residual_reach: None,
+            };
+            let residual = |t: f64| Rounded {
+                value: (t - a).sin(),
+                error: bound,
+            };
+            certified_subdivision(
+                Terms::Local(Local {
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: 1.0,
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: f64| (t - a).sin(),
+                &frame,
+                &ROWS,
+                Some(&RootSlack {
+                    row: "half_angle_guard_root_slack",
+                    residual: &residual,
+                    f_per_metre_hi: 1.0,
+                }),
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        };
+        match metered(1e-12) {
+            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
+            other => panic!("{other:?} for a slack inside the band on the piece's slope"),
+        }
+        assert!(
+            matches!(
+                metered(1e-7),
+                Err(RootRefusal::Unsettled(Unsettled::Meter {
+                    row: "half_angle_guard_root_slack"
+                }))
+            ),
+            "a slack of ten bands on the piece's slope is certified"
+        );
+    }
+
+    /// **The piece's slope is the lever, not the root's unbounded one.**
+    /// `F = sin(θ − 0.3)` read locally; within `10⁻⁶` of a root the jet
+    /// reads `F′` as `2.9 cos` under a bound of `3`, which holds the
+    /// true slope of `±1` and does not hold `F′` off zero. A residual bound
+    /// of `2·10⁻⁹` over the piece's least slope (about `0.96`) is an arc
+    /// of two zero bands, which is not inside the band, so the meter
+    /// refuses. Read on the root's own value (`2.9`) or its magnitude
+    /// (`5.9`), the arc is under one band and the roots are certified on
+    /// a slope the reading does not hold.
+    #[test]
+    fn a_root_slope_inside_its_bound_is_not_read_as_the_lever() {
+        let eps = 1e-9;
+        let a = 0.3;
+        let jet = |t: f64| {
+            let (s, c) = (t - a).sin_cos();
+            let (off, wide) = if s.abs() < 1e-6 {
+                (1.9 * c.signum(), 3.0)
+            } else {
+                (0.0, 0.0)
+            };
+            [(s, 0.0), (c + off, wide), (-s, 0.0), (-c, 0.0)]
+                .map(|(value, error)| Rounded { value, error })
+        };
+        let frame = SubdivisionFrame {
+            t0: -0.5,
+            t1: 0.5,
+            speed_hi: 1.0,
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| Rounded {
+            value: (t - a).sin(),
+            error: 2e-9,
+        };
+        let got = certified_subdivision(
+            Terms::Local(Local {
+                at: LocalJet::Charged(&jet),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: 1.0,
+                    per_metre: None,
+                },
+                degree: 1,
+            }),
+            &|t: f64| (t - a).sin(),
+            &frame,
+            &ROWS,
+            Some(&RootSlack {
+                row: "half_angle_guard_root_slack",
+                residual: &residual,
+                f_per_metre_hi: 1.0,
+            }),
+            Band::new(eps, 10.0 * eps).unwrap(),
+        );
+        assert!(
+            matches!(
+                got,
+                Err(RootRefusal::Unsettled(Unsettled::Meter {
+                    row: "half_angle_guard_root_slack"
+                }))
+            ),
+            "{got:?}: a slack of two bands on the piece's slope is certified"
+        );
+    }
+
+    /// **At `Interval`, a root slope whose enclosure holds zero is
+    /// metered on the piece too.** `F = sin(θ − 0.3)` read locally, the
+    /// jet's `F′` an enclosure `cos ± 2` within `10⁻⁶` of a root: it holds
+    /// zero, so it is no divisor, though each piece's midpoint reads `F`
+    /// monotone. The slack is the residual's bound over the piece's least
+    /// slope: `10⁻¹²` is inside the band and the roots are certified;
+    /// `10⁻⁷` refuses the meter. Divided by that enclosure, the window's
+    /// width is the whole line and the first refuses too.
+    #[test]
+    fn at_interval_a_root_slope_holding_zero_is_metered_on_the_piece() {
+        use geom_core::{Bounds, Interval, Real};
+        let eps = 1e-9;
+        let a = Interval::from_f64(0.3);
+        let zero = Interval::zero();
+        let jet = |t: Interval| {
+            let (s, c) = (t - a).sin_cos();
+            let c = if s.abs().hi() < 1e-6 {
+                c + Interval::from_bounds(-2.0, 2.0)
+            } else {
+                c
+            };
+            [s, c, zero - s, zero - c].map(|value| Rounded { value, error: zero })
+        };
+        let metered = |bound: f64| {
+            let frame = SubdivisionFrame {
+                t0: Interval::from_f64(-0.5),
+                t1: Interval::from_f64(0.5),
+                speed_hi: Interval::one(),
+                f_per_metre: Interval::one(),
+                f_per_metre_hi: Interval::one(),
+                residual_reach: None,
+            };
+            let residual = |t: Interval| Rounded {
+                value: (t - a).sin_cos().0,
+                error: Interval::from_f64(bound),
+            };
+            certified_subdivision(
+                Terms::Local(Local {
+                    at: LocalJet::Charged(&jet),
+                    fourth: crate::half_angle::Fourth::Everywhere {
+                        bound: Interval::one(),
+                        per_metre: None,
+                    },
+                    degree: 1,
+                }),
+                &|t: Interval| (t - a).sin_cos().0,
+                &frame,
+                &ROWS,
+                Some(&RootSlack {
+                    row: "half_angle_guard_root_slack",
+                    residual: &residual,
+                    f_per_metre_hi: Interval::one(),
+                }),
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        };
+        match metered(1e-12) {
+            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
+            other => panic!("{other:?} for a slack inside the band on the piece's slope"),
+        }
+        assert!(
+            matches!(
+                metered(1e-7),
+                Err(RootRefusal::Unsettled(Unsettled::Meter {
+                    row: "half_angle_guard_root_slack"
+                }))
+            ),
+            "a slack of ten bands on the piece's slope is certified"
+        );
     }
 
     /// **An odd count is not certified.** The harmonics read `sin θ`; the
@@ -1344,6 +1936,7 @@ mod review_5993_recut_rows {
 
     use core::f64::consts::PI;
 
+    use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
     const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
@@ -1353,7 +1946,6 @@ mod review_5993_recut_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise: 0.0,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
@@ -1365,14 +1957,16 @@ mod review_5993_recut_rows {
                 + f.cos[2] * (2.0 * t).cos()
                 + f.sin[2] * (2.0 * t).sin()
         };
-        certified_subdivision(
-            Terms::Harmonics(f),
-            &value,
-            &frame,
-            &ROWS,
-            None,
-            Band::new(eps, 10.0 * eps).unwrap(),
-        )
+        f.read(0.0, |terms| {
+            certified_subdivision(
+                terms,
+                &value,
+                &frame,
+                &ROWS,
+                None,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        })
     }
 
     fn sign_changes(f: &TrigPoly<f64>) -> usize {
@@ -1409,7 +2003,7 @@ mod review_5993_recut_rows {
                 let from = base + piece * f64::from(k);
                 !SPLITS.iter().any(|&s| {
                     matches!(
-                        decide(ROWS.side(), Margin::of(value(from + piece * s)), band),
+                        decide(ROWS.side(), Margin::of(value(from + piece * s.get())), band),
                         Ok(Sign::Positive | Sign::Negative)
                     )
                 })
@@ -1513,7 +2107,7 @@ mod review_5993_recut_rows {
         println!("double: dropped {} -> {got:?}", dropped(&f, eps));
         assert!(got.is_err(), "a double root certified: {got:?}");
         let piece = core::f64::consts::TAU / f64::from(SUBDIVISION_START);
-        let at = -PI + piece * 9.0 + piece * SPLITS[0];
+        let at = -PI + piece * 9.0 + piece * SPLITS[0].get();
         // sin(t − at) · 1e-3: roots at `at` and `at + π`.
         let (s, c) = at.sin_cos();
         let f = DegreeTwo::new(0.0, -1e-3 * s, 1e-3 * c, 0.0, 0.0).poly();
@@ -1534,6 +2128,7 @@ mod review3_fault_rows {
     //! frame charges that evaluation's rounding honestly: a door that does
     //! this is legal input, so a fault here is reachable.
 
+    use super::fixture::DegreeTwo;
     use super::*;
 
     const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
@@ -1596,7 +2191,6 @@ mod review3_fault_rows {
                     t0: -0.5,
                     t1: 0.5,
                     speed_hi: 1.0,
-                    noise: 16.0 * f64::EPSILON * sum,
                     f_per_metre: 1.0,
                     f_per_metre_hi: 1.0,
                     residual_reach: None,
@@ -1605,14 +2199,10 @@ mod review3_fault_rows {
                     ((s[2] * (2.0 * t).sin() + c[2] * (2.0 * t).cos()) + s[1] * t.sin())
                         + (c[1] * t.cos() + c[0])
                 };
-                let got = certified_subdivision(
-                    Terms::Harmonics(&f),
-                    &residual,
-                    &frame,
-                    &ROWS,
-                    None,
-                    band,
-                );
+                let noise = 16.0 * f64::EPSILON * sum;
+                let got = f.read(noise, |terms| {
+                    certified_subdivision(terms, &residual, &frame, &ROWS, None, band)
+                });
                 let key = match &got {
                     Ok(Roots::Certified(found)) => format!("certified {}", found.count()),
                     Ok(other) => format!("{other:?}").chars().take(12).collect(),
@@ -1629,5 +2219,139 @@ mod review3_fault_rows {
         }
         println!("{tally:#?}");
         assert!(faults.is_empty(), "legal residuals fault: {faults:?}");
+    }
+}
+
+/// **A trigonometric polynomial standing for a rounded `F`**, for the
+/// rows of the subdivision and its readers: its harmonics, the true `F`
+/// to within a declared `noise`, read as [`Local`].
+#[cfg(test)]
+pub(crate) mod fixture {
+    use super::{Local, MAX_DEGREE, Terms};
+    use geom_core::Rounded;
+
+    /// A trigonometric polynomial `Σₖ cos[k]·cos kθ + sin[k]·sin kθ` of
+    /// degree `degree ≤ MAX_DEGREE`; coefficients past `degree`, and
+    /// `sin[0]`, are not read.
+    pub(crate) struct TrigPoly<T> {
+        /// The cosine coefficients, by harmonic.
+        pub(crate) cos: [T; MAX_DEGREE + 1],
+        /// The sine coefficients, by harmonic.
+        pub(crate) sin: [T; MAX_DEGREE + 1],
+        /// The highest harmonic read.
+        pub(crate) degree: u8,
+    }
+
+    impl<T: geom_core::Real> TrigPoly<T> {
+        /// The harmonics `1..=N` read, `N` the degree capped at four, each
+        /// with its `k` as a scalar.
+        fn harmonics(&self) -> impl Iterator<Item = (usize, T)> {
+            (1..=self.degree.min(4)).map(|k| (usize::from(k), T::integer(k)))
+        }
+
+        /// **A bound on the true `F`'s `|F⁗|`** where the harmonics are
+        /// within `noise` of it: `Σ k⁴Aₖ`, the error charged at `N⁴·noise`
+        /// (Bernstein's inequality at degree `N`, carried on the top
+        /// harmonic's term).
+        pub(crate) fn fourth_bound(&self, noise: T) -> T {
+            let top = usize::from(self.degree.min(4));
+            self.harmonics().fold(T::zero(), |acc, (k, kf)| {
+                let amp = (self.cos[k].powi(2) + self.sin[k].powi(2)).sqrt();
+                let amp = if k == top { amp + noise } else { amp };
+                acc + kf.powi(4) * amp
+            })
+        }
+
+        /// **The polynomial read as the walk's [`Terms`] under `noise`**:
+        /// [`Terms::Local`] with its jet ([`Self::taylor_at`]), its `|F⁗|`
+        /// bound ([`Self::fourth_bound`]) and its degree, each under the
+        /// one `noise`, handed to `go`.
+        pub(crate) fn read<R>(&self, noise: T, go: impl FnOnce(Terms<'_, T>) -> R) -> R {
+            let jet = |t| self.taylor_at(t, noise);
+            go(Terms::Local(Local {
+                at: crate::half_angle::LocalJet::Charged(&jet),
+                fourth: crate::half_angle::Fourth::Everywhere {
+                    bound: self.fourth_bound(noise),
+                    per_metre: None,
+                },
+                degree: self.degree.min(4),
+            }))
+        }
+
+        /// **`F` and its first three derivatives at `t`**, each with a bound
+        /// on its distance from the true one where the harmonics are within
+        /// `noise` of it: the `k`-th derivative of an error bounded by
+        /// `noise` is bounded by `Nᵏ·noise` (Bernstein's inequality, degree
+        /// `N`). The `j`-th derivative's harmonic `k` is `kʲ` times the
+        /// harmonic turned by `jπ/2`: the four turns repeat with period four.
+        pub(crate) fn taylor_at(&self, t: T, noise: T) -> [Rounded<T>; 4] {
+            let mut sc = [(T::zero(), T::one()); MAX_DEGREE + 1];
+            for (k, kf) in self.harmonics() {
+                sc[k] = (kf * t).sin_cos();
+            }
+            let derivative = |j: u8| {
+                self.harmonics().fold(T::zero(), |acc, (k, kf)| {
+                    let (sk, ck) = sc[k];
+                    let (c, s) = (self.cos[k], self.sin[k]);
+                    let lever = kf.powi(i32::from(j));
+                    match j % 4 {
+                        0 => acc + lever * (c * ck + s * sk),
+                        1 => acc + lever * (s * ck - c * sk),
+                        2 => acc - lever * (c * ck + s * sk),
+                        _ => acc + lever * (c * sk - s * ck),
+                    }
+                })
+            };
+            let value = self.harmonics().fold(self.cos[0], |acc, (k, _)| {
+                acc + self.cos[k] * sc[k].1 + self.sin[k] * sc[k].0
+            });
+            let top = self.degree.min(4);
+            let deg = T::integer(top);
+            let charged = |value: T, order: i32| Rounded {
+                value,
+                error: deg.powi(order) * noise,
+            };
+            [
+                charged(value, 0),
+                charged(derivative(1), 1),
+                charged(derivative(2), 2),
+                charged(derivative(3), 3),
+            ]
+        }
+    }
+
+    /// A trigonometric polynomial of degree two,
+    /// `c₀ + c₁ cos θ + s₁ sin θ + c₂ cos 2θ + s₂ sin 2θ`: what
+    /// the ladder's quartic in the tangent half-angle describes.
+    #[derive(Clone, Copy)]
+    pub(crate) struct DegreeTwo<T> {
+        /// The constant.
+        pub(crate) c0: T,
+        /// The first harmonic's cosine coefficient.
+        pub(crate) c1: T,
+        /// The first harmonic's sine coefficient.
+        pub(crate) s1: T,
+        /// The second harmonic's cosine coefficient.
+        pub(crate) c2: T,
+        /// The second harmonic's sine coefficient.
+        pub(crate) s2: T,
+    }
+
+    impl<T: geom_core::Real> DegreeTwo<T> {
+        /// `c₀ + c₁ cos θ + s₁ sin θ + c₂ cos 2θ + s₂ sin 2θ`.
+        pub(crate) fn new(c0: T, c1: T, s1: T, c2: T, s2: T) -> Self {
+            Self { c0, c1, s1, c2, s2 }
+        }
+
+        /// The same polynomial as a [`TrigPoly`].
+        #[must_use]
+        pub(crate) fn poly(&self) -> TrigPoly<T> {
+            let z = T::zero();
+            TrigPoly {
+                cos: [self.c0, self.c1, self.c2, z, z],
+                sin: [z, self.s1, self.s2, z, z],
+                degree: 2,
+            }
+        }
     }
 }

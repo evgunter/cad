@@ -60,19 +60,22 @@ use crate::common::operands::half_round_end;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::battery::corner_config;
+use sweep::blend::battery::corner_independence;
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{
-    ALL_RECOURSES, BlendDecision, BlendError, CHAMFER_ARM_RECOURSE, CornerConfig,
+    ALL_RECOURSES, BlendDecision, BlendError, BlendSizeRefusal, CHAMFER_ARM_RECOURSE,
     FILLET3_ASSEMBLY_RECOURSE, FILLET3_BALL_ROOM_RECOURSE, FILLET3_CHAIN_RECOURSE,
     FILLET3_CLEARANCE_RECOURSE, FILLET3_CONVEXITY_RECOURSE, FILLET3_CORNER_INDEPENDENCE_RECOURSE,
     FILLET3_CORNER_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_KNIFE_RECOURSE,
-    FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
+    FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
+    FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, FILLET3_TURN_RECOURSE, KnifeRefusal,
+    UnbuiltEnd,
 };
+use sweep::test_support::dome_rims::EQUATOR;
+use sweep::test_support::lantern_rims::NECK;
+use sweep::test_support::waisted_rims::{BASE, WAIST};
 use sweep::test_support::{
-    ROD_FILLET, circle_arcs_at_z, cube, disc_of_arcs, dome, one_edge_rim_at, prism, realized,
-    rim_arcs_at, rod_creases, rod_with_flat, spool, waisted,
+    Cap, ROD_FILLET, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -209,8 +212,9 @@ fn carries(err: &BlendError, recourse: &str, what: &str) {
 /// this one, and is not pinned here.
 #[test]
 fn the_radius_recourse_reduces_to_a_radius_that_builds() {
-    let body = disc_of_arcs(2, 1.0, 1.0, tol());
-    let rim = circle_arcs_at_z(&body, 0.0);
+    let disc = keyed::disc_of_arcs(2, 1.0, 1.0, tol());
+    let rim = disc.cap_rim(0, Cap::Bottom);
+    let body = disc.body;
     let err = refusal(&body, &rim, 2.0, "r = 2 on a unit cylinder's rim", false);
     assert!(
         matches!(err, BlendError::RadiusHeadroom { .. }),
@@ -231,9 +235,10 @@ fn the_radius_recourse_reduces_to_a_radius_that_builds() {
 /// different body, and is not pinned here.
 #[test]
 fn the_clearance_recourse_reduces_to_a_blend_size_that_builds() {
-    let body = waisted(tol());
-    let rim = rim_arcs_at(&body, 1.0, 0.0);
-    assert_eq!(rim.len(), 2, "the base rim is seam-split");
+    let waisted = keyed::waisted(tol());
+    let rim = waisted.rim(0, BASE);
+    let body = waisted.body;
+    assert_eq!(rim.len(), 1, "the base rim is one closed edge");
     let err = refusal(&body, &rim, 0.5, "r = 0.5 on the base rim", false);
     assert!(
         matches!(
@@ -275,7 +280,7 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
         let (a, b) = topo::readback::edge_sides(&body, e).unwrap().faces();
         [a, b]
             .iter()
-            .all(|&f| matches!(body.face_surface(f), Some(geom::Surface::Cylinder { .. })))
+            .all(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
     };
     let edges = query::all_edges(&body);
     let kiss = *edges
@@ -302,8 +307,9 @@ fn lune_slit_plate() -> (Body<f64>, EdgeKey, EdgeKey) {
 /// refuses so, and the reduced radius builds and validates.
 #[test]
 fn the_ball_room_recourse_is_followed_by_a_ball_that_fits() {
-    let body = dome(1.0, tol());
-    let rim = [one_edge_rim_at(&body, 1.0, 0.0)];
+    let dome = keyed::dome(1.0, tol());
+    let rim = [dome.one_edge_rim(0, EQUATOR)];
+    let body = dome.body;
     let err = refusal(&body, &rim, 0.6, "a ball past half the sphere", false);
     assert!(
         matches!(
@@ -406,10 +412,10 @@ fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
         !FILLET3_CHAIN_RECOURSE.contains("EVERY corner"),
         "the retired clause is gone: {FILLET3_CHAIN_RECOURSE}"
     );
-    let d = dome(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     builds(
-        &d,
-        &[one_edge_rim_at(&d, 1.0, 0.0)],
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
         0.1,
         "a whole smooth rim",
     );
@@ -418,8 +424,7 @@ fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
 /// **`FILLET3_CORNER_RECOURSE` — the ends it names, each built, and the
 /// residue it names, refused.**
 ///
-/// An edge ending at a curved end face refuses as a run-out with this
-/// sentence. Its three positive clauses are then executed on a cube: the
+/// An edge ending at a curved end face refuses with this sentence. Its three positive clauses are then executed on a cube: the
 /// edge alone, cut off in the plane end faces at both ends; two edges
 /// of one corner whose feet on the third meet (a cube's, symmetric about
 /// it), meeting in a mitre, or stand clearly apart, the far band
@@ -432,10 +437,13 @@ fn the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds() {
     let (round, edge) = half_round_end();
     let err = refusal(&round, &[edge], 0.1, "a curved end face", false);
     assert!(
-        matches!(err, BlendError::UnsupportedRunOut { .. }),
-        "a curved end face is a run-out, got {err:?}"
+        matches!(
+            err,
+            BlendError::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { .. })
+        ),
+        "a curved end face, got {err:?}"
     );
-    carries(&err, FILLET3_CORNER_RECOURSE, "run-out");
+    carries(&err, FILLET3_CORNER_RECOURSE, "curved end face");
     let body = cube(1.0, tol());
     let edges = query::all_edges(&body);
     let corner = edges_at_first_vertex(&body);
@@ -477,8 +485,6 @@ fn the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds() {
     .expect("the mitre builds");
     let third = mitred
         .naming
-        .as_ref()
-        .expect("births")
         .meridian_remnants
         .iter()
         .find(|(_, source)| *source == corner[2])
@@ -488,10 +494,7 @@ fn the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds() {
     assert!(
         matches!(
             later,
-            BlendError::UnsupportedCorner {
-                corner: sweep::blend::CornerConfig::NEdgeVertex { valence: 4 },
-                ..
-            }
+            BlendError::UnbuiltEnd(UnbuiltEnd::Valence { valence: 4, .. })
         ),
         "the turn foot has four edges, got {later:?}"
     );
@@ -740,7 +743,7 @@ fn fillet_turn_recourse_at_a_box_corner() {
 /// uniform trivalent corner needs three faces all nearly parallel to
 /// one line — two faces nearly coplanar, or the apex of a tall, sharp
 /// three-sided pyramid — and no builder these rows use mints either. So
-/// the row runs the classifier both doors run (`battery::corner_config`)
+/// the row runs the classifier both doors run (`battery::corner_independence`)
 /// on such a trihedron, reads the refusal it carries, and executes each
 /// lever the sentence names on the same corner: a face tilted clear, a
 /// larger blend size, and the tolerance the ending offers.
@@ -748,13 +751,13 @@ fn fillet_turn_recourse_at_a_box_corner() {
 fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
     let vertex = topo::VertexKey::default();
     let band = Band::linear(tol()).unwrap();
-    let k = band.escalate() / band.zero();
+    let k = band.k();
     // `det(x, y, n) = n.z`, so the third face's tilt off the first is the
     // margin at size 1, inside the band.
     let t = (band.zero() + band.escalate()) / 2.0;
     let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
     let near = [x, y, Vec3::new((1.0 - t * t).sqrt(), 0.0, t)];
-    let err = corner_config(vertex, 3, 3, near, 1.0, band).unwrap_err();
+    let err = corner_independence(vertex, near, 1.0, band).unwrap_err();
     assert!(
         matches!(
             err,
@@ -771,19 +774,22 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
         "{text}"
     );
     // The faces tilted clear of one line.
-    corner_config(vertex, 3, 3, [x, y, Vec3::new(0.0, 0.0, 1.0)], 1.0, band)
+    corner_independence(vertex, [x, y, Vec3::new(0.0, 0.0, 1.0)], 1.0, band)
         .expect("an orthonormal corner passes");
     // A larger size, which the margin grows with.
-    corner_config(vertex, 3, 3, near, 2.0 * k, band).expect("the same corner at a larger size");
+    corner_independence(vertex, near, 2.0 * k, band).expect("the same corner at a larger size");
     // The tolerance the ending names, at the margin's own value.
     let offered: f64 = text
         .split_once("tighten the tolerance below ")
         .and_then(|(_, tail)| tail.strip_suffix(" m"))
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| panic!("the ending offers a valued tolerance: {text}"));
-    assert_eq!(offered, t / k, "{text}");
+    assert!(
+        geom_core::test_support::is_told_offer_of(offered, t / k),
+        "{text}"
+    );
     let tighter = Band::new(offered / 2.0, offered / 2.0 * k).unwrap();
-    corner_config(vertex, 3, 3, near, 1.0, tighter).expect("decided passing below the offer");
+    corner_independence(vertex, near, 1.0, tighter).expect("decided passing below the offer");
 }
 
 /// **`FILLET3_ASSEMBLY_RECOURSE` — the refusal it rides carries it, and
@@ -851,14 +857,15 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
          between two junctions has no built termination: {err:?}"
     );
     carries(&err, FILLET3_ASSEMBLY_RECOURSE, "unsupported chain");
-    // The corner clause's two conditions, each true of every corner the
-    // surgery carves and each a reader needs: a fully requested corner
-    // that is not trivalent, or is of mixed convexity, still refuses.
-    // Pinned one by one, so dropping either is red.
+    // The clause's conditions, each true of every open chain the surgery
+    // carves and each a reader needs: a link neither plane–plane nor a
+    // band of revolution between tangent junctions, or an end that is
+    // not a trivalent vertex between planes, still refuses. Pinned one
+    // by one, so dropping any is red.
     for condition in [
-        "trivalent plane\u{2013}plane vertices of one convexity",
-        "chains whose links share both faces",
-        "junction carry-through and the other run-outs are not implemented",
+        "chains of plane\u{2013}plane links",
+        "joined by bands of revolution where they meet tangentially",
+        "ending at trivalent vertices between planes",
     ] {
         assert!(
             FILLET3_ASSEMBLY_RECOURSE.contains(condition),
@@ -866,8 +873,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         );
     }
 
-    let d = dome(1.0, tol());
-    let equator = one_edge_rim_at(&d, 1.0, 0.0);
+    let d = keyed::dome(1.0, tol());
+    let equator = d.one_edge_rim(0, EQUATOR);
+    let d = d.body;
 
     let boxy = cube(1.0, tol());
     builds(
@@ -876,9 +884,9 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.1,
         "single plane–plane links at fully-requested corners",
     );
-    // The joined clause: a cube whose bottom side was authored as a
-    // declared straight continuation, its walls merged — two of its
-    // rims are two links each on one support pair.
+    // A cube whose bottom side was authored as a declared straight
+    // continuation, its walls merged: the continuation's vertex is
+    // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
     let joined: profile::ProfileLoop<f64> = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -913,24 +921,26 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         &merged,
         &query::all_edges(&merged),
         0.1,
-        "plane–plane links joined where consecutive links share both supports",
+        "plane–plane links of a merged continuation, each rim one link",
     );
     builds(&d, &[equator], 0.1, "a closed circular plane–sphere rim");
-    let body = waisted(tol());
-    let waist = rim_arcs_at(&body, 0.5, 0.5);
-    assert_eq!(waist.len(), 2, "the waist rim is seam-split");
+    let waisted = keyed::waisted(tol());
+    let waist = waisted.rim(0, WAIST);
+    let body = waisted.body;
+    assert_eq!(waist.len(), 1, "the waist rim is one closed edge");
     builds(
         &body,
         &waist,
         0.05,
         "a concave closed rim, on the other material side",
     );
-    let mut repaired = sweep::test_support::lantern(tol());
+    let lantern = sweep::test_support::keyed::lantern(tol());
+    let mut repaired = lantern.body.clone();
     repaired
         .merge_coplanar_faces(tol())
         .expect("the pole-split caps repair");
-    let neck = rim_arcs_at(&repaired, 1.0, 0.0);
-    assert_eq!(neck.len(), 2, "the repaired neck rim is still two arcs");
+    let neck = lantern.rim_in(&repaired, 0, NECK);
+    assert_eq!(neck.len(), 1, "the repaired neck rim is one closed edge");
     builds(
         &repaired,
         &neck,
@@ -976,10 +986,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     let err = refusal(&s, &torus_edges[..1], 0.05, "a torus-supported edge", false);
     carries(&err, FILLET3_SPINE_KIND_RECOURSE, "spine unsupported");
 
-    let coaxial = dome(1.0, tol());
+    let coaxial = keyed::dome(1.0, tol());
     builds(
-        &coaxial,
-        &[one_edge_rim_at(&coaxial, 1.0, 0.0)],
+        &coaxial.body,
+        &[coaxial.one_edge_rim(0, EQUATOR)],
         0.1,
         "a rim between two coaxial surfaces of revolution",
     );
@@ -1006,10 +1016,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
 /// and a rounded outline's top, and each chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
-    let d = dome(1.0, tol());
+    let d = keyed::dome(1.0, tol());
     let err = refusal(
-        &d,
-        &[one_edge_rim_at(&d, 1.0, 0.0)],
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
         0.1,
         "chamfering a plane–sphere rim",
         true,
@@ -1027,9 +1037,15 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
         0.1,
         "a both-planes chamfer request",
     );
-    let post =
-        sweep::test_support::cylinder_of_arcs_at(2, 0.5, Point2::new(0.0, 0.0), 0.0, 1.0, tol());
-    chamfers(&post, &circle_arcs_at_z(&post, 1.0), 0.1, "a whole rim");
+    let post = sweep::test_support::keyed::cylinder_of_arcs_at(
+        2,
+        0.5,
+        Point2::new(0.0, 0.0),
+        0.0,
+        1.0,
+        tol(),
+    );
+    chamfers(&post.body, &post.cap_rim(0, Cap::Top), 0.1, "a whole rim");
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
     let rounded = prism(
         vec![
@@ -1063,8 +1079,8 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
 }
 
 // ------------------------------------------------------------------
-// Advice that is NOT a named constant. `Recourse::None` routes these
-// two away from every constant above and they advise anyway.
+// No named constant. `Recourse::None` routes these two away from
+// every constant above, and both advise anyway.
 // ------------------------------------------------------------------
 
 /// The refusal appends no named recourse constant — what the table
@@ -1086,7 +1102,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
     }
 }
 
-/// **`NonpositiveSize` advises "supply a positive radius or setback",
+/// **`Size` advises "supply a positive radius or setback",
 /// and the request it names builds.**
 ///
 /// The recourse TABLE routes this variant to `Recourse::None`, and the
@@ -1098,7 +1114,7 @@ fn carries_no_named_recourse(err: &BlendError, what: &str) {
 ///
 /// Reached through the CHAMFER door. The check is no longer only
 /// there — FILLET-E1 put the shared size gate in `build.rs`, so the
-/// fillet door answers `NonpositiveSize` too — and this row stays on
+/// fillet door answers `Size` too — and this row stays on
 /// the chamfer because that is where the SETBACK half of the sentence
 /// ("a positive radius or setback") is followable. The fillet door's
 /// own row is E1's.
@@ -1109,7 +1125,7 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
     for size in [0.0, -0.1] {
         let err = refusal(&body, &edges, size, "a nonpositive setback", true);
         assert!(
-            matches!(err, BlendError::NonpositiveSize { .. }),
+            matches!(err, BlendError::Size { .. }),
             "a nonpositive size is refused at the door, got {err:?}"
         );
         carries_no_named_recourse(&err, "a nonpositive setback");
@@ -1123,7 +1139,53 @@ fn a_nonpositive_size_gives_advice_the_recourse_table_says_it_has_none_of() {
     chamfers(&body, &edges, 0.1, "the positive setback it names");
 }
 
-/// **`RepeatedEdge` advises "request each edge once", and the request
+/// **A size under the band's zero advises a larger one, and the request
+/// it names builds**: both doors carry the size's own lever, decided and
+/// in band alike; the larger setback is followed through the chamfer, as
+/// the nonpositive row above follows its own.
+#[test]
+fn a_size_under_the_bands_zero_is_followed_to_a_larger_one() {
+    let body = cube(1.0, tol());
+    let edges = query::all_edges(&body);
+    let band = Band::linear(tol()).expect("the run's band forms");
+    let finished = sweep::test_support::at_rest(&body, tol());
+    for (size, what, decided_zero) in [
+        (band.zero() / 1e3, "a size the band decides zero", true),
+        (
+            (band.zero() + band.escalate()) / 2.0,
+            "a size in band",
+            false,
+        ),
+    ] {
+        for err in [
+            fillet_edges(&finished, &edges, size, tol()).map(|_| ()),
+            chamfer_edges(&finished, &edges, size, tol()).map(|_| ()),
+        ] {
+            let err = err.expect_err(what).error;
+            let refused_as = if decided_zero {
+                matches!(
+                    err,
+                    BlendError::Size {
+                        refusal: BlendSizeRefusal::Band(_),
+                    }
+                )
+            } else {
+                matches!(
+                    err,
+                    BlendError::Escalated {
+                        decision: BlendDecision::Size,
+                        ..
+                    }
+                )
+            };
+            assert!(refused_as, "{what}: refused at the door, got {err:?}");
+            carries(&err, FILLET3_SIZE_RECOURSE, what);
+        }
+    }
+    chamfers(&body, &edges, 0.1, "the larger setback it names");
+}
+
+/// **`Repeated` advises "request each edge or contact once", and the request
 /// it names builds.**
 ///
 /// Same shape as the row above and the same table row: no constant is
@@ -1136,13 +1198,13 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
     repeated.push(edges[0]);
     let err = refusal(&body, &repeated, 0.1, "a repeated edge", false);
     assert!(
-        matches!(err, BlendError::RepeatedEdge { edge } if edge == edges[0]),
+        matches!(err, BlendError::Repeated { meet } if meet == sweep::blend::Meet::Edge(edges[0])),
         "the repeat is named, got {err:?}"
     );
     carries_no_named_recourse(&err, "a repeated edge");
     assert!(
         err.render(geom_brep::recourse::Reading::Build)
-            .contains("request each edge once"),
+            .contains("request each edge or contact once"),
         "and it advises anyway: {err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );
@@ -1183,8 +1245,9 @@ fn a_repeated_edge_gives_advice_the_recourse_table_says_it_has_none_of() {
 /// that is when the composed row is owed.
 #[test]
 fn the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_first() {
-    let body = sweep::test_support::finished("body", dome(1.0, tol()), tol());
-    let rim = [one_edge_rim_at(&body, 1.0, 0.0)];
+    let dome = keyed::dome(1.0, tol());
+    let rim = [dome.one_edge_rim(0, EQUATOR)];
+    let body = sweep::test_support::finished("body", dome.body, tol());
     let (mut built, mut clearance, mut no_room) = (0, 0, 0);
     for r in [0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.7] {
         match fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error) {
@@ -1221,7 +1284,7 @@ fn the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_
 ///
 /// The L prism is that body: its reflex edge makes its two ends
 /// mixed-convexity vertices, and a request naming the reflex edge with
-/// one other edge of its corner meets `UnsupportedCorner`, never
+/// one other edge of its corner meets the run-out at the corner, never
 /// `ConvexitySignFlip` (the whole body builds, through the mixed
 /// corner). The adversarial
 /// corpus agrees — `review_d2_adv_probes::d2_reached_variants` reaches
@@ -1252,10 +1315,7 @@ fn the_convexity_recourse_has_no_witness_in_this_suite() {
     assert!(
         matches!(
             err,
-            BlendError::UnsupportedCorner {
-                corner: CornerConfig::MixedConvexity { .. },
-                ..
-            }
+            BlendError::UnbuiltEnd(UnbuiltEnd::RunOut { odd: Some(_), .. })
         ),
         "mixed convexity is met at the CORNER, not along a chain, got {err:?}"
     );
@@ -1611,4 +1671,87 @@ fn a_blind_hole_from_the_support_face_inside_the_region_goes_with_the_band() {
             "a blind hole from the support face",
         );
     }
+}
+
+/// **`FOOT_INSIDE_A_FACE_RECOURSE` names a request that builds at each
+/// site it is read at.** The inset boss's root edge alone, a pair edge
+/// of a corner whose edges round both ways, puts its foot inside the odd
+/// edge's face at any size: adding every edge at the vertex where it
+/// refused, step by step, builds the corner's mixed outline. On the leaning corner, where that would be
+/// oblique, the pair edge alone refuses the same and the odd edge alone
+/// builds. And a wedge's edge whose feet stand just past its end face's
+/// rim builds at a smaller size.
+#[test]
+fn the_foot_inside_a_face_recourse_names_a_request_that_builds() {
+    let foot_inside = |err: &BlendError, what: &str| {
+        let BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex }) = *err else {
+            panic!("{what}: a foot inside a face, got {err:?}");
+        };
+        carries(err, sweep::blend::FOOT_INSIDE_A_FACE_RECOURSE, what);
+        vertex
+    };
+    let inset = crate::band_mixed_vertex::plate_boss(1.0);
+    let root = crate::band_planar_cut_off::edge(&inset, [1.0, 0.5, 0.5], [1.5, 0.5, 0.5]);
+    for size in [0.1, 0.02] {
+        // Followed: each refusal's vertex, its every edge added, moves the
+        // refusal on along the outline or builds.
+        let mut request = vec![root];
+        let mut steps = 0;
+        loop {
+            let got = fillet_edges(
+                &sweep::test_support::at_rest(&inset, tol()),
+                &request,
+                size,
+                tol(),
+            )
+            .map_err(|r| r.error);
+            let Err(err) = got else { break };
+            let vertex = foot_inside(&err, "the inset boss's root edge, followed");
+            let before = request.len();
+            for e in inset.edges_of_vertex(vertex).expect("the vertex's edges") {
+                if !request.contains(&e) {
+                    request.push(e);
+                }
+            }
+            assert!(request.len() > before, "each step adds an edge, at {size}");
+            steps += 1;
+            assert!(
+                steps <= 6,
+                "the request builds within the corner's outline, at {size}"
+            );
+        }
+        builds(
+            &inset,
+            &request,
+            size,
+            "every edge at each vertex where the band ended",
+        );
+    }
+
+    let leaning = crate::band_mixed_corner::leaning();
+    let [odd, up] = crate::band_mixed_corner::leaning_odd_and_one(&leaning);
+    let err = refusal(
+        &leaning,
+        &[up],
+        0.1,
+        "the leaning corner's pair edge alone",
+        false,
+    );
+    foot_inside(&err, "the leaning corner's pair edge alone");
+    builds(
+        &leaning,
+        &[odd],
+        0.1,
+        "the edge rounding unlike the other two alone",
+    );
+
+    let wedge = prism(
+        vec![v(0.0, 0.0, 0.0), v(2.0, 0.0, 0.0), v(1.9, 0.05, 0.0)],
+        1.0,
+        tol(),
+    );
+    let edge = crate::band_planar_cut_off::edge(&wedge, [0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
+    let err = refusal(&wedge, &[edge], 0.2, "the wedge's edge", false);
+    foot_inside(&err, "the wedge's edge");
+    builds(&wedge, &[edge], 0.02, "the wedge's edge at a smaller size");
 }

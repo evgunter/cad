@@ -11,9 +11,10 @@
 //! - **The Boolean refuses typed.** `block ∖ trench`, and
 //!   `block ∩ (box ∖ trench)`, read the keel as an edge lying in the
 //!   bore's face whose material parts it, and refuse
-//!   `EdgeInFaceGap::CurvedFace` rather than ship the one edge: a slit
-//!   in a curved face is neither meshed nor measured yet
-//!   (`work/tesslie/the-walk-panics-on-a-slit-in-a-curved-face.md`).
+//!   `EdgeInFaceGap::CurvedFace` rather than ship the one edge: the
+//!   parting could leave a zero-area ring in a curved face, which is not
+//!   measured yet
+//!   (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
 //!   So does the trench whose closing wall is an arc, a cylinder crossing
 //!   the bore along the keel: only a wall tangent to the bore is left to
 //!   the tangent readings.
@@ -35,8 +36,7 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{extruded, finished};
-use topo::construction::{Construct, MefSite};
-use topo::euler::FaceSurface;
+use topo::construction::Construct;
 use topo::{
     AtRestBody, Body, BooleanError, BooleanResult, Cell, EdgeInFaceGap, EdgeKey, FaceKey,
     LoopBoundary, SplitPart, ValidationError, VertexKey, intersect, split, subtract, union,
@@ -349,13 +349,14 @@ fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed() {
 }
 
 /// **The slit form holds**: two keel edges from the top to the tip, each
-/// bounding the bore's face, the closed form, and tiers 3 and 3′.
+/// bounding the bore's face, the closed form, and tiers 3 and 3′, the
+/// latter on the union's own records (its edge–edge record of the two).
 #[test]
 fn the_slit_form_holds_its_closed_form() {
     let body = slit_block();
     holds("the slit block", &body, whole());
     assert_eq!(
-        validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol()),
+        validate_pseudomanifold(&body, body.records(), tol()),
         Ok(()),
         "tier 3′"
     );
@@ -506,29 +507,25 @@ fn the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime() {
         .filter(|&h| at(&body, body.get_half_edge(h).unwrap().start).distance(TOP) < 1e-12)
         .collect();
     assert_eq!(tops.len(), 2, "the slit parts the top: {tops:?}");
+    let keep = body.get_half_edge(tops[0]).unwrap().start;
     let joint = body
-        .mef(
-            MefSite::Chords {
+        .fuse(
+            topo::Joint::Chord {
                 he1: tops[0],
                 he2: tops[1],
             },
-            geom_brep::EdgeCurveSpec::self_loop_circle_at(TOP),
-            FaceSurface::Inherit,
+            keep,
             tol(),
         )
         .unwrap();
-    let keep = body.get_half_edge(tops[0]).unwrap().start;
-    let dying = if body.get_half_edge(joint.he_plus).unwrap().start == keep {
-        joint.he_plus
-    } else {
-        joint.he_minus
-    };
-    body.kev_describing(dying, &[], tol()).unwrap();
     // The two-edge face between the keel edges folds into wall b.
-    let gusset = [joint.face, bore]
-        .into_iter()
-        .find(|&f| rings(&body, f)[0].len() == 2)
-        .expect("a two-edge face between the keel edges");
+    let gusset = [
+        joint.divided.expect("a joint across one loop divides it"),
+        bore,
+    ]
+    .into_iter()
+    .find(|&f| rings(&body, f)[0].len() == 2)
+    .expect("a two-edge face between the keel edges");
     let gusset_outer = body.get_face(gusset).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(gusset_outer).unwrap().boundary else {
         panic!("the two-edge face's loop is a cycle");

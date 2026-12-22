@@ -79,7 +79,8 @@ fn gapped(m0: f64, m1: f64) -> Vec<LoopEdge<f64>> {
 }
 
 fn flux_bits(loop_: &[LoopEdge<f64>]) -> Result<(u64, u64), PropsError> {
-    curved_face(&torus(), loop_, true, band()).map(|c| (c.flux.to_bits(), c.area.to_bits()))
+    curved_face(&torus(), loop_, geom_brep::FaceSense::ALONG, band())
+        .map(|c| (c.flux.to_bits(), c.area.to_bits()))
 }
 
 /// **The pieces of a chain must MEET.** This row was written to show
@@ -105,7 +106,7 @@ fn a_gap_between_the_pieces_of_a_chain_refuses_typed() {
         require_iso_rectangle(&torus(), &gapped(0.7, 0.7), band()),
         Ok(())
     );
-    let meet = PropsError::NotIsoRectangle {
+    let meet = PropsError::SpanUncertified {
         what: "props_meridian_pieces_meet",
     };
     // The flux lane is the torus's chart Green form, which reads the
@@ -150,12 +151,12 @@ fn a_chain_that_closes_on_itself_refuses_by_one_name_at_every_rotation() {
         v.extend_from_slice(&pieces[..k]);
         v
     };
-    let closed = PropsError::NotIsoRectangle {
+    let closed = PropsError::Defect {
         what: "torus meridian pieces close a loop with no rim",
     };
     let rimless = PropsError::LoopsWindChart;
     for k in 0..3 {
-        let got = curved_face(&torus(), &full(k), true, band())
+        let got = curved_face(&torus(), &full(k), geom_brep::FaceSense::ALONG, band())
             .map(|c| (c.flux.to_bits(), c.area.to_bits()));
         println!("rotation {k}: {got:?}");
         assert_eq!(got, Err(rimless.clone()), "rotation {k}: the flux lane");

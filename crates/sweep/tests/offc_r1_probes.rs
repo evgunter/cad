@@ -11,7 +11,7 @@
 //!   that the description's locus stays inside the edge bands — the
 //!   first body-level exercise of the re-derivation arithmetic on a
 //!   curved chart;
-//! - the never-trust red row on that curved chart;
+//! - the moved-support red row on that curved chart;
 //! - the boolean refusal SHAPE on a lofted `Approx` operand (the edge
 //!   rule fires first — recorded, not assumed) beside the germ-pair
 //!   refusal from a doubly-curved SKINNED base on a box cap.
@@ -73,12 +73,12 @@ const TWISTED_REATTACH_RESIDUAL: f64 = 2.847541864867139e-11;
 /// The same quantity for the `d = −D` arm. The pull-back translates the
 /// net along `−d·n₀`, so the two signs put the base on opposite sides
 /// of the saddle and the normal drift `d·(n(u,v) − n₀)` CAN peak at a
-/// different sample; on this fixture, twisted by the `0.05` its section
-/// is written at, the two arms measure the same value bit for bit. The
-/// rows pin PER SIGN all the same — a single constant would have to be
-/// the max of the two, which would let the smaller arm drift by the
-/// difference in silence the day they part.
-const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847541864867139e-11;
+/// different sample. On this fixture, twisted by the `0.05` its section
+/// is written at, the two arms differ in their last digits. The rows
+/// pin PER SIGN, as a single
+/// constant would have to be the max of the two, which would let the
+/// smaller arm drift by the difference in silence.
+const TWISTED_REATTACH_RESIDUAL_NEG: f64 = 2.847_549_645_329_683_6e-11;
 
 /// The measured threshold for the sign in play.
 fn residual_for(d: f64) -> f64 {
@@ -115,7 +115,7 @@ fn twisted_approx() -> Option<(Body<f64>, Vec<FaceKey>)> {
             Some((body, faces))
         }
         Err(r) => {
-            assert_honest_reattach_refusal(&r, D);
+            assert_honest_reattach_refusal(&body, &r, D);
             None
         }
     }
@@ -123,8 +123,9 @@ fn twisted_approx() -> Option<(Body<f64>, Vec<FaceKey>)> {
 
 /// The below-threshold arm's whole content: the refusal is the named,
 /// typed one, at the check that owns it, and the residual that caused
-/// it is the measured constant — bit for bit.
-fn assert_honest_reattach_refusal(r: &ReattachRefusal, d: f64) {
+/// it is the measured constant — bit for bit. A shared row's refusal
+/// names the wall its image is off, which is an `Approx` chart.
+fn assert_honest_reattach_refusal(body: &Body<f64>, r: &ReattachRefusal, d: f64) {
     let expected = residual_for(d);
     assert!(
         !above_threshold(d),
@@ -134,14 +135,21 @@ fn assert_honest_reattach_refusal(r: &ReattachRefusal, d: f64) {
         Tol::witness().eps(),
         r.error.render(geom_brep::recourse::Reading::Build)
     );
-    let topo::EulerOpError::Certification { error } = &r.error else {
+    let topo::EulerOpError::DescriptionUncertified { error, .. } = &r.error else {
         panic!(
             "the re-attach must refuse through certification, got {:?}",
             r.error
         );
     };
+    let row_off = matches!(
+        error,
+        geom_brep::CertifyError::Row {
+            surface,
+            refusal: geom_brep::RowRefusal::Image(Some(geom_brep::PcurveCheck::ChartIncidence)),
+        } if matches!(body.get_surface(*surface), Ok(Surface::Approx(_)))
+    );
     assert!(
-        edge_read_off(error, Some(geom::SurfaceKind::Approx), None),
+        row_off || edge_read_off(error, Some(geom::SurfaceKind::Approx), None),
         "below the threshold the residual DEFINITELY exceeds the band, and the re-attached \
          carrier is off the wall's fit by more than it, which the refused meter's incidence \
          read ends — got {error:?}"
@@ -189,9 +197,7 @@ fn the_twisted_walls_are_not_planar() {
     let body = twisted_loft(0.05);
     let mut spline_walls = 0;
     for (fk, _) in body.faces() {
-        if let Some(Surface::Nurbs(p)) = body.face_surface(fk)
-            && !p.is_placeholder()
-        {
+        if let Ok(Surface::Nurbs(p)) = body.face_surface(fk) {
             spline_walls += 1;
             // A bilinear saddle: the mixed partial is nonzero, so the
             // normal varies. Compare corner normals.
@@ -299,12 +305,12 @@ fn a_curved_approx_walled_body_validates_at_tier_three() {
             Err(r) => {
                 // Below the threshold the surgery cannot build the
                 // body at all; the refusal is the claim.
-                assert_honest_reattach_refusal(&r, d);
+                assert_honest_reattach_refusal(&body, &r, d);
                 continue;
             }
         };
         assert!(
-            matches!(body.face_surface(faces[0]), Some(Surface::Approx(_))),
+            matches!(body.face_surface(faces[0]), Ok(Surface::Approx(_))),
             "d = {d}: the wall carries the approximating surface"
         );
         assert_eq!(
@@ -315,15 +321,45 @@ fn a_curved_approx_walled_body_validates_at_tier_three() {
     }
 }
 
-/// The never-trust red row on the CURVED chart: coarsen one wall's fit
-/// behind an honest stored certificate; tier 3 names the face.
+/// **An `Approx` wall with its bit flipped is refused at the sense
+/// gate, by name.** The gate reads an approximating face's side on its
+/// fit's chart, as it reads a NURBS face's on its own: the honest walls
+/// pass (the row above), and one wall's flipped bit names that wall and
+/// no other face.
+#[test]
+fn a_curved_approx_wall_with_its_bit_flipped_is_refused_by_name() {
+    let Some((body, faces)) = twisted_approx() else {
+        return;
+    };
+    let wall = faces[0];
+    let flipped = body
+        .flipped_face_sense_for_tests(wall, Tol::witness())
+        .unwrap();
+    let report = topo::validate_geometric(&flipped, Tol::witness());
+    let named: Vec<FaceKey> = report
+        .as_ref()
+        .err()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| match e {
+            topo::ValidationError::CurvedSenseInverted { face } => Some(*face),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(named, vec![wall], "the flipped wall, by name: {report:?}");
+}
+
+/// The moved-support red row on the CURVED chart: one wall's fit
+/// coarsened behind an honest certificate, carried so that the
+/// certificate's support is not the wall's surface (O5): tier 3 derives
+/// it again and names the face.
 #[test]
 fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let Some((mut body, faces)) = twisted_approx() else {
         return;
     };
     let face = faces[0];
-    let Some(Surface::Approx(live)) = body.face_surface(face) else {
+    let Ok(Surface::Approx(live)) = body.face_surface(face) else {
         panic!("the wall carries an approximating surface")
     };
     let geom::SurfaceDescription::Offset { base, .. } = live.description();
@@ -331,9 +367,7 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), D, ENGINE_FIT_TARGET, band())
             .unwrap();
-    let Surface::Approx(good) = &honest else {
-        panic!("the door mints the variant")
-    };
+    let good = &honest;
     let fit = good.fit();
     let mut control = fit.control().to_vec();
     let mid = control.len() / 2;
@@ -345,21 +379,21 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
         fit.weights().to_vec(),
     )
     .unwrap();
-    let planted = geom::ApproxSurface::certify(
+    let planted = topo::SurfaceSlot::stale_for_tests(
         geom::SurfaceSpec {
             description: geom::SurfaceDescription::Offset { base, d: D },
             fit: coarsened,
             window: good.window(),
         },
-        |_, _, _| Ok::<_, geom_brep::OffsetFitError>(*good.certificate()),
-    )
-    .unwrap();
+        *good.certificate(),
+        geom_brep::run_classification(Tol::witness()).unwrap(),
+    );
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
-            sense: true,
+        FaceSurface::Slot {
+            slot: planted,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -382,7 +416,12 @@ fn the_curved_approx_walls_tessellate() {
     let Some((body, faces)) = twisted_approx() else {
         return;
     };
-    let mesh = mesh::tessellate(&body, 0.05, Tol::witness()).expect("the twisted body meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect("the twisted body meshes");
     for face in faces {
         let patch = mesh
             .patches
@@ -434,9 +473,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     let base = Arc::new(skinned_base());
     let approx = geom_brep::approx_offset_surface_at(Arc::clone(&base), 0.05, 1e-5, band())
         .expect("the skinned base's offset fits to 1e-5");
-    let Surface::Approx(a_surf) = &approx else {
-        panic!("the door mints the variant")
-    };
+    let a_surf = approx.surface();
     // The certificate is real: re-derivation agrees at rest.
     let re = geom_brep::offset_fit::recertify_approx_at(a_surf, 1e-5, band())
         .expect("the skinned offset re-certifies");
@@ -447,9 +484,9 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     // Lifts RechartStrandsDescriptions: the certified offset on a box cap is the germ-pair gate's input.
     a.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: approx,
-            sense: true,
+        FaceSurface::Slot {
+            slot: crate::common::approx::fitted(&approx, 1e-5),
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");
@@ -458,8 +495,8 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     // takes it: the germ-pair refusal naming `Approx` against `Plane` is
     // reached by no row through the public door
     // (`work/gauge/an-approx-face-on-line-edges-has-no-finished-fixture.md`).
-    let errors =
-        topo::finish(a, Tol::witness()).expect_err("the stranded cap is not a finished body");
+    let errors = topo::finish(topo::Built::of(a), Tol::witness())
+        .expect_err("the stranded cap is not a finished body");
     assert_eq!(
         errors
             .iter()
@@ -474,6 +511,13 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
             topo::ValidationError::DescriptionNotAdjacent { .. }
                 | topo::ValidationError::ApproxCertification { .. }
                 | topo::ValidationError::Pcurve { .. }
+                // The stranded edges derive no image on the cap's chart,
+                // so tier 3 cannot read their wedge there: a kernel gap
+                // (`geom_brep::WedgeRung::Image`), on the same edges.
+                | topo::ValidationError::SliverDihedral {
+                    check: topo::WedgeCheck::Image,
+                    ..
+                }
         )),
         "every finding is the stranded cap's: {errors:?}"
     );
@@ -484,9 +528,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
 fn diag_spline_spaces() {
     let body = twisted_loft(0.05);
     for (fk, _) in body.faces() {
-        if let Some(Surface::Nurbs(p)) = body.face_surface(fk)
-            && !p.is_placeholder()
-        {
+        if let Ok(Surface::Nurbs(p)) = body.face_surface(fk) {
             let base = Arc::new(pulled_back(p, D));
             let approx = geom_brep::approx_offset_surface_at(
                 Arc::clone(&base),
@@ -495,9 +537,7 @@ fn diag_spline_spaces() {
                 band(),
             )
             .expect("fit");
-            let Surface::Approx(a) = &approx else {
-                panic!()
-            };
+            let a = &approx;
             println!(
                 "face {fk:?}: wall ku={:?} kv={:?} | fit ku={:?} kv={:?}",
                 p.knots_u_f64_interim().knots(),

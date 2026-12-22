@@ -56,8 +56,8 @@ body is wrong ([topology.body]). What follows from holding this from
 day one:
 
 - **Error propagation** is "evaluate the same function with a
-  different scalar type" (intervals, duals) instead of a rewrite
-  ([scalars]).
+  different scalar type" (`Sym<Interval>`, an interval with its
+  expression; duals) instead of a rewrite ([scalars]).
 - **Undo, caching and diffing** are free — models are values.
 - **Testing** is property-based testing over parameter space.
 
@@ -188,7 +188,7 @@ one way to do each thing, done in one place and stated in one place. A
 new kind is introduced only where no existing one is it: an assembly
 is a document, and the kernel has no assembly type ([assemblies]); a
 copy, a pattern and a moved body are all placements ([placement]); a
-pattern is an index, not an operation ([repetition]). Two ways of deciding one fact can decide it
+pattern is a binder, not an operation ([repetition]). Two ways of deciding one fact can decide it
 differently inside the band; two places stating one fact can drift
 apart. Two types carrying the same fields are a sign of a cleaner
 arrangement to find: usually kinds share part of what they are, and
@@ -210,6 +210,58 @@ constructed only through doors that state its dimension
 ([tolerance.margins]); a span borrows the structure it indexes
 (SPLINE-DESIGN S1); surface and curve kinds are closed enums
 ([surfaces]).
+
+A signature is a claim too. A generic bound says which types the code
+has a meaning for, not which it compiles at: where code generic over a
+scalar has no meaning at one of them (a certification at a `Dual`, a
+search at a `Sym`), its bound excludes that scalar, at compile time
+and never by a check at run time. The test of any generic signature is
+one sentence per type it admits, saying what the result means there: a
+type with no such sentence is excluded.
+
+A conversion between `f64` and a scalar `T`, in either direction, is
+always suspect. It is justified by showing that it is necessary, that
+the value cannot stay in the type it was computed in, and not by
+showing that it is valid where it is used; that it has callers is no
+evidence of either. One that is necessary says what makes its result
+true at every type it can produce
+(`crates/geom-core/README.md`, DL5.2 and DL5.3, is this clause at the
+scalars).
+
+### A size is a type `[sizes]`
+
+A length the kernel stores as a size is a `Size` (not the user-facing
+`quantity::Length`). A `Size` is
+finite and strictly positive: it is bounded and not definitely at or
+below zero, so at an `Interval` an enclosure that straddles zero is
+still one. It has one mint, and that mint is fallible: a zero, a
+negative, a NaN or an unbounded value refuses with a typed error and
+never panics. Finiteness is decided at the mint and nowhere else.
+`decide` stays a sign verdict, so `decide(+∞)` is `Positive`.
+
+- **A conic's sizes** (a circle's radius, an ellipse's semi-axes) are
+  exact `Size`s, with no band. Whether a computed conic exists is
+  its producer's pose decision, or is implied by the surface it lies
+  on. A second band decision at the mint would be a second place for
+  that fact ([one-way.places]). The readers that meter through a
+  conic decide span questions, and keep them.
+- **A surface kind's convention** is a witness decided on the run's
+  band, minted where the surface comes to exist, on the run's
+  tolerance and never on a caller's band. A cylinder's or a sphere's
+  radius is decided positive, a torus holds a `RingTorus`, and a
+  spindle holds its sheet verdict. A witness hands out `Size`s.
+  The at-rest check's radius half and the section arms' radius guards
+  re-decide this fact, and retire.
+- **A cone's half-angle** is an exact type, strictly inside
+  `(0, π/2)`. Where its band fact lives, and at which lever, is a
+  question of its own.
+- **A builder that computes a size returns `Result`.** Evaluators
+  stay total, and poison flows through numbers, never into a stored
+  size. A builder below a predicate battery hands back numbers, and
+  the entity is minted after the battery passes, from that battery's
+  decision. A blend torus's ring witness is minted from the spine
+  regularity predicate's passed decision, through a token only that
+  decision mints.
 
 ### Failure is loud, and its kind is plain `[loud-failure]`
 
@@ -269,16 +321,16 @@ of them is a defect.
 | The region a carrier, an edge or a face can occupy | one cover per entity: `geom`'s reading of a bounded carrier, whole or over a span, `topo`'s of an edge with its vertices and of a trimmed face; every box, support, reach and ball is a method on it, never a second reading | [one-way.readings] |
 | f64 rounding, a verdict's lever arm, and the extent it is consumed over | `crates/geom-core/README.md`, "Float rounding" | [simple.conditioned] |
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
-| A refusal's recourse | one per decision, written in the decision's levers | [tolerance.recourse] |
+| A refusal's recourse | one per decision, written in the decision's levers; a failure carries as data what its recourse determines (the value or the cells, and the edit where its layer can name one), and its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
 | A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a finished body moved by an isometry stays finished and asks only the session box again; doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's, a pcurve row's or an approximating face's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion, but for a stretched line's net rows, and re-derives at its door the rows it does not carry: those, and every row under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`): one joint decision (`decide_joint`), read from the stored rows or decided at a band, as the caller names; every window, hull and winding a method on it, and every joint's chart point: where a row meets a column, the meet of the two lines they hold fixed, and elsewhere the image's value there. An image stores the line it holds and its map along it, never its ends | [edges] |
+| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`), on one joint decision (`decide_joint`); every window, hull, winding and joint's chart point is a method on it (`crates/topo/README.md`, "Where in the code") | [edges] |
 | Re-describing an existing edge after a door changes its faces, span or surfaces | one door: the form read off its sides by key, the old description's data carried to the new span, the selector certified at the one write gate; no door states a description for an existing edge, only a mint does | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
@@ -389,28 +441,49 @@ curve pairs.
   `CertifiedEnclosure` is the certification half, which `Dual` does not
   implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
   in its value channel, but tangent transport is not enclosure),
-  so a dual's finished body is a replay's, tier 2 alone, with no
-  verdict to read ([topology.tiers]);
+  so nothing at a dual is finished: a finish there copies the body's
+  base values out as a body at the base scalar and gates that
+  (DUAL-DESIGN DL3; [topology.tiers]);
   poison-visible NaN brackets for empty AND NaI; tight `pown`
-  (containment of the true value is the interval contract).
+  (containment of the true value is the interval contract). Its roles
+  are the arithmetic every certified enclosure is computed in, the
+  enclosure of one real at a point, and boxes in a chart's own
+  coordinates over geometry fixed at a point of the parameters; over
+  a parameter box a chart cell's coordinates are read beside the
+  parameters, through the same door; a value over a parameter box is
+  a `Sym<Interval>`, read through its expression (ERROR-DESIGN E12).
 - **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
   classifies the value only, the derivative never influences a branch
   (tangent-space data does not decide base-space topology). Kink
-  conventions: f64 tangents are branch-consistent with the value
-  channel (abs′(0) = +1, ties keep self); the interval instantiation
-  carries the *Clarke subdifferential enclosure* (straddle hulls).
+  conventions: an f64 tangent is two lanes, the one-sided slopes as
+  the parameter decreases and as it increases, each carried by the
+  same rule, so they are bit-identical until a kink separates them
+  and a sensitivity reports both (left ≠ right is a kink). At an exact
+  value tie `min` takes the lesser tangent in each lane and `max` the
+  greater, whatever the argument order; ±0 ties; an unknown tangent on
+  a tied argument leaves that lane unknown; a jump is non-finite on the
+  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
+  The interval instantiation carries the
+  *Clarke subdifferential enclosure* (straddle hulls).
 - **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
   `T`-valued geometry arenas; topology contains no `T` and never
   branches on it; keys are *body-lineage-scoped* (key identity across
   same-history builds is what lets an interval replay share topology
   with the f64 build). The certified-lane pattern is **f64 structure +
-  `T` payload**: candidate generation (`ssi::jet`/`march`/`system`, the
-  analytic composite's implicit form) is `f64`-only and untrusted, and
-  the certificate is derived and carried at `T` (`SsiCertificate<T>`,
-  `FittedLane`) — so a WIDENED analytic operand refuses typed
-  rather than picking a representative surface out of the family.
+  `T` payload**: candidate generation (`ssi::jet`/`march`/`system`)
+  is `f64`-only and untrusted, and the certificate is derived and
+  carried at `T` (`SsiCertificate<T>`, `FittedLane`). The analytic
+  composite's coefficients are enclosures built at the lane scalar, so
+  a WIDENED analytic operand is certified as the family it is rather
+  than represented by a surface picked out of it. The one reading that
+  still holds an analytic operand as `f64` structure is the chart
+  tube's partner form (`ssi::certify::chart_partner_form`), which
+  refuses a widened partner typed (`CHART_TUBE_PARTNER_INEXACT`).
 - **What a lane scalar takes from `f64` is a choice, never a claim,
-  and the same across the box.** A choice is a discrete selection
+  and the same across the box.** This holds of every scalar that is
+  not `f64`, a `Dual` and a `Sym` as much as an `Interval`: at a
+  `Dual` the box is the neighbourhood its tangent speaks for, and at a
+  `Sym` the unknowns' whole range. A choice is a discrete selection
   (a structure, a branch, an order), checked at the lane scalar to
   stay the same over the box, or a continuous value that depends on
   none of the document's variables. A claim (a frame, which asserts
@@ -420,7 +493,12 @@ curve pairs.
   its entries), so no gate reads it back from entries that, at a box
   scalar, no longer carry it. A continuous
   value that varies over the box is no choice: chosen at the nominal
-  values, it is wrong everywhere else, so the lane builds it.
+  values, it is wrong everywhere else, so the lane builds it. The one
+  such value a lane takes from `f64` is a proposal: a solved parameter
+  with no closed form, or a fitted image, admitted by a check at the
+  lane scalar that leaves every member of the box within the band, and
+  refused where no one value does (`crates/geom-core/README.md`,
+  DL5.2).
 - **The editor-core evaluation service is generic over `Real`.** M10's
   error-propagation UI rides the same memoization / cancelation /
   per-node-result machinery as f64 rebuilds; no parallel path.
@@ -429,6 +507,15 @@ curve pairs.
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
+- **The band** keeps numerical particulars (how arithmetic rounded,
+  the frame a value was computed in) from making a topological
+  difference. A length up to ε reads as zero, one between
+  ε and K·ε is indeterminate, and one above K·ε is definite. That
+  forbids deciding a sign inside the band. It does not forbid asking
+  which part of the band a length lies in: that a length is not past
+  K·ε is itself decided wherever it holds, at whatever scalar it is
+  read, and is undecided only where the reading cannot place it on one
+  side of K·ε.
 - Every topology-determining branch goes through a *named predicate
   function* returning a trilean sign plus margin, generic over `T`. No
   raw `<` on control-flow paths. Nor does an instrument represent a
@@ -457,11 +544,19 @@ curve pairs.
   terminal.
 - **Closeness is not identity.** `[verdicts.closeness]` Margined
   comparison is not transitive, so no decision is inferred from two
-  others. Cells are one only by topology (a Zero verdict glued them,
-  and from then on they are one cell) or by structure
+  others. Cells are one only by topology or by structure
   ([coincidence.structural]); both are transitive because neither is
-  a comparison of values. A body is valid when every question its
-  topology poses decides definite, or Zero and recorded.
+  a comparison of values. A verdict glues the cells it read, as they
+  stand: pair verdicts propose which cells may be one and never
+  compose, and an act that makes several cells one keeps one
+  description that holds, within ε, every cell it moves and the
+  description each moved cell wore, read over the region each
+  covers. The bound is the operation's: however many acts one
+  operation runs, each reads the cells and descriptions its operands
+  handed it, through the operation's lineage, never what an earlier
+  act of it left. Once glued, the cell is one, and later questions
+  read it whole. A body is valid when every question its topology
+  poses decides definite, or Zero and recorded.
 - At `T = Interval` an indeterminate predicate aborts the operation:
   predicates return `Result<Sign, Indeterminate>` (the trichotomy is
   the primitive; bool predicates are projections) and construction code
@@ -519,7 +614,10 @@ glue, a vertex fusion, an edge join, a split's ON verdict, a section
 trilean that decides how many curves meet and where. Zero acts and is
 recorded ([coincidence]), in band refuses with the decision's own lever ([tolerance.recourse]),
 at the reading or at the result's finished-body gate, and definite
-keeps apart. At rest, only a definite contradiction of what is stored
+keeps apart. An act on a class of cells whose links each read Zero but
+which no one description holds refuses, in band or definite alike,
+with the class's lever, naming the worst cell: which link to leave
+unglued would be a guess ([intrinsic.no-guess]). At rest, only a definite contradiction of what is stored
 is a defect.
 
 ### Tolerance `[tolerance]`
@@ -544,7 +642,8 @@ lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
 scale. **An angle is metered in whatever way is required to make all
 geometry correct to within ε**: every angular predicate uses θ = ε/r
 with its lever arm a `Lever` from one of its sources (`crates/geom-core/README.md`, "Float rounding"), the reach at which the
-angle displaces the geometry it governs — 1/κ_rel for tangency, the
+angle displaces the geometry it governs — 1/κ_rel for tangency,
+capped by the narrower face's run across the edge, the
 distance of each face's own points from the other's carrier for
 parallelism, the session-box extent as the conservative universal arm
 only where no such geometry is in hand. ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
@@ -586,7 +685,11 @@ new definite outcome a user could reach by moving geometry tells the
 same one story with the same one recourse as its in-band sibling.
 "Definite" means the reading certainly lies on a refused side,
 whether the band, a number or a proof decided it, so a proved zero
-tells the story of its exact and in-band siblings. Each decision
+tells the story of its exact and in-band siblings. An approximation
+that stops short of its target (a settle, a fit, a projection, a
+refinement) is read by the value it stopped at: its refusal is definite
+only where that value certainly lies on the refused side, and otherwise
+ends as its undecided sibling does. Each decision
 says what its refused side is, and every definite reading of it ends
 by that at each door. A side the lever reaches tells the lever story
 everywhere. A contradiction between a stored description and its
@@ -604,8 +707,8 @@ A side no kernel construction produces panics at a build and past the
 import door, and at the import door is the file's like any other. No
 refusal names a lever the decision does not.
 
-How each door applies these (the import door's ε_in sentences and its
-stopgap, `Indeterminate`'s rendering, `COINCIDENCE_RECOURSE`, the review
+How each door applies these (the import door's ε_in sentences,
+`Indeterminate`'s rendering, `COINCIDENCE_RECOURSE`, the review
 checklist) is `crates/geom-core/README.md`, "The recourse rules at each
 door".
 
@@ -619,8 +722,8 @@ kernel validity decision. The tessellation promise is
 guarantee the mesh lies within δ of the true surface (honestly δ+ε,
 plus ≤1 ulp per coordinate from STL's f32 narrowing) — an export
 promise, not a kernel invariant. The mesh layer never reads ε for
-sizing (the inventory is a computed pin,
-`mesh/tests/all.rs::the_eps_inventory_is_pinned`); the one ε read
+sizing (each production ε read carries its class at its site, held by
+`scripts/gates/mesh-eps-reads.sh`); the one ε read
 that is a classification — pole identification — owes a guard so an
 ε flip can never move emitted coordinates with δ held fixed (#896).
 **The tessellation criterion is DISTANCE-ONLY**, as ε is
@@ -663,7 +766,10 @@ decides nothing against ε ([intrinsic.epsilon]), and is not recorded. It
 is for a consumer that wants the number and nothing else: one that would
 compare the result against anything passes that comparison as its
 predicate instead, so a decision is never made on a bracket sized by a
-guess.
+guess. The same holds of any bound a kernel decision stands on: it is
+refined against that decision, never to a resolution chosen ahead of
+it. A reading that only builds such a bound keeps or drops what it
+reads on certified error, and asks no band of its own.
 The model defines its measures only to ε of boundary displacement, so no
 finer resolution is offered. There is no default: every caller states
 its predicate, a resolution included, and its budget at the call, so the
@@ -678,11 +784,12 @@ there is the bracket, with the resolution it reached.
 ε is a length: the maximum
 deviation from specified geometry at a single point. Four clauses
 make that structural: (i) **Margins are lengths, by signature.** The
-classify/Band seam takes a `#[repr(transparent)]` `Margin<T>`
-newtype — no dimension algebra, no generic dimension parameter —
-whose only constructors are blessed doors that make the dimension
-argument explicit at the call site (a coordinate difference that IS
-a length; a dimensionless quantity levered by an arm; a norm; a
+classify/Band seam takes a `Margin<T>`, or a `Margin<T, Allowance>`
+where an `f64` bound enters it (DL5.2) — no dimension algebra, no
+generic dimension parameter — whose only constructors are blessed
+doors that make the dimension argument explicit at the call site (a
+coordinate difference that IS a length; a dimensionless quantity
+levered by an arm; a norm; a
 measure over the lever at which it is a point's displacement, never a
 mean such as 2A/P or V/A, [intrinsic.epsilon]); the sagitta and reciprocal
 forms are the levered door applied at named arms; there is no raw
@@ -743,6 +850,9 @@ can't be adopted fail loudly in a typed import error. An imported body
 is never distinguishable from a native one: no state is reachable only
 through import, so anything import admits is a state some native
 construction could reach, and anything else it refuses at the door.
+Conversely, a file the kernel's export writes from a finished body
+imports, at the tolerance the body was built at, to a body within ε of
+it.
 
 - **ε and persistence.** A document records the ε it was authored
   under; the application pins the run's ε to the document's; an
@@ -824,16 +934,45 @@ tiers".
      component per shell.
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
-     at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate; **maximal edges** (no
+     at every edge in (0, 2π); and tier 3 settles, once for every
+     reader, the side on which the faces and edges meeting at an edge
+     or vertex lie of one another. First order settles it wherever
+     they leave along different directions. Where two leave along a
+     common tangent direction (the body's tangency, below), tier 3
+     reads the side one order down: the body is legal there only where
+     that reading decides it (the tangency is jet-determinate), and the
+     side is kept as a fact of the edge (an **end**: a cusp or a knife
+     slit) or of the vertex (a **tied vertex**);
+     two edges leaving a vertex along one carrier (one line, or arcs
+     of one curve) are not a tie but a **coincidence**: tier 3 finds
+     it and keeps no fact of it, and the at-rest gate reads its two
+     material wedges as tier 3′ reads a touch's sides, backed by a
+     record and nothing else (D1 and the finished body's records,
+     `crates/topo/README.md`);
+     **maximal edges** (no
      joinable vertex at rest); **one region per face**: a face's
      loops bound one region of its surface. An edge the face lies on
      both sides of (a seam, or a wrap edge: the seam that ends at a
      chart singularity) bounds nothing on the surface, so the face's
      **surface boundary** is its loops with those edges dropped; an
-     empty one is the whole surface. Its cycles are simple and
-     disjoint, each lies on the face's side of every other, and an
-     open surface's ends lie off the face. Whether a point lies in a
+     empty one is the whole surface. The face covers no point of its
+     surface twice: its surface boundary's cycles bound the region
+     once. Where a cycle meets itself other than at the vertex joining
+     two consecutive edges, the parts of the face beside the meeting
+     (its sectors there) either lie apart, a **touch**, or two of them
+     overlap, a **crossing**. Tier 3 refuses a crossing, and where it
+     reads a meeting but cannot read its sectors it refuses,
+     undecided. A touch is the solid meeting itself, and so is a tie
+     (below): tier 3 finds it, hands it to the gate and keeps no fact
+     of it, today as it hands on a coincidence. The gate reads the tie
+     that states the touch, a shared point key or a contact record,
+     and nothing else. Tier 3 never passes as apart two parts of the
+     boundary it cannot read, and states no distance between parts
+     that do not meet: that is the embedding question's (below).
+     Today's means: tier 3 refuses, as undecided, two parts that share
+     nothing where it cannot decide whether they meet. Two cycles of
+     one face do not meet; each lies on the face's side of every
+     other, and an open surface's ends lie off the face. Whether a point lies in a
      face has one reading, the point-in-face doors' (on the face's
      edge curves), and tier 3 asks those doors what they presume. A
      reader in the chart's own coordinates (measurement in a lifted
@@ -854,49 +993,299 @@ tiers".
   4. **Tier 3′, pseudomanifold:** the honest at-rest tier for results
      that touch through distinct entities: tier 3, a global coincidence
      census, and certification of contact records in both directions,
-     never scanning to bless.
+     never scanning to bless. Each meeting no record states has one
+     search: between two solids the census's, and within one solid the
+     embedding question's (below).
 
-  A **finished body** (`AtRestBody`) passes tier 3′ against its own
-  contact records, none for a body that touches nothing, and its
-  boundary is **embedded** off those records (it meets itself only
-  along its own edges and its recorded contacts), certified by the
-  clearance engine's body-level injectivity question at every scalar
-  with certification rights (`f64`, `Probe`, `Interval` and `Sym`;
-  a scalar without them, such as a dual, cannot reach the gate). The
-  question is asked inside the gate once tier 3 has passed, and reads
-  tier 3's facts from its verdict, never re-deciding one over a cell. At every
-  scalar the question decides with the band every verdict decides
-  with, K·ε ([tolerance.recourse]). Pieces of the boundary that do not
-  meet in the body (no shared edge, vertex or recorded contact) are
-  more than K·ε apart. Where faces do meet, or a face is read against
-  itself, the local reading (how the faces leave their shared edge or
-  vertex, or a face's own turning) passes by more than the band. A
+  A **finished body** (`AtRestBody`) holds its contact records, none
+  for a body that touches nothing, and passes tier 3′ against them
+  inside the gate, which confirms each record it reads. Each solid's
+  boundary is **embedded** off its ties, below (it meets itself only
+  at its own edges and vertices, its shared point keys and its recorded
+  contacts),
+  certified by the clearance engine's injectivity question, asked of
+  each solid against itself and never of two solids' faces, at every
+  scalar with certification rights (`f64`, `Probe`, `Interval` and
+  `Sym`; a scalar without them, such as a dual, cannot reach the
+  gate). Where a solid meets itself away from its shared edges and
+  vertices, the op that made the meeting says so: two vertices it knows
+  to be one point share a point key, and any other touch is its contact
+  record ([topology.records]); the gate never infers one. These, with
+  the shared edges and vertices, are the solid's **ties**. At the gate
+  tier 3′ confirms each record and reads the sides at every tie, point
+  keys included, and the verdict keeps where the tie lies and how the
+  sheets leave it; the injectivity question reads each tie as it reads
+  a shared edge or vertex, from those facts, and examines everything
+  else of both faces. A meeting no tie states is a crossing, and the
+  defect of the op that made it. Within one solid the question is the
+  one search for such a meeting, on every surface kind: the census
+  reads a solid's own cells only where a tie names them, to confirm it
+  and read its sides, and searches only between solids. A tie the census cannot read (a record
+  held on its citation alone), or of a kind the question has no reading
+  for yet, refuses typed at the gate, naming it; an area contact inside
+  one shell refuses already (`TouchesItself`). Between two solids that
+  descend from different pieces of one operand, the cells a door carried unchanged
+  keep the meeting they arrived with, a record carried through the
+  door's lineage or an overlap a `⊔` reported, and the door's gate
+  does not read them again ([operations.operators]). The cells a door
+  made are read against the other pieces once, at that door: a touch
+  there is the door's own record ([topology.records]), and a wall cut
+  where the pieces already overlapped is that overlap, told from a new
+  one by reading the operand. Where material a door added to one
+  piece overlaps another, that is a new interference finding at that
+  door, never a refusal. A `⊔`'s own census records or reports,
+  and nothing it finds refuses ([assertions]).
+
+  **The embedding question** is that injectivity question. It is
+  asked inside the gate once tier 3 has passed. It reads tier 3's
+  facts from its verdict and never decides one again over a cell. At every scalar it decides with the band
+  every verdict decides with, K·ε ([tolerance.recourse]).
+
+  **Pieces that do not meet.** Pieces of a solid's boundary that do
+  not meet (no shared edge, vertex or recorded contact) are more than
+  K·ε apart.
+
+  **Faces that meet, and a face read against itself.** Where faces do
+  meet, or a face is read against itself, the question reads from the verdict what tier 3 decided
+  there (an edge's class and turn, an end, a tied vertex, a pole or
+  apex vertex) and decides none of it. Beside what two faces share
+  they are within the band of each other whatever their angle
+  ([topology.census]), and so are the edges that meet there. So there
+  the question cannot ask for distance between what meets. It asks
+  what it asks of pieces that do not meet, as three distances:
+  - **A part off what they share.** Each part of either face's
+    boundary that does not meet what they share (an edge with no
+    vertex on it, a vertex off it) is more than the band from the
+    other face.
+  - **An unshared edge that meets what they share.** Such an edge is
+    within the band of the other face beside each of its ends on what
+    they share, since every face is thin at its corner, and nowhere
+    else. Where it stops being within the band, its distance to that
+    face is the band itself, which no reading decides, so nothing asks
+    where that is. The edge is read instead as a *head* from each such
+    end and a *rest*, and nothing asks where one stops and the other
+    starts. Every point of a head is within the band of that face, to
+    the model's precision ([tolerance.measure]). Today's means: its
+    greatest distance is at most the band and ε. The rest is more than
+    the band from that face, as a part is. An edge with no rest
+    refuses, unless the coincidence census reads it lying in that face
+    or along an edge of it from its two ends ([topology.records]). It
+    is then a contact the faces do not share; with no record of its
+    own, the gate tells it unrecorded, naming the edge and the face.
+    An edge of no extent is its vertex, and is asked nothing here.
+  - **Neither face wholly inside the other's band.** Neither face
+    lies wholly within the band of the other. A face is shown not to
+    lie wholly within it by one point of the face decided more than
+    the band from the other face, and a part or a rest that cleared
+    is such a point. A face refuses as within the band only where
+    every point of it is decided so.
+
+  **How those distances are read.**
+  - Each is a distance to the other face itself, never to the surface
+    or the curve a cell lies on continued past it ([topology.census]).
+  - A part, or a rest of an edge, is asked its least distance to the
+    other face as trimmed, read on its own pieces. That distance is
+    bounded from below over the face's surface less what is decided
+    outside its trim, and from above by points decided on the face. So
+    nothing asks where on the face the least is attained. More than
+    the band clears the part or the rest. A reading inside the band
+    refuses, naming the part, the face and the gap.
+  - A head is asked its greatest distance to the other face, bounded
+    from above by points decided on the face.
+  - A part's or a rest's distance is one between pieces that do not
+    meet, and it may refuse. Between cells of the two faces themselves
+    a distance only clears.
+  - These are facts of the two faces. They are enclosed over the faces
+    themselves whatever cells the reading refines, and never read off
+    a cell the walk holds. Each is refined until it resolves against
+    the level it is asked at: the band, or for a head the band and ε
+    ([tolerance.measure]).
+
+  **A certified pair of cells** is proved to meet only on what the
+  cells share. No length gates that proof, and it answers for no part
+  of a boundary. No rate in it is multiplied by a length. Each reading
+  it stands on is one of two kinds:
+  - a **sign**, read off its enclosure and held against no band;
+  - a **distance**, decided within ε where the proof concedes it
+    beside what the cells share, and past the band where it stands a
+    piece clear of a separator.
+
+  **A pair of cells shown to cross.** The proof can also show that two
+  cells cross. One cell holds two points decided more than the band
+  from the other face's surface, on opposite sides of it, joined by a
+  path in the cell that is decided inside its own face; and every
+  point where that path can meet that surface is decided inside the
+  other face's trim, off what the two cells share. The two sides are
+  distances decided past the band, with their signs, and the rest are
+  placements in the faces; nothing inside the band is read, and no
+  length or count decides it. The body is told that it crosses, and
+  where. A pair neither certified nor shown to cross is split if
+  splitting it could show either. If it could not, by any reading the
+  question has, the pair is refused at once, naming the contact and
+  the reading it lacks; its recourse is that reading, not a larger
+  budget. The walk's budgets refuse the rest: between faces that
+  meet, a touch from one side away from both faces' boundaries never
+  resolves, and nor does a crossing no deeper than the band.
+
+  **A side, and the order it is read at.** Where that proof parts two
+  pieces, it shows a *side*. A piece of a face or of an edge touches a
+  *separator* only on what is shared. Elsewhere it lies strictly to
+  one side of it. A separator is the zero set of a function the proof
+  chooses: a face's own surface, a plane, an edge's curve continued
+  past its end.
+
+  Follow that function along the piece, leaving what is shared. The
+  piece's **order of contact** is the order of that function's first
+  derivative there that is not zero. A piece that leaves the separator
+  at an angle has order one. A piece tangent to it has order two or
+  more.
+
+  The side is read at the order of contact, by two readings over the
+  piece:
+  - The derivative of that order is decided one sign, off its
+    enclosure.
+  - The lower orders are zero on what is shared only to within the
+    stored data. How far they could carry the piece across the
+    separator is bounded as one distance and decided within ε. That
+    crossing the proof concedes. It is held within ε on its own,
+    beside the error of the shared edge or vertex itself; the two are
+    not summed. Order zero is among the lower orders: a shared vertex
+    or edge lies on each of its faces' surfaces only to within its
+    residual ([tolerance.residuals]), so the proof reads it as on a
+    separator through it where its offset is decided within ε. Today's
+    means: the value of the separator's implicit at the point the corner
+    is presented from, over its gradient's length, decided zero at the
+    band; or each part read by what already decided it, where a plane
+    face's corner is spelled once from what its pair shares (a shared
+    line edge's end, the first edge read's where both are shared, else
+    the stored vertex) and a plane separator holds that cell by its
+    construction. It is spelled so only where tier 3 holds both edges'
+    end pins at the vertex, and otherwise from the end of the first edge
+    read. Along the cell the offset is zero by
+    the plane's construction. Off the face it is the cell's own error
+    as tier 3 decided it, check 5 for the edge and check 3 for the
+    vertex. The frame's part is zero at each member by the frame's type,
+    a rigid motion whose rounding is zero at an enclosure scalar. Where
+    the separator is through the vertex and the corner is spelled from
+    the edge's end, the edge's end pin and its offset off the face are
+    two residuals at one point. Their recorded values are summed, each
+    as its decision counts it (an identity nothing, a value read its
+    enclosure, a pass at the band the band), and the sum is decided zero
+    at the band, so a sum holding two passes never decides.
+
+  An order is not enough where its derivative's enclosure holds zero
+  at a point of what is shared. No smaller cell holding that point
+  changes that. The next order is then read. Orders one and two are
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
+
+  At order two the conceded distance is the **depth**. Take the
+  derivatives of the piece's distance off the separator. The depth is
+  (the largest first derivative on what is shared)² ÷ (2 × the least
+  second derivative over the piece).
+
+  A tangency is the body's or the proof's. That decides what a failure
+  means.
+
+  **The body's tangency.** Two cells leave what they share along a
+  common tangent direction. Every separator between them is then
+  tangent there, so order two cannot be avoided. Each cell leaves a
+  point along its tangent directions: an edge along one ray, a face
+  along its corner, a sector of its tangent plane. Two cells' directions
+  meet past what they share only in these places, taken by the kinds
+  of the two cells (anywhere else they part, or cross, at first order):
+  - **two faces at their edge:** their half-planes coincide only where
+    the wedge closes, at the edge's end (a cusp or a knife slit);
+  - **two edges at a vertex:** they leave along one ray, whatever faces
+    they bound (one face's corner closed to a horn, or two faces'
+    corners sharing a ray);
+  - **an edge and a face at a vertex:** the edge leaves along a ray in
+    the face's tangent plane, inside its corner (on the corner's rim
+    the ray is one of the face's edges, the case above);
+  - **two faces at a vertex:** their corners overlap in one tangent
+    plane, so they are tangent along a whole sector of directions.
+
+  There the second derivative is the two cells' relative curvature
+  across the contact, and the depth is how deep they could cross
+  beside it. A cell where either reading does not resolve is split.
+  Where no smaller cell can resolve it the question refuses, naming
+  the contact; its recourse is the relative curvature's reciprocal
+  ([tolerance.epsilon]).
+
+  Two things are not decided again over a cell. That the two
+  curvatures are apart is tier 3's fact where it holds one (an end, a
+  tied vertex). How far the faces part is asked by the distances
+  between faces that meet, listed above. Where tier 3 has not read a
+  tangency of the body, the question refuses, naming the vertex or
+  edge and the reading tier 3 lacks.
+
+  **The proof's tangency.** A cell is tangent to a separator the proof
+  chose, and shares its leaving ray with no other cell. The body is
+  valid whichever way the cell bends, so tier 3 keeps no fact of it.
+  At the proof's tangency, where tier 3 holds no fact, the two
+  readings are the only ones.
+  Where the side does not resolve, the proof reads the cell another
+  way. Where no reading presents the cell or a smaller one, the
+  question refuses, naming the two faces and what they share. It does
+  not refuse as a tangent contact.
+
+  This arises at a face's corner where two of its edges meet at a
+  *straight angle*: they leave the vertex along opposite rays. The
+  corner is read from one edge, against that edge's curve continued
+  past the vertex, and the other edge is tangent to that curve. Where
+  the other edge bends to the face's side and its depth is within ε,
+  the corner is read from the one edge. Otherwise the two edges are
+  read as one curve through the vertex, where the chart has that
+  reading. It asks no angle.
+
+  A cell holds none of a face only where it lies off the face. A
   reading inside the band refuses as ambiguous, never as Holds or
-  Violated. An exact
-  value `x` enters the question as `[x, x]`; a stored bracket enters as
-  itself, and the verdict then holds for the whole family.
-  It passes both once, at the door that
+  Violated. An exact value `x` enters the question as `[x, x]`. A
+  stored bracket enters as itself, and the verdict then holds for the
+  whole family.
+
+  A finished body passes both, tier 3′ against its records and the
+  embedding question, once, at the door that
   built it; construction state becomes a finished body only through
   that gate. An isometry, exact apart from rounding, keeps a finished
-  body's verdict: every finding but the session box is a fact of the
-  shape up to isometry. Its refusal is the list of what it found, every finding
+  body's verdict: whether it passes, and every finding but the session
+  box and the embedding question's, is a fact of the shape up to
+  isometry. A body that does not pass the embedding question is told
+  the first finding the question meets; which one that is, among
+  several, is a fact of the walk and not of the shape. The embedding
+  certificate is one fact per pair
+  of faces, of the two faces and the cells they share: a finish
+  carries the fact of a pair it finds unchanged in a finished operand,
+  by comparing the faces itself, and asks the rest. The gate's fixed
+  constant ([tolerance.measure]) counts only what that finish asks: it
+  is a backstop against an ask that would not end, not a bound on a
+  body, so a carried fact costs it nothing and keeps no count.
+  Its refusal is the list of what it found, every finding
   kept, none folded into another: each finding belongs to a family
   (the decision or check that made it), and a family's findings share
   one text and one recourse, the decision's ([tolerance.recourse]). A
   door names only its subject (import names the file). A door that returns a body returns the
   scalar's finished type, named in its at-rest policy, and the
   evaluator keeps it with the value, so no consumer gates an operand.
-  At a scalar without certification rights the finished type is a
-  replay's: tier 2 alone, carrying no verdict, and nothing that reads
-  a verdict accepts it. The finished type bundles the body with its
-  verdict, the gate its one constructor; the verdict keeps tier 3's
+  A scalar without certification rights has no finished body of its
+  own. A finish there copies the body's base values out as a body at
+  the base scalar and runs that scalar's gate on it; a door there takes
+  and returns that finished base body with the body it was copied from
+  beside it, and a reading of a verdict or a fact takes the base body.
+  The finished type bundles the body with its
+  records and its verdict, the gate its one constructor; the verdict keeps tier 3's
   per-entity facts beside its certificate, and a reading of such a
-  fact takes the bundle, never the bare body. The validity class rides the result wrapper
-  (`BooleanBody`, body and contacts), never a mutable `Body` field.
+  fact takes the bundle, never the bare body. The validity class rides the finished
+  type, never a mutable `Body` field.
 - **The census reads one number per cell pair.** `[topology.census]`
   A census finding decides one number per pair of cells (two edges,
-  an edge and a face, a vertex and a face, two faces), read between
-  the cells themselves, never between the infinite lines or planes
+  an edge and a face, a vertex and a face, two faces), and each such
+  number has one reader: the census reads it between cells of two
+  solids, and at a tie within one; between cells of one solid that no
+  tie joins it is the embedding question's ([topology.tiers]). It is
+  read between the cells themselves, never between the infinite lines or planes
   they lie on, and signed where a face gives a side. For cells that
   share nothing it is their minimum distance. Cells that share a
   vertex, a point key or an edge meet there by construction, and the
@@ -926,10 +1315,15 @@ tiers".
   leaves on the result a contact record citing it, which every reader
   and every placement of that body carries, so the touch is never
   decided again. Inside one op's
-  result it is that op's defect, refused typed. Every op, the boolean
+  result it is that op's defect, refused typed: by the census between
+  two of its solids, and by the embedding question within one
+  ([topology.tiers]). An overlap between two
+  pieces of an assembly an op was handed is never the op's refusal:
+  carried, it stays the `⊔`'s finding, and made by material the op
+  added, it is a new finding at that op ([operations.operators]). Every op, the boolean
   and every surgery verb alike, carries records through one lineage
-  stating what it made of each cell (kept, substituted by a cell
-  holding its interior, divided, or removed), and records are written
+  stating what it made of each cell (held whole by the cells it names,
+  divided, or removed), and records are written
   by the op that changes their cells, never re-derived at the gate.
 
 **Structural conventions.** `[topology.conventions]`
@@ -940,7 +1334,14 @@ tiers".
   `topo::insert_void`. Recipe-layer sugar may wrap a producer; the door
   stays the one birthplace.
 - **∅, disjoint, and voids are typed results.** ∅ is a typed success
-  value (`BooleanResult::Empty`), not an error. **A solid is one piece
+  value (`BooleanResult::Empty`), not an error: the body of no solids.
+  **Union, discrete union, intersect, subtract, split, placement and
+  mirror all take ∅ as a normal body.** Only a read of a cell or a
+  point of ∅ refuses (a selection, a pose read off a face, a blend's or
+  a shell's faces, a measure or a clearance read off a body), because ∅
+  has none. Nothing
+  marks a body as one that must exist: that is a claim, stated by an
+  assertion over `solids(x)` ([assertions]). **A solid is one piece
   of material**: the `Outer` shell around it and the `Void` shells of
   the cavities in its material, which together bound that material and
   nothing else. A cavity belongs to the piece whose material surrounds
@@ -975,16 +1376,15 @@ tiers".
   is one construction or an explicit repair or adoption ([import]).
 - **Maximal faces and maximal edges.** Merging is never silent: a
   boolean's output stage merges, on a Zero verdict between the
-  carriers and never on bit-equality, and joins every joinable vertex,
-  and every door that finishes a body ends with the join. A body is
+  carriers and never on bit-equality, and joins every joinable vertex;
+  every door that can leave a pair the merge would glue ends with a
+  reported merge, and every door that finishes a body ends with the join. A body is
   then the unique complex with maximal faces and maximal edges over its
   face partition, up to the position of each closed edge's
   conventional vertex and the place of each wrap edge that reaches a
   chart singularity, and the form is checked at rest on the result
-  alone. Within one n-ary operator, member order is not precedence: the
-  written order decides only which description a glued face keeps and
-  which fold step a refusal names, and an order that refuses where
-  another builds is a kernel defect ([operations.operators]). Merging
+  alone. What member order may decide within one n-ary operator is
+  [operations.operators]'s. Merging
   **never fuses two vertices into one**; the record carry rests on it.
 - **A seam is a property of a face**, not a place on its surface, and a
   wall keeps the cuts its author wrote: the kernel adds none, except
@@ -1004,8 +1404,9 @@ tiers".
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
 ([failure.taxonomy], row 2). Its prose inventory is
 `docs/KERNEL-VERBS.md` — the "present today" paragraph, the crate
-READMEs, and the standing frontier entries (c)–(f) older citations
-name — and its schedule is the tracker.
+READMEs, and the standing frontier entries (c), (d) and (f) older
+citations name ((e), the NURBS extent test, is discharged) — and its
+schedule is the tracker.
 
 
 ### Edges `[edges]`
@@ -1095,16 +1496,24 @@ EdgeDescription =
 
 *From:* [pure-model], [unrepresentable].
 
-Plane / cylinder / cone / sphere / ring torus / spindle sheet are
-first-class variants alongside NURBS (as in Parasolid), not converted to
-NURBS. A spindle sheet is one sheet of a spindle or horn torus, the
-lemon or the apple, with a signed major radius choosing which. Most
+Plane / cylinder / cone / sphere / spheroid / ring torus / spindle
+sheet are first-class variants alongside NURBS (as in Parasolid), not
+converted to NURBS. A spindle sheet is one sheet of a spindle or horn
+torus, the lemon or the apple, with a signed major radius choosing
+which. A spheroid is a sphere stretched along one axis, with an
+equatorial and a polar radius that differ past the band; it is what a
+revolve mints from an ellipse arc centred on its axis with a principal
+direction along it, and a sphere stays its own kind. Most
 mechanical geometry is analytic; analytic×analytic intersections have
-closed forms, while NURBS×NURBS is a numerical marching problem. An
-eighth variant, `Approx`, is the certified approximating class
+closed forms, while NURBS×NURBS is a numerical marching problem. A
+further variant, `Approx`, is the approximating class
 (OFFSET-DESIGN O2): a fitted NURBS carrying the intensional description
-of what it approximates plus a certificate bounding the distance,
-re-derived per face and never trusted from storage.
+of what it approximates. It is geometry, as every other variant is. The
+certificate bounding the distance between the fit and the description
+is a fact a body holds about a face. It sits on that face's surface
+slot, as an edge's certificate sits on its edge record; only a door
+that certifies or carries one can put an approximating surface on a
+slot; and it is read by its support (O5).
 
 **Extensibility:** surface kinds form a *closed enum*, not open trait
 objects. Intersection requires pairwise dispatch, and a closed enum
@@ -1113,8 +1522,16 @@ adding a variant and letting the compiler enumerate every dispatch
 site. A kind is a locus with one chart shape: its chart, implicit
 residual and normal agree at every point, and which of its chart's
 coordinates are periodic and which points are singular is fixed by the
-kind, with no tolerance. The `Nurbs` variant is the universal fallback: any exotic surface
-is at minimum representable. Same design for curves (line / circle /
+kind, with no tolerance. For `Nurbs` and `Approx` (read through its fitted
+net) the kind fixes the rule, not the points: a boundary iso of the net whose control
+points are all one stored point is a chart singularity at that point, decided on the
+stored values. A constructor that decides such a side collapsed at its band builds it
+exactly one point; a side that is tiny but not one point is a regular chart with a
+short edge. A swept locus earns a kind where it is a quadric or one of
+the torus's sheets, so that a line meets it in a closed form and a
+plane cuts it in a curve kind that exists. The `Nurbs` variant is the universal fallback: any exotic surface
+is at minimum representable, and a wall swept from a profile segment
+with no kind of its own is the exact rational `Nurbs` surface, never an `Approx`. Same design for curves (line / circle /
 ellipse / spiric / NURBS — the spiric is the axis-parallel plane×torus
 section, one oval, in the torus's own minor angle).
 
@@ -1131,16 +1548,36 @@ are properties of the current geometry: an imported edge recovers its
 selector (a boundary iso, the analytic contact catalogue, a swept net's
 structure) or refuses typed, naming the lane that would recover it. Pipeline:
 
-1. **Surface recognition**: an imported NURBS within ε of an analytic
+1. **Surface recognition**: an imported NURBS within ε_in of an analytic
    surface is promoted to it, restoring [surfaces]' exactness to imported
-   bodies.
-2. **Edge adoption**: verify the imported curve lies within ε of the
+   bodies. Every placement is built by ISO 10303-42's own axis
+   construction from the file's ratio vectors.
+2. **Edge adoption**: verify the imported curve lies within ε_in of the
    intersection of its adjacent surfaces with adequate transversality
-   margin, then rebuild it as `Intersection { pair, witness }` — the
-   imported curve demoted to witness + initial cache. Seams and
-   tangency loci are recognized likewise.
-3. **Healing**: where no description is satisfied within ε, repair
-   (refit/nudge) or fail loudly naming the unhealable entities.
+   margin, then rebuild it as `Intersection { pair, selector }`, the
+   selector a native edge holds. Seams, tangency loci and a
+   surface's own isos are recognized likewise. Every cache — carrier,
+   vertex point, parameter — is built from the description by the
+   kernel's own constructions and certified at ε; no value the file
+   printed becomes a cache.
+3. **Healing**: a relation between surfaces that reads Zero at the
+   file's band (tangent, coaxial, axis-normal, two records of one
+   locus) is made exact by one construction from a closed catalogue,
+   solving each connected class of such relations jointly; where the
+   construction is symmetric, the record earlier in the file stays; of two
+   or more records of one locus, the earliest in the file that holds the
+   class of faces moving onto it (`[topo.one-record.kept]`).
+   Two records that read undecided as one locus at the file's band,
+   over faces that share no edge, stay two records: nothing import
+   builds stands on that reading. A file adopted at a tolerance the
+   two stand within reads them Zero, and they are one record as above.
+   A net side whose control points read one point at the file's band is
+   made exactly that point, the first control point in file order
+   (**Extensibility**, above: a spline chart's singular set is read off its net).
+   Each move is reported. A relation no catalogue construction makes
+   exact, an edge whose description the kernel cannot construct, and
+   data no description satisfies within ε_in fail loudly, naming the
+   entity and the lane that would recover it.
 4. **The shared at-rest gate**: steps 1–3 certify each *entity*; the
    *body* is then handed to the kernel's own at-rest validator — tier
    3, or tier 3′ where solids touch — and only a body it
@@ -1155,6 +1592,14 @@ structure) or refuses typed, naming the lane that would recover it. Pipeline:
    document's variables — are `unproven-coincidence` findings ([coincidence]),
    quieted by an assertion that the gap is zero at the site: the equivalence with a natively built twin whose parts
    touch by value.
+
+**Records follow the file.** A surface entity the file states is one
+surface record, worn by every face of one shell that cites it, and a
+record a normalization mints (a knot split's sub-patch) is a record of
+its own; two entities are two records unless healing's reported
+one-record act joins them (step 3); each face is certified against its
+record; and the writer emits one surface entity per surface record. No
+comparison of printed values decides which record a face wears.
 
 **Adoption tolerance ≠ kernel tolerance.** Adoption takes a per-import
 *input tolerance* ε_in — defaulted from the STEP file's declared
@@ -1189,6 +1634,16 @@ because `if width > 10.0` in user code would silently break interval
 replay; and structural parameters (hole *count*) are explicitly
 distinct from continuous ones (hole *diameter*), so parameter-driven
 topology change is stated, not emergent.
+
+**A door judges the document, never one evaluation of it.**
+`[recipe.doors]` An edit is refused only for what it writes that no
+values of the document make valid: a kind, a read, an id, a cycle, a
+profile's lattice of verbs, a written count, a loft's list of
+sections. A fault that depends on values is evaluation's, judged at
+every binding it runs (each member, each analysis sample, the nominal)
+and reported as that node's typed error. So the edit door and the load
+door admit the same documents, a value edit owes either door nothing,
+and no edit is refused for a fault it did not write.
 
 **The recipe keeps the form that was written.** `[recipe.forms]`
 Where people state the
@@ -1234,17 +1689,40 @@ suits the slot.
   ([placement.values]).
 - *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`, `Frame`
   ([variables.poses]).
-- *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
-  ([variables.poses]).
+- *2-D poses:* `Point2`, `Direction2`, `Axis2`, in one profile's
+  coordinates ([variables.poses]). An `Axis2` is a line of the
+  profile: a directed line in its plane, the same line wherever along
+  it its point sits. Every profile has two, its x and y axes; a
+  straight piece gives the line along it; any other is one of the two
+  axes moved (PATHS-DESIGN §1b).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
-  is a `Count`; and `Profile`. An operation defines a shape; a
+  is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line). A
+  profile's plane, and its slant) or a line in the profile's plane (a
+  revolve's axis, one `Axis2`; the sign of its angle is the way it
+  turns), or a path and a heading (a path sweep). A `Path` is a planar open
+  chain of line and arc legs whose numbers are read only against each
+  other, written in the PATHS steps with no closing step. A path sweep
+  places the path's own start frame on the profile: its start at the
+  profile's origin, its start tangent along the profile's +z, and its
+  left (the side a counterclockwise turn bends toward) along the
+  direction `heading` names in the profile's plane. The body is the exact swept solid: the section
+  carried rigidly along the path without turning about it, so a line
+  leg is an extrude along the section's normal and an arc leg a
+  revolve about the axis through its centre along the path's plane
+  normal, the slabs one body across their shared joint faces. A
+  corner is an arc of radius zero, the limit of its fillet: the section
+  pivots about the axis through the corner, and a section that reaches
+  across that axis does not build. A
   profile drawn on a `Frame` may read traces in its plane
-  ("Constructing a coincidence").
+  ("Constructing a coincidence"). A profile drawn on a face's chart
+  may also hold that face's boundary loops as loops of its own: the
+  outline, or the hole through a named edge. Such a loop stores names
+  and no number, and is the face's boundary as it is at each
+  evaluation, as a shell's open face is.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]). A
   space holds nothing and contains nothing: no pose, no number, no
   member list, and no origin, axis or plane that a reader takes as a
@@ -1280,8 +1758,8 @@ A name is also the mark that a value is wanted for itself.
 body's geometry (a face's plane, a carrier's axis or centre, a
 vertex's point, a face's flag along one of its edges); moved from another pose by a slide along, or a spin
 about, a direction or axis the definition reads; by a construction
-over other poses; as a pose of a copy; or as an output of an
-operation. So no pose is free and none is defined from nothing. A
+over other poses; as a pose of a copy; as the frame a placement
+places ([placement.datums]); or as an output of an operation. So no pose is free and none is defined from nothing. A
 construction reads poses as it reads any variable, only those of the
 space it is built in, and is in that space; relating two spaces is a
 placement's alone ([placement.spaces]).
@@ -1311,7 +1789,7 @@ no ray form yet: it is read off a role or spun from one, so every
 number a 3-D pose, a construction's axis or a placement holds today is
 a `Length` along one freedom or an `Angle` about one. A face reads as a plane and a vertex as a point; no reader
 takes a carrier's reference direction. A 2-D value (a profile's step,
-a revolve's axis line) is a `Point2` or `Direction2` in the
+a revolve's axis) is a `Point2`, `Direction2` or `Axis2` in the
 coordinates of one profile, scoped to it as a selection is to its body:
 it is read only by that profile's later steps, by a node that reads
 that profile, or by a profile drawn on the same frame. Its plane is
@@ -1346,7 +1824,11 @@ as separate pieces. They differ only in what they do where two
 operands' material meets: `∪` and `∩` glue there and merge an overlap,
 `−` removes, and `⊔` records a touch and reports an overlap as an
 interference finding ([assertions]). `−` and `∩` distribute over `⊔`,
-so `(p ⊔ q) − t` cuts both and keeps two pieces. `∪` does not absorb
+so `(p ⊔ q) − t` cuts both and keeps two pieces. A one-input operation
+over an assembly (a shell, a split, a blend) acts on its pieces the
+same way and keeps them pieces, so `fillet(p ⊔ q)` is `fillet(p) ⊔ q`:
+where material it adds to one piece overlaps another, that is a new
+interference finding at the operation, never a refusal. `∪` does not absorb
 `⊔`: a meeting inside an operand is never changed by an operator above
 it ([coincidence.booleans]), so `(bolt ⊔ plate) ∪ bead` fuses the bead
 to each part and leaves the bolt–plate meeting a record.
@@ -1354,7 +1836,12 @@ to each part and leaves the bolt–plate meeting a record.
 Within one n-ary operator, member order is not precedence: the
 written order decides only which description a glued face keeps and
 which fold step a refusal names, and an order that refuses where
-another builds is a kernel defect. Between operators, order is the
+another builds is a kernel defect. Each glued class across the
+members is decided once, over all of them, before any fold step: it
+glues where some member's description holds every cell of it within
+ε ([coincidence.door]), the first-listed such description is kept,
+and the class's faces wear it for every reading the fold makes.
+Between operators, order is the
 tree. A written list, feature-tree style, is the façade's sugar for
 the left-nested tree. Where every two of the bodies touch, a pattern
 of fused pairs is writable exactly when it is a cograph: four bodies
@@ -1392,27 +1879,46 @@ document whose slot reads nothing has an empty product.
 
 *From:* [intent.statements], [one-way].
 
-**Repetition.** A document repeats by an **index**: `k = index(N)`
-defines a `Count` variable over `0..N`, `N` any `Count` expression. A
-definition or operation whose reads reach `k` is evaluated once per
-value of it, and each of its outputs is a **family** of that kind (a
-`Bodies` is the family of `Body`), one member per value, keyed by the
-tuple of the indices it reaches, outer first. Membership is derived
-from reads, as dependency is: no node holds a template, and there is
-no pattern operation. A variable defined by reading `k` is, to a
-reader that reaches the same `k`, its member at the same value, and to
-every other reader the whole family: `xs[i, j]` reads one member, and
-`union`, `intersect` and `assemble` take a `Bodies`: a family, or its
-members spelled as reads; a subtract's tool is one `Body`, so cutting by a family is
-`subtract(a, union(holes))`.
-Lockstep is one index read twice. An index enters a placement as a value, a slide or a
+**Repetition is written.** A document repeats only inside a
+**binder** `{k in D: …}`, a scope in the recipe, and nothing repeats
+outside one. Its domain `D` is a range `0..N`, `N` any `Count`
+expression, or a family's own keys (`k in holes`), and its index `k` is
+a `Count` over that domain. A binder may bind several indices,
+`{i in 0..R, j in 0..C(i): …}`. A binder stores its index and the
+names it **yields**, and each yield is a **family** of its kind (a
+`Bodies` is the family of `Body`), one member per value. Families are
+flat, keyed by the tuple of the binder's indices, outermost first.
+Inside a binder a step repeats exactly when it reads `k`, directly or
+through another definition, as dependency is derived from reads: a
+step that reads nothing of `k` is the same at every member, and
+building it once is a cache. No node holds a template, and there is no
+pattern operation. A profile's program repeats part of itself with
+`each k { … }` (`docs/PATHS-DESIGN.md` §2, *Composition*).
+
+**Containment.** A definition that reads `k` may be read only by
+definitions that read `k`, or by its binder's yields. Any other reader
+is refused when written, and on load is unresolved and typed, so no
+reader outside a binder silently becomes plural. A binder with no
+yield is refused.
+
+**Reading a family.** A read at a full key is one member anywhere:
+`xs[i, j]` of a grid is one member, and `xs[i]` is row `i`. A list seat (`union`,
+`intersect`, `assemble`, a subtract's tool) takes a family whole, or
+its members spelled as reads, and a family spliced into a spelled list
+is written `[A, …holes]`, each member keyed by its read. A one-body
+seat (a split, a mirror, a fillet, a shell, a subtract's kept body, a
+placement's source) handed a family is refused at the door by kind,
+with the recourse `{k in xs: op(xs[k])}`. "Each member" is always
+written as a binder: `subtract(plate, holes)` is one plate with every
+member cut from it, and `{k in holes: subtract(plate, holes[k])}` is
+one plate per member.
+Lockstep is one binder over a family's keys, so its domain is stated
+once. An index enters a placement as a value, a slide or a
 spin that is a `Length` or `Angle` expression over it, or through a
 mate whose target is a member of another family
 (`bolt.axis ≡ holes[k].axis`); no pose is constructed from an index, so
 an `Axis` mate with `spin = scalar(k)·turn/N` is a ring and a slide of
-`scalar(k)·pitch` a row. Two indices meet in one reader only when one is
-declared `within` the other, which is implied when its count reads the
-other; a reader of two unrelated indices refuses. `Count` arithmetic is
+`scalar(k)·pitch` a row. `Count` arithmetic is
 exact and includes `mod`, so a relation between a ring's neighbours is
 one statement (`assert(gap(c[k].r, c[(k + 1) mod N].l) = −b)`), while a
 ring stepped by `turn/N` whose member spans its step meets each
@@ -1422,7 +1928,7 @@ is no list literal: an irregular family is its members written out,
 each saying where it is. A definer that refuses at one index refuses
 the whole family, naming the index; a read whose index leaves the
 range is unresolved and typed, never re-pointed. A member's names are
-`Member { (i, j), of }`, keyed by the index variables' ids and the
+`Member { (i, j), of }`, keyed by the binder's index ids and the
 integers. Copies of one body are built once and mapped; a construction
 whose scalar inputs read an index is built per member. A mirror image is not a copy, because a
 reflection is not a pose: `Mirror { body, plane }`
@@ -1452,11 +1958,27 @@ face by mates and values, then combined, and which side of the face
 its material lies on is the mates' to say. A sketch on a face is not
 placed: it is a profile drawn on a frame read off the face's own
 geometry, and it and every sweep of it are in the face's body's space.
-The frame's x points toward a cell of the body off the face's normal
-where the gesture names one; on a face with none (a bare disc) it is
-the space's x carried onto the face by the least turn, as a
-placement's spin is measured ([placement.values]). Either way the
-frame's spin then turns it. Only a placement relates
+That frame is the chart a plane placement onto the face gives, and
+the placement's own code computes it, so the two cannot differ: its z
+is the face's outward normal, and its x and origin are the space's
+under the orientation the gesture writes nearest the face, carried
+onto the face by the least turn, then turned by the written spin and
+moved by the two written slides ([placement.values]). The frame alone
+decides nothing: each use of its turn is decided by the placement's own
+fold over the points the turn is used at, as a placement's copy is (the
+profile's own loops, and each sweep of the profile over its body), and
+within the band about the orientation's pole it refuses, naming the
+orientation to write. A trace uses the turn only at the crossing a piece
+takes, which is a point of the loops: it reads the traced face, which
+the turn never moves (as a placement never moves its mate's target),
+through the turn once that turn's pole is decided, and decides nothing
+past that crossing. Nothing about the face's cells chooses it:
+a sketch that should sit at a corner says so in its slides. The sketch
+may trace faces of that space ("Constructing a coincidence"): a profile
+on a face is one act whether or not it traces, and a sweep of it is
+tangent to a traced face by construction where the face's plane and the
+traced face's sweep are one construction (an extrude's cap and its
+wall, or a face mated flat onto that cap). Only a placement relates
 two spaces (FORK-S3P), so a feature at several positions is one body placed
 several times, each placement a copy.
 
@@ -1515,9 +2037,10 @@ offers the existing one), and a pick whose body the source no longer
 has is unresolved, typed, never re-pointed. Two placements of a part
 are two copies. Nothing moves a body: a copy is defined by its one
 placement and never moved after, and an operation that would move one
-is a placement. A pattern is a placement whose reads reach an index
-(FORK-PAT, [repetition]): one copy per value, the index entering as a
-value or through a mate's target. A placement's mates and values
+is a placement. A pattern is a binder around one placement
+(FORK-PAT, [repetition]): one copy per value of its index, the index
+entering as a value or through a mate's target, and the copies are a
+family the binder yields. A placement's mates and values
 together set every freedom: a bundle that leaves one unset is refused
 at the door, so every placement is pinned and an unwritten freedom
 cannot be represented. A body's symmetry pins nothing (a written value
@@ -1539,15 +2062,22 @@ never mated twice.
 
 **Mates.** `[placement.mates]` Each mate equates two poses of one
 kind, modulo that kind's symmetry: a pose read off the source's
-geometry with a pose read off a body in the target space that does
-not read this placement. A mate reads only bodies' geometry, never a
-space and never a frame standing for a part's coordinates, and no
-space has roles a mate can read. A mate states a physical relation; a
+geometry with a pose that something placed or built in the target space
+defines and that does not read this placement. A mate reads only
+such poses, never a space and never a frame standing for a part's
+coordinates, and no space has roles a mate can read. A mate states a physical relation; a
 placement whose source touches nothing has none, and its values state
-the whole motion. A mate holds no number of its own, and its sense is
-a construction (`Flip`) on one side (a flag's `Flip` keeps its side:
-the half-turn about the line in its plane perpendicular to the flag's
-line); a number a kind's own equation fixes (a standoff along a
+the whole motion. A mate holds no number of its own. A plane, axis or direction mate
+holds its sense, same or opposed, beside its orientation; a point or
+frame mate holds neither, and a frame turned over is a `Flip` on its
+side, which is another pose, not a sense (a flag's `Flip` keeps its
+side: the half-turn about the line in its plane perpendicular to the
+flag's line). A side of a sensed mate that reads its plane, axis or
+direction reversed, by an odd count of flips along its definition in
+this placement's own document up to a copy's carried pose, is
+refused, at the edit door and typed at evaluation, naming the
+variable and the sense to write; a flip inside a copy's source is
+that pose's own; a number a kind's own equation fixes (a standoff along a
 plane's normal) is a construction on the target, never a value. Which
 copy is defined is which placement reads it, and a pose of another
 copy is read as that copy carries it. A mate places and never checks.
@@ -1573,15 +2103,23 @@ and a slide is a coordinate on the target's own axes; or a `Direction`
 or `Axis` read off a body in the target space that does not read this
 placement, as a mate's target is; the
 one **spin** is the angle about the target's own direction (its
-outward normal for a plane), whatever the contact's sense, left after
+outward normal for a plane, every flip along its definition undone,
+carried or not), whatever the contact's sense, left after
 the least turn, so no reference axis is chosen on either side, a
-flip written on either side of a rest turns the spin the same way, and
+rest turns the spin the same way whatever its sense, and
 zero says the two spaces agree, up to the orientation, as far as the mates
 allow. The written slides are admitted only where they are
 independent and span what the mates leave: for carried axes decided
 once from the source's geometry, for a read direction decided at
 evaluation, since it moves with its body, refusing typed as the least
-turn's pole does. A slide along the mated direction refuses beside a
+turn's pole does. Each is decided at the placement, never at what reads
+it, over the session box, since the freedom ranges wherever the copy
+may stand. A slide along a read direction runs along that direction's
+part in what the mates leave, and is admitted only where the
+stand-off its written value would leave off the mates (the value times
+the direction's tilt out of what they leave), a length, is within the
+band, so a longer slide needs a direction read more exactly, as any
+reading over a longer lever does. A slide along the mated direction refuses beside a
 plane mate, which fixes it, and where no mate fixes a direction, as
 the axisless spin does. Where the mated direction is opposite to where the
 orientation puts it (the orientation written backwards) the least
@@ -1589,12 +2127,16 @@ turn has no answer, and within the band about that one pole the chart
 refuses, typed at evaluation and naming the orientation to write, as
 a construction refuses at its degenerate values. The band is where the
 least turn's answer is not determined at ε: its chord from the pole,
-levered by the bundle's arm (written slides included), is within the
+levered by the reach of what the turn carries (a copy, what stands
+in a face's chart, or what reads a datum's frame; written slides
+included), is within the
 run's band, or its lever on its own two directions, twice the arm over
 that chord, passes the run's rounding reach (`crates/geom-core/README.md`,
-"Float rounding"). So no edit that keeps the face outside that band
+"Float rounding"). Where even the orientation nearest the target
+leaves the lever past the rounding reach, no orientation clears it,
+and the chart refuses as its lever does, naming none. So no edit that keeps the face outside that band
 moves a held value's meaning, or the copy's place on the face. The
-orientation and a mate's `Flip` are two facts, the copy's attitude and
+orientation and a mate's sense are two facts, the copy's attitude and
 the contact's sense; only the pole band refuses. Where no direction is
 fixed (no mate, or a lone point mate), there is no orientation: a
 slide runs along one of the target space's own axes or a read
@@ -1616,13 +2158,35 @@ two tilts `0`, and the slides and spin the author chooses). A
 placement is the only reader of a source's own coordinates, and reads
 them only through the freedoms its mates leave.
 
+**Datums.** `[placement.datums]` A placement's source is a body or
+nothing. With nothing, it is a **datum**: what it places is a bare
+frame, its one output, and the rules of spaces, bundles and values
+hold of it as written.
+Its mates' near sides are that frame's own roles (its frame, xy plane, z
+axis or origin), where a body's are poses of the source. A plane or an axis is read off a datum through a role,
+as a finer pose is read off any frame ([variables.poses]). An offset
+from a face is the mate's far side slid along its normal, as for a
+body ([placement.mates]); a datum has no number of its own beyond its
+values. A datum is a recipe object the author places, like a body:
+its output is shared unnamed, and a face read in place needs none.
+A datum's turn decides nothing alone, as a face's frame does not
+([placement]): it mints its turn, deciding only the pole over the
+session box, and each reader decides the turn where it uses it, a
+read through the datum's roll (its x or y axis, its whole frame) at
+the reader's own points, a read of its z axis or xy plane at the
+datum's origin. A reader that carries nothing passes the decision on.
+Its slides are no part of its turn: a slide moves every point it
+carries alike, so no reader's reach bears on it, and a datum decides
+its slides as any placement does ([placement.values]).
+
 **The world** `[placement.world]` is a space like any other, the one
 every document holds and cannot delete: it sets the coordinates. Its
 axes chart the values of placements into it, and it is nothing else.
-It has no datum plane, origin or axis as a recipe object: a viewer
+It has no datum plane, origin or axis of its own: a viewer
 may draw its axes or a grid as a display aid, and a gesture that drops
 a part on the floor writes values; neither is a recipe object, and no
-mate or construction reads the world. Export and the viewer's drawing compose a body into
+mate or construction reads the world. An author may place a datum into
+it, as into any space ([placement.datums]). Export and the viewer's drawing compose a body into
 the coordinates of a space it reaches, the world's or any other shown
 space's, through one door that nothing else calls, and what they
 produce never re-enters the model. The **product** is the body the
@@ -1634,10 +2198,10 @@ are carried with it and reported once, as that document's.
 A plate with a pocket, a rib and a hole, held by a bolt and a nut:
 
     base   = extrude(profile, t)                       -- in base.space
-    pocket = place pocket_tool {target base.space; plane ≡ base.top (flip);
+    pocket = place pocket_tool {target base.space; plane ≡ base.top (opposed);
                                 x = px, y = py, spin = 0}
     rib    = place rib_body    {target base.space;
-                                plane ≡ (base − pocket).From{pocket}.floor (flip);
+                                plane ≡ (base − pocket).From{pocket}.floor (opposed);
                                 x = rx, y = 0, spin = 0}
     hole   = place drill       {target base.space; axis ⟂ base.top;
                                 x = hx, y = hy}
@@ -1646,7 +2210,7 @@ A plate with a pocket, a rib and a hole, held by a bolt and a nut:
     bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (flip);
                              spin = 0}
     nut    = place nut_doc  {target world; axis ≡ bolt.axis;
-                             face ≡ p.bottom (flip); spin = 0}
+                             face ≡ p.bottom (opposed); spin = 0}
     product: p ⊔ bolt ⊔ nut
 
 The rib mates to the floor of `base − pocket`, a body in the target
@@ -1670,7 +2234,19 @@ not of the axes. An operand in another frame is read into it through
 their relative placement, which moves where the operand stands and
 none of its data: a reading within one operand is made in its own
 coordinates, and only a reading between two goes through their
-relative motion. Where conditioning does not decide, a construction
+relative motion. So a body records each of its parts in the frame it
+was built in, and that record is the part's data: a copy of it moved
+into another frame is derived from it, may be kept as a cache, and
+answers a reading only where it gives what the record read through
+the motion gives. The relative motion of two frames is composed
+through the nearest frame they share: an operation's result keeps what it
+takes from each operand where that operand stood, bit for bit, and an
+aggregate places each piece with its frame. A point the operation
+mints between two operands is held as the claim it is ([scalars]): the
+carrier it was found on, its parameter there and the reading that
+found it, its coordinates that carrier's point in that carrier's
+frame, or the operation's frame where it lies on no single carrier.
+Where conditioning does not decide, a construction
 computes in its own coordinates and an operation over copies in its
 first operand's as the author lists it. The census at a `⊔`
 ([assertions]) is defined order-free: each pair's verdict is the same
@@ -1756,7 +2332,11 @@ a cell's form (a lane choice, [verdicts.consumers]) infers no
 coincidence and records nothing; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
-decided from values moves only the faces it was read over. Two distinct
+decided from values moves a face only onto a description it read that
+face against. Several faces become one only where some record they
+wear holds within ε every operand cell the faces came from and the
+record each wore, read over the region each face covers; the
+kept record is one that holds, and none is fitted to them. Two distinct
 records at rest are two surfaces.
 
 **Booleans.** `[coincidence.booleans]` The booleans are the four
@@ -1792,10 +2372,10 @@ crossings lie in band of each other, a pair, and a ray that meets a
 corner or a wedge reads nothing. The volume's sign is certified by its
 enclosure alone, never held against the band, so how thin a result is
 gets judged by its pairs alone. The door's
-finished-body gate decides this on the result alone and refuses it as
-the operands' ill-conditioning (`Escalated`, recourse: tighten ε or move
-the geometry), never silently; a definite finding there is a kernel
-defect (`ResultInvalid`).
+finished-body gate decides this on the result alone and refuses it,
+never silently, with the list of what it found (`ResultInvalid`): each
+finding carries its own family's text and recourse
+([topology.tiers]).
 
 ### Assertions `[assertions]`
 
@@ -1806,6 +2386,15 @@ relation, bound }` (`≤`, `≥`, `=`, the bound a variable) states a
 relation the author claims and the kernel checks. Its subject may be `clearance(a, b)` between two
 selections, decided by ERROR-DESIGN E7's sweep at the bound without
 computing the minimum.
+
+**Existence is a claim.** `solids(x)` is the count of the solids in
+the body `x`, `0` for ∅. `assert(solids(x) ≥ 1)` states that `x`
+exists and `assert(solids(x) = 1)` that it is one piece; inside a
+binder, `{k in bolts: assert(solids(bolts[k]) = 1)}` claims it of
+every member. Like
+every assertion it is checked and reported, and never refuses the
+build: every body seat takes ∅ as a normal body
+([topology.conventions]).
 
 **The at-rest census.** The census is each `⊔`'s door: at rest it
 examines the meetings between that operator's operands pairwise, and
@@ -1860,13 +2449,13 @@ anywhere else is loud until something says otherwise, and an overlap
 the kernel cannot bound is loud and nothing quiets it.
 
 **Families.** Each member of a family is its own arrival, examined
-like any other, and an assertion about each of them is written once, as an
-assertion whose reads reach the family's index ([repetition]): one
-assertion per member, each reading the one bound variable, as many as
-the index's `Count`. That quiets each member against another copy. An
-overlap between two members is quieted by an assertion reading two of
-them: `c[k]` and `c[(k + 1) mod N]` for neighbours in a ring, or two
-indices, one `within` the other, for all pairs.
+like any other, and an assertion about each of them is written once,
+inside a binder over the family's keys ([repetition]): one assertion
+per member, each reading the one bound variable, as many as the
+family has members. That quiets each member against another copy. An overlap between two
+members is quieted by an assertion reading two of them: `c[k]` and
+`c[(k + 1) mod N]` for neighbours in a ring, or a binder over two
+indices for all pairs.
 
 ### Identity and naming `[identity]`
 
@@ -1905,7 +2494,9 @@ by door, is `crates/editor-core/ASSEMBLY.md` and
   uses the same node, edit, naming, undo and memo machinery as a part,
   and its evaluation is one kernel `Body`, generally multi-solid and
   not connected: the kernel has no assembly type. Which solids are one
-  part, and which mates hold, is recipe structure, never body state;
+  part, and which mates hold, is recipe structure, never body state
+(a body's frames say where its data stands, not which solids are one
+part);
   fusing copies is an explicit boolean, never implied.
 - **A reference pins content.** `[assemblies.pins]` A cross-document
   reference is a `DocRef`: a `DocumentId`, which says which document
@@ -1916,6 +2507,8 @@ by door, is `crates/editor-core/ASSEMBLY.md` and
   pin is a recorded edit. Since the pin is the content, the memo is a
   pure function of the document, and whether a store still holds the
   pinned bytes is the mounting session's question, never the memo's.
+  A folder's store only grows: a version it once held it holds for
+  good, so a pin it served once it always serves.
 - **A held value names the document it came from.**
   `[assemblies.pairing]` An evaluation, a solve or a pick carries the
   identity of the document it is of. A door that takes a document
@@ -1981,7 +2574,13 @@ library spelling of.
   refusal: it reports that a bug has already happened.** Read it as *a
   firing panic is evidence of a bug*, never as *a panic in the source is
   a defect to remove*. The two halves are separate rules over disjoint
-  state classes. Every traversal is bounded: never a hang.
+  state classes. Every traversal is bounded: never a hang. A kernel
+  question that refines until it resolves states one fixed bound on its
+  work, in one unit, and its refusal reads that bound; the unit is the
+  question's own, named on its design page ([tolerance.measure]'s
+  per-question constant, read for work as well as for measurement).
+  Caps on what it holds or how fine it reads may stand beside that
+  bound; none of them is its bound on work.
   The closure property behind the no-known-panic half: every public mutation
   path preserves tier 1, **checked at every observable boundary** —
   the Euler operators by the soundness theorem, the non-operator
@@ -1993,8 +2592,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut
@@ -2092,8 +2690,7 @@ swallowed.
   firing one reads as evidence (`geom_brep::props::quad`'s area gauge
   is the precedent; an uncalibrated ceiling was once off by nine
   orders). Where the measured condition is reachable by input, the
-  preferred disposition is a reported value, not a tripwire
-  (`topo::coherence`).
+  preferred disposition is a reported value, not a tripwire.
 - *Boundary rule.* `pncad-py` re-types at the FFI edge — anything the
   Python layer can trigger is validated into a typed error before the
   kernel call, so an `unreachable!` never crosses into a
@@ -2218,14 +2815,15 @@ Each layer depends only on the layers below it.
 
 | Crate | Contents |
 |---|---|
-| `test-utils` | The shared test scaffolding several suites would otherwise each hand-roll: the fuzz/property harness (seed + effort dial), the `Display`-contract predicate, the anti-vacuity floor and its tightness companion, the shared Rust lexer, and the header-roster weld. A dev-dependency with ZERO dependencies — a leaf below every crate, which is what lets the excluded `interval-transcendentals` workspace depend on it too |
+| `test-utils` | The shared test scaffolding several suites would otherwise each hand-roll: the fuzz/property harness (seed + effort dial), the `Display`-contract predicate, the anti-vacuity floor and its tightness companion, the shared Rust lexer, and the header-roster weld. A dev-dependency with no dependency on a crate of the tree (its one dependency is the external leaf `libm`, for D9) — a leaf below every crate, which is what lets the excluded `interval-transcendentals` workspace depend on it too |
 | `source-scope` | Scope questions about Rust source, answered from a parse: what a bare name resolves to at a site (a `let`, a pattern, a parameter, a `use`, an item, `use super::*` in an inline module), each file's `use` leaves and `fn` signatures, and the fn that encloses each call. Built on `syn`, and a dev-dependency only. The census guards use it for name resolution and `test-utils` keeps the lexing |
+| `speed-reference` | The runner's speed reference: a fixed, dependency-free workload that calls no kernel code, whose one ignored test `scripts/fast_set_alone.py` times beside every fast-set test it re-times alone, so a test's cost reads in the median hosted runner's seconds (`implementer-discipline.md` §2). No crate depends on it |
 | `geom-core` | The `Real` scalar trait (`f64`, `Interval`, `Dual<T>`, `Sym`), points/vectors/transforms (hand-rolled, fixed-dim), the predicate vocabulary (`Decide`, `Margin<T>`, `MarginDiag`), `Tolerance`, root finding, the bisection walk the kernel's localizations share (`bisect`), spline hulls |
 | `interval-transcendentals` | The interval scalar's backend beneath `geom-core`: proven per-function libm error pads, MPFR-differential-certified. A separate workspace root on purpose (root `Cargo.toml`'s `exclude`), so its gmp-backed oracle never enters the kernel's graph |
 | `bvh` | Deterministic AABB tree: arena-order build, fixed split rule with total tie-breaks, conservative-superset contract — the tree prunes, exact predicates decide. Below the geometry crates (only `geom-core` under it) so SSI subdivision can consume it; certified box constructors live beside their invariants in `geom` |
 | `geom` | Analytic + NURBS types, evaluators, closest-point and the other one-carrier readings ([one-way.readings]): a point's foot on a curve (`Curve3::foot`) and whether it lies on the carrier (`Curve3::on_carrier`), and a carrier's rate bounds (`carrier_speed`). Curves and surfaces are two modules of one crate, so the parameterization conventions and the totality/poison policy are stated once |
 | `geom-brep` | The B-rep geometry layer: [edges]'s `EdgeDescription`, certified carrier caches, the dihedral classification predicate, Newell face equations, pcurve caches, SSI, the surface-pair dispatch table, the curve-pair meeting reader (the point-on-span reading, composing `geom`'s one-carrier readings with the span's reading of its ends; one total curve-kind-pair table) and the machinery under it (the half-angle ladder and its subdivision, `half_angle`; the depressed quartic's sign ladder, `quartic`), the carrier-pair pose, the curve×face table (`curve_face`) and every door it routes to (D3), certified mass properties, offset surfaces |
-| `profile` | 2-D sketch profiles: the PATHS authoring algebra and the profile-program it records, lowering to the `Profile` of verbatim vertices and canonical segments, and its trilean validation |
+| `profile` | 2-D sketch profiles: the PATHS authoring algebra and the profile-program it records, lowering to the `Profile` of verbatim vertices and canonical segments, and its trilean validation, which reads how two of its segments meet, and how a ray crosses one, through `geom-brep`'s curve-pair reading |
 | `topo` | Arenas, entities, Euler operators and body surgery, the validation tiers; the readings of a body and the constructions over one, each with one home at the crate root (`crates/topo/README.md` `[topo.homes]`); the operations over them, plane splitting (`splitting/`) and the boolean (`boolean/`), each a leaf directory that exports only its door and imports neither the other; the census and contact records; shell/offset surgery; the kernel query seat |
 | `sweep` | Solids from validated profiles: extrude, revolve, loft, sweep, tube; the blend family (fillets, chamfers) and its composition surgery |
 | `verbs` | The kernel verb vocabulary seat (VERB-SEAT-DESIGN §2): one payload type per run door reifying an operation's parameters as data, the closed `VerbKind` vocabulary they project onto, run dispatch, and the parameter→field flow; a layer guard keeps serde, `Expr`, `StableName` and recipe ids out |
@@ -2234,7 +2832,7 @@ Each layer depends only on the layers below it.
 | `quantity` | Typed quantities at the API boundary ([units]): `Length`, `Angle`, the unit table and the written forms |
 | `editor-core` | Headless document/editor layer AND the parametric layer: document-as-value (recipe + metadata), typed edit vocabulary (`DocEdit` + `apply`, pure over the document and, where an inserted mate's datum needs them, the mated parts' reach — a function of the parts' pinned content; no edit records a frame, so the log is the edits themselves and replay is pure over the log), parameter expressions, feature DAG evaluation, persistent naming, stable-reference/selection model, incremental evaluation (preview/commit, epochs, cancelation), assemblies, distributions and the subdivision driver, the checks registry. No rendering dependency. See `crates/editor-core/README.md` |
 | `pncad` / `pncad-py` | The authoring façade (LIBRARY-DESIGN U1 — one crate to depend on, a prelude, f64-first signatures) and its PyO3 bindings, which speak the document layer |
-| `viewer` | The interaction layer over `editor-core`: `Camera`/`CameraOp` and `DocSession`/`SessionOp` as values with one `apply`/`perform` each, feature tree, property panel, selection, open/save, scene extraction — renderer-free and headless-tested; the eframe/wgpu application lives behind the non-default `app` feature. See `crates/viewer/README.md` |
+| `viewer` | The interaction layer over `editor-core`: `Camera`/`CameraOp` and `DocSession`/`SessionOp` as values with one `apply`/`perform` each, recipe graph, property panel, selection, open/save, scene extraction — renderer-free and headless-tested; the eframe/wgpu application lives behind the non-default `app` feature. See `crates/viewer/README.md` |
 
 Every layer below `viewer` *is* the product, exercised by tests and
 code-driven models. The regression suite is mass-property checks
@@ -2301,16 +2899,19 @@ these. All are shipped in `editor-core` except where noted:
 - **Picking back-references**: tessellation output carries per-patch
   source-`Face` and per-polyline source-`Edge` keys, and
   `editor_core::resolve::pick::pick_face` is the `ray → StableName`
-  service (`bvh::Bvh::ray`, exact ray/triangle tests, each admitted
-  candidate answering a certified `t` INTERVAL, the `resolve::hit`
-  inversion). One candidate is in front of another only when the whole
-  of its interval is; candidates the geometry cannot order are a
-  certified tie, answered as ONE face when they name one — the hull of
-  their intervals — and REFUSED with all of them
-  (`HitTestError::Ambiguous`) when they name several. Nothing else
-  decides a pick: not a claim's width, not where the model sits, not
-  the order the targets were offered in. `NodePick` pairs a mesh with
-  its node by construction.
+  service (`bvh::Bvh::ray`, the `resolve::hit` inversion). Every
+  drawn target is handed in under the map it is drawn with (its body
+  frame composed with any display frame or placement draft), the ray
+  is carried into each target's own coordinates, and each crossing is
+  computed there at `f64` as if exact ([simple.conditioned]). One
+  crossing is in front of another by a margined verdict at the run's
+  band, posed as how far a crossing point lies from the other's
+  triangle, never as a difference of two `t`s; crossings the band does
+  not order are a tie, answered as ONE face when they name one and
+  REFUSED with all of them (`HitTestError::Ambiguous`) when they name
+  several. Nothing else decides a pick: not a claim's width, not where
+  the model sits, not the order the targets were offered in. `NodePick`
+  pairs a mesh with its node by construction.
 - **Cancelation** (`CancelToken`, yielding between nodes/levels and
   before each member of a family; a canceled run returns the completed
   prefix as a typed outcome, a family canceled part-way holding no
@@ -2335,9 +2936,15 @@ these. All are shipped in `editor-core` except where noted:
   node id to label beside the node, never inside it, so it is in
   neither the id's mint nor any content key. One edit sets or clears
   it; it is not unique and never identity (references hold ids, and
-  nothing resolves a label). Kernel sentences speak a node as its
-  kind, label and tag, `Extrude "base plate" (3fa9c1d2a0b1)`, or kind
-  and tag when it has none. A spoken label is never one its value can
+  nothing resolves a label). A node is spoken as its label and tag,
+  `"base plate" (3fa9c1d2a0b1)`, or as its kind and tag when it has no
+  label, `Extrude 3fa9c1d2a0b1`: the label and the tag already say
+  which node, so the kind is not repeated. How the viewer draws a
+  node is GUI-DESIGN G4's. A sentence carries each node
+  it names as a mention (its id, kind and label, and the document its
+  id is spelled in) rather than as text, so the viewer draws it as a
+  link to the node when the document on screen is the mention's. A
+  spoken label is never one its value can
   outlive: a value the evaluation memo reuses holds a label only when
   its memo key fixes that label. A document's own labels are outside
   its evaluation key (a rename re-evaluates nothing), so what it
@@ -2362,7 +2969,7 @@ framing because that is what they still cost.
   over-/under-constraint feedback. [open.sketch-solver]'s ecosystem gap (no
   DOF-diagnosis solver in Rust) becomes user-facing here, converting
   that solver from optional to mandatory.
-- **Feature tree UI**: rollback, reorder, suppress, edit-in-place —
+- **Recipe graph UI**: rollback, reorder, suppress, edit-in-place —
   [recipe]'s recipe-as-DAG is the substrate.
 - **Error UX.** [tolerance.typed-failure]'s typed errors are correct for a kernel and brutal
   in a GUI if presented raw; `ResidualExceeded { check, sample }` must
@@ -2376,8 +2983,8 @@ framing because that is what they still cost.
 - **Assemblies — shipped at v1 scope** (`crates/editor-core/ASSEMBLY.md`):
   an assembly document is a recipe of the same formalism ([operations],
   [placement]) — a copy of a part is a placement, its mates and values
-  are the placement's constraints, and a pattern is a placement whose
-  reads reach an index, so the editor and solver machinery transfers
+  are the placement's constraints, and a pattern is a binder around a
+  placement, so the editor and solver machinery transfers
   unchanged; binding is
   pinned-with-explicit-update, the Cargo.lock model. Interference
   checks fall out of booleans / M10 clearance.
@@ -2523,8 +3130,9 @@ is the board and `work/README.md` its contract.
 | `crates/geom-core/README.md`, "Float rounding" section only | Ratified (Ev, PR 6329) | Float rounding: the run's admission rule on (ε, K), re-posing never charging, the `Lever` and its sources, the consumed extent, the session-box predicate ([simple.conditioned]) |
 | `crates/sweep/README.md` | Ratified (#992) | ARMS-3, ARMS3-DESIGN A3-1…A3-3: the sphere×sphere fillet arm, the valence-4 seam vertex that is not a corner, what a run-out IS; the blend-vocabulary clauses V1–V4 |
 | `crates/profile/README.md` | Ratified (V1–V8; enclosing tangency #1210) | Profiles as programs (PROFILES-V2-DESIGN V1–V8); the enclosing (ρ < 0) fillet tangency is permanently unreachable and a radius demanding it refuses typed (ENCLOSING-TANGENCY-DESIGN) |
-| `crates/viewer/GUI-DESIGN.md` | Ratified; GUI v1 shipped | GUI architecture G1–G5, GQ1–GQ7: the three-layer split, egui as toolkit, what v1 ships. `crates/viewer/README.md` beside it is the implementation record, which the program maintains itself |
+| `crates/viewer/GUI-DESIGN.md` | Ratified; GUI v1 shipped | GUI architecture G1–G7, GQ1–GQ7: the three-layer split, egui as toolkit, what v1 ships, how a layout is judged. `crates/viewer/README.md` beside it is the implementation record, which the program maintains itself |
 | `docs/ERROR-DESIGN.md` | Ratified (#110); M10 closed 2026-09-13 | Error propagation E1–E12: duals, stackups, the subdivision driver, trichotomy. M10 built it and closed 2026-09-13; the analysis lane is PROPS' and E12's symbolic tier continues as SYM |
+| `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" section only | Ratified (Ev, PR 7155) | The delegation rule, DUAL-DESIGN DL5: a bracket read whose `f64` leaves or is only compared needs no lane door (DL5.1); a bound, a place and `f64`-built data never become a free `T`, and a constant enters through a door that takes no runtime `f64`, and a solved value is a candidate admitted by its check (DL5.2); certifying code is closed to a dual by type on its interior as well as at its doors, through a bound that grants nothing else (DL5.3) |
 | `docs/DUAL-DESIGN.md` | Ratified (#1146) | The Dual contract DL1–DL6: a Dual is tangent transport and never certifies; ContentBits feeds both channels; the delegation rule; poison-vs-widen in certified lanes |
 | `docs/PATHS-DESIGN.md` | Ratified (#124) | The PartialPath authoring algebra |
 | `docs/LIBRARY-DESIGN.md` | Ratified (#229); program open | Usable-as-a-library L1–L8: façade, Python bindings via the document layer, v2-fronted PATHS, the authoring-ergonomics unit ladder |
@@ -2537,7 +3145,7 @@ is the board and `work/README.md` its contract.
 | `crates/editor-core/VARIABLES.md` | Ratified | How a variable is represented, VARIABLES-DESIGN VR1–VR9: minted identity and optional name, `Expr` holds no float, `Formula` lowered at the edit door, lifecycle, id-keyed tokens |
 | `crates/verbs/README.md` | Ratified (#1388, #1870, #1983, #1997; V1's shape #5457) | The kernel query seat and one verb vocabulary, VERB-SEAT-DESIGN S1–S4, V1–V4, P1–P3: query doors at `topo`, the per-verb declaration (one payload type per door, `VerbKind`), the parameter→field flow |
 | `docs/MATE-7-TANGENCY-DESIGN.md` | Ratified | Torus×torus rim tangency; the kissing arm banks on it |
-| `crates/editor-core/REFERENCES.md` | Ratified (in-chat 2026-09-04; DM4 amended 2026-09-06; DM7–DM8 2026-09-16) | What a recipe reference may be, DM1–DM8: a sketch on a face placed against its plane, the carrier-kind read, `Node::Part`, the n-ary `Node::Union` |
+| `crates/editor-core/REFERENCES.md` | Ratified (in-chat 2026-09-04; DM4 amended 2026-09-06; DM7–DM8 2026-09-16) | What a recipe reference may be, DM1–DM8: a sketch on a face drawn on a frame read off the face and a body on a face placed, the carrier-kind read, `Node::Part`, the n-ary `Node::Union` |
 | `crates/editor-core/IDENTITY.md` | Ratified (in-chat 2026-09-04) | How editor-core keeps [assemblies.pairing] and [assemblies.saving], DI1–DI5: node ids across history, the memo and the store, an evaluation's identity stamp, saving vs forking |
 | `scripts/gates/README.md` | Ratified (Ev, 2026-09-06) | The CI gate directory: one home per gate, both CI halves, and why the four grep gates stay greps (the S13 evaluation of lint alternatives) |
 | `tools/README.md` | Ratified (Ev, 2026-09-08) | The instrument crates' shared rule, CC1–CC5: a check owed on what a file says goes at the reading boundary and only there (CC1), and speaks in the harness voice (CC5); CC2–CC4 are the per-column admissions table's own |
@@ -2624,7 +3232,7 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | Old | Now |
 |---|---|
 | The central commitment | [pure-model] |
-| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md` |
+| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c), (d) and (f) stand and (e) is discharged |
 | D2 | [edges] |
 | D3 | [surfaces]; "One reading per question" is [one-way.readings]; "What a consumer does with the answer" is [verdicts.consumers] |
 | D4 | [tolerance]; ¶1 is [tolerance.epsilon] with [tolerance.recourse] (the two-tolerance principle and its (i)–(iv)), [tolerance.chordal], [tolerance.measure] and [tolerance.margins]; ¶2 [tolerance.residuals]; ¶3 [tolerance.typed-failure]; ¶4 [tolerance.units]; ¶5 [tolerance.boundary] |

@@ -1,5 +1,5 @@
 //! Cost instrument for the two S65 cases issue 897 names: the full-2π
-//! seam (no mechanical check in the curved lane) and cross-face
+//! seam and cross-face
 //! identification (no check in any lane). It prices what a guard for
 //! each would have to compute, end to end through the public door, so
 //! the coverage decision is made on numbers rather than on an estimate.
@@ -22,7 +22,8 @@
 //!
 //! The seam case's guard is not priced from outside: it widens the
 //! emit pass's pole-incident edge census to every identified id, which
-//! is interior to `curved`. It is priced by A/B on `tess` — this file
+//! is interior to the chart lane (`trimmed`). It is priced by A/B on
+//! `tess` — this file
 //! at two revisions, one command apart.
 
 #![allow(
@@ -36,7 +37,6 @@ use crate::common;
 use common::*;
 use geom_core::Tol;
 use std::time::Instant;
-use topo::Body;
 
 /// Reps per row after a warm-up (S65's own option-B pricing used 40).
 const REPS: u32 = 40;
@@ -50,7 +50,7 @@ fn issue897_guard_cost_report() {
     if !armed() {
         return;
     }
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),

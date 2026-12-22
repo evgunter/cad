@@ -94,12 +94,12 @@ fn sections(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<(bool, usize)> {
         .filter(|(fk, _)| {
             matches!(
                 half.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if normal.cross(plane.normal.get()).norm() < 1e-12
-                        && (*origin - plane.origin).dot(plane.normal.get()).abs() < 1e-12
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().cross(plane.normal.get()).norm() < 1e-12
+                        && (frame.origin() - plane.origin).dot(plane.normal.get()).abs() < 1e-12
             )
         })
-        .map(|(_, f)| (f.sense, f.rings.len()))
+        .map(|(_, f)| (f.sense.same_sense(), f.rings.len()))
         .collect();
     v.sort_unstable();
     v

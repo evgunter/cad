@@ -114,6 +114,48 @@ fn a_mirror_is_its_sources_reflection_under_its_sources_names() {
     );
 }
 
+/// **A mirror whose reflection stands its image past the session box
+/// refuses at the mirror, naming the reflection** (D4 ¶4): the source
+/// stands inside the box, and the plane `x = 600` carries the plate's
+/// `x ∈ [0, 2]` to `[1198, 1200]`, past the box's `+x` face by `200`.
+/// *Breaks if* the mirror's refusal names no reflection (then the viewer
+/// has no value to say), or the image builds past the box.
+#[test]
+fn a_mirror_standing_its_image_past_the_box_refuses_naming_the_reflection() {
+    let (doc, plate) = plate();
+    let plane = fixture::plane_on(&doc, plate, [600.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let (doc, mirror) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: Operand::output(plate, 0).into(),
+            plane,
+        },
+    );
+    let ev = eval(&doc);
+    assert!(
+        ev.value(plate).is_some(),
+        "the source stands inside the box"
+    );
+    let refused = ev.node_error(mirror).expect("the mirror refuses");
+    let NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::Reflection,
+        found: topo::BoxFinding::Outside(walls),
+    } = &refused.kind
+    else {
+        panic!("the mirror refuses at its reflection: {refused:?}")
+    };
+    let read: Vec<_> = walls
+        .iter()
+        .map(|p| (p.wall, p.margin.readable_below_zero().to_string()))
+        .collect();
+    assert!(
+        refused.node == mirror
+            && matches!(&read[..], [(wall, by)] if *wall == topo::BoxWall::ALL[0]
+                && by.parse::<f64>().is_ok_and(|m| (m - 200.0).abs() < 1e-6)),
+        "at the mirror, past the +x face by 200 m: {read:?}"
+    );
+}
+
 /// **A symmetric part** is the union of a body and its mirror across
 /// one of its own faces: one solid of twice the volume, the face read
 /// twice gone into the interior.
@@ -134,7 +176,7 @@ fn a_body_and_its_mirror_across_its_own_face_union_to_one_solid() {
     let (doc, union) = fixture::insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 Operand::output(plate, 0).into(),
                 Operand::output(mirror, 0).into(),
             ]),
@@ -167,7 +209,7 @@ fn a_mirrors_image_and_a_union_it_leads_are_in_the_sources_space() {
     let (doc, union) = fixture::insert(
         doc,
         Node::Union {
-            members: editor_core::Bodies::Spelled(vec![
+            members: editor_core::Bodies::spelled(vec![
                 Operand::output(mirror, 0).into(),
                 Operand::output(plate, 0).into(),
             ]),
@@ -310,10 +352,8 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
     )
     .expect("a re-target is admitted")
     .doc;
-    let text = editor_core::save(&moved, &[], Tol::witness()).expect("the stranded document saves");
-    let loaded = editor_core::load(&text, Tol::witness())
-        .expect("and loads")
-        .doc;
+    let text = editor_core::save(&moved, Tol::witness()).expect("the stranded document saves");
+    let loaded = editor_core::load(&text, Tol::witness()).expect("and loads");
     match eval(&loaded).nodes.get(&mirror) {
         Some(NodeResult::Failed(refusal)) => assert!(
             matches!(refusal.kind, NodeErrorKind::SpaceMismatch { .. }),
@@ -344,7 +384,7 @@ fn a_body_and_its_mirror_side_by_side_name_every_entity_apart() {
     let (doc, both) = fixture::insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 Operand::output(plate, 0).into(),
                 Operand::output(mirror, 0).into(),
             ]),
@@ -443,7 +483,7 @@ fn symmetric(
     let (doc, union) = fixture::insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![
+            members: Bodies::spelled(vec![
                 Operand::output(source, 0).into(),
                 Operand::output(mirror, 0).into(),
             ]),
@@ -746,7 +786,7 @@ fn the_symmetric_plate_corpus_documents_seam_is_its_face_read_twice() {
     else {
         panic!("the union")
     };
-    let plate = doc.operation_of(members[0].read).expect("the plate");
+    let plate = doc.operation_of(members[0].read().read).expect("the plate");
     let t = 0.5;
     let wall_corners = [
         [0.0, 0.0, 0.0],

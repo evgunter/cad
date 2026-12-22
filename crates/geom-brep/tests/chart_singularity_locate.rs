@@ -4,11 +4,11 @@
 //! whatever the loop's carriers, and the readings that cannot place it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    FaceLoop, Lies, Located, Singularity, Unread, locate, traversal_corners,
+    FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
 };
 use geom_brep::props::LoopEdge;
 use geom_core::{Band, Point3, Vec3};
@@ -19,10 +19,12 @@ fn band() -> Band {
 
 fn unit_sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     }
 }
 
@@ -38,7 +40,7 @@ fn section(n: Vec3<f64>, d: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0) + n * d,
         n,
-        (1.0 - d * d).sqrt(),
+        geom_core::Size::fixture((1.0 - d * d).sqrt()),
         u_ref / u_ref.norm(),
     )
 }
@@ -69,7 +71,13 @@ fn lies_at(
         .collect();
     let images: Vec<Vec<LoopEdge<f64>>> = loops.iter().map(|l| hand_image(l)).collect();
     let images: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    locate(surface, &views, &images, sense, band)
+    locate(
+        surface,
+        &views,
+        &images,
+        geom_brep::FaceSense::of_same_sense(sense),
+        band,
+    )
 }
 
 /// **A hand-built loop's chart image**, the structure a body's caller
@@ -181,7 +189,7 @@ fn meridian_xz() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -193,7 +201,7 @@ fn poles_at_a_vertex_and_inside_an_edge() {
     let yz = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 0.0, 0.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(0.0, 1.0, 0.0),
     );
     let lune = vec![
@@ -231,7 +239,7 @@ fn a_distance_in_band_is_undecided() {
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
-        d,
+        geom_core::Size::fixture(d),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let located = lies(&unit_sphere(), &[closed(rim, true)], true);
@@ -253,8 +261,8 @@ fn a_sampled_carrier_through_the_pole_places_it_on_the_edge() {
     let ellipse = |center: Point3<f64>, semi: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
             geom::Frame::new(center, Vec3::new(-1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
-            semi,
-            semi,
+            geom_core::Size::fixture(semi),
+            geom_core::Size::fixture(semi),
         ))
     };
     let through = lies(
@@ -293,15 +301,17 @@ fn a_sampled_carrier_through_the_pole_places_it_on_the_edge() {
 #[test]
 fn a_cone_rim_holds_its_apex_on_one_side() {
     let cone = Surface::Cone {
-        apex: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        half_angle: FRAC_PI_4,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
-        1.0,
+        geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
     let read = |forward| placed(&lies(&cone, &[closed(rim.clone(), forward)], true));
@@ -312,14 +322,18 @@ fn a_cone_rim_holds_its_apex_on_one_side() {
         "run west"
     );
     // A generator from the apex: the apex is that loop's vertex.
-    let generator = Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 1.0));
+    // Each generator is its chord from the apex, its span in metres.
+    let generator =
+        Curve3::Line(geom::Line::chord(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0)).0);
     let sector = vec![
-        LoopEdge::hand_built(generator.clone(), 0.0, 1.0, true, 0, 1),
+        LoopEdge::hand_built(generator.clone(), 0.0, SQRT_2, true, 0, 1),
         LoopEdge::hand_built(rim.clone(), 0.0, PI, true, 1, 2),
         LoopEdge::hand_built(
-            Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(-1.0, 0.0, 1.0)),
+            Curve3::Line(
+                geom::Line::chord(Point3::new(0.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 1.0)).0,
+            ),
             0.0,
-            1.0,
+            SQRT_2,
             false,
             2,
             0,
@@ -340,16 +354,18 @@ fn the_cap_reads_alike_at_interval() {
     let lift = |p: Point3<f64>| Point3::new(i(p.x), i(p.y), i(p.z));
     let vlift = |v: Vec3<f64>| Vec3::new(i(v.x), i(v.y), i(v.z));
     let sphere = Surface::Sphere {
-        center: lift(Point3::new(0.0, 0.0, 0.0)),
-        radius: i(1.0),
-        axis: vlift(Vec3::new(0.0, 0.0, 1.0)),
-        u_ref: vlift(Vec3::new(1.0, 0.0, 0.0)),
+        frame: geom::Frame::new(
+            lift(Point3::new(0.0, 0.0, 0.0)),
+            vlift(Vec3::new(0.0, 0.0, 1.0)),
+            vlift(Vec3::new(1.0, 0.0, 0.0)),
+        ),
+        radius: geom::Radius::fixture(i(1.0), geom_core::Tol::witness()),
     };
     let z = 0.5_f64;
     let rim = Curve3::circle(
         lift(Point3::new(0.0, 0.0, z)),
         vlift(Vec3::new(0.0, 0.0, 1.0)),
-        i((1.0 - z * z).sqrt()),
+        geom_core::Size::fixture(i((1.0 - z * z).sqrt())),
         vlift(Vec3::new(1.0, 0.0, 0.0)),
     );
     let edges = [LoopEdge::hand_built(rim, i(0.0), i(TAU), true, 0, 0)];
@@ -361,7 +377,7 @@ fn the_cap_reads_alike_at_interval() {
             corners: &corners,
         }],
         &[&edges],
-        true,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     let got: Vec<_> = located
@@ -378,21 +394,37 @@ fn the_cap_reads_alike_at_interval() {
     );
 }
 
-/// **A small face reads its side, however coarse the band**: a cap
-/// 2 µm across, a quarter turn from both poles, at the band
-/// `(1e-6, 1e-5)`. The poles are decided off its boundary, so which side
-/// of its loop they lie on is the loop's orientation and no tolerance
-/// reads its width.
+/// **A small face reads its side where the band clears it, and is
+/// refused where the band holds it**: a cap 2 µm across, a quarter turn
+/// from both poles. The poles are decided off its boundary. At the band
+/// `(1e-9, 1e-8)` which side of its loop they lie on is the loop's
+/// orientation: outside. At `(1e-6, 1e-5)` its circle's span, `2π` times
+/// its 1 µm radius, is in band of a whole turn
+/// (`props_sphere_arc_span_forward`), a premise of the closed form the
+/// band holds, so the side is unread there rather than handed to the
+/// chart walk: the cap is narrower than the band's escalation.
 #[test]
-fn a_small_face_far_from_the_poles_reads_them_outside_at_a_coarse_band() {
-    let coarse = Band::new(1e-6, 1e-5).unwrap();
+fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it() {
     let d = (1.0_f64 - 1e-12).sqrt();
     for forward in [true, false] {
-        let cap = closed(section(Vec3::new(1.0, 0.0, 0.0), d), forward);
-        let located = lies_at(&unit_sphere(), &[cap], forward, coarse);
-        for l in &located {
+        let cap = || closed(section(Vec3::new(1.0, 0.0, 0.0), d), forward);
+        let fine = Band::new(1e-9, 1e-8).unwrap();
+        for l in &lies_at(&unit_sphere(), &[cap()], forward, fine) {
             assert!(
                 matches!(l.lies, Ok(Lies::Outside)),
+                "forward {forward}: {:?} {:?}",
+                l.singularity,
+                l.lies
+            );
+        }
+        let coarse = Band::new(1e-6, 1e-5).unwrap();
+        for l in &lies_at(&unit_sphere(), &[cap()], forward, coarse) {
+            assert!(
+                matches!(
+                    &l.lies,
+                    Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
+                        if cause.predicate == Some("props_sphere_arc_span_forward")
+                ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,
                 l.lies
@@ -404,10 +436,12 @@ fn a_small_face_far_from_the_poles_reads_them_outside_at_a_coarse_band() {
 /// The unit cone about `+Z` with its apex at the origin, half-angle π/4.
 fn cone() -> Surface<f64> {
     Surface::Cone {
-        apex: Point3::new(0.0, 0.0, 0.0),
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        half_angle: FRAC_PI_4,
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
     }
 }
 
@@ -416,7 +450,7 @@ fn parallel(z: f64) -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, z),
         Vec3::new(0.0, 0.0, 1.0),
-        z.abs(),
+        geom_core::Size::fixture(z.abs()),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -430,16 +464,18 @@ fn parallel(z: f64) -> Curve3<f64> {
 #[test]
 fn a_sliver_beside_the_apex_reads_it_by_its_orientation() {
     let generator =
-        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), Vec3::new(u.cos(), u.sin(), 1.0));
+        // The generator at `u`, its parameter `√2` metres per unit of
+        // height.
+        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)));
     let (u0, u1) = (0.2, 0.2 + FRAC_PI_2);
     for z in [1e-3_f64, 1e-6] {
         for w in [1e-3_f64, 1e-6, 1e-9] {
             let top = z * (1.0 + w);
             let patch = vec![
                 LoopEdge::hand_built(parallel(z), u0, u1, true, 0, 1),
-                LoopEdge::hand_built(generator(u1), z, top, true, 1, 2),
+                LoopEdge::hand_built(generator(u1), z * SQRT_2, top * SQRT_2, true, 1, 2),
                 LoopEdge::hand_built(parallel(top), u0, u1, false, 2, 3),
-                LoopEdge::hand_built(generator(u0), z, top, false, 3, 0),
+                LoopEdge::hand_built(generator(u0), z * SQRT_2, top * SQRT_2, false, 3, 0),
             ];
             for (sense, want) in [(true, Lies::Outside), (false, Lies::Interior)] {
                 let got = lies(&cone(), core::slice::from_ref(&patch), sense);
@@ -470,8 +506,8 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
                 Vec3::new(dist.cos(), 0.0, dist.sin()),
                 Vec3::new(-dist.sin(), 0.0, dist.cos()),
             ),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ))
     };
     let half = 0.05_f64;
@@ -484,7 +520,12 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
                 q - Point3::new(0.0, 0.0, 0.0),
             );
             let n = u.cross(v);
-            Curve3::circle(Point3::new(0.0, 0.0, 0.0), n / n.norm(), 1.0, u)
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                n / n.norm(),
+                geom_core::Size::fixture(1.0),
+                u,
+            )
         };
         let ang = |p: Point3<f64>, q: Point3<f64>| {
             let (u, v) = (
@@ -573,8 +614,8 @@ fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     let edge = vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)];
     let read = lies(&unit_sphere(), &[edge], true);
@@ -599,24 +640,18 @@ fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
 fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
     use geom_brep::chart_singularity::holds;
     let rim = section(Vec3::new(1.0, 0.0, 0.0), 0.6);
-    let Curve3::Circle(geom::Circle {
-        frame: geom::Frame {
-            origin: center,
-            u_ref,
-            ..
-        },
-        ..
-    }) = rim.clone()
-    else {
+    let Curve3::Circle(the_circle @ geom::Circle { .. }) = rim.clone() else {
         unreachable!()
     };
+    let frame = the_circle.frame();
+    let (center, u_ref) = (frame.origin(), frame.u_ref());
     let p0 = center + u_ref * 0.8;
     let w = p0 - Point3::new(0.0, 0.0, 0.0);
     let axis = w.cross(Vec3::new(0.0, 0.0, 1.0));
     let meridian = Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         axis / axis.norm(),
-        1.0,
+        geom_core::Size::fixture(1.0),
         w / w.norm(),
     );
     let face = vec![
@@ -629,7 +664,13 @@ fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
     for pole in [Singularity::North, Singularity::South] {
         let image = hand_image(&face);
         assert_eq!(image.len(), 1, "both spurs out, the rim left");
-        let got = holds(&unit_sphere(), &[image.as_slice()], true, pole, band());
+        let got = holds(
+            &unit_sphere(),
+            &[image.as_slice()],
+            geom_brep::FaceSense::ALONG,
+            pole,
+            band(),
+        );
         assert!(matches!(got, Ok(false)), "{pole:?}: {got:?}");
     }
     assert_eq!(
@@ -653,15 +694,15 @@ fn pole_sliver(w: f64) -> Vec<LoopEdge<f64>> {
                 Vec3::new(dist.cos(), 0.0, dist.sin()),
                 Vec3::new(-dist.sin(), 0.0, dist.cos()),
             ),
-            1.0,
-            1.0,
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(1.0),
         ))
     };
     let half = 0.05_f64;
     let o = Point3::new(0.0, 0.0, 0.0);
     let rung = |p: Point3<f64>, q: Point3<f64>| {
         let n = (p - o).cross(q - o);
-        Curve3::circle(o, n / n.norm(), 1.0, p - o)
+        Curve3::circle(o, n / n.norm(), geom_core::Size::fixture(1.0), p - o)
     };
     let ang = |p: Point3<f64>, q: Point3<f64>| {
         let (u, v) = (p - o, q - o);
@@ -696,8 +737,15 @@ fn holds_refuses_on_the_first_limit_its_loops_kept() {
         0,
     )];
     let sliver = pole_sliver(1e-4);
-    let read =
-        |loops: &[&[LoopEdge<f64>]]| holds(&unit_sphere(), loops, true, Singularity::North, band());
+    let read = |loops: &[&[LoopEdge<f64>]]| {
+        holds(
+            &unit_sphere(),
+            loops,
+            geom_brep::FaceSense::ALONG,
+            Singularity::North,
+            band(),
+        )
+    };
     assert!(
         matches!(
             read(&[sliver.as_slice()]),
@@ -739,8 +787,8 @@ fn grazing_ellipse() -> Vec<LoopEdge<f64>> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        major,
-        minor,
+        geom_core::Size::fixture(major),
+        geom_core::Size::fixture(minor),
     ));
     vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)]
 }

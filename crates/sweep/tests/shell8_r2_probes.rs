@@ -99,7 +99,7 @@ fn r2_axial_door_scoped_to_the_vessel_leaves_the_box_bitwise() {
     assert_eq!(same, 8);
     let (_, vmoved) = bitwise_solid(&pair, &work, vs);
     assert!(vmoved > 0, "the vessel did not move");
-    assert_eq!(topo::validate_geometric(&work, tol()), Ok(()));
+    assert_eq!(topo::test_support::validate_completed(&work, tol()), Ok(()));
 
     // The box's charts only, through the planar door — the vessel's
     // curved faces are OUT of scope and must not trip `TogetherNonPlanar`.
@@ -114,7 +114,7 @@ fn r2_axial_door_scoped_to_the_vessel_leaves_the_box_bitwise() {
     r.expect("the box's charts move through the planar door while the vessel stands by");
     let (same, moved) = bitwise_solid(&pair, &work, vs);
     assert_eq!(moved, 0, "the vessel moved: same={same}");
-    assert_eq!(topo::validate_geometric(&work, tol()), Ok(()));
+    assert_eq!(topo::test_support::validate_completed(&work, tol()), Ok(()));
 }
 
 #[test]
@@ -250,8 +250,8 @@ fn r2_a_solid_of_only_cavities_is_refused_at_the_gate() {
         Vec3::new(10.0, 0.0, 0.0),
     );
     let voids_solid = body.solids().next().unwrap().0;
-    let errors =
-        topo::finish(body, tol()).expect_err("a solid of only cavities is not a finished body");
+    let errors = topo::finish(topo::Built::of(body), tol())
+        .expect_err("a solid of only cavities is not a finished body");
     assert_eq!(
         errors,
         vec![topo::ValidationError::NegativeVolume { solid: voids_solid }],
@@ -274,8 +274,8 @@ fn r2_a_solid_of_only_cavities_is_refused_at_the_gate() {
 fn r2_two_outer_shells_under_one_solid_are_refused_at_the_gate() {
     let body = split_slab(false);
     let solid = body.solids().next().unwrap().0;
-    let errors =
-        topo::finish(body, tol()).expect_err("two pieces under one solid is not a finished body");
+    let errors = topo::finish(topo::Built::of(body), tol())
+        .expect_err("two pieces under one solid is not a finished body");
     assert_eq!(
         errors,
         vec![topo::ValidationError::SolidOuterShells { solid, outer: 2 }],
@@ -441,7 +441,7 @@ fn r2_no_solid_is_only_the_empty_operand() {
 fn r2_solid_order_assertion_on_a_body_with_a_freed_solid_slot() {
     let mut body = block(2.0, 3.0, 4.0, Tol::witness());
     let lone = body
-        .mvfs(Point3::new(50.0, 50.0, 50.0), true)
+        .mvfs(Point3::new(50.0, 50.0, 50.0), geom_brep::FaceSense::ALONG)
         .expect("a lone-vertex solid");
     let (mut body, third) = beside_raw(
         &body,
@@ -495,9 +495,10 @@ fn twin_of(naming: &ShellNaming, source: FaceKey) -> FaceKey {
 /// solid-scoped face query.
 fn wall(body: &Body<f64>, solid: SolidKey, axis: Vec3<f64>, value: f64) -> FaceKey {
     for face in faces_of(body, solid) {
-        let Some(geom::Surface::Plane { origin, normal, .. }) = body.face_surface(face) else {
+        let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(face) else {
             continue;
         };
+        let (origin, normal) = (frame.origin(), frame.axis());
         if normal.cross(axis).norm() < 1e-9
             && (Vec3::new(origin.x, origin.y, origin.z).dot(axis) - value).abs() < 1e-9
         {
@@ -508,7 +509,12 @@ fn wall(body: &Body<f64>, solid: SolidKey, axis: Vec3<f64>, value: f64) -> FaceK
 }
 
 fn tess(label: &str, body: &Body<f64>) {
-    let m = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        tol(),
+    )
+    .expect("tessellates");
     let tris: usize = m.patches.iter().map(|p| p.triangles.len()).sum();
     println!(
         "[r2] e2e {label}: tessellated positions={} patches={} triangles={tris}",
@@ -743,8 +749,8 @@ fn plane_face_at_z(body: &Body<f64>, solid: SolidKey, z0: f64) -> Vec<FaceKey> {
         .filter(|&f| {
             matches!(
                 body.face_surface(f),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if (origin.z - z0).abs() < 1e-12 && normal.z.abs() > 0.5
+                Ok(geom::Surface::Plane { frame, .. })
+                    if (frame.origin().z - z0).abs() < 1e-12 && frame.axis().z.abs() > 0.5
             )
         })
         .collect()
@@ -765,13 +771,13 @@ fn r2_move_shells_to_new_solid_keeps_every_chart_and_the_slab_thickens() {
     });
     // The top, bottom, front and back planes, each cut in two.
     assert_eq!(across_shells.len(), 4, "shared charts across the shells");
-    let charts_before: Vec<topo::SurfaceKey> = body.surfaces().map(|(k, _)| k).collect();
+    let charts_before: Vec<topo::SurfaceKey> = body.described_surfaces().map(|(k, _)| k).collect();
 
     body.move_shells_to_new_solid(&[shells[1]])
         .expect("one component moves to its own solid");
 
     assert_eq!(body.solids().count(), 2);
-    let charts_after: Vec<topo::SurfaceKey> = body.surfaces().map(|(k, _)| k).collect();
+    let charts_after: Vec<topo::SurfaceKey> = body.described_surfaces().map(|(k, _)| k).collect();
     assert_eq!(
         charts_after, charts_before,
         "the move mints and drops no chart"
@@ -827,7 +833,7 @@ fn r2_replace_faces_offset_on_one_solids_wearers_leaves_the_other_on_the_old_key
         "the other solid's wearer keeps the old key"
     );
     assert!(
-        body.get_surface(old).is_some(),
+        body.get_surface(old).is_ok(),
         "the old chart still resolves"
     );
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
@@ -862,7 +868,7 @@ fn r2_point_in_solid_of_one_cap_answers_beside_a_shared_sphere_chart() {
     let body = b.body;
     assert_eq!(body.shells().count(), 2, "the subtract files two caps");
     assert_eq!(body.solids().count(), 2, "each cap a solid of its own");
-    let is_sphere = |f: FaceKey| matches!(body.face_surface(f), Some(geom::Surface::Sphere { .. }));
+    let is_sphere = |f: FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Sphere { .. }));
     let across = sharing(&body, &|fa, fb| {
         is_sphere(fa) && solid_of(&body, fa) != solid_of(&body, fb)
     });
@@ -900,22 +906,21 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
     let top = plane_face_at_z(&body, down, 1.0)[0];
     let bottom = plane_face_at_z(&body, up, 1.0)[0];
     let key = body.get_face(top).unwrap().surface;
-    let Some(geom::Surface::Plane { normal: n_top, .. }) = body.get_surface(key).cloned() else {
+    let Ok(geom::Surface::Plane {
+        frame: carrier_frame,
+        ..
+    }) = body.get_surface(key).cloned()
+    else {
         panic!("top is planar")
     };
+    let n_top = carrier_frame.axis();
     let bottom_data = body.get_face(bottom).unwrap();
-    let Some(geom::Surface::Plane {
-        normal: n_bottom, ..
-    }) = body.face_surface(bottom).cloned()
-    else {
+    let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(bottom).cloned() else {
         panic!("bottom is planar")
     };
+    let n_bottom = frame.axis();
     // The bottom's outward direction, stated against the shared chart.
-    let outward = if bottom_data.sense {
-        n_bottom
-    } else {
-        -n_bottom
-    };
+    let outward = bottom_data.sense.signed(n_bottom);
     let sense = outward.dot(n_top) > 0.0;
     // Its boundary edges name its own chart: each is re-described as the
     // intersection of its side wall with the shared chart.
@@ -946,7 +951,7 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
                     pair: geom_brep::SurfacePair::new(wall, key),
                     selector: geom_brep::CurveSelector::Witness(p + (q - p) * 0.5),
                 },
-                carrier: geom::Curve3::line(p, (q - p) / len),
+                carrier: geom::Curve3::line(p, geom::stated_direction((q - p) / len)),
                 param_start: 0.0,
                 param_end: len,
             };
@@ -954,7 +959,11 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
         })
         .collect();
     body.set_face_surfaces_describing(
-        vec![topo::construction::Rechart::shared(key, bottom, sense)],
+        vec![topo::construction::Rechart::shared(
+            key,
+            bottom,
+            geom_brep::FaceSense::of_same_sense(sense),
+        )],
         &specs,
         tol(),
     )
@@ -1140,7 +1149,7 @@ fn r2_three_solids_on_one_sphere_chart_open_additively() {
     assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
     let sphere_keys: std::collections::BTreeSet<topo::SurfaceKey> = body
         .faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(geom::Surface::Sphere { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Sphere { .. })))
         .map(|(_, f)| f.surface)
         .collect();
     assert_eq!(sphere_keys.len(), 1, "one sphere chart across three solids");
@@ -1260,13 +1269,13 @@ fn r2_replace_faces_offset_scopes_to_the_solid_across_shells_and_solids() {
     .concat();
     let before = volume(&two);
     topo::replace_faces_offset(&mut two, &both, -0.1, tol()).expect("both solids' wearers");
-    assert_eq!(topo::validate_geometric(&two, tol()), Ok(()));
+    assert_eq!(topo::test_support::validate_completed(&two, tol()), Ok(()));
     assert_volume(&two, before - 2.0 * 2.5 * 0.1, "two solids, both tops");
 
     let (mut pair, down, up, top, _) = opposed_pair();
     let before = volume(&pair);
     topo::replace_faces_offset(&mut pair, &[top], -0.1, tol()).expect("the lower's top alone");
-    assert_eq!(topo::validate_geometric(&pair, tol()), Ok(()));
+    assert_eq!(topo::test_support::validate_completed(&pair, tol()), Ok(()));
     assert_volume(&pair, before - 0.1, "opposed pair: the lower shrinks only");
     use topo::SolidContainment::{In, Out};
     assert_eq!(

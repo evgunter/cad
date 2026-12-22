@@ -23,13 +23,10 @@ first census (2026-10-03):
 - `boolean/mod.rs:1238` (`unglued_coincidence`, INTENT stage 4 E);
 - `chart_region.rs`'s `definite_diag` callers;
 - `boolean/join.rs:2969` (`pt_germ_frame`,
-  `bool_join_torus_section_touching_under_a_germ`, the plane×torus
-  germ frame): the section table, levered, routes a pose to its general
-  rung while the section certificate, unlevered, reads it touching or
-  empty. Neither reading hands back the margin it decided on, so the
-  `straddle` door has no bounds to take, and the escalation goes
-  through `invalid_margin::invalid`. It landed while unit 4 (PR 4613)
-  retired that helper's census caller, so the helper stays.
+  `bool_join_torus_section_touching_under_a_germ`), since retired by
+  `orbit/plane-torus-one-lever` with `invalid_margin::invalid` itself,
+  its last production caller; the gate's count of those calls starts
+  at zero.
 
 ## Shape
 
@@ -71,3 +68,16 @@ or `straddle(` in production code, beside the two counts above.
 ## Two sites retired (SEAL PR 6693, 2026-11-10)
 
 Two of the four sites cited above are retired by PR 6693 (SEAL's `a-corner-reads-only-its-own-sectors`): `vtxfac`'s `bool_sector_coplanar` and `boolean/mod.rs`'s `unglued_coincidence`. Both are deleted, and the unglued corner refuses through `gate_rejection` or `straddle`.
+
+## chart_region's site retired (CHARTTAIL, 2026-11-20, branch `charttail/decided-gates`)
+
+The third of the four sites cited above, `chart_region.rs`'s
+`definite_diag` callers, is retired by the CHARTTAIL change on
+`charttail/decided-gates`. `definite_diag` is deleted, and the three
+callers go through `k_stats::decide_positive`. The same change routes
+the file's other hand mint, `chart_region_cyl_axis_sense`'s Zero,
+through `decide_nonzero`. Production `chart_region.rs` now has no
+`terminal_sliver:` literal and no `invalid_margin::invalid(` call, so
+its starting count, once the gate exists, is 0. No gate carries the
+count yet. `reporting-margin-door.sh`'s mint list, the nearest gate,
+drops `chart_region.rs` in the same change (8 mint sites, down from 9).

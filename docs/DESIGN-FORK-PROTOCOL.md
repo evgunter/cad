@@ -31,8 +31,8 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
    candidate solutions) and the same pointer to
    `docs/prompts/designer.md`. None sees another's report until all
    are delivered. The third designer is a full participant: it is
-   reconciled with the others and its `For Ev` section goes in the PR
-   like theirs. A recommendation is still one the designers converged
+   reconciled with the others and the PR states its position like
+   theirs. A recommendation is still one the designers converged
    on, or a stated split; how many designers hold a position does not
    make it the recommendation.
 3. **Draws and blinding.** At dispatch, two `/dev/urandom` bytes,
@@ -82,3 +82,15 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
    forks are framed and reconciled. They live on a branch under
    `analysis/design-fork/`; an orchestrator with a fork in flight
    should not read them.
+8. **When Fable is unavailable** (Ev, in chat, 2026-12-09). If a Fable
+   designer cannot run because the account's Fable usage limit is
+   exhausted (a dispatch, or an agent mid-report, refused with the
+   limit error), the orchestrator asks Ev whether to weigh the fork on
+   Opus or to wait until the limit resets, stating the reset time, and
+   dispatches nothing in the Fable designer's place until Ev answers.
+   If Ev says proceed, every designer slot runs on Opus until the
+   limit resets, and **no draw is taken and no row is recorded for any
+   fork whose designers were dispatched during the outage**; the
+   `[ev]` PR is still written from the designers' reconciled reports,
+   a split stated by label and unattributed. Draws resume, and rows are recorded again, with
+   the first fork dispatched after the reset.

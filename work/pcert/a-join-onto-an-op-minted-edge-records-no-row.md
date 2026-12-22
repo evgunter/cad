@@ -40,3 +40,18 @@ vertex), which `Relation::SameOriented` over two faces would misstate.
 ## Done when
 
 Such a join records a row the lint can name, or is shown unreachable.
+
+## 2026-12-07 — read against `[coincidence.door]`
+
+Checked by `heldrecords/spell-parting` against DESIGN.md
+`[coincidence.door]`: "a door that makes cells one on a class it read
+(the boolean's edge join) records it". A join of an operand's edge onto
+a section edge on a class reading is such a door, so the
+`filter_map`-with-`?` drop in `crates/topo/src/boolean/ops.rs`
+`join_rows` (through `join_input_edge` → `None`) is a gap against the
+clause, not an intended exemption; a join of two pieces of one section
+curve is one construction read twice and owes no row
+(`[coincidence.booleans]`). The parting's row now reads a minted edge
+the same way and refuses `EdgeInFaceGap::MintedEdge` there rather than
+dropping it; the spelling of a minted edge in input cells this row asks
+for would serve both.

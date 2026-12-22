@@ -5,9 +5,10 @@
 //! metre twin's over a thousand. A margin decided on its sign alone
 //! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
 //! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
-//! suite exists for — `bool_point_in_solid_denom`'s axis-parallel rung
-//! (`|d⊥|` levered by the selection's reach) and
-//! `bool_ray_cylinder_disc` (the half-chord's depth) — and both are
+//! suite exists for — the axis-parallel rung,
+//! `curve_face_pose_axis_parallel` (`|d⊥|` levered by the
+//! selection's reach), and
+//! `curve_face_pose_disc` (the half-chord's depth) — and both are
 //! asserted to FIRE, so the pin cannot go vacuous. A planar-only body
 //! (`topo`'s `rim_dim_boolean_twins`) never reaches either, nor the
 //! germ plane normal a plane × cylinder join reads
@@ -32,7 +33,7 @@ use sweep::{Extrusion, extrude};
 use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
-const WALL_RUNGS: [&str; 2] = ["bool_point_in_solid_denom", "bool_ray_cylinder_disc"];
+const WALL_RUNGS: [&str; 2] = ["curve_face_pose_axis_parallel", "curve_face_pose_disc"];
 
 /// A pipe of radius `scale` about `z`, `z ∈ [−2, 2]·scale`, and probes
 /// inside, outside and beyond its caps, all scaled with it: the
@@ -79,7 +80,7 @@ fn margins_at(scale: f64) -> (Streams, Vec<topo::SolidContainment>) {
 fn the_wall_arms_margins_scale_linearly_with_the_model() {
     // Pinned red at 1e-6, where the millimetre twin fires predicates the
     // metre twin does not
-    // (`work/flush/ray-wall-twins-fire-different-predicates-at-1e-6.md`).
+    // (`work/honejoin/ray-wall-twins-fire-different-predicates-at-1e-6.md`).
     // `k-lint (dev-probe)` runs this row once, at ε 1e-9, and the
     // nightly's `--all-features` suite at the default ε.
     test_utils::pinned_red::row(
@@ -208,6 +209,20 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
 /// apart between the twins; the bare norm reads `1` at both.
 #[test]
 fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
+    // Pinned red at every row: the millimetre bore decides no
+    // `bool_germ_plane_normal` at all
+    // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the bore's carrier directions",
+        &["the bore decides bool_germ_plane_normal at 1e-3"],
+        the_bores_carrier_directions_row,
+    );
+}
+
+/// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
+fn the_bores_carrier_directions_row() {
     for name in ["bool_germ_plane_normal"] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);

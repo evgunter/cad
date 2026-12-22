@@ -134,7 +134,7 @@ fn notched() -> Body<f64> {
 const NOTCH: f64 = PI * 0.25 / 2.0;
 
 /// A body's face senses in arena order.
-fn senses(body: &Body<f64>) -> Vec<bool> {
+fn senses(body: &Body<f64>) -> Vec<geom_brep::FaceSense> {
     body.faces().map(|(_, f)| f.sense).collect()
 }
 
@@ -144,34 +144,20 @@ fn senses(body: &Body<f64>) -> Vec<bool> {
 fn both_lanes(op: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Body<f64> {
     let a = &finished("operand A", a.clone(), Tol::witness());
     let b = &finished("operand B", b.clone(), Tol::witness());
-    let realized = boolean_op_with(
-        op,
-        a,
-        b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Realized,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{op:?} (realized): {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
-    let idealized = boolean_op_with(
-        op,
-        a,
-        b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Idealized,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{op:?} (idealized): {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let realized = boolean_op_with(op, a, b, SweepStrategy::Realized, Tol::witness())
+        .unwrap_or_else(|e| {
+            panic!(
+                "{op:?} (realized): {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+    let idealized = boolean_op_with(op, a, b, SweepStrategy::Idealized, Tol::witness())
+        .unwrap_or_else(|e| {
+            panic!(
+                "{op:?} (idealized): {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let rb = realized.body().expect("a body").body.clone().into_body();
     let ib = idealized.body().expect("a body").body.clone().into_body();
     assert_eq!(
@@ -204,12 +190,12 @@ fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
 
     let planar: Vec<_> = body
         .faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Some(Surface::Plane { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Plane { .. })))
         .map(|(k, f)| (k, f.sense, f.surface))
         .collect();
     let curved: Vec<_> = body
         .faces()
-        .filter(|(fk, _)| !matches!(body.face_surface(*fk), Some(Surface::Plane { .. })))
+        .filter(|(fk, _)| !matches!(body.face_surface(*fk), Ok(Surface::Plane { .. })))
         .map(|(k, f)| (k, f.sense, f.surface))
         .collect();
     assert_eq!(planar.len(), 2, "two caps");
@@ -221,12 +207,13 @@ fn revert_uses_the_plane_normal_for_planes_and_the_sense_bit_for_charts() {
     // Planar faces: the BIT is untouched, the stored normal negates.
     for &(k, sense, sk) in &planar {
         assert_eq!(rev.get_face(k).unwrap().sense, sense, "plane bit moved");
-        let (Some(Surface::Plane { normal: n0, .. }), Some(Surface::Plane { normal: n1, .. })) =
+        let (Ok(Surface::Plane { frame: f0, .. }), Ok(Surface::Plane { frame: f1, .. })) =
             (body.get_surface(sk), rev.get_surface(sk))
         else {
             panic!("plane surfaces stay planes");
         };
-        assert_eq!(format!("{:?}", *n1), format!("{:?}", -*n0));
+        let (n0, n1) = (f0.axis(), f1.axis());
+        assert_eq!(format!("{:?}", n1), format!("{:?}", -n0));
     }
     // Curved faces: the BIT flips, the chart is untouched.
     for &(k, sense, sk) in &curved {
@@ -291,7 +278,8 @@ fn revert_flips_a_mixed_sense_body_face_by_face() {
     let body = notched();
     let before = senses(&body);
     assert!(
-        before.contains(&false) && before.contains(&true),
+        before.contains(&geom_brep::FaceSense::AGAINST)
+            && before.contains(&geom_brep::FaceSense::ALONG),
         "the S11 notch fixture must carry MIXED bits, got {before:?}"
     );
     let rev = body.revert().unwrap();
@@ -300,7 +288,7 @@ fn revert_flips_a_mixed_sense_body_face_by_face() {
     // faces keep theirs (their reversal is in the normal).
     for ((k, _), was) in body.faces().zip(before.iter()) {
         let now = rev.get_face(k).unwrap().sense;
-        let curved = !matches!(body.face_surface(k), Some(Surface::Plane { .. }));
+        let curved = !matches!(body.face_surface(k), Ok(Surface::Plane { .. }));
         assert_eq!(now, if curved { !*was } else { *was }, "face {k:?}");
     }
     assert_ne!(after, before, "something must have moved");
@@ -446,8 +434,8 @@ fn a_boolean_that_splits_a_reversed_wall_inherits_the_parent_bit() {
         // cylinder still bounds material on its INSIDE.
         let reversed_curved = out
             .faces()
-            .filter(|(fk, _)| !matches!(out.face_surface(*fk), Some(Surface::Plane { .. })))
-            .filter(|(_, f)| !f.sense)
+            .filter(|(fk, _)| !matches!(out.face_surface(*fk), Ok(Surface::Plane { .. })))
+            .filter(|(_, f)| !f.sense.same_sense())
             .count();
         assert!(
             reversed_curved > 0,
@@ -501,7 +489,10 @@ fn the_die_pip_sphere_shape_now_cuts_at_the_opened_door() {
     assert_eq!(cut.shells().count(), 1, "the barrel tunnel is one shell");
     let reversed_sphere = cut
         .faces()
-        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Some(Surface::Sphere { .. })) && !f.sense)
+        .filter(|(fk, f)| {
+            matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. }))
+                && f.sense == geom_brep::FaceSense::AGAINST
+        })
         .count();
     assert!(
         reversed_sphere > 0,
@@ -555,8 +546,8 @@ fn the_die_pip_sphere_shape_now_cuts_at_the_opened_door() {
 /// pin flipped to** (the pin's own doc comment promised exactly this):
 /// the fallback's vertex probe is now backed by the curved-EXTENT scan
 /// — the sphere group's true extent (center ± r) is consulted against
-/// every face of the other operand — which detects the escape, re-cuts
-/// the operand (rigid re-chart about the escape normal), and re-enters
+/// every face of the other operand — which detects the escape, cuts the
+/// ball's face in along its meridian through each circle, and re-enters
 /// the pipeline, where the crossing layer finds the two section
 /// circles and the `(Plane, Sphere)` germ arm joins them exactly.
 ///

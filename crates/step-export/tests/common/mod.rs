@@ -95,9 +95,9 @@ fn revolve_y() -> sweep::RevolveAxis<f64> {
     }
 }
 
-/// A revolved unit ball — ONE `Surface::Sphere` carrying two half-bands
-/// (V2 E2 F2), the seam meridian and its π copy as `Circle` carriers,
-/// the poles as ordinary vertices. Exact volume 4π/3.
+/// A revolved unit ball — ONE `Surface::Sphere` worn by one face
+/// (V2 E1 F1), its seam meridian a `Circle` carrier whose two ends are
+/// the poles, its wrap tips. Exact volume 4π/3.
 pub fn ball() -> Body<f64> {
     use profile::test_support::bulge_loop;
     use sweep::{Revolution, revolve};
@@ -271,7 +271,7 @@ pub fn cut_cylinder() -> Body<f64> {
     let phi: f64 = 0.3;
     let plane = topo::test_support::split_plane(
         Point3::new(0.0, 0.0, 1.25),
-        Vec3::new(phi.sin(), 0.0, phi.cos()),
+        Vec3::new(geom_core::Real::sin(phi), 0.0, geom_core::Real::cos(phi)),
         geom_core::Tol::witness(),
     );
     let result = split(&cylinder, &plane, Tol::witness()).unwrap();
@@ -304,10 +304,13 @@ pub fn boss_union() -> Body<f64> {
     )
     .unwrap()
     .body;
-    let b120 = (core::f64::consts::PI / 6.0).tan();
+    let b120 = geom_core::Real::tan(core::f64::consts::PI / 6.0);
     let at = |deg: f64| {
         let th: f64 = deg.to_radians();
-        Point2::new(2.0 + 0.5 * th.cos(), 2.0 + 0.5 * th.sin())
+        Point2::new(
+            2.0 + 0.5 * geom_core::Real::cos(th),
+            2.0 + 0.5 * geom_core::Real::sin(th),
+        )
     };
     let boss_loop = bulge_loop(vec![(at(0.0), b120), (at(120.0), b120), (at(240.0), b120)]);
     let sketch = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.4));
@@ -338,7 +341,7 @@ pub fn boss_union() -> Body<f64> {
 /// is the kernel's canonical `sense: false` face — this body is why the
 /// `same_sense = .F.` arm exists.
 pub fn notched() -> Body<f64> {
-    let b = core::f64::consts::FRAC_PI_8.tan();
+    let b = geom_core::Real::tan(core::f64::consts::FRAC_PI_8);
     // Leaving bulges: the bottom arc bows out (+b), the top one bows
     // into the region (-b); the two sides are straight.
     let lp = bulge_loop(vec![
@@ -387,10 +390,13 @@ pub fn two_stub_complement() -> Body<f64> {
     .unwrap()
     .body;
     let r = 0.35;
-    let bulge = (PI / 6.0).tan();
+    let bulge = geom_core::Real::tan(PI / 6.0);
     let at = |i: usize| {
         let th = 2.0 * PI / 3.0 * i as f64;
-        Point2::new(1.2 + r * th.cos(), 1.7 + r * th.sin())
+        Point2::new(
+            1.2 + r * geom_core::Real::cos(th),
+            1.7 + r * geom_core::Real::sin(th),
+        )
     };
     let boss_loop = bulge_loop((0..3).map(|i| (at(i), bulge)).collect());
     let sketch = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.2));
@@ -415,9 +421,10 @@ pub fn two_stub_complement() -> Body<f64> {
 }
 
 /// **The writer's emission order, mirrored** (faces, then edges by
-/// first encounter): solids in arena order → shells in `Solid::shells`
-/// order → faces in `Shell::faces` order → the outer loop then rings in
-/// stored order → half-edges in loop-cycle order.
+/// first encounter): solids in arena order → the solid's `Outer` shell,
+/// then its voids in `Solid::shells` order → faces in `Shell::faces`
+/// order → the outer loop then rings in stored order → half-edges in
+/// loop-cycle order.
 ///
 /// The suites that compare emitted records against the body's own
 /// geometry need to know WHICH kernel entity a record belongs to, and
@@ -431,7 +438,7 @@ pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) 
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for (_, solid) in body.solids() {
-        for &shell_key in &solid.shells {
+        for shell_key in outer_first(body, &solid.shells) {
             let shell = body.get_shell(shell_key).expect("shell resolves");
             for &face_key in &shell.faces {
                 faces.push(face_key);
@@ -453,6 +460,23 @@ pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) 
     (faces, edges)
 }
 
+/// A solid's `shells`, its `Outer` first and its voids after in stored
+/// order: the order the writer emits them in.
+pub fn outer_first(body: &Body<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
+    if shells.len() < 2 {
+        return shells.to_vec();
+    }
+    let rows = topo::classify_shells_of(&at_rest(body), shells, Tol::witness())
+        .expect("a multi-shell solid at rest classifies");
+    let is_outer = |shell: &topo::ShellKey| {
+        rows.iter()
+            .any(|row| row.shell == *shell && row.role == topo::ShellRole::Outer)
+    };
+    let (mut ordered, voids): (Vec<_>, Vec<_>) = shells.iter().copied().partition(is_outer);
+    ordered.extend(voids);
+    ordered
+}
+
 /// The certified carrier of an edge, for the suites that compare
 /// emitted geometry with the body's own (`topo`'s public accessors,
 /// spelled once).
@@ -460,7 +484,7 @@ pub fn certified_carrier(body: &Body<f64>, edge: topo::EdgeKey) -> &geom::Curve3
     let edge = body.get_edge(edge).expect("edge key resolves");
     match body.get_curve_geom(edge.curve).expect("curve key resolves") {
         topo::CurveGeom::Certified(curve) => curve.carrier(),
-        topo::CurveGeom::NullScaffold(_) => panic!("a finished body has no null scaffolding"),
+        topo::CurveGeom::NoCarrier(_) => panic!("a finished body has no null scaffolding"),
     }
 }
 
@@ -527,6 +551,10 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
         // than reproduce a closed-form surface.
         ("nonuniform_loft", nonuniform_loft()),
         ("swept_elbow", swept_elbow()),
+        // The first hollow body: one solid of an outer shell and a
+        // cavity, the writer's BREP_WITH_VOIDS and its reversed void
+        // shell under ORIENTED_CLOSED_SHELL(.F.).
+        ("voided", voided()),
     ]
 }
 
@@ -639,7 +667,7 @@ pub fn die_pips() -> Body<f64> {
                     &Affine3::rotation_about_axis(
                         origin,
                         axis.normalize(),
-                        y.dot(pole).clamp(-1.0, 1.0).acos(),
+                        geom_core::Real::acos(y.dot(pole).clamp(-1.0, 1.0)),
                     ),
                     Tol::witness(),
                 ),
@@ -695,7 +723,6 @@ pub fn die_pips() -> Body<f64> {
             BooleanOp::Union,
             &tool,
             &poled(*c, *n),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )
@@ -712,7 +739,6 @@ pub fn die_pips() -> Body<f64> {
         BooleanOp::Subtract,
         &cube,
         &tool,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -768,7 +794,7 @@ pub fn composed_die() -> Body<f64> {
     .expect("the box edges blend in place")
     .body;
     let is_kind = |b: &Body<f64>, f: topo::FaceKey, want_plane: bool| -> bool {
-        b.face_surface(f).is_some_and(|s| {
+        b.face_surface(f).is_ok_and(|s| {
             if want_plane {
                 matches!(s, geom::Surface::Plane { .. })
             } else {

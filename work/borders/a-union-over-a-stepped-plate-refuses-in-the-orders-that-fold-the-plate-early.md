@@ -1,12 +1,13 @@
 ---
 id: a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early
 kind: issue
-title: Unions over a stepped plate or a flush engulf refuse 'a piece of a face held as several borders no recorded discard between them' in some member orders and publish in others
+title: Unions over a stepped plate publish Borders that depend on member order where a corner meets a seam an earlier fold step joined (they refused by member order until PR 6381)
 status: open
 opened: 2026-10-19
 priority: P1
 cost: M
-refs: [a-held-edge-wholly-inside-a-dropped-face-is-recorded-nowhere, coincident-faces-are-not-imprinted-on-each-other-before-the-lump]
+design: true
+refs: [a-held-edge-wholly-inside-a-dropped-face-is-recorded-nowhere, borders-records-a-join-twice-and-reads-lineage-three-ways, a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam]
 ---
 
 
@@ -144,3 +145,97 @@ known order dependence and a P2 here.
 ## Re-banded P1 (REFS orchestrator, 2026-11-03, at PR 6381's merge)
 
 Since PR 6381 (per-face naming), `emit_union_borders::a_corner_touching_the_near_half_of_a_joined_seam_is_part_of_the_divider` publishes, in 8 of 24 member orders, a table that drops the diamond's walls from the right piece. Main refused those orders. That is a silently wrong name that depends on member order, against N2's "every member order names alike". A refusal keyed on what the naming can see over-refused: all 24 orders of both halves, plus two other rows. So the fix has to come from the join's record of which half of a joined edge a corner lies on (see `borders-records-a-join-twice-and-reads-lineage-three-ways`). Band P1, per the PR 6381 review.
+
+## Re-measured on main (2026-12-21, `borders/stepped-plate-every-order`)
+
+Every member order of every shape this row names, on `e91a1a51a35`.
+
+**No shape refuses in any order.** So the refusal this row was filed
+for no longer reproduces:
+
+| shape | orders | refuse | tables |
+|---|---|---|---|
+| the three stepped-plate fixtures | 24 each | 0 | as their pins hold |
+| 4 members, `t` at `x` in `[0.2,0.4]`, diamond corner at `(1.6,1,1)` | 24 | 0 | 1 |
+| 5 members (`m` split into `[-0.5,0.7]` and `[0.6,1.3]`, `t` at `[0.2,0.4]`), diamond far, at `(1.6,1,1)` | 120 | 0 | 2 |
+| the same, diamond near, at `(0.75,1,1)` | 120 | 0 | 2 |
+| the flush engulf | 6 | 0 | 1 |
+| the three-box reproducer | 6 | 0 | 1 |
+| REFS's `Union[Union[plate, boss], c1, c2, bar]` | 24 | 0 | 1 |
+| its form `[Union[joined, c2], c1, bar]` | 6 | 0 | 1 |
+
+The 5-member shapes are built with `stepped_plate_and`. Each `m` half is
+`b((x0, x1), (1.0, 1.6), (0.5, 2.2))` and `t` is
+`b((0.2, 0.4), (-1.0, 3.0), (0.5, 2.5))`. The diamond is the fixtures'
+`Mem::Prism` from `z = 0.47`, `0.56` deep, its corner on `y = 1` at
+the `x` given.
+
+The flush engulf, the three boxes and the REFS witness are now pinned
+in every order, one table each, by `emit_union_borders`:
+`a_flush_member_engulfing_a_slab_names_alike_in_every_order`,
+`a_box_over_the_contact_of_two_names_alike_in_every_order` and
+`two_caps_meeting_over_a_sunk_boss_and_a_bar_name_alike_in_every_order`.
+In the flush engulf, the merged top's two pieces cite `big:x=1.30`
+and `big:x=1.70`, as the row expected.
+
+**What is left is a silently order-dependent table**, the P1 this row
+was re-banded for:
+
+- **Near half, 4 members**: 8 orders do not cite the diamond. This is
+  unchanged and pinned in
+  `a_corner_touching_the_near_half_of_a_joined_seam_is_part_of_the_divider`.
+- **Divider beside, 3 members**: 2 orders over-link. This is unchanged
+  and pinned in `a_divider_beside_a_joined_seam_does_not_reach_across_it`.
+- **5 members, diamond near**: the 40 orders that fold the diamond
+  after both the plate and `m2` are the join-first orders. In 39 of
+  them the lower top's right piece does not cite the diamond.
+  The 40th, (m1, plate, t, m2, dia), cites it, and the other 80
+  orders cite it too.
+- **5 members, diamond far**: 119 orders are right, and the diamond is
+  not cited. (m1, plate, t, m2, dia) cites it.
+
+**Cause, read off a dump of `Obstacles::walls` in (m1, plate, t, m2,
+dia), far.**
+- `m2`'s step joins three edges into one edge `J` along `y = 1`: the
+  `[0.4,0.7]` piece of `m1`'s seam (`t` split that seam), the
+  `[0.7,1]` seam, and the riser's edge.
+- The diamond's corner splits `J`. `J`'s split lineage climbs to the
+  live `[0,0.2]` piece of `m1`'s seam, which kept the seam's key.
+  `m1`'s discard lists that piece in `whole`.
+- So `Discard::meets` links the diamond's discard to `m1`'s obstacle.
+- A join lengthens its kept edge but keeps that edge's lineage. Past a
+  join, "descends from an edge bordered end to end" no longer means
+  "lies within it".
+- `Obstacles::record` drops the joined edges themselves from `whole`,
+  which does not reach an edge whose lineage passes through a join.
+- In the near shape, the same link is why that one order cites the
+  diamond, which is right there. In the other 39 join-first orders,
+  `J` is in `m2`'s discard's `seams` but not its `whole`, so no channel
+  places the corner on `m2`'s half.
+
+**Every order-dependent table left here comes from one fact the
+record lacks**: where a point on a joined edge lies relative to the
+vertex the join removed.
+- In all 40 join-first orders of the 5-member shapes, the outcome is
+  the same whichever half the corner is on: the identity reading
+  cannot see the corner's place.
+- So no identity-only fix separates them. Stopping the lineage walk at
+  a join's kept edge would make the far order right and the near
+  order wrong (40 of 120 wrong). That swaps the over-link for the
+  under-link.
+- That is the question already open on
+  `borders-records-a-join-twice-and-reads-lineage-three-ways`, which
+  holds it at P3. Its options:
+  1. a kernel record of where the joined-away vertex lay on the kept
+     edge;
+  2. a parameter read in the emitter;
+  3. accept.
+- Option 3 leaves this P1 standing. N2 (`crates/editor-core/src/names/README.md`)
+  decides that the near corner is part of the divider: lost regions
+  meeting at a point are one obstacle "whether that point survives as
+  a vertex or the output stage joins it away".
+- Choosing between 1 and 2 is a design fork, so this row carries
+  `design: true` and waits on that question. Once the question is
+  decided, both 5-member shapes are the fixtures to pin in every
+  order. They take 120 orders each, so they belong in the slow set.
+

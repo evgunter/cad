@@ -1,5 +1,5 @@
 //! **An imported loft's cap rims adopt as `Intersection`s, and the
-//! offset door re-derives them when a cap move tilts them.**
+//! offset door re-derives them as the walls' isos when the cap moves.**
 //!
 //! The adoption ladder offers `Intersection` before the conventional
 //! rung, and a loft's rim arrives as the line it was swept from: the
@@ -7,8 +7,10 @@
 //! a straight rim on a bilinear saddle wall has a straight chart image,
 //! so the rung certifies it. A cap offset of a loft whose walls the
 //! move does not carry onto themselves — a twisted one — re-derives
-//! each rim as the moved cap's section of its wall. (A rim the
-//! `Intersection` rung refuses, a curved one whose degree-1 image the
+//! each rim as the moved cap's section of its wall, which is the wall's
+//! row at the cap's new level (each saddle's rows are level), stated as
+//! that iso. (A rim the
+//! `Intersection` rung refuses, a curved one whose image on its wall the
 //! hull refuses, still adopts as a declared image in the cap's chart;
 //! `sweep`'s `offset_restates_a_neighbour_chart_rim` moves those.)
 
@@ -49,8 +51,8 @@ fn top_cap(body: &topo::Body<f64>) -> topo::FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Some(geom::Surface::Plane { origin, normal, .. })
-                    if normal.z > 0.5 && origin.z > 0.5
+                Ok(geom::Surface::Plane { frame, .. })
+                    if frame.axis().z > 0.5 && frame.origin().z > 0.5
             )
         })
         .map(|(k, _)| k)
@@ -122,10 +124,13 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
         assert!(
             matches!(
                 rim.description(),
-                geom_brep::EdgeDescription::Intersection { pair, .. } if pair.keys().contains(&moved)
+                geom_brep::EdgeDescription::Chart(c)
+                    if c.surface != moved
+                        && matches!(body.get_surface(c.surface), Ok(geom::Surface::Nurbs(_)))
+                        && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
             ) && !rim.authority().is_declared()
                 && on(mid_z(rim), 0.95),
-            "the moved rim is the moved cap's section of its wall, at z = 0.95: {:?} at z = {}",
+            "the moved rim is its wall's iso at z = 0.95: {:?} at z = {}",
             rim.description(),
             mid_z(rim)
         );

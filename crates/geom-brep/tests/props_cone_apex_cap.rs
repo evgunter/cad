@@ -46,10 +46,8 @@ const TAU: f64 = core::f64::consts::TAU;
 
 fn cone() -> Surface<f64> {
     Surface::Cone {
-        apex: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        half_angle: core::f64::consts::FRAC_PI_4,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -61,7 +59,7 @@ fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
         Curve3::circle(
             p3(0.0, 0.0, v * SIN_A),
             v3(0.0, 0.0, 1.0),
-            v.abs() * SIN_A,
+            geom_core::Size::fixture(v.abs() * SIN_A),
             v3(1.0, 0.0, 0.0),
         ),
         u0,
@@ -77,7 +75,7 @@ fn generator(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
     topo::edge(
         Curve3::line(
             p3(0.0, 0.0, 0.0),
-            v3(u.cos() * SIN_A, u.sin() * SIN_A, SIN_A),
+            geom::stated_direction(v3(u.cos() * SIN_A, u.sin() * SIN_A, SIN_A)),
         ),
         t0,
         t1,
@@ -97,7 +95,7 @@ fn closed_form(lo: f64, hi: f64, du: f64) -> f64 {
 /// term a cone's flux has — vanishes identically. A nonzero flux here
 /// would be a radial term the closed form has no business carrying.
 fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
-    match curved_face(&cone(), edges, true, band()) {
+    match curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band()) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -211,7 +209,7 @@ fn an_apex_cap_refuses_a_rim_that_does_not_close() {
             }),
             "{name}: the shape door's closure guard is what must refuse it"
         );
-        match curved_face(&cone(), &edges, true, band()) {
+        match curved_face(&cone(), &edges, geom_brep::FaceSense::ALONG, band()) {
             Ok(fc) => {
                 println!(
                     "  {name:<44} ACCEPT area={:.15e} (whole cap {cap:.15e}, ratio {:.4})",
@@ -251,7 +249,7 @@ fn cone_rims_at_one_level_with_opposite_traversals_stay_degenerate() {
     let got = curved_face(
         &cone(),
         &[rim(SL, 0.0, PI, 0, 1), rim(SL, PI, 0.0, 1, 0)],
-        true,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     assert!(
@@ -285,7 +283,7 @@ fn zero_length_generators_between_rims_at_one_level_change_nothing() {
             rim(SL, PI, 0.0, 2, 3),
             generator(0.0, SL, SL, 3, 0),
         ],
-        true,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     assert!(
@@ -315,7 +313,7 @@ fn a_frustum_band_measures_with_its_seam() {
         curved_face(
             &cone(),
             &[rim(v0, 0.0, TAU, 0, 0), rim(v1, TAU, 0.0, 1, 1)],
-            true,
+            geom_brep::FaceSense::ALONG,
             band()
         )
         .map(|_| ()),
@@ -360,7 +358,7 @@ fn the_two_traversals_encode_opposite_material_sides() {
 /// The `(predicate, sign)` multiset one `curved_face` call records.
 fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
     let bracket = geom_core::k_stats::Bracket::open();
-    let _ = curved_face(&cone(), edges, true, band());
+    let _ = curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band());
     let log = bracket.finish();
     let mut got: Vec<(String, usize)> = Vec::new();
     for v in &log.verdicts {
@@ -455,7 +453,7 @@ fn a_sum_that_makes_a_turn_is_not_a_cover() {
             }),
             "{name}: the tiling half of the shape door's guard is what must refuse it"
         );
-        match curved_face(&cone(), &edges, true, band()) {
+        match curved_face(&cone(), &edges, geom_brep::FaceSense::ALONG, band()) {
             Ok(fc) => {
                 println!(
                     "  {name:<44} ACCEPT area={:.15e} ratio={:.4}",
@@ -502,15 +500,19 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
             })
             .collect()
     };
-    let measures =
-        |name: &str, edges: &[LoopEdge<f64>]| match curved_face(&cone(), edges, true, band()) {
-            Ok(fc) => assert!(
-                (fc.area - cap).abs() / cap < 1e-12,
-                "{name}: area {:.15e} != the whole cap {cap:.15e}",
-                fc.area
-            ),
-            Err(e) => panic!("{name}: a tiling of the rim bounds the cap, got {e:?}"),
-        };
+    let measures = |name: &str, edges: &[LoopEdge<f64>]| match curved_face(
+        &cone(),
+        edges,
+        geom_brep::FaceSense::ALONG,
+        band(),
+    ) {
+        Ok(fc) => assert!(
+            (fc.area - cap).abs() / cap < 1e-12,
+            "{name}: area {:.15e} != the whole cap {cap:.15e}",
+            fc.area
+        ),
+        Err(e) => panic!("{name}: a tiling of the rim bounds the cap, got {e:?}"),
+    };
     let refuses = |name: &str, edges: &[LoopEdge<f64>]| {
         match require_iso_rectangle(&cone(), edges, band()) {
             Err(PropsError::NotIsoRectangle { what })
@@ -520,7 +522,7 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
             }
             other => panic!("{name}: the shape door finds no cap in it: {other:?}"),
         }
-        match curved_face(&cone(), edges, true, band()) {
+        match curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band()) {
             Err(e @ (PropsError::ChartLoopOpen | PropsError::LoopsWindChart)) => {
                 println!("  {name:<40} flux REFUSE {e:?}")
             }
@@ -569,14 +571,16 @@ struct GCone {
 impl GCone {
     fn surface(self) -> Surface<f64> {
         Surface::Cone {
-            apex: self.apex,
-            axis: self.axis,
-            half_angle: self.alpha,
-            u_ref: if self.axis.x.abs() < 0.9 {
-                v3(1.0, 0.0, 0.0)
-            } else {
-                v3(0.0, 1.0, 0.0)
-            },
+            frame: geom::Frame::new(
+                self.apex,
+                self.axis,
+                if self.axis.x.abs() < 0.9 {
+                    v3(1.0, 0.0, 0.0)
+                } else {
+                    v3(0.0, 1.0, 0.0)
+                },
+            ),
+            half_angle: geom::HalfAngle::fixture(self.alpha),
         }
     }
 
@@ -588,7 +592,7 @@ impl GCone {
             Curve3::circle(
                 self.apex + n * (v * c),
                 n,
-                v.abs() * s,
+                geom_core::Size::fixture(v.abs() * s),
                 if n.x.abs() < 0.9 {
                     v3(1.0, 0.0, 0.0).cross(n).normalize()
                 } else {
@@ -649,8 +653,18 @@ fn the_apex_cap_measures_on_a_general_cone() {
                     let exact = s * TAU * (v * v).abs() * 0.5;
                     let r = v.abs() * s;
                     let anchored = (apex - geom_core::Point3::origin()).dot(n) * PI * r * r;
-                    let plus = curved_face(&surf, &[cone.rim(v, 0.0, TAU, 0, 0)], true, band());
-                    let minus = curved_face(&surf, &[cone.rim(v, TAU, 0.0, 0, 0)], true, band());
+                    let plus = curved_face(
+                        &surf,
+                        &[cone.rim(v, 0.0, TAU, 0, 0)],
+                        geom_brep::FaceSense::ALONG,
+                        band(),
+                    );
+                    let minus = curved_face(
+                        &surf,
+                        &[cone.rim(v, TAU, 0.0, 0, 0)],
+                        geom_brep::FaceSense::ALONG,
+                        band(),
+                    );
                     let (fp, fm) = match (plus, minus) {
                         (Ok(a), Ok(b)) => (a, b),
                         other => panic!("alpha={alpha} apex={apex:?} axis={n:?} v={v}: {other:?}"),
@@ -715,7 +729,7 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
     ] {
         let door = require_iso_rectangle(&cone(), &edges, band());
         let gate = boundary_material_sign(&cone(), &edges, band()).map(|_| ());
-        let flux = curved_face(&cone(), &edges, true, band()).map(|_| ());
+        let flux = curved_face(&cone(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ());
         println!("  {name:<24} door={door:?} gate={gate:?} flux={flux:?}");
         assert!(
             matches!(
@@ -741,7 +755,7 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
     let zero_extent = vec![rim(SL, 0.0, PI, 0, 1), rim(SL, PI, 0.0, 1, 0)];
     assert_eq!(require_iso_rectangle(&cone(), &zero_extent, band()), Ok(()));
     assert!(matches!(
-        curved_face(&cone(), &zero_extent, true, band()),
+        curved_face(&cone(), &zero_extent, geom_brep::FaceSense::ALONG, band()),
         Err(PropsError::DegenerateFace)
     ));
 }

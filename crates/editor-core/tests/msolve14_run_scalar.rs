@@ -15,7 +15,7 @@
 //!   reading the `f64` bits on its value channel.
 //! - **A2**: a parameter a bundle reads — a value's slide, a standoff,
 //!   a value's spin — moves the mated part in the run that binds it,
-//!   on a `Dual64` seed run by its tangent and on an `Interval` box run
+//!   on a `Dual64` seed run by its tangent and on a `Sym<Interval>` box run
 //!   by an enclosure: the bolt and its row (∂B/∂s = −2, ∂copy2/∂s = 0),
 //!   a standoff and a slid, spun seat.
 //! - **A4**: a seeded pass threaded an unseeded `Dual64` prior reuses no
@@ -46,6 +46,10 @@ use editor_core::{
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, scl, solve, step};
 use geom_core::{Dual64, Interval, Tol};
+
+/// The scalar a document is evaluated at over a parameter box of width
+/// (ERROR-DESIGN E1).
+type Boxed = geom_core::Sym<Interval>;
 
 // ---- Substrate ----
 
@@ -246,9 +250,9 @@ fn seat(
     fixture::mated(
         doc,
         mover,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(foot)),
-            fixture::flip(standoff(fixture::plane(head(onto)), by)),
+            standoff(fixture::plane(head(onto)), by),
         ),
         &[
             (Coord::slide(TargetAxis::X), x),
@@ -504,8 +508,8 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
     let doc = declare(doc, idle(), IDLE, Dimension::Length);
     let line = || p.slab_line(slab, 4.0, 4.0);
     let mates = [
-        fixture::mate(p.bolt_edge(bolt, 0), line()),
-        fixture::mate(
+        fixture::same(p.bolt_edge(bolt, 0), line()),
+        fixture::same(
             p.bolt_edge(bolt, 0),
             slid(
                 slid(line(), p.slab_side(slab, 1), len(off.0)),
@@ -513,14 +517,14 @@ fn shaft(label: &str, off: (f64, f64)) -> Shaft {
                 len(off.1),
             ),
         ),
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(standoff(
+            standoff(
                 fixture::plane(head(p.slab_top(slab))),
                 named(rise(), Dimension::Length),
-            )),
+            ),
         ),
-        fixture::mate(
+        fixture::same(
             p.bolt_edge(bolt, 1),
             slid(line(), p.slab_side(slab, 1), len(BOLT_WIDTH)),
         ),
@@ -587,7 +591,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let (doc, _) = fixture::mated(
         doc,
         bolts[0],
-        fixture::mate(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
+        fixture::same(p.bolt_edge(bolts[0], 0), p.slab_line(slab, 4.0, 4.0)),
         &[
             (Coord::slide(TargetAxis::Z), len(SLAB_HEIGHT + 0.25)),
             (Coord::SPIN, ang(0.3)),
@@ -613,7 +617,7 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 body,
                 CapEnd::Start,
                 match names.corner[1].path.as_slice() {
-                    [RoleSeg::CapVertex(_, v)] => *v,
+                    [RoleSeg::CapVertex(_, v)] => v.clone(),
                     other => panic!("a cap vertex, not {other:?}"),
                 },
             ),
@@ -727,18 +731,15 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
 
 // ---- The digest ----
 
-/// FNV-1a 64 over bytes.
-struct Fnv(u64);
+/// FNV-1a 64 over bytes (`fixture::digest::Fnv`), with a frame's bits.
+struct Fnv(fixture::digest::Fnv);
 
 impl Fnv {
     fn new() -> Self {
-        Self(0xcbf2_9ce4_8422_2325)
+        Self(fixture::digest::Fnv::new())
     }
     fn feed(&mut self, bytes: &[u8]) {
-        for b in bytes {
-            self.0 ^= u64::from(*b);
-            self.0 = self.0.wrapping_mul(0x1000_0000_01b3);
-        }
+        self.0.feed(bytes);
     }
     fn frame(&mut self, f: &editor_core::Frame) {
         for x in f.columns.iter().flatten().chain(f.translation.iter()) {
@@ -802,13 +803,21 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// pin, so every id the digest feeds moves with the row. The rows are
 /// the three the hosted matrix runs; any other ε has no measurement and
 /// the row fails rather than pass on nothing.
-// Re-measured when a placement came to read its body through a source
-// it mints (VARIABLES VR4): the digest feeds every node id, and one more
-// minted variable per placement moves the ids after it.
+///
+/// RE-PINNED for binders (D10 `[repetition]`): the corpus's pattern
+/// documents carry `SetYields`, so the ids this digest feeds move; every
+/// solved pose, placement, fault and refusal kind is unchanged (the
+/// id-free rows beside it hold).
+///
+/// RE-PINNED for the one family door: the digest it feeds
+/// (`fixture::digest`) feeds a family the word `family`, where its
+/// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
+/// row's old pin holds, and every solved pose, placement and fault is
+/// unchanged.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x7e2d_2c34_0060_0c3e),
-    (1e-6, 0x3772_357e_797b_666c),
-    (1e-12, 0x6477_f71e_7306_a056),
+    (1e-9, 0x139d_8700_56e0_248d),
+    (1e-6, 0x65f1_c239_10ff_13be),
+    (1e-12, 0x01ee_d8c3_c852_535b),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -885,6 +894,37 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// origin became the wall's middle from construction data, where the
 /// fitted centroid had stood to rounding: the digest hashes the stored
 /// planes' origins, so it moved; the solved poses did not.
+///
+/// RE-PINNED when the carriers held their frames as rigid motions: the
+/// digest feeds every carrier's `Debug`, and a surface variant now holds
+/// its frame. Corpus-wide the stored data is main's bits except the
+/// blends' squared frames (a chamfer plane's normal renormalized, a
+/// fillet's `u_ref` zero signed `+0`), measured by dumping every corpus
+/// body on both trees.
+///
+/// RE-PINNED when repetition became written (D10 `[repetition]`'s
+/// binders): the corpus's patterns write `SetYields`, which moves the
+/// documents the digest feeds; every solved pose, placement, fault and
+/// node refusal kind is main's bits at 1e-9, dumped corpus-wide on both
+/// trees and diffed line by line.
+///
+/// RE-PINNED when the least turn's Rodrigues arm became
+/// `v + k × v + k × (k × v)/(1 + c)` (no read of whether the pair is one
+/// direction): a generic turn's entries move by rounding (its landing
+/// defect 2.54u → 2.29u, its rigidity defect 6u → 3u over the spelling
+/// probe's draws), so the digest's bits moved; a pair one direction keeps
+/// the identity bit for bit.
+///
+/// RE-PINNED when a plane, axis or direction mate came to hold its sense:
+/// every rest the corpus writes is an opposed plane mate where it was a
+/// flip on a side, so each placement's mint preimage moved and with it
+/// every id the documents the digest feeds hold. The seats' positions
+/// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
+/// on the change; the solved maps were not dumped on both trees. The
+/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+///
+/// In the slow set: the key-free evaluation digest reads every cell of
+/// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
@@ -900,9 +940,10 @@ fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
         solve_digest(&mut h, &doc, &opts);
     }
     assert_eq!(
-        h.0, pinned,
+        h.0.finish(),
+        pinned,
         "the f64 solve moved on the mate corpus at ε = {eps:e}: {:#018x}",
-        h.0
+        h.0.finish()
     );
 }
 
@@ -964,7 +1005,7 @@ fn var_of(doc: &ProfileDoc, param: &VarName) -> editor_core::VarId {
 
 fn seeded(doc: &ProfileDoc, opts: &EvalOptions, param: VarName) -> EvalOptions {
     EvalOptions {
-        seed: Some(var_of(doc, &param)),
+        seeding: editor_core::Seeding::one(var_of(doc, &param)),
         ..opts.clone()
     }
 }
@@ -1057,7 +1098,7 @@ fn tangents_match(
 fn assert_encloses_corners(
     doc: &ProfileDoc,
     opts: &EvalOptions,
-    ev: &Evaluation<Interval>,
+    ev: &Evaluation<Boxed>,
     node: RecipeNodeId,
     (param, nominal): (VarName, f64),
     (lo, hi): (f64, f64),
@@ -1098,7 +1139,7 @@ fn narrow(w: f64) -> (f64, f64) {
 
 /// **The solve's own pose of `instance` over a box encloses its `f64`
 /// pose at both corners and the nominal** — read at the solve, through
-/// [`editor_core::mate::solve_document_at`] at `Interval` under the box,
+/// [`editor_core::mate::solve_document_at`] at `Sym<Interval>` under the box,
 /// and held to [`solve`] at `f64` on the document with the parameter
 /// bound at each sample. The solve is the evaluation, so its box is one
 /// the placement door admits ([`narrow`]). Returns the enclosure's
@@ -1113,19 +1154,21 @@ fn assert_pose_encloses_corners(
     what: &str,
 ) -> f64 {
     use geom_core::Bounds;
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        doc,
-        &boxed(doc, opts, param.clone(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            doc,
+            &boxed(doc, opts, param.clone(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(
         poses.fault(instance).is_none(),
         "{what}: the solve over the box poses {instance:?}: {:?}",
         poses.fault(instance)
     );
     let map = poses.relative_map(instance).expect("posed over the box");
-    let entries = |m: &geom_core::Affine3<Interval>| {
+    let entries = |m: &geom_core::Affine3<Boxed>| {
         [m.linear.c0, m.linear.c1, m.linear.c2, m.translation]
             .into_iter()
             .flat_map(|c| [c.x, c.y, c.z])
@@ -1239,7 +1282,9 @@ fn a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner() {
         width >= 2.0 * (hi - lo),
         "the bolt's pose spans the box twice over: {width}"
     );
-    let ev = run_at::<Interval>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None)
+    });
     assert!(
         ev.node_error(b.mate.placement).is_none(),
         "{:?}",
@@ -1271,18 +1316,20 @@ fn a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner() {
 #[test]
 fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
     let b = bolted("msolve14-a2-wide");
-    let ev = run_at::<Interval>(
-        &b.doc,
-        &boxed(&b.doc, &b.opts, spacing(), -0.25, 0.25),
-        None,
-    );
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(
+            &b.doc,
+            &boxed(&b.doc, &b.opts, spacing(), -0.25, 0.25),
+            None,
+        )
+    });
     assert!(
         ev.node_error(b.bolt).is_none(),
         "the bolt builds over the box: {:?}",
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Ok(_))),
+        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1335,7 +1382,9 @@ fn a2_a_box_on_a_standoff_encloses_the_mated_part() {
         "the lifted box, at the solve",
     );
     assert!(width >= hi - lo, "the pose widens: {width}");
-    let ev = run_at::<Interval>(&l.doc, &boxed(&l.doc, &l.opts, gap(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&l.doc, &boxed(&l.doc, &l.opts, gap(), lo, hi), None)
+    });
     assert!(
         ev.node_error(l.mate.placement).is_none(),
         "{:?}",
@@ -1482,7 +1531,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
         (lo, hi),
         "the turned box, at the solve",
     );
-    let ev = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, slide(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, slide(), lo, hi), None)
+    });
     assert!(
         ev.node_error(s.mate.placement).is_none(),
         "{:?}",
@@ -1514,7 +1565,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
 #[test]
 fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
     let s = slid_bolt("msolve14-a2-spin-wide");
-    let ev = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, spin(), -0.025, 0.025), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, spin(), -0.025, 0.025), None)
+    });
     for (what, node) in [("the placement", s.mate.placement), ("the bolt", s.bolt)] {
         let kind = ev.node_error(node).map(|e| &e.kind);
         assert!(
@@ -1544,13 +1597,13 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     let (doc, mate) = fixture::mated(
         doc,
         bolt,
-        fixture::mate(
+        fixture::opposed(
             fixture::plane(head(p.bolt_foot(bolt))),
-            fixture::flip(slid(
+            slid(
                 fixture::plane(head(p.slab_top(slab))),
                 p.slab_side(slab, 1),
                 named(drift(), Dimension::Length),
-            )),
+            ),
         ),
         &[
             (Coord::slide(TargetAxis::X), len(x)),
@@ -1560,12 +1613,14 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
     );
     let opts = p.opts();
     let (lo, hi) = narrow(0.05);
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        &doc,
-        &boxed(&doc, &opts, drift(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            &doc,
+            &boxed(&doc, &opts, drift(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
     let map = poses
         .relative_map(mate.placement)
@@ -1622,17 +1677,19 @@ fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
     );
     let opts = p.opts();
     let (lo, hi) = narrow(0.05);
-    let poses = editor_core::mate::solve_document_at::<Interval>(
-        &doc,
-        &boxed(&doc, &opts, gap(), lo, hi),
-        &editor_core::CancelToken::new(),
-        Tol::witness(),
-    );
+    let poses = crate::fixture::in_session(|| {
+        editor_core::mate::solve_document_at::<Boxed>(
+            &doc,
+            &boxed(&doc, &opts, gap(), lo, hi),
+            &editor_core::CancelToken::new(),
+            Tol::witness(),
+        )
+    });
     assert!(poses.fault(bolt).is_none(), "{:?}", poses.fault(bolt));
     let map = poses
         .relative_map(mate.placement)
         .expect("posed over the box");
-    let width = |e: Interval| e.hi() - e.lo();
+    let width = |e: Boxed| e.hi() - e.lo();
     let linear = [map.linear.c0, map.linear.c1, map.linear.c2]
         .into_iter()
         .flat_map(|c| [c.x, c.y, c.z])
@@ -1714,7 +1771,7 @@ fn overconstrained_or_escalates<T: topo::AtRestPolicy + geom_core::Decide>(
 /// ([`shaft`]): the bundle holds two bores, a rest and a third bore
 /// beside one another (past the door, as a doctored save leaves them),
 /// and the placement refuses it naming both bores — at `f64` and at
-/// `Interval` over a box on `rise` a fraction of ε wide; at `Dual64`
+/// `Sym<Interval>` over a box on `rise` a fraction of ε wide; at `Dual64`
 /// seeded on `rise` and on `idle` it is refused by that `f64` record
 /// (`NodeErrorKind::RecordRefused`), as every dual node the record
 /// refused is. The rule reads the families,
@@ -1750,11 +1807,13 @@ fn c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane() {
         .iter()
         .any(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label);
     let (lo, hi) = narrow(0.05);
-    let i = run_at::<Interval>(&s.doc, &boxed(&s.doc, &s.opts, rise(), lo, hi), None);
+    let i = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&s.doc, &boxed(&s.doc, &s.opts, rise(), lo, hi), None)
+    });
     assert_eq!(
-        overconstrained_or_escalates(&i, &s, MarginKind::Enclosure, "Interval"),
+        overconstrained_or_escalates(&i, &s, MarginKind::Enclosure, "Sym<Interval>"),
         escalates,
-        "Interval escalates exactly where the corpus's escalations say"
+        "Sym<Interval> escalates exactly where the corpus's escalations say"
     );
 }
 
@@ -1785,7 +1844,7 @@ fn c2_a_near_degenerate_shaft_decides_or_escalates_and_never_reads_nan() {
                     &d,
                     &s,
                     MarginKind::Value,
-                    &format!("{variant}, Dual64 {:?}", opts.seed),
+                    &format!("{variant}, Dual64 {:?}", opts.seeding),
                 ),
                 escalated,
                 "{variant}: Dual64 decides where f64 does"
@@ -1852,6 +1911,9 @@ fn structure<T: editor_core::EvalScalar>(
                 Some(NodeResult::Ok(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
                 }
+                Some(NodeResult::Members(family)) => {
+                    format!("{} in {:?}", family.kind_name(), doc.node_space(id))
+                }
                 Some(other) => format!("failed: {}", fault_class(other)),
                 None => "absent".to_string(),
             };
@@ -1912,7 +1974,9 @@ fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> 
             other => variant(format!("{other:?}")),
         },
         NodeResult::Poisoned { .. } => "Poisoned".to_string(),
-        NodeResult::Ok(_) => unreachable!("an Ok result has a value, not a fault class"),
+        NodeResult::Ok(_) | NodeResult::Members(_) => {
+            unreachable!("an evaluated result has no fault class")
+        }
     }
 }
 
@@ -2034,7 +2098,7 @@ fn c5_one_documents_structure_is_the_same_in_every_lane_and_the_dual_value_is_f6
         let seeds = std::iter::once(None).chain(params.into_iter().map(Some));
         for seed in seeds {
             let o = EvalOptions {
-                seed,
+                seeding: seed.map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
                 ..opts.clone()
             };
             let d = run_at::<Dual64>(&doc, &o, None);
@@ -2252,7 +2316,9 @@ fn a5_certified_clearance_runs_over_a_seated_mate() {
     // leaf's own evaluation can: the bolt moves by −2 per unit of `s`,
     // so its enclosure holds the f64 builds' bolt at both corners, which
     // a bolt held at its nominal pose would not.
-    let ev = run_at::<Interval>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None);
+    let ev = crate::fixture::in_session(|| {
+        run_at::<Boxed>(&b.doc, &boxed(&b.doc, &b.opts, spacing(), lo, hi), None)
+    });
     assert_encloses_corners(
         &b.doc,
         &b.opts,
@@ -2312,4 +2378,49 @@ fn r1_clearance_answers_alike_in_either_order() {
         }
     }
     assert!(apart.is_empty(), "the order decides: {apart:#?}");
+}
+
+/// **A document that instantiates parts is admitted to the certified
+/// range search**, which takes the session's resolver: the witness
+/// builds through it and so does every replay. Over the bolts' spacing
+/// the search proves ground; without the resolver the witness does not
+/// build, as a drive's does not
+/// (`work/certread/the-box-driver-carries-no-part-resolver`).
+///
+/// *Breaks if* the search's witness or its replays lose the resolver.
+#[test]
+fn a_part_instancing_document_is_admitted_to_the_range_search() {
+    use editor_core::drive::DriveRefusal;
+    use editor_core::range::{RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed, Step};
+    let b = bolted("msolve14-range");
+    let resolver = b.opts.resolver.clone().expect("the store resolves");
+    let field = RangeField::Param(b.doc.var_named("s").expect("the spacing parameter"));
+    let seed = RangeSeed::symmetric(narrow(1.0).1);
+    let config = RangeBudget::new(8, 20);
+    let stop = editor_core::Stop::default();
+    let search = |resolver| {
+        RangeSearch::new(
+            &b.doc,
+            &field,
+            seed,
+            &config,
+            resolver,
+            &stop,
+            Tol::witness(),
+        )
+    };
+    let Err(RangeRefusal::Drive(refusal)) = search(None).map(|_| ()) else {
+        panic!("with no resolver the instance does not build");
+    };
+    assert!(
+        matches!(*refusal, DriveRefusal::WitnessDoesNotBuild { .. }),
+        "got {refusal:?}"
+    );
+    let mut search = search(Some(resolver)).expect("the witness builds through the resolver");
+    while search.answer().nothing_proven() && search.step(&stop) == Step::Advanced {}
+    let answer = search.answer();
+    assert!(
+        !answer.nothing_proven(),
+        "a replay that resolves its parts proves ground: {answer:?}"
+    );
 }

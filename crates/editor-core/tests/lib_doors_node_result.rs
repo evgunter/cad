@@ -89,7 +89,7 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let downstream = insert(
         &mut doc,
         Box::new(Node::Union {
-            members: editor_core::Bodies::Spelled(vec![cut.into(), outer.into()]),
+            members: editor_core::Bodies::spelled(vec![cut.into(), outer.into()]),
         }),
     );
     (doc, cut, downstream)
@@ -332,12 +332,12 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
         }),
         K::Blend {
             verb: sweep::blend::BlendKind::Chamfer,
-            error: sweep::blend::BlendError::RepeatedEdge {
-                edge: topo::EdgeKey::default(),
+            error: sweep::blend::BlendError::Repeated {
+                meet: sweep::blend::Meet::Edge(topo::EdgeKey::default()),
             },
-            edge: None,
+            site: Box::default(),
         },
-        K::Transform(topo::transform::TransformError::NurbsPlaceholder),
+        K::Transform(topo::transform::TransformError::Corrupt { found: "" }),
         K::Split(topo::SplitError::Finish(topo::SplitFinishError::Band(
             geom_core::BandError::Empty {
                 zero: 1.0,

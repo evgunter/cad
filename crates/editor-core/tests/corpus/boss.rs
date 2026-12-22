@@ -63,7 +63,7 @@ pub fn document() -> CorpusDoc {
         &editor_core::Frame::translation([0.0, 0.0, 0.3]),
     );
     let union = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![plate.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![plate.into(), placed.into()]),
     });
 
     r.place_part(union);
@@ -71,7 +71,7 @@ pub fn document() -> CorpusDoc {
     CorpusDoc {
         name: "boss_union",
         about: "M5 shape (ii): cylinder boss ∪ plate — the first transverse curved boolean",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(union),
         pin: None, // π volume is not dyadic; the doc probe pins the closed form

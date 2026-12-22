@@ -46,6 +46,7 @@
 
 use geom::SurfaceKind;
 use geom_brep::OutwardNormal;
+use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Point3, Vec3};
 
 use crate::face_normal::ConePoint;
@@ -130,26 +131,52 @@ impl<T: Decide> VertexFace<T> {
 /// the face leaves its apex along, and the face's `sense` bit.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ConeApex<T: geom_core::Real> {
-    /// The apex.
-    pub apex: Point3<T>,
-    /// The cone's unit axis.
-    pub axis: Vec3<T>,
+    /// The cone's frame, as its surface holds it: its origin the apex and
+    /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
+    pub frame: geom::Frame<T>,
     /// The half-angle between a ruling and the axis.
-    pub half_angle: T,
-    /// The cone's seam direction, which places azimuth zero.
-    pub u_ref: Vec3<T>,
+    pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
+}
+
+impl<T: geom_core::Real> ConeApex<T> {
+    /// The apex, the frame's origin.
+    pub(crate) fn apex(&self) -> Point3<T> {
+        self.frame.origin()
+    }
+
+    /// The cone's unit axis, the frame's.
+    pub(crate) fn axis(&self) -> UnitVec3<T> {
+        self.frame.axis_unit()
+    }
+}
+
+#[cfg(test)]
+impl<T: geom_core::Real> ConeApex<T> {
+    /// A fixture's cone at `apex`, its frame stated by `axis` and the seam
+    /// `u_ref` and squared ([`geom::Frame::new`]).
+    pub(crate) fn stated(
+        apex: Point3<T>,
+        axis: UnitVec3<T>,
+        half_angle: T,
+        u_ref: geom_core::Vec3<T>,
+        sense: geom_brep::FaceSense,
+    ) -> Self {
+        Self {
+            frame: geom::Frame::new(apex, axis.get(), u_ref),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+            sense,
+        }
+    }
 }
 
 impl<T: Decide> ConeApex<T> {
-    /// The cone as a surface.
+    /// The cone as a surface, on the frame its surface holds.
     pub(crate) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Cone {
-            apex: self.apex,
-            axis: self.axis,
+            frame: self.frame,
             half_angle: self.half_angle,
-            u_ref: self.u_ref,
         }
     }
 
@@ -159,14 +186,15 @@ impl<T: Decide> ConeApex<T> {
     /// ruling, so this is the normal at every point of it, and the limit
     /// of the face's normal at points approaching the apex along it.
     pub(crate) fn normal_along(&self, d: Vec3<T>) -> OutwardNormal<T> {
-        let chart = geom_brep::implicit_gradient(&self.surface(), self.apex + d.normalize());
+        let chart = geom_brep::implicit_gradient(&self.surface(), self.apex() + d.normalize());
         OutwardNormal::from_chart(chart.normalize(), self.sense)
     }
 
     /// The cone's unit axis turned toward the nappe `like` (a ruling the
     /// face leaves the apex along) lies on.
-    pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> Vec3<T> {
-        self.axis.turned_toward(like)
+    pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> UnitVec3<T> {
+        // The unit axis, its sign chosen: exact.
+        self.axis().turned_toward(like)
     }
 
     /// The unit ruling along the line through the apex along `d`, on the
@@ -178,7 +206,8 @@ impl<T: Decide> ConeApex<T> {
     /// other, and over an enclosure both hull where `a·like` holds a
     /// zero.
     pub(crate) fn onto_nappe_of(&self, d: Vec3<T>, like: Vec3<T>) -> Vec3<T> {
-        d.normalize().turned_toward(self.axis * like.dot(self.axis))
+        d.normalize()
+            .turned_toward(self.axis().get() * like.dot(self.axis().get()))
     }
 
     /// Which way round the axis the face's interior leaves the ruling
@@ -190,7 +219,8 @@ impl<T: Decide> ConeApex<T> {
         self.normal_along(d)
             .vec()
             .cross(d)
-            .dot(self.axis.cross(d))
+            .dot(self.axis().get().cross(d))
+            // copysign-mint: asked — the cone apex sweep sense, ±1 against axis × d̂
             .unit_sign()
     }
 
@@ -202,7 +232,8 @@ impl<T: Decide> ConeApex<T> {
         let (f, t) = (from.normalize(), to.normalize());
         (t - f)
             .norm()
-            .copysign(f.cross(t).dot(self.axis) * self.sweep(f))
+            // copysign-mint: asked — the signed turn chord between two rulings
+            .copysign(f.cross(t).dot(self.axis().get()) * self.sweep(f))
     }
 
     /// The azimuth the face's sweep turns through from the ruling along
@@ -211,6 +242,7 @@ impl<T: Decide> ConeApex<T> {
     /// ([`ConeApex::sweep`]).
     pub(crate) fn azimuth_from(&self, from: Vec3<T>, d: Vec3<T>) -> T {
         let (e1, e2) = self.sweep_frame(from);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let a = d.dot(e2).atan2(d.dot(e1));
         a.select_le_zero(a + T::tau(), a)
     }
@@ -220,9 +252,9 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, decided at rest, so
+        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
-        let along = self.nappe_axis(from) * self.half_angle.cos();
+        let along = self.nappe_axis(from).get() * self.half_angle.cos();
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()
     }
 
@@ -230,8 +262,8 @@ impl<T: Decide> ConeApex<T> {
     /// `e1` along its azimuth, `e2` the way the face's interior leaves it.
     fn sweep_frame(&self, from: Vec3<T>) -> (Vec3<T>, Vec3<T>) {
         let from = from.normalize();
-        let e1 = (from - self.axis * from.dot(self.axis)).normalize();
-        (e1, self.axis.cross(e1) * self.sweep(from))
+        let e1 = (from - self.axis().get() * from.dot(self.axis().get())).normalize();
+        (e1, self.axis().get().cross(e1) * self.sweep(from))
     }
 
     /// Whether the face's material lies inside its cone: the outward
@@ -239,7 +271,7 @@ impl<T: Decide> ConeApex<T> {
     /// face's sense keeps the chart normal. Inside, the cone bends into
     /// its material along every ruling.
     pub(crate) const fn material_inside(&self) -> bool {
-        self.sense
+        self.sense.same_sense()
     }
 }
 
@@ -248,6 +280,11 @@ impl<T: Decide> ConeApex<T> {
 /// `Operand`, which is why the adaptation stays with the callers.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SectorFaceError {
+    /// The face has no surface yet.
+    Pending {
+        /// The pending face.
+        face: FaceKey,
+    },
     /// The face's surface has no wired sector arm.
     Unsupported {
         /// The face whose carrier has no arm.
@@ -360,7 +397,9 @@ pub(crate) fn resolve<T: Decide>(
             carrier,
         })
     };
-    let surface = view.surface();
+    let surface = view
+        .surface()
+        .map_err(|_| SectorFaceError::Pending { face })?;
     if let Some(chart) = surface.spline_chart() {
         let kind = surface.kind();
         let normal = spline_normal(body, point(), into, (face, sense), (chart, kind), band)?;
@@ -371,17 +410,16 @@ pub(crate) fn resolve<T: Decide>(
         });
     }
     match surface {
-        geom::Surface::Cylinder { origin, axis, .. } => charted(
-            geom::Line {
-                origin: *origin,
-                dir: *axis,
-            }
-            .offset(point())
-            .normalize(),
-            SectorCarrier::Cylinder,
-        ),
-        geom::Surface::Sphere { center, .. } => {
-            charted((point() - *center).normalize(), SectorCarrier::Sphere)
+        geom::Surface::Cylinder { frame, .. } => {
+            let (origin, axis) = (frame.origin(), frame.axis_unit());
+            charted(
+                geom::Line { origin, dir: axis }.offset(point()).normalize(),
+                SectorCarrier::Cylinder,
+            )
+        }
+        geom::Surface::Sphere { frame, .. } => {
+            let center = frame.origin();
+            charted((point() - center).normalize(), SectorCarrier::Sphere)
         }
         // The chart normal of a ring torus at `p` is `p` minus its foot
         // on the core circle, over `r` — the implicit gradient, read from
@@ -396,12 +434,8 @@ pub(crate) fn resolve<T: Decide>(
         // A cone's implicit gradient IS its chart normal, nappe sign
         // included, everywhere off its axis. On the axis it is `0/0`, and
         // the axis point of the surface is the apex, read as its rulings.
-        s @ &geom::Surface::Cone {
-            apex,
-            axis,
-            half_angle,
-            u_ref,
-        } => {
+        s @ &geom::Surface::Cone { frame, half_angle } => {
+            let (apex, axis) = (frame.origin(), frame.axis_unit());
             let p = point();
             match crate::face_normal::cone_point(
                 geom::Line {
@@ -426,10 +460,8 @@ pub(crate) fn resolve<T: Decide>(
                 Ok(ConePoint::Apex) => Ok(SectorFace {
                     face,
                     at_vertex: VertexFace::Apex(ConeApex {
-                        apex,
-                        axis: axis.normalize(),
+                        frame,
                         half_angle,
-                        u_ref,
                         sense,
                     }),
                     carrier: SectorCarrier::Cone,
@@ -469,51 +501,40 @@ fn spline_normal<T: Decide>(
     body: &Body<T>,
     at: geom_core::Point3<T>,
     into: HalfEdgeKey,
-    (face, sense): (FaceKey, bool),
+    (face, sense): (FaceKey, geom_brep::FaceSense),
     (chart, kind): (&geom::NurbsSurface<T>, SurfaceKind),
     band: Band,
 ) -> Result<OutwardNormal<T>, SectorFaceError> {
-    if chart.is_placeholder() {
-        return Err(SectorFaceError::Unsupported { face, kind });
-    }
     let unplaced = SectorFaceError::Unplaced { face, kind };
+    let vertex = body.proven_half_edge_end(into);
     // The sector's two bounding edges in this face's loop: `into`,
     // ending at the vertex, and the half-edge after it, leaving it. Each
     // as the vertex's chart parameters off its own pcurve, and its
     // pcurve's chart box over its edge's half at the vertex.
     let bound = |half: HalfEdgeKey, leaves: bool| {
         let data = crate::live::proven(&body.half_edges, half, EntityId::HalfEdge);
-        let edge = crate::live::linked(
-            &body.edges,
-            data.edge,
-            EntityId::Edge,
-            EntityId::HalfEdge(half),
-            "edge",
-        );
-        let curve = body
-            .edge_curve_linked(data.edge, edge)
-            .certified()
-            .ok_or(unplaced)?;
+        let edge = body.linked_edge(data.edge, EntityId::HalfEdge(half), "edge");
+        let curve = edge.certified().ok_or(unplaced)?;
         let pcurve = body.pcurve(half).ok_or(unplaced)?.pcurve();
         let (t0, t1) = curve.params();
         // A half-edge walking its carrier forward starts at the carrier's
         // first end.
-        let at_first = (half == edge.he_plus) == leaves;
+        let at_first = (half == edge.record().he_plus) == leaves;
         let (t, near) = if at_first {
             (t0, (t0, geom::mid_param(t0, t1)))
         } else {
             (t1, (geom::mid_param(t0, t1), t1))
         };
         let uv = pcurve.eval(t);
-        // The chord the edge leaves the vertex along, scaled to its
-        // extent, as the sector predicates take it: a line's chord, a
-        // curved edge's departure.
-        let other = curve.carrier().eval(if at_first { t1 } else { t0 });
-        let chord = match curve.carrier() {
-            geom::Curve3::Line(_) => other - at,
-            _ => geom_brep::ConicDeparture::of(curve, at_first, (other, at)).dir,
+        // How the edge leaves the vertex, as the sector predicates take
+        // it: the half-edge leaving, or `half`'s mate where `half` arrives.
+        let leaving = if leaves {
+            half
+        } else {
+            body.mate(half).ok_or(unplaced)?
         };
-        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), chord))
+        let departure = crate::star::Departure::of(body, vertex, leaving).map_err(|_| unplaced)?;
+        Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), departure))
     };
     let out = crate::live::proven(&body.half_edges, into, EntityId::HalfEdge).next;
     let (uv, arriving, own) = bound(into, false)?;
@@ -527,7 +548,10 @@ fn spline_normal<T: Decide>(
         sense,
         uv,
         [&arriving, &leaving],
-        (own, next),
+        (
+            (own.dir(), next.dir()),
+            geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach()),
+        ),
         reach,
         band,
     )
@@ -560,12 +584,14 @@ pub(crate) mod tests {
             face,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Sphere {
-                    center: geom_core::Point3::new(0.0, 0.0, 0.0),
-                    radius: 2.0,
-                    axis: geom_core::Vec3::new(0.0, 0.0, 1.0),
-                    u_ref: geom_core::Vec3::new(1.0, 0.0, 0.0),
+                    frame: geom::Frame::new(
+                        geom_core::Point3::new(0.0, 0.0, 0.0),
+                        geom_core::Vec3::new(0.0, 0.0, 1.0),
+                        geom_core::Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -677,12 +703,14 @@ pub(crate) mod tests {
                 face,
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Cone {
-                        apex: at - g * along,
-                        axis: Vec3::new(0.0, 0.0, 1.0),
-                        half_angle: alpha,
-                        u_ref: Vec3::new(1.0, 0.0, 0.0),
+                        frame: geom::Frame::new(
+                            at - g * along,
+                            Vec3::new(0.0, 0.0, 1.0),
+                            Vec3::new(1.0, 0.0, 0.0),
+                        ),
+                        half_angle: geom::HalfAngle::fixture(alpha),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -731,13 +759,10 @@ pub(crate) mod tests {
             face,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Torus {
-                    center,
-                    axis: z,
-                    major_radius: big_r,
-                    minor_radius: r,
-                    u_ref: x,
+                    frame: geom::Frame::new(center, z, x),
+                    ring: geom::RingTorus::fixture(big_r, r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -776,7 +801,7 @@ pub(crate) mod tests {
     /// its pcurves minted, and the top face.
     pub(crate) fn spline_topped_cube(
         chart: geom::NurbsSurface<f64>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
@@ -808,7 +833,7 @@ pub(crate) mod tests {
         chart: geom::NurbsSurface<f64>,
         x: f64,
     ) -> (Body<f64>, FaceKey, VertexKey) {
-        let (mut body, top) = spline_topped_cube(chart, true);
+        let (mut body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let edge = body
             .edges()
             .map(|(e, _)| e)
@@ -880,7 +905,7 @@ pub(crate) mod tests {
             roof,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -978,7 +1003,7 @@ pub(crate) mod tests {
     fn a_spline_face_reads_its_outward_chart_normal_at_each_corner() {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
         for (chart, sense) in [(chart.clone(), true), (chart.transposed(), false)] {
-            let (body, top) = spline_topped_cube(chart, sense);
+            let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::of_same_sense(sense));
             let vertices = corners(&body, top);
             assert_eq!(vertices.len(), 4, "the top face has four corners");
             for v in vertices {
@@ -1008,10 +1033,10 @@ pub(crate) mod tests {
     #[test]
     fn a_reverted_spline_face_reads_its_inward_chart_normal_at_each_corner() {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
-        let (body, top) = spline_topped_cube(chart, true);
+        let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
         assert!(
-            !reverted.get_face(top).unwrap().sense,
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the reverted top is the sense-false one"
         );
         for (b, z, what) in [(&body, 1.0, "as built"), (&reverted, -1.0, "reverted")] {
@@ -1099,7 +1124,7 @@ pub(crate) mod tests {
             top,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1155,7 +1180,7 @@ mod review_5802 {
         geom::NurbsSurface::new(ku, kv, control, vec![1.0; n]).unwrap()
     }
 
-    fn topped(chart: geom::NurbsSurface<f64>, sense: bool) -> (Body<f64>, FaceKey) {
+    fn topped(chart: geom::NurbsSurface<f64>, sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
@@ -1215,7 +1240,7 @@ mod review_5802 {
         );
         let want = Vec3::new(0.0, -h, 1.0).normalize();
         for (chart, sense) in [(bump.clone(), true), (bump.transposed(), false)] {
-            let (mut body, top) = topped(chart, sense);
+            let (mut body, top) = topped(chart, geom_brep::FaceSense::of_same_sense(sense));
             let mid = split_top(&mut body, |p| p.y == 0.0);
             let n = resolve(&body, mid, sector_of(&body, mid, top), band())
                 .unwrap_or_else(|e| panic!("sense {sense}: {e:?}"))
@@ -1258,7 +1283,8 @@ mod review_5802 {
         ];
         for (chart, sense) in [(bump.clone(), true), (bump.transposed(), false)] {
             for (on, want) in rows {
-                let (mut body, top) = topped(chart.clone(), sense);
+                let (mut body, top) =
+                    topped(chart.clone(), geom_brep::FaceSense::of_same_sense(sense));
                 let mid = split_top(&mut body, on);
                 let n = resolve(&body, mid, sector_of(&body, mid, top), band())
                     .unwrap_or_else(|e| panic!("{e:?}"))
@@ -1292,7 +1318,14 @@ mod review_5802 {
         for uv in [(0.5, 0.0), (0.5, 0.5)] {
             let read = geom_brep::regular_jet(&kinked, uv, 1.0, band()).and_then(|jet| {
                 let reach = geom_core::test_support::fixture_lever(1.0);
-                geom_brep::chart_normal_at(&kinked, true, &jet, uv, reach, band())
+                geom_brep::chart_normal_at(
+                    &kinked,
+                    geom_brep::FaceSense::ALONG,
+                    &jet,
+                    uv,
+                    reach,
+                    band(),
+                )
             });
             assert!(read.is_err(), "{uv:?}: {:?}", read.map(|(n, _)| n.vec()));
         }
@@ -1311,7 +1344,7 @@ mod review_5802 {
             |_, _| 1.0,
         );
         for (chart, sense) in [(creased.clone(), true), (creased.transposed(), false)] {
-            let (mut body, top) = topped(chart, sense);
+            let (mut body, top) = topped(chart, geom_brep::FaceSense::of_same_sense(sense));
             let mid = split_top(&mut body, |p| p.x == 0.0);
             let got = resolve(&body, mid, sector_of(&body, mid, top), band());
             let n = got

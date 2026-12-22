@@ -2,10 +2,12 @@
 id: the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime
 kind: issue
 title: The split's at-rest gate reads tier 3, where a finished body owes tier 3′: a curved one-end slit ships Ok and tier 3′ refuses it
-status: open
+status: parked
 opened: 2026-10-19
 priority: P1
 cost: M
+refs: [a-finished-body-holds-its-contact-records-at-every-door]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results]
 ---
 
 
@@ -206,3 +208,114 @@ sides. Tier 3′ refuses each with 8 errors (`EdgeFaceOverlap` and
 makes the operand refuse (tier 3′ reads the keel in the bore's face, and the
 Boolean refuses `EdgeInFaceGap::CurvedFace`), so this pose no longer reaches
 the split from a validated operand. The gate's tier is unchanged.
+
+## Re-measured (2026-12-07, HELDRECORDS `heldrecords/split-3prime-gate`)
+
+**Premise.** `split` already pays the Boolean's gate:
+`AtRestPolicy::finish(Built::of(side).recording(carried).recording(minted))`,
+which at `f64` is `AtRestBody::validate`. That runs tier 3 and confirms
+each record it holds (`census::confirm_only`), and searches for nothing.
+No door searches, so the measured gate is the flip
+(`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`)
+scoped to the split's door. In the scratch, `AtRestBody::validate`
+also runs `census::census_and_certify` over the side's records and
+refuses on any finding, but only where the split's finish calls it.
+The scratch is `heldrecords/split-3prime-gate-measure` 21401b2af, the
+base is main dd11fe763, and the runs are hosted `probe.yml`, slow set
+included.
+
+**Movers (Ok → refusal), per test against the base.**
+
+| crate | default | 1e-6 | 1e-12 |
+|---|---|---|---|
+| topo + pncad-py | 1 | 1 | 1 |
+| editor-core (unfiltered) | 9 | 9 | 9 |
+| sweep | 14 | 13 | 1 (fast set); slow set partial, see below |
+
+No test moved refused → built.
+
+**By cause.**
+- **Fixture wrong (records missing on the operand)**: `a_figure_eight_hole_cut_through_its_pinch`, at all three ε. Filed `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`.
+- **A records cause that should be gone (B) but is not**: the pit's apex-only touch, `review_5956_r2_probes::r2_pit_secants` (25 of 63 land), at default and 1e-6. An ON vertex of one run inside the section face gives `UnrecordedContact { VertexOnFace }`. Filed `a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded`.
+- **Curved pinch, closed circle, unrecorded, together with E**:
+  - Tests: editor-core `split_pinch_keeps` ×3 and `name_invariance` ×2 (the revolved pentagon, every ε); sweep `a_round_keel_in_the_plane_reads_the_side_it_is_read_from` (default, 1e-6).
+  - Findings: `UnrecordedContact { EdgeEdgeOverlap }` on the two copies of the apex circle, and `CensusUndecidable { MayOverlap }` between the two pieces' curved faces.
+  - Rows: `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair` and `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md` (E, now at the default ε too).
+- **E alone**: `review_5956_r1_probes` and `review_5956_r2_probes` partial-cone windows (`MayOverlap`), at default and 1e-6.
+- **C, the census cannot settle a curved edge pair**: a plain frustum split by a tilted plane, `self_intersection_proves_injectivity` ×7 (`curve_pair_pose_root_gap` escalated, margin [0, 2.97], or `curve_pair_pose_level_arc` unsettled); `a_needle_cone_cut_off_its_apex_lands_its_closed_forms` (`curve_pair_pose_basin`). Default and 1e-6. The evidence is added to `work/atrest/the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides.md`.
+- **C/D, escalation in band**: `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out` (default, `curve_carrier_straddle`) and `a_turned_sliver_validates_and_measures_its_own_volume` (1e-12, `curve_pair_pose_one_curve`). Rows: C's, and `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`.
+- **New: the census at the door re-raises what the split did not make**: editor-core `ops_over_an_overlapping_assemble` ×3, every ε.
+  - The crossed bars' overlap, the `⊔`'s own finding, comes back on the split's side as `InstanceInterference`, `SameSideInterference` and `UnrecordedContact { EdgeFacePierce }` between the bars.
+  - Ev's PR 7068 decision 3 says cells carried unchanged between two pieces keep their meeting unread (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`). A whole-side census at the split contradicts it, so the gate cannot be a whole-side census: it has to read only what the split made.
+- **The verdict log**: `witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`, every ε. On `cut_cylinder`, the census's predicates enter the `f64` witness's verdict vector and not the replay's. The gate row names this class.
+- **W1 (curved slit), W2 (elliptic hole), W3 (bore rim)**: no mover. W1 and W2 are closed, and their witnesses pass under the census.
+
+**Not run.** sweep's slow set at 1e-12 OOM-kills the hosted runner. Five heavy Boolean rows died first, and then four others once those five were excluded. A run of the split-shaped names (`test(/split|keel|slit|pinch|apex|frustum|cone|plane|section|cleave|wedge/)`) reached 437 of 1090 on the base before it too was killed.
+
+**Call: (b).** Valid shapes the census cannot read yet would refuse: the revolved pentagon's pinch, the plain frustum, the needle cone, the partial cones and the slivers. The overlapping assembly's rule (decision 3) also forbids a whole-side census at this door. The gate does not land.
+
+## Blockers (2026-12-07)
+
+The gate waits on these. The census's scope at this door is the gate
+row's requirement (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`,
+2026-12-07): it reads what the split made, per Ev's PR 7068 decision 3.
+Each is open, banded P1 or above (a blocker takes the band of the row
+that waits on it):
+
+- the operand fixture that touches itself and is finished bare:
+  `the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`;
+- the vertex-on-face record for a one-run ON vertex inside a section
+  face (cause B's residue):
+  `a-split-leaves-an-on-vertex-of-one-run-touching-its-section-face-unrecorded`;
+- the curved pinch's two closed circles, recorded:
+  `a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair`;
+- E, curved faces of two solids within reach:
+  `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`;
+- C, a curved edge pair on ordinary curved sections as well as slivers:
+  `work/atrest/the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides.md`;
+- D, an in-band escalation typed as an escalation:
+  `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`;
+- the verdict log's class:
+  `a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`.
+
+## 2026-12-15 — the figure-eight blocker closed (`heldrecords/edge-copies`, PR 9340)
+
+`the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`
+is closed: the split now states the copies it makes of an edge lying in
+its plane, and the figure-eight's two sides pass the census on their
+records. The split also refuses a side holding a cell its lineage does
+not name (`FinishDesync::CellUnstated`). The other blockers listed
+above are untouched.
+
+It adds one to the population the gate waits on: **operands that touch
+themselves along a straight pinch and hold no record of it.** The split
+used to record two distinct line edges on one segment of one side
+(`shared_segments` over the operand's in-plane lines); it now records
+only two copies of one operand edge on one side, since the operand's
+own touch is backed by the operand's record (Ev, `[ev]` PR 9330). A
+record-less pinch operand's sides therefore hold the pair with no
+record. Two unit bricks united along `x = y = 1`, finished with their
+records given up, split by `x = y`: each side passes tier 3 and the
+census refuses `UnrecordedContact { EdgeEdgeOverlap }` at `(1, 1, 0.5)`,
+pinned at today's verdict in
+`crates/topo/tests/a_split_along_an_edge_copies_it_onto_both_sides.rs`
+`a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edge_record`.
+With the operand's records kept, the pinch's record carries and the
+sides pass. The same move shows in
+`census::split_wedge_tests::a_split_through_a_pinch_keeps_its_wedges_disjoint`
+(the diagonal plane records nothing of its own now) and in
+`a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip`'s
+fifth split.
+
+## 2026-12-16 — parked on the one blocker left (HELDRECORDS orchestrator)
+
+Of the seven blockers listed on 2026-12-07, six are closed: the
+figure-eight fixture, the one-run ON vertex, the curved pinch's
+circles, C (`work/atrest/`), D (the in-band escalation typed) and the
+verdict log's class. The one left is E, REACHHOLD's P0
+`census-cross-solid-curved-pairs-undecidable-on-shell-results` (cost X).
+Under this gate, curved faces of two solids within reach read
+`CensusUndecidable` and valid shapes would refuse. So the row is parked
+on it. Once E closes, re-measure the split's sides at three ε with the
+slow set before building the gate, counting also the record-less pinch
+operands that the 2026-12-15 section adds.

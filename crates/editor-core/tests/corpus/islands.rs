@@ -87,7 +87,7 @@ fn plate_with_tube(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     });
     let tube = on(r, plate, tube, 0.5);
     let union = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![plate.into(), tube.into()]),
+        members: editor_core::Bodies::spelled(vec![plate.into(), tube.into()]),
     });
     (union, plate)
 }
@@ -99,14 +99,14 @@ pub fn document_105() -> CorpusDoc {
     let pillar = block(&mut r, (1.75, 2.25), (1.75, 2.25), 2.0);
     let placed = on(&mut r, plate, pillar, 0.75);
     let u2 = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![u1.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![u1.into(), placed.into()]),
     });
     r.place_part(u2);
 
     CorpusDoc {
         name: "nested_islands_105",
         about: "doubly-nested island union chain (#105 exactness pin)",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(u2),
         pin: Some(MassPin {
@@ -131,14 +131,14 @@ pub fn document_106_depth1() -> CorpusDoc {
     let slab = block(&mut r, (-1.0, 5.0), (-1.0, 5.0), 1.0);
     let placed = on(&mut r, plate, slab, 1.375);
     let cut = r.insert(Node::Intersect {
-        members: editor_core::Bodies::Spelled(vec![u1.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![u1.into(), placed.into()]),
     });
     r.place_part(cut);
 
     CorpusDoc {
         name: "nested_islands_106_depth1",
         about: "depth-1 nested-island intersect (the #93 coverage control)",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(cut),
         pin: Some(MassPin {
@@ -164,19 +164,19 @@ pub fn document_106_depth2() -> CorpusDoc {
     let pillar = block(&mut r, (1.75, 2.25), (1.75, 2.25), 2.0);
     let placed = on(&mut r, plate, pillar, 0.75);
     let u2 = r.insert(Node::Union {
-        members: editor_core::Bodies::Spelled(vec![u1.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![u1.into(), placed.into()]),
     });
     let slab = block(&mut r, (-1.0, 5.0), (-1.0, 5.0), 1.0);
     let placed = on(&mut r, plate, slab, 1.375);
     let cut = r.insert(Node::Intersect {
-        members: editor_core::Bodies::Spelled(vec![u2.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(vec![u2.into(), placed.into()]),
     });
     r.place_part(cut);
 
     CorpusDoc {
         name: "nested_islands_106_depth2",
         about: "depth-2 nested-island intersect (#106 closed by #113; exact 13/4)",
-        edits: r.edits,
+        edits: Some(r.edits),
         doc: r.doc,
         result: Some(cut),
         pin: Some(MassPin {

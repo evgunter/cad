@@ -1,0 +1,123 @@
+name: measure-generics
+
+# Throwaway (measure/** only): monomorphisation anchors, paired on one
+# runner per job, BASE (main) against this branch's head. Mirrors ci.yml's
+# test-job env; never saves a cache.
+
+on:
+  push:
+    branches: ['measure/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BASE: 40a4c3e88632d38e3276c07a97978b19d4da5cdc
+
+jobs:
+  pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [editor-core, editor-core-rev, mesh-topo, verbs, app, release]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - name: tools, wrapper, pristine target
+        run: |
+          cargo install rustfilt --locked -q
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+          cp -a target "$RUNNER_TEMP/target0"
+          cp -a measure-gen "$RUNNER_TEMP/measure-gen"
+          git rev-parse HEAD > "$RUNNER_TEMP/anchor-sha"
+      - name: the anchors pass clippy -D warnings
+        if: matrix.job == 'editor-core'
+        run: cargo clippy -p verbs --lib -- -D warnings && cargo clippy -p verbs --lib --release -- -D warnings
+      - name: paired
+        env:
+          CARGO_TERM_COLOR: never
+          JOB: ${{ matrix.job }}
+        run: |
+          mkdir -p out
+          nproc > out/machine.txt; grep -m1 'model name' /proc/cpuinfo >> out/machine.txt
+          M="$RUNNER_TEMP/measure-gen"
+          reset() { rm -rf target; cp -a "$RUNNER_TEMP/target0" target; }
+          t() { local s e; s=$(date +%s.%N); "$@" 2>> "out/$tag.err"; e=$(date +%s.%N); echo "$tag $(echo "$e - $s" | bc) s" | tee -a out/times.txt; }
+          ir() { # pkg target-args stem own
+            rm -f target/debug/deps/"$3"-*.ll
+            # shellcheck disable=SC2086
+            t cargo rustc -p "$1" $2 -- --emit=llvm-ir -Cno-prepopulate-passes
+            ll=$(ls target/debug/deps/"$3"-*.ll)
+            # shellcheck disable=SC2086
+            grep -ohE '@("([^"\\]|\\.)*"|[A-Za-z0-9_.$]+)' $ll | sed 's/^@//; s/^"//; s/"$//' | sort -u > syms.txt
+            paste syms.txt <(rustfilt < syms.txt) > dm.tsv
+            # shellcheck disable=SC2086
+            echo "$tag $(SUMMARY=1 python3 -I "$M/llgraph.py" "$4" dm.tsv $ll)" | tee -a out/ir.txt
+            # shellcheck disable=SC2086
+            rm -f $ll
+          }
+          order="base anchor"; [ "$JOB" = editor-core-rev ] && order="anchor base"
+          for v in $order; do
+            if [ $v = base ]; then git checkout -q "$BASE"; else git checkout -q "$(cat "$RUNNER_TEMP/anchor-sha")"; fi
+            case $JOB in
+              editor-core)
+                reset; tag=$v-ir-editor-core; ir editor-core --lib editor_core editor_core
+                reset; tag=$v-gate-editor-core; t cargo test --no-run -p editor-core -p test-utils -p gate-features
+                touch crates/editor-core/src/lib.rs
+                tag=$v-touch-editor-core; t cargo test --no-run -p editor-core -p test-utils -p gate-features
+                ;;
+              mesh-topo)
+                reset; tag=$v-gate-mesh; t cargo test --no-run -p mesh -p test-utils -p gate-features
+                reset; tag=$v-gate-topo; t cargo test --no-run -p topo -p test-utils -p gate-features
+                touch crates/topo/src/lib.rs
+                tag=$v-touch-topo; t cargo test --no-run -p topo -p test-utils -p gate-features
+                ;;
+              verbs)
+                reset; tag=$v-gate-verbs; t cargo test --no-run -p verbs -p test-utils -p gate-features
+                touch crates/verbs/src/lib.rs
+                tag=$v-touch-verbs; t cargo test --no-run -p verbs -p test-utils -p gate-features
+                ;;
+              app)
+                reset; tag=$v-gate-app; t cargo test --no-run -p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh -p test-utils -p gate-features
+                ;;
+              editor-core-rev)
+                reset; tag=$v-gate-editor-core; t cargo test --no-run -p editor-core -p test-utils -p gate-features
+                for r in target/debug/deps/libeditor_core-*.rlib target/debug/deps/libverbs-*.rlib; do
+                  nm --defined-only "$r" 2>/dev/null | awk '$2 ~ /^[TtWw]$/ {print $3}' | sort -u | rustfilt | grep -E '(Boolean>::run_pair|Blend<.*>>::run|Split<.*>>::run_split|Extrude<.*>>::run_profile)' | sed "s|^|$v $(basename "$r") |" >> out/doors.txt || true
+                done
+                ;;
+              release)
+                reset; tag=$v-release-lower; t cargo build --release -p verbs --timings
+                cp target/cargo-timings/cargo-timing.html "out/$v-release.html"
+                ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gen-${{ matrix.job }}
+          path: out/

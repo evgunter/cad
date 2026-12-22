@@ -33,14 +33,17 @@ fn rectangle(
     (v0, v1): (f64, f64),
 ) -> (Surface<f64>, Vec<LoopEdge<f64>>) {
     let surface = Surface::Cylinder {
-        origin: p3(0.0, 0.0, 0.0),
-        axis: v3(0.0, 0.0, 1.0),
-        radius: r,
-        u_ref: v3(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let rim = |v: f64, a: f64, b: f64, s: u32, e: u32| {
         edge(
-            Curve3::circle(p3(0.0, 0.0, v), v3(0.0, 0.0, 1.0), r, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, v),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r),
+                v3(1.0, 0.0, 0.0),
+            ),
             a,
             b,
             s,
@@ -49,7 +52,10 @@ fn rectangle(
     };
     let ruling = |u: f64, a: f64, b: f64, s: u32, e: u32| {
         edge(
-            Curve3::line(p3(r * u.cos(), r * u.sin(), 0.0), v3(0.0, 0.0, 1.0)),
+            Curve3::line(
+                p3(r * u.cos(), r * u.sin(), 0.0),
+                geom_core::UnitVec3::exact_z(),
+            ),
             a,
             b,
             s,
@@ -68,7 +74,7 @@ fn rectangle(
 /// The face's area and flux against the product form, relative.
 fn errors(r: f64, u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
     let (surface, edges) = rectangle(r, u, v);
-    let fc = curved_face(&surface, &edges, true, band())
+    let fc = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("r {r}, u {u:?}, v {v:?}: refused {e:?}"));
     let area = r * (u.1 - u.0) * (v.1 - v.0);
     let flux = r * area;
@@ -141,18 +147,25 @@ fn framed(
     let x = v3(u_ref[0], u_ref[1], u_ref[2]);
     let y = a.cross(x);
     let surface = Surface::Cylinder {
-        origin: o,
-        axis: a,
-        radius: r,
-        u_ref: x,
+        frame: geom::Frame::new(o, a, x),
+        radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     let build = move |(u0, u1): (f64, f64), (v0, v1): (f64, f64), ccw: bool, tag: u32| {
         let rim = |v: f64, s: f64, e: f64, t0: u32, t1: u32| {
-            edge(Curve3::circle(o + a * v, a, r, x), s, e, t0, t1)
+            edge(
+                Curve3::circle(o + a * v, a, geom_core::Size::fixture(r), x),
+                s,
+                e,
+                t0,
+                t1,
+            )
         };
         let ruling = |u: f64, s: f64, e: f64, t0: u32, t1: u32| {
             edge(
-                Curve3::line(o + (x * u.cos() + y * u.sin()) * r, a),
+                Curve3::line(
+                    o + (x * u.cos() + y * u.sin()) * r,
+                    geom::stated_direction(a),
+                ),
                 s,
                 e,
                 t0,
@@ -195,8 +208,13 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
         [2.0 * s, s, -2.0 * s],
     );
     let (u, v) = ((0.2, 1.1), (40.0, 40.004));
-    let fc = curved_face(&surface, &build(u, v, true, 0), true, band())
-        .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
+    let fc = curved_face(
+        &surface,
+        &build(u, v, true, 0),
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
     let area = 0.7 * (u.1 - u.0) * (v.1 - v.0);
     assert!(
         ((fc.area - area) / area).abs() <= 1e-12,
@@ -214,8 +232,13 @@ fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
     let (surface, build) = framed(1.0, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let outer = build((0.0, 1.0), (0.0, 1.0), true, 0);
     let hole = build((0.3, 0.6), (0.3, 0.6), false, 10);
-    let fc = geom_brep::props::curved_face_loops(&surface, &[&outer, &hole], true, band())
-        .unwrap_or_else(|e| panic!("the holed face was refused: {e:?}"));
+    let fc = geom_brep::props::curved_face_loops(
+        &surface,
+        &[&outer, &hole],
+        geom_brep::FaceSense::ALONG,
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("the holed face was refused: {e:?}"));
     let area = 1.0 - 0.09;
     assert!(
         ((fc.area - area) / area).abs() <= 1e-12,
@@ -223,7 +246,12 @@ fn a_ring_wound_against_its_face_is_a_hole_and_one_wound_with_it_refuses() {
         fc.area
     );
     let reversed = build((0.3, 0.6), (0.3, 0.6), true, 10);
-    let got = geom_brep::props::curved_face_loops(&surface, &[&outer, &reversed], true, band());
+    let got = geom_brep::props::curved_face_loops(
+        &surface,
+        &[&outer, &reversed],
+        geom_brep::FaceSense::ALONG,
+        band(),
+    );
     assert!(
         matches!(got, Err(geom_brep::props::PropsError::RingWoundWithFace)),
         "a ring wound with its face must refuse: {got:?}"
@@ -243,7 +271,12 @@ fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
     let (surface, build) = framed(1.0, [0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let rim = |v: f64, a: f64, b: f64, tag: u32| {
         vec![edge(
-            Curve3::circle(p3(0.0, 0.0, v), v3(0.0, 0.0, 1.0), 1.0, v3(1.0, 0.0, 0.0)),
+            Curve3::circle(
+                p3(0.0, 0.0, v),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
             a,
             b,
             tag,
@@ -260,7 +293,7 @@ fn a_band_reads_its_holes_by_winding_in_any_loop_order() {
             loops[b] = &bottom;
             loops[t] = &top;
             loops[h] = hole;
-            curved_face_loops(&surface, &loops, true, band())
+            curved_face_loops(&surface, &loops, geom_brep::FaceSense::ALONG, band())
         };
         let fc = order(&against)
             .unwrap_or_else(|e| panic!("the hole at {h}: the holed band was refused: {e:?}"));

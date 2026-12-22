@@ -4,14 +4,16 @@
 
 use geom_brep::OutwardNormal;
 use geom_brep::sector_shape::{
-    CornerShape, SectorFault, SectorShape, TurnOrder, corner_shape, metering_arm,
+    CornerArm, CornerShape, SectorFault, SectorShape, TurnOrder, corner_shape,
 };
-use geom_core::{Band, Decide, Indeterminate, Lever, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::bound_side::{BoundSupport, ConicArc, FaceBend};
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
-use crate::live::{Proven, linked, proven};
+use crate::bound_side::{BoundSupport, DividerReach, FaceBend, NoReach};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::live::Proven;
+
+use super::departure::Departure;
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
@@ -24,20 +26,99 @@ pub(crate) struct Bound<T: Real> {
     /// The orbit half-edge whose corner the bound lies in: its own edge,
     /// or the edge a divider's corner follows.
     pub he: HalfEdgeKey,
-    /// Whether the bound is the edge of `he`, not a divider.
-    pub real: bool,
     /// The unit direction the bound leaves the vertex along: a line's
     /// chord, a curved edge's tangent there, a divider's direction.
-    pub dir: Vec3<T>,
-    /// What stands behind the direction: how its side of a datum is read
-    /// ([`crate::bound_side`]).
-    pub reach: BoundSupport<T>,
+    pub dir: UnitVec3<T>,
+    /// What the bound is: an edge's departure, or a divider.
+    pub leaves: Leaves<T>,
+}
+
+/// What a star's bound is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Leaves<T: Real> {
+    /// The edge of the bound's half-edge, leaving the vertex.
+    Edge(Departure<T>),
+    /// A direction the walk cut a corner at, with no edge behind it.
+    Divider(Divider<T>),
+}
+
+/// **A divider**: a direction a corner is cut at. It has no edge behind
+/// it: the bound-side reading levers a verdict on it at the arm of the
+/// corner it divides, which the sectors on either side of it hold
+/// ([`Sector::arm`]); how the face bends along it is its face's normal
+/// section there. A cone of directions reads it over the extent it is
+/// drawn in ([`Divider::reach`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Divider<T: Real> {
+    /// The corner's lever as the bound-side reading and the boolean's
+    /// sector passes take it ([`Sector::seam`]).
+    seam: Lever<T>,
+    /// The face's normal section's curvature vector along the divider,
+    /// `None` on a spline face, whose bend is not certified.
+    section: Option<Vec3<T>>,
+    /// The extent the divider is read over, from below and from above:
+    /// a corner's divider at the lesser of the corner's two edges'
+    /// reaches: a reflex corner's bisector, a whole turn's quarters, and
+    /// the divider of a corner the walk reads straight, whose turn is
+    /// within the band of half a turn at its arm on either side, just
+    /// under half a turn included (decided straight, it is read as a
+    /// half-turn's); a cut strictly inside a piece of a tangent plane at
+    /// the piece's far side along it, the segment joining its two bounds'
+    /// far points ([`geom_brep::Spread::far_side`]). Without one at a cone's
+    /// apex, whose rulings no cone of directions holds, and for a cut
+    /// whose far side the walk cannot bound
+    /// ([`crate::bound_side::NoReach`]).
+    reach: DividerReach<T>,
+}
+
+impl<T: Decide> Divider<T> {
+    /// A divider of a corner of `sector`'s along the unit `dir`, read
+    /// over `reach`: on a tangent plane with outward unit normal `n` it
+    /// bends as the face's normal section along it; at a cone's apex (`n`
+    /// `None`) along a ruling, straight.
+    fn of(sector: &Sector<T>, dir: Vec3<T>, n: Option<Vec3<T>>, reach: DividerReach<T>) -> Self {
+        Self {
+            seam: sector.seam,
+            section: match n {
+                Some(n) => sector.bend.section(dir, n).map(|a| n * a),
+                None => Some(Vec3::zero()),
+            },
+            reach,
+        }
+    }
 }
 
 impl<T: Real> Bound<T> {
-    /// The direction scaled to the bound's reach.
-    pub(crate) fn ray(&self) -> Vec3<T> {
-        self.dir * self.reach.lever().length()
+    /// Whether the bound is an edge, not a divider.
+    pub(crate) fn real(&self) -> bool {
+        matches!(self.leaves, Leaves::Edge(_))
+    }
+
+    /// **The seam to the bound-side reading and the boolean's sector
+    /// passes**, which read a bound as a [`BoundSupport`] until their own
+    /// unit gives them the departure record
+    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
+    /// an edge's as [`Departure::support`], a divider as a bisector at
+    /// its corner's lever as they read it before the record.
+    pub(crate) fn support(&self) -> BoundSupport<T> {
+        match self.leaves {
+            Leaves::Edge(departure) => departure.support(),
+            Leaves::Divider(d) => BoundSupport::Bisector {
+                arm: d.seam,
+                bend: d.section,
+                reach: d.reach,
+            },
+        }
+    }
+
+    /// The extent the bound is read over in a cone of directions, from
+    /// below and from above: an edge's reach from the vertex, a divider's
+    /// ([`Divider::reach`]), or why it has none.
+    fn reach(&self) -> Result<geom_brep::LeverBounds<T>, NoReach> {
+        match self.leaves {
+            Leaves::Edge(departure) => Ok(departure.reach().outside_the_arm()),
+            Leaves::Divider(d) => d.reach.over(),
+        }
     }
 }
 
@@ -89,9 +170,14 @@ pub(crate) struct Sector<T: Real> {
     pub at: StarFace<T>,
     /// How the face bends at the vertex.
     pub bend: FaceBend<T>,
-    /// The metering arm: the shorter chord of the corner the sector is
-    /// part of, in metres.
-    pub arm: Lever<T>,
+    /// The arm of the corner the sector is part of.
+    pub arm: CornerArm<T>,
+    /// **The seam**: the corner's lever as the readers that have not taken
+    /// [`CornerArm`] read it (the boolean's sector passes, the split's
+    /// germ order, the apex germ), the shorter of the corner's two
+    /// edges' lengths as [`BoundSupport::lever`] reads them
+    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    pub seam: Lever<T>,
 }
 
 /// **A vertex's star**: its bounds in orbit order, and the sector after
@@ -126,8 +212,8 @@ pub(crate) enum Datum<T: Real> {
 pub(crate) enum StarFault {
     /// The vertex has no edges.
     Lone,
-    /// An orbit edge is a null edge: no curve, no direction.
-    NullEdge(EdgeKey),
+    /// An orbit edge has no carrier: no curve, no direction.
+    NoCarrier(EdgeKey),
     /// The shared walk did not resolve a sector's face.
     Face(SectorFaceError),
     /// The vertex lies within the band of a cone face's axis but off its
@@ -156,9 +242,8 @@ pub(crate) struct Orbit<T: Real> {
     pub vertex: VertexKey,
     /// Each orbit edge's bound, in orbit order.
     pub edges: Vec<Bound<T>>,
-    /// Each edge's departure scaled to its reach, as the corner readings
-    /// take it.
-    departures: Vec<Vec3<T>>,
+    /// Each edge's departure, in orbit order.
+    departures: Vec<Departure<T>>,
 }
 
 /// One corner of a star ([`Orbit::corner`]): its bounds from its own
@@ -174,7 +259,7 @@ impl<T: Decide> Orbit<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::Lone`], [`StarFault::NullEdge`].
+    /// [`StarFault::Lone`], [`StarFault::NoCarrier`].
     pub(crate) fn of(body: &Body<T>, vertex: VertexKey) -> Result<Self, StarFault> {
         let orbit = body.vertex_orbit_linked(vertex);
         if orbit.is_empty() {
@@ -183,14 +268,13 @@ impl<T: Decide> Orbit<T> {
         let mut edges = Vec::with_capacity(orbit.len());
         let mut departures = Vec::with_capacity(orbit.len());
         for he in orbit {
-            let (dir, reach) = departure(body, vertex, he)?;
+            let departure = Departure::of(body, vertex, he)?;
             edges.push(Bound {
                 he,
-                real: true,
-                dir: dir.normalize(),
-                reach,
+                dir: departure.dir(),
+                leaves: Leaves::Edge(departure),
             });
-            departures.push(dir);
+            departures.push(departure);
         }
         Ok(Self {
             vertex,
@@ -222,73 +306,89 @@ impl<T: Decide> Orbit<T> {
             crate::sector_face::resolve(body, vertex, he, band).map_err(StarFault::Face)?;
         let face = resolved.face;
         let view = body.proven_face(face);
-        let bend = FaceBend::at(view.surface(), view.sense(), p);
+        // The star is read over a split's or a boolean's finished body.
+        let bend = FaceBend::at(view.expect_described(), view.sense(), p);
         let corner_bounds = tips.bounds(vertex, face, n == 1);
         let shape = |fault| StarFault::Shape(face, fault);
-        let sector = |at, arm| Sector {
+        let dirs = (own.dir(), next.dir());
+        let arm = CornerArm::of(own.reach(), next.reach());
+        let seam = own.support().lever().min(next.support().lever());
+        let sector = |at| Sector {
             face,
             carrier: resolved.carrier,
             at,
             bend,
             arm,
+            seam,
         };
-        let (mut bounds, mut sectors) = (Vec::new(), Vec::new());
-        let mut push = |dir: Vec3<T>, reach, real, at, arm| {
+        let mut bounds = vec![edge];
+        // A corner the walk divides is reflex, a whole turn, or straight
+        // (within the band of half a turn on either side, just under it
+        // included), and its dividers are read at the lesser of its two
+        // edges' reaches; at an apex they are rulings, which no cone of
+        // directions holds.
+        let turned = own
+            .reach()
+            .outside_the_arm()
+            .min(next.reach().outside_the_arm());
+        let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
+            let dir = UnitVec3::squared(dir);
+            let reach = match n {
+                Some(_) => DividerReach::Over(turned),
+                None => DividerReach::Without(NoReach::ApexRuling),
+            };
             bounds.push(Bound {
                 he,
-                real,
                 dir,
-                reach,
+                leaves: Leaves::Divider(Divider::of(&sector(at), dir.get(), n, reach)),
             });
-            sectors.push(sector(at, arm));
         };
-        match resolved.at_vertex {
+        let at = match resolved.at_vertex {
             VertexFace::NearAxis(_) => return Err(StarFault::NearAxis(face)),
             VertexFace::Tangent(normal) => {
                 let at = StarFace::Tangent(normal);
-                match corner_shape(own, next, normal, corner_bounds, band).map_err(shape)? {
-                    CornerShape::Sector(SectorShape { arm, bisector, .. }) => {
-                        let arm = metering_arm(arm);
-                        push(edge.dir, edge.reach, true, at, arm);
+                match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
+                    CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
-                            let b = b.normalize();
-                            let reach = BoundSupport::bisector(arm, b, normal.vec(), bend);
-                            push(b, reach, false, at, arm);
+                            divide(b.get(), Some(normal.vec()), at);
                         }
                     }
                     CornerShape::FullTurn(turn) => {
-                        let arm = metering_arm(turn.arm);
-                        push(edge.dir, edge.reach, true, at, arm);
                         for q in turn.quarters(TurnOrder::FromOwn) {
-                            let q = q.normalize();
-                            let reach = BoundSupport::bisector(arm, q, normal.vec(), bend);
-                            push(q, reach, false, at, arm);
+                            divide(q, Some(normal.vec()), at);
                         }
                     }
                 }
+                at
             }
             VertexFace::Apex(apex) => {
                 let at = StarFace::Apex(apex);
                 let read =
-                    apex_corner_shape((own, next), &apex, corner_bounds, band).map_err(shape)?;
-                let unit_next = next.normalize();
+                    apex_corner_shape(dirs, arm, &apex, corner_bounds, band).map_err(shape)?;
                 // A whole turn is quartered, a window over a half-turn
                 // halved; the fractions run from the own bound.
-                let fractions: &[f64] = if read.whole_turn {
-                    &[0.75, 0.5, 0.25]
-                } else if apex_over_half_turn(&apex, read.window, read.arm, band).map_err(shape)? {
-                    &[0.5]
+                const QUARTERS: [geom_core::Lit; 3] = [
+                    geom_core::lit!(0.75),
+                    geom_core::lit!(0.5),
+                    geom_core::lit!(0.25),
+                ];
+                const HALF: [geom_core::Lit; 1] = [geom_core::lit!(0.5)];
+                let fractions: &[geom_core::Lit] = if read.whole_turn {
+                    &QUARTERS
+                } else if apex_over_half_turn(&apex, read.window, arm, band).map_err(shape)? {
+                    &HALF
                 } else {
                     &[]
                 };
-                let arm = metering_arm(read.arm);
-                push(edge.dir, edge.reach, true, at, arm);
                 for &k in fractions {
-                    let r = apex.ruling_from(unit_next, read.window * T::from_f64(k));
-                    push(r, BoundSupport::straight_bisector(arm), false, at, arm);
+                    let r = apex.ruling_from(next.dir().get(), read.window * T::lit(k));
+                    divide(r, None, at);
                 }
+                at
             }
-        }
+        };
+        // Every piece of the corner is the corner's own sector.
+        let sectors = vec![sector(at); bounds.len()];
         Ok(Corner { bounds, sectors })
     }
 }
@@ -351,6 +451,8 @@ impl<T: Decide> Star<T> {
         while k < pieces {
             let mut cut = None;
             for datum in datums {
+                // question-mark: not-a-search — every datum's extremum inside a sector is cut, and
+                // one in band stays in band of the bound it is near through every later cut.
                 if let Some(dir) = self.extremum_inside(k, datum, band)? {
                     cut = Some(dir);
                     break;
@@ -361,26 +463,60 @@ impl<T: Decide> Star<T> {
                 continue;
             };
             let s = self.sectors[k];
-            let reach = match s.at {
-                StarFace::Tangent(normal) => {
-                    BoundSupport::bisector(s.arm, dir, normal.vec(), s.bend)
-                }
-                StarFace::Apex(_) => BoundSupport::straight_bisector(s.arm),
+            let n = match s.at {
+                StarFace::Tangent(normal) => Some(normal.vec()),
+                StarFace::Apex(_) => None,
             };
             let he = self.bounds[k].he;
+            let reach = match n {
+                Some(n) => self.cut_reach(k, dir, n),
+                None => DividerReach::Without(NoReach::ApexRuling),
+            };
             self.bounds.insert(
                 k + 1,
                 Bound {
                     he,
-                    real: false,
-                    dir,
-                    reach,
+                    dir: UnitVec3::squared(dir),
+                    leaves: Leaves::Divider(Divider::of(&s, dir, n, reach)),
                 },
             );
             self.sectors.insert(k + 1, s);
             pieces += 1;
         }
         Ok(())
+    }
+
+    /// **The far side along `dir` of sector `k` of a tangent plane of
+    /// unit normal `n`**, `dir` strictly inside it: `dir` is along
+    /// `wₑ·ê + wₛ·ŝ` over the sector's end and start with
+    /// `wₑ = (ŝ × dir)·n` and `wₛ = (dir × ê)·n`, the two readings that
+    /// decided `dir` inside
+    /// ([`tangent_extrema_inside`]), and it reads the segment joining the
+    /// two bounds' far points ([`geom_brep::Spread::far_side`]).
+    /// Without a reach where a bound has none, for that bound's reason,
+    /// and [`NoReach::CutWithoutFarSide`] where a weight is of no one sign
+    /// or the far side has none. It is the arithmetic of
+    /// [`crate::link::Dir::drawn`] (the cone's `Picture::cut`), which the
+    /// walk, below the cone, does not call;
+    /// `star::walk::tests::a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach`
+    /// holds the two together.
+    fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> DividerReach<T> {
+        let (end, start) = (self.bounds[k], *self.start(k));
+        let (e, s) = (end.dir.get(), start.dir.get());
+        let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
+        let far = |re, rs| {
+            geom_brep::Spread::of_reach(re)
+                .weighted(we)?
+                .plus(geom_brep::Spread::of_reach(rs).weighted(ws)?)
+                .far_side((e * we + s * ws).norm())
+        };
+        match (end.reach(), start.reach()) {
+            (Err(why), _) | (_, Err(why)) => DividerReach::Without(why),
+            (Ok(re), Ok(rs)) => far(re, rs).map_or(
+                DividerReach::Without(NoReach::CutWithoutFarSide),
+                DividerReach::Over,
+            ),
+        }
     }
 
     /// The first extremum of `datum`'s side strictly inside sector `k`,
@@ -394,17 +530,17 @@ impl<T: Decide> Star<T> {
         band: Band,
     ) -> Result<Option<Vec3<T>>, StarFault> {
         let s = &self.sectors[k];
-        let (end, start) = (self.bounds[k].dir, self.start(k).dir);
+        let (end, start) = (self.bounds[k].dir.get(), self.start(k).dir.get());
         match (&s.at, datum) {
             (StarFace::Tangent(_), Datum::Plane(_)) => Ok(None),
             (StarFace::Apex(apex), Datum::Plane(_) | Datum::Cone(_)) => {
                 let across = match datum {
                     Datum::Plane(n) => *n,
-                    Datum::Cone(other) => other.axis,
+                    Datum::Cone(other) => other.axis().get(),
                 };
                 let window = apex.azimuth_from(start, end);
                 Ok(
-                    apex_extrema_inside(apex, (start, window), across, s.arm.length(), band)
+                    apex_extrema_inside(apex, (start, window), across, s.arm, band)
                         .map_err(|fault| StarFault::Shape(s.face, fault))?
                         .into_iter()
                         .next(),
@@ -416,52 +552,6 @@ impl<T: Decide> Star<T> {
             }
         }
     }
-}
-
-/// The outgoing direction of orbit half-edge `he` out of `vertex`,
-/// scaled to the edge's extent from below, and its reach: a line's
-/// chord, a curved edge's departure tangent at its extent with its bend
-/// and its arc ([`ConicArc::of`]).
-pub(crate) fn departure<T: Decide>(
-    body: &Body<T>,
-    vertex: VertexKey,
-    he: HalfEdgeKey,
-) -> Result<(Vec3<T>, BoundSupport<T>), StarFault> {
-    let far = body.proven_half_edge_end(he);
-    let p_base = body.resolve_vertex_point(vertex, Proven);
-    let p_far = body.resolve_vertex_point(far, Proven);
-    let he_data = proven(&body.half_edges, he, EntityId::HalfEdge);
-    let edge = linked(
-        &body.edges,
-        he_data.edge,
-        EntityId::Edge,
-        EntityId::HalfEdge(he),
-        "edge",
-    );
-    let curve = body
-        .edge_curve_linked(he_data.edge, edge)
-        .certified()
-        .ok_or(StarFault::NullEdge(he_data.edge))?;
-    Ok(match curve.carrier() {
-        geom::Curve3::Line(_) => (
-            p_far - p_base,
-            BoundSupport::Chord {
-                base: p_base,
-                far: p_far,
-            },
-        ),
-        geom::Curve3::Circle(..)
-        | geom::Curve3::Ellipse(..)
-        | geom::Curve3::Spiric { .. }
-        | geom::Curve3::Nurbs(_)
-        | geom::Curve3::Periodic(_) => {
-            let he_plus = he == edge.he_plus;
-            let geom_brep::ConicDeparture { dir, extent, bend } =
-                geom_brep::ConicDeparture::of(curve, he_plus, (p_far, p_base));
-            let arc = ConicArc::of(curve, he_plus);
-            (dir, BoundSupport::Conic { extent, bend, arc })
-        }
-    })
 }
 
 #[cfg(test)]
@@ -480,17 +570,15 @@ mod tests {
     /// cone to `to` on it: the face's loop walks the edge out and back.
     fn strut_on_cone(alpha: f64, from: Point3<f64>, to: Point3<f64>) -> (Body<f64>, VertexKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(from, true).unwrap();
+        let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Cone {
-                    apex: Point3::origin(),
-                    axis: Vec3::unit_z(),
-                    half_angle: alpha,
-                    u_ref: Vec3::unit_x(),
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -532,7 +620,7 @@ mod tests {
         let StarFace::Apex(apex) = star.sectors[k].at else {
             panic!("sector {k} is not at an apex")
         };
-        apex.azimuth_from(star.start(k).dir, star.bounds[k].dir)
+        apex.azimuth_from(star.start(k).dir.get(), star.bounds[k].dir.get())
     }
 
     /// **A whole-turn corner at a cone's apex reads four pieces**: a
@@ -545,10 +633,23 @@ mod tests {
         let star = Star::walk(&body, apex, &SlitTips::of(&body), band()).unwrap();
         assert_eq!(star.bounds.len(), 4, "four pieces: {star:?}");
         assert_eq!(
-            star.bounds.iter().filter(|b| b.real).count(),
+            star.bounds.iter().filter(|b| b.real()).count(),
             1,
             "one real bound, the ruling, and three dividers"
         );
+        for b in star.bounds.iter().filter(|b| !b.real()) {
+            assert!(
+                matches!(
+                    b.support(),
+                    crate::bound_side::BoundSupport::Bisector {
+                        reach: DividerReach::Without(NoReach::ApexRuling),
+                        ..
+                    }
+                ),
+                "an apex's divider is a ruling, which no cone of directions holds: {:?}",
+                b.support()
+            );
+        }
         for k in 0..4 {
             let w = window(&star, k);
             assert!(
@@ -590,12 +691,14 @@ mod tests {
             })
             .unwrap();
         let tilted = |x: f64, y: f64, z: f64| Vec3::new(x, y, z).normalize();
-        let partner = |axis: Vec3<f64>| ConeApex {
-            apex: Point3::origin(),
-            axis,
-            half_angle: 0.3,
-            u_ref: axis.cross(Vec3::unit_x()).normalize(),
-            sense: true,
+        let partner = |axis: Vec3<f64>| {
+            ConeApex::stated(
+                Point3::origin(),
+                geom_core::UnitVec3::checked(axis),
+                0.3,
+                axis.cross(Vec3::unit_x()).normalize(),
+                geom_brep::FaceSense::ALONG,
+            )
         };
         let rows = [
             (&fan, fan_apex, vec![]),
@@ -628,7 +731,7 @@ mod tests {
             star.refine(datums, band()).unwrap();
             cuts += star.bounds.len() - walked;
             for k in 0..star.sectors.len() {
-                let (end, start) = (star.bounds[k].dir, star.start(k).dir);
+                let (end, start) = (star.bounds[k].dir.get(), star.start(k).dir.get());
                 // The sector's directions from its start to its end.
                 let along: Vec<Vec3<f64>> = match star.sectors[k].at {
                     StarFace::Apex(apex) => {
@@ -652,7 +755,7 @@ mod tests {
                 for datum in datums {
                     let across = match datum {
                         Datum::Plane(n) => *n,
-                        Datum::Cone(c) => c.axis,
+                        Datum::Cone(c) => c.axis().get(),
                     };
                     let side: Vec<f64> = along.iter().map(|d| d.dot(across)).collect();
                     let steps: Vec<f64> = side.windows(2).map(|w| w[1] - w[0]).collect();
@@ -664,5 +767,276 @@ mod tests {
             }
         }
         assert!(cuts >= 4, "the rows cut at their datums' extrema: {cuts}");
+    }
+
+    /// **A reflex corner's bisector is read at the lesser of its two
+    /// edges' reaches, whichever edge comes first in the orbit.** An
+    /// L-shaped prism's reflex profile corner at `(1, 1)` leaves along
+    /// edges of lengths 3 and 2; the top face's corner and the bottom
+    /// face's there are turned past half a turn, and the two faces meet
+    /// the two edges in opposite orders round their vertices. Each
+    /// corner's bisector reads no farther than the shorter edge, 2.
+    #[test]
+    fn a_reflex_corners_bisector_reads_its_shorter_edges_reach() {
+        let profile = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ];
+        let prism = crate::test_support_fixtures::prism::<f64>(&profile, 0.5, Tol::witness());
+        for (name, vertex) in [("top", prism.top[3]), ("bottom", prism.bottom[3])] {
+            let star = Star::walk(&prism.body, vertex, &SlitTips::of(&prism.body), band()).unwrap();
+            let reaches: Vec<_> = star
+                .bounds
+                .iter()
+                .filter(|b| !b.real())
+                .map(|b| match b.support() {
+                    crate::bound_side::BoundSupport::Bisector { reach, .. } => reach,
+                    other => panic!("{name}: a divider stands on its bisector: {other:?}"),
+                })
+                .collect();
+            assert_eq!(
+                reaches.len(),
+                1,
+                "{name}: the reflex corner holds one bisector: {star:?}"
+            );
+            let DividerReach::Over(geom_brep::LeverBounds::Exact(l)) = reaches[0] else {
+                panic!("{name}: two chords' reach is exact: {reaches:?}")
+            };
+            assert!(
+                (l.length() - 2.0).abs() < 1e-12,
+                "{name}: the shorter edge's reach, 2: {l:?}"
+            );
+        }
+    }
+
+    /// **A straight corner's divider between two curved departures reads
+    /// their lesser reach at both bounds, and a cut beside it the segment
+    /// joining its bounds' far points at each bound.** The oblique rim
+    /// ([`crate::test_support_fixtures::oblique_rim_wall_from`]) at
+    /// `cos φ = 0.1`, its vertex the end of the ellipse's minor axis: the
+    /// rim leaves it both ways, its reach from the vertex √101 from below
+    /// and its cover's from above, under 11.5. The wall's and the cap's
+    /// corners there are straight, so each holds a divider over that reach
+    /// from below and from above, not one bound of it. Refined against
+    /// tilted partner cones at the vertex, each cut in a piece between the rim and a divider
+    /// reaches, at each bound, where its ray meets the chord joining the
+    /// two bounds' far points at that bound.
+    #[test]
+    fn a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach() {
+        let phi = 0.1_f64.acos();
+        let (body, _, vertex) = crate::test_support_fixtures::oblique_rim_wall_from::<f64>(
+            phi,
+            core::f64::consts::FRAC_PI_2,
+        );
+        let walked = Star::walk(&body, vertex, &SlitTips::of(&body), band()).unwrap();
+        let rim = walked
+            .bounds
+            .iter()
+            .find_map(|b| match b.leaves {
+                Leaves::Edge(d) => Some(d.reach().outside_the_arm()),
+                Leaves::Divider(_) => None,
+            })
+            .expect("the rim leaves the vertex");
+        assert!(
+            rim.above().length() > rim.below().length() + 0.1,
+            "the rim's reach is known between two bounds: {rim:?}"
+        );
+        let mut dividers = 0;
+        for b in walked.bounds.iter().filter(|b| !b.real()) {
+            let crate::bound_side::BoundSupport::Bisector {
+                reach: DividerReach::Over(reach),
+                ..
+            } = b.support()
+            else {
+                panic!("a straight corner's divider has a reach: {:?}", b.support())
+            };
+            assert!(
+                reach.below().length() == rim.below().length()
+                    && reach.above().length() == rim.above().length(),
+                "the divider reads the rim's reach at both bounds: {reach:?}, {rim:?}"
+            );
+            dividers += 1;
+        }
+        assert!(
+            dividers >= 2,
+            "the wall's and the cap's corners are straight: {walked:?}"
+        );
+        let reach_of = |b: &Bound<f64>| b.reach().expect("every bound here has a reach");
+        let mut cuts = 0;
+        let at = body.resolve_vertex_point(vertex, Proven);
+        for n in [
+            Vec3::new(1.0, 2.0, 0.5),
+            Vec3::new(-0.5, 1.0, 1.0),
+            Vec3::new(0.7, -2.0, -1.0),
+            Vec3::new(0.3, 1.0, -0.4),
+        ] {
+            let axis = n.normalize();
+            let partner = ConeApex::stated(
+                at,
+                geom_core::UnitVec3::checked(axis),
+                0.3,
+                axis.cross(Vec3::unit_y()).normalize(),
+                geom_brep::FaceSense::ALONG,
+            );
+            let mut star = walked.clone();
+            star.refine(&[Datum::Cone(partner)], band()).unwrap();
+            let count = star.bounds.len();
+            for k in 0..star.sectors.len() {
+                let (j, back, next) = (k, (k + count - 1) % count, (k + 1) % count);
+                let cut = &star.bounds[j];
+                let Leaves::Divider(_) = cut.leaves else {
+                    continue;
+                };
+                // A cut stands between two bounds of the walk, each a rim
+                // departure or a corner's divider.
+                let (sb, eb) = (&star.bounds[back], &star.bounds[next]);
+                if !walked
+                    .bounds
+                    .iter()
+                    .any(|w| w.dir.get().equals_exactly(sb.dir.get()))
+                    || !walked
+                        .bounds
+                        .iter()
+                        .any(|w| w.dir.get().equals_exactly(eb.dir.get()))
+                    || walked
+                        .bounds
+                        .iter()
+                        .any(|w| w.dir.get().equals_exactly(cut.dir.get()))
+                {
+                    continue;
+                }
+                let d = cut.dir.get();
+                let crate::bound_side::BoundSupport::Bisector {
+                    reach: DividerReach::Over(reach),
+                    ..
+                } = cut.support()
+                else {
+                    panic!("a cut on a tangent plane has a reach: {:?}", cut.support())
+                };
+                // The cone draws the same far side between the two bounds
+                // ([`crate::link::Dir::drawn`], as its `Picture::cut` weights it).
+                let StarFace::Tangent(m) = star.sectors[j].at else {
+                    panic!("the rim's pieces are tangent planes")
+                };
+                let m = m.vec();
+                let a = crate::link::Dir::of_bound(sb.dir.get(), sb.support()).unwrap();
+                let b = crate::link::Dir::of_bound(eb.dir.get(), eb.support()).unwrap();
+                let (ua, ub) = (a.unit().get(), b.unit().get());
+                let wedge = ua.cross(ub).dot(m);
+                let drawn = crate::link::Dir::drawn(
+                    a,
+                    d.cross(ub).dot(m) / wedge / a.sum_norm(),
+                    b,
+                    ua.cross(d).dot(m) / wedge / b.sum_norm(),
+                )
+                .expect("a ray strictly inside the piece");
+                for (cone, walk) in [
+                    (drawn.arm().below(), reach.below()),
+                    (drawn.arm().above(), reach.above()),
+                ] {
+                    assert!(
+                        (cone.length() - walk.length()).abs() < 1e-12 * walk.length(),
+                        "cone {n:?}, cut {j}: the cone draws {:?}, the walk {reach:?}",
+                        drawn.arm()
+                    );
+                }
+                let (rs, re) = (reach_of(sb), reach_of(eb));
+                for (side, got) in [
+                    (geom_brep::LeverSide::Below, reach.below()),
+                    (geom_brep::LeverSide::Above, reach.above()),
+                ] {
+                    let s = sb.dir.get() * rs.at(side).length();
+                    let e = eb.dir.get() * re.at(side).length();
+                    let normal = s.cross(e);
+                    let t = s.cross(e - s).dot(normal) / d.cross(e - s).dot(normal);
+                    assert!(
+                        (got.length() - t).abs() < 1e-9 * t,
+                        "cone {n:?}, cut {j}, {side:?}: the chord's crossing {t}, read {got:?}"
+                    );
+                }
+                cuts += 1;
+            }
+        }
+        assert!(
+            cuts >= 2,
+            "the partner cones' extrema cut the rim's pieces: {cuts}"
+        );
+    }
+
+    /// **A cut inside a piece reads the segment joining its bounds' far
+    /// points.** A box's corner at the origin leaves along edges of lengths
+    /// 1, 3 and 2; refined against a tilted partner cone at the corner, each
+    /// cut lies strictly inside a face's quarter-turn and reaches as far as
+    /// its ray meets the chord between the two edges' far vertices, not
+    /// the lesser of the two edges' reaches.
+    #[test]
+    fn a_refine_cut_reaches_the_chord_between_its_bounds_far_points() {
+        let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 3.0), (0.0, 3.0)];
+        let prism = crate::test_support_fixtures::prism::<f64>(&profile, 2.0, Tol::witness());
+        let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+        let partner = ConeApex::stated(
+            Point3::origin(),
+            geom_core::UnitVec3::checked(axis),
+            0.3,
+            axis.cross(Vec3::unit_x()).normalize(),
+            geom_brep::FaceSense::ALONG,
+        );
+        let mut star = Star::walk(
+            &prism.body,
+            prism.bottom[0],
+            &SlitTips::of(&prism.body),
+            band(),
+        )
+        .unwrap();
+        assert!(
+            star.bounds.iter().all(Bound::real),
+            "a box's corners need no divider"
+        );
+        star.refine(&[Datum::Cone(partner)], band()).unwrap();
+        let far = |b: &Bound<f64>| match b.leaves {
+            Leaves::Edge(departure) => match departure.behind() {
+                crate::star::Behind::LineEdge { base, far } => far - base,
+                other => panic!("a box's edge is a line: {other:?}"),
+            },
+            Leaves::Divider(_) => panic!("only edges are asked for their far vertex"),
+        };
+        let n = star.bounds.len();
+        let mut cuts = 0;
+        for j in (0..n).filter(|&j| !star.bounds[j].real()) {
+            let real = |i: &usize| star.bounds[*i].real();
+            let back = (1..n).map(|i| (j + n - i) % n).find(real).unwrap();
+            let next = (1..n).map(|i| (j + i) % n).find(real).unwrap();
+            let (s, e) = (far(&star.bounds[back]), far(&star.bounds[next]));
+            let d = star.bounds[j].dir.get();
+            let normal = s.cross(e);
+            let t = s.cross(e - s).dot(normal) / d.cross(e - s).dot(normal);
+            let crate::bound_side::BoundSupport::Bisector {
+                reach: DividerReach::Over(reach),
+                ..
+            } = star.bounds[j].support()
+            else {
+                panic!("a cut stands on its reach: {:?}", star.bounds[j].support())
+            };
+            let shorter = s.norm().min(e.norm());
+            assert!(
+                (t - shorter).abs() > 1e-3,
+                "cut {j}: the chord's crossing is not the shorter edge's reach: {t}"
+            );
+            for l in [reach.below(), reach.above()] {
+                assert!(
+                    (l.length() - t).abs() < 1e-9 * t,
+                    "cut {j} reaches {t}: {reach:?}"
+                );
+            }
+            cuts += 1;
+        }
+        assert!(
+            cuts >= 1,
+            "the partner cone's extremum cuts a face: {star:?}"
+        );
     }
 }

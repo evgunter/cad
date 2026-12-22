@@ -48,20 +48,12 @@ echo "staged $stage/pncad.so"
 # count is read back and required to be non-zero, and echoed, so "the
 # python suite ran N tests" comes off the run rather than being assumed.
 #
-# ONE OF TWO COPIES, stated rather than hidden: the other is ci.yml's
-# `python suite` job. No one place both call exists — the hosted job
-# cannot call THIS script, which builds through
-# `local-scripts/with-build-slot.sh` (a tree every hosted job deletes at
-# checkout) and stages a cdylib rather than installing a wheel.
-#
-# `Ran N tests` goes to STDERR, so the redirect is load-bearing, and this
-# script's `pipefail` is what keeps python's exit status from being
-# swallowed by `tee`.
+# `run_suite.py` is the runner ci.yml's and nightly.yml's `python suite`
+# jobs call too; this script differs from them only in how the module
+# reaches Python (a staged cdylib here, an installed wheel there).
 log=$(mktemp)
-PYTHONPATH=$stage "$python" -m unittest discover \
-    --start-directory "$root/crates/pncad-py/tests" \
-    --top-level-directory "$root/crates/pncad-py/tests" \
-    --verbose 2>&1 | tee "$log"
+PYTHONPATH=$stage "$python" "$root/crates/pncad-py/run_suite.py" \
+    "$root/crates/pncad-py/tests" 2>&1 | tee "$log"
 ran=$(sed -n 's/^Ran \([0-9]\{1,\}\) test.*/\1/p' "$log" | tail -1)
 rm -f "$log"
 echo "python tests run: ${ran:-0}"

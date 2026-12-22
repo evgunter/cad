@@ -33,24 +33,6 @@ fn c() -> Point3<f64> {
     Point3::new(0.0, 0.0, 0.0)
 }
 
-/// The ε rows a case is pinned to refuse at as limb 2's kernel limit: on
-/// a ring fifty times its thinnest tube (`tube`, the inner wall's radius
-/// for a hollow tube) or more, an arc window's ends put meridian circles
-/// on the torus walls, which limb 2 bounds past the finest band — the
-/// torus composite's conditioning over the circles' own rounding
-/// (`work/shell/the-torus-composite-bounds-a-thin-torus-far-above-its-carriers-rounding.md`).
-/// Fifty is a threshold chosen between the rows measured, not one the
-/// kernel reads: the probes' rings at 25 times their tube build at
-/// `ε = 1e-12`, and those at 52.6 times refuse; no probe ring lies
-/// between. A full period has no such circle, and builds.
-fn kernel_limit_rows(major: f64, tube: f64, arc: bool) -> &'static [f64] {
-    if arc && major >= 50.0 * tube {
-        &[1e-12]
-    } else {
-        &[]
-    }
-}
-
 fn build(
     major: f64,
     window: TubeWindow<f64>,
@@ -80,8 +62,8 @@ fn tiers(body: &Body<f64>, what: &str) {
 fn minors(body: &Body<f64>) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus { minor_radius, .. }) = body.face_surface(fk) {
-            out.push(minor_radius.to_bits());
+        if let Ok(Surface::Torus { ring, .. }) = body.face_surface(fk) {
+            out.push(ring.minor_radius().to_bits());
         }
     }
     out.sort_unstable();
@@ -91,8 +73,9 @@ fn minors(body: &Body<f64>) -> Vec<u64> {
 fn u_refs(body: &Body<f64>) -> Vec<Vec3<f64>> {
     let mut out = Vec::new();
     for (fk, _) in body.faces() {
-        if let Some(Surface::Torus { u_ref, .. }) = body.face_surface(fk) {
-            out.push(*u_ref);
+        if let Ok(Surface::Torus { frame, .. }) = body.face_surface(fk) {
+            let u_ref = frame.u_ref();
+            out.push(u_ref);
         }
     }
     out
@@ -128,18 +111,8 @@ fn r2_inner_radius_is_the_callers_own_rounding() {
             "sanity: the probe's own arithmetic"
         );
         for window in [TubeWindow::Full, TubeWindow::Arc { t0: 0.25, t1: 1.75 }] {
-            let Some(t) = test_utils::kernel_limit::pinned(
-                build(major, window, minor, wall),
-                Tol::witness().eps(),
-                kernel_limit_rows(
-                    major,
-                    minor - wall,
-                    matches!(window, TubeWindow::Arc { .. }),
-                ),
-                &format!("R {major} ro {minor} wall {wall} {window:?}"),
-            ) else {
-                continue;
-            };
+            let what = format!("R {major} ro {minor} wall {wall} {window:?}");
+            let t = build(major, window, minor, wall).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             let got = minors(&t.body);
             let mut want = vec![
                 inner.to_bits(),
@@ -361,14 +334,7 @@ fn r2_closed_forms_over_varied_radii_walls_and_windows() {
             Some((t0, t1)) => TubeWindow::Arc { t0, t1 },
         };
         let what = format!("R {major} ro {minor} wall {wall} arc {arc:?}");
-        let Some(t) = test_utils::kernel_limit::pinned(
-            build(major, window, minor, wall),
-            Tol::witness().eps(),
-            kernel_limit_rows(major, minor - wall, arc.is_some()),
-            &what,
-        ) else {
-            continue;
-        };
+        let t = build(major, window, minor, wall).unwrap_or_else(|e| panic!("{what}: {e:?}"));
         tiers(&t.body, &what);
 
         let area_sec = PI * (minor * minor - inner * inner);
@@ -563,6 +529,32 @@ fn r2_the_thinnest_accepted_wall_still_validates() {
     ];
     want.sort_unstable();
     assert_eq!(got, want, "thinnest wall {w}");
+}
+
+/// **The thinnest walls the door accepts are embedded at the gate's
+/// budgets.** The ladder of [`r2_the_wall_has_a_nonempty_escalating_zone`]
+/// walked to its first build, and that wall doubled twice: each tube's
+/// outer and inner halves are coaxial tori whose minor radii differ by
+/// the wall, which their cells sag past at every depth the pair budget
+/// reaches, and their depths about the one core circle read it at a
+/// coarse cell. Red if the walk reads the pair only by its supports.
+#[test]
+fn r2_the_thinnest_accepted_walls_are_embedded_at_the_gate() {
+    let minor = 0.5_f64;
+    let mut w = 1e-300_f64;
+    let first = loop {
+        match build(2.0, TubeWindow::Full, minor, w) {
+            Ok(_) => break w,
+            Err(TubeError::NonpositiveWall { .. } | TubeError::Escalated { .. }) => w *= 1.05,
+            Err(e) => panic!("unexpected {e}"),
+        }
+        assert!(w < 1.0, "no wall was ever accepted");
+    };
+    for wall in [first, 2.0 * first, 4.0 * first] {
+        let t = build(2.0, TubeWindow::Full, minor, wall)
+            .unwrap_or_else(|e| panic!("wall {wall:e} builds: {e}"));
+        crate::reach_wall_chord_rows::embedded_at_the_gate(&t.body, &format!("wall {wall:e}"));
+    }
 }
 
 /// **The gap the two decides do not measure.** The unit's cavity
@@ -834,15 +826,8 @@ mod certified {
                 },
             };
             let what = format!("interval R {major} ro {minor} wall {wall} arc {arc:?}");
-            let Some(t) = test_utils::kernel_limit::pinned_at(
-                test_utils::kernel_limit::Scalar::Enclosure,
-                hollow_iv(major, window, minor, wall),
-                Tol::witness().eps(),
-                super::kernel_limit_rows(major, minor - wall, arc.is_some()),
-                &what,
-            ) else {
-                continue;
-            };
+            let t =
+                hollow_iv(major, window, minor, wall).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             assert_eq!(
                 topo::validate_geometric(&t.body, Tol::witness()),
                 Ok(()),

@@ -60,9 +60,12 @@ pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, S
 /// a line or a clamped spline, which have no period.
 pub fn speed_floor<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<InfSpeed<T>> {
     match carrier {
-        crate::Curve3::Circle(c) => Some(InfSpeed::new(c.radius)),
+        crate::Curve3::Circle(c) => Some(InfSpeed::new(crate::Conic::speed_lo(c))),
         crate::Curve3::Ellipse(e) => Some(InfSpeed::new(crate::Conic::speed_lo(e))),
-        crate::Curve3::Spiric { minor_radius, .. } => Some(InfSpeed::new(*minor_radius)),
+        crate::Curve3::Spiric { ring, .. } => {
+            let minor_radius = ring.minor_radius();
+            Some(InfSpeed::new(minor_radius))
+        }
         // Of the carriers with no closed form, the one with a period.
         crate::Curve3::Line(_) | crate::Curve3::Nurbs(_) | crate::Curve3::Periodic(_) => carrier
             .as_periodic()
@@ -177,9 +180,8 @@ pub fn length_hi<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> T {
     if let Kind::Nurbs(n) = Kind::of(carrier) {
         return n.length_upper_bound(a, b);
     }
-    #[allow(clippy::cast_precision_loss)]
-    let at = |i: usize| a + (b - a) * T::from_f64(i as f64 / LENGTH_PIECES as f64);
-    let width = (b - a).abs() * T::from_f64(1.0 / LENGTH_PIECES as f64);
+    let at = |i: usize| T::station(a, b, i, LENGTH_PIECES);
+    let width = (b - a).abs() / T::integer(LENGTH_PIECES);
     (0..LENGTH_PIECES)
         .map(|i| speed_between(carrier, at(i), at(i + 1)).1.to_meters(width))
         .fold(T::zero(), |acc, x| acc + x)
@@ -258,10 +260,12 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
 /// [`curvature_hi`]'s, except on a spline, whose `|C″|` is read over the
 /// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`]) against
-/// [`speed_range`]'s floor. A crease costs only the runs not proved clear
-/// of it, so a spline with a crease bounds a finite curvature on a run
-/// inside a smooth stretch of it. On every other carrier the bound does
-/// not depend on the run.
+/// [`speed_range`]'s floor, and on a spiric, whose `|C″|` is read over the
+/// run's window ([`crate::spiric_window_rate_bounds`], never more than the
+/// period's) against its minor radius. A crease costs only the runs not
+/// proved clear of it, so a spline with a crease bounds a finite
+/// curvature on a run inside a smooth stretch of it. On every other
+/// carrier the bound does not depend on the run.
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
     // A periodic cubic has no crease to be clear of: its whole loop's
     // bound.
@@ -271,6 +275,19 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
     match Kind::of(carrier) {
         Kind::Nurbs(n) => {
             n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
+        }
+        Kind::Spiric {
+            major,
+            minor,
+            offset,
+        } => {
+            let half = T::from_f64(0.5);
+            let (a, b) = run;
+            let mid = (a + b) * half;
+            let half_width =
+                (b - a).abs() * half + (T::one() + mid.abs()) * T::from_f64(DEFECT_ROUNDING);
+            crate::spiric_window_rate_bounds((major, minor, offset), mid, half_width).1
+                / minor.powi(2)
         }
         kind => kind.curvature_hi(),
     }
@@ -287,19 +304,18 @@ enum Kind<'a, T: Real> {
 impl<'a, T: SpanLocate> Kind<'a, T> {
     fn of(carrier: &'a crate::Curve3<T>) -> Self {
         match carrier {
-            crate::Curve3::Line(crate::Line { dir, .. }) => Self::Line(*dir),
+            crate::Curve3::Line(crate::Line { dir, .. }) => Self::Line(dir.get()),
             crate::Curve3::Circle(c) => Self::Conic(c),
             crate::Curve3::Ellipse(e) => Self::Conic(e),
-            crate::Curve3::Spiric {
-                major_radius,
-                minor_radius,
-                offset,
-                ..
-            } => Self::Spiric {
-                major: *major_radius,
-                minor: *minor_radius,
-                offset: *offset,
-            },
+            crate::Curve3::Spiric { ring, offset, .. } => {
+                let major_radius = ring.major_radius();
+                let minor_radius = ring.minor_radius();
+                Self::Spiric {
+                    major: major_radius,
+                    minor: minor_radius,
+                    offset: *offset,
+                }
+            }
             crate::Curve3::Nurbs(n) => Self::Nurbs(n),
             // Its rates over every parameter are the whole loop's.
             crate::Curve3::Periodic(p) => Self::Nurbs(p.whole_loop()),

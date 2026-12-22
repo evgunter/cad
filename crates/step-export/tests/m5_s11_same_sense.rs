@@ -66,7 +66,7 @@ fn a_flipped_face_bit_refuses_at_the_gate() {
         .flipped_face_sense_for_tests(face, geom_core::Tol::witness())
         .unwrap();
     assert!(
-        topo::finish(flipped, Tol::witness()).is_err(),
+        topo::finish(topo::Built::of(flipped), Tol::witness()).is_err(),
         "a face whose bit disagrees with its windings is not at rest"
     );
 }
@@ -110,7 +110,7 @@ fn notched_body_exports_with_exactly_one_reversed_cylinder_wall() {
     .body;
     // The kernel-side fact this row mirrors: one reversed face.
     assert_eq!(
-        body.faces().filter(|(_, f)| !f.sense).count(),
+        body.faces().filter(|(_, f)| !f.sense.same_sense()).count(),
         1,
         "the notched prism has exactly one concave wall"
     );

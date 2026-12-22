@@ -1,7 +1,7 @@
 //! **How a fitted loop winds about a surface**: its integer turns about
-//! each of the surface's essential channels, read over the loop's
-//! uniqueness tube in ℝ³ — about the axis on a cylinder; about the axis
-//! and about the core circle on a ring torus. A sphere has none: every
+//! each of the surface's essential channels, read over a chain limb 3
+//! proved the loop one arc in, in ℝ³ — about the axis on a cylinder and on a cone;
+//! about the axis and about the core circle on a ring torus. A sphere has none: every
 //! loop on it is null. On the surface these are the loop's turns in the
 //! chart's periodic parameters; they are read here in ℝ³, where they
 //! stay defined off the surface.
@@ -20,11 +20,13 @@
 //!
 //! **The ends are read at `f64`**, uncertified: a piece's end is `C(t)`
 //! evaluated, within its evaluation rounding of the true point, and the
-//! rectangle puts the stretch at least the tube radius from the centre
-//! (the pieces are tube boxes, below), so its angle is off by at most
-//! that rounding over the radius. The premise is that the radius (`1e-4`
-//! m and up at the run's ε) is many orders above the rounding (`1e-15`
-//! of the loop's size). Then a principal difference read within `3π/4`
+//! rectangle puts the stretch at least the chain's rung from the centre
+//! (the pieces are padded boxes, below), so its angle is off by at most
+//! that rounding over the rung. The premise is that the rung is many
+//! orders above the rounding (`1e-15` of the loop's size). The ladder's
+//! narrowest rung is its twentieth, `2.4e-7` of the march's extent, and
+//! never under its floor of eight ε; at the floor itself, a loop a
+//! kilometre across at ε = `1e-12` reads its ends to about `1e-2` rad. Then a principal difference read within `3π/4`
 //! of zero is the true turning to within far less than the `π/4` left
 //! before a wrong branch, and a piece read past it refuses. Neighbouring
 //! pieces share their end, evaluated once each side at the same
@@ -33,9 +35,12 @@
 //!
 //! # The pieces
 //!
-//! The pieces are the loop's uniqueness tube: its certificate's box
-//! chain, each box padded by the tube radius (C2 limb 3), which is the
-//! cover the march's exhaustiveness accounts the section to. Each box
+//! The pieces are the loop's narrow chain: limb 3's cover of the
+//! carrier at the narrowest rung it proves one arc over, each box padded
+//! by that rung (C2 limb 3). The tube, the widest rung's chain, is
+//! proved the same way and would read the same turns, but its boxes
+//! reach across a small loop and meet far along the chain, which the
+//! once-round reading below refuses. Each box
 //! is convex and holds its stretch of the carrier (the hull's
 //! convex-hull property). Limb 3 proves the section's points in the
 //! chain one arc: one connected piece of it in each box, consecutive
@@ -59,7 +64,7 @@
 //! every box and links neighbours, but a walk could double back
 //! (`m = 0`) or go round twice. So the carrier's turns are `m` times
 //! the component's. Where they are not zero the component is essential,
-//! whatever `m` is. Where the box holding the whole tube clears a
+//! whatever `m` is. Where the box holding the whole chain clears a
 //! centre, the component, inside it, is null about that channel. A null
 //! reading that neither settles needs `m ≠ 0`, and the walk is then
 //! shown once round ([`once_round`], [`gated`]), or the reading refuses
@@ -77,7 +82,7 @@
 //! sign the component's orientation takes, which essentiality does not
 //! read.
 //!
-//! Where the tube comes back near itself (two lobes of a loop near a
+//! Where the chain comes back near itself (two lobes of a loop near a
 //! node), runs that far apart meet, and the walk is shown once round by
 //! a gate instead ([`gated`]): one piece the walk must cross, at a
 //! slice of its box that no other box reaches.
@@ -93,7 +98,7 @@ use geom_core::{Bounds as _, Interval, Point3, Vec3};
 pub(crate) type Piece = (Box3, Vec3<f64>, (f64, f64));
 
 /// **A loop's turns about one surface's channels**: about its axis
-/// (cylinder and torus) and about its core circle (torus); zero on a
+/// (cylinder, cone and torus) and about its core circle (torus); zero on a
 /// channel the surface does not have.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Winding {
@@ -154,7 +159,7 @@ impl WindsRefusal {
     /// **The recourse every rendering of this refusal ends with**: a
     /// kernel defect where what the march built contradicts it, and "not
     /// yet" where the reading does not settle a loop, which a looser
-    /// tolerance only makes worse by widening its tube, and the format's
+    /// tolerance only makes worse by coarsening its chain, and the format's
     /// range where a carrier point is not finite.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
@@ -163,8 +168,8 @@ impl WindsRefusal {
             // a carrier that is not a spline as a desync before any winding
             // is read. No row reaches it.
             Self::NotSpline
-            // The tube's chain is one box per span of the carrier's refined
-            // vector, so it tiles the branch's span; the carry row that reads
+            // The chain is one box per span of the carrier's refined
+            // vector, or its halves, so it tiles the branch's span; the carry row that reads
             // marched loops' winding about a wall's axis
             // (`close_rings_carry_counted_and_marched`) refuses on a break.
             | Self::Untiled
@@ -180,13 +185,13 @@ impl WindsRefusal {
 
 /// **The largest principal difference trusted as a piece's turning**:
 /// `3π/4`, leaving `π/4` before the branch cut, which an end's angle
-/// error (its rounding over the tube radius, module docs) cannot cross.
-const TRUSTED_TURN: f64 = 0.75 * core::f64::consts::PI;
+/// error (its rounding over the chain's rung, module docs) cannot cross.
+pub(super) const TRUSTED_TURN: f64 = 0.75 * core::f64::consts::PI;
 
 /// **How far the turns may miss a whole number and still close**, in
 /// radians: the loop's closing gap (its fitted ends one point to the
 /// fit's rounding) over its distance from the centre, at least the
-/// tube radius, is many orders below `0.25`; a sum past it is a loop
+/// chain's rung, is many orders below `0.25`; a sum past it is a loop
 /// that does not close.
 const CLOSING_SLACK: f64 = 0.25;
 
@@ -206,11 +211,9 @@ enum Channel {
 /// of a computed value (`Real::from_computed`, the point itself on the
 /// interval lane).
 fn lift(v: f64) -> Interval {
+    // from_computed: owed(constants-spelled-through-from-computed) — lift: exact f64 values lifted
+    //   to concrete Interval, a constant embed spelled as computed
     <Interval as geom_core::Real>::from_computed(v)
-}
-
-fn lift3(v: Vec3<f64>) -> Vec3<Interval> {
-    v.map(lift)
 }
 
 /// Whether the interval `x` excludes zero; never where it is refused.
@@ -219,54 +222,74 @@ fn clears(x: Interval) -> bool {
 }
 
 impl Channel {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn azimuth(self, p: Point3<f64>) -> geom::Azimuth<f64> {
         match self {
             Self::Axis(frame) => frame.azimuth(p),
             Self::Core(circle) => {
-                let frame = circle.frame;
-                let (_, rho) = super::square_part(p - frame.origin, frame.axis);
-                geom::Azimuth::tube(frame.height(p), rho, circle.radius)
+                let frame = circle.frame();
+                let (_, rho) = super::square_part(p - frame.origin(), frame.axis());
+                geom::Azimuth::tube(frame.height(p), rho, circle.radius())
             }
         }
     }
 
-    /// Whether the box `b` clears the centre in the channel's plane.
+    /// Whether the box `b` clears the centre in the channel's plane: a
+    /// certified sign, so the frame is read as every certified partner
+    /// read takes a stored frame, the enclosure of its polar factor
+    /// ([`crate::ssi::residual::certified_frame`]). The channel's `f64`
+    /// azimuth ([`Self::azimuth`]) reads the stored entries, which are
+    /// that rotation to rounding: the box is cleared on the carrier the
+    /// azimuth rounds.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
     fn clear(self, b: Box3) -> bool {
-        let b = Point3::new(b.x, b.y, b.z);
-        let w = |o: Point3<f64>| Vec3::new(b.x - lift(o.x), b.y - lift(o.y), b.z - lift(o.z));
+        let b = Vec3::new(b.x, b.y, b.z);
         match self {
-            // The frame's own `in_plane` is not read here: it would lift
-            // the frame and form `v_ref` as the lifted axis × the lifted
-            // `u_ref`, an enclosure of the exact cross product, where this
-            // reads the lift of the `f64` `v_ref` the channel's azimuth
-            // reads (`Self::azimuth`). The box is cleared against that
-            // same `v_ref`, so the two readings stay one frame's.
             Self::Axis(frame) => {
-                let w = w(frame.origin);
-                clears(w.dot(lift3(frame.u_ref))) || clears(w.dot(lift3(frame.v_ref())))
+                let [x, y] = in_plane(&frame, b);
+                clears(x) || clears(y)
             }
             Self::Core(circle) => {
-                let (frame, big_r) = (circle.frame, circle.radius);
-                let w = w(frame.origin);
-                let a = lift3(frame.axis);
-                // The box's height over the core's plane: `w` is already
-                // the offset from the lifted centre.
-                let h = w.dot(a);
-                let perp = a.cross(w.cross(a));
-                let rho = perp.norm();
-                clears(rho - lift(big_r)) || clears(h)
+                let (h, rho) = over_core(&circle.frame(), b);
+                clears(rho - lift(circle.radius())) || clears(h)
             }
         }
     }
 }
 
+/// The box `b`'s offset from `frame`'s origin along its polar factor's
+/// `u` and `v` ([`crate::ssi::residual::certified_frame`]).
+fn in_plane(frame: &geom::Frame<f64>, b: Vec3<Interval>) -> [Interval; 2] {
+    let (o, [u, v, _]) = crate::ssi::residual::certified_frame(frame);
+    let w = b - o;
+    [w.dot(u), w.dot(v)]
+}
+
+/// The box `b`'s height over the core's plane and its reach from the
+/// core's axis, the frame read on its polar factor as [`in_plane`] reads
+/// it.
+fn over_core(frame: &geom::Frame<f64>, b: Vec3<Interval>) -> (Interval, Interval) {
+    let (o, [_, _, a]) = crate::ssi::residual::certified_frame(frame);
+    let w = b - o;
+    (w.dot(a), a.cross(w.cross(a)).norm())
+}
+
 /// The essential channels of `surface`.
 fn channels(surface: &Surface<f64>) -> Vec<Channel> {
     match (surface, surface.frame()) {
-        (Surface::Cylinder { .. }, Some(frame)) => vec![Channel::Axis(frame)],
-        (Surface::Torus { major_radius, .. }, Some(frame)) => vec![
+        (Surface::Cylinder { .. } | Surface::Cone { .. }, Some(frame)) => {
+            vec![Channel::Axis(frame)]
+        }
+        // The core's radius is the ring's major, a size.
+        (Surface::Torus { ring, .. }, Some(frame)) => vec![
             Channel::Axis(frame),
-            Channel::Core(geom::Circle::new(frame, *major_radius)),
+            Channel::Core(geom::Circle::new(frame, ring.major())),
         ],
         _ => Vec::new(),
     }
@@ -314,7 +337,11 @@ pub(crate) fn winding(
             }
             total += delta;
         }
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let whole = (total / core::f64::consts::TAU).round();
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         if (total - whole * core::f64::consts::TAU).abs() > CLOSING_SLACK {
             return Err(WindsRefusal::Open);
         }
@@ -323,7 +350,7 @@ pub(crate) fn winding(
             turns[k] = whole as i64;
         }
     }
-    // A null reading the whole tube's box does not settle needs the
+    // A null reading the whole chain's box does not settle needs the
     // walk once round (module docs).
     let hull = hull(pieces);
     let unsettled = chans
@@ -479,16 +506,42 @@ fn gated(pieces: &[Piece]) -> bool {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::{Box3, Piece, Winding, WindsRefusal, gated, lift, once_round, winding};
+    use super::{
+        Box3, Piece, Winding, WindsRefusal, gated, in_plane, lift, once_round, over_core, winding,
+    };
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Real as _, Vec3};
+
+    /// **A channel clears a box on its frame's polar factor** (decision
+    /// 1, PR 7131), the carrier the `Interval` lift reads: on 4,096 tilted
+    /// frames placed out to 10 km, a point a near-graze `≤ 1e-12` off each
+    /// stored plane 10 to 20 km out along its seam, the axis channel's
+    /// in-plane offsets and the core's height hold their double-double
+    /// truths on the polar factor ([`crate::ssi::residual::polar_truth`]).
+    /// Red under the stored entries lifted as points (the old `clear`),
+    /// and under them squared at the scalar.
+    #[test]
+    fn a_channel_clears_a_box_on_its_frames_polar_factor() {
+        use crate::ssi::residual::polar_truth::{coordinate, holds, poses};
+        for (n, (frame, p)) in poses(4096, 1e4).into_iter().enumerate() {
+            let b = Vec3::new(p.x, p.y, p.z).map(Interval::from_f64);
+            let [x, y] = in_plane(&frame, b);
+            let (h, _) = over_core(&frame, b);
+            for (j, got) in [(0, x), (1, y), (2, h)] {
+                assert!(
+                    holds(got, coordinate(&frame, p, j)),
+                    "draw {n}, column {j}: {got:?} misses the polar truth"
+                );
+            }
+        }
+    }
 
     /// The loop's pieces: each knot span's control hull, padded by `pad`.
     fn pieces(c: &Curve3<f64>, pad: f64) -> Vec<Piece> {
         let Curve3::Nurbs(net) = c else {
             return Vec::new();
         };
-        let lifted = net.map_scalar(lift);
+        let lifted = net.fixture_at(lift);
         let g = Interval::from_bounds(-pad, pad);
         let knots: Vec<f64> = net.knot_values().breakpoints().collect();
         knots
@@ -530,11 +583,8 @@ mod tests {
 
     fn torus() -> Surface<f64> {
         Surface::Torus {
-            center: Point3::origin(),
-            axis: Vec3::unit_z(),
-            major_radius: 2.0,
-            minor_radius: 0.5,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         }
     }
 
@@ -580,8 +630,20 @@ mod tests {
             let rho = big_r + r * v.cos();
             Point3::new(rho * u.cos(), rho * u.sin(), r * v.sin())
         };
+        // The chain is read against a pair. Two planes whose common line
+        // no edge of these polygons is square to make every box a graph
+        // as it stands, so the chain is the knot spans'.
+        let plane = |n: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), n, n.orthonormal_basis().0),
+        };
+        let planes = (
+            plane(Vec3::new(1.0, -1.0, 0.0).normalize()),
+            plane(Vec3::new(1.0, 1.0, -2.0).normalize()),
+        );
         let chain = |c: &Curve3<f64>, radius: f64| match c {
-            Curve3::Nurbs(net) => crate::ssi::certify::tube_chain(net, radius),
+            Curve3::Nurbs(net) => {
+                crate::ssi::certify::tube_chain(net, (&planes.0, &planes.1), radius)
+            }
             _ => Vec::new(),
         };
         for (what, c, want) in [
@@ -594,7 +656,8 @@ mod tests {
             ),
         ] {
             let pieces = chain(&c, 1e-3);
-            assert!(pieces.len() >= 32, "{what}: the chain has its boxes");
+            let spans = if what == "a null loop" { 32 } else { 64 };
+            assert_eq!(pieces.len(), spans, "{what}: one box a knot span");
             assert_eq!(
                 winding(&torus(), &c, (0.0, 1.0), &pieces),
                 Ok(Winding {
@@ -620,10 +683,8 @@ mod tests {
     #[test]
     fn a_piece_reaching_the_axis_refuses() {
         let wall = Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: 0.5,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let ring = polygon(64, |s| {
             Point3::new(0.5 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
@@ -686,10 +747,8 @@ mod tests {
     /// The cylinder of radius `1/2` about `z`.
     fn wall() -> Surface<f64> {
         Surface::Cylinder {
-            origin: Point3::origin(),
-            axis: Vec3::unit_z(),
-            radius: 0.5,
-            u_ref: Vec3::unit_x(),
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         }
     }
 

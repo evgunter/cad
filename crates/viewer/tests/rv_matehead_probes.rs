@@ -1,6 +1,6 @@
 //! **The viewer's boundary between a pick and a mate side.**
 //!
-//! A pick reaches the mate tool as a selection whose `name` is a bare
+//! A pick reaches the placement editor as a selection whose `name` is a bare
 //! `StableName` with every field public, so what a pick reads as is its
 //! NAME's entity kind, whatever selection carried it, and a kind that
 //! reads no such entity is refused typed (`KindDoesNotRead`), in every
@@ -15,7 +15,7 @@ use common::asm;
 use pncad::document::{MateSide, VarKind};
 use pncad::geom_core::Tol;
 use pncad::select::EntityKind;
-use viewer::matetool::{MateTool, MateToolError};
+use viewer::placement::{PlacementEditor, PlacementError};
 
 /// **An edge-named pick is read as an edge, and a plane refuses it.**
 /// The tool's public door takes a selection by value, and nothing but
@@ -33,11 +33,13 @@ fn an_edge_named_pick_is_refused_by_a_plane_mate() {
     // The one field the picking door's rule lives in, and nothing but
     // that rule keeps it a face.
     a.name.kind = EntityKind::Edge;
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     match common::proposed(&session, &tool, asm::seat_choice()) {
-        Err(MateToolError::KindDoesNotRead {
+        Err(PlacementError::KindDoesNotRead {
             side, kind, entity, ..
         }) => {
             assert_eq!(side, MateSide::On);
@@ -56,7 +58,7 @@ fn an_edge_named_pick_is_refused_by_a_plane_mate() {
 #[test]
 fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
     let said = |kind, entity| {
-        MateToolError::KindDoesNotRead {
+        PlacementError::KindDoesNotRead {
             row: 0,
             side: MateSide::To,
             kind,
@@ -73,7 +75,7 @@ fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
         "mate 1's to pick is a vertex, and an axis mate reads a face or an edge"
     );
 
-    let operand = MateToolError::NotAPlacement {
+    let operand = PlacementError::NotAPlacement {
         node: pncad::document::SpokenNode::absent(pncad::document::RecipeNodeId::new(0, 0)),
     }
     .to_string();
@@ -106,7 +108,9 @@ fn a_face_name_at_an_instance_its_copy_does_not_carry_refuses_where_it_evaluates
     bare.path = Vec::new();
     a.name = bare;
     asm::unpin(&mut session, bench.post_b);
-    let mut tool = MateTool::new();
+    let mut tool = PlacementEditor::new();
+    // The opening pick only chooses the placement.
+    tool.pick(session.doc(), a.clone());
     tool.pick(session.doc(), a);
     tool.pick(session.doc(), b);
     common::into_to_space(&session, &mut tool);

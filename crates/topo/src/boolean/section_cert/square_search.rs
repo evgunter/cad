@@ -79,11 +79,8 @@ pub(super) struct Ring {
 impl Ring {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Torus {
-            center: self.c,
-            axis: self.a,
-            major_radius: self.big_r,
-            minor_radius: self.r,
-            u_ref: self.b1,
+            frame: geom::Frame::new(self.c, self.a, self.b1),
+            ring: geom::RingTorus::fixture(self.big_r, self.r, geom_core::Tol::witness()),
         }
     }
 
@@ -123,10 +120,8 @@ impl Wall {
 
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cylinder {
-            origin: self.o,
-            axis: self.d,
-            radius: self.rc,
-            u_ref: self.e1,
+            frame: geom::Frame::new(self.o, self.d, self.e1),
+            radius: geom::Radius::fixture(self.rc, geom_core::Tol::witness()),
         }
     }
 }

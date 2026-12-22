@@ -12,6 +12,7 @@
 
 use geom::NurbsCurve3;
 use geom_core::Tol;
+use geom_core::scalar_map::Included as _;
 use geom_core::{Affine3, Band, Bounds, Interval, Point2, Real, Vec3};
 use sweep::skin::{make_compatible, segment_curve, skin, skin_parameters};
 use sweep::test_support::bulge_arc;
@@ -26,16 +27,14 @@ fn ring() -> f64 {
 /// scaled), made compatible.
 fn strip() -> Vec<NurbsCurve3<f64>> {
     let at = |z: f64, s: f64| {
-        segment_curve(
-            0,
-            bulge_arc(
-                Point2::new(2.0 * s, 0.0),
-                Point2::new(2.0 * s, 1.0 * s),
-                0.25,
-            ),
-            Affine3::translation(Vec3::new(0.0, 0.0, z)),
-        )
+        let place = Affine3::translation(Vec3::new(0.0, 0.0, z));
+        segment_curve(bulge_arc(
+            Point2::new(2.0 * s, 0.0),
+            Point2::new(2.0 * s, 1.0 * s),
+            0.25,
+        ))
         .expect("converts")
+        .map_points(|p| place.transform_point(p))
     };
     make_compatible(&[at(0.0, 1.0), at(1.0, 1.6), at(2.0, 1.0)]).expect("compatible")
 }
@@ -48,7 +47,7 @@ fn the_interval_lane_encloses_the_same_definitional_surface() {
     let compat = strip();
     let params = skin_parameters(&compat).expect("parameters");
     let exact = skin(&compat, 2).expect("skins");
-    let lifted = exact.map_scalar(Interval::from_f64);
+    let lifted = exact.included::<geom_core::Interval>();
 
     assert_eq!(
         lifted.knots_u_f64_interim().knots(),

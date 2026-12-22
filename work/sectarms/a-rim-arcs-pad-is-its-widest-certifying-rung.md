@@ -2,10 +2,13 @@
 id: a-rim-arcs-pad-is-its-widest-certifying-rung
 kind: issue
 title: A spline x implicit rim arc's pad is its chart window's whole image, so two arcs within about two rungs carry neither
-status: open
+status: closed
+closed: 2026-11-25
 opened: 2026-11-12
 priority: P1
 cost: M
+branch: sectarms/rim-pad-cells
+pr: 7499
 ---
 
 
@@ -78,8 +81,76 @@ slices is the arc), or certify a narrower chain after the wide one, so
 each window's image is about its rung across. PR 6829's per-box
 narrowing toward a node is the same move for node arcs.
 
+## The fork
+
+Measured by the implementing lane (2026-11-16): a pad read off the
+certifying rung's windows is at least about one rung however the
+windows are cut (whole, per cell, per sub-span or per box), because the
+tube pads every window by the rung imaged across the carrier
+(pad/rung 1.10 on every rod at s = 0.01, 1 and 10). So the Remedy
+above cannot meet the done-when. The pad reads closeness off the
+region limb 3 uses for isolation, and never consults the partner.
+C5's carry sentence ("its pad the chart tube's windows imaged on the
+wall by its chart speeds", PR 6862) says exactly that, so a pad read
+another way changes it. How a rim arc's pad is bounded, and how far
+it is refined, is the decision.
+
+## Decided (Ev, PR 7045, 2026-11-17; fork-log row 280)
+
+Ev took designer A's answer ("let's do (A)").
+
+- **Read the pad off the tube's cells,** cut to the knot rectangle,
+  keeping only the cells the partner's form does not clear of the band.
+  Each cell is read against the whole carrier, not only its own span's
+  points.
+- **Refine until the carry's question resolves.** Cells are halved
+  until every pair of arcs stands apart, or a pair stops narrowing.
+  This is PR 5574's rule: a stop set by the predicate, not by a fixed
+  share of the rung.
+  - The refinement carries a **work bound**, and refuses typed past it.
+  - **Sites are read in the same surviving cells that the apartness
+    check separates.**
+- **The change is in the carry only.** Limb 3, the certificate and rest
+  are unchanged, and `PadsMeet` is kept.
+- **C5's carry sentence and C2's node-end clause** in
+  `crates/geom-brep/README.md` are rewritten to say this.
+- The marched-loop door's reader is a later step.
+
 ## Done when
 
 Two rim arcs 1.2 rungs apart are carried, each point reading on its
 own arc alone, and a bending one-span arc's pad stands within two
 rungs.
+
+## Built (`sectarms/rim-pad-cells`)
+
+The carry reads a fitted arc on its cells
+(`pair_section::spline_implicit::cells`): each tube window cut to the
+knot rectangle, halved to cells a rung wide, the cells the partner's
+form clears of the band dropped, each read against the whole carrier.
+The section's arcs are held apart on those cells, each widened by the
+band's escalation along every axis, as a site's read widens them. The
+cells of two arcs that share a point so are halved until none do, or
+the loop stops as `crate::descent` stops one, where the pair refuses
+`PadsMeet` naming the stop: a stall (two cycles of halvings that clear
+no half and part none, or nothing left to halve) or a work bound of
+sixteen halvings a cell of the section's first reading (`2¹¹` at
+least). A site is read in the same cells (`CarriedComponent::boxes`).
+
+- The witnesses moved to later stops. The rods of radius `0.09` and
+  `0.095` are carried, as is every rod from `0.045` up, two rungs apart
+  at the nearest. The prism and ball complete the join and stop at the
+  inside/outside test (at `ε = 1e-12`, at the chord's image). The wavy
+  loft stops at its chord's image at rest. Each is carried on its first
+  reading: no witness on record needs a refinement round.
+- On a wall whose chart quickens, arcs `0.11` rung apart are carried.
+- A bending one-span arc's pad reads `0.88` rung.
+- The certifying rung follows the gap on a wall of even speed, so its
+  arcs stand two rungs apart or more; refinement is exercised by a row
+  at a band the row names.
+
+Left open, each filed: the overlapping windows' sweep
+(`a-rim-arcs-overlapping-tube-windows-are-each-cut-to-cells`) and the
+marched-loop door (SECT's
+`a-point-is-read-on-a-marched-loop-by-distance-not-by-its-tube`, with
+this lane's note).

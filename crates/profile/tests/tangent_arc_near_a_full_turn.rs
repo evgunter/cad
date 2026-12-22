@@ -52,7 +52,7 @@ fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> 
 }
 
 fn first_arc<T: Real>(lp: &ConstructedLoop<T>, what: &str) -> Arc2<T> {
-    match lp.segments()[0] {
+    match lp.clone().into_loop().segments()[0] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("{what}: the leg is stored as a line"),
     }
@@ -116,13 +116,16 @@ fn f64_replay_or_unresolvable(
     let unresolvable =
         |read: &str, scale: f64| ulps(read).is_some_and(|u| u * scale * ULP >= k * eps);
     let answered = match &refusal.kind {
-        ReplayErrorKind::Path(PathError::ArcMissBelowSceneResolution { read, scale, .. }) => {
-            unresolvable(read.gate().predicate(), *scale)
-        }
-        ReplayErrorKind::Path(PathError::Escalated { source, .. }) => {
-            source.predicate.is_some_and(|read| unresolvable(read, r))
-        }
-        _ => false,
+        ReplayErrorKind::Path(source) => match source.refusal() {
+            PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
+                unresolvable(read.gate().predicate(), crate::common::told(scale))
+            }
+            PathError::Escalated { source, .. } => {
+                source.predicate.is_some_and(|read| unresolvable(read, r))
+            }
+            _ => false,
+        },
+        ReplayErrorKind::Transition { .. } => false,
     };
     assert!(answered, "{what}: f64 replay refused: {refusal}");
     None
@@ -228,7 +231,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
             ..
         }) => {
             let chord = match &e {
-                PathError::DegenerateArcChord { chord } => Some((chord.lo(), chord.hi())),
+                PathError::DegenerateArcChord { chord } => Some(chord.pinned_ends()),
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }

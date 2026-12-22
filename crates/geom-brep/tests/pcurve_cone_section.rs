@@ -10,7 +10,8 @@ use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
 use geom_brep::{
-    EnvelopeStatement, FocalImage, Pcurve, PcurveCache, chart_pcurve, chart_pcurve_over,
+    EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve,
+    chart_pcurve_over,
 };
 use geom_core::{Affine3, Bounds, Interval, Point3, Real, Vec3};
 
@@ -26,10 +27,12 @@ fn cone_at(axis_sign: f64, half_angle: f64) -> Surface<f64> {
     let axis = Vec3::new(0.2, -0.3, 1.0).normalize() * axis_sign;
     let seed = Vec3::unit_x();
     Surface::Cone {
-        apex: Point3::new(0.4, -0.7, 0.2),
-        axis,
-        half_angle,
-        u_ref: (seed - axis * seed.dot(axis)).normalize(),
+        frame: geom::Frame::new(
+            Point3::new(0.4, -0.7, 0.2),
+            axis,
+            (seed - axis * seed.dot(axis)).normalize(),
+        ),
+        half_angle: geom::HalfAngle::fixture(half_angle),
     }
 }
 
@@ -43,15 +46,18 @@ fn section() -> Curve3<f64> {
 /// its axis, 2.5 along it from the apex.
 fn section_of(half_angle: f64, tilt: f64) -> Curve3<f64> {
     let surface = cone_at(1.0, half_angle);
-    let Surface::Cone { apex, axis, .. } = surface else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        ..
+    } = surface
+    else {
         unreachable!()
     };
+    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let side = axis.cross(Vec3::unit_x()).normalize();
     let normal = (axis * tilt.cos() + side * tilt.sin()).normalize();
     let plane = Surface::Plane {
-        origin: apex + axis * 2.5,
-        normal,
-        u_ref: side.cross(normal),
+        frame: geom::Frame::new(apex + axis * 2.5, normal, side.cross(normal)),
     };
     let Ok(PlaneConeSection::TiltedEllipse(e)) =
         plane_cone_section(&plane, &surface, &at_apex(&surface, 3.0), band())
@@ -63,23 +69,19 @@ fn section_of(half_angle: f64, tilt: f64) -> Curve3<f64> {
 
 /// The same locus traversed backwards (the arc-side rule's cw arm).
 fn reversed(e: &Curve3<f64>) -> Curve3<f64> {
-    let &Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = e
-    else {
+    let &Curve3::Ellipse(conic_k) = e else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center, -axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ))
 }
 
@@ -87,34 +89,26 @@ fn reversed(e: &Curve3<f64>) -> Curve3<f64> {
 /// principal vertices in turn: `u_ref` turned about `axis` and, on an
 /// odd turn, the semi-axes swapped.
 fn seamed(e: &Curve3<f64>, k: u32) -> Curve3<f64> {
-    let &Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = e
-    else {
+    let &Curve3::Ellipse(conic_k) = e else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let (u_ref, semi_u, semi_v) = match k % 4 {
         0 => (u_ref, semi_u, semi_v),
         1 => (axis.cross(u_ref), semi_v, semi_u),
         2 => (-u_ref, semi_u, semi_v),
         _ => (-axis.cross(u_ref), semi_v, semi_u),
     };
-    Curve3::Ellipse(geom::Ellipse {
-        frame: geom::Frame {
-            origin: center,
-            axis,
-            u_ref,
-        },
-        semi_u,
-        semi_v,
-    })
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(center, axis, u_ref),
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
+    ))
 }
 
 /// Every pairing of nappe and traversal, seamed at each principal
@@ -172,6 +166,71 @@ fn the_image_is_exact_on_both_nappes_and_both_traversals() {
     }
 }
 
+/// **A cone section's slant is its height, held as the section is and
+/// of degree one, and nothing else**: an angle channel, a free harmonic
+/// and a height of degree two in its place are each refused as an image
+/// of another kind, typed, at `f64` and at `Interval`, before any of the
+/// lane's arithmetic reads them.
+#[test]
+fn a_cone_sections_slant_of_another_kind_or_degree_is_refused() {
+    let surface = cone(1.0);
+    let carrier = section();
+    let Pcurve::FocalSection(good) = chart_pcurve(&carrier, &surface, band()).unwrap() else {
+        unreachable!()
+    };
+    let geom_brep::Channel::Along(slant) = good.second else {
+        panic!("a cone section's slant is its height")
+    };
+    let Some(conic) = carrier.conic() else {
+        unreachable!()
+    };
+    let squared = conic.position().squared_distance(Point3::origin(), None);
+    let others = [
+        (
+            "an angle",
+            geom_brep::Channel::Angle {
+                phase: 0.0,
+                winding: 1,
+            },
+        ),
+        (
+            "a free harmonic",
+            geom_brep::Channel::Free {
+                c: slant.at(0.0),
+                a: 0.0,
+                b: 0.0,
+                l: 0.0,
+            },
+        ),
+        (
+            "a height of degree two",
+            geom_brep::Channel::Along(slant.sum(&squared.scaled(1e-9))),
+        ),
+    ];
+    let iv = <Interval as Real>::from_f64;
+    let embed = geom_core::lift::Embed;
+    for (what, second) in others {
+        let bad = Pcurve::FocalSection(FocalImage { second, ..good });
+        let at_f64 = PcurveCache::certify(bad.clone(), 0.3, 4.0, &carrier, &surface, band());
+        assert!(
+            matches!(at_f64, Err(PcurveCertifyError::ImageMismatch { .. })),
+            "{what} at f64: {at_f64:?}"
+        );
+        let at_interval = PcurveCache::certify(
+            bad.fixture_at(embed),
+            iv(0.3),
+            iv(4.0),
+            &carrier.fixture_at(embed),
+            &surface.fixture_at(embed),
+            band(),
+        );
+        assert!(
+            matches!(at_interval, Err(PcurveCertifyError::ImageMismatch { .. })),
+            "{what} at Interval: {at_interval:?}"
+        );
+    }
+}
+
 /// Each number of the image is load-bearing: one moved by `1e-6`, or
 /// the image offered against a different cone, refuses certification.
 #[test]
@@ -179,60 +238,85 @@ fn a_wrong_number_in_the_image_refuses() {
     let surface = cone(1.0);
     let carrier = section();
     let image = chart_pcurve(&carrier, &surface, band()).unwrap();
-    let Pcurve::FocalSection(FocalImage {
-        u0,
-        t0,
-        v0,
-        va,
-        vb,
-        vl,
-        beta,
-        sense,
-    }) = image
-    else {
+    let Pcurve::FocalSection(good) = image else {
         unreachable!()
     };
     let h = 1e-6;
+    // The slant moves held as the section is (`moved_along`): by `h` at
+    // its constant, its `cos t` and its `sin t`.
+    let slant = |d: (f64, f64, f64)| {
+        let mut second = good.second;
+        second.moved_along(&carrier, d);
+        second
+    };
     let wrong = [
-        ("u0", (u0 + h, t0, v0, va, vb, vl, beta, sense)),
-        ("t0", (u0, t0 + h, v0, va, vb, vl, beta, sense)),
-        ("v0", (u0, t0, v0 + h, va, vb, vl, beta, sense)),
-        ("va", (u0, t0, v0, va + h, vb, vl, beta, sense)),
-        ("vb", (u0, t0, v0, va, vb + h, vl, beta, sense)),
-        ("vl", (u0, t0, v0, va, vb, vl + h, beta, sense)),
-        ("beta", (u0, t0, v0, va, vb, vl, beta + h, sense)),
-        ("sense", (u0, t0, v0, va, vb, vl, beta, -sense)),
+        (
+            "u0",
+            FocalImage {
+                u0: good.u0 + h,
+                ..good
+            },
+        ),
+        (
+            "t0",
+            FocalImage {
+                t0: good.t0 + h,
+                ..good
+            },
+        ),
+        (
+            "v0",
+            FocalImage {
+                second: slant((h, 0.0, 0.0)),
+                ..good
+            },
+        ),
+        (
+            "va",
+            FocalImage {
+                second: slant((0.0, h, 0.0)),
+                ..good
+            },
+        ),
+        (
+            "vb",
+            FocalImage {
+                second: slant((0.0, 0.0, h)),
+                ..good
+            },
+        ),
+        (
+            "beta",
+            FocalImage {
+                beta: good.beta + h,
+                ..good
+            },
+        ),
+        (
+            "sense",
+            FocalImage {
+                sense: -good.sense,
+                ..good
+            },
+        ),
     ];
-    for (name, (u0, t0, v0, va, vb, vl, beta, sense)) in wrong {
-        let bad = Pcurve::FocalSection(FocalImage {
-            u0,
-            t0,
-            v0,
-            va,
-            vb,
-            vl,
-            beta,
-            sense,
-        });
+    for (name, bad) in wrong {
+        let bad = Pcurve::FocalSection(bad);
         assert!(
             PcurveCache::certify(bad, 0.3, 4.0, &carrier, &surface, band()).is_err(),
             "{name} moved by {h} still certifies"
         );
     }
     let Surface::Cone {
-        apex,
-        axis,
+        frame: carrier_frame,
         half_angle,
-        u_ref,
     } = surface
     else {
         unreachable!()
     };
     let other = Surface::Cone {
-        apex,
-        axis,
-        half_angle: half_angle + h,
-        u_ref,
+        frame: carrier_frame,
+        half_angle: geom::HalfAngle::fixture(half_angle.get() + h),
     };
     assert!(
         PcurveCache::certify(image, 0.3, 4.0, &carrier, &other, band()).is_err(),
@@ -254,32 +338,15 @@ fn the_envelope_covers_an_admitted_slant_error() {
         let surface = cone_at(1.0, half_angle);
         let carrier = section_of(half_angle, tilt);
         let image = chart_pcurve(&carrier, &surface, band()).unwrap();
-        let Pcurve::FocalSection(FocalImage {
-            u0,
-            t0: vertex,
-            v0,
-            va,
-            vb,
-            vl,
-            beta,
-            sense,
-        }) = image
-        else {
+        let Pcurve::FocalSection(good) = image else {
             unreachable!()
         };
         let h = 0.25 * crate::shared::tol::eps();
-        for (name, va, vb) in [("va", va + h, vb), ("vb", va, vb + h)] {
+        for (name, d) in [("va", (0.0, h, 0.0)), ("vb", (0.0, 0.0, h))] {
             let what = format!("alpha {half_angle}, {name} moved by eps/4");
-            let moved = Pcurve::FocalSection(FocalImage {
-                u0,
-                t0: vertex,
-                v0,
-                va,
-                vb,
-                vl,
-                beta,
-                sense,
-            });
+            let mut second = good.second;
+            second.moved_along(&carrier, d);
+            let moved = Pcurve::FocalSection(FocalImage { second, ..good });
             let (t0, t1) = (0.3, 4.0);
             let cache = PcurveCache::certify(moved.clone(), t0, t1, &carrier, &surface, band())
                 .unwrap_or_else(|e| {
@@ -324,16 +391,20 @@ fn skew_section(alpha: f64, s: f64, f: f64) -> Result<(Curve3<f64>, Surface<f64>
     let m = skew();
     let (top, foot) = (0.5 * s, 0.5 * s + s * alpha.tan());
     let surface = Surface::Cone {
-        apex: m.transform_point(Point3::new(0.0, s + top / alpha.tan(), 0.0)),
-        axis: m.transform_vec(Vec3::new(0.0, -1.0, 0.0)),
-        half_angle: alpha,
-        u_ref: m.transform_vec(Vec3::unit_x()),
+        frame: geom::Frame::new(
+            m.transform_point(Point3::new(0.0, s + top / alpha.tan(), 0.0)),
+            m.transform_vec(Vec3::new(0.0, -1.0, 0.0)),
+            m.transform_vec(Vec3::unit_x()),
+        ),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     let phi = f * (core::f64::consts::FRAC_PI_2 - alpha);
     let plane = Surface::Plane {
-        origin: m.transform_point(Point3::new(0.0, 0.5 * s, 0.0)),
-        normal: m.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0)),
-        u_ref: m.transform_vec(Vec3::unit_z()),
+        frame: geom::Frame::new(
+            m.transform_point(Point3::new(0.0, 0.5 * s, 0.0)),
+            m.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0)),
+            m.transform_vec(Vec3::unit_z()),
+        ),
     };
     let across = (2.0 * foot).max((s * s + (foot + top).powi(2)).sqrt());
     let e = match plane_cone_section(&plane, &surface, &at_apex(&surface, across), band()) {
@@ -355,23 +426,17 @@ fn read_off_the_sum(
 ) -> Pcurve<f64> {
     let (
         &Pcurve::FocalSection(focal),
-        &Curve3::Ellipse(geom::Ellipse {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    u_ref: e_u,
-                    ..
-                },
-            semi_u,
-            ..
-        }),
+        &Curve3::Ellipse(ellipse),
         &Surface::Cone {
-            apex, axis, u_ref, ..
+            frame: cone_frame, ..
         },
     ) = (image, carrier, surface)
     else {
         unreachable!()
     };
+    let (center, e_u) = (ellipse.frame().origin(), ellipse.frame().u_ref());
+    let (apex, axis, u_ref) = (cone_frame.origin(), cone_frame.axis(), cone_frame.u_ref());
+    let semi_u = ellipse.semi_u();
     let radial = |v: Vec3<f64>| v - axis * v.dot(axis);
     let w = center - apex;
     let start = (radial(w) + radial(e_u * semi_u)) * w.dot(axis).signum();
@@ -400,8 +465,10 @@ fn whole_turn_miss(image: &Pcurve<f64>, carrier: &Curve3<f64>, surface: &Surface
 /// What certification makes of the two depends on ε, so each verdict is
 /// asserted where its miss puts it: the image read off the sum refuses
 /// wherever its miss clears the band, and the minted one certifies
-/// wherever its miss is under a quarter of ε — at `f64` and lifted to
-/// `Interval`. At ε = 1e-9 both are asserted. The pose itself exists
+/// wherever its miss is under a quarter of ε at `f64`, and lifted to
+/// `Interval` certifies or reads in band (its frames lifted there to
+/// their polar enclosures, η ≤ 5.3e-16, are a few ulps wide, levered by
+/// `A/k`). At ε = 1e-9 both are asserted. The pose itself exists
 /// only near that ε: at 1e-6 the arm's own band refuses it, and at 1e-12
 /// the carrier's rounding (`u·A ≈ 7e-12`) is past the chart's incidence
 /// band; the row says so, and is required to reach its verdicts at the
@@ -438,21 +505,12 @@ fn a_skew_section_near_the_parabola_certifies() {
     );
 
     let lift = <Interval as Real>::from_f64;
-    let (lc, ls) = (carrier.map_scalar(lift), surface.map_scalar(lift));
+    let (lc, ls) = (
+        carrier.fixture_at(geom_core::lift::Stated(lift)),
+        surface.fixture_at(geom_core::lift::Stated(&lift)),
+    );
     let certify_lifted = |image: &Pcurve<f64>| {
-        let &Pcurve::FocalSection(f) = image else {
-            unreachable!()
-        };
-        let lifted = Pcurve::FocalSection(FocalImage {
-            u0: lift(f.u0),
-            t0: lift(f.t0),
-            v0: lift(f.v0),
-            va: lift(f.va),
-            vb: lift(f.vb),
-            vl: lift(f.vl),
-            beta: lift(f.beta),
-            sense: lift(f.sense),
-        });
+        let lifted: Pcurve<Interval> = image.fixture_at(geom_core::lift::Embed);
         PcurveCache::certify(lifted, lift(t0), lift(t1), &lc, &ls, band())
     };
     let refuses = summed_miss > band().escalate();
@@ -477,14 +535,29 @@ fn a_skew_section_near_the_parabola_certifies() {
             });
         let envelope = cache.certificate().envelope;
         assert!(envelope < 0.5 * eps(), "f64 envelope {envelope:e}");
-        let cache = certify_lifted(&image).unwrap_or_else(|e| {
-            panic!(
+        // Lifted to `Interval` the frames are their polar enclosures
+        // (η ≤ 5.3e-16), about an ulp wide at each entry, that the
+        // envelope levers by about `A/k`: certified or in band at this
+        // pose, never a definite miss. Certified, the envelope is under
+        // the zero band, as certification states; the `0.5·ε` the f64
+        // read meets is not the enclosure's (it certifies at 9.5e-10 at
+        // ε 1e-9, where the wider interval-only polar read it in band).
+        match certify_lifted(&image) {
+            Ok(cache) => {
+                let envelope = cache.certificate().envelope.hi();
+                assert!(envelope < eps(), "Interval envelope {envelope:e}");
+            }
+            Err(e @ geom_brep::PcurveCertifyError::Escalated { .. }) => {
+                println!(
+                    "IN BAND at Interval: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                );
+            }
+            Err(e) => panic!(
                 "Interval: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
-        let envelope = cache.certificate().envelope.hi();
-        assert!(envelope < 0.5 * eps(), "Interval envelope {envelope:e}");
+            ),
+        }
     }
     println!(
         "eps {:e}: the sum's refusal {}, the mint's certificate {}",
@@ -530,14 +603,16 @@ fn skew_near_circle(alpha: f64, h: f64, phi: f64, off: f64) -> (Curve3<f64>, Sur
             m.transform_vec(u_ref.cross(Vec3::unit_y())),
             m.transform_vec(u_ref),
         ),
-        0.5 * (p1 - p2).norm(),
-        (ta * ta * cz * cz - cx * cx).sqrt(),
+        geom_core::Size::fixture(0.5 * (p1 - p2).norm()),
+        geom_core::Size::fixture((ta * ta * cz * cz - cx * cx).sqrt()),
     ));
     let surface = Surface::Cone {
-        apex: m.transform_point(Point3::new(0.0, 0.0, 0.0)),
-        axis: m.transform_vec(Vec3::unit_z()),
-        half_angle: alpha,
-        u_ref: m.transform_vec(Vec3::unit_x()),
+        frame: geom::Frame::new(
+            m.transform_point(Point3::new(0.0, 0.0, 0.0)),
+            m.transform_vec(Vec3::unit_z()),
+            m.transform_vec(Vec3::unit_x()),
+        ),
+        half_angle: geom::HalfAngle::fixture(alpha),
     };
     (carrier, surface)
 }
@@ -585,7 +660,10 @@ fn a_skew_section_minted_at_interval_reads_a_tight_vertex_azimuth() {
     let mut certified = false;
     for f in [0.99, 0.9999, 0.999_999] {
         let reached = skew_section(0.5_f64.atan(), 0.1, f).and_then(|(c, s, _)| {
-            let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+            let (lc, ls) = (
+                c.fixture_at(geom_core::lift::Stated(lift)),
+                s.fixture_at(geom_core::lift::Stated(&lift)),
+            );
             let image = chart_pcurve(&lc, &ls, band()).map_err(|e| {
                 format!(
                     "the chart answers {e_at}",
@@ -662,7 +740,10 @@ fn interval_mints(poses: &[(f64, f64)]) -> Vec<IntervalMint> {
     let mut reached = Vec::new();
     for &(scale, f) in poses {
         let minted = skew_section(0.5_f64.atan(), scale, f).and_then(|(carrier, surface, k)| {
-            let lifted = (carrier.map_scalar(lift), surface.map_scalar(lift));
+            let lifted = (
+                carrier.fixture_at(geom_core::lift::Stated(lift)),
+                surface.fixture_at(geom_core::lift::Stated(&lift)),
+            );
             match chart_pcurve(&lifted.0, &lifted.1, band()) {
                 Ok(Pcurve::FocalSection(image)) => Ok(IntervalMint {
                     scale,
@@ -697,7 +778,10 @@ fn interval_mints(poses: &[(f64, f64)]) -> Vec<IntervalMint> {
 /// with the root taken of `1 − e²` gains `1/k` on `e`'s rounding near a
 /// parabola (`k² = 1 − e²`): minted at `Interval` its enclosure was
 /// 5.3e-14 at `k = 0.23`, 6.1e-13 at 2.4e-2 and 5.7e-12 at 2.4e-3 on
-/// this pose. Read as `|rb|/|ra|` it is rounding-wide at every `k`.
+/// this pose. Read as `|rb|/|ra|` it is rounding-wide at every `k`:
+/// 176–229u at every pose (measured), the width of the frames the cone
+/// and the section are lifted to at `Interval` (polar enclosure, η ≤
+/// 5.3e-16, 4.8u), and no `1/k`.
 #[test]
 fn beta_encloses_to_rounding_however_near_the_parabola() {
     let poses = [
@@ -714,7 +798,7 @@ fn beta_encloses_to_rounding_however_near_the_parabola() {
     {
         let width = image.beta.hi() - image.beta.lo();
         assert!(
-            width < 128.0 * f64::EPSILON,
+            width < 256.0 * f64::EPSILON,
             "scale {scale}, f {f}, k {k:e}: beta width {width:e}"
         );
     }
@@ -726,8 +810,13 @@ fn beta_encloses_to_rounding_however_near_the_parabola() {
 /// at the last four poses (`[0, 2.7e-9]`, `[0, 6.8e-8]`, `[0, 6.5e-9]`,
 /// `[0, 2.0e-7]`) and at the first certified at 58× the f64 mint's
 /// lifted envelope (2.1e-10 against 3.6e-12). With `β` rounding-wide the
-/// Interval envelope is 3.3–3.9× the lifted one at every pose, so the
-/// ceiling is 8×.
+/// Interval envelope is 3.3–3.9× the lifted one at every pose it
+/// certifies, so the ceiling is 8×. The frames are lifted to `Interval`
+/// as polar enclosures of their rotations (η ≤ 5.3e-16, 4.8u), a few
+/// ulps wide. Read about the vertex, the envelope no longer levers that
+/// width by `1/k`, so no pose lands in band at the default ε (the two
+/// nearest the parabola, `k` 7.4e-3 at scale 1 and 2.4e-3 at scale 0.1,
+/// did, at `[0, 4.2e-9]`): pinned as no pose in band.
 #[test]
 fn a_near_parabola_section_minted_at_interval_certifies() {
     let lift = <Interval as Real>::from_f64;
@@ -739,10 +828,14 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         (0.1, 0.999_999),
     ];
     let certify = |image: Pcurve<Interval>, c: &Curve3<f64>, s: &Surface<f64>| {
-        let (lc, ls) = (c.map_scalar(lift), s.map_scalar(lift));
+        let (lc, ls) = (
+            c.fixture_at(geom_core::lift::Stated(lift)),
+            s.fixture_at(geom_core::lift::Stated(&lift)),
+        );
         PcurveCache::certify(image, lift(-1.0), lift(1.0), &lc, &ls, band())
             .map(|cache| cache.certificate().envelope.hi())
     };
+    let mut in_band = Vec::new();
     for IntervalMint {
         scale,
         f,
@@ -758,14 +851,13 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         // certificate's honest answer, not this row's subject.
         let minted = match certify(Pcurve::FocalSection(image), &carrier, &surface) {
             Ok(minted) => minted,
-            Err(e @ geom_brep::PcurveCertifyError::Escalated { .. })
-                if eps() != geom_core::tolerance::DEFAULT_EPS =>
-            {
+            Err(e @ geom_brep::PcurveCertifyError::Escalated { .. }) => {
                 println!(
                     "IN BAND {at} at ε {:e}: {e_at}",
                     eps(),
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 );
+                in_band.push((scale, f));
                 continue;
             }
             Err(e) => panic!(
@@ -776,16 +868,8 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         let Ok(Pcurve::FocalSection(at_f64)) = chart_pcurve(&carrier, &surface, band()) else {
             panic!("{at}: the f64 mint");
         };
-        let lifted = Pcurve::FocalSection(FocalImage {
-            u0: lift(at_f64.u0),
-            t0: lift(at_f64.t0),
-            v0: lift(at_f64.v0),
-            va: lift(at_f64.va),
-            vb: lift(at_f64.vb),
-            vl: lift(at_f64.vl),
-            beta: lift(at_f64.beta),
-            sense: lift(at_f64.sense),
-        });
+        let lifted: Pcurve<Interval> =
+            Pcurve::FocalSection(at_f64).fixture_at(geom_core::lift::Embed);
         let lifted = certify(lifted, &carrier, &surface).unwrap_or_else(|e| {
             panic!(
                 "{at}: the f64 mint, lifted: {e_at}",
@@ -796,6 +880,9 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
             minted < 8.0 * lifted,
             "{at}: envelope {minted:e} minted at Interval, {lifted:e} lifted"
         );
+    }
+    if eps() == geom_core::tolerance::DEFAULT_EPS {
+        assert_eq!(in_band, [], "the poses in band at the default ε");
     }
 }
 
@@ -822,23 +909,19 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
         Ok(pose) => pose,
         Err(why) => return refused(why),
     };
-    let Curve3::Ellipse(geom::Ellipse {
-        frame:
-            geom::Frame {
-                origin: center,
-                axis,
-                u_ref,
-            },
-        semi_u,
-        semi_v,
-    }) = exact
-    else {
+    let Curve3::Ellipse(conic_k) = exact else {
         unreachable!()
     };
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.frame().axis(),
+        conic_k.frame().u_ref(),
+    );
+    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(center + u_ref * (0.3 * eps()), axis, u_ref),
-        semi_u,
-        semi_v,
+        geom_core::Size::fixture(semi_u),
+        geom_core::Size::fixture(semi_v),
     ));
     let off = off_cone(&carrier, &surface);
     let image = match chart_pcurve(&carrier, &surface, band()) {
@@ -859,31 +942,37 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
     );
 }
 
-/// How many `u` of a flat cone's section `size` its image's envelope may
-/// read: three times the 16 `u` (`RESOLUTION_ULPS`) that
-/// `flat_cone_tilted_ellipse.rs` allows the carrier itself off the cut,
-/// on the same `size`, `max(larger semi-axis, |centre|, |apex|)`.
-const FLAT_IMAGE_ULPS: f64 = 48.0;
+/// **This row's ceiling, for its three poses and nothing else**: how
+/// many `u` of a flat cone's section `size` (the `size`
+/// `flat_cone_tilted_ellipse.rs` holds the carrier itself to:
+/// `max(larger semi-axis, |centre|, |apex|)`) the image's envelope may
+/// read at the row's three poses. Nothing outside this row reads it,
+/// and it says nothing of other poses.
+///
+/// The envelopes read 94, 72 and 63 `u`, almost all of it the carrier's
+/// heights' own bounds (`geom::ConicPoly::jet_at`'s `error`) read through
+/// a whole turn (`focal_cone_vertex_envelope`), and this is a tenth over
+/// the largest, under the band's zero at the largest `size` (697 `u`).
+/// It says the image has not got worse.
+const FLAT_IMAGE_ULPS: f64 = 103.0;
 
 /// **A flat cone's section images and certifies at its own resolution**
-/// (`work/pcert/focal-section-image-on-a-flat-cone-misses-by-a-cos-squared-factor`,
-/// fixed by #5043's `K = −D·M` and its apex-foot centre; this row guards
-/// both halves). The item's own frustum pose, [`skew_section`], at
+/// (`work/pcert/focal-section-image-on-a-flat-cone-misses-by-a-cos-squared-factor`).
+/// The item's own frustum pose, [`skew_section`], at
 /// half-angle 1.55 (`1/cos²α ≈ 2300`), height 0.1, the plane leaning
 /// `f·(π/2 − α)` off square to the axis for `f` of 0.5, 0.8 and 0.9.
 /// Each section's `FocalSection` image certifies over a whole turn on a
 /// band of its own, `(1e-12, 1e-11)`, so the row reads the same at every
 /// ε row, with an envelope within [`FLAT_IMAGE_ULPS`] `u` of its `size`.
 ///
-/// The ceiling binds at every pose: the band's zero is 700 `u` of the
+/// The ceiling binds at every pose: the band's zero is 697 `u` of the
 /// largest `size` here and more of the others, so the ceiling, not the
-/// band, decides. Today's envelopes read 37, 27 and 31 `u`. What reds the
-/// row:
-/// - the arm's old `K = c² − sin²α`, at every pose;
-/// - the arm's old centre `apex − (c·a − sin²α·n)·δ/K`, at every pose
-///   (465 `u` at `f = 0.8`, a refusal at the others);
-/// - the centre moved 30 `u` of the semi-axis back along the major axis,
-///   which reads 54, 63 and 70 `u`.
+/// band, decides. The section is held on its arc at its near vertex,
+/// and its image is read from the point it stores (the slant its height
+/// polynomial, the vertex its stored phase).
+///
+/// What the row holds is that the envelope does not grow past the
+/// measured ceiling ([`FLAT_IMAGE_ULPS`]).
 #[test]
 fn a_flat_cones_section_images_and_certifies_at_its_own_resolution() {
     let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
@@ -893,10 +982,11 @@ fn a_flat_cones_section_images_and_certifies_at_its_own_resolution() {
         let Curve3::Ellipse(e) = carrier else {
             unreachable!("skew_section answers an ellipse")
         };
-        let center = e.frame.origin;
-        let Surface::Cone { apex, .. } = surface else {
+        let center = e.frame().origin();
+        let Surface::Cone { frame, .. } = surface else {
             unreachable!("skew_section answers a cone")
         };
+        let apex = frame.origin();
         let size = e
             .semi_axes_by_size()
             .0

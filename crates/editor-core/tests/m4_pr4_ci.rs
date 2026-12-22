@@ -96,7 +96,32 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// **Re-pinned for sources** (VARIABLES VR4): a placement mints the
 /// source it reads its body through, one more variable per placement,
 /// so every mint id after it moved: a spelling change.
-const DIAGNOSIS_DIGEST: u64 = 0x78cb_ae44_b9e1_ef78;
+///
+/// **Re-pinned for the first turn** (N5: a flip is the first choice two
+/// runs take differently along one recorded path): the flip-vanish row's
+/// union parts where its box queries hand on other candidates, before
+/// any choice turns, so it records no flip and answers by its group
+/// size, `PredicateFlip` → `GroupResized`: a change of diagnosis. Every
+/// other row keeps its shape.
+///
+/// **Re-pinned for the parting rung** (N5: a node whose runs part
+/// because a query handed on different candidates names where): the
+/// flip-vanish row now names the union's glue-pair query
+/// (`bool_glue_pairs`) at step 0,
+/// `GroupResized` → `Parted`: a change of diagnosis. Every other row
+/// keeps its shape.
+///
+/// **Re-pinned for a subtract's tool list** (DM4: the tool is a
+/// `Bodies`): a subtract's mint preimage spells its tool as a list, so
+/// every id minted at or after a subtract moved. Every row keeps its
+/// shape: a spelling change.
+///
+/// **Re-pinned for a mate's sense** (a plane, axis or direction mate
+/// holds its `sensed`): the slid slab's placement spells its rest as an
+/// opposed plane mate, so the placement's mint preimage moved and every
+/// id minted at or after it. Every row keeps its shape: a spelling
+/// change.
+const DIAGNOSIS_DIGEST: u64 = 0xea2e_609d_b68e_adb7;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
@@ -104,7 +129,7 @@ fn diagnosis_corpus_is_golden() {
     // Each row's shape, so a drift says whether a row changed its
     // diagnosis or only its spelling.
     for ((label, res), shape) in rows.iter().zip([
-        "diagnosis: PredicateFlip",
+        "diagnosis: Parted",
         "diagnosis: Cascade",
         "diagnosis: IndexCount",
         "error: NodeGone",

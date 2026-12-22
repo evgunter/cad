@@ -21,7 +21,7 @@ use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_in
 use crate::common::interval::iv;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
-use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
+use sweep::blend::{BlendError, UnbuiltEnd, chamfer_edges, fillet_edges};
 use sweep::test_support::{assert_naming_totality, at_rest, extruded};
 use topo::{Body, EdgeKey, validate_geometric};
 
@@ -119,7 +119,7 @@ pub(crate) fn edges_at<T: Decide + Bounds>(
 }
 
 /// A body's volume and the half-width of its certified enclosure.
-pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     body: &Body<T>,
 ) -> (f64, f64) {
     let p = topo::mass_properties(
@@ -133,15 +133,31 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
 }
 
 /// **A slanted section's shared row at `Interval` at the tightest ε**:
-/// where a junction's straight link runs off the axes, the section's
-/// admission as the shared row of its two bands does not certify at
-/// the certified scalar at ε = 1e-12, before its touch is read, on a
-/// closed rim as on an open one
+/// where a junction's straight link runs off the axes, the section does
+/// not stand as the shared row of its two bands at the certified scalar
+/// at ε = 1e-12, before its touch is read, on a closed rim as on an open
+/// one
 /// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
+/// Either the pick's reading of it as a row of both bands is undecided
+/// (unbuilt), or the pick reads it and the shared row's certificate
+/// reads one band's image in band, at the contact edge's description: a
+/// finding, never another description put in its place.
 pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
+    let unread = matches!(e, BlendError::UnsupportedGeometry { detail, .. }
+        if *detail == "a junction's section is not read as a row of both its bands at this tolerance");
+    let refused = matches!(e, BlendError::Op { source, .. }
+    if matches!(
+        source.as_ref(),
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Row {
+                refusal: geom_brep::RowRefusal::ImageEscalated { .. },
+                ..
+            },
+            ..
+        }
+    ));
     assert!(
-        matches!(e, BlendError::UnsupportedGeometry { detail, .. }
-            if *detail == "a junction's section does not certify as the shared row of its two bands"),
+        unread || refused,
         "{what}: at Interval at ε 1e-12 a slanted section's shared row does not admit, got {e:?}"
     );
 }
@@ -173,7 +189,7 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
 /// at ε = 1e-12 the row refuses as `tightest` says instead
 /// ([`tightest_interval`]).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     edges: &[EdgeKey],
@@ -199,7 +215,7 @@ pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>
     };
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(rec.blends.len(), links, "{what}: one band face per link");
     assert_eq!(
         out.blend_faces.len(),
@@ -228,7 +244,7 @@ pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>
 
 /// The L-plate's run: the two lines' prisms, `2 − R` and `1 − R` long,
 /// and the quarter arc's piece at centroid radius `R − d`.
-fn l_plate_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn l_plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     r: f64,
     size: T,
@@ -262,7 +278,7 @@ fn an_l_plates_rounded_corner_run_fillets_whole_at_interval() {
 
 /// The teardrop's rim: each line's centroid runs `√3 − d·cot 30°` from
 /// its junction to the mitre plane, and the arc's `240°` at `1 − d`.
-fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     r: f64,
     size: T,
@@ -297,7 +313,7 @@ fn a_teardrops_rim_fillets_whole_at_interval() {
 /// and the line along `y = 1`, cut off square at the walls `y = 0` and
 /// `x = 3`; a concave round there adds the section along it.
 fn notch() -> Body<f64> {
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let q = (FRAC_PI_2 / 4.0).tan();
     let block = sweep::test_support::block::<f64>(3.0, 2.0, 1.0, tol());
     let cut = outline::<f64>(
@@ -315,7 +331,6 @@ fn notch() -> Body<f64> {
         BooleanOp::Subtract,
         &sweep::test_support::finished("the block", block, tol()),
         &sweep::test_support::finished("the notch", cut, tol()),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol(),
     )
@@ -362,9 +377,11 @@ fn a_notchs_rounded_floor_run_fillets_whole_adding_pappuss_volume() {
 /// smooth seam), one band face per link (`links`), a strip over each
 /// line and a frustum over each arc, one section per junction
 /// (`junctions`), and the signed volume change `V₁ − V₀` at `dv` within
-/// the certified enclosure. At `Interval` at ε = 1e-12 the row pins the
-/// refusal there instead ([`assert_chamfer_unbuilt_at_the_tightest`]).
-pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
+/// the certified enclosure. At `Interval` at ε = 1e-12 a refusal is the
+/// one [`assert_chamfer_unbuilt_at_the_tightest`] pins; a chain whose
+/// sections admit there (the slot at 30°, since its bands' frames are
+/// minted decided) is held to the same checks as at every other row.
+pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     (edges, requested): (&[EdgeKey], &[EdgeKey]),
@@ -373,13 +390,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPol
     dv: f64,
 ) -> Option<sweep::blend::Blended<T>> {
     let out = match chamfer_edges(&at_rest(body, tol()), edges, s, tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its section's row does not admit"
-            );
-            out
-        }
+        Ok(out) => out,
         Err(e) if tightest_interval::<T>() => {
             assert_chamfer_unbuilt_at_the_tightest(what, &e.error);
             return None;
@@ -388,7 +399,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPol
     };
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, &out, requested, what);
-    let rec = out.naming.as_ref().expect("the carve's birth records");
+    let rec = &out.naming;
     assert_eq!(rec.blends.len(), links, "{what}: one band face per link");
     assert_eq!(
         rec.sections.len(),
@@ -435,7 +446,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::AtRestPol
 /// The L-plate's run ends square at both walls; the teardrop's lines
 /// meet in its 60° point's mitre, each centroid line `√3 − (s/3)·cot 30°`
 /// long; the notch's floor adds what the others remove.
-fn open_chamfer_rows<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(scalar: &str) {
+fn open_chamfer_rows<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(scalar: &str) {
     let tri = |s: f64| 0.5 * s * s;
     let l = l_plate::<T>();
     let run = edges_at(&l, 0.5, |x, y| y.abs() < 1e-9 || (x > 1.5 && y < 0.9));
@@ -482,8 +493,8 @@ fn a_notchs_rounded_floor_run_chamfers_whole_adding_pappuss_volume() {
 /// that do not hold its axis; even a wall that does, whose section of the
 /// torus is a circle, has no built cut-off
 /// (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
-/// The chamfer's frustum there refuses before the door, at predicate 6,
-/// which finds no corner its arms close at either sharp end.
+/// The chamfer's frustum there refuses the same, at predicate 6, which
+/// asks the door before it reads a corner at either sharp end.
 #[test]
 fn a_torus_link_at_an_open_chains_end_refuses_at_the_open_door() {
     let body = outline::<f64>(
@@ -493,35 +504,31 @@ fn a_torus_link_at_an_open_chains_end_refuses_at_the_open_door() {
     );
     let arc = edges_at(&body, 0.5, |x, y| x.abs() < 0.1 && y > -0.1);
     assert_eq!(arc.len(), 1, "the D's arc");
-    let got = fillet_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    assert!(
-        matches!(
-            &got,
-            Err(BlendError::UnsupportedChain { detail, .. })
-                if detail.contains("a band of revolution between two junctions")
-        ),
-        "a torus at an open chain's end has no built end, got {got:?}"
-    );
-    let got = chamfer_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    assert!(
-        matches!(
-            &got,
-            Err(BlendError::UnsupportedCorner {
-                corner: sweep::blend::CornerConfig::Indeterminate,
-                ..
-            })
-        ),
-        "a frustum at an open chain's end has no corner, got {got:?}"
-    );
+    let fillet = fillet_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
+    let chamfer = chamfer_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
+    for (what, got) in [("a torus", fillet), ("a frustum", chamfer)] {
+        assert!(
+            matches!(
+                &got,
+                Err(BlendError::UnsupportedChain { edge, detail })
+                    if *edge == arc[0]
+                        && detail.contains("a band of revolution between two junctions")
+            ),
+            "{what} at an open chain's end has no built end, got {got:?}"
+        );
+    }
 }
 
 /// **A smooth outline filleted in part stays refused**, at the end
 /// where the request stops while its edge runs on smoothly into one it
 /// does not name, whatever the arm of the link that stops there
 /// (`work/band/a-smooth-outline-filleted-in-part-stops-at-a-tangent-junction.md`):
-/// the rounded plate's run of line, arc and line requested alone, and
-/// the L-plate's line alone, line and arc, and arc alone. The recourse
-/// names the whole smooth run.
+/// the rounded plate's run of line, arc and line requested alone, the
+/// L-plate's line alone, line and arc, and arc alone, and a stadium's
+/// line alone. The refusal names exactly the edge the run goes on into —
+/// the next top edge of the outline at the refusing vertex, never the
+/// vertical tangency seam beside it — and its recourse names the whole
+/// smooth run. Following `edge()` one edge at a time builds the run.
 #[test]
 fn a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run() {
     let q = (FRAC_PI_2 / 4.0).tan();
@@ -542,6 +549,16 @@ fn a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run() {
         0.5,
     );
     let l = l_plate::<f64>();
+    let stadium = outline::<f64>(
+        &[
+            (0.0, 0.0, 0.0),
+            (2.0, 0.0, 1.0),
+            (2.0, 1.0, 0.0),
+            (0.0, 1.0, 1.0),
+        ],
+        0.0,
+        0.5,
+    );
     let rows = [
         (
             "rounded plate's run",
@@ -571,16 +588,45 @@ fn a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run() {
             edges_at(&l, 0.5, |x, y| x > 1.5 && x < 1.99 && y > 1e-9 && y < 0.9),
             1,
         ),
+        (
+            "stadium's line",
+            &stadium,
+            edges_at(&stadium, 0.5, |_, y| y.abs() < 1e-9),
+            1,
+        ),
     ];
     for (what, body, run, n) in rows {
         assert_eq!(run.len(), n, "{what}: the request");
         let got = fillet_edges(&at_rest(body, tol()), &run, 0.1, tol()).map_err(|r| r.error);
-        let Err(e @ BlendError::UnsupportedRunOut { detail, .. }) = &got else {
+        let Err(
+            e @ BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
+                vertex,
+                unrequested,
+                odd: None,
+            }),
+        ) = &got
+        else {
             panic!("{what}: a part of a smooth outline refuses at its tangent end, got {got:?}");
         };
+        // The next top edge at the refusing vertex: one of the outline's
+        // own edges, not in the request, and the only such edge there.
+        let top = edges_at(body, 0.5, |_, _| true);
+        let next: Vec<EdgeKey> = top
+            .iter()
+            .copied()
+            .filter(|t| !run.contains(t))
+            .filter(|&t| {
+                body.edge_vertices(t)
+                    .is_some_and(|(a, b)| a == *vertex || b == *vertex)
+            })
+            .collect();
         assert_eq!(
-            *detail,
-            sweep::blend::battery::PARTIAL_TANGENT_RUN,
+            (next.as_slice(), e.edge()),
+            ([*unrequested].as_slice(), Some(*unrequested)),
+            "{what}: the refusal names exactly the edge the tangent run goes on into"
+        );
+        assert!(
+            e.to_string().contains(sweep::blend::PARTIAL_TANGENT_RUN),
             "{what}: the refusal names the tangent run requested in part"
         );
         let shown = e.to_string();
@@ -588,5 +634,174 @@ fn a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run() {
             shown.contains("requesting its whole smooth run"),
             "{what}: {shown}"
         );
+        // Followed: each refusal's edge, added, moves the refusal or
+        // builds, until the run is whole.
+        let mut request = run.clone();
+        let whole = top.len();
+        loop {
+            match fillet_edges(&at_rest(body, tol()), &request, 0.1, tol()).map_err(|r| r.error) {
+                Ok(_) => break,
+                Err(e) => {
+                    let Some(next) = e.edge() else {
+                        panic!("{what}: following the run-out met {e:?}");
+                    };
+                    assert!(
+                        matches!(
+                            e,
+                            BlendError::UnbuiltEnd(UnbuiltEnd::RunOut { odd: None, .. })
+                        ) && !request.contains(&next),
+                        "{what}: each step names a new edge of the run, got {e:?}"
+                    );
+                    request.push(next);
+                    assert!(request.len() <= whole, "{what}: the run is whole by now");
+                }
+            }
+        }
     }
+}
+
+/// **`built` is embedded in the program's poses**: as built, turned
+/// about a generic axis, mirrored across a generic plane and placed a
+/// hundred units out ([`door_in_every_pose`]).
+pub(crate) fn embedded_in_every_pose<T>(what: &str, built: topo::AtRestBody<T>)
+where
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+    T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+{
+    for (pose, report) in door_in_every_pose(built) {
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{what}, {pose}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+}
+
+/// **The door's report on `built` in the program's poses**: as built,
+/// turned about a generic axis, mirrored across a generic plane and
+/// placed a hundred units out, each by the finished body's own move
+/// doors, every face asked at the run's band and the default budgets.
+pub(crate) fn door_in_every_pose<T>(
+    built: topo::AtRestBody<T>,
+) -> Vec<(&'static str, topo::clearance::EmbeddingReport)>
+where
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+    T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+{
+    use geom_core::{Affine3, Vec3};
+    use topo::FinishedBody;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH};
+    let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m.map(T::from_f64), tol());
+    let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let poses = [
+        ("as built", built.clone()),
+        (
+            "turned about a generic axis",
+            built
+                .moved(
+                    &rigid(Affine3::rotation_about_axis(Point3::origin(), axis, 0.7)),
+                    tol(),
+                )
+                .expect("a turn keeps it finished"),
+        ),
+        (
+            "mirrored",
+            built
+                .mirrored(
+                    &topo::Reflection::across(
+                        Point3::new(0.1, -0.2, 0.3).map(T::from_f64),
+                        axis.map(T::from_f64),
+                        tol(),
+                    )
+                    .expect("a mirror"),
+                    tol(),
+                )
+                .expect("a mirror keeps it finished"),
+        ),
+        (
+            "a hundred units off",
+            built
+                .moved(
+                    &rigid(Affine3::translation(Vec3::new(60.0, -80.0, 0.0))),
+                    tol(),
+                )
+                .expect("a placement keeps it finished"),
+        ),
+    ];
+    poses
+        .into_iter()
+        .map(|(pose, body)| {
+            let report = topo::clearance::embedded(
+                &body.geometric(),
+                body.faces().map(|(f, _)| f).collect(),
+                geom_core::Band::linear(tol()).expect("a band"),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            (pose, report)
+        })
+        .collect()
+}
+
+/// **The L-plate's filleted run is embedded in every pose, at both
+/// scalars**: the top's rim run (a line, the arc tangent to it, a line)
+/// filleted at `r = 0.1` and `0.14`, built on the grid and off it (the
+/// outline scaled by `0.7` and moved by `(0.13, 1/3)`, so no stored
+/// coordinate is exact), each in [`embedded_in_every_pose`]'s poses.
+/// The top plane meets each line's fillet cylinder at a tangent
+/// line-and-arc vertex; at `Interval` a cell there holds the cylinder's
+/// part only as a strip a rounding wide along the shared line, whose
+/// heading is read off its side (`topo::injective`'s `heading`).
+///
+/// Red if a pair at that vertex is refused in any pose
+/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// at `Interval`, `r = 0.14`, as built, where the heading was the chord
+/// to the strip's middle.
+#[test]
+fn an_l_plates_filleted_run_is_embedded_in_every_pose() {
+    fn row<T>(scalar: &str, size: fn(f64) -> T)
+    where
+        T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies,
+        T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
+    {
+        let q = (FRAC_PI_2 / 4.0).tan();
+        for (grid, k, (sx, sy)) in [
+            ("on the grid", 1.0, (0.0, 0.0)),
+            ("off the grid", 0.7, (0.13, 1.0 / 3.0)),
+        ] {
+            let at = |x: f64, y: f64, b: f64| (k * x + sx, k * y + sy, b);
+            let body = outline::<T>(
+                &[
+                    at(0.0, 0.0, 0.0),
+                    at(2.0 - R, 0.0, q),
+                    at(2.0, R, 0.0),
+                    at(2.0, 1.0, 0.0),
+                    at(1.0, 1.0, 0.0),
+                    at(1.0, 2.0, 0.0),
+                    at(0.0, 2.0, 0.0),
+                ],
+                0.0,
+                0.5 * k,
+            );
+            let run = edges_at(&body, 0.5 * k, |x, y| {
+                let (x, y) = ((x - sx) / k, (y - sy) / k);
+                y.abs() < 1e-9 || (x > 1.5 && y < 0.9)
+            });
+            assert_eq!(run.len(), 3, "{grid}: the line, the arc and the line");
+            for r in [0.1, 0.14] {
+                let what = format!("the L-plate's run filleted {grid}, r = {r}, at {scalar}");
+                let out = fillet_edges(&at_rest(&body, tol()), &run, size(r * k), tol())
+                    .unwrap_or_else(|e| panic!("{what}: the run fillets, got {e:?}"));
+                embedded_in_every_pose(
+                    &what,
+                    sweep::test_support::finished(&what, out.body, tol()),
+                );
+            }
+        }
+    }
+    row::<f64>("f64", |r| r);
+    row::<Interval>("Interval", iv);
 }

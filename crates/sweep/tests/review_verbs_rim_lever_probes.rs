@@ -165,8 +165,9 @@ fn pick_edge(
 fn metered_lever(body: &Body<f64>, edge: EdgeKey) -> Option<f64> {
     let req = BlendRequest {
         body,
-        edges: vec![edge],
-        size: 0.01,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![edge]),
+        size: geom_core::Size::fixture(0.01),
     };
     run_battery(&req, band())
         .ok()
@@ -175,7 +176,7 @@ fn metered_lever(body: &Body<f64>, edge: EdgeKey) -> Option<f64> {
 
 /// A dome ring: a sphere zone of radius `r` rising off a flat base
 /// annulus, bored on-axis so the profile stays ANNULAR (an on-axis
-/// profile revolves into half-bands whose latitude rims are open).
+/// profile's walls reach the axis at a wrap edge's tip).
 /// Its equator is a CLOSED plane–sphere rim of radius `r`.
 fn dome(r: f64, zone: f64, bore_frac: f64, rev: Revolution<f64>) -> Body<f64> {
     let bulge = (zone / 4.0).tan();
@@ -295,19 +296,20 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         assert_eq!(edges.len(), 12, "a prism has twelve edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
-            size: (w.min(h).min(d)) * 0.1,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
+            size: geom_core::Size::fixture((w.min(h).min(d)) * 0.1),
         };
         let verdict = run_battery(&req, band()).expect("a prism's edges all resolve");
         for chain in &verdict.chains {
             for link in chain.links() {
-                let want = endpoint_chord(&body, link.edge);
+                let want = endpoint_chord(&body, link.edge());
                 assert_eq!(
                     link.arm_len.length().to_bits(),
                     want.to_bits(),
                     "straight edge {:?}: metered {} is not bit-identical to the endpoint \
                      chord {want} (w={w} h={h} d={d})",
-                    link.edge,
+                    link.edge(),
                     link.arm_len.length()
                 );
             }
@@ -323,8 +325,8 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
 ///
 /// The legs no longer end in one place, and where they part is the
 /// finding: the CLOSED rim is a one-edge band the cylinder×cone arm
-/// builds, and the OPEN arc terminates at the revolve's seam-meridian
-/// vertices, whose corner configuration is unimplemented. Both are
+/// builds, and the OPEN arc ends at the revolve's cut faces, where an
+/// open chain's curved link has no built end (`UnsupportedChain`). Both are
 /// decisions taken after the dihedral was classified — which is the
 /// claim this row exists for, and it is asserted directly rather than
 /// through the class agreement that used to stand in for it (agreement
@@ -375,10 +377,9 @@ fn the_554_pair_agrees_across_a_randomized_dihedral() {
              once the dihedral has decided, got {closed_verdict:?}"
         );
         assert!(
-            matches!(open_verdict, Err(BlendError::UnsupportedCorner { .. })),
-            "open rim at half-angle {half_angle} rad: the arc terminates at the revolve's \
-             seam-meridian vertices, whose corner configuration is unimplemented, got \
-             {open_verdict:?}"
+            matches!(open_verdict, Err(BlendError::UnsupportedChain { edge, .. }) if edge == open),
+            "open rim at half-angle {half_angle} rad: the arc ends at the revolve's cut \
+             faces, where an open chain's curved link has no built end, got {open_verdict:?}"
         );
     }
 }
@@ -426,8 +427,9 @@ fn co_surface_seams_read_smooth_while_transverse_rims_do_not() {
         let verdict = run_battery(
             &BlendRequest {
                 body: &transverse,
-                edges: vec![rim],
-                size: r * 0.02,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
+                size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
         );
@@ -459,8 +461,9 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
         let link = run_battery(
             &BlendRequest {
                 body: &body,
-                edges: vec![rim],
-                size: r * 0.02,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
+                size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
         )
@@ -500,8 +503,9 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
         let link = run_battery(
             &BlendRequest {
                 body: &boss,
-                edges: vec![root],
-                size: rim_r * 0.02,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![root]),
+                size: geom_core::Size::fixture(rim_r * 0.02),
             },
             band(),
         )

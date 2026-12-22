@@ -59,7 +59,12 @@ fn out(phi: f64) -> Vec3<f64> {
 /// The meridian at azimuth `phi` from the pole `from` (`±ẑ`):
 /// `eval(t) = cos t · from + sin t · out(phi)`, the other pole at `π`.
 fn meridian(from: Vec3<f64>, phi: f64) -> Curve3<f64> {
-    Curve3::circle(Point3::origin(), from.cross(out(phi)), 1.0, from)
+    Curve3::circle(
+        Point3::origin(),
+        from.cross(out(phi)),
+        geom_core::Size::fixture(1.0),
+        from,
+    )
 }
 
 fn arc(curve: Curve3<f64>, to: f64) -> EdgeCurveSpec<f64> {
@@ -76,17 +81,17 @@ struct Lune {
 
 fn lune() -> Lune {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin() + z(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin() + z(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: Surface::Sphere {
-                center: Point3::origin(),
-                radius: 1.0,
-                axis: z(),
-                u_ref: Vec3::new(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -274,7 +279,7 @@ fn region_area(body: &Body<f64>, face: FaceKey) -> Option<(f64, bool)> {
             })
             .sum::<f64>();
     let polar = polygon.iter().any(|p| (PI / 2.0 - p.y.abs()) < 1e-12);
-    Some((if record.sense { area } else { -area }, polar))
+    Some((record.sense.signed(area), polar))
 }
 
 #[test]
@@ -292,20 +297,32 @@ fn the_stored_lift_bounds_the_faces_own_region_through_its_poles() {
             "the ball",
             ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol()),
         ),
+        ("the two lunes", {
+            let mut b = ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol());
+            crate::seam_region_common::two_lunes(&mut b, tol());
+            b
+        }),
         ("the narrow wedge", wedge(0.7)),
         ("the wide wedge", wedge(4.0)),
     ];
     let mut polar = 0;
     for (name, body) in &fixtures {
         for (face, _) in body.faces() {
-            if !matches!(body.face_surface(face), Some(Surface::Sphere { .. })) {
+            if !matches!(body.face_surface(face), Ok(Surface::Sphere { .. })) {
                 continue;
             }
             let Some((area, at_pole)) = region_area(body, face) else {
                 continue;
             };
+            // The one-face ball's chain is its seam out and back: the
+            // chart's whole rectangle, the whole sphere.
+            let whole = *name == "the ball";
             assert!(
-                area > 0.0 && area < 4.0 * PI,
+                if whole {
+                    (area - 4.0 * PI).abs() < 1e-12
+                } else {
+                    area > 0.0 && area < 4.0 * PI
+                },
                 "{name}, face {face:?}: the chain bounds an area of {area}, not a region of \
                  the sphere on the face's side"
             );
@@ -327,7 +344,8 @@ fn a_move_to_the_opposite_side_decides_the_turns_again() {
 
     // The bit flipped in place: the rows are about the other side of
     // the loop, and go with it.
-    body.set_face_sense(narrow, false).unwrap();
+    body.set_face_sense(narrow, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     assert!(
         body.pcurve(from_north).is_none() && body.joint(from_north).is_none(),
         "a flipped face on a chart with poles keeps no row of its old side"

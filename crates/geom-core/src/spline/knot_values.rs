@@ -11,6 +11,74 @@
 //! read off them sits beside the structure as C6's interim
 //! ([`Knots::structure_f64_interim`]), and the span a parameter lies in
 //! is that vector's tie-break, bit for bit as before.
+//!
+//! **Held knots and weights cross scalars by the sealed record walk
+//! only** ([`crate::scalar_map::MapScalar`], [`crate::scalar_map::Included`],
+//! [`crate::scalar_map::Reads`]), and a fitted net's enter `T` by the
+//! entry that admits it ([`crate::solved::NetLift`]). Each keeps every point, so the
+//! structure stays the values' value channel. In a shipped build no
+//! caller's closure reaches them: the one closure door, each type's
+//! `fixture_at`, compiles in test builds only. A caller whose map may
+//! move a value builds anew through the checked doors ([`Knots::map`],
+//! [`Knots::new`], [`super::Weights::new`],
+//! [`super::Weights::points`]).
+//!
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::MapScalar;
+//! let k = geom_core::spline::Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
+//! let _ = k.walked(&|x: f64| geom_core::Dual64::new(-x, 1.0));
+//! ```
+//!
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::MapScalar;
+//! let w = geom_core::spline::Weights::new(vec![1.0, 1.0]).unwrap();
+//! let _ = w.walked(&|x: f64| geom_core::Dual64::new(-x, 1.0));
+//! ```
+//!
+//! nor has an `f64` spline's knots or weights a door into a dual (DL5.2):
+//!
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::Included;
+//! let k = geom_core::spline::Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
+//! let _ = k.included::<geom_core::Dual64>();
+//! ```
+//!
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::Included;
+//! let w = geom_core::spline::Weights::new(vec![1.0, 1.0]).unwrap();
+//! let _ = w.included::<geom_core::Dual64>();
+//! ```
+//!
+//! while the inclusion and the projection, sealed walks, carry both:
+//!
+//! ```
+//! use geom_core::Bounds;
+//! use geom_core::scalar_map::{Included, MapScalar};
+//! let k = geom_core::spline::Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
+//! let w = geom_core::spline::Weights::new(vec![1.0, 2.0]).unwrap();
+//! let (ki, wi) = (k.included::<geom_core::Interval>(), w.included::<geom_core::Interval>());
+//! assert_eq!(ki.structure(), k.structure());
+//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| (i.lo(), i.hi()) == (*x, *x)));
+//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| (i.lo(), i.hi()) == (x, x)));
+//! assert_eq!(k.projected().values(), k.values());
+//! assert_eq!(w.projected().values(), [1.0, 2.0]);
+//! ```
+//!
+//! The closure door that carried them unchecked is gone:
+//!
+//! ```compile_fail,E0599
+//! let k = geom_core::spline::Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
+//! let _ = k.lift(|x: f64| geom_core::Dual64::new(-x, 1.0));
+//! ```
+//!
+//! ```compile_fail,E0599
+//! let w = geom_core::spline::Weights::new(vec![1.0, 1.0]).unwrap();
+//! let _ = w.lift(|x: f64| geom_core::Dual64::new(-x, 1.0));
+//! ```
+//!
+//! A crossing a caller states re-validates ([`Knots::map`],
+//! [`super::Weights::new`]), so a backwards or non-positive image at a
+//! dual is refused (`a_dual_image_a_caller_states_is_refused`).
 
 use core::num::NonZeroUsize;
 
@@ -18,7 +86,9 @@ use std::borrow::Cow;
 
 use super::knots::{KnotStructure, KnotVector, Span, SplineError};
 use super::locate::SpanLocate;
+use crate::lift::Walk;
 use crate::real::Real;
+use crate::scalar_map::{Included, MapScalar, Reads};
 
 /// A clamped knot vector whose breakpoints are held in the scalar `T`
 /// (module docs).
@@ -173,6 +243,8 @@ impl<T: SpanLocate> Knots<T> {
         let n = self.values.len();
         let (a, b) = (self.values[p], self.values[n - 1 - p]);
         let width = super::knots::knot_difference::<T>(lo, hi);
+        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge end:
+        //   Knots::on_domain: the re-expression's ends, the caller's f64 parameters
         let (lo_t, hi_t) = (T::from_f64(lo), T::from_f64(hi));
         let mut runs: Vec<(T, NonZeroUsize)> = Vec::new();
         let last = self.structure.multiplicities().len() - 1;
@@ -376,14 +448,14 @@ fn runs_ascend<T: SpanLocate>(a: T, b: T, index: usize) -> Result<(), SplineErro
 }
 
 impl<T: Real> Knots<T> {
-    /// The same knots at another scalar under a LIFT `f`, one that
-    /// keeps each breakpoint's point: `f` applied once per breakpoint,
-    /// the structure carried over. That `f` keeps the point is the
-    /// caller's contract, the one every `map_scalar` door states; a
-    /// caller at a scalar that reads its point takes [`Self::map`],
-    /// which checks it.
-    #[must_use]
-    pub fn lift<U: Real>(&self, f: impl Fn(T) -> U) -> Knots<U> {
+    /// The same knots at another scalar under `f`, applied once per
+    /// breakpoint, the structure and the `f64` vector carried over
+    /// unchecked. Crate-private: what keeps each breakpoint's point is
+    /// the caller's map, so the doors are the sealed record walk
+    /// ([`MapScalar::walked`]), a fitted net's entry
+    /// ([`crate::solved::NetLift::knots`]) and a test build's
+    /// [`Self::fixture_at`].
+    pub(crate) fn carried<U: Real>(&self, f: impl Fn(T) -> U) -> Knots<U> {
         let mut values = Vec::with_capacity(self.values.len());
         for &m in self.structure.multiplicities() {
             let mapped = f(self.values[values.len()]);
@@ -394,6 +466,17 @@ impl<T: Real> Knots<T> {
             point: self.point.clone(),
             values,
         }
+    }
+
+    /// **A test's fixture knots built at `U`**, every breakpoint through
+    /// `f`, the structure carried unchecked: the row states the map and
+    /// answers for what it keeps. Test builds only; a shipped crossing
+    /// is the record walk's ([`MapScalar`], [`Included`]), and a caller
+    /// whose map may move a breakpoint takes [`Self::map`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Knots<U> {
+        self.carried(f)
     }
 
     /// These knots reflected through 0, `k'_i = 0 − k_{m−i}` in `T`
@@ -540,6 +623,28 @@ impl From<KnotVector> for Knots<f64> {
         }
     }
 }
+
+/// **Knots at another scalar by a record walk** ([`MapScalar`]): each
+/// breakpoint through the walk, the structure carried over. Every
+/// shipped walk keeps a point a point (`crate::lift`'s module docs),
+/// so the structure stays the values' value channel; the walk is
+/// sealed, so in a shipped build no caller's closure reaches held knots.
+impl<T: Real> MapScalar<T> for Knots<T> {
+    type At<U: Real> = Knots<U>;
+
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Knots<W::To> {
+        self.carried(|x| walk.of(x))
+    }
+}
+
+/// `f64` knots read at an enclosing scalar: every breakpoint its point
+/// enclosure ([`crate::lift::InclusionTarget`]).
+impl Included for Knots<f64> {}
+
+/// Knots read by the named reads ([`Reads`]): their brackets, and their
+/// `f64` shadow where every breakpoint is a point. A wide breakpoint has
+/// no shadow outside its net's read, which states what it lifts to.
+impl<T: Real> Reads<T> for Knots<T> {}
 
 impl<'a, T> KnotSpan<'a, T> {
     /// The structural span.
@@ -720,6 +825,53 @@ mod tests {
             .expect("midpoints ascend");
         assert!(mid.is_point(), "point knots hold their vector");
         assert_eq!(mid.values(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
+    }
+
+    /// **`map` refuses knots run backwards into a dual, naming the first
+    /// breakpoint it moved.** No breakpoint is at zero, so the reversal
+    /// moves every point rather than only a zero's sign. Red where `map`
+    /// admits the image or panics for another cause.
+    #[test]
+    #[should_panic(expected = "moved breakpoint 1 to -1")]
+    fn map_refuses_knots_run_backwards_into_a_dual() {
+        let k = Knots::new(vec![(1.0, m(2)), (2.0, m(2))], 1).unwrap();
+        let _ = k.map(|x| Dual64::new(-x, 1.0));
+    }
+
+    /// **A dual image a caller states is refused where it breaks the
+    /// structure**: knots run backwards, by [`Knots::new`] (typed, naming
+    /// the run out of order; [`Knots::map`]'s refusal is the row above);
+    /// a weight not positive, by
+    /// [`super::super::Weights::new`]. The closure door that carried
+    /// both unchecked is gone (the module's `compile_fail` pins). Red
+    /// where any of them is admitted.
+    #[test]
+    fn a_dual_image_a_caller_states_is_refused() {
+        use super::super::Weights;
+        let reversed = Knots::new(
+            vec![
+                (Dual64::new(0.0, 1.0), m(2)),
+                (Dual64::new(-1.0, 1.0), m(2)),
+            ],
+            1,
+        );
+        assert!(
+            matches!(
+                reversed,
+                Err(SplineError::KnotRunsNotIncreasing { index: 1 })
+            ),
+            "new refuses reversed dual runs: {reversed:?}"
+        );
+        for w in [-1.0, 0.0] {
+            let weights = Weights::new(vec![Dual64::new(1.0, 0.0), Dual64::new(w, 1.0)]);
+            assert!(
+                matches!(
+                    weights,
+                    Err(SplineError::NonPositiveWeight { index: 1, .. })
+                ),
+                "weight {w} at a dual: {weights:?}"
+            );
+        }
     }
 
     /// **`value_at` tells "no breakpoint reads as `v`" from "no value

@@ -1,7 +1,7 @@
 //! **An aimed ray beside a cylinder's rim that moves with a box is set
 //! aside at the rim, and reads no side a member lacks** (`topo`'s side
 //! reader, `side_reader::aimed_ray`; the curved edge's reading,
-//! `boolean::solid_contain::curved_edges`).
+//! `solid_contain::curved_edges`).
 //!
 //! A cylinder about `z` built through the public Euler doors at the
 //! symbolic box scalar: two caps and one wall on one seam, its height or
@@ -33,31 +33,34 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
     let (zero, one) = (T::zero(), T::one());
     let (x, z) = (Vec3::new(one, zero, zero), Vec3::new(zero, zero, one));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(Point3::new(radius, zero, zero), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(radius, zero, zero), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: Surface::Cylinder {
-                origin: Point3::origin(),
-                axis: z,
-                radius,
-                u_ref: x,
+                frame: geom::Frame::new(Point3::origin(), z, x),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
     let rim = |at: T, axis: Vec3<T>| {
-        let circle = Curve3::circle(Point3::new(zero, zero, at), axis, radius, x);
+        let circle = Curve3::circle(
+            Point3::new(zero, zero, at),
+            axis,
+            geom_core::Size::fixture(radius),
+            x,
+        );
         EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {
-            origin: Point3::new(zero, zero, at),
-            normal,
-            u_ref: x,
+            frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let bottom = body
         .mef(

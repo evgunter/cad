@@ -14,7 +14,7 @@ cost: M
 An ellipse that lies exactly on a cone (an oblique plane section of
 one nappe, clear of the apex) answers `CircleRoots::Uncertain` from
 the conic × quadric door's cone arm
-(`topo::boolean::conic_quadric::cone_roots`), not `OnSurface`. So the
+(`geom_brep::curve_face::conic_quadric::cone_roots`), not `OnSurface`. So the
 reduction's `(Zero, Zero)` arm cannot record it through
 `reduce::lying_on`, the way it records a circle on a sphere or a
 meridian on a torus.
@@ -34,7 +34,7 @@ read `OnSurface` (1200 each).
 
 `cone_roots` takes the first-harmonic arm (each harmonic of `Q` is
 rounding) and its constant residual answers `OnSurface`. It then
-reads the reach again through the floor (`bool_conic_cone_on_surface`,
+reads the reach again through the floor (`conic_quadric_cone_on_surface`,
 `reach = (max(|lo|, |hi|) + noise) / h.floor`). The floor
 (`geom_brep::conic_cone_harmonics`, in `implicit.rs`) is
 `min(sin α, cos α)·near/per`, where `near` is a lower bound on the
@@ -54,3 +54,17 @@ the true one too, wherever it is read. `circle-torus-clear-margin-reads-the-floo
 (`work/hone/`) is a cousin: there the floor overstates a clear margin.
 
 Moved from ROOTS to GERM on 2026-11-02, by `git mv`, when ROOTS merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Evidence (BOXFINISH pose-rate sweep, 2026-12-06, read from code)
+
+The zero floor is also a divisor feeding margins:
+`curve_face/pose.rs` `first_harmonic`'s cone-graze closure
+(`extreme.magnitude() / floor`) and `harmonic_constant_as`
+(`h.most() / floor`). Where `near_sq` clamps to 0 (an ellipse, e.g.
+a = 2, b = 1, centre 1.5 along `u` from the apex: true least distance
+0.5, bound `2.25 + 2.5 − 6 − 1.5 < 0`), `f64` reads `+inf` and decides
+Positive (the `zero_band` or Meter refusal), while `Interval` reads
+`x/[0, 0]` Invalid and logs an escalation. The same zero floor is the
+ladder's `f_per_metre` (`conic_quadric.rs`). Circles are guarded:
+`conic_apex` decides the apex distance Positive first, and their bound
+is exact.

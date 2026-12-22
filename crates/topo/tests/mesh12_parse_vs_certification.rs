@@ -4,7 +4,7 @@
 //! the parse's verdict on the hand-built loop agree — admit, escalate
 //! (`ParamSpan` / `props_meridian_span_winding` at the branch door,
 //! `props_sphere_arc_span_winding` on the flux lane) and refuse
-//! (`StatedInterval` / `NotIsoRectangle` or `SphereLoop`) land on the
+//! (`StatedInterval` / `SpanUncertified` or `SphereLoop`) land on the
 //! same rungs, save that a headroom wholly negative in band, which the
 //! parse escalates, the door refuses as its caller's interval past a
 //! full turn (`StatedInterval` carrying the in-band verdict); so
@@ -36,10 +36,12 @@ const ARC_NAME: &str = "props_sphere_arc_span_winding";
 
 fn sphere() -> Surface<f64> {
     Surface::Sphere {
-        center: Point3::new(0.0, 0.0, 0.0),
-        radius: RS,
-        axis: Vec3::new(0.0, 0.0, 1.0),
-        u_ref: Vec3::new(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
     }
 }
 /// The meridian great circle in the xz plane:
@@ -48,7 +50,7 @@ fn meridian() -> Curve3<f64> {
     Curve3::circle(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
-        RS,
+        geom_core::Size::fixture(RS),
         Vec3::new(1.0, 0.0, 0.0),
     )
 }
@@ -72,12 +74,12 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
     let a = c.eval(t0);
     let b = c.eval(t1);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -91,34 +93,48 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
     );
     match r {
         Ok(_) => Disp::Admit,
-        Err(EulerOpError::Certification {
+        Err(EulerOpError::DescriptionUncertified {
             error:
                 CertifyError::StatedInterval {
                     refused: geom_brep::StatedSpan::Winding(reading),
                 },
+            ..
         }) => match reading {
             geom_brep::WindingReading::InBand(_) => Disp::RefuseInBand,
             geom_brep::WindingReading::Exceeded => Disp::Refuse,
         },
-        Err(EulerOpError::Certification {
+        Err(EulerOpError::DescriptionUncertified {
             error:
                 CertifyError::Escalated {
                     check: CertCheck::ParamWinding,
                     ..
                 },
+            ..
         }) => Disp::Escalate,
         Err(e) => Disp::Other(format!("{e:?}")),
     }
 }
+/// The parse's disposition of the span. A pair of one great circle run
+/// twice that passes every span decision is refused after them, at its
+/// junctions (`props_sphere_loop_cusp`, a census Zero): its span was
+/// admitted.
 fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
     match r {
         Ok(_) => Disp::Admit,
+        Err(PropsError::SphereLoop {
+            what: "props_sphere_loop_cusp",
+        }) => Disp::Admit,
+        Err(PropsError::Escalated { cause, .. })
+            if cause.predicate == Some("props_sphere_loop_cusp") =>
+        {
+            Disp::Admit
+        }
         Err(PropsError::Escalated { cause, .. })
             if cause.predicate == Some(NAME) || cause.predicate == Some(ARC_NAME) =>
         {
             Disp::Escalate
         }
-        Err(PropsError::NotIsoRectangle { what }) if *what == NAME => Disp::Refuse,
+        Err(PropsError::SpanUncertified { what }) if *what == NAME => Disp::Refuse,
         Err(PropsError::SphereLoop { what }) if *what == ARC_NAME => Disp::Refuse,
         Err(e) => Disp::Other(format!("{e:?}")),
     }
@@ -165,7 +181,12 @@ fn mev_certification_and_the_parse_agree_rung_by_rung() {
             LoopEdge::hand_built(meridian(), t0, t1, true, 0, 1),
             LoopEdge::hand_built(meridian(), t1, t0 + 4.0 * PI, true, 1, 0),
         ];
-        let flux = parse_disp(&curved_face(&sphere(), &edges, true, bd));
+        let flux = parse_disp(&curved_face(
+            &sphere(),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            bd,
+        ));
         let door = parse_disp(&require_one_chart_branch(&sphere(), &edges, bd));
         let agrees = |parse: &Disp| match (&cert, parse) {
             (Disp::RefuseInBand, Disp::Escalate) => true,

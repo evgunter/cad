@@ -27,7 +27,7 @@
 //! axis comparison `|n.z| − max(|n.x|, |n.y|)/2` takes an `abs` of the
 //! frame normal's `z`: on a `FaceFrame` over the END cap of a body
 //! extruded from a frame tilted about `u`, that `z` is `1/sqrt(P(t))`
-//! for a polynomial `P` in the document's parameter — an `Inv` of a
+//! for a polynomial `P` in the document's parameter — the reciprocal of a
 //! `sqrt` atom, positive wherever it has a value at all — and on the
 //! same body's START cap, or with the frame's `v` flipped, it is
 //! `−1/sqrt(P(t))`, the same atom negated, which is what the negative
@@ -54,72 +54,15 @@
 //! orthonormal basis's atoms alone; `geom-brep/src/quartic.rs`'s
 //! Cardano root's `(A − B).copysign(−Q)` is among the sites so
 //! measured.
-//! (2) The sites the tree holds at
-//! this commit, outside this module and the scalar impls that merely
-//! forward the function. Each `Real::unit_sign` call counts as a site:
-//! the method is a `copysign` of one, so the atom is minted where it is
-//! called. The sites: `linalg/svd.rs`'s Householder (`f64`
-//! only); `geom/src/curves/banded.rs`'s dropped `L` zero, which takes
-//! its pivot's sign (`f64` only); `geom-brep/src/implicit.rs`'s cone
-//! gradient;
-//! `geom-brep/src/props/curved.rs`'s arc span membership (the
-//! sphere-meridian pole margins and the sphere side reader's pole on an
-//! arc, one helper);
-//! `geom-brep/src/tangent.rs`'s jet (the orientation sign of the
-//! second surface's normal curvature);
-//! `profile/src/sugar.rs`'s arc-leg fillet tangent point (the offset
-//! radius's sign);
-//! `sweep/src/revolve/axis.rs`'s radial extent;
-//! `sweep/src/blend/arms.rs`'s cone nappe and the knife-edge rim's two
-//! root sides (the line-and-circle pair's `−b ± √(b² − D)` and the two
-//! circles' half-chord, each signed by the common tangent `toward`,
-//! which is `±1` at a knife and never near zero there);
-//! `geom-core/src/linalg/vec.rs`'s `Vec3::turned_toward`, the one home
-//! of turning a direction to agree with another (`topo`'s cone apex
-//! reads its nappe axis and its rulings through it, and the cone-pair
-//! apex plane its two axes);
-//! `topo/src/sector_face.rs`'s cone apex sweep sense (`±1` against
-//! `axis × d̂`) and its signed turn chord between two rulings;
-//! `geom/src/surfaces.rs`'s `meridian_side`, a revolved circle's
-//! `sgn R`, decided clear of zero at rest;
-//! `geom/src/chart_point.rs`'s `Surface::foot` on a cone, the nappe of
-//! `p`'s side of the apex plane by the sign bit of `axis · (p − apex)`
-//! (undecided: within the apex plane's band its reader, the region
-//! doors' `QueryFoot`, takes the chart's foot instead, and no measured
-//! document reaches the site);
-//! `geom-brep/src/pair_section/cylinders.rs`'s pinch node, on the side
-//! the fatter wall's axis stands, signed by `gap·(r₁ − r₂)`, both
-//! clear of zero wherever the pose is the pinch (the radii decided
-//! unequal, the gap's magnitude their difference within the band);
-//! `geom-brep/src/intersect.rs`'s plane × cone graze, whose one
-//! generator lies a quarter turn either side of the plane normal's
-//! azimuth by the sign of `c`, the normal's axial component, which the
-//! apex-reach decision has already made definite on that arm;
-//! `geom-brep/src/intersect/conic_arc.rs`'s plane × cone parabola and
-//! hyperbola, three sites: the apex gap signed by `c` (`δσ`), which
-//! only names which of the two vertices is the near one, mirror images
-//! about the apex's foot at `c = ±0`, so either sign of a zero `c`
-//! serves the same pair of branches; the seed's side of the centre,
-//! signed by `δσ` and decided after the transfer, so a `δσ` that
-//! straddles zero hulls the side and refuses rather than naming a
-//! branch; and the slope quadratic's stable root, signed by the
-//! branch's `L`, whose own vertex and frame were placed by the same
-//! `δσ` (no measured document reaches either file's sites);
-//! `geom-brep/src/quartic.rs`'s `cbrt` and the Cardano root's sign
-//! transfer from `Q`; `mesh/src/walk.rs`'s `loop_polygon` at a horn's
-//! cusp (`Chart::is_horn`), the `v = ±π` copy on the side of the
-//! leaving meridian's next vertex (`f64` only: the walk takes
-//! `Body<f64>`), its sign never read off a `±0`: the meridian here is a
-//! circle about the tube centre (the walk's classifier refuses an
-//! ellipse, spiric or B-spline carrier, and no line lies on a sheet),
-//! so `v` moves with its angle, and `mesh`'s chord pass steps that
-//! angle by at most `MAX_ANGULAR_STEP = π/4` (`sagitta_step`), which
-//! puts the next vertex, chord point or far end, at `|v| ≥ 3π/4`.
-//! That list is not prose: `sym_rule_f_rows`'s
-//! `the_copysign_mint_sites_the_tree_holds_are_these` greps the
-//! shipped sources and reds when a site appears or goes, so the day a
-//! new site is minted the census is re-asked rather than the sentence
-//! silently overclaiming.
+//! (2) The sites the tree holds, outside this module and the scalar
+//! impls that merely forward the function. Each `Real::unit_sign` call
+//! counts as a site: the method is a `copysign` of one, so the atom is
+//! minted where it is called. Each site carries its own account at the
+//! call, `// copysign-mint: CLASS — WHY` (`asked` where the census
+//! above was re-asked with it in the tree, `owed` naming the row that
+//! owes the re-ask), and `scripts/gates/copysign-mint-sites.sh` reds on
+//! a site that arrives unmarked, so the day a new site is minted the
+//! census is re-asked rather than a list silently overclaiming.
 //!
 //! # The predicate: manifestly POSITIVE
 //!
@@ -160,11 +103,11 @@
 //! A FORM `N / D` is manifestly positive when `N` is a manifestly
 //! positive polynomial and `D` is a manifestly non-negative one. `D`
 //! needs only non-negativity because `D ≠ 0` at every point of a box
-//! clause 1 admits — and that is `quotient`'s side condition, argued
-//! there in full over the FOUR sources a denominator has. It is NOT
+//! clause 1 admits — and that is the normal form's side condition,
+//! argued in full over the FOUR sources a denominator has at
+//! [`Form`](form::Form)'s "why the zero test stays a theorem". It is NOT
 //! "a point where `D` vanishes is a point the value channel divided by
-//! zero at": that covers only source (i), and `quotient`'s header names
-//! it as the mistake its own paragraph replaces; (ii)–(iv) are non-zero
+//! zero at": that covers only source (i); (ii)–(iv) are non-zero
 //! for RANGE reasons instead. This rule inherits that argument whole
 //! and adds nothing to it, because it mints no new denominator —
 //! `fold_abs` hands back the argument it was given and `magnitude`
@@ -270,7 +213,7 @@
 //! Against the other rules: A0's exact constant fold is tried FIRST
 //! (a constant argument is folded to its exact rational, which is
 //! more than this rule would say), then this one. Rules A/B per node
-//! and rule E run AFTER `combine` returns, on the form this rule left,
+//! run AFTER `combine` returns, on the form this rule left,
 //! and the argument this rule tests is the kid's form as those rules
 //! already left it — so against THEM the order is structural and not a
 //! choice: an atom this rule keeps from being minted is not one a later
@@ -284,7 +227,7 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 
 /// How many atom arguments deep `positive` looks before it declines.
 /// The normalisation chains this rule is for are two deep — a `sqrt`
-/// atom over a polynomial, under an `Inv` — and `sqrt` of `sqrt` of
+/// atom over a polynomial, under a reciprocal — and `sqrt` of `sqrt` of
 /// `sqrt` is three; the cap is set well clear of both at four.
 ///
 /// **What it bounds, honestly**: the DEPTH of the atom-argument

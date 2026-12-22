@@ -1,7 +1,9 @@
 //! **A degree-1 loft is one wall per segment per slab**
 //! (`work/tesslane/loft-of-three-or-more-sections-at-degree-one-is-unmeshable.md`):
 //! through `k ≥ 3` sections at v-degree 1, `sweep::loft_body` builds
-//! `k − 1` two-section lofts glued at the shared sections, so every wall
+//! `k − 1` two-section lofts glued at the shared sections (each slab's
+//! wall is its two sections' rows, `sweep::skin`'s `body_walls`; no wall
+//! through every section is skinned and cut), so every wall
 //! is a single-span ruled patch, each interior section is a ring of
 //! edges on the placed sketch segments and each strut a straight edge
 //! per slab. Red on `main` before the split: the creased wall refused at
@@ -17,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, loft_body};
+use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -70,6 +72,46 @@ impl Shape {
             Self::FullTurn => 1,
         }
     }
+
+    /// Walls per slab: one per segment, cut at every sub-arc joint, so
+    /// one per span of each segment's skinned curve
+    /// ([`sweep::segment_curve`]), read off its knots.
+    fn walls(self) -> usize {
+        let p = Point2::new;
+        let arc = |a, b, sweep| SketchSegment::Arc {
+            a,
+            b,
+            arc: Arc2 {
+                centre: p(0.0, 0.0),
+                radius: 1.0,
+                sweep,
+            },
+        };
+        let corners = [p(-1.0, -1.0), p(1.0, -1.0), p(1.0, 1.0), p(-1.0, 1.0)];
+        let segments: Vec<SketchSegment<f64>> = match self {
+            Self::Square => (0..4)
+                .map(|i| {
+                    SketchSegment::Line(
+                        SketchLine::through(corners[i], corners[(i + 1) % 4])
+                            .expect("two distinct points"),
+                    )
+                })
+                .collect(),
+            Self::Circle => vec![
+                arc(p(1.0, 0.0), p(-1.0, 0.0), PI),
+                arc(p(-1.0, 0.0), p(1.0, 0.0), PI),
+            ],
+            Self::FullTurn => vec![arc(p(1.0, 0.0), p(1.0, 0.0), TAU)],
+        };
+        assert_eq!(segments.len(), self.segments(), "{self:?}'s segments");
+        segments
+            .into_iter()
+            .map(|s| {
+                let curve = sweep::segment_curve(s).expect("the segment converts");
+                curve.knot_values().runs().count() - 1
+            })
+            .sum()
+    }
 }
 
 /// The section heights of `n` sections over `[0, 2]`, by spacing.
@@ -118,23 +160,6 @@ fn frusta(shape: Shape, zs: &[f64], scale: impl Fn(usize) -> f64) -> f64 {
         .sum()
 }
 
-/// The edges `a` and `b` share.
-fn shared_edges(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> Vec<topo::EdgeKey> {
-    let face_of = |he| {
-        body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
-            .unwrap()
-            .face
-    };
-    let mut out: Vec<topo::EdgeKey> = body
-        .half_edges()
-        .filter(|&(he, _)| face_of(he) == a && face_of(body.mate(he).unwrap()) == b)
-        .map(|(_, h)| h.edge)
-        .collect();
-    out.sort_unstable();
-    out.dedup();
-    out
-}
-
 /// Tier 3 and tier 3′, by name.
 fn at_rest(body: &Body<f64>, what: &str) {
     assert_eq!(topo::validate_closed(body), Ok(()), "{what}: tier 2");
@@ -152,8 +177,12 @@ fn at_rest(body: &Body<f64>, what: &str) {
 
 /// Meshes `body` at `delta`, checks the mesh and returns its volume.
 fn meshed_volume(body: &Body<f64>, delta: f64, what: &str) -> f64 {
-    let mesh = mesh::tessellate(body, delta, tol())
-        .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the mesh is closed: {e:?}"));
     mesh::validate::signed_volume(&mesh)
@@ -269,7 +298,12 @@ fn a_degree_one_loft_that_changes_scale_is_its_frusta() {
         )
     });
     assert!(
-        lofted.side_faces.iter().flatten().all(|w| w.len() == 2),
+        lofted
+            .side_faces
+            .iter()
+            .flatten()
+            .flatten()
+            .all(|w| w.len() == 2),
         "every loop's walls are two slabs"
     );
     at_rest(&lofted.body, "holed, scaled");
@@ -295,7 +329,7 @@ fn a_degree_one_loft_that_changes_scale_is_its_frusta() {
     );
 }
 
-/// The structure: `[loop][segment][slab]` walls, each a single span in
+/// The structure: `[loop][segment][sub-arc][slab]` walls, each a single span in
 /// `v` on its own surface; one straight strut per slab; each interior
 /// section a ring on the placed sketch segments, between the walls of
 /// the slabs it divides; `V − E + F = 2`.
@@ -310,11 +344,14 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(lofted.side_faces.len(), 1, "{what}: one loop");
         assert_eq!(lofted.side_faces[0].len(), segs, "{what}: segments");
         let mut keys = Vec::new();
-        for (j, walls) in lofted.side_faces[0].iter().enumerate() {
-            assert_eq!(walls.len(), slabs, "{what}: segment {j}'s slabs");
-            for &w in walls {
+        let subs: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
+        assert_eq!(subs.len(), shape.walls(), "{what}: the sub-arc walls");
+        for (j, walls) in subs.iter().enumerate() {
+            assert_eq!(walls.len(), slabs, "{what}: wall {j}'s slabs");
+            for &w in *walls {
+                let w = w.unwrap();
                 let face = body.get_face(w).unwrap();
-                let Some(Surface::Nurbs(net)) = body.face_surface(w) else {
+                let Ok(Surface::Nurbs(net)) = body.face_surface(w) else {
                     panic!("{what}: wall {w:?} is a spline")
                 };
                 assert_eq!(
@@ -327,10 +364,16 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         }
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(keys.len(), segs * slabs, "{what}: one surface per wall");
-        for (j, struts) in lofted.seam_edges[0].iter().enumerate() {
+        assert_eq!(
+            keys.len(),
+            shape.walls() * slabs,
+            "{what}: one surface per wall"
+        );
+        let joints = lofted.joint_edges[0].iter().flatten();
+        for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
             for &e in struts {
+                let e = e.unwrap();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -345,9 +388,10 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         // The ring at each interior section: the edges between slab
         // `s − 1`'s and slab `s`'s wall of each segment.
         for s in 1..slabs {
-            for j in 0..segs {
-                let (below, above) = (lofted.side_faces[0][j][s - 1], lofted.side_faces[0][j][s]);
-                let shared = shared_edges(body, below, above);
+            for (j, walls) in subs.iter().enumerate() {
+                let (below, above) = (walls[s - 1].unwrap(), walls[s].unwrap());
+                let shared =
+                    topo::query::edges_between(body, below, above).expect("the wall below is live");
                 let [rim] = shared[..] else {
                     panic!("{what}: section {s}, segment {j}: walls share {shared:?}")
                 };
@@ -356,24 +400,76 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
                     matches!(c.carrier(), Curve3::Line(_) | Curve3::Circle(..)),
                     "{what}: section {s}'s rim {rim:?} is its placed sketch segment"
                 );
-                // Described in the row `v = 1` of the wall BELOW it. The
-                // slab above holds the rim too, on its row `v = 0`, so a
-                // description there would also certify; this pins the
-                // choice (one-segment loops included).
-                let chart = c.description().chart().unwrap_or_else(|| {
-                    panic!("{what}: section {s}'s rim {rim:?} is a chart image")
-                });
-                assert_eq!(
-                    chart.surface,
+                // The row `v = 1` of the wall BELOW it and `v = 0` of the
+                // wall above: stated as that row of both where the loft
+                // states it so, else in the wall below.
+                let (below_key, above_key) = (
                     body.get_face(below).unwrap().surface,
-                    "{what}: section {s}'s rim {rim:?} is described in the wall below it"
+                    body.get_face(above).unwrap().surface,
                 );
-                let (t0, t1) = c.params();
-                assert_eq!(
-                    chart.pcurve.eval(0.5 * (t0 + t1)).y,
-                    1.0,
-                    "{what}: section {s}'s rim {rim:?} lies on the row v = 1"
-                );
+                let mid = {
+                    let (t0, t1) = c.params();
+                    0.5 * (t0 + t1)
+                };
+                let held = lofted
+                    .one_wall_junctions
+                    .iter()
+                    .find(|(e, _)| *e == rim)
+                    .map(|&(_, why)| why);
+                match c.description() {
+                    geom_brep::EdgeDescription::Intersection {
+                        pair,
+                        selector:
+                            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)),
+                    } => {
+                        assert_eq!(
+                            held, None,
+                            "{what}: section {s}'s rim {rim:?} is a shared row, not held on one wall"
+                        );
+                        for (key, v, side) in [(below_key, 1.0, "below"), (above_key, 0.0, "above")]
+                        {
+                            let image = row.image_on(*pair, key).unwrap_or_else(|| {
+                                panic!("{what}: section {s}'s rim {rim:?} names the wall {side}")
+                            });
+                            assert_eq!(
+                                image.eval(mid).y,
+                                v,
+                                "{what}: section {s}'s rim {rim:?} lies on the row v = {v} of \
+                                 the wall {side}"
+                            );
+                        }
+                    }
+                    description => {
+                        let why = held.unwrap_or_else(|| {
+                            panic!(
+                                "{what}: section {s}'s rim {rim:?} is held on one wall, and the \
+                                 loft records why"
+                            )
+                        });
+                        if matches!(c.carrier(), Curve3::Circle(..)) {
+                            assert_eq!(
+                                why,
+                                sweep::OneWall::ArcRim,
+                                "{what}: section {s}'s arc rim {rim:?}"
+                            );
+                        }
+                        let chart = description.chart().unwrap_or_else(|| {
+                            panic!(
+                                "{what}: section {s}'s rim {rim:?} is a shared row or a chart \
+                                 image"
+                            )
+                        });
+                        assert_eq!(
+                            chart.surface, below_key,
+                            "{what}: section {s}'s rim {rim:?} is described in the wall below it"
+                        );
+                        assert_eq!(
+                            chart.pcurve.eval(mid).y,
+                            1.0,
+                            "{what}: section {s}'s rim {rim:?} lies on the row v = 1"
+                        );
+                    }
+                }
             }
         }
         let (v, e, f) = (
@@ -384,7 +480,11 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         #[allow(clippy::cast_possible_wrap)]
         let chi = v as i64 - e as i64 + f as i64;
         assert_eq!(chi, 2, "{what}: V − E + F, ({v}, {e}, {f})");
-        assert_eq!(f, 2 + segs * slabs, "{what}: two caps and the walls");
+        assert_eq!(
+            f,
+            2 + shape.walls() * slabs,
+            "{what}: two caps and the walls"
+        );
     }
 }
 
@@ -395,7 +495,7 @@ fn a_higher_degree_loft_keeps_one_wall_per_segment() {
     let sections: Vec<Section> = (0..4).map(|_| Shape::Square.section(1.0)).collect();
     for degree in [2, 3] {
         let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), degree, tol()).unwrap();
-        for walls in &lofted.side_faces[0] {
+        for walls in lofted.side_faces[0].iter().flatten() {
             assert_eq!(walls.len(), 1, "degree {degree}: one wall per segment");
         }
         assert_eq!(lofted.body.faces().count(), 6, "degree {degree}");
@@ -413,10 +513,15 @@ fn a_higher_degree_loft_keeps_one_wall_per_segment() {
 /// (`work/coincide/the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge.md`).
 /// That is a missing reading, not a property of the loft. When the
 /// ladder reads them, these assertions fail and are rewritten to expect
-/// the merge. The boolean's maximal-faces gate reads an operand the
-/// same way, so it passes too; what refuses the union is the boolean's
-/// spline-edge frontier, as on a two-section loft
-/// (`band_subdivided_side_walls`).
+/// the merge.
+///
+/// The boolean's maximal-faces gate reads an operand the same way, so
+/// it passes too, and since point containment's ray crosses spline faces
+/// (`geom_brep::curve_face::line_patch`, PR 7798) every operation with a
+/// cube across two of the slabs' sections builds. Each is tier-3 valid
+/// and measures its closed form: the loft is the box `[−1, 1]² × [0, 2]`,
+/// 8; the cube `[0.5, 1.5] × [−0.5, 0.5] × [0.3, 1.7]`, 1.4; their common
+/// part `[0.5, 1] × [−0.5, 0.5] × [0.3, 1.7]`, 0.7.
 #[test]
 fn the_output_stage_merge_keeps_every_slab_wall() {
     let zs = heights(4, "uniform");
@@ -431,18 +536,71 @@ fn the_output_stage_merge_keeps_every_slab_wall() {
         outcome.groups
     );
     assert_eq!(merged.faces().count(), lofted.body.faces().count());
-    let loft = finished("the loft", lofted.body, tol());
+    let t = tol();
+    let loft = finished("the loft", lofted.body, t);
     let cube = finished(
         "a cube",
-        brick::<f64>((0.5, 1.5), (-0.5, 0.5), (0.3, 1.7), tol()),
-        tol(),
+        brick::<f64>((0.5, 1.5), (-0.5, 0.5), (0.3, 1.7), t),
+        t,
     );
-    let err = topo::union(&loft, &cube, tol()).map(|_| ()).unwrap_err();
-    assert!(
-        !matches!(err, topo::BooleanError::NonMaximalFaces { .. }),
-        "the union refuses past the maximal-faces gate: {err:?}"
-    );
-    println!("degree-1 loft ∪ cube across two sections: {err:?}");
+    let volume = |body: &topo::AtRestBody<f64>| {
+        topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+            .expect("the body measures")
+            .met()
+            .expect("the measure settles")
+            .volume
+    };
+    let built = |run: Result<topo::BooleanResult<f64>, topo::BooleanError>, op: &str| {
+        let run = run.unwrap_or_else(|e| panic!("{op} builds: {e:?}"));
+        let body = run
+            .body()
+            .unwrap_or_else(|| panic!("{op} is not empty"))
+            .body
+            .clone();
+        assert_eq!(topo::validate_geometric(&body, t), Ok(()), "{op}: tier 3");
+        volume(&body)
+    };
+    let near = |x: f64, y: f64| (x - y).abs() < 1e-9;
+    let (common, joined) = (0.5 * 1.0 * 1.4, 8.0 + 1.4 - 0.5 * 1.0 * 1.4);
+    for (got, want, op) in [
+        (volume(&loft), 8.0, "the loft"),
+        (volume(&cube), 1.4, "the cube"),
+        (
+            built(topo::union(&loft, &cube, t), "loft ∪ cube"),
+            joined,
+            "loft ∪ cube",
+        ),
+        (
+            built(topo::union(&cube, &loft, t), "cube ∪ loft"),
+            joined,
+            "cube ∪ loft",
+        ),
+        (
+            built(topo::intersect(&loft, &cube, t), "loft ∩ cube"),
+            common,
+            "loft ∩ cube",
+        ),
+        (
+            built(topo::intersect(&cube, &loft, t), "cube ∩ loft"),
+            common,
+            "cube ∩ loft",
+        ),
+        (
+            built(topo::subtract(&loft, &cube, t), "loft ∖ cube"),
+            8.0 - common,
+            "loft ∖ cube",
+        ),
+        (
+            built(topo::subtract(&cube, &loft, t), "cube ∖ loft"),
+            1.4 - common,
+            "cube ∖ loft",
+        ),
+    ] {
+        assert!(
+            near(got, want),
+            "{op}: {got} against the closed form {want}"
+        );
+    }
 }
 
 /// A path sweep shares the assembly: at v-degree 1 through five
@@ -469,7 +627,7 @@ fn a_degree_one_path_sweep_is_one_wall_per_slab() {
             )
         });
     assert!(
-        swept.side_faces[0].iter().all(|w| w.len() == 4),
+        swept.side_faces[0].iter().flatten().all(|w| w.len() == 4),
         "four slabs a segment"
     );
     at_rest(&swept.body, "path sweep");
@@ -483,15 +641,13 @@ fn a_degree_one_path_sweep_is_one_wall_per_slab() {
 
 /// **An arc whose sub-arc count differs across the sections lofts at
 /// degree 1.** The arc wall carries every section's sub-arc structure,
-/// so the narrow interior arc reaches its row refined at the wide arcs'
-/// joints: uniform sub-arcs whose end weights are not one value, the
-/// same arc through each sub-arc's change of parameter, which its arc
-/// rim's image states (`Pcurve::IsoArc`'s `ends`). Every case builds
-/// and is at rest, and the first meshes to its integrated volume. The
-/// other two each carry a bulge-0 section, whose line rim on a creased
-/// wall meshes only at a δ whose chord points straddle no crease
-/// (`work/tesslane/a-line-rim-on-a-creased-loft-wall-does-not-mesh.md`), so
-/// they are not meshed here.
+/// so the loft cuts it at every section's joints, and the narrow
+/// interior arc reaches each of its walls refined there: a sub-arc whose
+/// end weights are not one value, the same arc through its change of
+/// parameter, which its arc rim's image states (`Pcurve::IsoArc`'s
+/// `ends`). A bulge-0 section's line is cut at the same joints, so no
+/// rim crosses a crease. Every case builds, is at rest, and meshes to
+/// its integrated volume at each δ.
 #[test]
 fn an_interior_arc_refined_by_its_neighbours_lofts() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -510,7 +666,7 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
         &[1.0, 0.2, 0.0, 0.7, 1.0],
         &[0.0, 1.0, 0.3, 0.0],
     ];
-    for (k, bulges) in cases.into_iter().enumerate() {
+    for bulges in cases {
         let what = format!("{bulges:?}");
         let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
         #[allow(clippy::cast_precision_loss)]
@@ -522,17 +678,112 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
             )
         });
         at_rest(&lofted.body, &what);
-        if k == 0 {
-            let (got, pad) = volume(&lofted.body);
-            let delta = 2e-3;
+        let (got, pad) = volume(&lofted.body);
+        for delta in [1e-3, 2e-3, 5e-3] {
             let v = meshed_volume(&lofted.body, delta, &what);
-            // Measured 4.5e-6 relative at this δ: the chords cut inside
-            // the one arc wall only, far under the 3δ a whole circle's
-            // mesh may lose.
+            // Measured from 2.2e-6 relative at δ 1e-3 to 8.4e-6 at 5e-3.
             assert!(
                 ((v - got) / got).abs() < 1e-5 + pad / got,
-                "{what}: mesh volume {v} vs integrated {got} ± {pad}"
+                "{what}, δ = {delta:e}: mesh volume {v} vs integrated {got} ± {pad}"
             );
         }
     }
+}
+
+/// **An arc refined at non-uniform breaks lofts at v-degree 2, and tier
+/// 3 refuses its mixed seams.** Bulges `tan(π/8)`, `tan 50°` and
+/// `tan 30°` put the +x side's arc at one, three and two sub-arcs, so
+/// its wall carries joints at `⅓`, `½` and `⅔`, and the loft cuts it
+/// into four walls. Each wall's rows are one rational-quadratic span,
+/// the narrow arcs' refined at end weights that are not one value, which
+/// the arc rim's image states. Every joint lies inside one smooth arc in
+/// every section, and the walls meet G1 at the section rows, but not
+/// between them: the v-interpolation does not keep the across-seam
+/// derivative ratio, so the seams crease up to about 4.7° between rows,
+/// and tier 3 refuses them `MixedDihedral`. That is a defect of the
+/// loft's construction, filed as
+/// `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`;
+/// this row pins the refusal until the loft builds the walls G1.
+#[test]
+fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let section = |b: f64| -> Section {
+        let chain = (0..4)
+            .map(|i| {
+                let (x, y) = corners[i];
+                (Point2::new(x, y), if i == 1 { b } else { 0.0 })
+            })
+            .collect();
+        vec![bulge_loop(chain)]
+    };
+    let bulges = [
+        (PI / 8.0).tan(),
+        50f64.to_radians().tan(),
+        30f64.to_radians().tan(),
+    ];
+    let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
+    let built = sweep::test_support::loft_body_construction::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        2,
+        tol(),
+    )
+    .expect("the varying arc lofts");
+    assert_eq!(
+        built.side_faces[0][1].len(),
+        4,
+        "the arc wall is cut at ⅓, ½ and ⅔"
+    );
+    let refused = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    assert!(
+        matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
+        if findings.as_slice().iter().all(|f| {
+            matches!(f, topo::ValidationError::MixedDihedral { .. })
+        })),
+        "the arc's seams refuse as mixed: {:?}",
+        refused.err()
+    );
+}
+
+/// **An interior section's line rim is one row of both slab walls**: a
+/// square through four sections at v-degree 1, its scale changing at
+/// each interior section, so the walls crease there. Each ring's rim is
+/// the row `v = 1` of the wall below and `v = 0` of the wall above,
+/// both nets holding it value for value, stated as that row of both
+/// (D2's structural selector), and no junction is held on one wall. Red
+/// where a line rim falls back to its one wall's image.
+#[test]
+fn an_interior_line_rim_is_one_row_of_both_slab_walls() {
+    let zs = heights(4, "jittered");
+    let lofted = loft(Shape::Square, &zs, |i| [1.0, 1.3, 0.9, 1.2][i]);
+    let body = &lofted.body;
+    assert_eq!(
+        lofted.one_wall_junctions,
+        [],
+        "every strut and rim is a shared row"
+    );
+    let walls: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
+    let mut rims = 0;
+    for s in 1..zs.len() - 1 {
+        for walls in &walls {
+            let (below, above) = (walls[s - 1].unwrap(), walls[s].unwrap());
+            let [rim] = topo::query::edges_between(body, below, above).unwrap()[..] else {
+                panic!("section {s}: the walls share one rim")
+            };
+            assert!(
+                matches!(
+                    body.stored_curve(rim).unwrap().description(),
+                    geom_brep::EdgeDescription::Intersection {
+                        selector: geom_brep::CurveSelector::Structural(
+                            geom_brep::Structural::SharedRow(_)
+                        ),
+                        ..
+                    }
+                ),
+                "section {s}'s rim {rim:?} is one row of both walls"
+            );
+            rims += 1;
+        }
+    }
+    assert_eq!(rims, 8, "two interior rings of four rims");
 }

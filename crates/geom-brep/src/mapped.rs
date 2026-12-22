@@ -23,18 +23,21 @@
 //! which would describe a surface, not a curve) are unrepresentable:
 //!
 //! - [`MappedSource::PlacedSegment`] — a sketch-plane segment under a
-//!   rigid placement: profile rim edges of caps, revolve meridians (the
-//!   placement pre-composes any rotation/translation of the sweep).
+//!   placement (an isometry, improper on a mirrored body): profile rim
+//!   edges of caps, revolve meridians (the placement pre-composes any
+//!   rotation/translation of the sweep).
 //! - [`MappedSource::ExtrudedPoint`] — a sketch point's trajectory under
 //!   a translation family: extrude side struts (lines).
 //! - [`MappedSource::RevolvedPoint`] — a sketch point's trajectory under
 //!   a rotation family: revolve latitude arcs (circles).
 //!
-//! Sketch segments use the profile's canonical segment form: the
-//! endpoints stored verbatim, and an arc's carrier and signed sweep as
-//! the one arc value the `profile` crate's segments also hold
-//! ([`geom_core::Arc2`]), so the sweep hands a validated arc across
-//! whole. The
+//! Sketch segments use the profile's canonical segment form: a line
+//! held once, its start and the stride its profile side records
+//! ([`SketchLine`]), so a line edge's description and its carrier read
+//! one line; and an arc's endpoints stored verbatim, its carrier and
+//! signed sweep the one arc value the `profile` crate's segments also
+//! hold ([`geom_core::Arc2`]), so the sweep hands a validated arc
+//! across whole. The
 //! **line/arc split is structural** ([`SketchSegment`]), mirroring the
 //! upstream trilean classification: by the time a description exists,
 //! straightness was already *decided* (profile validation), so
@@ -50,16 +53,146 @@
 //! is a construction invariant — and certification is exactly what
 //! makes it checked rather than trusted.
 
-use geom_core::{Affine3, Arc2, Point2, Point3, Real, Vec3};
+use geom_core::spline::SpanLocate;
+use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
 
-/// A 2-D sketch-plane segment in the canonical form (module docs):
-/// verbatim endpoints, and for an arc its carrier and signed sweep. The
-/// line/arc split is structural — decided upstream, never re-decided
-/// here.
+/// **A sketch line, held once**: its start and the stride from it, a
+/// unit director and a signed length, so its point at `s ∈ [0, 1]` is
+/// `start + (s·length)·director` ([`SketchLine::eval`]) and its far end
+/// is that at `s = 1`. The fields are private and two makers write
+/// them, so no line holds a far vertex beside a stride that could part
+/// from it:
+///
+/// - [`SketchLine::along`]: a side whose stride its profile minted, as
+///   the mint made it (a sweep's swept side; an importer's line laid on
+///   an axis it states). The carrier a sweep lays beside the
+///   description reads the same two values, so the two are one line.
+/// - [`SketchLine::through`]: a line stated from two points, its stride
+///   the chord's unit and norm from one read ([`UnitVec2::chord`]),
+///   refused where the two points are not decided apart
+///   ([`ChordRefusal`]).
+///
+/// The far end is the stride's: to rounding of the far vertex at `f64`,
+/// enclosed at `Interval` (a box wherever the director is a chord's
+/// quotient), as a form at `Sym`. A reader that wants the vertex as a
+/// point reads its own vertex: the skin lays its wall nets on the
+/// profile side's two vertices (`sweep::skin`).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct SketchLine<T: Real> {
+    start: Point2<T>,
+    director: UnitVec2<T>,
+    length: T,
+}
+
+impl<T: Real> SketchLine<T> {
+    /// **The line from `start` along a minted stride**: `director` and
+    /// `length` as one mint wrote them together (a profile side's
+    /// `profile::Stride`, or an axis and an extent the caller states as
+    /// exact). The caller holds the pair; this maker re-derives
+    /// nothing.
+    #[must_use]
+    pub fn along(start: Point2<T>, director: UnitVec2<T>, length: T) -> Self {
+        Self {
+            start,
+            director,
+            length,
+        }
+    }
+
+    /// The start (`s = 0`), verbatim.
+    #[must_use]
+    pub fn start(self) -> Point2<T> {
+        self.start
+    }
+
+    /// The unit director, start to end.
+    #[must_use]
+    pub fn director(self) -> UnitVec2<T> {
+        self.director
+    }
+
+    /// The signed length along the director, start to end.
+    #[must_use]
+    pub fn length(self) -> T {
+        self.length
+    }
+
+    /// `start + (s·length)·director`: the start itself at `s = 0`, the
+    /// stride's far end at `s = 1`.
+    #[must_use]
+    pub fn eval(self, s: T) -> Point2<T> {
+        self.start + self.director.get() * (s * self.length)
+    }
+}
+
+impl<T: SpanLocate> SketchLine<T> {
+    /// **The line from `a` to `b`**: its stride the chord `b − a`'s unit
+    /// and norm from one read ([`UnitVec2::chord`]), the quotient arm,
+    /// for a description stated from two points. Its `s = 1` is `b` to
+    /// the chord's rounding.
+    ///
+    /// # Errors
+    ///
+    /// [`ChordRefusal::NotApart`] where the chord's length is not
+    /// positive for every value the scalar stands for (two equal points;
+    /// an enclosure whose box holds zero; poison): such a chord has no
+    /// direction, and its unit would be NaN, or unbounded at `Interval`,
+    /// at every `s`. [`ChordRefusal::Unbounded`] where the length is
+    /// positive but not finite (an infinite end; a difference that
+    /// overflows): the unit is then NaN and the far end no point.
+    pub fn through(a: Point2<T>, b: Point2<T>) -> Result<Self, ChordRefusal> {
+        let (director, length) = UnitVec2::chord(b - a);
+        if !length.structure_positive() {
+            return Err(ChordRefusal::NotApart);
+        }
+        if !length.is_bounded() {
+            return Err(ChordRefusal::Unbounded);
+        }
+        Ok(Self::along(a, director, length))
+    }
+}
+
+/// **Why a line stated from two points has no stride**
+/// ([`SketchLine::through`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChordRefusal {
+    /// The two points are not decided apart: they coincide, or their
+    /// distance is not decided positive at the scalar's width.
+    NotApart,
+    /// The two points are apart by more than a length holds: an end is
+    /// not finite, or their difference overflows.
+    Unbounded,
+}
+
+impl core::fmt::Display for ChordRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NotApart => write!(
+                f,
+                "a sketch line's two ends coincide, or their distance is not decided at this \
+                 width, so it has no direction to run along; {}",
+                geom_core::COINCIDENCE_RECOURSE
+            ),
+            Self::Unbounded => write!(
+                f,
+                "a sketch line's two ends are farther apart than a length holds (an end is not \
+                 finite, or their difference overflows). Recourse: state the line's ends as \
+                 finite coordinates within the representation's range"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ChordRefusal {}
+
+/// A 2-D sketch-plane segment in the canonical form (module docs): a
+/// line held once ([`SketchLine`]), or an arc's verbatim endpoints,
+/// carrier and signed sweep. The line/arc split is structural — decided
+/// upstream, never re-decided here.
 ///
 /// This is the profile's segment as authored, and only that: a split
 /// edge's restriction lives on the description ([`MappedCurve::range`]),
-/// never in these fields, so `a` and `b` are always the authored ends.
+/// never in these fields, so they always state the authored side.
 ///
 /// An arc's fields are redundant by design — the endpoints lie on the
 /// carrier, and the sweep turns `a` into `b` about the centre — and
@@ -82,15 +215,10 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, Vec3};
 /// profile's arc, whose consistency validation holds (checked for a
 /// table, by construction for a constructed loop:
 /// `crates/profile/README.md`, "Where an arc's consistency is decided").
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum SketchSegment<T: Real> {
-    /// The straight chord from `a` to `b`; `s` sweeps it affinely.
-    Line {
-        /// Start point (s = 0), sketch-plane meters.
-        a: Point2<T>,
-        /// End point (s = 1).
-        b: Point2<T>,
-    },
+    /// The line ([`SketchLine`]); `s` sweeps it affinely.
+    Line(SketchLine<T>),
     /// The circular arc from `a` to `b` on `arc`'s carrier, turning
     /// through its signed sweep (positive counterclockwise), with
     /// 0 < |Δθ| ≤ 2π — a full turn closes on its start, `b = a` (D1).
@@ -107,19 +235,20 @@ pub enum SketchSegment<T: Real> {
 impl<T: Real> SketchSegment<T> {
     /// The point at normalized parameter `s ∈ [0, 1]` (module docs).
     ///
-    /// Line: `lerp(a, b, s)`. Arc: `a` rotated about the centre by
-    /// `s·sweep`, [`Arc2::point_from`] — exact at `s = 0`, within the
+    /// Line: [`SketchLine::eval`], the start itself at `s = 0` and the
+    /// stride's far end at `s = 1`. Arc: `a` rotated about the centre
+    /// by `s·sweep`, [`Arc2::point_from`] — exact at `s = 0`, within the
     /// rotation's rounding of `b` at `s = 1`. Those are the AUTHORED
     /// ends: a split edge evaluates this at its range's `u`
     /// ([`MappedCurve::eval`]), so its own ends carry that parameter's
     /// rounding (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
-    /// Endpoint authority is
-    /// held elsewhere: the topology's endpoints are the vertices, never
-    /// this evaluation, and certification meters the evaluation
-    /// against the carrier at every sample, `s = 1` included.
+    /// Endpoint authority is held elsewhere: the topology's endpoints
+    /// are the vertices, never this evaluation, and certification
+    /// meters the evaluation against the carrier at every sample,
+    /// `s = 1` included.
     pub fn eval(&self, s: T) -> Point2<T> {
         match *self {
-            SketchSegment::Line { a, b } => a.lerp(b, s),
+            SketchSegment::Line(line) => line.eval(s),
             SketchSegment::Arc { a, arc, .. } => arc.point_from(a, s),
         }
     }
@@ -134,7 +263,7 @@ impl<T: Real> SketchSegment<T> {
 /// [`MappedCurve::restrict`] narrows the range and leaves the sketch
 /// datum and the placement as built, so however often an edge is split
 /// its evaluation reads the authored source once.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct MappedCurve<T: Real> {
     /// The authoritative sketch entity under its map, whole.
     pub source: MappedSource<T>,
@@ -156,15 +285,23 @@ pub struct MappedCurve<T: Real> {
 /// (`profile::SketchPlane::from_frame`, over `geom_core::RigidMotion`)
 /// carries that decision with it while one assigned by hand carries
 /// only its own source's.
-#[derive(Clone, Copy, Debug)]
+///
+/// **A placement is an isometry, not always a rigid motion.** A sweep
+/// mints a proper one, but `topo`'s mirror composes its reflection into
+/// every description's `place` (`topo::transform`'s `map_mapped_curve`),
+/// so a mirrored body's descriptions carry a `place` of determinant −1.
+/// A reader that derives an orientation from `place` (an arc's sense, a
+/// strut's side) reads it reflected on such a body.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum MappedSource<T: Real> {
-    /// A sketch segment under a rigid placement — cap rims, revolve
+    /// A sketch segment under a placement — cap rims, revolve
     /// meridians (any sweep rotation/translation is pre-composed into
     /// `place`).
     PlacedSegment {
         /// The authoritative sketch-plane source.
         segment: SketchSegment<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
     },
     /// A sketch point's trajectory under a translation family — extrude
@@ -172,7 +309,8 @@ pub enum MappedSource<T: Real> {
     ExtrudedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The **full** extrusion vector (meters) of the whole strut:
         /// its normalized parameter 1 lands at the far end.
@@ -184,7 +322,8 @@ pub enum MappedSource<T: Real> {
     RevolvedPoint {
         /// The authoritative sketch point.
         point: Point2<T>,
-        /// The rigid placement of the sketch plane in 3-space.
+        /// The placement of the sketch plane in 3-space: an isometry,
+        /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
         /// The revolution axis; its direction is normalized internally by
         /// the rotation (`Affine3::rotate_point_about_axis`'s documented
@@ -210,7 +349,7 @@ pub enum MappedSource<T: Real> {
 /// range: an unrestricted description evaluates in exactly the
 /// unrestricted form at every scalar, and a caller can tell an exact
 /// start from a computed one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct SubRange<T: Real> {
     start: Option<T>,
     span: Option<T>,
@@ -239,6 +378,37 @@ impl<T: Real> SubRange<T> {
     /// whole range's `1`.
     pub fn span(self) -> Option<T> {
         self.span
+    }
+
+    /// `u` at station `i` of `n` of this range: `start + span·(i/n)`,
+    /// the share formed at `T` from the two integers and each absent
+    /// term dropped as [`Self::at`] drops it, so the whole range's
+    /// station is the rational itself. The range's own station: it
+    /// holds a start and a span, never a far end to hand
+    /// [`Real::station`].
+    ///
+    /// A schedule that names an end assigns it: station `0` is
+    /// [`Self::at`] of zero and station `n` is [`Self::at`] of one, the
+    /// nodes every other reader of the range's ends builds (`0/n = 0`
+    /// and `n/n = 1` are identities of the integers, not a test of any
+    /// rounding). At `Sym` a fact registered on the range's end is
+    /// stated on that node, and reaches no other spelling of it.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0` and on `i > n`, a schedule's broken precondition:
+    /// what returns is a point of the range.
+    pub fn station(self, i: u32, n: u32) -> T {
+        assert!(n > 0, "SubRange::station: {i} of {n}, a share of nothing");
+        assert!(
+            i <= n,
+            "SubRange::station: {i} of {n}, a point off the span"
+        );
+        self.at(match i {
+            0 => T::zero(),
+            _ if i == n => T::one(),
+            _ => T::integer(i) / T::integer(n),
+        })
     }
 
     /// `u` at normalized parameter `s`: `start + span·s`, each absent
@@ -321,6 +491,16 @@ impl<T: Real> MappedCurve<T> {
     pub fn eval(&self, s: T) -> Point3<T> {
         self.source.eval(self.range.at(s))
     }
+
+    /// The described point at station `i` of `n` of this edge's range
+    /// ([`SubRange::station`]): the source there.
+    ///
+    /// # Panics
+    ///
+    /// As [`SubRange::station`].
+    pub fn at_station(&self, i: u32, n: u32) -> Point3<T> {
+        self.source.eval(self.range.station(i, n))
+    }
 }
 
 impl<T: Real> MappedSource<T> {
@@ -340,7 +520,7 @@ impl<T: Real> MappedSource<T> {
                 angle,
             } => {
                 let p = place_point(place, point);
-                Affine3::rotate_point_about_axis(axis.origin, axis.dir, u * angle, p)
+                Affine3::rotate_point_about_axis(axis.origin, axis.dir.get(), u * angle, p)
             }
         }
     }
@@ -358,18 +538,110 @@ mod tests {
 
     use super::*;
 
+    /// A schedule that names an end assigns it: at `Sym` the range's
+    /// station `n` of `n` is the very node [`SubRange::at`] of one
+    /// builds and station `0` the node of zero, so a fact registered on
+    /// the range's end reaches the station. An interior station is the
+    /// integers' quotient.
     #[test]
-    fn line_segment_sweeps_the_chord() {
-        let seg = SketchSegment::Line {
-            a: Point2::new(1.0, 2.0),
-            b: Point2::new(3.0, -2.0),
+    fn a_ranges_end_stations_are_its_end_nodes_at_sym() {
+        use geom_core::{Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
         };
+        let ((), _) = geom_core::sym::with_session(budget, || {
+            let range =
+                SubRange::<Sym<f64>>::whole().restrict(Sym::opaque(0.25), Sym::opaque(0.75));
+            for n in [1_u32, 3, 8] {
+                assert_eq!(range.station(n, n).node(), range.at(Sym::one()).node());
+                assert_eq!(range.station(0, n).node(), range.at(Sym::zero()).node());
+            }
+            let third = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
+            assert_eq!(range.station(1, 3).node(), range.at(third).node());
+        });
+    }
+
+    #[test]
+    fn line_segment_sweeps_its_stride() {
+        let seg = SketchSegment::Line(SketchLine::along(
+            Point2::new(1.0, 2.0),
+            geom_core::UnitVec2::exact_y_sensed(geom_core::ArcSweep::Cw),
+            4.0,
+        ));
         let p0 = seg.eval(0.0);
         let p1 = seg.eval(1.0);
-        assert_eq!((p0.x, p0.y), (1.0, 2.0));
-        assert_eq!((p1.x, p1.y), (3.0, -2.0));
+        assert_eq!((p0.x, p0.y), (1.0, 2.0), "the start is `a`");
+        assert_eq!(
+            (p1.x, p1.y),
+            (1.0, -2.0),
+            "the end is `a + length·director`"
+        );
         let pm = seg.eval(0.5);
-        assert_eq!((pm.x, pm.y), (2.0, 0.0));
+        assert_eq!(
+            (pm.x, pm.y),
+            (1.0, 0.0),
+            "the middle is half the length along"
+        );
+        let chord = SketchLine::through(Point2::new(1.0, 2.0), Point2::new(4.0, 6.0))
+            .expect("two distinct points");
+        let p1 = chord.eval(1.0);
+        assert_eq!((p1.x, p1.y), (4.0, 6.0), "a 3-4-5 chord's end, bit for bit");
+    }
+
+    /// **A line through two points not decided apart is refused at its
+    /// maker**: equal points at `f64`, and at `Interval` a pair whose
+    /// chord's box holds zero, where the chord's unit is NaN (or
+    /// unbounded) at every `s`, `s = 0` included. Two points apart by
+    /// one ulp, and two boxes decided apart, make a line.
+    #[test]
+    fn a_line_through_coincident_points_is_refused() {
+        let p = Point2::new(0.3, -1.7);
+        assert_eq!(
+            SketchLine::through(p, p).map(|_| ()),
+            Err(ChordRefusal::NotApart)
+        );
+        let q = Point2::new(f64::from_bits(0.3_f64.to_bits() + 1), -1.7);
+        assert!(SketchLine::through(p, q).is_ok(), "one ulp apart is apart");
+        let poisoned = Point2::new(f64::NAN, -1.7);
+        assert_eq!(
+            SketchLine::through(p, poisoned).map(|_| ()),
+            Err(ChordRefusal::NotApart),
+            "a poisoned end names no direction"
+        );
+        use geom_core::Interval;
+        let at = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+        let a = Point2::new(at(0.0, 0.0), at(0.0, 0.0));
+        let straddles = Point2::new(at(-1e-9, 1e-9), at(0.0, 0.0));
+        assert_eq!(
+            SketchLine::through(a, straddles).map(|_| ()),
+            Err(ChordRefusal::NotApart),
+            "a box whose chord holds zero"
+        );
+        let apart = Point2::new(at(1.0, 1.0 + 1e-9), at(0.0, 0.0));
+        assert!(SketchLine::through(a, apart).is_ok(), "a box decided apart");
+    }
+
+    /// **A line through two points farther apart than a length holds is
+    /// refused at its maker** ([`ChordRefusal::Unbounded`]): an infinite
+    /// end, and two finite ends whose difference overflows. Each would
+    /// otherwise make a line with a NaN director and an infinite length.
+    #[test]
+    fn a_line_through_an_unbounded_chord_is_refused() {
+        let a = Point2::new(1.0, 2.0);
+        assert_eq!(
+            SketchLine::through(a, Point2::new(f64::INFINITY, 2.0)).map(|_| ()),
+            Err(ChordRefusal::Unbounded),
+            "an infinite end"
+        );
+        assert_eq!(
+            SketchLine::through(Point2::new(-1e308, 2.0), Point2::new(1e308, 2.0)).map(|_| ()),
+            Err(ChordRefusal::Unbounded),
+            "a difference that overflows"
+        );
+        let wide = SketchLine::through(Point2::new(-4e307, 2.0), Point2::new(4e307, 2.0))
+            .expect("a difference that fits");
+        assert!(wide.length().is_finite(), "its length is a number");
     }
 
     /// The quarter circle from (1, 0) to (0, 1) on the unit circle,
@@ -438,7 +710,7 @@ mod tests {
             place: Affine3::identity(),
             axis: geom::Line {
                 origin: Point3::origin(),
-                dir: Vec3::unit_y(),
+                dir: geom_core::UnitVec3::exact_y(),
             },
             angle: PI,
         });
@@ -460,10 +732,10 @@ mod tests {
         // keep the check exact.
         let place = Affine3::translation(Vec3::new(0.0, 0.0, 3.0));
         let mc = MappedCurve::whole(MappedSource::PlacedSegment {
-            segment: SketchSegment::Line {
-                a: Point2::new(0.0, 0.0),
-                b: Point2::new(1.0, 0.0),
-            },
+            segment: SketchSegment::Line(
+                SketchLine::through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0))
+                    .expect("two distinct points"),
+            ),
             place,
         });
         let p = mc.eval(0.5);

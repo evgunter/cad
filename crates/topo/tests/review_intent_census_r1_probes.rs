@@ -42,29 +42,18 @@ fn recorded(body: &Body<f64>) -> topo::RecordedAtRest {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     )
 }
 
-fn is_face_pair(r: &topo::Coincidence) -> bool {
-    r.cells.iter().all(|c| {
-        matches!(
-            c,
-            topo::RowCell::Result {
-                cell: topo::Cell::Face(_)
-            }
-        )
-    })
+fn is_face_pair(r: &topo::OwnRow) -> bool {
+    r.cells.iter().all(|c| matches!(c, topo::Cell::Face(_)))
 }
 
-fn kinds(r: &topo::Coincidence) -> [&'static str; 2] {
+fn kinds(r: &topo::OwnRow) -> [&'static str; 2] {
     r.cells.map(|c| match c {
-        topo::RowCell::Result { cell } => match cell {
-            topo::Cell::Face(_) => "face",
-            topo::Cell::Edge(_) => "edge",
-            topo::Cell::Vertex(_) => "vertex",
-        },
-        _ => "other",
+        topo::Cell::Face(_) => "face",
+        topo::Cell::Edge(_) => "edge",
+        topo::Cell::Vertex(_) => "vertex",
     })
 }
 
@@ -142,7 +131,12 @@ fn two_blocks(az: (f64, f64), bz: (f64, f64)) -> Body<f64> {
 fn flush(body: &Body<f64>) -> topo::FlushAtRest {
     let groups: BTreeMap<SolidKey, u32> = body.solids().map(|(s, _)| s).zip(0..).collect();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    <f64 as topo::AtRestPolicy>::flush_at_rest(body, &|s| groups.get(&s).copied(), band)
+    <f64 as topo::AtRestPolicy>::flush_at_rest(
+        body,
+        &|s| groups.get(&s).copied(),
+        band,
+        Tol::witness(),
+    )
 }
 
 /// **Coincident side walls are no flush pair.** Two blocks of two
@@ -193,8 +187,7 @@ fn r1_the_heat_sinks_fin_walls_are_no_flush_rows_in_either_order() {
 /// **The heat sink itself**: a base plate united with a fin sunk into
 /// it, and the same fin placed again as its own solid. The instance's
 /// four side walls share a 0.75-tall area with the union's: no flush
-/// pair. Red if one is reported (`perf12_census_goldens`' heat_sink
-/// rows).
+/// pair. Red if one is reported (the corpus heat sink's case).
 #[test]
 fn r1_a_fin_instance_over_its_united_copy_is_no_flush_row() {
     let tol = Tol::witness();

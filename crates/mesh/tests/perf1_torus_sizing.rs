@@ -41,7 +41,6 @@ use mesh::tessellate;
 use mesh::validate::check_mesh;
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, revolve};
-use topo::Body;
 use topo::chart::Chart;
 
 /// The unit's minor radius; `R/r` and `δ/r` are the sweep's axes.
@@ -52,7 +51,7 @@ const MINOR: f64 = 1.0;
 /// (`V = π` each), the full circle's two rim vertex circles at
 /// `φ = ±π/2`, and on a partial sweep two planar caps whose edges are
 /// meridian semicircles.
-fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
+fn tube(major: f64, sweep: Revolution<f64>) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(major, -MINOR), 1.0),
         (Point2::new(major, MINOR), 1.0),
@@ -60,7 +59,6 @@ fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
     revolve(&validated(vec![lp]), axis_y(), sweep, Tol::witness())
         .unwrap()
         .body
-        .into_body()
 }
 
 /// The derivation's steps, re-derived: `h_u = √(4δ/((1+β)(R+r)))`,
@@ -72,8 +70,12 @@ fn steps(delta: f64, major: f64) -> (f64, f64) {
     ((share / a).sqrt(), (share / MINOR).sqrt())
 }
 
-fn cap(h: f64) -> f64 {
-    h.min(FRAC_PI_4)
+/// `h`, asserted under `π/4` so the restated count is the kernel's: `π/4`
+/// is a sufficient bound under the angular cap, not the cap
+/// (`mesh::sizing::turn_step` is `pub(crate)`, so this file cannot ask it).
+fn uncapped(h: f64) -> f64 {
+    assert!(h < FRAC_PI_4, "a step {h} the angular cap may bind on");
+    h
 }
 
 fn count(span: f64, h: f64) -> usize {
@@ -113,7 +115,7 @@ fn sweep_row(major: f64, delta: f64, sweep: Revolution<f64>) {
     let mesh = tessellate(&body, delta, Tol::witness()).unwrap();
     assert_eq!(check_mesh(&mesh), Ok(()), "R/r {major} delta {delta}");
     let (hu, hv) = steps(delta, major);
-    let (nu, nv) = (count(uspan, cap(hu)), count(PI, cap(hv)));
+    let (nu, nv) = (count(uspan, uncapped(hu)), count(PI, uncapped(hv)));
     let label = format!("R/r {major} delta {delta} sweep {uspan:.3} (nu {nu}, nv {nv})");
 
     let mut worst: f64 = 0.0;
@@ -182,19 +184,18 @@ fn sweep_row(major: f64, delta: f64, sweep: Revolution<f64>) {
             .unwrap()
             .certified()
             .unwrap();
-        let Curve3::Circle(geom::Circle {
-            frame: geom::Frame { axis, .. },
-            ..
-        }) = *curve.carrier()
-        else {
+        let Curve3::Circle(the_circle) = *curve.carrier() else {
             continue;
         };
+        let carrier_frame = the_circle.frame();
+        let axis = carrier_frame.axis();
         let mut on_torus = None;
         for hek in [edge.he_plus, edge.he_minus] {
             let lp = body.get_half_edge(hek).unwrap().parent_loop;
             let fk = body.get_loop(lp).unwrap().face;
             let surface = body.face_surface(fk).unwrap();
-            if let Surface::Torus { axis: taxis, .. } = *surface {
+            if let Surface::Torus { frame, .. } = *surface {
+                let taxis = frame.axis();
                 on_torus = Some(taxis);
             }
         }
@@ -239,24 +240,6 @@ fn sweep_row(major: f64, delta: f64, sweep: Revolution<f64>) {
 /// full tube (seams and rims).
 #[test]
 fn torus_sizing_sweep_is_sound_tight_and_on_the_ideal() {
-    // Pinned since PR 5728 (limb 2 for every carrier): at ε = 1e-12 a
-    // unit-scale tube (extent 2.24) refuses as limb 2's kernel limit on its
-    // torus, bound 1.75e-11. Whether that is an accepted kernel limit or a
-    // regression is the question of
-    // `work/shell/main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728`;
-    // until it closes, the row stops there, and the pin goes red the day the
-    // row passes.
-    test_utils::kernel_limit::pinned_row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the torus sizing sweep",
-        torus_sizing_sweep_is_sound_tight_and_on_the_ideal_row,
-    );
-}
-
-/// The row [`torus_sizing_sweep_is_sound_tight_and_on_the_ideal`]
-/// runs, under its pin.
-fn torus_sizing_sweep_is_sound_tight_and_on_the_ideal_row() {
     for major in [1.2, 2.0, 30.0 / 7.0, 10.0, 50.0] {
         for delta in [3e-2, 3e-3] {
             sweep_row(major, delta, Revolution::Partial(PI / 4.0));

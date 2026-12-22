@@ -14,6 +14,11 @@ use geom_core::{Interval, Tol};
 
 use super::*;
 
+/// A tangent plane's reach stated exactly, for a row.
+fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
+    geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness tolerance is a band")
 }
@@ -56,10 +61,8 @@ fn cylinder<T: Real>(p: Point3<T>, axis: Vec3<T>, r: f64) -> geom::Surface<T> {
 /// `r` behind `p` along the unit `out`, square to `axis`.
 fn cylinder_behind<T: Real>(p: Point3<T>, r: f64, out: Vec3<T>, axis: Vec3<T>) -> geom::Surface<T> {
     geom::Surface::Cylinder {
-        origin: p - out * T::from_f64(r),
-        axis,
-        radius: T::from_f64(r),
-        u_ref: out,
+        frame: geom::Frame::new(p - out * T::from_f64(r), axis, out),
+        radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
     }
 }
 
@@ -80,12 +83,20 @@ fn corner<T: Decide>(
         bend: v(-0.5, 0.0, 0.0),
     };
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds: ends.map(bend),
         spur: false,
     };
-    FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a corner's piece")
+    FaceSector::tangent(
+        surface,
+        geom_brep::FaceSense::of_same_sense(sense),
+        m,
+        p,
+        fan,
+        band(),
+    )
+    .expect("a corner's piece")
 }
 
 /// The two faces of one lens about `p`, on the wedge from `d0` round
@@ -157,14 +168,15 @@ fn whole<T: Decide>(p: Point3<T>, m: Vec3<T>) -> TangentPiece<T> {
 /// `surface` holding `p` inside it.
 fn whole_on<T: Decide>(p: Point3<T>, surface: geom::Surface<T>, m: Vec3<T>) -> TangentPiece<T> {
     let fan = TangentFan::Inside {
-        reach: T::from_f64(2.0),
+        reach: ex(2.0),
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    FaceSector::tangent(surface, true, m, p, fan, band()).expect("a whole tangent plane")
+    FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a whole tangent plane")
 }
 
 fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
-    rest::one_material(&Link::of_tangent(p, pieces).expect("a link"), band())
+    rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
 /// **A lens is the void or the sliver its sheets bend to.** Where the
@@ -323,10 +335,12 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let near_rod = |up: f64, keys| {
             let (rod, _) = rod_and_bore(p, 1.0);
             let twin = geom::Surface::Cylinder {
-                origin: p - v::<T>(1.0, 0.0, 0.0),
-                axis: v(0.0, tilt.cos(), tilt.sin()),
-                radius: T::from_f64(1.0),
-                u_ref: v(1.0, 0.0, 0.0),
+                frame: geom::Frame::new(
+                    p - v::<T>(1.0, 0.0, 0.0),
+                    v(0.0, tilt.cos(), tilt.sin()),
+                    v(1.0, 0.0, 0.0),
+                ),
+                radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
             };
             let (d0, d1) = quarter::<T>([0.0, 0.0, up]);
             lens(p, (rod, twin), (d0, d1), keys)
@@ -345,8 +359,8 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: v(0.0, dir, 0.0),
-                reach: T::from_f64(2.0),
+                along: UnitVec3::squared(v(0.0, dir, 0.0)),
+                reach: ex(2.0),
                 edge: Bound {
                     edge,
                     line: true,
@@ -359,14 +373,14 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let flush = vec![
             along(
                 cylinder(p, v(0.0, 1.0, 0.0), 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 v(1.0, 0.0, 0.0),
                 1.0,
                 own[0],
             ),
             along(
                 cylinder(p, v(0.0, 1.0, 0.0), 2.0),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 v(-1.0, 0.0, 0.0),
                 -1.0,
                 own[1],
@@ -380,10 +394,12 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         // their curve's tangent. Each refuses on that bound.
         let psi = 60f64.to_radians();
         let turned = geom::Surface::Cylinder {
-            origin: p - v::<T>(1.0 + (2.0 * psi).sin(), 0.0, 0.0),
-            axis: v(0.0, -psi.sin(), psi.cos()),
-            radius: T::from_f64(1.0 + (2.0 * psi).sin()),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                p - v::<T>(1.0 + (2.0 * psi).sin(), 0.0, 0.0),
+                v(0.0, -psi.sin(), psi.cos()),
+                v(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture_at(1.0 + (2.0 * psi).sin(), geom_core::Tol::witness()),
         };
         let one: Vec<_> = lens(
             p,
@@ -460,9 +476,7 @@ fn flat<T: Decide>(
     ends: [EdgeKey; 2],
 ) -> TangentPiece<T> {
     let surface = geom::Surface::Plane {
-        origin: p,
-        normal: m,
-        u_ref: m.cross(v::<T>(1.0, 0.3, 0.7)).normalize(),
+        frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let line = |edge| Bound {
         edge,
@@ -471,12 +485,13 @@ fn flat<T: Decide>(
         bend: Vec3::zero(),
     };
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds: ends.map(line),
         spur: false,
     };
-    FaceSector::tangent(surface, true, m, p, fan, band()).expect("a planar corner")
+    FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+        .expect("a planar corner")
 }
 
 /// A box corner at `p` whose edge `a` runs along `(0, 0.3, 1)`, on the
@@ -583,18 +598,17 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
         };
         let top = flat(p, v(0.0, 0.0, 1.0), (x, -x), [k[0], k[1]]);
         let wall = geom::Surface::Cylinder {
-            origin: p - n,
-            axis: v(1.0, 0.0, 0.0),
-            radius: T::from_f64(1.0),
-            u_ref: v(0.0, 0.0, 1.0),
+            frame: geom::Frame::new(p - n, v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0)),
+            radius: geom::Radius::fixture_at(1.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Corner {
-            d0: -x,
-            d1: x,
+            d0: Dir::row(-x),
+            d1: Dir::row(x),
             bounds: [line(k[1]), line(k[0])],
             spur: false,
         };
-        let side = FaceSector::tangent(wall, true, n, p, fan, band()).expect("the wall");
+        let side = FaceSector::tangent(wall, geom_brep::FaceSense::ALONG, n, p, fan, band())
+            .expect("the wall");
         let got = read(p, vec![top, side]);
         assert!(
             matches!(got, TouchVerdict::Rest(_)),
@@ -650,17 +664,16 @@ fn thorn<T: Decide>(
     .into_iter()
     .map(|(m, ends)| {
         let surface = geom::Surface::Plane {
-            origin: p,
-            normal: m,
-            u_ref: m.cross(v(1.0, 0.3, 0.7)).normalize(),
+            frame: geom::Frame::new(p, m, m.cross(v(1.0, 0.3, 0.7)).normalize()),
         };
         let fan = TangentFan::Corner {
-            d0: d,
-            d1: d,
+            d0: Dir::row(d),
+            d1: Dir::row(d),
             bounds: ends,
             spur: false,
         };
-        let piece = FaceSector::tangent(surface, true, m, p, fan, band()).expect("a horn");
+        let piece = FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
+            .expect("a horn");
         assert!(
             matches!(piece, TangentPiece::Horn(_)),
             "a horn of the thorn"
@@ -909,20 +922,26 @@ fn corner_along<T: Decide>(
     bounds: [Bound<T>; 2],
 ) -> TangentPiece<T> {
     let fan = TangentFan::Corner {
-        d0,
-        d1,
+        d0: Dir::row(d0),
+        d1: Dir::row(d1),
         bounds,
         spur: false,
     };
-    FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a corner's piece")
+    FaceSector::tangent(
+        surface,
+        geom_brep::FaceSense::of_same_sense(sense),
+        m,
+        p,
+        fan,
+        band(),
+    )
+    .expect("a corner's piece")
 }
 
 /// The plane through `p` of outward unit `m`.
 fn plane<T: Real>(p: Point3<T>, m: Vec3<T>) -> geom::Surface<T> {
     geom::Surface::Plane {
-        origin: p,
-        normal: m,
-        u_ref: m.cross(v::<T>(1.0, 0.3, 0.7)).normalize(),
+        frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     }
 }
 
@@ -1262,10 +1281,12 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
         // `x`: it bends `sin²30°/2` along `z`, its arc `cos²30°/2` along `y`.
         let psi = 30f64.to_radians();
         let turned = geom::Surface::Cylinder {
-            origin: p - v::<T>(2.0, 0.0, 0.0),
-            axis: v(0.0, psi.sin(), psi.cos()),
-            radius: T::from_f64(2.0),
-            u_ref: v(1.0, 0.0, 0.0),
+            frame: geom::Frame::new(
+                p - v::<T>(2.0, 0.0, 0.0),
+                v(0.0, psi.sin(), psi.cos()),
+                v(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture_at(2.0, geom_core::Tol::witness()),
         };
         let mut off = lune(p, [1.0, 2.0], 1.0, true, one);
         let arc = curve(k[2], v::<T>(-psi.cos().powi(2) / 2.0, 0.0, 0.0));
@@ -1318,19 +1339,28 @@ fn a_lune_the_bends_do_not_decide_is_not_read<T: Decide>() {
         // A cylinder along `x` under the floor, tangent to it at `p`,
         // its material above: in the cut along `y` a line below the cap.
         let under = geom::Surface::Cylinder {
-            origin: p - v::<T>(0.0, 0.0, 3.0),
-            axis: v(1.0, 0.0, 0.0),
-            radius: T::from_f64(3.0),
-            u_ref: v(0.0, 0.0, 1.0),
+            frame: geom::Frame::new(
+                p - v::<T>(0.0, 0.0, 3.0),
+                v(1.0, 0.0, 0.0),
+                v(0.0, 0.0, 1.0),
+            ),
+            radius: geom::Radius::fixture_at(3.0, geom_core::Tol::witness()),
         };
         let fan = TangentFan::Inside {
-            reach: T::from_f64(2.0),
+            reach: ex(2.0),
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let mut crowded = lune(p, [1.0, 2.0], 1.0, true, one);
         crowded.push(
-            FaceSector::tangent(under, false, v(0.0, 0.0, -1.0), p, fan, band())
-                .expect("a whole sheet"),
+            FaceSector::tangent(
+                under,
+                geom_brep::FaceSense::AGAINST,
+                v(0.0, 0.0, -1.0),
+                p,
+                fan,
+                band(),
+            )
+            .expect("a whole sheet"),
         );
         assert_eq!(
             read(p, crowded),
@@ -1507,10 +1537,8 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::Sunk => (cylinder_behind(p, r, x, z), false, -1.0 / r),
         Ridge::Ball | Ridge::BallTip => (
             geom::Surface::Sphere {
-                center: p + x * T::from_f64(r),
-                radius: T::from_f64(r),
-                axis: z,
-                u_ref: -x,
+                frame: geom::Frame::new(p + x * T::from_f64(r), z, -x),
+                radius: geom::Radius::fixture_at(r, geom_core::Tol::witness()),
             },
             true,
             1.0 / r,
@@ -1519,10 +1547,12 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
             let alpha = core::f64::consts::FRAC_PI_6;
             (
                 geom::Surface::Cone {
-                    apex: p - z * T::from_f64(3.0),
-                    axis: x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
-                    half_angle: T::from_f64(alpha),
-                    u_ref: y,
+                    frame: geom::Frame::new(
+                        p - z * T::from_f64(3.0),
+                        x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
+                        y,
+                    ),
+                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
                 },
                 true,
                 1.0 / (3.0 * alpha.tan()),
@@ -1550,10 +1580,8 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::BallFloor => whole_on(
             p,
             geom::Surface::Sphere {
-                center: p - x * two,
-                radius: two,
-                axis: z,
-                u_ref: x,
+                frame: geom::Frame::new(p - x * two, z, x),
+                radius: geom::Radius::fixture(two, geom_core::Tol::witness()),
             },
             x,
         ),
@@ -1632,7 +1660,7 @@ fn a_sheet_on_a_planar_face_along_a_line_is_the_void_its_bend_opens<T: Decide>(i
     for (at, p) in apexes::<T>().into_iter().enumerate() {
         // A kilometre off on `Interval` at the finest band, a turned
         // link's own rays read in band of its own planes
-        // (`work/restread/a-turned-link-a-kilometre-off-reads-its-own-rays-in-band-on-interval.md`).
+        // (`work/censusread/a-turned-link-a-kilometre-off-reads-its-own-rays-in-band-on-interval.md`).
         // Taken only by the readings that reach that leg: a turned ridge
         // that rests, and the four refusals named below.
         let fine = interval && at == 1 && Tol::witness().eps() <= 1e-12;
@@ -1787,18 +1815,17 @@ fn tacnode<T: Decide>(
     let ep = raw::<T>(0.0, 1.0, 0.0);
     let tm = raw::<T>(-a.sin(), 0.0, a.cos());
     let torus = geom::Surface::Torus {
-        center: p - raw::<T>(rr + r * a.cos(), 0.0, r * a.sin()),
-        axis: raw(0.0, 0.0, 1.0),
-        major_radius: T::from_f64(rr),
-        minor_radius: T::from_f64(r),
-        u_ref: raw(1.0, 0.0, 0.0),
+        frame: geom::Frame::new(
+            p - raw::<T>(rr + r * a.cos(), 0.0, r * a.sin()),
+            raw(0.0, 0.0, 1.0),
+            raw(1.0, 0.0, 0.0),
+        ),
+        ring: geom::RingTorus::fixture_at(rr, r, geom_core::Tol::witness()),
     };
     let k1 = a.cos() / (rr + r * a.cos());
     let cylinder = geom::Surface::Cylinder {
-        origin: p - n * T::from_f64(1.0 / k1),
-        axis: tm,
-        radius: T::from_f64((1.0 / k1).abs()),
-        u_ref: n,
+        frame: geom::Frame::new(p - n * T::from_f64(1.0 / k1), tm, n),
+        radius: geom::Radius::fixture_at((1.0 / k1).abs(), geom_core::Tol::witness()),
     };
     let pinch = curve(k[0], n * T::from_f64(k1) + tm * T::from_f64(0.385));
     let arc = curve(k[1], -n);

@@ -202,7 +202,7 @@
 //! # fn run() -> Result<(), topo::EulerOpError> {
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! let seg = body.mev_line(
 //!     MevSite::Lone { r#loop: seed.r#loop },
 //!     Point3::new(1.0, 0.0, 0.0),
@@ -232,6 +232,7 @@
 //! # run().unwrap();
 //! ```
 
+#[cfg(test)]
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Decide, Point3};
 
@@ -396,6 +397,16 @@ const KEMR_DELTA: ArenaDelta = ArenaDelta {
     ..ArenaDelta::ZERO
 };
 
+/// What [`Body::cycles_site`] proves of a [`MekrSite::Cycles`]: its two
+/// half-edges, live, and the one face their two loops bound.
+pub(crate) struct CyclesSite {
+    target_live: Live,
+    target_data: crate::entity::HalfEdge,
+    ring_live: Live,
+    ring_data: crate::entity::HalfEdge,
+    face: FaceKey,
+}
+
 /// What [`Body::kfmrh`](crate::construction::Construct::kfmrh)'s precondition phase proved and decided, for
 /// its surgery to write.
 struct KfmrhPlan<T: geom_core::Real> {
@@ -449,6 +460,9 @@ impl<T: geom_core::Real> KfmrhPlan<T> {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::kemr`](crate::construction::Construct::kemr) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator: each side's closing joint takes the sum of the two
+    // elements it bridges; where it kills a null edge and the loop it releases would miss a row, it
+    // refuses `KeysOnly` before mutating
     pub(crate) fn kemr(
         &mut self,
         he1: HalfEdgeKey,
@@ -464,6 +478,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kemr_minting`](crate::construction::Construct::kemr_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — `kemr` with a band: where `kemr` refuses `KeysOnly`, the two
+    // sides it leaves are walked and what they miss is minted (`Body::plan_released_rows`)
     pub(crate) fn kemr_minting(
         &mut self,
         he1: HalfEdgeKey,
@@ -708,10 +724,12 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mekr`](crate::construction::Construct::mekr) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator: `mev`'s site mint over the one face whose ring it
+    // merges
     pub(crate) fn mekr(
         &mut self,
         site: MekrSite,
-        curve: EdgeCurveSpec<T>,
+        curve: impl Into<NewCurve<T>>,
         tol: Tol,
     ) -> Result<MekrResult, EulerOpError>
     where
@@ -719,7 +737,7 @@ impl<T: Decide> Body<T> {
     {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
-        let created = self.mekr_with(site, NewCurve::Given(curve), tol)?;
+        let created = self.mekr_with(site, curve.into(), tol)?;
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEKR, "mekr");
         Ok(created)
@@ -753,6 +771,7 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::mekr_chord`](crate::construction::Construct::mekr_chord) forwards to;
     /// documented there.
+    // pcurve-posture: Maintains — Euler operator (sugar over `mekr`)
     pub(crate) fn mekr_chord(
         &mut self,
         site: MekrSite,
@@ -771,6 +790,11 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh`](crate::construction::Construct::kfmrh) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — Euler operator, and a loop re-parenting: `f2`'s demoted outer
+    // loop keeps its rows where `f1` is on the same chart (`Body::same_chart`) and the same side of
+    // it (`Body::sides_agree`) and loses them where it is not (`Body::drop_rows_on_chart_change`);
+    // where they do not stand and `f1`'s rows were complete on an analytic chart it refuses
+    // `KeysOnly` before mutating, and a spline chart keeps the drop
     pub(crate) fn kfmrh(&mut self, f1: FaceKey, f2: FaceKey) -> Result<KfmrhResult, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -787,6 +811,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh_minting`](crate::construction::Construct::kfmrh_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kfmrh` with a band: where `kfmrh` refuses `KeysOnly`, `f1` is
+    // re-minted with the demoted loop walked in its chart (`Body::plan_moved_rows`)
     pub(crate) fn kfmrh_minting(
         &mut self,
         f1: FaceKey,
@@ -806,6 +832,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::kfmrh_describing`](crate::construction::Construct::kfmrh_describing) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `kfmrh_minting` with the demoted loop's re-descriptions: a
+    // re-description keeps its edge's carrier and interval, so the rows `kfmrh_minting` leaves
+    // stand
     pub(crate) fn kfmrh_describing(
         &mut self,
         f1: FaceKey,
@@ -1100,6 +1129,9 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::ring_move`](crate::construction::Construct::ring_move) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — ring surgery: re-parents a ring, mints no half-edge, carries or
+    // drops the ring's rows by whether the two faces are on one chart, and refuses `KeysOnly` where
+    // they do not stand on a complete target — see `kfmrh`
     pub(crate) fn ring_move(
         &mut self,
         ring: LoopKey,
@@ -1115,6 +1147,8 @@ impl<T: Decide> Body<T> {
 
     /// The door [`Construct::ring_move_minting`](crate::construction::Construct::ring_move_minting) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — `ring_move` with a band: where `ring_move` refuses `KeysOnly`,
+    // the target is re-minted with the ring walked in its chart — see `kfmrh_minting`
     pub(crate) fn ring_move_minting(
         &mut self,
         ring: LoopKey,
@@ -1373,9 +1407,7 @@ impl<T: Decide> Body<T> {
     /// and tier 3 reports it (`MissingCache` per rowless half-edge). A
     /// CURVED one that stores none — never minted, its whole boundary
     /// the moved loop or run, or emptied by the site mint — is the
-    /// producer's closing mint's to re-derive; left at rest without it,
-    /// tier 3 re-derives the face and reports it unminted, or the
-    /// refusal its derivation meets. The drop buys a body that no
+    /// finish's to complete. The drop buys a body that no
     /// longer HOLDS the wrong row for `props`, the tessellator or
     /// `loop_windings` to read.
     ///
@@ -1397,16 +1429,27 @@ impl<T: Decide> Body<T> {
     /// two faces on one chart, `surface`**, of senses `from` and `to`. An
     /// element on the chart's singular set is the turn on the face's
     /// side (`crate::joint`), so it stands where the two senses agree,
-    /// or the chart has no singular set to turn at. Where it does not,
+    /// or the chart has no singular point to turn at (a spline net's
+    /// collapsed side is not one: its joint is an ordinary element, the
+    /// same at either sense). Where it does not,
     /// the door treats the loop's rows as it treats rows about another
     /// chart: dropped, and re-minted by its band door
     /// ([`Body::plan_moved_rows`]). Which joints are on the set is a
     /// decision at a band, so no door restates them without one.
-    pub(crate) fn sides_agree(&self, surface: SurfaceKey, from: bool, to: bool) -> bool {
+    pub(crate) fn sides_agree(
+        &self,
+        surface: SurfaceKey,
+        from: geom_brep::FaceSense,
+        to: geom_brep::FaceSense,
+    ) -> bool {
         from == to
-            || !self
-                .get_surface(surface)
-                .is_some_and(crate::pcurves::has_singular_set)
+            || !self.get_surface(surface).is_ok_and(|s| {
+                geom_brep::chart_singularity::singular_points(s)
+                    .iter()
+                    .any(|(which, _)| {
+                        !matches!(which, geom_brep::chart_singularity::Singularity::Side(_))
+                    })
+            })
     }
 
     /// Do these two surface keys hold one DESCRIPTION, so a pcurve
@@ -1428,7 +1471,7 @@ impl<T: Decide> Body<T> {
             return true;
         }
         match (self.get_surface(a), self.get_surface(b)) {
-            (Some(x), Some(y)) => one_payload(x, y),
+            (Ok(x), Ok(y)) => one_payload(x, y),
             _ => false,
         }
     }
@@ -1445,7 +1488,12 @@ impl<T: Decide> Body<T> {
             FaceSurface::Shared { key, .. } => self.same_chart(from, *key),
             FaceSurface::New { surface, .. } => self
                 .get_surface(from)
-                .is_some_and(|own| one_payload(own, surface)),
+                .is_ok_and(|own| one_payload(own, surface)),
+            FaceSurface::Slot { slot, .. } => slot.described().is_ok_and(|surface| {
+                self.get_surface(from)
+                    .is_ok_and(|own| one_payload(own, surface))
+            }),
+            FaceSurface::Pending { .. } => false,
         }
     }
 
@@ -1468,24 +1516,14 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         // ---- Preconditions. ----
-        let (target_live, target_data) = self.resolve_half_edge_live(target, Arg("target"))?;
-        let (ring_live, ring_data) = self.resolve_half_edge_live(ring, Arg("ring"))?;
-        let target_loop = target_data.parent_loop;
-        let ring_loop = ring_data.parent_loop;
-        if target_loop == ring_loop {
-            return Err(EulerOpError::SameLoop {
-                r#loop: target_loop,
-            });
-        }
-        let face_key = self.claimed_cycle(target, target_loop).face;
-        let ring_loop_data = self.claimed_cycle(ring, ring_loop);
-        if ring_loop_data.face != face_key {
-            return Err(EulerOpError::NotSameFace {
-                target: target_loop,
-                ring: ring_loop,
-            });
-        }
-        self.check_ring_not_outer(face_key, ring_loop)?;
+        let CyclesSite {
+            target_live,
+            target_data,
+            ring_live,
+            ring_data,
+            face: face_key,
+        } = self.cycles_site(target, ring)?;
+        let (target_loop, ring_loop) = (target_data.parent_loop, ring_data.parent_loop);
         // The ring's full cycle (bounded, D9): reparented wholesale, and
         // its last member (= prev(ring)) is a splice point.
         let (ring_members, ring_last) = self.ring_cycle(ring);
@@ -1500,30 +1538,22 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            None,
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
-            [face_key; 2],
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus → target … prev(target).
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target_loop],
             |body| {
                 let target_side = body.site_cycle_from(target, target_loop);
                 let ring_side = ring_members.iter().map(|m| m.key());
                 Ok(body.mekr_site(face_key, target_loop, ring_loop, ring_side, target_side))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, new);
         // Reparent the whole ring cycle into the target loop.
         for &moved in &ring_members {
             let Some(he) = self.get_half_edge_mut(moved.key()) else {
@@ -1580,6 +1610,9 @@ impl<T: Decide> Body<T> {
         }
         let face_key = self.claimed_cycle(target, target_loop).face;
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };
@@ -1600,29 +1633,21 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            None,
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
-            [face_key; 2],
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus → target … prev(target).
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target_loop],
             |body| {
                 let target_side = body.site_cycle_from(target, target_loop);
                 Ok(body.mekr_site(face_key, target_loop, ring, [], target_side))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, new);
         // Splice: … prev(target) → he_plus → he_minus → target … (the
         // strut shape, re-created; inverse of kemr's ring-side-empty
         // case).
@@ -1664,6 +1689,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1690,29 +1718,21 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            None,
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
-            [face_key; 2],
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target],
             |body| {
                 let ring_side = ring_members.iter().map(|m| m.key());
                 Ok(body.mekr_site(face_key, target, ring_loop, ring_side, Vec::new()))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, new);
         for &moved in &ring_members {
             let Some(he) = self.get_half_edge_mut(moved.key()) else {
                 unreachable!(
@@ -1762,6 +1782,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let target_data = lookup(&self.loops, target, EntityId::Loop, Arg("target"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: u } = target_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: target });
         };
@@ -1770,6 +1793,9 @@ impl<T: Decide> Body<T> {
             return Err(EulerOpError::SameLoop { r#loop: target });
         }
         let ring_data = lookup(&self.loops, ring, EntityId::Loop, Arg("ring"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: w } = ring_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: ring });
         };
@@ -1789,26 +1815,18 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            None,
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
-            [face_key; 2],
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target],
             |body| Ok(body.mekr_site(face_key, target, ring, [], Vec::new())),
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, new);
         // The two halves form the whole cycle: u → w → u (the segment
         // loop — inverse of kemr's both-empty case).
         self.link_half_edges(he_plus, he_minus, None);
@@ -1829,6 +1847,46 @@ impl<T: Decide> Body<T> {
     // ------------------------------------------------------------------
     // Shared mekr internals
     // ------------------------------------------------------------------
+
+    /// [`MekrSite::Cycles`]' refusals of its site, read and written
+    /// nowhere: both half-edges resolve, in two loops of one face, the
+    /// ring's not its outer.
+    ///
+    /// # Errors
+    ///
+    /// [`BadArgument::Stale`],
+    /// [`EulerOpError::SameLoop`], [`EulerOpError::NotSameFace`],
+    /// [`EulerOpError::RingIsOuter`].
+    pub(crate) fn cycles_site(
+        &self,
+        target: HalfEdgeKey,
+        ring: HalfEdgeKey,
+    ) -> Result<CyclesSite, EulerOpError> {
+        let (target_live, target_data) = self.resolve_half_edge_live(target, Arg("target"))?;
+        let (ring_live, ring_data) = self.resolve_half_edge_live(ring, Arg("ring"))?;
+        let target_loop = target_data.parent_loop;
+        let ring_loop = ring_data.parent_loop;
+        if target_loop == ring_loop {
+            return Err(EulerOpError::SameLoop {
+                r#loop: target_loop,
+            });
+        }
+        let face = self.claimed_cycle(target, target_loop).face;
+        if self.claimed_cycle(ring, ring_loop).face != face {
+            return Err(EulerOpError::NotSameFace {
+                target: target_loop,
+                ring: ring_loop,
+            });
+        }
+        self.check_ring_not_outer(face, ring_loop)?;
+        Ok(CyclesSite {
+            target_live,
+            target_data,
+            ring_live,
+            ring_data,
+            face,
+        })
+    }
 
     /// The shared face-side precondition: the loop named as the ring
     /// must not be `face`'s outer loop. `face` is the one `ring`'s
@@ -1932,7 +1990,7 @@ impl<T: Decide> Body<T> {
     }
 
     /// `mekr`'s mint phase (documented minting order: curve — the
-    /// certified `EdgeCurve` from the attachment gate — edge,
+    /// new edge's entry from the gate, a carrier or none — edge,
     /// `he_plus`, `he_minus`). Both halves land in the target loop;
     /// `next`/`prev` are provisional for the caller's splice.
     fn mekr_mint(
@@ -1941,10 +1999,10 @@ impl<T: Decide> Body<T> {
         u: VertexKey,
         w: VertexKey,
         target_loop: LoopKey,
-        certified: geom_brep::EdgeCurve<T>,
+        new: crate::euler::NewEdge<T>,
     ) -> (CurveKey, EdgeKey, Live, Live) {
         let provenance = Provenance::Mekr { site };
-        let curve = self.add_curve(certified);
+        let curve = self.add_new_edge_curve(new);
         let edge = self.mint_edge(curve, &provenance);
         let (he_plus, he_minus) =
             self.mint_halves(edge, (u, target_loop), (w, target_loop), &provenance);
@@ -2431,7 +2489,7 @@ mod tests {
             prov(),
         );
         body.get_solid_mut(solid).unwrap().shells.push(shell);
-        let surface = body.add_surface(crate::fixtures::test_surface(p(0.0)));
+        let surface = body.add_pending_surface();
         let lp = body.add_loop(
             Loop {
                 boundary: LoopBoundary::Cycle { first: h1 },
@@ -2441,7 +2499,7 @@ mod tests {
         );
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -3049,7 +3107,7 @@ mod tests {
     /// doctest construction): two faces sharing two edges.
     fn ops_pillow() -> (Body<f64>, MvfsCreated, MevCreated, MefCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -3096,7 +3154,7 @@ mod tests {
         // Shared surface (every mef face shares mvfs's): kept, and the
         // op reports it kept it.
         assert_eq!(result.killed_surface, None);
-        assert_eq!(body.surfaces().count(), 1);
+        assert_eq!(body.surface_slots().count(), 1);
         // The loop SURVIVES — repointed and demoted, with its birth
         // record intact (kfmrh mints nothing and rewrites no records).
         let ring = body.get_loop(split.r#loop).unwrap();
@@ -3142,7 +3200,7 @@ mod tests {
             },
             prov(),
         );
-        let surface = t.body.add_surface(crate::fixtures::test_surface(p(9.0)));
+        let surface = t.body.add_pending_surface();
         let lp = t.body.add_loop(
             Loop {
                 boundary: LoopBoundary::Empty { vertex: v },
@@ -3152,7 +3210,7 @@ mod tests {
         );
         let face_c = t.body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -3177,7 +3235,7 @@ mod tests {
         // Face C's private surface was orphaned by the kill and removed
         // (geometry hygiene).
         assert_eq!(result.killed_surface, Some(surface));
-        assert!(t.body.get_surface(surface).is_none());
+        assert!(t.body.get_surface(surface).err() == Some(crate::SurfaceMiss::Stale));
     }
 
     #[test]
@@ -3190,7 +3248,7 @@ mod tests {
         // A second mvfs is a second solid+shell in the same body:
         // cross-SOLID kfmrh stays a typed error (M3 PR 1 lifted only
         // the same-solid cross-shell case, as shell fusion).
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossSolid {
             f1: seed.face,
             f2: other.face,
@@ -3216,7 +3274,7 @@ mod tests {
     /// plant their corruption on top of it.
     fn fused_two_shell_body() -> (Body<f64>, MvfsCreated, MvfsCreated) {
         let (mut body, seed, _seg, _split) = ops_pillow();
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let first_solid = body.solid_of_face(seed.face).unwrap();
         crate::fixtures::refile_shells(&mut body, other.solid, first_solid);
         (body, seed, other)
@@ -3387,7 +3445,7 @@ mod tests {
             b.ring_move(kill.ring, dead_face).unwrap_err()
         });
         // Cross-shell destination: a second solid's face.
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossShell {
             f1: seed.face,
             f2: other.face,
@@ -3497,7 +3555,9 @@ mod tests {
         // first member, is last and wins.
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {

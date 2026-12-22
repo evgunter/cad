@@ -1,4 +1,4 @@
-//! CERT-N1 R1 reviewer probes — adversarial `map_scalar` battery.
+//! CERT-N1 R1 reviewer probes — adversarial a walk battery.
 //!
 //! Independent of the lane's fixtures: extreme weight ratios, degree 5
 //! with interior multiplicity `p − 1`, a closed rational circle, a 2-D
@@ -75,7 +75,7 @@ fn params() -> Vec<f64> {
 #[test]
 fn n1r1_dual_lift_matches_source_everywhere() {
     for (name, c) in [("brutal", brutal_curve()), ("circle", full_circle())] {
-        let cd = c.map_scalar(Dual::constant);
+        let cd = c.fixture_at(Dual::constant);
         for t in params() {
             let q = c.eval(t);
             let d = c.deriv(t);
@@ -144,7 +144,7 @@ fn n1r1_curve2_lift_matches_source() {
     ];
     let weights = vec![1.0, 1e9, 1e-9, 5.0, 1.0];
     let c = NurbsCurve2::new(knots, control, weights).unwrap();
-    let cd = c.map_scalar(Dual::constant);
+    let cd = c.fixture_at(Dual::constant);
     for t in params() {
         let q = c.eval(t);
         let d = c.deriv(t);
@@ -162,11 +162,10 @@ fn n1r1_curve2_lift_matches_source() {
     }
 }
 
-/// A described net with ONE poisoned control point lifts to a described
-/// net (never the benign placeholder), and `is_placeholder` answers the
-/// same before and after the lift.
+/// A described net with ONE poisoned control point poisons the lifted
+/// curve at exactly the parameters it poisons the source.
 #[test]
-fn n1r1_partly_poisoned_net_is_not_the_placeholder() {
+fn n1r1_partly_poisoned_net_lifts_its_poison() {
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = vec![
         Point3::new(2.0, 0.0, 0.0),
@@ -175,15 +174,7 @@ fn n1r1_partly_poisoned_net_is_not_the_placeholder() {
     ];
     let weights = vec![1.0, 1.0, 1.0];
     let c = NurbsCurve3::new(knots, control, weights).unwrap();
-    assert!(
-        !c.is_placeholder(),
-        "source: one poison point is not the placeholder"
-    );
-    let cd: NurbsCurve3<Dual64> = c.map_scalar(Dual::constant);
-    assert!(
-        !cd.is_placeholder(),
-        "a partly-poisoned described net lifted to the benign placeholder"
-    );
+    let cd: NurbsCurve3<Dual64> = c.fixture_at(Dual::constant);
     // At t = 1 the poisoned control point has zero basis weight, but the
     // evaluator's fixed association still touches it, so poison is
     // permitted to spread; what must NOT happen is silent finiteness at
@@ -200,10 +191,6 @@ fn n1r1_partly_poisoned_net_is_not_the_placeholder() {
             assert_eq!(p.x.value.to_bits(), q.x.to_bits(), "t={t}");
         }
     }
-    // The placeholder itself survives the lift at the enum level.
-    let ph: Curve3<f64> = Curve3::nurbs_placeholder();
-    let phd: Curve3<Dual64> = ph.map_scalar(Dual::constant);
-    assert!(matches!(&phd, Curve3::Nurbs(n) if n.is_placeholder()));
 }
 
 /// A surface lift: value, both first partials, both second partials and
@@ -233,7 +220,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
     let s = NurbsSurface::new(ku, kv, control, weights).unwrap();
     let se = Surface::Nurbs(std::sync::Arc::new(s.clone()));
-    let sd: Surface<Dual64> = se.map_scalar(Dual::constant);
+    let sd: Surface<Dual64> = se.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     let grid = [0.0, 0.2, 0.5, 0.6, 0.75, 1.0];
     for &u in &grid {
         for &v in &grid {
@@ -277,11 +264,12 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
 }
 
-/// The composition `map_scalar(Interval::from_f64).map_scalar(
+/// The composition `the walk(Interval::from_f64).the walk(
 /// Dual::constant)` reaches the same object the retired hand
 /// re-spelling built, field for field.
 mod interval_probes {
     use super::*;
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Bounds, Interval, Vec3};
 
     fn contains(e: Interval, x: f64) -> bool {
@@ -294,7 +282,7 @@ mod interval_probes {
     #[test]
     fn n1r1_interval_lift_encloses_source_with_exact_width() {
         for (name, c) in [("brutal", brutal_curve()), ("circle", full_circle())] {
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.included::<geom_core::Interval>();
             // The lift itself adds NO width: every control coordinate is
             // a degenerate interval.
             for p in ci.control() {
@@ -351,23 +339,22 @@ mod interval_probes {
         let c = Curve3::circle(
             Point3::new(1.0, -2.0, 0.5),
             Vec3::new(0.0, 0.0, 1.0),
-            2.25,
+            geom_core::Size::fixture(2.25),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let composed = c.map_scalar(Interval::from_f64).map_scalar(Dual::constant);
-        let lifted = c.map_scalar(Interval::from_f64);
-        let Curve3::Circle(geom::Circle {
-            frame:
-                geom::Frame {
-                    origin: center,
-                    axis,
-                    u_ref,
-                },
-            radius,
-        }) = lifted
-        else {
+        let composed = c
+            .fixture_at(geom_core::lift::Embed)
+            .fixture_at(geom_core::lift::Stated(Dual::constant));
+        let lifted = c.fixture_at(geom_core::lift::Embed);
+        let Curve3::Circle(conic_k) = lifted else {
             panic!("fixture is a circle")
         };
+        let (center, axis, u_ref) = (
+            conic_k.frame().origin(),
+            conic_k.frame().axis(),
+            conic_k.frame().u_ref(),
+        );
+        let radius = conic_k.radius();
         let hand: Curve3<Dual<Interval>> = Curve3::circle(
             Point3::new(
                 Dual::constant(center.x),
@@ -379,7 +366,7 @@ mod interval_probes {
                 Dual::constant(axis.y),
                 Dual::constant(axis.z),
             ),
-            Dual::constant(radius),
+            geom_core::Size::fixture(Dual::constant(radius)),
             Vec3::new(
                 Dual::constant(u_ref.x),
                 Dual::constant(u_ref.y),
@@ -393,17 +380,5 @@ mod interval_probes {
         assert_eq!(a.x.value.lo().to_bits(), b.x.value.lo().to_bits());
         assert_eq!(a.x.deriv.hi().to_bits(), b.x.deriv.hi().to_bits());
         assert_eq!(a.z.value.hi().to_bits(), b.z.value.hi().to_bits());
-    }
-
-    /// The placeholder lifts to the placeholder at the INTERVAL scalar
-    /// too — the lane's row only covers the dual lane.
-    #[test]
-    fn n1r1_placeholder_lifts_to_placeholder_at_interval() {
-        let ph: Curve3<f64> = Curve3::nurbs_placeholder();
-        let phi: Curve3<Interval> = ph.map_scalar(Interval::from_f64);
-        assert!(matches!(&phi, Curve3::Nurbs(n) if n.is_placeholder()));
-        let sph: Surface<f64> = Surface::nurbs_placeholder();
-        let sphi: Surface<Interval> = sph.map_scalar(Interval::from_f64);
-        assert!(matches!(&sphi, Surface::Nurbs(n) if n.is_placeholder()));
     }
 }

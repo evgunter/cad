@@ -89,7 +89,7 @@ fn one_body(label: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64)
         "{label}: tier 3"
     );
     assert_eq!(
-        topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+        topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
         Ok(()),
         "{label}: tier 3′"
     );
@@ -171,17 +171,18 @@ fn the_waisted_body_against_its_copy_refuses_at_the_line_cone_lane() {
             .and_then(|g| g.certified())
             .map(|c| c.carrier().clone());
         let (
-            Some(geom::Surface::Cone {
-                axis, half_angle, ..
+            Ok(geom::Surface::Cone {
+                frame, half_angle, ..
             }),
             Some(geom::Curve3::Line(geom::Line { dir, .. })),
         ) = (surface, carrier)
         else {
             panic!("{label}: a line edge against a cone face");
         };
+        let axis = frame.axis();
         // The line × cone quadratic's lead coefficient is
         // `(d̂·a)² − cos²α`: zero, the lane's degenerate pose.
-        let lead = (dir.normalize().dot(axis)).powi(2) - half_angle.cos().powi(2);
+        let lead = (dir.get().normalize().dot(axis)).powi(2) - half_angle.cos().powi(2);
         assert!(
             lead.abs() < 1e-12,
             "{label}: the refused edge runs parallel to a generator of the face's cone: {lead}"
@@ -230,7 +231,7 @@ fn a_copy_moved_within_or_past_the_band_builds_right_or_refuses() {
                     }
                     Ok(BooleanResult::Body(bb)) => {
                         assert_eq!(
-                            topo::validate_pseudomanifold(&bb.body, &bb.contacts, tol()),
+                            topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()),
                             Ok(()),
                             "{label}: tier 3′"
                         );

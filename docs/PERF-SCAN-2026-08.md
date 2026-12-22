@@ -3,7 +3,7 @@
 **Status: REPORT ONLY. Nothing here is ratified, nothing is a
 commitment, and no code was changed.** This is a survey, requested by
 Ev, of where this kernel's time actually goes — read against
-`docs/PERF-PLAN.md`, whose ranking was written at M3-start against the
+`work/perf/plan.md`, whose ranking was written at M3-start against the
 M2 codebase and is now three milestones stale in specific, checkable
 ways (§6). Where this report contradicts PERF-PLAN, PERF-PLAN is the
 older document, not the wrong one by fiat; §6 says which claims expired
@@ -723,7 +723,9 @@ Two invariants sit loop levels too deep:
   `(cand, cs)` but sits two levels deeper, doing 2 `Surface::cloned()`
   and, on curved pairs, a full section classification. Hoisting takes it
   from O(|open|²) to O(|open|) calls. The same hoist is available at
-  `:822`.
+  `:822`. (Since PR 9734 `germ_section_frame` is gone with the frame
+  lane: `partners` reads `germ_section` and, for a germ no carried
+  section holds, `germ_locus`, at the same depth.)
 
 **Fix:** hoist both; bucket `open` by `(a_face, b_face)` once so the scan
 is per-bucket (the filter at `:561`/`:809` rejects nearly everything);
@@ -1293,7 +1295,7 @@ codebase. Four of its six entries have moved. This is not a criticism of
 the doc — it labelled itself advisory and dated — but the ranking is
 cited as if current, so the deltas should be written down.
 
-**These corrections have been annotated into `docs/PERF-PLAN.md` itself
+**These corrections have been annotated into `work/perf/plan.md` itself
 (2026-08-14), as dated `[STALE …]` / `[SUPERSEDED …]` / `[STATUS …]`
 markers beside each expired claim.** The original prose was left intact
 — that doc's value is partly as a record of what was believed at

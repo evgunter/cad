@@ -17,9 +17,8 @@
 //!   that reached the construction — the spec's acceptance row asks for
 //!   a one-entry envelope where only one crossing sits in the windows,
 //!   so the envelope adds no noise;
-//! - a refusal that names NO corner — the pair-level conditions, the
-//!   M8 conditioning gate — outranks the envelope and reaches the
-//!   caller as itself;
+//! - a refusal that names NO corner — the pair-level conditions —
+//!   outranks the envelope and reaches the caller as itself;
 //! - the ORDER is presentation. The rows pin that it is a function of
 //!   the anchors and that it is stable across repeats; nothing pins
 //!   that a caller may read meaning into which entry came first.
@@ -363,69 +362,6 @@ fn the_envelope_replays_and_its_order_follows_the_anchors() {
     );
 }
 
-/// **C4 at EVERY band: the M8 conditioning gate ABORTS the resolve, and
-/// the twin corner's build never masks it.**
-///
-/// `review_s2`'s pin of the same gate is ε-keyed to 1e-12 — at the
-/// other two bands its mined geometry refuses one gate earlier — so a
-/// mutant that demotes the abort to the whole-pair slot stays green
-/// there at the default band and at 1e-6. This row closes that: it
-/// authors a rung where the gate fires AND the pair's other crossing
-/// would build, so what the abort buys is exactly what the row sees.
-///
-/// **Why the far carrier is scaled by ε.** The least lever the band
-/// supports goes as 1/ε, while whether the twin crossing builds moves
-/// with the scene's own scale; the rung where both hold at once
-/// therefore MOVES with the band, and a fixed one would pin the abort
-/// at one ε and nothing at the others — the defect this row exists to
-/// remove. Scaling the far carrier with ε keeps the same rung at every
-/// band: measured, the gate fires at 1e-6, 1e-9 and 1e-12 alike, and
-/// demoting the `return` to the whole-pair slot silently BUILDS at all
-/// three.
-///
-/// The assertion is the bare variant — not an envelope, not an entry —
-/// because a corner whose tangent point the band cannot certify is a
-/// fact about the run's conditioning, not about one crossing of a
-/// pair.
-#[test]
-fn the_offset_lever_gate_aborts_the_resolve_at_every_band() {
-    let far = 1.0e4 * (Tol::witness().eps() / 1.0e-9);
-    let err = arc_arc(0.0, far, 1.0, 1.0, 3.0, 1.0, -1.0, 1.0, 0.5)
-        .expect_err("a collapsed offset lever must refuse at every band");
-    let PathError::FilletOffsetLeverTooShort {
-        side,
-        carrier_radius,
-        offset_radius,
-        least_lever,
-        margin,
-    } = err
-    else {
-        panic!(
-            "the conditioning gate must reach the caller as itself, never as an envelope \
-             entry and never behind the twin corner's build: {err:?}"
-        )
-    };
-    assert_eq!(
-        side,
-        profile::FilletLeg::Outgoing,
-        "the gate measures the outgoing leg's offset lever"
-    );
-    assert!(
-        (carrier_radius - 1.0).abs() < 0.1,
-        "the exposed carrier is the unit one, got {carrier_radius}"
-    );
-    assert!(
-        offset_radius > 0.0,
-        "rho is positive here — this is the conditioning gate, not the enclosing class \
-         (rho {offset_radius})"
-    );
-    assert!(
-        least_lever > offset_radius && margin < 0.0,
-        "the gate fires because the lever is under the least the band supports \
-         (rho {offset_radius}, least {least_lever}, margin {margin})"
-    );
-}
-
 /// The three anchor points [`anchors_moved`] authors: the incoming
 /// ray's own anchor (shared) and the two outgoing anchors.
 fn anchors_of() -> (Point2<f64>, Point2<f64>, Point2<f64>) {
@@ -448,15 +384,16 @@ fn anchors_of() -> (Point2<f64>, Point2<f64>, Point2<f64>) {
 /// Red if the pair names the narrower lever, or names one per corner.
 #[test]
 fn a_pairs_radius_levers_fold_into_moving_the_anchor() {
+    use geom_core::{Dimension, Told};
     use profile::{
-        FilletLeg, FilletLegCarrier, LegFit, LeverValue, NoCornerReason, OverrunLegs,
-        path::CornerRefusal,
+        FilletLeg, FilletLegCarrier, LegFit, NoCornerReason, OverrunLegs, path::CornerRefusal,
     };
-    let leg = |setback: f64, available: f64| LegFit {
-        carrier: FilletLegCarrier::Line,
-        setback,
-        available,
+    let leg = |setback: f64, available: f64| {
+        LegFit::new(FilletLegCarrier::Line, setback, available, 5e-10)
     };
+    let length = |x: f64| Told::given(&x, Dimension::Length);
+    let radius_lever =
+        Told::at_most_within(&0.225, &(0.3 * (0.3 - 5e-10) / 0.4), Dimension::Length);
     // The straight pair's numbers at the default row's exact-fit reach
     // of 5·10⁻¹⁰ m: the outgoing anchor fits exactly from 0.4 m to
     // 0.4 + 5·10⁻¹⁰ m, and the radius from 0.3·(0.3 − 5·10⁻¹⁰)/0.4 to
@@ -466,24 +403,21 @@ fn a_pairs_radius_levers_fold_into_moving_the_anchor() {
         reason: CornerReason::AnchorOutsideTrimmedExtent {
             legs: [leg(0.4, 1.0), leg(0.4, 0.3)],
             overrun: OverrunLegs::One(FilletLeg::Outgoing),
-            fit_reach: 5e-10,
-            radius_at_anchor: Some(LeverValue {
-                boundary: 0.225,
-                exact_fit_edge: 0.3 * (0.3 - 5e-10) / 0.4,
-            }),
+            radius_at_anchor: Some(radius_lever),
         },
     };
     let radius = CornerRefusal {
         at: Point2::new(-1.0, 0.0),
         reason: CornerReason::NoTangentCircle(NoCornerReason::OffsetCarriersDisjoint),
     };
-    for (corners, which) in [
-        (vec![anchor.clone(), radius.clone()], "the first corner"),
-        (vec![radius.clone(), anchor.clone()], "the second"),
+    for (corners, at, which) in [
+        (vec![anchor.clone(), radius.clone()], 0, "the first corner"),
+        (vec![radius.clone(), anchor.clone()], 1, "the second"),
     ] {
         let said = PathError::NoCornerOfPair {
-            radius: 0.3,
+            radius: length(0.3),
             corners,
+            radius_lever_of: Some(at),
         }
         .to_string();
         assert!(
@@ -495,8 +429,9 @@ fn a_pairs_radius_levers_fold_into_moving_the_anchor() {
         );
     }
     let said = PathError::NoCornerOfPair {
-        radius: 0.3,
+        radius: length(0.3),
         corners: vec![radius.clone(), radius],
+        radius_lever_of: None,
     }
     .to_string();
     assert!(

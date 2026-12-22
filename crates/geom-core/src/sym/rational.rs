@@ -7,10 +7,8 @@
 //! and none of them a claim about today's tree: the i128-era whole-box
 //! replays reported `frozen: 0` on the bracket, because the `Decide`
 //! impl's DECISION PATH never asks the form of a margin the numeric
-//! channel has already proved non-zero (the contradiction CHECK at
-//! that site builds it anyway — in every profile this workspace
-//! builds, as an assertion at an exact witness and as the dispute
-//! count at an inexact one — and `frozen` counts it, whoever asked);
+//! channel has already proved non-zero (nothing in a build asks it;
+//! the test instrument `sym::contradiction` does, after one);
 //! and M10-8 measured the case a whole-box replay
 //! cannot see — at a document's NOMINAL, where every identity margin is
 //! near zero and every form is built, the plate froze 1,056 forms, R2's
@@ -374,7 +372,7 @@ pub(super) const COEFF_BITS: u64 = 256;
 // is where the operations are: `Poly::add`, `Poly::insert`,
 // `Poly::scaled` and `Poly::neg` grow an integer and take no
 // `SymBudget`, so a bound carried as a parameter would be a signature
-// change through `form`, `algebra`, `quotient`, `root`, `manifest`,
+// change through `form`, `gcd`, `algebra`, `root`, `manifest`,
 // `signed` and `trig` to reach the two sites that read it. The tier is
 // already scoped on a thread local (`sym::SESSION`), and this one is
 // set and restored by the same scope.
@@ -489,6 +487,17 @@ impl Rat {
         Some(Self { num, den, exp2 })
     }
 
+    /// `n / d` from two big integers, under the ring's bound; `None`
+    /// where it refuses.
+    pub(super) fn of_bigints(n: BigInt, d: BigInt) -> Option<Self> {
+        Self::from_parts(Int::from_big(n), Int::from_big(d), 0)
+    }
+
+    /// The value as `(n, d, e)` with `self = n/d · 2^e`.
+    pub(super) fn parts(&self) -> (BigInt, BigInt, i32) {
+        (self.num.big(), self.den.big(), self.exp2)
+    }
+
     /// The exact value of a finite `f64`; `None` for a non-finite one
     /// (which cannot be a coefficient of a real polynomial).
     pub(super) fn of_f64(x: f64) -> Option<Self> {
@@ -501,18 +510,10 @@ impl Rat {
         if x == 0.0 {
             return Some(Self::zero());
         }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1i128 } else { 1i128 };
-        let raw_exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & 0x000f_ffff_ffff_ffff) as i128;
-        // Subnormals carry no implicit leading bit and sit one exponent
-        // step above what the biased field alone would say.
-        let (mantissa, exp) = if raw_exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1i128 << 52), raw_exp - 1075)
-        };
-        Self::new(sign * mantissa, 1, exp)
+        let (negative, mantissa, exp) =
+            crate::exact::decompose(x).unwrap_or_else(|| unreachable!("a finite f64 has parts"));
+        let mantissa = i128::from(mantissa);
+        Self::new(if negative { -mantissa } else { mantissa }, 1, exp)
     }
 
     pub(super) fn is_zero(&self) -> bool {
@@ -590,9 +591,16 @@ impl Rat {
         Self::from_parts(self.num.mul(&other.num), den, exp2)
     }
 
-    /// The reciprocal; `None` for zero.
+    /// The reciprocal; `None` for zero, and the ring's refusal where
+    /// the exponent has no negation.
     pub(super) fn recip(&self) -> Option<Self> {
-        Self::from_parts(self.den.clone(), self.num.clone(), self.exp2.checked_neg()?)
+        let Some(exp2) = self.exp2.checked_neg() else {
+            #[cfg(feature = "sym-profile-testing")]
+            profile::note(profile::FreezeCause::Overflow);
+            super::form::refused(super::form::Refusal::Ring);
+            return None;
+        };
+        Self::from_parts(self.den.clone(), self.num.clone(), exp2)
     }
 
     /// The EXACT square root of a non-negative rational, or `None`
@@ -762,6 +770,8 @@ mod tests {
         }
         assert!(Rat::of_f64(f64::NAN).is_none());
         assert!(Rat::of_f64(f64::INFINITY).is_none());
+        assert!(Rat::of_f64(f64::NEG_INFINITY).is_none());
+        assert!(Rat::of_f64(-0.0).expect("a zero").is_zero(), "−0 is zero");
     }
 
     /// **One value, one representation, one digest** — the canonical

@@ -1,13 +1,15 @@
 //! The **Band 4 model corpus** (M4 PR 8a spec D1) — the milestone's
 //! proof-of-vocabulary.
 //!
-//! Every document here is a RECIPE authored through `DocEdit`s (an
-//! edit LOG, never a hand-built `Doc` value), so each one is at once:
+//! Every document here is a RECIPE authored through `DocEdit`s, never a
+//! hand-built `Doc` value: built here an edit at a time from the empty
+//! document, or, for `die_composed_tour`, authored by the demo tour and
+//! loaded from the save file it writes. So each one is at once:
 //!
 //! - an evaluation fixture (green at every CI ε row and at the
 //!   certified scalar — `m4_pr8_corpus.rs` / `..._interval.rs`),
-//! - a persistence fixture (the PR 6 D6.1 rows run the whole corpus:
-//!   `m4_pr6_roundtrip.rs` / `..._interval.rs`),
+//! - a persistence fixture (the PR 6 D6.1 row runs the whole corpus:
+//!   `m4_pr6_roundtrip.rs`),
 //! - a latency fixture (D2's full-rebuild + incremental-recompute
 //!   reporting row, `m4_pr8_latency.rs`).
 //!
@@ -68,6 +70,7 @@ pub mod kiss_carry;
 pub mod loft_prism;
 pub mod measured_web;
 pub mod part_select;
+pub mod path_sweeps;
 pub mod pin_in_bore;
 pub mod plate_param;
 pub mod reshaped_rod;
@@ -149,6 +152,7 @@ impl Revolved {
         let leg = editor_core::ProfileEdgeRef::Piece {
             step: program.ids[0][k],
             role: editor_core::PieceRole::Leg,
+            member: Vec::new(),
         };
         crate::fixture::fname(self.revolve, editor_core::RoleSeg::Band(leg.into()))
     }
@@ -230,9 +234,11 @@ pub struct CorpusDoc {
     pub name: &'static str,
     /// One-line description (printed in the latency table).
     pub about: &'static str,
-    /// The recorded edit log (applied to the empty snapshot).
-    pub edits: Vec<editor_core::DocEdit<ProfileProgram>>,
-    /// The replayed current state (empty snapshot + `edits`).
+    /// The edits that authored `doc` from the empty document, as the
+    /// corpus recorded them, or `None` for a document the corpus loads
+    /// from a save file, which holds the state alone and records none.
+    pub edits: Option<Vec<editor_core::DocEdit<ProfileProgram>>>,
+    /// The document.
     pub doc: ProfileDoc,
     /// The node carrying the document's headline solid, if it has one
     /// (`None` for documents whose result is not a single body).
@@ -318,7 +324,7 @@ pub fn documents() -> Vec<CorpusDoc> {
         // (every ε, the Interval lane under DM1c, persistence, latency).
         face_sketch::document(),
         // `part_select` (DOCM-2): a split's two halves read by port and
-        // a pattern's middle instance selected by a `Node::Part`, each
+        // a row's middle member read as `row[1]` and placed, each
         // consumed downstream, so every standard row (every ε, the
         // Interval lane, persistence, latency) runs both.
         part_select::document(),
@@ -351,9 +357,9 @@ pub fn documents() -> Vec<CorpusDoc> {
         // author: the demo tour is its single authoring site and the
         // document crosses as committed bytes, because `demos/tour` is
         // a detached workspace this crate must not depend on. The
-        // module docs carry the regeneration line, why the file's model
-        // rides its EDIT LOG rather than its snapshot, and which of the
-        // tour's three fillets the document leaves out.
+        // module docs carry the regeneration line, how the file is read
+        // at every ε row, and which of the tour's three fillets the
+        // document leaves out.
         die_composed_tour::document(),
         plate_param::document(),
         // `kiss_carry` (SEAT-5): the one corpus boolean whose result
@@ -391,7 +397,7 @@ pub fn documents() -> Vec<CorpusDoc> {
         // crease filleted, then the block's program reshaped under
         // the fillet with the crease's name rebound by the door. The
         // registry battery is what makes the reshaping's rewrite a
-        // persisted, replayed, name-digested fact rather than a row's.
+        // persisted, loaded, name-digested fact rather than a row's.
         reshaped_rod::document(),
         // INTENT stage 6's scenes that every lane evaluates; the rest
         // stand beside the registry ([`stage6_beside_the_registry`]).
@@ -399,20 +405,25 @@ pub fn documents() -> Vec<CorpusDoc> {
         axis_projection::document(),
         blocks_on_one_floor::document(),
         revolves_on_one_axis::document(),
+        // A path sweep along an L and along an S, so `Sweep` and `Path`
+        // carry the standard rows.
+        path_sweeps::document(),
     ]
 }
 
-/// **INTENT stage 6's scenes beside the registry**: each is short of
+/// **INTENT stage 6's scenes beside the registry**: most are short of
 /// registry membership, which requires every node green at every lane, and
-/// `coincidence_door.rs` pins where it stops, or (the press fit written
-/// over two equal variables) it is a variant read for the census only.
+/// `coincidence_door.rs` pins where they stop, or (the press fit written
+/// over two equal variables) one is a variant read for the census only.
 /// `shaft_and_bearing`, its one-radius variant and `boss_tangent_by_value`
 /// are green at `f64` and their unions escalate at `Interval`;
-/// `shaft_and_bearing::with_a_ball` is green at `f64` and certifies at
-/// `Interval` at every ε; `shaft_and_bearing::rounded_mouth` is green at
-/// every lane and ε
-/// (`work/tint/the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry.md`);
-/// the others' unions refuse at `f64`.
+/// `cone_on_sphere`'s union refuses at `f64`.
+/// `shaft_and_bearing::with_a_ball` (green at `f64`, certifying at
+/// `Interval` at every ε) and `shaft_and_bearing::rounded_mouth` (green
+/// at every lane and ε) meet the bar and stay here by choice:
+/// `coincidence_door.rs` already pins each at every ε, and [`documents`]
+/// would spend the whole registry battery on them on every PR that
+/// selects editor-core.
 /// The per-row door census reads them beside [`documents`], so the rows
 /// they reach are counted.
 pub fn stage6_beside_the_registry() -> Vec<CorpusDoc> {
@@ -459,7 +470,7 @@ pub fn failures<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>) -> Vec<Strin
     ev.nodes
         .iter()
         .filter_map(|(id, r)| match r {
-            NodeResult::Ok(_) => None,
+            NodeResult::Ok(_) | NodeResult::Members(_) => None,
             NodeResult::Failed(e) => Some(format!("{id:?} FAILED: {e:?}")),
             NodeResult::Poisoned { through } => {
                 Some(format!("{id:?} poisoned through {through:?}"))
@@ -479,23 +490,41 @@ pub fn body_of<T: Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, id: RecipeNod
     }
 }
 
+/// **The finished body node `id` holds, with its records**, in its own
+/// coordinates: for a reader of what is frame-free (its volume, its
+/// entity counts), which a body re-finished without its records cannot
+/// stand for.
+pub fn finished_of<T: Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> std::sync::Arc<T::Finished> {
+    let held = match &ev.value(id).expect("node evaluated to a value").payload {
+        ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+            b.holding()
+        }
+        other => panic!("expected a single body, got {}", other.kind_name()),
+    };
+    held.finished(geom_core::Tol::witness())
+        .unwrap_or_else(|e| panic!("the node's body is finished: {e:?}"))
+}
+
 /// The single body a read holds: its output's body
-/// ([`ValuePayload::output_body`]), a split's port that half, where it
-/// stands in its space.
+/// ([`Evaluation::read_body`] at 0), a split's port that half, a
+/// family's member 0, where it stands in its space.
 pub fn read_body<T: Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     doc: &ProfileDoc,
     read: editor_core::VarId,
 ) -> Body<T> {
-    let (node, port) = doc
-        .var(read)
-        .and_then(|var| var.def().output())
-        .expect("a read of a live output");
+    assert!(
+        doc.var(read).and_then(|var| var.def().output()).is_some(),
+        "a read of a live output"
+    );
+    // A family's read holds its members' bodies, member 0 at body 0
+    // (`Evaluation::read_body`, through the one door).
     crate::fixture::in_space(
-        ev.value(node)
-            .expect("node evaluated to a value")
-            .payload
-            .output_body(u32::from(port))
+        ev.read_body(read, 0)
+            .unwrap_or_else(|standing| panic!("node evaluated: {standing}"))
             .unwrap_or_else(|e| panic!("the read holds one body: {e}")),
     )
 }
@@ -504,8 +533,6 @@ pub fn read_body<T: Decide + topo::AtRestPolicy>(
 /// evaluation frontier, read by every suite that requires each kind
 /// evaluated somewhere (`m4_pr8_corpus`, `names_verbatim_edge_evaluator`).
 ///
-/// - `Sweep`: every recipe-expressible sweep refuses at one door, for
-///   the reason `eval::wire::SWEEP_FRONTIER` states.
 /// - `World` and `Space`: each defines one `Space` variable, which
 ///   holds nothing, and is scheduled nowhere (`eval::schedule`); a
 ///   placement reads it as its target and a constraint the world as a
@@ -513,7 +540,7 @@ pub fn read_body<T: Decide + topo::AtRestPolicy>(
 ///
 /// Each reader holds its entries in both directions, so a kind that
 /// starts evaluating reds until it is removed here.
-pub const NEVER_EVALUATES: [&str; 3] = ["Sweep", "World", "Space"];
+pub const NEVER_EVALUATES: [&str; 2] = ["World", "Space"];
 
 /// **The node kinds that evaluate, but only in documents beside this
 /// registry** — so [`documents`] cannot cover them while
@@ -529,17 +556,19 @@ pub const BESIDE_THE_REGISTRY: [&str; 1] = ["Shell"];
 
 /// The node kinds a document exercises (the coverage tally's domain).
 ///
-/// Hand-written, not welded to `Node`, and without `InstantiatePart`
-/// or `Mate`: `work/tint/corpus-node-kinds-roster-is-hand-written`.
-pub const NODE_KINDS: [&str; 21] = [
+/// Hand-written, not welded to `Node`, and without `InstantiatePart`,
+/// `Datum` or `Mate`: `work/ciw/corpus-node-kinds-roster-is-hand-written`,
+/// and for `Datum`
+/// `work/ciw/no-corpus-document-holds-a-datum.md`.
+pub const NODE_KINDS: [&str; 22] = [
     "Profile",
+    "Path",
     "Extrude",
     "Revolve",
     // M5 PR 12's constant-radius rolling-ball fillet — COVERED, by
     // the registered `die_fillet` document (the Interval-scalar
     // blocker that once held it out of the registry is gone; see
-    // `documents()`). Not an exemption: `Loft`/`Sweep` below still
-    // are.
+    // `documents()`).
     "Fillet",
     // LIB-G16's twin — COVERED, by the registered `die_chamfer`
     // document.
@@ -554,12 +583,8 @@ pub const NODE_KINDS: [&str; 21] = [
     // D′3's fourth operator — COVERED, by every document whose product
     // reads several world copies.
     "Assemble",
-    // M5 PR 10's definitional feature nodes. `Loft` is COVERED since
-    // M6-3 (the loft body assembles; `loft_prism` is registered).
-    // `Sweep` alone stays at zero: its NODE lane waits on the
-    // joined-path composition lane (banked past M6 — the one
-    // remaining `CurvedSolidFrontier` arm), and the report shows the
-    // zero rather than pretending coverage.
+    // M5 PR 10's definitional feature nodes: `Loft` is covered by
+    // `loft_prism`, and `Sweep` by `path_sweeps`.
     "Loft",
     "Sweep",
     // LIB-TUBE's pair — COVERED, by four registered documents now
@@ -575,8 +600,7 @@ pub const NODE_KINDS: [&str; 21] = [
     // dual has no shell door, and membership requires every document
     // green at `Dual64`), so the row is listed and reported UNCOVERED
     // by `vocabulary_coverage_is_total`'s frontier rather than
-    // pretending coverage — the `Sweep` disposition, for a different
-    // reason.
+    // pretending coverage.
     "Shell",
     // M10-2's measurement sinks. Listed because `measured_web` now
     // registers them: the hold-out that kept them off this roster was
@@ -601,14 +625,16 @@ pub const NODE_KINDS: [&str; 21] = [
 ///
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
-/// `RenameVar`, `DeleteVar` and `UpdateReference` are arms of `DocEdit`
-/// that no corpus document authors, and listing them here would report
-/// seven permanent misses
+/// `RenameVar`, `DeleteVar`, `UpdateReference` and `SetBoundShape` are
+/// arms of `DocEdit` that no corpus document authors, and listing them
+/// here would report eight permanent misses
 /// rather than covering anything. `AddConstraint` is not listed
 /// either: no corpus document authors one, its placements being
 /// written whole.
 /// `SetConstraints` is listed: a placement's bundle is written whole.
 /// `SetProduct` is listed: every document says its product.
+/// `SetYields` is listed: every document with a pattern says what its
+/// binder yields (D10 `[repetition]`).
 /// `SetProgram` is
 /// listed: `reshaped_rod` authors one, the first persisted in the
 /// tree. What guards the
@@ -620,7 +646,7 @@ pub const NODE_KINDS: [&str; 21] = [
 /// `m4_pr8_corpus`'s `vocabulary_coverage_is_total` reads this list and
 /// the tally in both directions, so a kind listed and never exercised
 /// is as red as a kind exercised and never listed.
-pub const EDIT_KINDS: [&str; 22] = [
+pub const EDIT_KINDS: [&str; 23] = [
     "InsertNode",
     "DeleteNode",
     "SetProgram",
@@ -643,6 +669,7 @@ pub const EDIT_KINDS: [&str; 22] = [
     "SetLabel",
     "SetConstraints",
     "SetProduct",
+    "SetYields",
 ];
 
 /// The SUB-kinds the corpus must also cover in full: a document that
@@ -684,6 +711,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
             TubeWindow::Arc { .. } => "HollowTube::Arc",
         }],
         Node::Profile(_)
+        | Node::Path(_)
         | Node::Extrude { .. }
         | Node::Revolve { .. }
         | Node::Fillet { .. }
@@ -696,6 +724,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
         | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Place { .. }
+        | Node::Datum { .. }
         | Node::World
         | Node::Space
         | Node::Loft { .. }
@@ -713,6 +742,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
 pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
     match node {
         Node::Profile(_) => "Profile",
+        Node::Path(_) => "Path",
         Node::Extrude { .. } => "Extrude",
         Node::Revolve { .. } => "Revolve",
         Node::Fillet { .. } => "Fillet",
@@ -727,6 +757,7 @@ pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Intersect { .. } => "Intersect",
         Node::Subtract { .. } => "Subtract",
         Node::Place { .. } => "Place",
+        Node::Datum { .. } => "Datum",
         Node::World => "World",
         Node::Space => "Space",
         Node::Loft { .. } => "Loft",
@@ -744,8 +775,10 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::DeleteNode { .. } => "DeleteNode",
         DocEdit::SetMembers { .. } => "SetMembers",
         DocEdit::SetProduct { .. } => "SetProduct",
+        DocEdit::SetYields { .. } => "SetYields",
         DocEdit::SetLoftSections { .. } => "SetLoftSections",
         DocEdit::SetProgram { .. } => "SetProgram",
+        DocEdit::SetDrawnOn { .. } => "SetDrawnOn",
         DocEdit::SetParam { .. } => "SetParam",
         DocEdit::SetStructuralParam { .. } => "SetStructuralParam",
         DocEdit::SetExpression { .. } => "SetExpression",
@@ -770,6 +803,7 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetConstraints { .. } => "SetConstraints",
         DocEdit::UpdateReference { .. } => "UpdateReference",
         DocEdit::SetLabel { .. } => "SetLabel",
+        DocEdit::SetBoundShape { .. } => "SetBoundShape",
     }
 }
 
@@ -779,9 +813,10 @@ pub type Tally = BTreeMap<&'static str, Vec<&'static str>>;
 /// The corpus-wide vocabulary tallies (node kinds, node sub-kinds,
 /// edit kinds), derived from the documents themselves.
 ///
-/// Node kinds come from the INSERTED nodes (the edit logs) as well as
-/// the replayed DAG, so a node the corpus inserts and later deletes —
-/// the `DeleteNode` arm needs one — still counts as exercised.
+/// Node kinds come from the INSERTED nodes (the recorded edits, where a
+/// document has them) as well as the document's DAG, so a node the
+/// corpus inserts and later deletes — the `DeleteNode` arm needs one —
+/// still counts as exercised.
 pub fn vocabulary() -> (Tally, Tally, Tally) {
     let mut nodes: Tally = BTreeMap::new();
     let mut subs: Tally = BTreeMap::new();
@@ -803,7 +838,7 @@ pub fn vocabulary() -> (Tally, Tally, Tally) {
             );
         }
         let mut seen_e = BTreeSet::new();
-        for e in d.edits.iter().chain(std::iter::once(&d.bump)) {
+        for e in d.edits.iter().flatten().chain(std::iter::once(&d.bump)) {
             seen_e.insert(edit_kind(e));
             if let DocEdit::InsertNode { node, .. } = e {
                 seen_n.insert(node_kind(node));

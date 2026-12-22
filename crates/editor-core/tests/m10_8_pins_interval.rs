@@ -70,7 +70,8 @@ fn m10_8_the_a0_set_is_a0_alone() {
 }
 
 /// **M10-8's set (A0 alone) is exactly the tier with the algebra off
-/// and the door shut.** "The algebra" is the early-walk dials
+/// and the door shut**, and with it the read door, which M10-8's tier
+/// did not have. "The algebra" is the early-walk dials
 /// `without_the_algebra` names — rules A/B per node, rule D, rule E,
 /// rule F, rule G and the decision read — and the census above asserts
 /// the WHOLE dial set by construction, so a ninth rule added to the
@@ -78,6 +79,7 @@ fn m10_8_the_a0_set_is_a0_alone() {
 fn a0_alone() -> SymRules {
     SymRules {
         registered: false,
+        read_door: false,
         ..SymRules::without_the_algebra()
     }
 }
@@ -170,6 +172,25 @@ fn a0_alone() -> SymRules {
 /// certifies in ONE leaf again, fitting no plane on the way: plain
 /// 2863/2831 → 460/504, shipped 2919/2775 → 468/496. A0's yield is 8,
 /// one replay's.
+/// Then validation stopped reading an adjacent line pair's shared vertex
+/// (`profile::seg`'s `line_line`), 24 decisions on the slab's four
+/// corners: plain 460/504 → 444/496, and shipped 468/496 → 444/496. A0's
+/// eight were comparisons at those corners, so it yields nothing here
+/// and the shipped tier decides what the plain one does.
+/// Then the profile's direction mint asks the chord's expression whether
+/// it is zero (`geom_core::Expression::proves_zero`, no decision) and
+/// reads one sign per axis: the four sides' proved-Zero readings leave
+/// the count, 444/496 → 440/496 in both tiers.
+/// Then each edge's certification asks the session box of the edge first
+/// (`session_box_reach`, one numeric decision per certification of the
+/// slab's 12 edges, at its mint and its re-certification): plain and
+/// shipped 440/496 → 440/520.
+/// Then each reading of an edge's class, at its certifications and at
+/// the fold that marks it, reads the edge's two faces' contact over the
+/// whole edge (C7's reader, `contact_crossing`): 440/520 → 440/577.
+/// The reader then asks each piece's touch before its crossing, so a
+/// cover that only touches never reads a spline face's arm: one touch
+/// more per crossing read, 440/577 → 440/601.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -200,14 +221,14 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=460 numeric=504 frozen=0",
+        "decisions symbolic=440 numeric=601 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=468 numeric=496 frozen=0",
-        "8 of the 504 numeric refusals are comparisons of two rational CONSTANTS, which A0 \
-         decides exactly"
+        "decisions symbolic=440 numeric=601 frozen=0",
+        "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
+         rational constants for A0 to decide"
     );
     assert_eq!(
         shipped,
@@ -216,7 +237,7 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
             ..SymRules::none()
         }),
         "and the FORM-LEVEL rules are inert on the slab: the shipped tier serialises byte \
-         for byte what A0 alone does, so the eight are A0's own yield and rules A/B, D, E, \
-         F, G, the decision read and the door reach nothing here"
+         for byte what A0 alone does, so rules A/B, D, E, F, G, the decision read and the \
+         door reach nothing here"
     );
 }

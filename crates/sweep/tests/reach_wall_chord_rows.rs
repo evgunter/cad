@@ -57,7 +57,7 @@ fn check(what: &str, r: Result<BooleanResult<f64>, BooleanError>, want: Want) {
                         .unwrap_or_else(|e| panic!("{what}: tier 2, got {e:?}"));
                     topo::validate_geometric(&b.body, tol)
                         .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
-                    topo::validate_pseudomanifold(&b.body, &b.contacts, tol)
+                    topo::validate_pseudomanifold(&b.body, b.contacts(), tol)
                         .unwrap_or_else(|e| panic!("{what}: tier 3′, got {e:?}"));
                     sweep::test_support::assert_legal_operand(what, &b.body, tol);
                     topo::test_support::pinned_volume("the measured body", &b.body, tol).volume
@@ -295,15 +295,15 @@ fn a_cube_touching_a_drum_at_a_corner_answers_its_closed_form() {
             assert_eq!(
                 (
                     void.body.shells().count(),
-                    void.contacts.vertex_face().count()
+                    void.contacts().vertex_face().count()
                 ),
                 (2, 1),
                 "l {l} spin {spin}: drum ∖ inner is the drum and a void, its corner on the wall"
             );
-            topo::validate_pseudomanifold(&void.body, &void.contacts, tol)
+            topo::validate_pseudomanifold(&void.body, void.contacts(), tol)
                 .unwrap_or_else(|e| panic!("l {l} spin {spin}: drum ∖ inner, tier 3′: {e:?}"));
             let pair = body(topo::union(&drum, &cube_at(p, n, spin, l), tol));
-            let undecided = topo::validate_pseudomanifold(&pair.body, &pair.contacts, tol)
+            let undecided = topo::validate_pseudomanifold(&pair.body, pair.contacts(), tol)
                 .expect_err("below tier 3′");
             assert!(
                 !undecided.is_empty()
@@ -401,9 +401,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
             .unwrap();
         let walls: Vec<_> = body
             .faces()
-            .filter(|(fk, _)| {
-                matches!(body.face_surface(*fk), Some(geom::Surface::Cylinder { .. }))
-            })
+            .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
             .map(|(k, _)| k)
             .collect();
         assert_eq!(walls.len(), 2, "δ {delta}: the drum's two wall faces");
@@ -454,7 +452,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let elbow = sweep::test_support::swept_elbow(tol);
     let (face, vertex) = elbow
         .faces()
-        .filter(|(fk, _)| matches!(elbow.face_surface(*fk), Some(geom::Surface::Nurbs(_))))
+        .filter(|(fk, _)| matches!(elbow.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))
         .find_map(|(face, _)| {
             elbow
                 .vertex_points()
@@ -492,4 +490,46 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
         )),
         "the vertex the record ties to the NURBS wall refuses undecided: {errors:?}"
     );
+}
+
+/// Each solid of `body` asked [`topo::clearance::embedded`] at the
+/// at-rest gate's budgets: depth 40, 65,536 pairs.
+pub(crate) fn embedded_at_the_gate(body: &AtRestBody<f64>, what: &str) {
+    let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).expect("its faces");
+        let report = topo::clearance::embedded(&body.geometric(), faces, band, budgets);
+        assert!(
+            matches!(report.verdict, topo::clearance::Embedding::Embedded),
+            "{what}: solid {solid:?} is embedded at the gate's budgets, got {:?}",
+            report.verdict
+        );
+    }
+}
+
+/// **A cube's corner `20ε` inside the drum's wall is embedded at the
+/// gate's budgets.** The drum less the cube of
+/// [`a_vertex_on_a_curved_face_is_confirmed_by_its_trim`], its corner
+/// set in past the band's escalation edge: the wall's cells sag past
+/// the gap at every depth the budget reaches, and the cube face's
+/// depth about the drum's axis reads it at a coarse cell. Red if the
+/// walk reads the pair only by its supports.
+#[test]
+fn a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate() {
+    let tol = Tol::witness();
+    let drum = finished("the drum", cyl(1.0, 2.0), tol);
+    let phi = 0.7_f64;
+    let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+    let p = Point3::new(phi.cos(), phi.sin(), 0.3);
+    let delta = 20.0 * tol.eps();
+    let Ok(BooleanResult::Body(b)) =
+        topo::subtract(&drum, &cube_at(p - n * delta, -n, 0.0, 0.65), tol)
+    else {
+        panic!("δ {delta}: drum ∖ inner builds");
+    };
+    embedded_at_the_gate(&b.body, &format!("drum ∖ cube, δ {delta:e}"));
 }
