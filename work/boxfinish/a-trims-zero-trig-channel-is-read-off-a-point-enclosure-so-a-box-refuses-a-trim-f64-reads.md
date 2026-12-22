@@ -11,13 +11,21 @@ cost: M
 Found by the chart-region-tilt unit's sweep (PR 9751). Read from the code,
 not measured on a document.
 
-`chart_region::pcurve_entry` (`crates/topo/src/chart_region.rs`) admits a
-harmonic image as a straight chart segment only where its `cos` and `sin`
-coefficients are the point `0` (`exact_zero`), and `held_axis` asks the
-same of a rim's linear term. A coefficient that is the double zero at `f64`
-and an enclosure about zero over a box refuses `NonPlanarTrim` there. It is
-one-sided: the box refuses, it does not answer otherwise.
+Two sites in `crates/topo/src/chart_region.rs` read a coefficient of a
+harmonic image as zero only where it is the point `0` (`exact_zero`), so a
+coefficient that is the double zero at `f64` and an enclosure about zero
+over a box is read two ways:
 
-**What done is.** The straightness of an image read from its kind, or
-decided, at every scalar; and a row that reads such a trim alike at `f64`
-and over a box.
+- `pcurve_entry` admits the image as a straight chart segment only where
+  its free channel's `cos` and `sin` coefficients are zero. The box refuses
+  `NonPlanarTrim`. This one is one-sided: the box does not answer
+  otherwise.
+- `held_axis` reads a winding image (a cylinder's rim) as a row only where
+  its free channel's linear term is zero. Over the box it says `None`, so
+  the wall is no rectangle of its chart and the pair takes the general
+  walk, where `f64` takes the band's reading. This one is not one-sided:
+  the two lanes ask different questions of the pair.
+
+**What done is.** The straightness of an image, and the coordinate it
+holds, read from its kind, or decided, at every scalar; and a row for each
+site that reads such a trim alike at `f64` and over a box.
