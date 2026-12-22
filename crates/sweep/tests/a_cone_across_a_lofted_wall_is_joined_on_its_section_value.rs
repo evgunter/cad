@@ -205,6 +205,41 @@ fn a_cone_across_a_ruled_lofted_wall_builds_every_operation() {
     );
 }
 
+/// **A cone whose apex stands on the flat wall**: the wall `y = 1` holds
+/// the cone's axis, so they meet in two rulings from the floor's rim to
+/// the apex, a node of the section, and half the cone above the floor is
+/// inside.
+#[test]
+fn a_cone_with_its_apex_on_a_flat_lofted_wall_builds_every_operation() {
+    let t = Tol::witness();
+    every_operation_builds(
+        "the apex on the flat wall",
+        &standing(0.1, 1.0, t),
+        (STANDING, cone_inside_the_prism(|_| 0.0)),
+        true,
+        t,
+    );
+}
+
+/// **A cone whose apex stands on the ruled wall**: at height 1 the wall's
+/// line passes through `(1.1875, 0)`, the cone's axis, and at no other,
+/// so the two arcs to the apex are no rulings.
+#[test]
+fn a_cone_with_its_apex_on_a_ruled_lofted_wall_builds_every_operation() {
+    let t = Tol::witness();
+    let inside = |z: f64| {
+        let k = 0.375 * z * (2.0 - z);
+        (k - 0.375) / k.hypot(2.0)
+    };
+    every_operation_builds(
+        "the apex on the ruled wall",
+        &standing(1.1875, 0.0, t),
+        (STANDING, cone_inside_the_prism(inside)),
+        true,
+        t,
+    );
+}
+
 /// **A cone whose mirror nappe alone meets a wall is nested.** The cone
 /// lies inside the prism, its apex half a metre from the flat wall and
 /// its base beyond: the carriers meet in a loop on the wall, on the nappe

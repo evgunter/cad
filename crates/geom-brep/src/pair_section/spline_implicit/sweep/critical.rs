@@ -101,7 +101,10 @@ pub(in crate::pair_section) struct Critical {
 /// an enclosure that straddles zero leaves the node undecided and the
 /// sweep declines. In the sector, a wall point stands `δ` off the partner
 /// along `n` and `φ ≈ δ·(∇f·n)`, so the wall is on `n`'s side where `H`'s
-/// sign and `∇f·n`'s agree.
+/// sign and `∇f·n`'s agree. At a cone's apex the cone has no side of the
+/// wall's tangent plane, and the label is the residual's sign alone
+/// ([`crate::pair_section::SectionNode::above`]): the wall where it runs
+/// outside the cone's solid.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::pair_section) struct NodeFrame {
     /// The node, `S(b)`'s middle.
@@ -241,7 +244,7 @@ pub(super) fn decide(
     }
     let node = match d.kind {
         Kind::Touch => None,
-        Kind::Node => match node_frame(jets, phi, b, d.hessian) {
+        Kind::Node => match node_frame(jets, phi, b, d.hessian, band) {
             Some(frame) => Some(frame),
             None => return Point::Open,
         },
@@ -314,6 +317,7 @@ fn node_frame(
     phi: Phi<'_>,
     b: [Interval; 2],
     h: [[Interval; 2]; 2],
+    band: Band,
 ) -> Option<NodeFrame> {
     let jet = crate::ssi::node::jet(jets, b[0], b[1], JetOrder::First);
     let (su, sv) = (jet.du, jet.dv);
@@ -351,7 +355,12 @@ fn node_frame(
         y: jet.point.y,
         z: jet.point.z,
     };
-    let along = sign(phi.gradient(phi.framed(box3)).dot(n))?;
+    let framed = phi.framed(box3);
+    let along = if phi.apex_growth(framed, band).is_some() {
+        true
+    } else {
+        sign(phi.gradient(framed).dot(n))?
+    };
     let point = geom_core::Point3::new(mid(jet.point.x), mid(jet.point.y), mid(jet.point.z));
     let f64_unit = |w: Vec3<Interval>| Vec3::new(mid(w.x), mid(w.y), mid(w.z)).normalize();
     // NaN (which `listed` refuses, `NODE_BOX`) unless every coordinate of

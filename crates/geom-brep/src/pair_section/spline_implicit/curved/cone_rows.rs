@@ -377,10 +377,69 @@ fn a_wall_through_the_apex_along_two_rulings_refuses() {
     for (what, h) in [("flat", [0.0; 3]), ("bowed", [0.1, 0.1, 0.0])] {
         let wall = over(pt(0.0, 0.0, 0.0), yz, [(-1.0, 1.0), (-0.9, 1.1)], h);
         let got = read(&wall, &cone());
-        assert!(
-            refused(&got),
-            "a {what} wall through the apex reads {got:?}"
-        );
+        println!("a {what} wall through the apex reads {got:?}");
+        assert_eq!(counted(&got).len(), 4, "a {what} wall through the apex");
+    }
+}
+
+/// **A wall within the band of the apex but not through it answers a
+/// section true to the band, or refuses.** The bowed walls across the axis
+/// and beside it, `d` from the apex, `d` from a tenth of `ε` to a
+/// thousand `ε`, on either side. Across the axis the section is a loop
+/// about `d` wide: it may be listed as that loop or as one touch within
+/// the band of the apex, never as nothing. Beside the axis it is two arcs
+/// about `d` from crossing: it may be listed as the two, or within the
+/// band as four meeting at one node, or read loop-free on the two sides
+/// they run to, never as fewer.
+/// Red against a sweep that reads the critical point beside the apex as
+/// decided past the band whatever its value.
+#[test]
+fn a_wall_within_the_band_of_the_apex_is_never_misread() {
+    let eps = super::rows::band().zero();
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let h = [0.1, 0.1, 0.0];
+    let span = [(-1.0, 1.0), (-0.9, 1.1)];
+    for d in [0.1, 0.9, 3.0, 30.0, 1000.0].map(|k| k * eps) {
+        for d in [d, -d] {
+            let got = read(&over(pt(0.0, 0.0, d), (x, y), span, h), &cone());
+            println!("across the axis, {d:e} m: {got:?}");
+            if !refused(&got) {
+                let [one] = counted(&got) else {
+                    panic!("across the axis, {d:e} m: one component: {got:?}");
+                };
+                let at = one.witness.expect("its witness") - pt(0.0, 0.0, 0.0);
+                match one.shape {
+                    ComponentShape::Loop => {
+                        assert!(at.norm() <= 2.0 * d.abs() + one.pad, "{got:?}")
+                    }
+                    ComponentShape::Point => assert!(
+                        d.abs() <= 10.0 * eps && at.norm() <= 10.0 * eps + one.pad,
+                        "a touch {d:e} m from the apex: {got:?}"
+                    ),
+                    _ => panic!("across the axis, {d:e} m: {got:?}"),
+                }
+            }
+            let got = read(&over(pt(d, 0.0, 0.0), (y, z), span, h), &cone());
+            println!("beside the axis, {d:e} m: {got:?}");
+            let across = side(ChartAxis::V, ChartEnd::Low).or(side(ChartAxis::V, ChartEnd::High));
+            match &got {
+                // Loop-free and uncounted, on the two sides both branches
+                // run to.
+                Ok(Components::Reaching(reached)) => {
+                    assert_eq!(reached.rims()[0], across, "beside the axis, {d:e} m");
+                }
+                got if refused(got) => {}
+                got => {
+                    let nodes =
+                        |c: &SectionComponent<f64>| c.shape.nodes().iter().flatten().count();
+                    let at_nodes: Vec<usize> = counted(got).iter().map(nodes).collect();
+                    assert!(
+                        at_nodes == [0; 2] || (d.abs() <= 10.0 * eps && at_nodes == [1; 4]),
+                        "beside the axis, {d:e} m: {got:?}"
+                    );
+                }
+            }
+        }
     }
 }
 

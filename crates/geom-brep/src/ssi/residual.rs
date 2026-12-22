@@ -42,10 +42,12 @@
 
 use geom::{Surface, SurfaceKind};
 use geom_core::interval::certification::Certification;
+use geom_core::k_stats::Magnitude;
 use geom_core::spline::compose::CanonicalSurface;
-use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
+use crate::dihedral::decide_magnitude;
 use crate::pcurve_cache::projected::{Locus, Meters};
 
 /// **A plane, cylinder, cone, sphere or torus as a wall's partner**
@@ -414,6 +416,30 @@ impl ImplicitForm {
         let g = self.frame_gradient(q);
         let n = (g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt();
         if n.is_certified() { n.hi() } else { f64::NAN }
+    }
+
+    /// **How fast `‖∇f‖` grows from the partner's singular point**, per
+    /// metre of distance from it, where the frame box `q` lies within the
+    /// band of that point (`spline_node_at_apex`): a cone's apex, about
+    /// which `∇f = ∇²f·q` with `∇²f` constant, so its spectral norm bounds
+    /// the growth. `None` at every other point, where the form has a
+    /// gradient of its own.
+    pub(crate) fn apex_growth(&self, q: Vec3<Interval>, band: Band) -> Option<f64> {
+        let Form::Cone { .. } = self.form else {
+            return None;
+        };
+        let far = Certification::sqrt(q.x.sqr() + q.y.sqr() + q.z.sqr());
+        if !far.is_certified()
+            || !matches!(
+                decide_magnitude("spline_node_at_apex", Margin::of(far.hi()), band),
+                Ok(Magnitude::Zero)
+            )
+        {
+            return None;
+        }
+        let h = self.frame_hessian(q);
+        let size = |e: Interval| e.lo().abs().max(e.hi().abs());
+        Some((0..3).map(|i| size(h[i][i])).fold(0.0, f64::max))
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the

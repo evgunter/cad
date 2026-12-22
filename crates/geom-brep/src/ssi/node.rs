@@ -535,7 +535,12 @@ pub(crate) fn node_box(
 /// band's escalation and `σ` the least singular value of the node's
 /// Hessian `at.hessian` in metres per metre², each chart axis through
 /// `unit` (its chart units per metre) and the form through a bound on
-/// its gradient's length there. `None` where it does not read finite.
+/// its gradient's length there. At a cone's apex
+/// ([`ImplicitForm::apex_growth`]) `‖∇f‖` is not a length there but
+/// grows as `γ` times the distance `d`, so the section's reach is
+/// `σ_f·d/γ`, `σ_f` the form's own least singular value, and the settled
+/// samples stop within `NODE_SETTLE_FLOOR·ε′·γ/σ_f`. `None` where it does
+/// not read finite.
 fn settle_reach(
     jets: &Jets<'_>,
     phi: &ImplicitForm,
@@ -544,11 +549,13 @@ fn settle_reach(
     band: Band,
 ) -> Option<f64> {
     let p = jet(jets, at.last[0], at.last[1], JetOrder::Point).point;
-    let g = phi.gradient_sup(phi.framed(super::enclose::Box3 {
+    let q = phi.framed(super::enclose::Box3 {
         x: p.x,
         y: p.y,
         z: p.z,
-    }));
+    });
+    let apex = phi.apex_growth(q, band);
+    let g = apex.unwrap_or_else(|| phi.gradient_sup(q));
     let h = at.hessian.map(|row| row.map(mid));
     let (a, b, c) = (
         h[0][0] * unit.0 * unit.0 / g,
@@ -559,7 +566,8 @@ fn settle_reach(
     // singular value.
     let (mean, spread) = (0.5 * (a + c), libm::hypot(0.5 * (a - c), b));
     let sigma = (mean - spread).abs().min((mean + spread).abs());
-    let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
+    let floor = super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma;
+    let reach = if apex.is_some() { floor } else { floor.sqrt() };
     (reach.is_finite() && reach > 0.0).then_some(reach)
 }
 
