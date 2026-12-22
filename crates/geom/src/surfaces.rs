@@ -67,6 +67,7 @@ pub mod sheet;
 
 use std::sync::Arc;
 
+use geom_core::decision::{Escalation, Names};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Point3, Real, Vec3};
@@ -555,7 +556,7 @@ impl SurfaceKind {
 /// `s` swept by a tube of radius `r`, decided `Positive` on a band by
 /// [`SpineRegular::regular_as`], its one mint, and then the ring half
 /// `s − r` decided `Positive` on that band under the ring convention's
-/// row ([`crate::rows::RING_ROW`]), as [`RingTorus`]'s own mint decides
+/// row ([`crate::rows::RingConvention::Ring`]), as [`RingTorus`]'s own mint decides
 /// it. P3's margin `(s − r)·r/s` and `s − r` share a zero but not a
 /// value: at `f64` the margin can clear the band where the rounded
 /// difference does not, so the token carries the ring's own decision.
@@ -648,8 +649,8 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     /// sign, or where it is undecided; [`SpineMiss::Ring`] where it reads
     /// `Positive` and the ring half does not; [`SpineMiss::Spine`] where
     /// both read `Positive` on a spine the mint refuses.
-    pub fn regular_as(
-        site: &'static str,
+    pub fn regular_as<N: Names>(
+        site: N,
         spine: T,
         tube: geom_core::Size<T>,
         band: Band,
@@ -657,11 +658,16 @@ impl<T: geom_core::Decide> SpineRegular<T> {
         let margin = Self::margin(spine, tube.get());
         match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
             Ok(geom_core::Sign::Positive) => {}
-            verdict => return Err(SpineMiss::Folds { margin, verdict }),
+            verdict => {
+                return Err(SpineMiss::Folds {
+                    margin,
+                    verdict: verdict.map_err(N::erase),
+                });
+            }
         }
         let ring = spine - tube.get();
         match geom_core::k_stats::decide_reported(
-            crate::rows::RING_ROW,
+            crate::rows::RingConvention::Ring,
             geom_core::Margin::of(ring),
             band,
         ) {
@@ -672,7 +678,7 @@ impl<T: geom_core::Decide> SpineRegular<T> {
             verdict => {
                 return Err(SpineMiss::Ring {
                     margin: ring,
-                    verdict: verdict.map(|d| d.sign),
+                    verdict: verdict.map(|d| d.sign).map_err(Escalation::erased),
                 });
             }
         }
@@ -757,7 +763,7 @@ fn revolved_jet<T: Real>(
 /// choice standing in for one (`work/lathe/copysign-stands-in-for-a-nappe-and-a-max-fold-and-hulls.md`):
 /// a ring torus carries `R > r > 0` ([`RingTorus`]), and
 /// [`SpindleSheet`] holds a sheet's `R` decided clear of zero
-/// (`spindle_not_sphere`, `R = 0` is the sphere). So no datum at rest
+/// (`SpindleEnd::Sphere`, `R = 0` is the sphere). So no datum at rest
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
 pub fn meridian_side<T: Real>(major_radius: T) -> T {
@@ -2420,7 +2426,7 @@ mod tests {
             Err(SpineMiss::Ring {
                 verdict: Err(cause),
                 ..
-            }) => cause.predicate == Some(crate::rows::RING_ROW),
+            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.key()),
             _ => false,
         };
         let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);
@@ -2450,7 +2456,7 @@ mod tests {
 
     /// **A spindle a hair past the ring refuses without a false
     /// tolerance offer.** `R − r ≈ −5e-10` decides zero on the negative
-    /// side of `ring_torus_convention`, which passes only a positive
+    /// side of `RingConvention::Ring`, which passes only a positive
     /// margin: every smaller tolerance decides it negative, so the
     /// refusal says so rather than offering one. A ring a hair inside
     /// the convention, the same distance on the positive side, keeps

@@ -2742,7 +2742,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                         geom_core::OrthonormalizeError {
                             axis: geom_core::OrthoAxis::V,
                             error: geom_core::UnitVec3Error::Escalated(payloads::named(
-                                "ellipse_frame",
+                                geom::EllipseFrame::Basis.key(),
                             )),
                         },
                     )),

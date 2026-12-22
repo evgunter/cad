@@ -301,7 +301,7 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::Radius<T>, super::BlendError> {
-    geom::Radius::of_size(radius, geom::RadiusMint::Convention.site(), band).map_err(|_| {
+    geom::Radius::of_size(radius, geom::RadiusMint::Convention, band).map_err(|_| {
         super::BlendError::SurgeryInvariant {
             at,
             detail: BALL_PAST_THE_BAND,
@@ -331,7 +331,7 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::RingTorus<T>, super::BlendError> {
-    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube.site(), band).map_err(
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube, band).map_err(
         |not| match not {
             geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
                 at,
@@ -541,7 +541,7 @@ pub(crate) fn regular_spine<T: geom_core::Decide>(
 ) -> Result<RegularSpine<T>, Unregulated<T>> {
     match spine {
         Spine::Straight => {
-            geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder.site(), band)
+            geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder, band)
                 .map(RegularSpine::Straight)
                 .map_err(|not| match not.verdict {
                     Ok(verdict) => Unregulated::Straight { verdict, ball },

@@ -718,7 +718,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some("curve_carrier_gap")
+                                if diag.predicate == Some(geom::CarrierRead::Gap.key())
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1036,7 +1036,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some("curve_carrier_gap")
+                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
                     ),
                     "in band: theta {theta}, {off:e}"
                 );

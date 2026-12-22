@@ -564,7 +564,7 @@ pub(super) fn classify_loop<T: Decide>(
         let radius = match geom::Radius::of(
             r,
             geom_core::SizeRole::Computed,
-            geom::RadiusMint::RevolveVertex.site(),
+            geom::RadiusMint::RevolveVertex,
             band,
         ) {
             Ok(radius) => Ok(radius),
@@ -708,11 +708,11 @@ pub(super) fn classify_segment<T: Decide>(
                     loop_index,
                     segment_index: s.canonical_segment,
                     refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
-                        geom::RadiusMint::RevolveVertex.site().row(),
+                        geom::RadiusMint::RevolveVertex,
                         decided,
                         band,
                         geom_core::SizedPass::Positive,
-                    )),
+                    ).erased()),
                 })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder { radius },

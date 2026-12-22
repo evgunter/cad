@@ -366,7 +366,7 @@ impl<T: Bounds> NotRegulated<T> {
         match why {
             Unregulated::Escalated(source) => escalated(source),
             Unregulated::Straight { verdict, ball } => irregular(
-                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.site().row(), verdict, band),
+                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.key(), verdict, band),
                 ball,
             ),
             Unregulated::Spine { miss, ball } => match miss {
@@ -393,7 +393,7 @@ impl<T: Bounds> NotRegulated<T> {
                             sign,
                             margin: measured(margin),
                         };
-                        irregular(ClassifiedMargin::of(geom::RING_ROW, decided, band), ball)
+                        irregular(ClassifiedMargin::of(geom::RingConvention::Ring.key(), decided, band), ball)
                     }
                 },
             },
@@ -930,7 +930,7 @@ impl ClearanceScreen {
 /// the ring-torus condition `s > r` levered by `r/s`. That lever can
 /// carry the margin past the band where the ring half `s − r` itself
 /// is in it, so on a circular spine the ring half is decided too, under
-/// `ring_torus_convention` on the same band, after this margin decides
+/// `geom::RingConvention::Ring` on the same band, after this margin decides
 /// `Positive`; a ring half left undecided escalates at the chain under
 /// this predicate, naming the ring's row. Both are decided HERE, before
 /// any torus exists. A spine's curvature is its radius's reciprocal,

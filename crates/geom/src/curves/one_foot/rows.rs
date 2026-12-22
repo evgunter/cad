@@ -248,7 +248,7 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
 /// `f64` and at `Interval`, over every case, the search records no
 /// verdict of its own on the enclosing log and still finds its foot,
 /// where its route run outside the scope records some (`proved` at
-/// `Interval`, `curve_foot_bracket`). Red where the search's route runs
+/// `Interval`, `FootRead::Bracket`). Red where the search's route runs
 /// on the log. It pins the verdicts' half of the scope alone: no route
 /// leaves an escalation live today, so a search read under plain
 /// `unlogged` passes it too (ledger row F55).

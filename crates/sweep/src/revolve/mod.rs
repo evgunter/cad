@@ -1528,7 +1528,7 @@ mod tests {
             RevolveError::SliverRadius {
                 loop_index: 0,
                 vertex_index: 1,
-                source: diag("axis_vertex_radius"),
+                source: diag(geom::RadiusMint::RevolveVertex.key()),
             },
         ];
         for e in errors {

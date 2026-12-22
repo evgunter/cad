@@ -5883,13 +5883,12 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
         ResolveFault,
     };
-    const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
     // The radius mints a node's own decision log holds.
     let mints = |result: Option<&NodeResult<f64>>| match result {
         Some(NodeResult::Ok(value)) => value
             .verdicts
             .iter()
-            .filter(|v| RADIUS_ROWS.contains(&v.predicate))
+            .filter(|v| pncad::geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate))
             .count(),
         _ => 0,
     };

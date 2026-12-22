@@ -343,11 +343,11 @@ fn p3_spine_regularity_refuses_before_the_torus_is_minted() {
 /// decision trail holds predicate 3's row and neither of the ring
 /// convention's tube row: the ring is minted from predicate 3's token,
 /// whose mint decides the ring half `s − r` under
-/// `ring_torus_convention` once predicate 3 passes, and never before
+/// `geom::RingConvention::Ring` once predicate 3 passes, and never before
 /// (`geom::SpineRegular::regular_as`).
 ///
 /// Mutant: the post-battery mint taking its ring from `RingTorus::of` on
-/// the run's band records `torus_tube_positive` and reds the trail.
+/// the run's band records `geom::RadiusMint::TorusTube` and reds the trail.
 #[test]
 fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
     let body = pipped(0.5, 0.02);
@@ -387,12 +387,12 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             "r = {r}: predicate 3 decided the spine"
         );
         assert_eq!(
-            decided("torus_tube_positive"),
+            decided(geom::RadiusMint::TorusTube),
             0,
             "r = {r}: the tube is not decided again"
         );
         assert_eq!(
-            decided("ring_torus_convention") > 0,
+            decided(geom::RingConvention::Ring) > 0,
             regular,
             "r = {r}: the ring half is decided at the token, after predicate 3 passes"
         );
@@ -434,7 +434,7 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
 /// `s − r ≈ 9.99999994e-9`, inside the default band's escalation
 /// (`1e-8`), while P3's margin reads past it. The token's mint decides
 /// the ring half too, so the fillet escalates at its chain, naming
-/// `ring_torus_convention`, and no torus off its ring is built (before,
+/// `geom::RingConvention::Ring`, and no torus off its ring is built (before,
 /// the body was built and tier 3 refused it at rest). A rim clear of the
 /// band builds.
 ///
@@ -495,7 +495,7 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
                 decision: BlendDecision::SpineRegularity,
                 source,
                 ..
-            } if source.predicate == Some("ring_torus_convention")
+            } if source.predicate == Some(geom::RingConvention::Ring.key())
         ),
         "the link escalates on the ring half: {:?}",
         refusal.error

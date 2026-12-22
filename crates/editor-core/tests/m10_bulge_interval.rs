@@ -18,7 +18,7 @@
 //! `m10_bulge_renders.txt` beside this file is the record of those
 //! renders at the tree that shipped rule G. It is stale: it has not been
 //! re-rendered since PCERT B1 renamed the frame row to
-//! `pcurve_chart_cut_side`. Per document the whole split, then every
+//! `geom::AzimuthCut::Chart`. Per document the whole split, then every
 //! decision the tier was asked and left numeric on an arc-family
 //! predicate with its freeze causes and its attributed cause — every
 //! form attributed to the sign of `b` or of the apothem UNCUT, so the
@@ -131,7 +131,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **The frame decided across the window's cut** renames one row and
 /// moves no count: `pcurve_chart_azimuth_frame` 0/0/0/26 ->
-/// `pcurve_chart_cut_side` 0/0/0/26, the side of the principal window's
+/// `geom::AzimuthCut::Chart` 0/0/0/26, the side of the principal window's
 /// cut line each of the 26 azimuths lies on.
 ///
 /// **Check 4 decides no whole period** (PCERT B2b): a row is its
@@ -221,7 +221,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// rows of the moved faces' charts), and `solve_copy_at_identity` is
 /// gone with the snap. The two spellings now part on
 /// `carrier_matches_mapped_source` alone. The parameter D-tab's
-/// map-running rows are main's since its merge: `pcurve_chart_cut_side`
+/// map-running rows are main's since its merge: `geom::AzimuthCut::Chart`
 /// 0/26 -> 0/42, `pcurve_chart_placement` 0/52 -> 0/84, and the four
 /// `pcurve_*azimuth*`/`pcurve_chart_winding` rows no longer decide.
 ///
@@ -318,7 +318,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("mate_chart_pole", [0, 1]),
     ("path_circle_radius", [0, 1]),
     ("path_junction_turn", [0, 11]),
-    ("pcurve_chart_cut_side", [0, 26]),
+    (geom::AzimuthCut::Chart.key(), [0, 26]),
     ("pcurve_chart_orientation", [0, 12]),
     ("pcurve_chart_placement", [0, 52]),
     ("pcurve_chart_radial_moving", [10, 16]),
@@ -349,7 +349,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
     // the extrude mints each curved wall's radius through it
     // (`sweep::extrude`), two numeric decisions per document.
-    ("surface_radius_positive", [0, 2]),
+    (geom::RadiusMint::Convention.key(), [0, 2]),
     // Limb 2's distance bound (C2), owed by every Intersection carrier:
     // 40 = the 20 Intersection edges (180 = 20 × 9 samples on
     // `carrier_on_surface_1`) × 2 operands. 36 are theorems: the margin
@@ -483,7 +483,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **Main's charts of a moved face** (merged into D): a copy whose
 /// placement runs its map derives its moved faces' charts again on
-/// main's pcurve rows, `pcurve_chart_cut_side` 0/26 -> 0/42,
+/// main's pcurve rows, `geom::AzimuthCut::Chart` 0/26 -> 0/42,
 /// `pcurve_chart_orientation` 0/12 -> 0/20, `pcurve_chart_placement`
 /// 0/52 -> 0/84, `pcurve_chart_radial_moving` 14/12 -> 22/20,
 /// `pcurve_envelope` 12/0 -> 20/0, `pcurve_fidelity_branch` 0/24 ->
@@ -563,7 +563,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("mate_chart_pole", [0, 1]),
             ("path_circle_radius", [0, 1]),
             ("path_junction_turn", [0, 5]),
-            ("pcurve_chart_cut_side", [0, 26]),
+            (geom::AzimuthCut::Chart.key(), [0, 26]),
             ("pcurve_chart_orientation", [0, 12]),
             ("pcurve_chart_placement", [0, 52]),
             ("pcurve_chart_radial_moving", [14, 12]),
@@ -592,7 +592,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
             // (`sweep::extrude`), two numeric decisions per document.
-            ("surface_radius_positive", [0, 2]),
+            (geom::RadiusMint::Convention.key(), [0, 2]),
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's

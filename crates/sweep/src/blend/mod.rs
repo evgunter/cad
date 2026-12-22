@@ -39,7 +39,7 @@
 //!    needs the plan's feet and runs in the surgery after 6, before any
 //!    mutation
 //! 3. [`battery::spine_regularity`] — `fillet3_spine_regularity` on a
-//!    circular spine, `blend_cylinder_radius` on a straight one
+//!    circular spine, `geom::RadiusMint::BlendCylinder` on a straight one
 //! 4. [`battery::chain_g1`] — `fillet3_chain_g1`
 //! 5. the edge's wedge read whole (`topo::edge_wedge`) — at every
 //!    station `dihedral_wedge` and on a corner `dihedral_sign`, on a
@@ -2023,7 +2023,7 @@ pub enum BlendError {
     SpineIrregular {
         /// `(1 − r·κ_spine)·r`, meters, as `fillet3_spine_regularity`
         /// classified it on a circular spine; on a straight spine, `r`
-        /// as `blend_cylinder_radius` classified it.
+        /// as `geom::RadiusMint::BlendCylinder` classified it.
         margin: ClassifiedMargin,
         /// The blend radius, meters — the lever arm, and the REQUEST
         /// quantity, so a bare `f64` for the reason

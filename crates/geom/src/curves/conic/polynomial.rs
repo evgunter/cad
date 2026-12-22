@@ -32,7 +32,7 @@ use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
-    CREST_ROW, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
+    ConicRead, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
     offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::{Azimuth, Quarter};
@@ -1157,7 +1157,7 @@ impl<T: Decide> ConicPoly<T> {
     #[must_use]
     pub fn crest(&self) -> T {
         let (_, p, q) = self.first();
-        Azimuth::of(q, p).principal_as(CREST_ROW, geom_core::Band::least())
+        Azimuth::of(q, p).principal_as(ConicRead::HarmonicCrest, geom_core::Band::least())
     }
 
     /// **Where the height equals `level`**: `[falling, rising]`, the root

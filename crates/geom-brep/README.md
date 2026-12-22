@@ -858,7 +858,7 @@ start moves neither the stored image nor any joint element. A chart
 coordinate is a coordinate in the chart's cover and never wraps. An
 angle read off the geometry becomes one only through a stated
 reference; an azimuth's is the side of the principal window's cut line
-its direction lies on, decided in metres (`pcurve_chart_cut_side`), so
+its direction lies on, decided in metres (`AzimuthCut::Chart`), so
 the read jumps only across the band of that line at the window's start,
 on its angle-0 side, a band as wide in angle as the band is against the
 direction's length. For an arm whose phase is the direction's angle that
@@ -2517,8 +2517,8 @@ shift; the turn a face-outward distance owes that convention is the
 consumer's, discharged at `topo::offset_nappe::face_nappe` for every
 door that needs it). Refusals are named predicates over the *realized*
 stored float,
-decided before any mint: `offset_radius_floor` (margin `radius + d`;
-`OffsetError::RadiusFloor`) and `ring_torus_convention` (`geom::RingTorus::of`,
+decided before any mint: `RadiusMint::Offset` (margin `radius + d`;
+`OffsetError::RadiusFloor`) and `RingConvention::Ring` (`geom::RingTorus::of`,
 the ring's one mint, on the realized minor: margin
 `major − (minor + d)`; `TorusRing`). The cone has no door predicate
 because nothing stored degenerates; whether a face's `v`-window crosses

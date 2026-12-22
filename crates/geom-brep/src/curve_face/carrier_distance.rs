@@ -294,7 +294,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
     .ok()?;
     let radius = geom::Radius::of_size(
         circle.radius_size(),
-        geom::RadiusMint::Convention.site(),
+        geom::RadiusMint::Convention,
         band,
     )
     .ok()?;

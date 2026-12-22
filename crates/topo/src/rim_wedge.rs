@@ -2333,7 +2333,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 arc,
-                "curve_carrier_gap",
+                geom::CarrierRead::Gap.key(),
                 Departure::Untouched,
                 &format!("tangent arc, theta {theta}"),
             );
@@ -2474,7 +2474,7 @@ mod boundary_midpoint_rows {
             });
             assert_rows(
                 got,
-                "curve_carrier_gap",
+                geom::CarrierRead::Gap.key(),
                 Departure::Untouched,
                 &format!("tangent circle, alpha {alpha}"),
             );
