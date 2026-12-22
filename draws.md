@@ -6,3 +6,4 @@ One `/dev/urandom` byte a unit, even Opus, odd Fable. Drawn 2026-12-22.
 |---|---|---|---|---|
 | `perf/row-product` | single, FULL | M | 141 | Fable |
 | `perf/limb2-key` | single, FULL | M | 150 | Opus |
+| `ciw/probe-slots` | single, FULL | S | 7 | Fable |
