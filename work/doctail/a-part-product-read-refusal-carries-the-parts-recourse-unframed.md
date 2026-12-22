@@ -18,37 +18,34 @@ in the part).
 `PartFault::PartProduct` says a part's product fault in the host as
 the part's (`crates/editor-core/src/eval/parts.rs`, `product_recourse`):
 
-- `EmptyProduct`, `StrandedProduct`, `ProductOutsideWorld`: the
-  part's own recourse is replaced by "Recourse: open the part and …"
-  (`ProductRecourse::InThePart`).
-- `ProductInvalid`: "in the part, the product does not finish:", and
-  each gate finding's own `Recourse: X` is said as `Recourse: open the
-  part and X` (`ProductRecourse::FindingsInThePart`,
-  `product.rs` `act_in_the_part`). The finding text is rewritten as
-  a string, because `topo::ValidationError` offers no account apart
-  from its ending: the session-box arms write their recourse even into
-  the payload `Display` (`crates/topo/src/validate.rs`, `particulars`,
-  `SESSION_BOX`). `every_gate_finding_is_said_in_the_host_as_the_parts_act`
-  holds it over every `validation_error_samples` shape.
+- `EmptyProduct`, `StrandedProduct`, `ProductOutsideWorld`: the host
+  names the act itself, in the part ("Recourse: open the part and …",
+  `ProductRecourse::InThePart`).
+- `ProductInvalid`, `Graft`, `ReadRefused`: the part's sentence, each
+  line cut before its own "Recourse: …", then the host's one recourse,
+  "open the part, which says what to do" (`ProductRecourse::SaidInThePart`,
+  `without_its_acts`). A defect ending ("There is no way through …") is
+  kept, and the host adds none beside it.
 
-Two classes still forward the gather's sentence whole:
+**What is left is the means.** The act is cut off the part's sentence
+at the words "Recourse: " (`Sentence::before_last`), because none of
+the refusals the part's product forwards holds an account apart from
+its ending:
 
-- **`ReadRefused`.** The part document's own to repair (a yielded half
-  one of whose members' halves is empty, or a family that is no one
-  value). Its sentence is "the body the slot reads: " and then the
-  read's `NodeErrorKind` with that refusal's own recourse
-  (`crates/editor-core/src/product.rs`, `fmt_said`). In the host's
-  window that recourse reads as the host's act. **Blocker:** a
-  `NodeErrorKind` says no account apart from its recourse, so the act
-  cannot be framed.
-- **`Graft`.** It forwards the kernel's graft refusal
-  (`topo::BooleanError::render`). **Blocker:** the same, for
-  `BooleanError`; and whether its recourse is the part author's act at
-  all is undecided.
+- `topo::ValidationError`: its session-box arms write `SESSION_BOX`
+  even into the payload `Display` (`crates/topo/src/validate.rs`,
+  `particulars`), so the account cannot be had without the ending.
+- `NodeErrorKind` (through `ReadRefused`) and `topo::BooleanError`
+  (through `Graft`): the same.
+
+A refusal whose ending does not open with "Recourse: " and is not a
+defect ending would reach the host whole.
+`every_gate_finding_is_said_in_the_host_with_one_ending_its_own` holds
+the rule over every `validation_error_samples` shape; nothing holds it
+over `NodeErrorKind` or `BooleanError`.
 
 ## Recourse
 
-Give `NodeErrorKind` and `BooleanError` an account apart from their
-ending (or a typed ending), then say both classes in the host as
-"… Recourse: open the part and <act>". The same split on
-`ValidationError` would retire `act_in_the_part`'s string rewrite.
+Give `ValidationError`, `NodeErrorKind` and `BooleanError` an account
+apart from their ending (or a typed ending), and say the host's text
+from the account, retiring the cut at "Recourse: ".

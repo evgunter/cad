@@ -3349,13 +3349,14 @@ fn workspace_open_reporting_sets_aside_unreadable_heads_and_refuses_a_duplicate(
         ws.documents().keys().copied().collect::<Vec<_>>(),
         [doc.id()]
     );
-    let paths: Vec<_> = set_aside
-        .iter()
-        .map(|error| match error {
-            pncad::workspace::WorkspaceError::Header { path, .. } => path.clone(),
-            other => panic!("a head's own refusal: {other:?}"),
-        })
-        .collect();
+    assert!(
+        set_aside.iter().all(|unread| matches!(
+            unread.error,
+            pncad::workspace::WorkspaceError::Header { .. }
+        )),
+        "each is its header's refusal: {set_aside:?}"
+    );
+    let paths: Vec<_> = set_aside.iter().map(|unread| unread.path.clone()).collect();
     assert_eq!(paths, [empty, junk], "each unreadable head, in scan order");
 
     dir.write("copy.pncad", &text);

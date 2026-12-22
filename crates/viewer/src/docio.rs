@@ -110,7 +110,7 @@ impl DirResolver {
     /// directory, `StoreFormat`, `DuplicateId`.
     pub fn listing(
         &self,
-    ) -> Result<(Workspace, Vec<pncad::workspace::WorkspaceError>), pncad::workspace::WorkspaceError>
+    ) -> Result<(Workspace, Vec<pncad::workspace::UnreadHead>), pncad::workspace::WorkspaceError>
     {
         Workspace::open_reporting(&self.dir)
     }

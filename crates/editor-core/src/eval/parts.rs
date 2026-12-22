@@ -494,16 +494,11 @@ impl PartFault {
                         ". ",
                         InThePart(act)
                     ),
-                    ProductRecourse::FindingsInThePart => say!(
-                        f,
-                        "the part has no product: ",
-                        crate::Said(&error.in_the_part_said(by), by)
-                    ),
-                    ProductRecourse::Carried => say!(
-                        f,
-                        "the part has no product: ",
-                        crate::Said(&error.bare_said(by), by)
-                    ),
+                    ProductRecourse::SaidInThePart => {
+                        let mut said = crate::Sentence::new();
+                        say!(&mut said, crate::Said(&error.bare_said(by), by))?;
+                        say!(f, "the part has no product: ", without_its_acts(&said))
+                    }
                     ProductRecourse::KernelDefect => say!(
                         f,
                         "the part has no product: ",
@@ -595,15 +590,58 @@ enum ProductRecourse {
     /// The act that repairs the product, which is made in the part: the
     /// gather's own recourse would read, in the host, as the host's.
     InThePart(&'static str),
-    /// The gather's sentence ends each of its findings in that
-    /// finding's own recourse: each act is said as made in the part.
-    FindingsInThePart,
-    /// The gather's sentence forwards a refusal whose own recourse
-    /// stands.
-    Carried,
+    /// The gather's sentence ends in an act, or one per finding, written
+    /// for the part's author in the part's terms: the host says what is
+    /// wrong and that the way out is in the part, and the act stays
+    /// there ([`without_its_acts`]).
+    SaidInThePart,
     /// A class a nested evaluation cannot reach.
     KernelDefect,
 }
+
+/// **A part's sentence as the host says it**: each line up to its own
+/// act ("Recourse: …"), which is written for the part's author and stays
+/// in the part, then the host's one recourse, [`OPEN_THE_PART`]. A line
+/// ending in a defect ending ("There is no way through … report it") is
+/// kept whole; where that is the only ending left, the host adds none.
+///
+/// Cutting at "Recourse: " is work on the sentence's words, because the
+/// part's refusals hold no account apart from their ending
+/// (`work/doctail/a-part-product-read-refusal-carries-the-parts-recourse-unframed.md`).
+fn without_its_acts(said: &crate::Sentence) -> crate::Sentence {
+    let mut out = crate::Sentence::new();
+    let mut cut = false;
+    let mut defect = false;
+    let lines = said.lines();
+    for (at, line) in lines.iter().enumerate() {
+        if at > 0 {
+            out.write_str("\n");
+        }
+        match line.before_last("Recourse: ") {
+            Some(account) => {
+                cut = true;
+                out.append(account);
+            }
+            None => {
+                defect |= line.words_hold("There is no way through");
+                out.append(line.clone());
+            }
+        }
+    }
+    if cut || !defect {
+        let _ = write!(
+            out,
+            "{}{}",
+            if lines.len() > 1 { "\n" } else { ". " },
+            Recourse(OPEN_THE_PART)
+        );
+    }
+    out
+}
+
+/// The host's recourse for a fault in a part's product whose act is
+/// written in the part.
+const OPEN_THE_PART: &str = "open the part, which says what to do";
 
 /// [`ProductRecourse`] by the gather's class. A nested evaluation runs
 /// its own document to completion, and the failed and poisoned nodes
@@ -617,12 +655,12 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
         K::ProductOutsideWorld => {
             ProductRecourse::InThePart("set its product to a body in the world")
         }
-        K::ProductInvalid => ProductRecourse::FindingsInThePart,
-        K::Graft
+        K::ProductInvalid
+        | K::Graft
         // The part's product reads a yielded half one of whose members'
         // halves is empty, or a family that is no one value: the part
         // document's own to repair.
-        | K::ReadRefused => ProductRecourse::Carried,
+        | K::ReadRefused => ProductRecourse::SaidInThePart,
         K::ContactLineage
         | K::Frame
         | K::EvaluationOfAnotherDocument
@@ -1662,8 +1700,8 @@ mod tests {
              open the part and set its product to a body in the world",
             "the read outside the world"
         );
-        // A finding whose ending is a defect names no act: the header
-        // places it in the part, and no second recourse is added.
+        // A finding whose ending is a defect keeps it, and the host adds
+        // no recourse of its own beside it.
         let finding = topo::ValidationError::ScaffoldAtRest {
             edge: topo::EdgeKey::default(),
         };
@@ -1671,20 +1709,20 @@ mod tests {
             findings: topo::NotFinished::for_tests(vec![finding]),
         });
         assert!(
-            invalid.starts_with(
-                "the part has no product: in the part, the product does not finish:\n  "
-            ) && !invalid.contains("Recourse:"),
-            "the findings under a header in the part, and no recourse added: {invalid}"
+            invalid.starts_with("the part has no product: the product does not finish:\n  ")
+                && invalid.contains("There is no way through")
+                && !invalid.contains("Recourse:"),
+            "the finding with its defect ending, and no recourse added: {invalid}"
         );
     }
 
-    /// **A gate finding whose recourse is an authoring act is the
-    /// part's act in the host** (reviewer row, PR 9272): a part whose
-    /// product reaches past the session box is refused by the gate with
-    /// "place the geometry nearer the origin, or model it at a smaller
-    /// size", which is the part author's to do. Said in the host
-    /// without "open the part", it reads as the host's, and moving the
-    /// instance does not repair a box the part's own frame measures.
+    /// **A gate finding whose recourse is an authoring act sends the
+    /// host to the part** (reviewer row, PR 9272): a part whose product
+    /// reaches past the session box is refused by the gate with "place
+    /// the geometry nearer the origin, or model it at a smaller size",
+    /// the part author's to do in the part's frame. The host says the
+    /// box is passed and that the way out is in the part; the act stays
+    /// in the part, where moving the instance would not repair it.
     #[test]
     fn a_product_past_the_session_box_points_at_the_part() {
         use crate::product::{ProductError, ProductRefusal};
@@ -1693,35 +1731,41 @@ mod tests {
             margin: geom_core::MarginDiag::value(-1.0),
         }])
         .expect("one wall");
+        let finding = topo::ValidationError::OutsideSessionBox { walls };
+        // reads-at: at_rest — the part's own rendering, for the premise
+        let own = finding.render(geom_brep::recourse::Reading::AtRest);
+        assert!(
+            own.contains("Recourse: place the geometry nearer the origin"),
+            "the premise: in the part, the finding's act is an authoring act: {own}"
+        );
         let said = PartFault::PartProduct {
             refusal: ProductRefusal::from(ProductError::ProductInvalid {
-                findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::OutsideSessionBox { walls },
-                ]),
+                findings: topo::NotFinished::for_tests(vec![finding]),
             }),
             held: Arc::default(),
         }
         .to_string();
         assert!(
-            said.contains("place the geometry nearer the origin"),
-            "the premise: the finding's own recourse is an authoring act: {said}"
+            said.contains("session box") && !said.contains("place the geometry"),
+            "the host says what is wrong and not the part's act: {said}"
         );
         assert!(
-            said.contains("open the part"),
-            "the act is said to be in the part: {said}"
+            said.ends_with("Recourse: open the part, which says what to do"),
+            "the way out is in the part: {said}"
         );
     }
 
-    /// **Every finding the gate can refuse a part's product with is said
-    /// in the host with its act in the part**: over one sample of every
-    /// [`topo::ValidationError`] shape, the tolerance family's and the
-    /// census escalations' run-time recourses included, each recourse
-    /// the sentence states reads "open the part and …", and the sentence
-    /// opens in the part. Goes red if a finding's ending is spelled
-    /// otherwise than `Recourse: …` and so reaches the host unframed.
+    /// **Over every finding the gate can refuse a part's product with,
+    /// the host's sentence states exactly one ending, and it is the
+    /// host's own** (the reviewer's row, PR 9272 round 2, turned to the
+    /// rule): either "open the part, which says what to do", or the
+    /// finding's defect ending, kept as it is. No act written for the
+    /// part's author is said in the host, so none can read as the
+    /// host's, or as nonsense spliced after "open the part and".
     #[test]
-    fn every_gate_finding_is_said_in_the_host_as_the_parts_act() {
+    fn every_gate_finding_is_said_in_the_host_with_one_ending_its_own() {
         use crate::product::{ProductError, ProductRefusal};
+        let host = format!("Recourse: {}", super::OPEN_THE_PART);
         for (label, finding) in topo::test_support::validation_error_samples() {
             let said = PartFault::PartProduct {
                 refusal: ProductRefusal::from(ProductError::ProductInvalid {
@@ -1730,64 +1774,14 @@ mod tests {
                 held: Arc::default(),
             }
             .to_string();
+            let acts = said.matches("Recourse: ").count();
+            let defects = said.matches("There is no way through").count();
+            assert_eq!(acts + defects, 1, "{label}: one ending: {said}");
             assert!(
-                said.starts_with("the part has no product: in the part, "),
-                "{label}: {said}"
-            );
-            assert_eq!(
-                said.matches("Recourse: ").count(),
-                said.matches("Recourse: open the part and ").count(),
-                "{label}: every act is the part's: {said}"
+                acts == 0 || said.ends_with(&host),
+                "{label}: the act said is the host's own: {said}"
             );
         }
-    }
-
-    /// **The act the host is told to make in the part is a person's act
-    /// there** (review of PR 9272, round 2): over every gate finding,
-    /// each "Recourse: open the part and X" must read as an act a person
-    /// makes in the part document. Red where the rewrite meets a
-    /// recourse that opens with a noun ("open the part and the edge is
-    /// not one tangency …"), or one addressed to the kernel's caller
-    /// rather than to the part's author: an API name to call
-    /// (`certify_fitted`, `geom_brep::route`, `validate_pseudomanifold`)
-    /// or a defect to report in the act's own first clause.
-    #[test]
-    fn every_act_said_in_the_part_reads_as_the_part_authors_act() {
-        use crate::product::{ProductError, ProductRefusal};
-        const OPENS: &str = "Recourse: open the part and ";
-        let mut wrong = Vec::new();
-        for (label, finding) in topo::test_support::validation_error_samples() {
-            let said = PartFault::PartProduct {
-                refusal: ProductRefusal::from(ProductError::ProductInvalid {
-                    findings: topo::NotFinished::for_tests(vec![finding]),
-                }),
-                held: Arc::default(),
-            }
-            .to_string();
-            for (at, _) in said.match_indices(OPENS) {
-                let act = &said[at + OPENS.len()..];
-                let act = act.split(['\n']).next().unwrap_or(act);
-                let noun = ["the ", "a ", "an ", "this ", "its "]
-                    .iter()
-                    .any(|article| act.starts_with(article));
-                let api = act.contains('`')
-                    || act
-                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                        .any(|word| word.contains('_'));
-                // A trailing note ("; this refusal may indicate a kernel bug
-                // worth reporting") is no act; the act is the first clause.
-                let first = act.split(';').next().unwrap_or(act);
-                let report = first.contains("report");
-                if noun || api || report {
-                    wrong.push(format!("{label}: {act}"));
-                }
-            }
-        }
-        assert!(
-            wrong.is_empty(),
-            "{} acts said as the part author's that are not: {wrong:#?}",
-            wrong.len()
-        );
     }
 
     /// **A table never descends, and the store asks once per key.** An

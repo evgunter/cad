@@ -546,3 +546,54 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
         entry.detail()
     );
 }
+
+/// **A split's two halves are two bodies, not two copies of one**: a
+/// product reading both halves names each as the document says it, and
+/// counts neither twice. Red where the entry counts by the node the
+/// halves come from (`Split ×2`).
+#[test]
+fn the_product_entry_names_a_splits_two_halves_as_two_bodies() {
+    use viewer::session::{DocSession, SessionOp};
+    let tol = pncad::geom_core::Tol::witness();
+    let mut session = DocSession::inline(
+        pncad::document::Doc::empty_derived("entry-split-halves", tol),
+        tol,
+    );
+    let target = common::xy_box_in(&mut session, [0.01; 3]);
+    let plane = common::cut_across(&session, target, 0.005);
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: target.into(),
+            plane,
+        },
+    );
+    let doc = session.committed_doc().clone();
+    let (doc, first) = common::placed_read(&doc, pncad::document::Operand::output(split, 0), tol);
+    let (doc, second) = common::placed_read(&doc, pncad::document::Operand::output(split, 1), tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    for node in [first, second] {
+        let added = session.perform(SessionOp::AddToProduct { node, body: None });
+        assert!(added.refusal.is_none(), "{:?}", added.refusal);
+        session.pump();
+    }
+    let doc = session.committed_doc();
+    let label = viewer::frame::product_entry(doc, false)
+        .expect("a product")
+        .label();
+    let by = pncad::document::Speaker::of(doc);
+    let halves: Vec<String> = (0..2)
+        .map(|port| {
+            let var = doc.output(split, port).expect("a split's half");
+            by.output(var).to_string()
+        })
+        .collect();
+    assert_ne!(halves[0], halves[1], "the premise: the halves read apart");
+    assert_eq!(
+        label,
+        format!("product: {}, {}", halves[0], halves[1]),
+        "each half named once, as the document says it"
+    );
+    assert!(!label.contains('×'), "no half counted as a copy: {label}");
+}

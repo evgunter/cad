@@ -3042,8 +3042,24 @@ impl ViewerApp {
         }
         // The product, standing beside the checks, quiet; the red
         // badge above stands in its place while the product is broken.
+        // No wider than its empty form, so a long product is cut with an
+        // ellipsis (its hover names every body) and moves nothing past
+        // that width.
         if let Some(badge) = frame::product_entry(self.session.doc(), product_badge.is_some()) {
-            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            let bound = egui::WidgetText::from(frame::PRODUCT_NONE)
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::FontSelection::Default,
+                )
+                .size()
+                .x;
+            ui.scope(|ui| {
+                ui.set_max_width(bound);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            });
         }
         // The display budget's: shown while the δ on screen is
         // the one the budget CHOSE when the document opened,

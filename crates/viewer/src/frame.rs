@@ -2671,11 +2671,12 @@ pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Bad
 }
 
 /// **The document's product, as the toolbar always says it** (D10
-/// `[operations]`), beside `checks:`: the original body of each body the
-/// product reads ([`crate::world::original_of`]), each a link to it —
-/// `product: Extrude 1` — or `product: none` and what that means. It is
-/// the one place a document says, before another document adds it,
-/// whether it is a part.
+/// `[operations]`), beside `checks:`: each body the product reads, named
+/// as the document names it — the original body down its copies
+/// ([`crate::world::copy_source`]), by its node, or as the output it is
+/// where its node defines several (a split's half) — each a link to it,
+/// or `product: none` and what that means. It is the one place a
+/// document says, before another document adds it, whether it is a part.
 ///
 /// "none" is said by the predicate the Add part chooser greys a row by:
 /// the slot is empty ([`Doc::product`]). A set slot is never "none"; one
@@ -2688,9 +2689,10 @@ pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Bad
 /// place and says why, so `broken` is that badge's presence.
 ///
 /// **Bounded.** Each body is named once, with how many copies of it the
-/// product reads where that is more than one (`Extrude 1 ×2`), and past
-/// [`PRODUCT_NAMED`] bodies the rest are counted, the whole list on
-/// hover.
+/// product reads where that is more than one (`Extrude 1 ×2`); past
+/// [`PRODUCT_NAMED`] bodies the rest are counted; and the toolbar draws
+/// it no wider than its empty form, cut with an ellipsis. Its hover
+/// names every body.
 #[must_use]
 pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
     if broken {
@@ -2705,24 +2707,33 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
             ),
         );
     }
-    let mut bodies: Vec<(RecipeNodeId, usize)> = Vec::new();
+    // Each body by the variable it is, down the copies of it: two
+    // copies of one body are one body, a split's two halves two.
+    let mut bodies: Vec<(pncad::document::VarId, usize)> = Vec::new();
     for var in crate::world::product_reads(doc) {
-        let Some(copy) = doc.operation_of(var) else {
-            continue;
-        };
-        let original = crate::world::original_of(doc, copy);
-        match bodies.iter_mut().find(|(node, _)| *node == original) {
+        let mut body = var;
+        while let Some(source) = doc
+            .operation_of(body)
+            .and_then(|copy| crate::world::copy_source(doc, copy, 0))
+        {
+            body = source.body_var;
+        }
+        match bodies.iter_mut().find(|(read, _)| *read == body) {
             Some((_, copies)) => *copies += 1,
-            None => bodies.push((original, 1)),
+            None => bodies.push((body, 1)),
         }
     }
     if bodies.is_empty() {
         return None;
     }
     let by = Speaker::of(doc);
-    let named = |&(node, copies): &(RecipeNodeId, usize)| match copies {
-        1 => sentence!(by.node(node)),
-        n => sentence!(by.node(node), format_args!(" ×{n}")),
+    let body_said = |var: pncad::document::VarId| match doc.operation_of(var) {
+        Some(node) if doc.outputs(node).len() <= 1 => sentence!(by.node(node)),
+        _ => by.output(var),
+    };
+    let named = |&(var, copies): &(pncad::document::VarId, usize)| match copies {
+        1 => body_said(var),
+        n => sentence!(body_said(var), format_args!(" ×{n}")),
     };
     let shown = bodies.iter().take(PRODUCT_NAMED).map(named);
     let said = match bodies.len().checked_sub(PRODUCT_NAMED) {
@@ -2733,12 +2744,8 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
         ),
         _ => sentence!("product: ", Sentence::joined(shown, ", ")),
     };
-    let detail = if bodies.len() > PRODUCT_NAMED {
-        let all = crate::tree::said(&Sentence::joined(bodies.iter().map(named), ", "));
-        format!("{PRODUCT_MEANS}. It reads {all}")
-    } else {
-        PRODUCT_MEANS.to_owned()
-    };
+    let all = crate::tree::said(&Sentence::joined(bodies.iter().map(named), ", "));
+    let detail = format!("{PRODUCT_MEANS}. It reads {all}");
     Some(Badge::read(Subject::Document, said, Tone::Advisory).detailed(detail))
 }
 

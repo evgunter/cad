@@ -274,14 +274,10 @@ pub struct UnreadFile {
 }
 
 impl UnreadFile {
-    fn of(error: WorkspaceError) -> Self {
-        let path = match &error {
-            WorkspaceError::Header { path, .. } | WorkspaceError::Io { path, .. } => path.clone(),
-            other => unreachable!("only a head's own refusal is set aside: {other:?}"),
-        };
+    fn of(unread: pncad::workspace::UnreadHead) -> Self {
         Self {
-            path,
-            error: Arc::new(error),
+            path: unread.path,
+            error: Arc::new(unread.error),
         }
     }
 

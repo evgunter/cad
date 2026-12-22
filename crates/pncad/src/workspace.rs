@@ -647,14 +647,25 @@ enum Owed {
 /// The folder's heads, read into an id → head map, after the store's
 /// format is checked. See [`Workspace::open`].
 fn scan(store: &dyn Backend) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceError> {
-    scan_with(store, Err)
+    scan_with(store, |unread| Err(unread.error))
+}
+
+/// **A `.pncad` the scan could not read as a document**: its file, and
+/// the store's refusal of it, a `Header` or a read's `Io`
+/// ([`Workspace::open_reporting`]).
+#[derive(Debug)]
+pub struct UnreadHead {
+    /// The file.
+    pub path: PathBuf,
+    /// Why it did not read.
+    pub error: WorkspaceError,
 }
 
 /// [`scan`], with each head that does not read (its file, or its `id:`
 /// header) handed to `unread`, which refuses the scan or sets it aside.
 fn scan_with(
     store: &dyn Backend,
-    mut unread: impl FnMut(WorkspaceError) -> Result<(), WorkspaceError>,
+    mut unread: impl FnMut(UnreadHead) -> Result<(), WorkspaceError>,
 ) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceError> {
     check_format(store)?;
     let mut by_id: BTreeMap<DocumentId, PathBuf> = BTreeMap::new();
@@ -668,7 +679,7 @@ fn scan_with(
         let id = match id {
             Ok(id) => id,
             Err(error) => {
-                unread(error)?;
+                unread(UnreadHead { path, error })?;
                 continue;
             }
         };
@@ -744,10 +755,10 @@ impl Workspace {
     /// # Errors
     ///
     /// As [`Self::open`], less the per-file `Header` and `Io` refusals
-    /// of a head, which are answered in the list.
+    /// of a head, which are answered in the list ([`UnreadHead`]).
     pub fn open_reporting(
         dir: impl AsRef<Path>,
-    ) -> Result<(Self, Vec<WorkspaceError>), WorkspaceError> {
+    ) -> Result<(Self, Vec<UnreadHead>), WorkspaceError> {
         let store: Arc<dyn Backend> = Arc::new(DirBackend::new(dir.as_ref().to_path_buf()));
         let mut set_aside = Vec::new();
         let by_id = scan_with(&*store, |unread| {
