@@ -2608,6 +2608,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
 /// or the direction is zero. The transverse chart direction is a
 /// DIRECTION — structure — so it is selected through the bracket,
 /// exactly as the tube ladder's radius is. `powi(2)`, never `t.x * t.x`.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the chart probe's tangent read, the direction e⊥ is turned from
 fn chart_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     t: f64,
@@ -2628,6 +2629,7 @@ fn chart_tangent<T: Decide + Bounds + CertifiedEnclosure>(
 /// while every span midpoint reads; a span midpoint does not depend on
 /// the pad, and the probe has read every one usable first. `None` only
 /// where no span of the window reads.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the chart probe's tangent read for a window, at its middle or its nearest span midpoint
 fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     spans: &[SpanHull],
