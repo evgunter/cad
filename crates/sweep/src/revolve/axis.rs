@@ -707,12 +707,15 @@ pub(super) fn classify_segment<T: Decide>(
                 let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
                     loop_index,
                     segment_index: s.canonical_segment,
-                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
-                        geom::RadiusMint::RevolveVertex,
-                        decided,
-                        band,
-                        geom_core::SizedPass::Positive,
-                    ).erased()),
+                    refusal: geom::RadiusRefusal::Band(
+                        geom_core::k_stats::gate_rejection(
+                            geom::RadiusMint::RevolveVertex,
+                            decided,
+                            band,
+                            geom_core::SizedPass::Positive,
+                        )
+                        .erased(),
+                    ),
                 })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder { radius },

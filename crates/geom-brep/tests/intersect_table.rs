@@ -2317,7 +2317,9 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key())
+        .filter(|&p| {
+            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+        })
         .collect();
     assert!(
         ring_rows.is_empty(),

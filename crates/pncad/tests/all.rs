@@ -5888,7 +5888,11 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         Some(NodeResult::Ok(value)) => value
             .verdicts
             .iter()
-            .filter(|v| pncad::geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate))
+            .filter(|v| {
+                pncad::geom::RadiusMint::ALL
+                    .iter()
+                    .any(|m| m.key() == v.predicate)
+            })
             .count(),
         _ => 0,
     };

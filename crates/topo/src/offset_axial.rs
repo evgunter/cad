@@ -5691,9 +5691,12 @@ mod frame_route_rows {
     #[test]
     fn a_moved_rims_frame_escalation_is_the_edges_escalation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag =
-            geom_core::k_stats::decide(geom::SpiricFrame::Basis, geom_core::Margin::of(5e-9_f64), band)
-                .unwrap_err();
+        let diag = geom_core::k_stats::decide(
+            geom::SpiricFrame::Basis,
+            geom_core::Margin::of(5e-9_f64),
+            band,
+        )
+        .unwrap_err();
         let frame = |error| geom_core::OrthonormalizeError {
             axis: geom_core::OrthoAxis::V,
             error,

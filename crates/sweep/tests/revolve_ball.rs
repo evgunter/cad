@@ -54,7 +54,8 @@ fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
         .verdicts
         .iter()
         .filter(|v| {
-            geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate) && v.sign == geom_core::Sign::Positive
+            geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate)
+                && v.sign == geom_core::Sign::Positive
         })
         .map(|v| v.predicate)
         .collect();

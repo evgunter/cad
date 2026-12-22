@@ -591,7 +591,10 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         .map(|v| v.predicate)
         .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
         .collect();
-    let rows = [geom::RadiusMint::BlendCylinder.key(), geom::RadiusMint::Convention.key()];
+    let rows = [
+        geom::RadiusMint::BlendCylinder.key(),
+        geom::RadiusMint::Convention.key(),
+    ];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
