@@ -5,6 +5,7 @@ title: Two node-reading arms no row reaches: a sweep germ at a node, and a site 
 status: review
 opened: 2026-11-03
 branch: sectarms/spline-node-at-rest-osculating
+pr: 9826
 priority: P3
 cost: E
 ---
