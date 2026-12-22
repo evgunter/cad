@@ -432,7 +432,7 @@ fn a_revolve_is_placed_and_patterned_through_a_source() {
 }
 
 /// **The combine places a revolve off its space through a source**
-/// (`session::in_one_space`): a union of a box and a revolve in a space of
+/// (`session::write_relations`): a union of a box and a revolve in a space of
 /// its own places the revolve into the box's space, its body read as the
 /// revolve's body variable (`as_body`), which the placement reads through
 /// a source it mints. The union lands and evaluates.

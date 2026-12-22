@@ -886,8 +886,8 @@ pub enum SessionOp {
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
     /// the first operand something reads so, in the spec's order, read
     /// the boolean instead, and every other operand's `⊔` seats are
-    /// dropped, in the same action. No placement is written: a combine
-    /// of copies picked in the viewport reads the copies, which it hides
+    /// dropped, in the same action. That takeover writes no placement: a
+    /// combine of copies picked in the viewport reads the copies, which it hides
     /// by reading them; a combine of bodies picked as themselves offers
     /// to re-point the first's placements onto the result
     /// ([`SessionOp::RepointPlacements`]). A repeated operand counts

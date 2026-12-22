@@ -2848,8 +2848,8 @@ family whole, until the panel's member row chooses one member, or every
 member again. At a one-body seat a click reads the member clicked, and
 a graph pick of a family there (a subtract's kept body) offers "each
 member", which writes a binder the graph shows. A row of separate pins
-intersected whole is empty, and the operation's own box and status say
-so. The seat decides all of this in one place
+intersected whole is empty: the operation's own box says so, and its
+status says why (`tree::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
 combine reads its operands in its first operand's space; how one that
 stands in another space gets there is the Place paragraph's. A member
