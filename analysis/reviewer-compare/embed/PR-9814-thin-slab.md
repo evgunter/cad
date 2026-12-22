@@ -28,3 +28,4 @@ Adjudication (UNBLINDED: the orchestrator dispatched the arm):
 
 - Reviewer as served: Fable 5.2 (`claude-fable-5-2`). Dispatch 22:04:37Z to report 23:21:57Z, 1 h 17 min. Tokens as the harness reports them: input 187, output 87,231, cache write 260,208, cache read 21,485,425.
 - Fix pass dispatched 2026-12-22T23:25Z in a fresh session.
+- Implementer as served: Opus 5.6 (`claude-opus-5-6`), one session for the trace and the build. Tokens: input 686, output 77,632, cache write 296,817, cache read 19,642,436. Dispatch 20:44:53Z; trace reported 21:12Z; build ordered 21:13Z, reported 22:03Z.
