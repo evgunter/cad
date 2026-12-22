@@ -881,11 +881,13 @@ impl<T: Decide> Curve3<T> {
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
-        let ends = hold.map(|(lo, hi)| (view.ders1(value(lo)), view.ders1(value(hi))));
-        let at_end = ends.map(|(lo, hi)| {
-            move |which: HeldEnd| match which {
-                HeldEnd::Lo => lo,
-                HeldEnd::Hi => hi,
+        let at_end = hold.map(|(lo, hi)| {
+            let view = &view;
+            move |which: HeldEnd| {
+                view.ders1(value(match which {
+                    HeldEnd::Lo => lo,
+                    HeldEnd::Hi => hi,
+                }))
             }
         });
         let found = super::one_foot::with_reads(&view, |reads| {
