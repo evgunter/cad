@@ -172,7 +172,7 @@ impl NodePair {
                 | geom_brep::PairPose::ConeCone(pose)
                 | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
                     ConeStance::Sheets => Ok(true),
-                    ConeStance::Node { .. } => Ok(false),
+                    ConeStance::Node { .. } => Ok(true),
                     ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {
                         what: "a cone pair whose apex touches its partner lists a node",
                     }),
