@@ -15,3 +15,11 @@
 6. **Push less often.** Every push queues three more runs. Commit as you like, and push when the head is worth reviewing, or to keep work safe.
 
 After a fix pass, run again what the fix can reach, and say what you did not repeat.
+
+## Graphics tests and pictures run here too
+
+`apt-get install -y mesa-vulkan-drivers`, as root, once per container. It installs lavapipe, a software Vulkan device, and needs no environment variable; `/usr/share/vulkan/icd.d/lvp_icd.json` shows it is there. The `gpu::` tests, `drive::driven::a_picture_shows_the_window_with_the_part_drawn` and `failure_site::driven_…` then run instead of failing with "no adapter", so none of them is an accepted red any more. `examples/drive.rs` takes a picture of the real window in about 3 s once it is built (debug build, about half a minute): look at what you changed before you report it.
+
+## Messages from the orchestrator
+
+A message can wait until your turn ends. So never sit in a polling loop for something hosted, and end your turn when you have reported.
