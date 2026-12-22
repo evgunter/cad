@@ -5,6 +5,7 @@ title: Main red (slow set): a rim offset inside the zero band refuses its union 
 status: closed
 opened: 2026-12-20
 priority: P1
+branch: oneround/main-reds
 closed: 2026-12-22
 ---
 

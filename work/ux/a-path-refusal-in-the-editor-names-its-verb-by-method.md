@@ -4,6 +4,8 @@ kind: issue
 title: a path refusal in the profile editor names its verb by its method name, beside a row that says the viewer's phrase
 status: open
 opened: 2026-12-13
+priority: P3
+cost: M
 ---
 
 Found by `ux/profile-rows`' sweep for a verb said to a person in code

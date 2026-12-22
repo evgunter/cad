@@ -5,6 +5,7 @@ title: Main red (slow set): three chord_join::torus_ring_rows read their winding
 status: closed
 opened: 2026-12-20
 priority: P1
+branch: oneround/main-reds
 closed: 2026-12-22
 ---
 
