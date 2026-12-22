@@ -2,9 +2,10 @@
 id: main-red-three-torus-ring-rows-move-their-winding-count-at-pr-9591
 kind: issue
 title: Main red (slow set): three chord_join::torus_ring_rows read their winding's verdict count off its pin since PR 9591 (14,362,560 against 13,007,040 and two like it)
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
+branch: oneround/main-reds
 ---
 
 

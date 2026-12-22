@@ -22,4 +22,4 @@ The gate and tier 3′ refuse a face with no cover first and alone. `ValidationE
 - a non-finite datum, a boundary edge or vertex fault, or no loop that bounds the face takes the defect ending;
 - an edge not built yet (scaffolding, an unbounded edge carrier) takes the not-yet ending.
 
-That is a second reading of standing by cause, next to `EdgeUncovered::refusal`. When `FaceUncovered` gains its own standing, `uncovered_face` and `ChartRegionError::refusal` should both read it. A placeholder net and a poisoned one cannot yet be told apart: `work/oneround/a-face-covers-refusal-names-no-placeholder-net.md`.
+That is a second reading of standing by cause, next to `EdgeUncovered::refusal`. When `FaceUncovered` gains its own standing, `uncovered_face` and `ChartRegionError::refusal` should both read it. A placeholder net and a poisoned one cannot yet be told apart: `work/lever/a-face-covers-refusal-names-no-placeholder-net.md`.
