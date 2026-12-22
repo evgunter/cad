@@ -1161,7 +1161,7 @@ pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     // scalar asks, so one chart is one key there; every other pair's one
     // chart is its only authority, and none keeps the per-kind divergence
     // (the doc lists the residue each refused kind keeps).
-    let chart = if one_key(body_a, face_a, body_b, face_b)? {
+    let chart = if one_key(body_a, face_a, body_b, face_b)? || surface_bits_equal(s_a, s_b) {
         Some(s_a.clone())
     } else if planes || cylinders {
         None
