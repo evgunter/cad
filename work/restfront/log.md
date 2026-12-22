@@ -421,3 +421,10 @@ Fable to follow: `restfront/check4-meter` (both check-4 rows, one
 unit) and `restfront/loop-crossing`. The second also measures whether
 PR 9726's question 2 has the gap it claims, a hole whose corner rests
 on the outline; the question goes back to Ev once that is known.
+
+PR 9781 merged (2026-12-22): Ev approved the lever arms as today's
+means, and asked for `crates/geom-core/README.md` to be reorganized
+with it, since "Float rounding" held four subjects. No rule moved; the
+gates ran green locally on the head. ONEROUND's open PRs that edit the
+page (7619, 7948, 9580, 9588) are told on its log where each paragraph
+went.
