@@ -1385,6 +1385,10 @@ failure-output = "immediate-final"
 #    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
 #    0.58 s  editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_over_a_widened_height
 #    0.40 s  editor-core::all lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width
+# The bolted document's gather finished at f64 and at Sym<Interval>, and a seated mate's sensitivities (hosted runner, alone, default ε):
+#    1.53 s  editor-core::all msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box
+#    0.32 s  editor-core::all msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate
+#    0.28 s  editor-core::all msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane
 #    0.37 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_value_encloses_the_mated_part
 #    0.36 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_standoff_encloses_the_mated_part
 # PR 8496's review round (alone, the CI profile, a local run, 4 vCPUs):
@@ -2287,7 +2291,7 @@ not (
   (binary_id(editor-core::all) & (test(=gap_reads_vertex_and_edge_cells::real_bodies::interval_lane_encloses_the_f64_gap) | test(=gap_reads_vertex_and_edge_cells::real_bodies::a_gap_across_a_ridge_differentiates_between_its_sides))) |
   (binary_id(viewer::all) & test(=assertion_tool::solids_over_one_block_asserts_that_it_exists)) |
   (binary_id(editor-core::all) & (test(=intent_dprime3_assemble_product_slot::a_boolean_over_a_nested_seat_decides_it_as_over_the_seat) | test(=intent_dprime3_assemble_product_slot::a_census_row_is_cited_only_at_its_own_seat))) |
-  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
+  (binary_id(editor-core::all) & (test(=msolve14_run_scalar::a_gathers_finish_logs_alike_over_a_box) | test(=msolve14_run_scalar::a5_sensitivities_cross_a_seated_mate) | test(=msolve14_run_scalar::c2_a_shaft_in_two_coaxial_bores_is_overconstrained_in_every_lane) | test(=msolve14_run_scalar::a2_a_box_on_the_bolts_spacing_encloses_the_bolt_at_every_corner) | test(=msolve14_run_scalar::a2_a_seed_on_the_bolts_spacing_moves_the_bolt_by_minus_two_and_holds_copy_two) | test(=msolve1_transform_aware::a2_a_rotated_target_seats_and_keeps_the_whole_frame) | test(=g_index_families::a_ring_canceled_mid_family_returns_the_completed_prefix))) |
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
