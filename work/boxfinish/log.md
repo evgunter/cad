@@ -5370,3 +5370,14 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   4. `EdgeReach::placed_at`. D: both bounds always, by structure; the count pins that move get re-cut with their reason.
 - **Collision watch:** both this lane and the census walk touch `curve_pair`, so the two were told about each other.
 - **Review:** dual Opus.
+
+**2026-12-22 07:40Z — PR 9750 (census walk) is up; dual Opus FULL review dispatched.**
+- **Head:** 09bba97029, gate green.
+- **Cost:** the row's document ends in 25 s / 0.8 GB (it was an estimated 10 min / 40–50 GB). Boxed rail × line: 12.3 s → 0.32 s. Boxed coincident rails: 74 s and a refusal → 1.3 ms and one run.
+- **B's condition:** met on 12,000 random f64 reads, old against new. No refusal was added, no meeting was lost, and 40 `Exhausted` became answers.
+- **F1:** 4 of 33 f64 findings on the document move from Cross to Overlap. No existing row was re-cut. The implementer added a condition: a run is claimed only where a common parameter lies inside both spans.
+- **Filed:**
+  - `coincident-spline-copies-on-two-nets-walk-to-the-piece-budget` (P3);
+  - `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` (P2, design, turns on DL5.2).
+- **Reviewers:** `session_013QoYWUrt9CAj2n7fWEbwZ5` (emphasis: F1's and A's soundness) and `session_013QoYWY2d7GMsjDVNudRbtu` (B's walk, the cost mechanism, and the deletion's two hanging rows run on a scratch merge).
+- **Inherited reds, checked against main's probe run 50996024969:** all 8 sweep reds and the pncad north-star audit are red on main too. Six sweep loft rows had no live row, so I filed `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2` (P1, GREEN). Its cause is untraced.
