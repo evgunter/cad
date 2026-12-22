@@ -170,7 +170,9 @@ const STANDING: f64 = core::f64::consts::PI * 0.75 * 0.75 * 1.5 / 3.0;
 
 /// **A cone across the prism's flat wall and its floor**: the wall is
 /// the plane `y = 1`, `0.1` from the cone's axis, so their arc is a
-/// hyperbola's, from the floor's rim back to it.
+/// hyperbola's, from the floor's rim back to it. The apex stands at half
+/// the wall's height, so the hyperbola's other branch, on the nappe the
+/// cone's face does not hold, crosses the same wall above it.
 #[test]
 fn a_cone_across_a_flat_lofted_wall_builds_every_operation() {
     let t = Tol::witness();
@@ -185,7 +187,8 @@ fn a_cone_across_a_flat_lofted_wall_builds_every_operation() {
 
 /// **A cone across the prism's ruled wall and its floor**: at height `z`
 /// the wall's line runs from `(1, 1)` to `(1 + k, −1)`,
-/// `k = 0.375·z(2 − z)`, so the wall is no quadric and the arc no conic.
+/// `k = 0.375·z(2 − z)`, so the wall is no quadric and the arc no conic. The mirror nappe
+/// crosses the wall above the apex here too.
 #[test]
 fn a_cone_across_a_ruled_lofted_wall_builds_every_operation() {
     let t = Tol::witness();

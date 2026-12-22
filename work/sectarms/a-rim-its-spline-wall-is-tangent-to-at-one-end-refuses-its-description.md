@@ -42,21 +42,40 @@ of the cylinder, measured along that quarter:
 | `(-0.041, 0.221, 3)` | 3.9e-3 |
 | `(0, 0.225, 3)` | 2.4e-16 |
 
-So the two faces cross along the edge and are tangent at its one end,
-growing at first order from it. All four quarters of the rim have such
-an end. Limb 3's tube encloses that end, so it holds zero at every
-rung.
+So the two faces meet at about 1.2° at one end, and the angle falls to
+zero at first order at the other. All four quarters of the rim have such
+an end. The straddle is the geometry's, not a wide window's: the sine is
+zero at the end itself, so no finer window or higher order of the slope
+over one takes zero out of it.
+
+## Why the end is not read as a node
+
+With the rim the wall's side `v = 0`, `φ = f∘S` is zero along it, so
+`φ = v·g(u, v)` with `g(u, 0)` the slope above. At the tangent end `g`
+is zero and `g_u` is not, so `∇φ = 0` and the Hessian's determinant is
+`−g_u²`, negative: the end is a node of the pair, at a corner of the
+wall's chart. C2's node end is
+`ssi::node::node_box`, and it declines here by two of its tests (read
+off the code, not traced on the edge):
+
+- the box about the end must lie strictly inside the wall's knot
+  rectangle, and this node is on its corner;
+- the end span must reach no farther than the node's settle reach, and
+  this edge's carrier is one conic, its image one span or a few.
+
+`a-node-within-a-floor-cell-of-a-side-or-crease-declines` is the sweep's
+form of the first.
 
 ## What the design says
 
 `crates/geom-brep/README.md`, on an edge's contact class: "Where the sine
 reaches the band at an end of the edge, that end is read one order
 down", and that reading is named for the first-order readings of the
-`Intersection` certificate. Limb 3 of a spline × implicit pair has no
-such reading at an end that is not a node of the section.
+`Intersection` certificate. Limb 3's node end is the only such reading a
+spline × implicit pair has.
 
 ## What would close it
 
-Limb 3 reads an end whose sine vanishes there at first order as the
-README says, on the wall's chart, and wall 3 is re-measured. Whether the
-union then builds is not known.
+Limb 3 reads a node end on a chart's side or corner, for an edge that is
+the wall's own row there, and wall 3 is re-measured. Whether the union
+then builds is not known.
