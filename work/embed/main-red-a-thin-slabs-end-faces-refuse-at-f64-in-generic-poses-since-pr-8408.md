@@ -147,15 +147,10 @@ at three ε rows: no `Clear` (4068) stands under `K·ε`, and no `InBand`
 Mirrored, the two pairs `1v1`/`6v1` and `2v1`/`4v1` stand
 `1.00499·K·ε` apart and read `AtBand`, low end `9.99999996e-9` and
 `9.9999994e-9`. They are behind `1v1`/`3v1`, which refuses first, so
-tightening them moves no verdict here.
-- On PRs 9713 and 9718 the projection reading (`by_projection`) has the
-  trim's low end at `1.0049873e-8`, past the band. It still declines,
-  in `near_region_lifted`: the trim stop reads `StopError::Band`, so a
-  foot `ε` outside the trim would have to be `K·ε` outside it.
-- That is the moved-body case of
-  `placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`,
-  a row PR 9718's branch files. This slab is a witness for it: a
-  mirrored body whose part a certified trim error would clear.
+tightening them moves no verdict here. The refusal follows the
+orientation, not the mirror: the slab extruded in a turned frame, never
+moved, refuses them too. The cause is traced in
+`a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`.
 
 ### What the row needs
 
@@ -201,55 +196,75 @@ The EMBED orchestrator took the first choice above, with limits.
 
 **Review tier: single, FULL, letter S**, logged here before any draw: the
 change moves expected verdicts, so a reviewer checks that none of them
-hides a defect.
+hides a defect. The review found none, and its findings are taken in
+below.
 
 `crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`:
-- **The admission is the closed form.** `stands_at_the_band` holds where
-  `h·K·ε` is `K·ε` to two ulps. Only there may a slab refuse, on
-  `1v1`/`2v1` or `1v1`/`3v1`. Any other height reads `Embedded` or is red.
-- **Every slab reaches the question**, and one no door builds panics. The
-  lean is `0.9·ε`. A lean alone was not enough for two turned kinds, so
-  these are the finished as-built slab turned:
-  - `h = 1`, both scalars. Its height in the turned frame rounds under
-    `K·ε`: at ε 1e-12 and `f64` the extrude door read
-    `9.999999999999998e-12`, and at `Interval` its enclosure straddles.
-  - every height at `Interval`. Extruded turned, `h = 1.01` is refused at
-    the finish, `OrientationUndecided`: filed as
+- **The admission is the band's edge.** A slab's height is `AtTheBand` or
+  `Past`. Only at the band may a slab refuse, only as a distance read at
+  the band (`Sliver`, `BandGap`, `BracketBudget`; never a budget spent),
+  and only on `1v1`/`2v1` or `1v1`/`3v1`. Any other verdict but `Embedded`
+  is red.
+- **Exactly at the band is clear.** The as-built slab stands `K·ε` apart to
+  the bit and is pinned `Embedded`: the kernel's comparison is `>=`. DESIGN
+  says "more than":
+  `design-says-more-than-the-band-where-the-kernel-reads-at-least`.
+- **Every slab reaches the question.** The lean is `0.9·ε`.
+- **"Turned" is two placements, each named.** Past the band at `f64` the
+  slab is extruded in the turned frame. The rest are the finished as-built
+  slab turned:
+  - at `h = 1`, because the extrude door refuses the turned height at ε
+    1e-12 (`9.999999999999998e-12`) at `f64`, and at every ε at
+    `Interval`;
+  - past the band at `Interval`, because the finish refuses:
     `a-turned-extrusion-one-band-thin-is-refused-orientation-undecided-at-interval`.
-- **`word` is an exhaustive match** on the verdict, the refusal and the
-  budget, in place of a search of the debug text.
-- **`f64` and `Interval` are two rows**, both in the slow set.
 
-**What moved**, of the fifty default-ε verdicts. The twenty-six
-as-built or off-edge ones read `Embedded`. At `h = 1`, for each of the three `f`:
+  At `f64`, ε 1e-9 and 1e-6, the door does build the turned slab at
+  `h = 1`, and a row of its own asks it: `1v1`/`3v1` and the two loose
+  pairs refuse as on the turned one.
+- **Verdicts are read by type**, and the faces are named by where they
+  stand as built. `f64` and `Interval` are two rows.
+
+**The verdicts at the default ε.** Every slab past the band reads
+`Embedded`. At `h = 1`, the same for each of the three `f`:
 
 | pose | `f64` was listed | `f64` now | `d/(K·ε) − 1` at `f64`, `1v1`/`3v1` | `Interval` now |
 |---|---|---|---|---|
-| turned | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −2.6e-17 to 6e-18 | `BandGap 1v1/3v1` |
-| a hundred units out | `Pairs`, `BandGap 1v1/2v1` | `Sliver 1v1/3v1` | −6.3e-7 | `BandGap 1v1/3v1` |
-| non-dyadic | `Embedded` | `Embedded` | past or at it | `BandGap 1v1/3v1` |
-| mirrored | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −6.1e-9 | `BandGap 1v1/3v1` |
+| as built | `Embedded` | `Embedded` | 0 | `Embedded` |
+| turned (the finished slab) | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −8.68e-9 | `BandGap 1v1/3v1` |
+| a hundred units out | `Pairs`, `BandGap 1v1/2v1` | `Sliver 1v1/3v1` | −6.28e-7 | `BandGap 1v1/3v1` |
+| non-dyadic | `Embedded` | `Embedded` | +5.03e-9 | `BandGap 1v1/3v1` |
+| mirrored | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −9.25e-9 | `BandGap 1v1/3v1` |
 
-In closed form each of these pairs stands at `1.0·K·ε`, so each refusal is
-right: none comes from a loose bound. At `Interval` every slab was listed
-as refused at the extrude door.
+The distances are of the bodies the row asks, in exact rationals over
+their stored vertices (the review's oracle, re-run). The slab extruded
+turned stands within 2.1e-17 of the edge. In closed form each pair stands
+at `K·ε`, so each refusal is right: none comes from a loose bound. At
+`Interval` every slab was listed as refused at the extrude door.
 
-**The loose pairs are pinned as loose** (`the_loose_pairs`): `1v1`/`6v1`
-and `2v1`/`4v1` of each mirrored on-edge slab, asked alone, stand
-`√(K² + 0.81)·ε = 1.00404·K·ε` apart and refuse. The pin goes red when
-they read `Embedded`, and says that is the bound tightened.
+**The other ε rows have a check of their own**: at every ε, turned and
+mirrored, a slab at the band must read `BandGap 1v1/3v1` naming a part.
+With the part ask off it reads the caps instead, and is red.
 
-**Mutants**, each red (the first two in the kernel, env-gated in a local
-build and not committed):
+**The loose pairs are pinned as loose**: a cap and the end wall whose far
+edge has its feet outside it, `√(K² + 0.81)·ε = 1.00404·K·ε` apart
+(`1v1`/`6v1`, `2v1`/`4v1`), asked alone of each mirrored slab. The
+bracket's low end must be under the band and its high end nearer the true
+distance than the band, so a pair at the band is red there. A pair that
+stops on `RunCuts` shows no bracket and is not counted as loose. Three at
+`Interval` do, at every run, and are listed by name: `1v1`/`6v1` of `f = 1.1`
+at 1e-9 and of `f = 1.002` at 1e-6, and `2v1`/`4v1` of `f = 1.1` at 1e-6.
+`Embedded` there is the bound tightened.
 
-| mutant | red at |
+**Mutants**, at ε 1e-9 and at 1e-6 alike (local build, not committed; the
+first two in the kernel):
+
+| mutant | red |
 |---|---|
-| the part ask off (every part reads `Clear`) | the default list, at both scalars; at ε 1e-6 the loose pairs' pin (`1v1`/`6v1` reads `Embedded`) |
-| `1v1`/`3v1` read at half its distance | the as-built `(1.002, 1.0)`, `Sliver 1v1/3v1`: `f64` at all three ε, `Interval` at the default |
-| the admission widened to every `h` | `a_refusal_is_admitted_only_at_the_bands_edge`, `BandGap 1v1/3v1` at `h = 1.01` |
+| the part ask off | both scalars' rows, at the turned slab's part; the row extruded turned |
+| `1v1`/`3v1` read at half its distance | both scalars' rows, `(1.002, 1.0)` as built, `Sliver 1v1/3v1`; the row extruded turned |
+| the admission widened to every height | `a_refusal_is_admitted_only_at_the_bands_edge`, at `h = 1.01` |
+| the loose pin asked of a pair at the band | both scalars' rows, at the loose pin; the row extruded turned |
 
-**Green** at ε 1e-9, 1e-6 and 1e-12, both scalars: this branch with main
-`4f212d551a` merged, and the same file on `embed/rest-trim-bound`
-`a7cf847e34` (PR 9713) and `embed/rest-head-strata` `cc25f7be15`
-(PR 9718). Local runs. The oracle read this geometry's `f64` parts at the
-three ε rows too: no `Clear` under `K·ε`, no `InBand` at or past it.
+**Runs.** The file's four rows are green at ε 1e-9, 1e-6 and 1e-12, both
+scalars. Local runs, opt 1.
