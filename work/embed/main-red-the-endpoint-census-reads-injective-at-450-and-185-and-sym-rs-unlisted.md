@@ -2,11 +2,12 @@
 id: main-red-the-endpoint-census-reads-injective-at-450-and-185-and-sym-rs-unlisted
 kind: issue
 title: Main red: certified_endpoint_census reads topo injective.rs at (450, 185) against a pin of (435, 181), and sym.rs (2, 0) is on no roster line
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P0
 cost: E
 refs: [9689]
+branch: embed/endpoint-census-1222
 ---
 
 ## Finding
@@ -56,3 +57,6 @@ Disposition each, either by asking `is_certified()` by name or by arguing
 it safe at its site. Then re-pin the `injective.rs` row and add a roster
 line for sym.rs.
 
+**Re-measured on main `91c6261f7c1` (2026-12-22):** `injective.rs` reads (469, 191) against a pin of (441, 181), `geom-brep`'s `props/quad/trimmed.rs` (11, 3) against (9, 3), and `geom-core`'s `sym.rs` (2, 0) and `geom`'s `surfaces/along.rs` (2, 2) are on no line.
+
+**Review tier: the orchestrator's read** (dispositions of reads and their counts). If a read needs a code change, that change takes a single review. (EMBED orchestrator)
