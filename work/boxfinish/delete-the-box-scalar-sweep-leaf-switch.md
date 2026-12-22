@@ -255,8 +255,13 @@ log: the three above, 16 in that nightly, 9 others not run on main), the eleven 
 **Not finished.** The deletion's slow a–l shard lost its runner at 86 of
 403 with the loft rows running; its m–z shard at 386 of 402; arm-off's
 m–z log is lost. The two `a_fillets_spine` rows pass 540 s and time out on
-main's nightly as well. The deletion's `topo` and `sweep` runs
-(50958463520, 50958473918) had not ended.
+main's nightly as well. The deletion's `sweep` run (50958473918) had not
+ended.
+
+**The deletion's `topo`, whole with its slow set:** 12 red of 6,112, all
+red arm-off too, so none is the deletion's. Of the converted rows of
+`topo` and `sweep`, run apart: 105 pass of 108, and the three reds are the
+washer pin and the ray row above and one in the 12-21 nightly.
 
 **Done on the branch.** Everything under "What goes", and
 `CheckEvidence::NotAtRest` with its Python tag, which only the switch
@@ -267,7 +272,8 @@ carries the builders' construction state. The acceptance rows:
 `a_gather_records_its_gate_at_its_door::a_mirrored_gather_under_a_union_driven_certifies_in_one_leaf`
 (the gather row's, driven), `topo`
 `a_moved_gather_logs_one_vector_at_f64_and_interval`, `sweep`
-`a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3`.
+`a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3`. All three
+pass; none has been run under its mutant.
 
 **Left.** Name the five uncaused reds; re-cut the rest and
 `.config/nextest.toml`'s times; run each new row's mutant (each row's doc
