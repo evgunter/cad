@@ -74,12 +74,29 @@ with the circle's centre, `o + k·a` with `k = a·(m − o)`: `ρ` is the
 same distance from the axis line, and `h` is the height above that point
 plus `k`, so the value is the same real, each term read in interval
 arithmetic over the same enclosures. The greater of the two floors is
-kept, so the floor is never below the apex form's. The thin wedge's arc
-then reads its `1e-7` off the cone before any cut, and the body finishes.
+kept, so the floor is never below the apex form's. Only the cone is read
+both ways: a torus's frame origin is its centre, so its `ρ²` cancels
+nothing large. The thin wedge's arc then reads its floor off the cone
+near its `1e-7` (the geom row reads it within 10%), and the body finishes.
+
+The acceptance row is tess-meter's probe,
+`tools/tess-meter/tests/r1_mesh5_reach.rs`
+`a_public_door_mints_the_removed_refusal`: green on this branch
+(2026-12-22, local, dev: "cone walls minted: 1", 548 s for the file's two
+tests).
+
+`cone_lines` reads from the apex, first order in `|p − o|`'s rounding,
+and reads within a few `1e-9` at the vertices here (its doc says so). The
+other far-apex readers were swept for the same squared cancellation and
+have none: `Cover::cone` (`crates/geom/src/cover.rs`, the frustum's
+height off a base along the axis), `pole_form::cone_generator`, and
+`chart_point`'s cone foot, each first order in the apex's distance.
 
 Rows: `geom cover::carrier::rows::a_coaxial_circle_reads_its_distance_off_a_thin_cone_far_from_its_apex`
 (red on the apex form alone) and
-`off_the_axis_and_near_the_apex_the_floor_is_never_below_the_apex_forms`
-(a short cone and the thin one, circles off the axis and tilted, each
-floor checked against the line forms sampled along the arc);
+`off_the_axis_past_and_at_the_apex_the_floor_bounds_every_member` (a short
+cone and the thin one, circles off the axis, tilted, past the apex and
+level with it, each cone's data also widened on purpose and each floor
+checked against the line forms sampled along the arc at every corner
+member);
 `sweep a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall`.

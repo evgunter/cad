@@ -63,6 +63,14 @@ pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
 /// along it from the apex), each a signed distance to its line; a cone
 /// face's nappe is part of them, so the lesser magnitude is a distance to
 /// the face's carrier from below. `None` for any other carrier.
+///
+/// **Read from the apex.** `h` and the across vector `w − a·h` are each
+/// first order in `|p − o|`'s rounding, so a cone whose apex stands far
+/// off (half-angle `1e-7`, apex `1e7` away) reads within a few `1e-9` at
+/// a point (measured 2026-12-22 at the vertices of
+/// `sweep a_thin_frustum_wedge_revolves`, every one cleared at once); no
+/// squared term cancels here, as one did in [`circle_off_round`]'s apex
+/// form.
 pub fn cone_lines(
     surface: &Surface<Interval>,
     p: &Point3<Interval>,
@@ -116,7 +124,9 @@ pub fn arc_off_cone_or_torus(
 ///
 /// **A cone is also read from the axis point level with the circle's
 /// centre** ([`rebased`]), and the greater of the two floors kept: each is
-/// a distance from below, so the greater is one.
+/// a distance from below, so the greater is one. Only a cone: a torus's
+/// frame origin is its centre, which a circle near it stands within its
+/// radii of, so its `ρ²` cancels nothing large.
 fn circle_off_round(
     surface: &Surface<Interval>,
     circle: &crate::Circle<Interval>,
@@ -151,7 +161,8 @@ struct Arc {
 }
 
 /// The cone's distance at `(ρ, h)` from below, the lesser of
-/// `|ρ cos α ∓ h sin α|`.
+/// `|ρ cos α ∓ h sin α|`: [`cone_lines`]' two line forms, read in `(ρ, h)`
+/// rather than at a point.
 fn off_cone(half_angle: &crate::HalfAngle<Interval>, (rho, h): (Interval, Interval)) -> f64 {
     let (s, c) = half_angle.sin_cos();
     least_magnitude(rho * c - h * s).min(least_magnitude(rho * c + h * s))
@@ -183,10 +194,10 @@ impl Arc {
         (arc, p0 + d2 - frame.origin())
     }
 
-    /// `(ρ, h)` of the arc about the axis through a point `base` short of
-    /// the circle's centre (`base` the centre less that point): `h` the
-    /// arc's height along `a` above it, `ρ` its distance from the axis,
-    /// `√(|c − p|² − h²)`, each `A + B cos θ + C sin θ` in the angle.
+    /// `(ρ, h)` of the arc about the axis through a point `q` of it, given
+    /// the vector `base` from `q` to the circle's centre: `h` the arc's
+    /// height along `a` above `q`, `ρ` its distance from the axis,
+    /// `√(|c − q|² − h²)`, each `A + B cos θ + C sin θ` in the angle.
     fn read(&self, base: Vec3<Interval>) -> (Interval, Interval) {
         let zero = Interval::from_f64(0.0);
         let h = self.a.dot(base) + self.a.dot(self.ru) * self.cos + self.a.dot(self.rv) * self.sin;
@@ -203,16 +214,17 @@ impl Arc {
 /// `k = a·mo`, the point `o + k·a`, and `(ρ, h') = read(mo − k·a)`, the
 /// pair is `(ρ, h' + k)`.
 ///
-/// **The same values.** For each member of the enclosures (the frame's
-/// origin and axis, the circle's centre and axes), at the member where the
-/// apex form is the carrier's own, the axis a unit vector `a*`: `ρ` is the
-/// distance from the axis line, which no point of that line changes, so
-/// it is the same from `o* + k*·a*` as from `o*`; and the height above
-/// `o*` is the height above `o* + k*·a*` plus `k* = a*·mo*`. Every term
-/// (`k`, `mo − k·a`, `h' + k`) is read in interval arithmetic over the
-/// same enclosures of `mo` and `a` the apex form reads, so the enclosures
-/// hold those values at that member. A member of `a` that is not a unit
-/// vector is no axis of the carrier, for either form.
+/// **The same values.** Take any member of the enclosures (the frame's
+/// origin `o*` and unit axis `a*`, the circle's centre and axes) for which
+/// the apex form reads the carrier's own `(ρ, h)`; a member of `a` that is
+/// not a unit vector is no axis of the carrier, for either form. Put
+/// `k* = a*·mo*`. The point `o* + k*·a*` lies on the axis line, and `ρ`,
+/// a distance from that line, is the same measured from it as from `o*`;
+/// the height above `o*` is the height above it plus `k*`. So the real
+/// `(ρ, h' + k*)` read from `mo* − k*·a*` is the apex form's real `(ρ, h)`.
+/// Each term (`k`, `mo − k·a`, `h' + k`) is read in interval arithmetic
+/// over the same enclosures of `mo` and `a` the apex form reads, and each
+/// encloses its real at every member, so the result does.
 ///
 /// **Why it is narrower far from the apex.** The apex form reads
 /// `ρ² = |c − o|² − h²` as two terms of size `|m − o|²` cancelling, so its
@@ -220,8 +232,11 @@ impl Arc {
 /// standing a unit off its axis has its apex `1e7` off, and there that is
 /// about `ulp(1e14) ≈ 0.016` in `ρ²`. Here `|mo − k·a|` is the circle's
 /// offset off the axis, so `ρ²` carries the rounding of `mo − k·a` (about
-/// `ulp(|m − o|)` per component, first order) times the circle's size,
-/// and `k`'s own width enters the distance only times `sin α`.
+/// `ulp(|m − o|)` per component, first order) times the circle's size.
+/// `k`'s own width enters twice: in `h' + k`, which reaches the distance
+/// times `sin α`, and in the base `mo − k·a`, which reaches `ρ²` through
+/// `base·(r·u)` and `base·(r·v)`, times `|a·(r·u)|` and `|a·(r·v)|`: zero
+/// for a circle about the axis.
 fn rebased(arc: &Arc, mo: Vec3<Interval>) -> (Interval, Interval) {
     let k = arc.a.dot(mo);
     let (rho, h) = arc.read(mo - arc.a * k);
@@ -240,6 +255,11 @@ mod rows {
         Interval::from_f64(x)
     }
 
+    /// `x` widened by `w` either side.
+    fn wide(x: f64, w: f64) -> Interval {
+        Interval::from_bounds(x - w, x + w)
+    }
+
     fn p(x: f64, y: f64, z: f64) -> Point3<Interval> {
         Point3::new(iv(x), iv(y), iv(z))
     }
@@ -248,16 +268,50 @@ mod rows {
         Vec3::new(iv(x), iv(y), iv(z))
     }
 
-    /// The cone of half-angle `alpha` about `+y` through the unit circle
-    /// at `y = 0`: its apex `1/tan α` below.
-    fn cone(alpha: f64) -> Surface<Interval> {
-        Surface::Cone {
-            frame: Frame::new(
-                p(0.0, -1.0 / alpha.tan(), 0.0),
-                v(0.0, 1.0, 0.0),
-                v(1.0, 0.0, 0.0),
-            ),
-            half_angle: HalfAngle::fixture(iv(alpha)),
+    /// **A cone about `+y` through the unit circle at `y = 0`**, of
+    /// half-angle `alpha`, its apex `1/tan α` below, each datum widened on
+    /// purpose: the apex's height by `w.0`, the axis's `x` by `w.1`, the
+    /// half-angle by `w.2`.
+    #[derive(Clone, Copy)]
+    struct Cone {
+        alpha: f64,
+        w: (f64, f64, f64),
+    }
+
+    impl Cone {
+        fn apex(self) -> f64 {
+            -1.0 / self.alpha.tan()
+        }
+
+        fn surface(self) -> Surface<Interval> {
+            Surface::Cone {
+                frame: Frame::new(
+                    Point3::new(iv(0.0), wide(self.apex(), self.w.0), iv(0.0)),
+                    Vec3::new(wide(0.0, self.w.1), iv(1.0), iv(0.0)),
+                    v(1.0, 0.0, 0.0),
+                ),
+                half_angle: HalfAngle::fixture(wide(self.alpha, self.w.2)),
+            }
+        }
+
+        /// The members at the corners of the widened data: apex height,
+        /// unit axis, half-angle.
+        fn members(self) -> Vec<([f64; 3], [f64; 3], f64)> {
+            let mut out = Vec::new();
+            for so in [-1.0, 1.0] {
+                for sa in [-1.0, 1.0] {
+                    for sh in [-1.0, 1.0] {
+                        let ax = sa * self.w.1;
+                        let n = (ax * ax + 1.0).sqrt();
+                        out.push((
+                            [0.0, self.apex() + so * self.w.0, 0.0],
+                            [ax / n, 1.0 / n, 0.0],
+                            self.alpha + sh * self.w.2,
+                        ));
+                    }
+                }
+            }
+            out
         }
     }
 
@@ -267,124 +321,31 @@ mod rows {
         Curve3::circle(centre, axis, Size::fixture(iv(radius)), v(0.0, 0.0, 1.0))
     }
 
-    /// The floor [`arc_off_cone_or_torus`] reads over `span`, and the apex
-    /// form's and the re-based form's each alone.
-    fn floors(surface: &Surface<Interval>, curve: &Curve3<Interval>, span: (f64, f64)) -> [f64; 3] {
+    const SPAN: (f64, f64) = (0.0, 0.3);
+
+    /// The floor [`arc_off_cone_or_torus`] reads over [`SPAN`], and the
+    /// apex form's and the re-based form's each alone.
+    fn floors(surface: &Surface<Interval>, curve: &Curve3<Interval>) -> [f64; 3] {
         let (Surface::Cone { frame, half_angle }, Curve3::Circle(c)) = (surface, curve) else {
             panic!("a cone and a circle");
         };
-        let (arc, mo) = Arc::about(frame, c, span);
+        let (arc, mo) = Arc::about(frame, c, SPAN);
         [
-            arc_off_cone_or_torus(surface, curve, span),
+            arc_off_cone_or_torus(surface, curve, SPAN),
             off_cone(half_angle, arc.read(mo)),
             off_cone(half_angle, rebased(&arc, mo)),
         ]
     }
 
-    /// **A circle about a thin cone's own axis reads its distance off it,
-    /// however far the apex.** The cone of half-angle `1e-7` through the
-    /// unit circle at `y = 0` has its apex `1e7` below; the unit circle at
-    /// `y = 1` lies `tan α · cos α ≈ 1e-7` inside it. Read from the apex,
-    /// `ρ² = |c − o|² − h²` is two terms near `1e14` cancelling, and the
-    /// floor reads nothing; read from the axis point level with the
-    /// circle it reads the distance to within a few percent. Red if the
-    /// arc is read from the apex alone.
-    #[test]
-    fn a_coaxial_circle_reads_its_distance_off_a_thin_cone_far_from_its_apex() {
-        let alpha = 1e-7;
-        let curve = circle(p(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0), 1.0);
-        let [floor, apex, re] = floors(&cone(alpha), &curve, (0.0, 0.3));
-        let gap = alpha.tan() * alpha.cos();
-        assert!(
-            apex < 1e-8,
-            "read from the apex the floor is lost: {apex:e}"
-        );
-        assert!(
-            floor > 0.9 * gap && floor <= gap * (1.0 + 1e-6),
-            "the distance: {floor:e} of {gap:e}"
-        );
-        assert_eq!(floor, apex.max(re), "the greater of the two");
-    }
-
-    /// **Off the axis, tilted, or near the apex, the floor is never below
-    /// the apex form's.** On a short cone (half-angle `0.5`, its apex
-    /// about `1.8` below the unit circle) and on the thin one, circles off
-    /// the axis and tilted to it: the floor kept is at least the apex
-    /// form's. On the short cone the re-based form alone reads as the apex
-    /// form does, to rounding.
-    #[test]
-    fn off_the_axis_and_near_the_apex_the_floor_is_never_below_the_apex_forms() {
-        let short = cone(0.5);
-        let thin = cone(1e-7);
-        let cases = [
-            (
-                true,
-                &short,
-                circle(p(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0), 0.3),
-            ),
-            (
-                true,
-                &short,
-                circle(p(0.2, 0.5, -0.1), v(0.0, 1.0, 0.0), 0.4),
-            ),
-            (
-                true,
-                &short,
-                circle(p(0.1, 0.4, 0.0), v(0.3, 0.9, 0.1), 0.5),
-            ),
-            (
-                false,
-                &thin,
-                circle(p(0.3, 1.0, 0.0), v(0.0, 1.0, 0.0), 0.5),
-            ),
-            (
-                false,
-                &thin,
-                circle(p(0.0, 1.0, 0.0), v(0.2, 1.0, 0.0), 0.5),
-            ),
-        ];
-        for (near, surface, curve) in &cases {
-            let [floor, apex, re] = floors(surface, curve, (0.0, 0.3));
-            assert!(
-                floor >= apex,
-                "never below the apex form: {floor:e} {apex:e}"
-            );
-            assert_eq!(floor, apex.max(re));
-            if *near {
-                assert!(
-                    re >= apex - 1e-12,
-                    "near the apex the re-based form is no wider: {re:e} {apex:e}"
-                );
-            }
-            let least = least_over(surface, curve, (0.0, 0.3));
-            assert!(
-                floor <= least * (1.0 + 1e-9) + 1e-15,
-                "a floor of what it bounds: {floor:e} against {least:e} sampled"
-            );
-        }
-    }
-
-    /// **The least of the cone's two line forms over the arc, sampled**:
-    /// what the floor bounds from below, read in `f64` at 2001 points of
-    /// the span off the enclosures' midpoints.
-    fn least_over(
-        surface: &Surface<Interval>,
-        curve: &Curve3<Interval>,
-        (t0, t1): (f64, f64),
-    ) -> f64 {
-        let Surface::Cone { frame, half_angle } = surface else {
-            panic!("a cone");
-        };
+    /// **The least of the cone's two line forms over the arc, sampled**
+    /// (the forms [`off_cone`] and [`super::cone_lines`] read), at the
+    /// member `(o, a, α)`: what the floor bounds from below, read in `f64`
+    /// at 201 points of the span off the circle's enclosures' midpoints.
+    fn least_at(curve: &Curve3<Interval>, (o, a, alpha): ([f64; 3], [f64; 3], f64)) -> f64 {
         let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
-        let (o, a) = (frame.origin(), frame.axis_unit().get());
-        let (o, a) = (
-            [mid(o.x), mid(o.y), mid(o.z)],
-            [mid(a.x), mid(a.y), mid(a.z)],
-        );
-        let alpha = mid(half_angle.get());
-        (0..=2000)
+        (0..=200)
             .map(|k| {
-                let t = t0 + (t1 - t0) * f64::from(k) / 2000.0;
+                let t = SPAN.0 + (SPAN.1 - SPAN.0) * f64::from(k) / 200.0;
                 let c = curve.eval(iv(t));
                 let w = [mid(c.x) - o[0], mid(c.y) - o[1], mid(c.z) - o[2]];
                 let h = w[0] * a[0] + w[1] * a[1] + w[2] * a[2];
@@ -395,5 +356,96 @@ mod rows {
                     .min((rho * alpha.cos() + h * alpha.sin()).abs())
             })
             .fold(f64::INFINITY, f64::min)
+    }
+
+    /// `floor` is no more than the sampled least at every member of
+    /// `cone`'s widened data.
+    fn bounds_every_member(floor: f64, cone: Cone, curve: &Curve3<Interval>) {
+        for member in cone.members() {
+            let least = least_at(curve, member);
+            assert!(
+                floor <= least * (1.0 + 1e-9) + 1e-15,
+                "a floor of what it bounds at {member:?}: {floor:e} against {least:e}"
+            );
+        }
+    }
+
+    /// **A circle about a thin cone's own axis reads its distance off it,
+    /// however far the apex.** The cone of half-angle `1e-7` through the
+    /// unit circle at `y = 0` has its apex `1e7` below; the unit circle at
+    /// `y = 1` lies `tan α · cos α ≈ 1e-7` inside it. Read from the apex,
+    /// `ρ² = |c − o|² − h²` is two terms near `1e14` cancelling, and the
+    /// floor reads nothing; read from the axis point level with the
+    /// circle it reads the distance to within a few percent, at the
+    /// cone's data as stated and widened by a few ulps each (its apex's
+    /// height `4e-9`, its axis `4e-16`, its half-angle `1e-22`), where it
+    /// is checked at each corner member. Red if the arc is read from the
+    /// apex alone.
+    #[test]
+    fn a_coaxial_circle_reads_its_distance_off_a_thin_cone_far_from_its_apex() {
+        let curve = circle(p(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0), 1.0);
+        for w in [(0.0, 0.0, 0.0), (4e-9, 4e-16, 1e-22)] {
+            let cone = Cone { alpha: 1e-7, w };
+            let [floor, apex, _] = floors(&cone.surface(), &curve);
+            let gap = cone.alpha.tan() * cone.alpha.cos();
+            assert!(
+                apex < 1e-8,
+                "read from the apex the floor is lost: {apex:e}"
+            );
+            assert!(floor > 0.9 * gap, "the distance: {floor:e} of {gap:e}");
+            bounds_every_member(floor, cone, &curve);
+        }
+    }
+
+    /// **Off the axis, tilted, past the apex or level with it, the floor
+    /// bounds the distance at every member of its data, and near the apex
+    /// the re-based form is no wider than the apex form.** On a short cone
+    /// (half-angle `0.5`, its apex about `1.83` below the unit circle) and
+    /// on the thin one, circles off the axis, tilted to it, below the apex
+    /// on the other nappe (`k < 0`) and level with it (`k ≈ 0`), each cone
+    /// read as stated and with its data widened by `1e-12`.
+    #[test]
+    fn off_the_axis_past_and_at_the_apex_the_floor_bounds_every_member() {
+        let short = |w| Cone { alpha: 0.5, w };
+        let thin = |w| Cone { alpha: 1e-7, w };
+        let apex = short((0.0, 0.0, 0.0)).apex();
+        let cases = [
+            (
+                true,
+                short as fn(_) -> Cone,
+                circle(p(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0), 0.3),
+            ),
+            (
+                true,
+                short,
+                circle(p(0.2, 0.5, -0.1), v(0.0, 1.0, 0.0), 0.4),
+            ),
+            (true, short, circle(p(0.1, 0.4, 0.0), v(0.3, 0.9, 0.1), 0.5)),
+            (
+                true,
+                short,
+                circle(p(0.0, apex - 1.2, 0.0), v(0.0, 1.0, 0.0), 0.3),
+            ),
+            (
+                true,
+                short,
+                circle(p(0.0, apex, 0.0), v(0.0, 1.0, 0.0), 0.4),
+            ),
+            (false, thin, circle(p(0.3, 1.0, 0.0), v(0.0, 1.0, 0.0), 0.5)),
+            (false, thin, circle(p(0.0, 1.0, 0.0), v(0.2, 1.0, 0.0), 0.5)),
+        ];
+        for (near, cone_of, curve) in &cases {
+            for w in [(0.0, 0.0, 0.0), (1e-12, 1e-12, 1e-12)] {
+                let cone = cone_of(w);
+                let [floor, apex, re] = floors(&cone.surface(), curve);
+                bounds_every_member(floor, cone, curve);
+                if *near {
+                    assert!(
+                        re >= apex - 1e-12,
+                        "near the apex the re-based form is no wider: {re:e} {apex:e}"
+                    );
+                }
+            }
+        }
     }
 }

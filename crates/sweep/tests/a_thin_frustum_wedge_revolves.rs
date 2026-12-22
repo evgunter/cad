@@ -4,18 +4,20 @@
 //! cylinder `r = 1` it shares its bottom rim with, the two `1e-7` apart at
 //! the top. The cylinder's top arc is read off the cone's carrier along
 //! the circle ([`geom::cover::arc_off_cone_or_torus`]) from the axis point
-//! level with it: read from the apex, its floor was lost to cancellation
-//! and the at-rest gate's part reading spent its run cuts
+//! level with it as well as from the apex, where its floor is lost to
+//! cancellation and the at-rest gate's part reading would spend its run
+//! cuts
 //! (`work/embedgate/a-thin-frustum-revolve-refuses-the-gates-at-rest-question-on-mains-run-cut-budget.md`).
 //!
-//! At an ε past `1e-7` the profile's top segment, `1e-7` long, is
-//! degenerate, and the profile refuses it before any revolve is asked.
+//! At an ε whose linear band holds the profile's top segment, about
+//! `1e-7` long, in its zero, the segment is degenerate and the profile
+//! refuses it before any revolve is asked.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::revolve_common::axis_y;
 use geom::Surface;
-use geom_core::{Point2, Tol};
-use profile::{Profile, ProfileLoop, RawLoop as _, SketchPlane};
+use geom_core::{Band, Point2, Tol};
+use profile::{Profile, ProfileError, ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::{Revolution, revolve};
 use topo::{validate, validate_closed};
 
@@ -28,14 +30,23 @@ fn a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall() {
     ]);
     let tol = Tol::witness();
     let validated = Profile::new(SketchPlane::xy(), vec![lp]).validate(tol);
-    if tol.eps() > 1e-7 {
-        let refused = format!("{validated:?}");
+    // The band the profile reads a segment's length on (`Band::linear`,
+    // its `vertex_separation` decision): zero at or under its zero, past
+    // its escalation definite.
+    let band = Band::linear(tol).unwrap();
+    let top = 1.000_000_1_f64 - 1.0;
+    if top <= band.zero() {
         assert!(
-            refused.contains("DegenerateSegment"),
-            "the 1e-7 segment is degenerate past ε = 1e-7: {refused}"
+            matches!(validated, Err(ProfileError::DegenerateSegment(_))),
+            "the top segment is degenerate in the band's zero: {validated:?}"
         );
         return;
     }
+    assert!(
+        top > band.escalate(),
+        "the top segment is past the band at every other leg: {top:e} against {:e}",
+        band.escalate()
+    );
     let profile = validated.unwrap_or_else(|e| panic!("the profile validates: {e:?}"));
     let got = revolve(&profile, axis_y(), Revolution::Partial(0.3), tol);
     let r = got.unwrap_or_else(|e| panic!("the wedge finishes: {e:?}"));
