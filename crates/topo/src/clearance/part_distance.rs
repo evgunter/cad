@@ -1549,8 +1549,9 @@ fn within_by_surface(
     let placed = region.near(w, Near { piece, within }, uv);
     let (l, h) = TRACE_CHORD.with(std::cell::Cell::get);
     if std::env::var_os("STRATA_TRACE").is_some()
+        && l > 0.0
         && l <= 0.5 * h
-        && TRACED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60
+        && TRACED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 400
     {
         eprintln!("TRACE chord lo {l:e} hi {h:e}: {placed:?}");
     }
