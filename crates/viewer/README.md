@@ -2932,14 +2932,20 @@ knows nothing of mates.
 **What a relation takes of an entity is drawn beside it**
 (`marks::given`): a mate equates a plane, an axis, a point or a
 direction, which no part of the body is, so lighting a tube's wall does
-not say which axis it reads. A plane is a circle round its face with the
-normal standing off it, an axis a line past both ends of the body, a
-point a dot, each thin and seen through the solid. The pose drawn is the
+not say which axis it reads. A plane is a circle on its face, inside its
+corners, with the normal standing off it; an axis a line past both ends
+of the body, an arrowhead at the end it points to and a dot at each, so
+one seen end-on is still a mark; a point a dot. The pose drawn is the
 evaluator's own read of the entity (`pncad::select::entity_pose`), so
 the line is the one the mate equates: a ring's or an elbow's wall gives
 the axis the whole ring turns about, and the tube's own axis at one end
-is its end rim's. It is drawn in its role's mark, for a seated entity
-and, before the click, for the one under the cursor.
+is its end rim's. Of a datum it is the axis, plane or origin the mate
+reads its frame through, and of an entity a pose is built on, nothing
+but the entity. Each is thin and seen through the solid, edged in the
+body's colour so that it is read over a face striped in its own, and in
+its role's mark: solid for what a seat holds (`EdgeOverlay::given`), and
+dashed, its dots open, for what a click where the pointer is would give
+(`EdgeOverlay::offered`).
 
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
@@ -3136,15 +3142,22 @@ says everything that fills it, read off the rule that admits the pick
 (`placement::MateReading`). A swatch stands for a mark the picture draws:
 a seat whose entity it does not draw says so instead, `gone from` the body
 or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
-while its row is the focused one. The `to` line links the body it is on;
+while its row is the one lit. The `to` line links the body it is on;
 the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
 (`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
 mark, a point in the other, so what is brought together wears one
 colour on both bodies ("What the picture shows"), with the plane, axis
-or point each gives drawn beside it. **Hovering an entity draws what a
-click on it would give** (`PlacementEditor::offered`), under the focused
-row's kind or, with none focused, the kind a new row would have; an
-entity the kind does not read draws nothing. A kind's button says in its
+or point each gives drawn beside it; the row a landing wrote stays lit
+until the next pick or another row takes the focus
+(`PlacementEditor::lit_row`). **Hovering an entity draws what a click on
+it would do** (`PlacementEditor::offered`), asked of the rule the click
+goes by: the seat it fills, under the focused row's kind or, with none
+focused, the kind of the row it starts. That is the kind the person last
+chose where it reads the pick, and otherwise the pick's own: a flat
+face's plane, an edge's or a round wall's axis, a corner's point, a
+datum's frame. A click that seats an entity the kind reads nothing off
+draws nothing, and the hover says what to pick instead; a click that
+fills no seat, as on the datum being placed, says and draws nothing. A kind's button says in its
 hover what the joint does (`placement::kind_does`). While a focused row
 has an empty seat a vertex can fill, the corners of that seat's side
 are drawn as dots (`PlacementEditor::point_candidates`) and picked from
@@ -3208,7 +3221,8 @@ seat an edge fills and a point seat a vertex fills, written
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the focused row's kind (`placement::pick_kinds`). A lost pick
+follows the focused row's kind (`placement::pick_kinds`), and with none
+focused takes what any kind reads. A lost pick
 empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 

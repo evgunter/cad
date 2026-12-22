@@ -21224,6 +21224,18 @@ mod properties_pane_tests {
             in_lane(driven, lane)
         }
 
+        /// How many leg ends one axis is drawn with: its line, the four legs
+        /// of its arrowhead and the two dots.
+        const AXIS_ENDS: usize = 14;
+
+        /// How many leg ends a click would give either role.
+        fn offers(driven: &Driven) -> usize {
+            [EdgeLane::OfferedFirst, EdgeLane::OfferedSecond]
+                .iter()
+                .map(|&lane| in_lane(driven, lane).len())
+                .sum()
+        }
+
         fn in_lane(driven: &Driven, lane: EdgeLane) -> Vec<[f64; 3]> {
             let marks = driven.marks();
             let ends = marks.edges().lane(lane).to_vec();
@@ -21238,9 +21250,10 @@ mod properties_pane_tests {
         #[test]
         fn hovering_a_round_face_draws_the_axis_the_pick_would_give() {
             let mut driven = ringing(VarKind::Axis);
-            let line = drawn_over(&mut driven, RING_TOP, EdgeLane::GivenFirst);
-            let [a, b] = line.as_slice() else {
-                panic!("one line: {line:?}");
+            let line = drawn_over(&mut driven, RING_TOP, EdgeLane::OfferedFirst);
+            let ends = line.as_slice();
+            let [a, b, head @ .., tail_dot, tail, tip_dot, tip] = ends else {
+                panic!("a line, its head and a dot at each end: {line:?}");
             };
             for end in [a, b] {
                 assert!(
@@ -21248,6 +21261,31 @@ mod properties_pane_tests {
                     "on the ring's axis: {end:?}"
                 );
             }
+            assert!(
+                [tail_dot, tail] == [a, a] && [tip_dot, tip] == [b, b],
+                "a dot at each end, which an axis seen end-on is: {line:?}"
+            );
+            // The head is at the end the axis the kernel reads points to.
+            let Some(Hovered::Face(face)) = driven.app.session.hover().cloned() else {
+                panic!("the premise: the ring is hovered")
+            };
+            let eval = driven.app.session.evaluation().expect("landed");
+            // standing-read: admitted — a test reads the axis the picture is drawn of
+            let read = pncad::select::entity_pose(
+                eval,
+                face.node,
+                &face.name,
+                VarKind::Axis,
+                pncad::tolerance::witness(),
+            );
+            let Ok(Ok(Some(pncad::document::pose::PoseValue::Axis(axis)))) = read else {
+                panic!("a ring has an axis: {read:?}")
+            };
+            assert!((b[2] - a[2]) * axis.dir().get().z > 0.0, "{line:?}");
+            assert!(
+                head.chunks(2).all(|leg| leg[0] == *b),
+                "an arrowhead at the end pointed to: {head:?}"
+            );
             assert!(
                 a[2].min(b[2]) < -TUBE && a[2].max(b[2]) > TUBE,
                 "past both sides of the ring: {line:?}"
@@ -21261,12 +21299,22 @@ mod properties_pane_tests {
         #[test]
         fn hovering_what_the_kind_does_not_read_draws_nothing_given() {
             let mut driven = ringing(VarKind::Plane);
-            let given = drawn_over(&mut driven, RING_TOP, EdgeLane::GivenFirst);
+            let at = window_pos_of(&driven, RING_TOP);
+            // The first two frames find what is hovered; its hover text is laid
+            // out in the next and painted in the last.
+            driven.hovered(at);
+            let said = driven.hovered(at);
             assert!(
                 matches!(driven.app.session.hover(), Some(Hovered::Face(_))),
                 "the premise: the ring is hovered"
             );
-            assert_eq!(given, Vec::<[f64; 3]>::new());
+            assert_eq!(offers(&driven), 0);
+            let said: Vec<&str> = said.iter().map(|(run, _)| run.as_str()).collect();
+            let said = said.join(" ").replace('\n', " ");
+            assert!(
+                said.contains("mate 1, plane, reads nothing here: pick a"),
+                "the hover says what the row asks for: {said}"
+            );
         }
 
         /// **Hovering a flat face under a plane mate draws a circle round it,
@@ -21277,19 +21325,21 @@ mod properties_pane_tests {
         #[test]
         fn hovering_a_flat_face_draws_its_plane() {
             let mut driven = siding(VarKind::Plane);
-            let given = drawn_over(&mut driven, RIGHT_TOP, EdgeLane::GivenFirst);
+            let given = drawn_over(&mut driven, RIGHT_TOP, EdgeLane::OfferedFirst);
             let flat = |end: &[f64; 3]| (end[2] - CLEARANCE_HEIGHT).abs() < CLEARANCE_SIDE * 1.0e-4;
             let off: Vec<_> = given.iter().filter(|end| !flat(end)).collect();
             let [tip] = off.as_slice() else {
                 panic!("the normal's tip alone is off the plane: {off:?}");
             };
             assert!(tip[2] > CLEARANCE_HEIGHT, "out of the part: {tip:?}");
-            assert!(
-                given
-                    .iter()
-                    .any(|end| end[0] > RIGHT + CLEARANCE_SIDE * 1.1),
-                "the circle goes round the face"
-            );
+            let middle = CLEARANCE_SIDE / 2.0;
+            for end in given.iter().filter(|end| flat(end)) {
+                let out = (end[0] - RIGHT - middle).hypot(end[1] - middle);
+                assert!(
+                    out < middle * core::f64::consts::SQRT_2 * 0.95,
+                    "the circle is inside the face's corners: {end:?}"
+                );
+            }
         }
 
         /// **Hovering a corner under a point mate draws the point.**
@@ -21298,7 +21348,7 @@ mod properties_pane_tests {
         #[test]
         fn hovering_a_corner_draws_its_point() {
             let mut driven = siding(VarKind::Point);
-            let given = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::GivenSecond);
+            let given = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::OfferedSecond);
             let [a, b] = given.as_slice() else {
                 panic!("one dot: {given:?}");
             };
@@ -21322,7 +21372,10 @@ mod properties_pane_tests {
             );
             let line = in_lane(&driven, EdgeLane::GivenFirst);
             assert!(
-                line.len() == 2 && line.iter().all(|end| end[0].hypot(end[1]) < RING * 1.0e-4),
+                line.len() == AXIS_ENDS
+                    && line[..2]
+                        .iter()
+                        .all(|end| end[0].hypot(end[1]) < RING * 1.0e-4),
                 "the ring's axis: {line:?}"
             );
             // Another row in focus holds no seat to draw, and nothing is hovered.
@@ -21739,9 +21792,8 @@ mod properties_pane_tests {
             );
         }
 
-        /// **A second reader's rows for what a pick gives** (review of PR
-        /// 9810): the lines drawn, measured against the picture's own mesh and
-        /// against what a landed mate binds.
+        /// **What a pick gives, against the picture's own mesh** and against
+        /// what a landed mate binds.
         mod given_reviewed {
             use super::*;
             use crate::marks::{Gives, Referent};
@@ -21955,8 +22007,8 @@ mod properties_pane_tests {
             }
 
             /// **Everything each drawn face and edge gives, against its own
-            /// mesh.** Answers a tally by carrier and what was wrong.
-            fn measured(driven: &Driven, slack: f64) -> (Vec<String>, Vec<String>) {
+            /// mesh**: how many entities were read, and what was wrong.
+            fn measured(driven: &Driven, slack: f64) -> (usize, Vec<String>) {
                 let index = driven.on_screen();
                 let display = driven.app.display_view();
                 let eval = driven.app.session.evaluation().expect("landed");
@@ -21966,10 +22018,12 @@ mod properties_pane_tests {
                     crate::marks::given(index, &display, eval, witness(), &what, gives)
                 };
                 let bodies: BTreeSet<(RecipeNodeId, u32)> = index
-                    .drawn_vertices(&display)
-                    .map(|v| (v.node, v.body))
+                    .parts()
+                    .iter()
+                    .map(|part| (part.node(), part.body()))
+                    .filter(|&(node, body)| !display.hides(node, body))
                     .collect();
-                let (mut tally, mut bad) = (Vec::new(), Vec::new());
+                let (mut tally, mut bad) = (0, Vec::new());
                 for &(node, body) in &bodies {
                     for var in eval.named_outputs(node) {
                         for name in pncad::select::all_faces(eval, var) {
@@ -21989,13 +22043,7 @@ mod properties_pane_tests {
                             let plane = give(face.clone().into(), Gives::Plane);
                             let point = give(face.clone().into(), Gives::Point);
                             let direction = give(face.clone().into(), Gives::Direction);
-                            tally.push(format!(
-                                "{node:?}/{body} {kind:?}: axis {} plane {} point {} direction {}",
-                                axis.len(),
-                                plane.len(),
-                                point.len(),
-                                direction.len()
-                            ));
+                            tally += 1;
                             let mut fault = |said: String| {
                                 bad.push(format!("{node:?}/{body} {kind:?}: {said}"))
                             };
@@ -22006,13 +22054,17 @@ mod properties_pane_tests {
                                     | SurfaceKind::Torus
                                     | SurfaceKind::Spindle
                             );
-                            if axial != (axis.len() == 2) {
+                            if axial == axis.is_empty() {
                                 fault(format!("axis of {} ends", axis.len()));
                             }
                             if (kind == SurfaceKind::Plane) == plane.is_empty() {
                                 fault(format!("plane of {} ends", plane.len()));
                             }
-                            if axis.len() == 2 {
+                            if direction.is_empty() == (axis.is_empty() && plane.is_empty()) {
+                            } else {
+                                fault(format!("direction of {} ends", direction.len()));
+                            }
+                            if !axis.is_empty() {
                                 let at: Vec<_> =
                                     corners.iter().map(|&c| off_line(&axis, c)).collect();
                                 match kind {
@@ -22095,13 +22147,8 @@ mod properties_pane_tests {
                         };
                         let line = index.edge_polyline_for(id, &display);
                         let axis = give(pick.clone().into(), Gives::Axis);
-                        let point = give(pick.into(), Gives::Point);
-                        tally.push(format!(
-                            "{node:?}/{body} edge: axis {} point {}",
-                            axis.len(),
-                            point.len()
-                        ));
-                        if axis.len() != 2 {
+                        tally += 1;
+                        if axis.is_empty() {
                             continue;
                         }
                         let at: Vec<_> = line.iter().map(|&c| off_line(&axis, c)).collect();
@@ -22145,14 +22192,7 @@ mod properties_pane_tests {
                         );
                     }
                     let (tally, bad) = measured(&driven, 2.0e-4);
-                    println!("== {said} (moved {move_it}): {} read", tally.len());
-                    let mut lines = tally.clone();
-                    lines.sort();
-                    lines.dedup();
-                    for line in &lines {
-                        println!("   {line}");
-                    }
-                    if tally.is_empty() {
+                    if tally == 0 {
                         faults.push(format!("{said}: nothing read"));
                     }
                     faults.extend(
@@ -22239,15 +22279,18 @@ mod properties_pane_tests {
                         .into_iter()
                         .find(|pair| pair.what == Referent::Datum(datum))
                         .expect("the datum is lit");
-                    let Some(gives) = pair.gives else { continue };
+                    let gives = pair.gives.expect("a role of the datum");
                     let index = driven.on_screen();
                     let display = driven.app.display_view();
                     let eval = driven.app.session.evaluation().expect("landed");
                     let legs =
                         crate::marks::given(index, &display, eval, witness(), &pair.what, gives);
-                    let [.., a, b] = legs.as_slice() else {
-                        panic!("a line")
+                    // An axis is its line first, a plane its normal last.
+                    let line = match kind {
+                        VarKind::Axis => legs.first_chunk(),
+                        _ => legs.last_chunk(),
                     };
+                    let Some([a, b]) = line else { panic!("a line") };
                     let dir = p3(*b) - p3(*a);
                     if dir.dot(want).abs() < 0.99 * dir.norm() {
                         bad.push(format!("{kind:?} through {role:?} draws {dir:?}"));
@@ -22285,61 +22328,43 @@ mod properties_pane_tests {
                     "the premise: the click seats nothing"
                 );
                 assert_eq!(
-                    editor(&mut driven).offered(&Hovered::Datum(datum)),
+                    editor(&mut driven).offered(None, &Hovered::Datum(datum)),
                     None,
                     "so its hover offers nothing"
                 );
             }
 
-            /// **What each kind says on hover against what a click does**, over
-            /// each face, edge, vertex and datum: an offer drawn exactly where
-            /// the click seats something. Printed, for the report.
+            /// **What a click seats is what the hover drew**, for every kind
+            /// over a face, an edge and a corner; where the kind reads nothing
+            /// of what is hovered, nothing is drawn and the hover says so.
+            ///
+            /// *Red if* the hover asks another rule than the click's, or a
+            /// click seats what nothing was drawn or said of.
             #[test]
-            fn what_a_click_seats_is_what_a_hover_offered() {
-                let mut silent = Vec::new();
+            fn what_a_click_seats_is_what_the_hover_offered() {
                 for (kind, label) in crate::placement::MATE_KINDS {
-                    let mut driven = siding(kind);
-                    for (said, at) in [
-                        ("face", RIGHT_TOP),
-                        ("edge", RIGHT_FRONT),
-                        ("corner", RIGHT_CORNER),
-                    ] {
-                        let given: usize = {
-                            let pos = window_pos_of(&driven, at);
-                            driven.hovered(pos);
-                            [EdgeLane::GivenFirst, EdgeLane::GivenSecond]
-                                .iter()
-                                .map(|&lane| in_lane(&driven, lane).len())
-                                .sum()
-                        };
+                    for at in [RIGHT_TOP, RIGHT_FRONT, RIGHT_CORNER] {
+                        let mut driven = siding(kind);
+                        let pos = window_pos_of(&driven, at);
+                        driven.hovered(pos);
+                        let drawn = offers(&driven) > 0;
                         let hover = driven.app.session.hover().cloned();
+                        let offered = hover.as_ref().and_then(|over| {
+                            let picture = crate::placement::Picture::of(&driven.app.session);
+                            driven.app.tools.placement()?.offered(picture, over)
+                        });
                         let before = editor(&mut driven).rows().to_vec();
                         click_on(&mut driven, at);
                         let seated = editor(&mut driven).rows() != before;
-                        let refused = editor(&mut driven).pending().is_some();
-                        let what = match hover {
-                            Some(Hovered::Face(_)) => "face",
-                            Some(Hovered::Edge(_)) => "edge",
-                            Some(Hovered::Vertex(_)) => "vertex",
-                            Some(_) => "other",
-                            None => "nothing",
-                        };
-                        println!(
-                            "{label}: over {said} hovers {what}, draws {given}, seats {seated}, refused {refused}"
+                        let said = format!("{label} over {hover:?}: {offered:?}");
+                        assert_eq!(seated, offered.is_some(), "{said}");
+                        assert_eq!(
+                            drawn,
+                            matches!(offered, Some(crate::placement::Offered::Seats(_))),
+                            "{said}"
                         );
-                        if seated != (given > 0) {
-                            silent.push(format!(
-                                "{label} over {said} ({what}): draws {given}, seats {seated}"
-                            ));
-                        }
-                        driven = siding(kind);
                     }
                 }
-                println!("{silent:#?}");
-                assert!(
-                    silent.iter().all(|line| line.contains("draws 0")),
-                    "nothing drawn that is not then seated: {silent:#?}"
-                );
             }
 
             /// **Two landed sides are drawn as one**: with the elbow's rim and a
@@ -22403,7 +22428,7 @@ mod properties_pane_tests {
                     .find(|edge| {
                         let eval = driven.app.session.evaluation().expect("landed");
                         let pose = pncad::select::entity_pose(eval, a, &edge.name, VarKind::Axis, witness());
-                        matches!(pose, Ok(Some(PoseValue::Axis(line))) if line.dir().get().z.abs() < 0.5)
+                        matches!(pose, Ok(Ok(Some(PoseValue::Axis(line)))) if line.dir().get().z.abs() < 0.5)
                     })
                     .expect("an end rim");
                 let on = circles(&driven, b)[0].clone();
@@ -22415,15 +22440,21 @@ mod properties_pane_tests {
                     "the premise: the mate landed: {:?}",
                     editor(&mut driven).pending()
                 );
-                // The landing takes the focus off the row, and its lines with it.
-                println!("focused as it landed: {:?}", editor(&mut driven).active());
-                editor(&mut driven).focus(0);
+                assert_eq!(
+                    editor(&mut driven).active(),
+                    None,
+                    "the premise: the landing took the focus off the row"
+                );
                 driven.quiet();
                 let lines = in_lane(&driven, EdgeLane::GivenFirst);
-                assert_eq!(lines.len(), 4, "a line per side: {lines:?}");
+                assert_eq!(
+                    lines.len(),
+                    2 * AXIS_ENDS,
+                    "a line per side, still drawn: {lines:?}"
+                );
                 let as32 = |at: [f64; 3]| at.map(|x| x as f32);
                 let first = [as32(lines[0]), as32(lines[1])];
-                for end in &lines[2..] {
+                for end in &lines[AXIS_ENDS..AXIS_ENDS + 2] {
                     let (_, off) = off_line(&first, p3(as32(*end)));
                     assert!(off < 1.0e-6, "one line: {off}");
                 }
@@ -22448,6 +22479,64 @@ mod properties_pane_tests {
                     let (_, off) = off_line(&first, line.foot() + line.dir().get() * t);
                     assert!(off < 1.0e-6, "the bound line: {off}");
                 }
+                // Another row in focus is the one drawn.
+                editor(&mut driven).add_mate(VarKind::Plane);
+                driven.quiet();
+                assert_eq!(
+                    in_lane(&driven, EdgeLane::GivenFirst),
+                    Vec::<[f64; 3]>::new()
+                );
+            }
+
+            /// **With no row yet, the pick says the kind of the one it
+            /// starts**: a round wall's axis is drawn before the click and is
+            /// the row the click makes; a kind chosen that reads the pick is
+            /// kept, and one that does not gives way.
+            ///
+            /// *Red if* a first pick is read as a plane whatever it is of, or
+            /// the hover draws under another kind than the click takes.
+            #[test]
+            fn a_first_pick_takes_the_kind_it_is() {
+                let fresh = |chosen: Option<VarKind>, world, want, lane| {
+                    let mut driven = if world == RING_TOP {
+                        ringing(VarKind::Plane)
+                    } else {
+                        siding(VarKind::Plane)
+                    };
+                    let copy = editor(&mut driven).door().expect("a copy").placement;
+                    driven.app.tools.open(crate::tools::ToolKind::Place);
+                    driven.select(Selection::Node(copy));
+                    if let Some(kind) = chosen {
+                        let tool = editor(&mut driven);
+                        *tool = tool
+                            .clone()
+                            .chosen(crate::placement::PlacementChoice {
+                                kind,
+                                flip: false,
+                                values: Vec::new(),
+                            })
+                            .expect("a mate's kind");
+                    }
+                    driven.quiet();
+                    assert_eq!(editor(&mut driven).rows().len(), 0, "the premise");
+                    let drawn = drawn_over(&mut driven, world, lane);
+                    assert!(!drawn.is_empty(), "{chosen:?} at {world:?} draws");
+                    click_on(&mut driven, world);
+                    let kinds: Vec<VarKind> = editor(&mut driven)
+                        .rows()
+                        .iter()
+                        .map(crate::placement::MateRow::kind)
+                        .collect();
+                    assert_eq!(kinds, [want], "{chosen:?} at {world:?}");
+                };
+                let (first, second) = (EdgeLane::OfferedFirst, EdgeLane::OfferedSecond);
+                fresh(None, RING_TOP, VarKind::Axis, first);
+                fresh(None, RIGHT_TOP, VarKind::Plane, first);
+                fresh(None, RIGHT_FRONT, VarKind::Axis, first);
+                fresh(None, RIGHT_CORNER, VarKind::Point, second);
+                fresh(Some(VarKind::Frame), RIGHT_FRONT, VarKind::Frame, first);
+                fresh(Some(VarKind::Frame), RING_TOP, VarKind::Axis, first);
+                fresh(Some(VarKind::Point), RIGHT_TOP, VarKind::Plane, first);
             }
         }
     }

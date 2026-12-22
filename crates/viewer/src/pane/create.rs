@@ -309,8 +309,8 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
 /// a link; the `to` line links the body its seats are on, and the `on`
 /// line's is the copy the panel is about.
 ///
-/// The swatch is on a plate while the row is the focused one, whose seats
-/// are the ones lit. A hold block of its own, as every held-picks line is
+/// The swatch is on a plate while the row is the one lit
+/// ([`PlacementEditor::lit_row`]). A hold block of its own, as every held-picks line is
 /// ([`picks_line_ui`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(

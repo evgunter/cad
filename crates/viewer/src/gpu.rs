@@ -3388,6 +3388,116 @@ mod tests {
         );
     }
 
+    /// **What a seat takes is drawn as the line it is**, on the pixels, on a
+    /// cube filling most of a pane 256 px square: through the solid, edged in
+    /// the body's colour, and no wider where the line runs on behind the eye,
+    /// as the axis of a bore looked down does. A mark on the body in the same
+    /// place is hidden by it.
+    ///
+    /// *Red if* the lane is hidden with the rest, or the line's direction on
+    /// screen is read off an end behind the eye.
+    #[test]
+    fn what_a_seat_takes_is_a_line_through_the_solid_and_past_the_eye() {
+        use pncad::geom_core::Point3;
+
+        const SIDE_PX: u32 = 256;
+        const SIDE: f64 = 0.04;
+        let (device, queue) = app_device();
+        let index = cube(SIDE);
+        let scene = Arc::new(index.scene().expect("the cube draws"));
+        let camera = crate::camera::Camera::framing(scene.bounds(), 1.0).expect("the cube frames");
+        let mut resources = egui_wgpu::CallbackResources::default();
+        resources.insert(ViewportRenderer::new(
+            &device,
+            wgpu::TextureFormat::Bgra8Unorm,
+        ));
+        let mut frame = |edges: EdgeOverlay| {
+            let callback = ViewportCallback {
+                scene: Arc::clone(&scene),
+                revision: 1,
+                view_projection: camera
+                    .view_projection_f32(1.0)
+                    .expect("the camera projects"),
+                light_direction: [0.0, 0.0, -1.0],
+                theme: Theme::DEFAULT,
+                viewport_px: [SIDE_PX as f32; 2],
+                pixels_per_point: 1.0,
+                marks: Composed::of_edges(edges),
+                id_query: None,
+            };
+            painted(&device, &queue, &mut resources, &callback, SIDE_PX).colour
+        };
+        let bare = frame(EdgeOverlay::default());
+        let given = |line: [Point3<f64>; 2]| EdgeOverlay {
+            given: [
+                line.map(|p| p.to_array().map(|x| x as f32)).to_vec(),
+                Vec::new(),
+            ],
+            ..EdgeOverlay::default()
+        };
+        let middle = Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE / 2.0);
+        // Wholly inside the cube.
+        let inside = [
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.2),
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.8),
+        ];
+        let hidden = frame(EdgeOverlay {
+            selected: given(inside).given[0].clone(),
+            ..EdgeOverlay::default()
+        });
+        assert!(hidden == bare, "a mark on the body is hidden by it");
+        // Runs from inside the cube to behind the eye, off to its side.
+        let eye = camera.eye();
+        let past = [
+            middle,
+            eye + (eye - middle) * 0.5 + pncad::geom_core::Vec3::new(0.0, 0.0, SIDE),
+        ];
+        let half = GIVEN_HALF_WIDTH_POINTS + GIVEN_CASING_POINTS;
+        let widest = 2.0 * f64::from(half) + 1.0;
+        for (said, line) in [("inside", inside), ("past the eye", past)] {
+            let drawn = frame(given(line));
+            let changed: Vec<usize> = (0..bare.len())
+                .filter(|&at| drawn[at] != bare[at])
+                .collect();
+            assert!(changed.len() > 40, "{said}: {} px drawn", changed.len());
+            // The line's two ends on screen, off two points in front.
+            let on_screen = |share: f64| {
+                let [x, y, _] = camera
+                    .project(line[0] + (line[1] - line[0]) * share, 1.0)
+                    .expect("the camera projects")
+                    .expect("in front of the eye");
+                let side = f64::from(SIDE_PX);
+                [(x + 1.0) * 0.5 * side, (1.0 - y) * 0.5 * side]
+            };
+            let [from, to] = [on_screen(0.0), on_screen(0.3)];
+            let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+            let span = libm::hypot(dx, dy);
+            let off = |at: usize| {
+                let x = (at % SIDE_PX as usize) as f64 + 0.5 - from[0];
+                let y = (at / SIDE_PX as usize) as f64 + 0.5 - from[1];
+                ((x * dy - y * dx) / span).abs()
+            };
+            let worst = changed.iter().map(|&at| off(at)).fold(0.0, f64::max);
+            assert!(worst <= widest / 2.0, "{said}: {worst} px off its line");
+            // The line down the middle in one colour, its edging in another.
+            let colours = |within: core::ops::Range<f64>| {
+                let mut of: Vec<[u8; 4]> = changed
+                    .iter()
+                    .filter(|&&at| within.contains(&off(at)))
+                    .map(|&at| drawn[at])
+                    .collect();
+                of.sort_unstable();
+                of.dedup();
+                of
+            };
+            let core = f64::from(GIVEN_HALF_WIDTH_POINTS);
+            let line = colours(0.0..core - 0.05);
+            let edging = colours(core + 0.05..widest);
+            assert_eq!((line.len(), edging.len()), (1, 1), "{said}");
+            assert_ne!(line, edging, "{said}: edged in the body's colour");
+        }
+    }
+
     /// **Which faces of a solid the culled passes draw, read off a
     /// rendered frame.**
     ///
