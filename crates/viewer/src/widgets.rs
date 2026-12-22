@@ -30,7 +30,8 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`open_door`], which leaves word in it for a door field;
+//! memory; [`type_over`], which focuses a value field to be typed over;
+//! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
 //! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
@@ -1661,6 +1662,24 @@ fn seed_edit(ui: &mut egui::Ui, id: egui::Id, text: &str) {
     state.store(ui.ctx(), id);
 }
 
+/// **The keyboard given to the value field `field`, to type over**: the
+/// one way the chrome focuses a number for the person. Focus asked for
+/// once the field is drawn is no gain on the frame it next draws, so
+/// `egui::DragValue` selects nothing and what is typed would run on
+/// after the number; the whole text is selected here instead.
+pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
+    ctx.memory_mut(|memory| memory.request_focus(field));
+    let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::default(),
+            // The edit clamps it to its text.
+            egui::text::CCursor::new(usize::MAX),
+        )));
+    state.store(ctx, field);
+}
+
 /// **Three boxes, ONE gesture**: a row of draggable components over a
 /// single value, mapped through [`drag_ops`] exactly once.
 ///
@@ -2802,6 +2821,7 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "type_over",
             "doors_context",
             "doors_width",
             "doors_hover",
