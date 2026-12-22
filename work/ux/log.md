@@ -2934,3 +2934,15 @@ it!"). The build is LOFTMATCH's, which is on the board as `ready`. Ev
 asked whether a square cross-section that rotates wants a tool of its own.
 It does: it is a sweep whose section turns about its path, the same need
 as CARVEREST's square-wire spring, and the case is added to that row.
+
+**21:08Z.** 9788 (`into-the-world`, P0) and 9789 (`mate-marks`, two P1)
+opened, each with a FULL Opus review out. The other lanes are building.
+9789 rewords GUI-DESIGN GQ7 for the vertex an open seat asks for: the
+clause's principle is proximity in the picture, the sentence it amends was
+an agent's (PR 6299), and the behaviour is what the row asks for, so it
+lands with the change.
+
+**CI is held by probes.** At 20:58Z 21 dispatched `probe` runs had the
+runners and 24 pull-request runs waited, the oldest 83 minutes. CIW's row
+has the reading and is P0 by the alarm (PR 9787). CARVEREST's square-wire
+spring went to P1 in the same PR, asked for in chat.
