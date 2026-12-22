@@ -3343,7 +3343,7 @@ fn matched_area<T: Decide>(
     shift: usize,
     same_face: bool,
     band: Band,
-) -> Result<Sign, Ended<Option<ChartRegionError>>> {
+) -> Result<Sign, Ended<Option<Box<ChartRegionError>>>> {
     let n = a.outer.len();
     let gap = (0..n).fold(T::zero(), |worst, i| {
         worst.max((a.outer[i] - b.outer[(i + shift) % n]).norm())
@@ -3370,7 +3370,7 @@ fn matched_area<T: Decide>(
         .map(|()| Sign::Positive)
         .map_err(|diag| Ended {
             ending: AttemptEnd::Undecided(diag),
-            report: Some(ChartRegionError::Escalated(diag)),
+            report: Some(Box::new(ChartRegionError::Escalated(diag))),
         })
 }
 
@@ -3936,7 +3936,7 @@ fn overlap_of_regions<T: Decide + Bounds>(
                         ChartRegionError::Escalated(diag) => AttemptEnd::Undecided(diag),
                         _ => AttemptEnd::Unread,
                     },
-                    report: Some(refusal),
+                    report: Some(Box::new(refusal)),
                 }),
             },
         })
@@ -3950,11 +3950,11 @@ fn overlap_of_regions<T: Decide + Bounds>(
     // The first refusal reported: a matched pair's area ahead of what the
     // walk makes of a boundary the two share.
     // reader_door: refusal — the pair's refusal, the first any reading reports
-    Err(unanswered
+    let refusal = unanswered
         .into_attempts()
         .into_iter()
-        .find_map(|(_, refusal)| refusal)
-        .unwrap_or_else(|| unreachable!("the walk is read last and reports its refusal")))
+        .find_map(|(_, refusal)| refusal);
+    Err(*refusal.unwrap_or_else(|| unreachable!("the walk is read last and reports its refusal")))
 }
 
 /// The region walk: the area the two outers' crossings cut out, or that
