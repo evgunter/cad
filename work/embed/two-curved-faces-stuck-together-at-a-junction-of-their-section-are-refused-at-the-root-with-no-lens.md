@@ -275,3 +275,79 @@ it.
 `embed/stuck-junction-trace`, taken out of the tree in the next commit:
 the patch to `injective.rs`, the crate that asks the question, and the
 check scripts, with a README.
+
+## Built: choice A, both edges shared (2026-12-22, `embed/section-run-through-junction`)
+
+**Review tier: dual, letter H**, logged here before any draw (it admits
+certificates on two more charts, and a mistake there is a silent wrong
+verdict).
+
+**What it reads.** A corner whose two edges are both shared, at an
+undecided lean, is one run on any chart where each edge reaches under a
+turn on every periodic axis (`shared_run`, `reaches_under_a_turn`, read
+off each edge's own row). It replaces `ruled_run`, and covers the
+both-shared use of `walls_run`. `walls_run` stays for a torus's
+one-shared wedge, which is not in this unit. A conic carrier is no longer
+asked, so a cylinder and a cone read two shared section splines too.
+
+**The five points**, argued at `shared_run`:
+
+1. *The property.* An edge under a turn is never its own copy by whole
+   turns.
+2. *The run as a whole may pass a turn; the part read may not.* `clear`
+   refuses a rectangle a turn wide across the columns. Along them, columns
+   a turn wide would hold a copy of the run's own entry point, which
+   `apart` refuses. Every other part of either edge in reach is another
+   run, held off by `apart`.
+3. *Poles.* The run's rectangle is asked `chart_regular`. An arc through a
+   pole has no bounded azimuth, so `reaches_under_a_turn` refuses it.
+4. *The side* is the loop's: the read edge's traversal. The lean does not
+   tell a cusp from a straight angle; the other edge's advance along the
+   columns does (`curve_onward`).
+5. *Brackets.* Every reach is the outer range of the bracket's, so a coarse
+   bracket refuses.
+
+**What moved.** Each body below was refused and is a union of two bodies
+whose surfaces meet only along their section, cut there, so no two faces
+meet elsewhere.
+
+| body or pair | before | now |
+|---|---|---|
+| ball ∪ donut about (1,1,0), whole | `Uncertified` | `Embedded` |
+| donut ∪ ball, whole | `Uncertified` | `Embedded` |
+| ball ∪ rod (radius 0.2, tilted 0.7, 0.1 off centre), `1v5`, `6v3` | `Uncertified` | `Embedded` |
+| donut ∪ moved ball (the spline edge), whole | `Uncertified` | `Uncertified`, at 12v1 |
+
+The two whole solids were measured with the one-shared scope lifted too;
+under this unit alone each of their two sphere/torus pairs is `Embedded`,
+and no other pair of theirs has such a corner.
+
+**The sampled check.** In a scratch build each presented cell that read a
+run was logged, with both edges' rows, over the pairs `2v3`, `5v1` and
+`1v5`, `3v3`. 74 distinct cells at 6v1 and 8v1, 200 points each: 14,786
+points decided off the section (6,214 on the face, 8,572 off it), no point
+on the wrong side, and none outside its rectangle. The face was read from
+the other carrier's implicit and its connected piece. 16v1 is not covered:
+its pair refuses before a cell there reads the run. The same check over
+random circles on a sphere is a fast row.
+
+**What still refuses**, each a row in
+`presentation_rows::sphere_run_rows`: a decided angle of 1e-6; a cusp;
+either edge past a turn; the overlap of a run past a turn, from either
+side; a rectangle a turn wide; a pole in the rectangle, and an arc through
+one; the partner on the same side; coarse brackets.
+
+**No row crosses near the junction.** Two faces that share both edges at a
+straight angle and are not tangent there have the section as their whole
+intersection near the vertex, so no crossing off it exists to build.
+
+**Mutants**, each red on a named row (switches in a scratch build):
+@@MUT@@
+
+**Time.** 660 s a solid. 22 of 30 stack samples are in cutting a section
+edge's net to a window:
+`embedwalk/every-cell-of-a-walk-restricts-an-edges-net-again-and-most-of-a-section-pairs-time-goes-there`.
+
+**Left**: the one-shared half,
+`embedchart/a-shared-section-edge-running-on-along-an-unshared-one-at-a-straight-angle-is-read-by-no-run-on-a-sphere`,
+and the spline body's two rows above.

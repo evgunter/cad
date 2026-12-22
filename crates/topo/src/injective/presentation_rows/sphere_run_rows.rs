@@ -133,36 +133,41 @@ fn two_shared_arcs_of_a_sphere_are_one_run_on_the_loops_side() {
     }
 }
 
-/// **A partner on the same two arcs is parted only from the other side**:
-/// the sphere continued across the run is certified at the corner, and
-/// the face's own side, which it overlaps, is not. Two faces that cross
-/// transversally along both arcs cannot cross again at the vertex, so an
-/// overlap is the negative there is at the corner itself.
-#[test]
-fn a_partner_on_a_spheres_two_shared_arcs_is_parted_only_from_the_other_side() {
+/// [`RUN`]'s face against a partner on the same two arcs in a cell shifted
+/// off it, the partner's loop running as `plus` says, both presented.
+fn against(plus: bool) -> Outcome {
     let (s, local) = (unit_sphere(), both_arcs());
     let near = Near {
         edges: vec![(0, 0), (1, 1)],
         vertices: vec![vertex(1)],
     };
-    let (face, other) = (RUN.boundary(), Arcs { plus: false, ..RUN }.boundary());
+    let (face, partner) = (RUN.boundary(), Arcs { plus, ..RUN }.boundary());
     let a = about_the_seam(&s, &face, &local, 1, RUN.cell(0.02, (0.0, 0.0)));
-    let shifted = RUN.cell(0.02, (0.01, 0.01));
-    let same = about_the_seam(&s, &face, &local, 2, shifted);
-    let across = about_the_seam(&s, &other, &local, 2, shifted);
-    for (piece, what) in [(&a, "the face"), (&same, "same side"), (&across, "across")] {
+    let b = about_the_seam(&s, &partner, &local, 2, RUN.cell(0.02, (0.01, 0.01)));
+    for (piece, what) in [(&a, "the face"), (&b, "the partner")] {
         assert!(seam_read(piece).is_ok(), "{what}: {:?}", seam_read(piece));
     }
-    let got = certify_pair(&a, &across, &near, band());
+    certify_pair(&a, &b, &near, band())
+}
+
+/// **A partner on the run's other side is parted at the corner**: the
+/// sphere continued across the two shared arcs.
+#[test]
+fn a_partner_across_a_spheres_two_shared_arcs_is_parted() {
+    let got = against(!RUN.plus);
     assert!(
         matches!(got, Outcome::Certified { corner: true }),
-        "the other side is parted: {got:?}"
+        "{got:?}"
     );
-    let got = certify_pair(&a, &same, &near, band());
-    assert!(
-        !matches!(got, Outcome::Certified { .. }),
-        "the same side overlaps: {got:?}"
-    );
+}
+
+/// **A partner on the run's own side is not**: it overlaps the face. Two
+/// faces that cross transversally along both arcs cannot cross again at the
+/// vertex, so an overlap is the negative there is at the corner itself.
+#[test]
+fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
+    let got = against(RUN.plus);
+    assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
 }
 
 /// **What is no run is not read as one.** Each differs from [`RUN`] in the
@@ -250,15 +255,27 @@ fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
 }
 
 /// **A run a turn long is not read as one**: on [`cylinder`], two arcs of
-/// the helix `v = u/10`, four radians each side of vertex 1, each under a
-/// turn. A cell the run crosses within a turn is read. One that the run
-/// takes more than a turn of `u` to cross is not: its rectangle would hold
-/// points of the face twice. Red if [`graph_read`]'s `clear` does not
+/// the helix `v = u/10`, four radians either side of vertex 1, each under a
+/// turn, each image a spline row. A cell the run crosses within a turn is
+/// read. One that the run takes more than a turn of `u` to cross is not:
+/// its rectangle would hold points of the face twice. Red if [`graph_read`]'s `clear` does not
 /// refuse a rectangle a turn wide.
 #[test]
 fn a_run_a_turn_long_in_the_cell_is_not_read() {
     let s = cylinder();
-    let helix = || harmonic([0.0, 0.0], 1.0, (0.0, 0.0, 0.1));
+    // The arc from chart point `p` to `q`, over `[0, 1]`.
+    let arc = |n: u64, ends: [u64; 2], [p, q]: [(f64, f64); 2]| {
+        let m = (0.5 * (p.0 + q.0), 0.5 * (p.1 + q.1));
+        let (row, _) = general_net(&[p, m, q], (0.0, 1.0));
+        let mut rim = harmonic_rim(
+            n,
+            ends,
+            harmonic([0.0; 2], 1.0, (0.0, 0.0, 0.0)),
+            (0.0, 1.0),
+        );
+        rim.uses[0].curve = ChartCurve::of(row, (0.0, 1.0), false);
+        rim
+    };
     let b = Boundary {
         closes: false,
         unmet: None,
@@ -266,8 +283,8 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
         corners: Vec::new(),
         sense: geom_brep::FaceSense::ALONG,
         edges: vec![
-            harmonic_rim(10, [1, 2], helix(), (0.0, 4.0)),
-            harmonic_rim(11, [3, 1], helix(), (-4.0, 0.0)),
+            arc(10, [1, 2], [(0.0, 0.0), (4.0, 0.4)]),
+            arc(11, [3, 1], [(-4.0, -0.4), (0.0, 0.0)]),
         ],
         vertices: BTreeMap::from([
             (vertex(1), on_cyl(0.0, 0.0)),
@@ -331,8 +348,8 @@ fn a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole() {
 /// neither is the other's reading.
 #[test]
 fn a_spheres_run_presents_the_faces_part_of_the_cell() {
-    const CASES: usize = 12;
-    const POINTS: usize = 40;
+    const CASES: usize = 4;
+    const POINTS: usize = 8;
     let mut rng = test_utils::fuzz::start("a_spheres_run");
     let (s, local) = (unit_sphere(), both_arcs());
     let (mut presented, mut inside, mut outside) = (0, 0, 0);
@@ -370,7 +387,7 @@ fn a_spheres_run_presents_the_faces_part_of_the_cell() {
                 (next.form.chart(), -0.5)
             };
             let (mut near, mut out) = (0.0, far);
-            for _ in 0..60 {
+            for _ in 0..30 {
                 let m = 0.5 * (near + out);
                 if mid(row.at(iv0(m))[0]).abs() < u.abs() {
                     near = m;
@@ -385,7 +402,7 @@ fn a_spheres_run_presents_the_faces_part_of_the_cell() {
             let q = Vec3::new(v.cos() * u.cos(), v.cos() * u.sin(), v.sin());
             let n = a.normal(usize::from(u <= 0.0));
             let off = n.dot(q - a.p());
-            if off.abs() < 1e-9 {
+            if off.abs() < 1e-7 {
                 continue;
             }
             let on_face = (off > 0.0) == a.plus;

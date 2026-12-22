@@ -1594,7 +1594,7 @@ failure-output = "immediate-final"
 #  540 s    sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join
 # A sphere/torus pair across a section loop cut in two (local, opt 1, alone,
 # the union's build included):
-#  200 s    sweep::all germ_sphere_torus_placements::a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded
+#  187 s    sweep::all germ_sphere_torus_placements::a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded
 # The filleted rectangle over a box, validated and extruded at the
 # symbolic scalar at two boxes (PR 9656's hosted slow set):
 #    6.0 s  sweep::all a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes
