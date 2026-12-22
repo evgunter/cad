@@ -6061,7 +6061,67 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     }
     // The bound nearest the cell: the high one beside its low side.
     let near = if side.low() { line.hi() } else { line.lo() };
-    near == at
+    let eq = near == at;
+    let far = line.lo() <= at && at <= line.hi();
+    p24::seen("side", eq, far, || {
+        format!(
+            "side={side:?} at={} line=[{}, {}] near-at={} ulps (+ = inside the cell) cell={cell:?}",
+            p24::b(at), p24::b(line.lo()), p24::b(line.hi()),
+            p24::ulps(at, near) * if side.low() { 1 } else { -1 }
+        )
+    });
+    // Adjacent: the enclosure holds the side and its near bound is the
+    // next float inside the cell, so no float lies between them.
+    let inward = if side.low() { f64::INFINITY } else { f64::NEG_INFINITY };
+    let adj = eq || (far && libm::nextafter(at, inward) == near);
+    p24::form3("P24_SIDE", eq, far, adj)
+}
+
+/// Probe r24 (probe branch only): the side and past readings' switch and prints.
+pub(crate) mod p24 {
+    use std::cell::RefCell;
+    thread_local! {
+        pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
+        static SEEN: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
+    }
+    pub(crate) fn b(x: f64) -> String {
+        format!("{x:e}({:#018x})", x.to_bits())
+    }
+    pub(crate) fn ulps(from: f64, to: f64) -> i64 {
+        let k = |x: f64| {
+            let i = x.to_bits() as i64;
+            if i < 0 { i64::MIN - i } else { i }
+        };
+        k(to) - k(from)
+    }
+    pub(crate) fn form3(site: &str, eq: bool, far: bool, adj: bool) -> bool {
+        match std::env::var(site).as_deref().or(std::env::var("P24_FORM").as_deref()) {
+            Ok("far") => far,
+            Ok("adj") => adj,
+            _ => eq,
+        }
+    }
+    pub(crate) fn form(eq: bool, far: bool) -> bool {
+        match std::env::var("P24_FORM").as_deref() {
+            Ok("far") => far,
+            _ => eq,
+        }
+    }
+    pub(crate) fn seen(site: &str, eq: bool, far: bool, msg: impl FnOnce() -> String) {
+        if eq == far || std::env::var_os("P24_PRINT").is_none() {
+            return;
+        }
+        let face = FACE.with(|f| f.borrow().clone());
+        if let Ok(only) = std::env::var("P24_FACES") {
+            if !only.split(',').any(|o| face.contains(o)) {
+                return;
+            }
+        }
+        let k = format!("{site} face={face} eq={eq} far={far} {}", msg());
+        if SEEN.with(|m| m.borrow_mut().insert(k.clone())) {
+            eprintln!("P24 {k}");
+        }
+    }
 }
 
 /// **A rectangle's side moved to a line**, its bound outward: where a
@@ -6293,6 +6353,7 @@ fn present_chart_in<'a>(
     posed: bool,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
+    p24::FACE.with(|f| *f.borrow_mut() = format!("{:?}", piece.face));
     let cell = (piece.u, piece.v);
     let sheet = if piece.whole {
         [Sheet::Free; 2]
@@ -6399,7 +6460,24 @@ fn present_chart_in<'a>(
             // values) is past where any point of it is.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
             let (p, q) = ((line.lo() - far) * out, (line.hi() - far) * out);
-            if if b.posed { p.max(q) } else { p.min(q) } >= 0.0 {
+            let past = if b.posed {
+                p.max(q) >= 0.0
+            } else {
+                let (eq, fe) = (p.min(q) >= 0.0, p.max(q) >= 0.0);
+                p24::seen("past", eq, fe, || {
+                    format!(
+                        "edge={ei} key={:?} held={:?} far={} out={out} line=[{}, {}] cell u=({}, {}) v=({}, {})",
+                        b.edges[ei].key, iso.held, p24::b(far), p24::b(line.lo()), p24::b(line.hi()),
+                        p24::b(piece.u.0), p24::b(piece.u.1), p24::b(piece.v.0), p24::b(piece.v.1)
+                    )
+                });
+                // Adjacent: the bound on the cell's side of `far` is the
+                // next float from `far` into the cell.
+                let inner = if out > 0.0 { line.lo() } else { line.hi() };
+                let adj = eq || (fe && libm::nextafter(far, -out * f64::INFINITY) == inner);
+                p24::form3("P24_PAST", eq, fe, adj)
+            };
+            if past {
                 outside.push((side, line, ei));
                 continue;
             }
