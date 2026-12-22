@@ -478,6 +478,10 @@ window the room for its sentences keeps its height, so a press that
 commits a field, and so rewords the question, does not move the button
 from under it. Work undone and not redone is not asked about.
 
+`web/round-trip.mjs` runs the browser's own half over a built page: it
+gives the page a document, saves it, and compares the bytes. `pages.yml`
+runs it before a page is deployed.
+
 **Evaluation runs on the main thread.** The seam takes
 `evalseam::InlineEvaluator` here instead of `ThreadEvaluator`, so a
 rebuild blocks the frame that submitted it and the tab stops painting

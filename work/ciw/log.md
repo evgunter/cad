@@ -3284,3 +3284,4 @@ new-test tokens leave out what it carries in from main; closed the P0
 `a-main-merge-into-an-integration-branch-reruns-...` and the P3
 `a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
 `CLEAR`: a test at twice its bar is not re-timed).
+- 2026-12-22 — (UX `ux/web-files` lane, PR 9804) **Coupled change to `pages.yml`, announced here because CIW owns the workflows.** The `build` job gains one step after "assemble the site": a headless Chrome opens a repo document in the page just built, saves it, and compares the bytes (`crates/viewer/web/round-trip.mjs`), so a page whose files do not come back whole is not deployed. It installs `playwright-core` at a pinned version into `$RUNNER_TEMP` and drives the runner's own Chrome, downloading no browser. It runs where that job does, daily and on dispatch, and on no PR.
