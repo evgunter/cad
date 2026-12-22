@@ -150,7 +150,7 @@ fn delta_an_undecided_match_with_no_witness_leaves_a_record() {
 #[test]
 fn delta_a_whole_turn_in_other_frames_logs_alike() {
     let mut bad = Vec::new();
-    for (what, frame) in [("opposed", CylFrame::opposed(0.7)), ("tilt .3", CylFrame::tilted(0.3)), ("tilt 1.1", CylFrame::tilted(1.1))] {
+    for (what, frame) in [("opposed", CylFrame::opposed(0.7)), ("tilt .3", CylFrame::tilted(1.0, 0.3)), ("tilt 1.1", CylFrame::tilted(1.0, 1.1))] {
         for u in [(0.0, core::f64::consts::TAU), (0.3, 0.3 + core::f64::consts::TAU), (0.2, 1.2)] {
             macro_rules! lane { ($t:ty) => {{
                 let make = || { let mut b = Body::<$t>::new();
