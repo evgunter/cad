@@ -1295,9 +1295,10 @@ fn tapers_leave() -> f64 {
 /// coordinates no greater than 3.
 const STORED: f64 = 8.0 * f64::EPSILON;
 
-/// **The cuts the taper's head may make**: it makes 313 or 314, most of
-/// them halving the last piece to the floor at its leave.
-const TAPER_CUTS: u64 = 350;
+/// **The cuts the taper's head may make**: it makes 314 at most at ε
+/// `1e-9` and 353 at `1e-12`, most of them halving the last piece to the
+/// floor at its leave.
+const TAPER_CUTS: u64 = 400;
 
 /// **The taper's head from `P0` reaches where its edge leaves the level,
 /// in a few cuts** (the rows below): `S`'s edge from `P0` to `S4` in the

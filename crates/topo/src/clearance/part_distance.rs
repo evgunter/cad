@@ -575,10 +575,26 @@ fn by_projection(
 }
 
 /// **The feet on a plane face's carrier of the segment between `ends`**:
-/// its projection, a segment of the plane (the hull of its two ends where
-/// its length is not decided within a factor of two: a segment square to
-/// the plane, or one about as short as its ends' enclosures are wide),
-/// and its middle. `None` on a carrier with no frame.
+/// its projection, a segment of the plane, and its middle; the hull of
+/// its two ends where its length is not decided within a factor of two (a
+/// segment square to the plane, or one about as short as its ends'
+/// enclosures are wide). `None` on a carrier with no frame.
+///
+/// **Why the hull reaches past a length decided above zero.** A line's
+/// direction is its chord over its length, so it is enclosed no better
+/// than the length is: where the length's low end is a small part of its
+/// high end, the line reads far past the segment and its placement is
+/// undecided. Were the hull taken only where the low end reads zero, a
+/// piece would fail as a line while its halves, their low ends zero, pass
+/// as hulls, and a head would advance one such half at a time, a few
+/// roundings each, to its budget.
+///
+/// The factor is a choice. A line whose length is decided within it has
+/// its direction within that factor, and the hull of a shorter one is no
+/// longer than its ends' enclosures are wide, to that factor. On the
+/// slotted pyramid's heads any factor from 1.01 to 10 makes as many cuts
+/// to about a hundredth, a hundred makes an eighth more, and at a million
+/// eight heads spend their budgets.
 fn plane_feet(
     w: &FaceRead<'_>,
     ends: [Point3<Interval>; 2],
@@ -588,10 +604,7 @@ fn plane_feet(
     let project = |p: Point3<Interval>| p - normal * (p - origin).dot(normal);
     let ends = ends.map(project);
     let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
-    // A chord whose length its ends' enclosures do not decide within a
-    // factor of two has no direction to read a line along: the hull of
-    // the two ends holds the segment. `lo` is never NaN: it reads zero
-    // where nothing is certified.
+    // `lo` is never NaN: it reads zero where nothing is certified.
     Some(if lo(length) <= 0.5 * hi(length) {
         use geom_core::spline::SpanLocate as _;
         let hull = Point3::new(

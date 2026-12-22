@@ -249,6 +249,12 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
 /// half-width under a thousand ε is skipped (no body at the ε sweep's
 /// 1e-6).
 ///
+/// Every head stops at the cutter's floor, and the heads together make no
+/// more than [`PYRAMID_CUTS`]. Red where the feet on a wall of a piece
+/// nearly square to it are read as a line however loosely their chord is
+/// known (`part_distance::plane_feet`): twelve heads at the apex then
+/// spend their budgets, though every rest still clears.
+///
 /// At `Interval`, a half-width whose product with ε is under
 /// [`PROJECTION_WIDTH_LIMIT`] stands down: there the projection onto the
 /// slot's wall is as wide as the margin two rests beside the apex have
@@ -277,7 +283,9 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
             tol(),
         );
         let body: &Body<T> = &finished;
-        let lines = crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS);
+        let (lines, cuts) = crate::clearance::head_cuts_of(|| {
+            crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
+        });
         assert!(
             !lines.is_empty(),
             "s = {s} at {SCALAR}: the pyramid has rests"
@@ -290,8 +298,28 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
             not_clear.is_empty(),
             "s = {s} at {SCALAR}: every rest clears: {not_clear:#?}"
         );
+        let unfinished: Vec<_> = lines
+            .iter()
+            .flat_map(|l| l.heads.iter().flatten())
+            .filter(|h| h.stop != Some(crate::clearance::RunStop::Floor))
+            .collect();
+        assert!(
+            unfinished.is_empty(),
+            "s = {s} at {SCALAR}: every head stops at the cutter's floor: {unfinished:?}"
+        );
+        assert!(
+            cuts <= PYRAMID_CUTS,
+            "s = {s} at {SCALAR}: the {} rests' heads made {cuts} cuts",
+            lines.len()
+        );
     }
 }
+
+/// **The cuts the slotted pyramid's 144 heads may make together**: they
+/// make about 10,300 at ε `1e-9` and 11,400 at `1e-12`, some seventy
+/// each, halving the piece at the leave to the floor. One head stopped on
+/// its budget spends 4096 alone.
+const PYRAMID_CUTS: u64 = 12_000;
 
 /// **The least `s·ε` the slotted pyramid's rests are read at, at
 /// `Interval`**: the slot wall's normal is about `2.6e-16 / s` wide, so
