@@ -44,4 +44,17 @@ less than a turn only where the circle does not wind round the axis. The
 cylinder's argument (each conic meets each ruling once) does not carry
 over as it stands.
 
+## 2026-12-22: read since `embed/section-run-through-junction`
 
+The run through a straight angle of two shared edges is now read on any
+chart where each edge reaches under a turn (`shared_run`, which replaced
+`ruled_run`), off a sphere's poles. That settles this row's corner at the
+presentation: two circles tangent at the vertex are read as one run, at
+point enclosures and at fine brackets
+(`presentation_rows::sphere_run_rows`, which replaces the row that pinned
+the typing). `apart`'s premise is asked of each edge's own row, so "a
+circle that does not wind round the axis" need not be argued by kind.
+
+**Left open here:** no body is known to reach it. The first step above
+(a ball split through a seam circle at a tilt, at `Interval`, through the
+census door) is not done.

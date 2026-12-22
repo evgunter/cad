@@ -222,10 +222,11 @@ fn a_spheres_two_shared_arcs_that_are_no_run_are_not_read() {
 
 /// **Two arcs each under a turn, past one together, are read only where
 /// their other ends are held off**: both circles about the pole, each arc
-/// over four radians, so the two overlap in azimuth. About `P` the run is
-/// read. A cell that reaches the height the arcs come round at, or is a
-/// turn wide, holds a second run, and is not. Red if [`apart`] is not
-/// asked of the other edge's other runs or the read edge's.
+/// over four radians, so the two overlap in azimuth from 2.3 radians out.
+/// About `P` the run is read. A cell reaching the overlap on one side holds
+/// a copy of the arc that comes round there, and is not: red if
+/// [`graph_read`] does not ask [`apart`] of the other arc's runs (the cell
+/// toward `u > 0`), or of the read arc's (toward `u < 0`).
 #[test]
 fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
     let round = Arcs {
@@ -233,21 +234,61 @@ fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
         spans: [4.0, -4.0],
         ..RUN
     };
-    let read = |h: f64, w: f64| {
-        let (_, v) = round.cell(h, (0.0, 0.0));
-        round.read(((-w, w), v))
-    };
-    assert!(read(0.001, 0.02).is_ok(), "{:?}", read(0.001, 0.02));
-    for (h, w, what) in [
-        (0.001, 3.15, "a cell a turn wide"),
-        (0.001, 2.6, "a cell reaching the overlap"),
+    let read = |u: (f64, f64)| round.read((u, round.cell(0.001, (0.0, 0.0)).1));
+    let near = read((-0.02, 0.02));
+    assert!(near.is_ok(), "about the vertex: {near:?}");
+    for (u, what) in [
+        ((-0.02, 2.6), "the other arc's copy"),
+        ((-2.6, 0.02), "the read arc's copy"),
     ] {
-        let got = read(h, w);
+        let got = read(u);
         assert!(
             got.as_ref().is_err_and(|e| e.contains("Local")),
             "{what}: {got:?}"
         );
     }
+}
+
+/// **A run a turn long is not read as one**: on [`cylinder`], two arcs of
+/// the helix `v = u/10`, four radians each side of vertex 1, each under a
+/// turn. A cell the run crosses within a turn is read. One that the run
+/// takes more than a turn of `u` to cross is not: its rectangle would hold
+/// points of the face twice. Red if [`graph_read`]'s `clear` does not
+/// refuse a rectangle a turn wide.
+#[test]
+fn a_run_a_turn_long_in_the_cell_is_not_read() {
+    let s = cylinder();
+    let helix = || harmonic([0.0, 0.0], 1.0, (0.0, 0.0, 0.1));
+    let b = Boundary {
+        closes: false,
+        unmet: None,
+        loops: [None; 2],
+        corners: Vec::new(),
+        sense: geom_brep::FaceSense::ALONG,
+        edges: vec![
+            harmonic_rim(10, [1, 2], helix(), (0.0, 4.0)),
+            harmonic_rim(11, [3, 1], helix(), (-4.0, 0.0)),
+        ],
+        vertices: BTreeMap::from([
+            (vertex(1), on_cyl(0.0, 0.0)),
+            (vertex(2), on_cyl(4.0, 0.4)),
+            (vertex(3), on_cyl(-4.0, -0.4)),
+        ]),
+        extent: None,
+        outer: None,
+        facts: None,
+    }
+    .with_runs()
+    .with_vertex_runs(&[vertex(1)]);
+    let local = both_arcs();
+    let read = |cell| seam_read(&about_the_seam(&s, &b, &local, 1, cell));
+    let short = read(((-0.02, 0.02), (-0.02, 0.02)));
+    assert!(short.is_ok(), "within a turn: {short:?}");
+    let long = read(((-2.5, 2.5), (-0.39, 0.39)));
+    assert!(
+        long.as_ref().is_err_and(|e| e.contains("Local")),
+        "over a turn: {long:?}"
+    );
 }
 
 /// **A run is not read on a rectangle that reaches a pole**
