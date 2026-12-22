@@ -116,9 +116,12 @@ impl<K: Ord + Clone, V: Clone> GenerationMap<K, V> {
     }
 }
 
+/// What one generation holds, each value beside its key.
+type Kept<K, V> = (Generation, Vec<(K, V)>);
+
 /// **[`GenerationMap`] for a key with no order**: a few keys a
 /// generation, found by equality.
-pub struct GenerationList<K, V>(std::sync::Mutex<Option<(Generation, Vec<(K, V)>)>>);
+pub struct GenerationList<K, V>(std::sync::Mutex<Option<Kept<K, V>>>);
 
 impl<K, V> Default for GenerationList<K, V> {
     fn default() -> Self {
