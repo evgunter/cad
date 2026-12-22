@@ -3373,11 +3373,19 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 /// This reading is for near copies, two trims the region walk cannot
 /// serve because they share their boundary. A rotation is read where every
 /// matched pair of vertices is decided one point (`chart_region_match`).
-/// A pair decided apart says nothing of the area, and the rotation is left
-/// unread. **An undecided distance ends the attempt undecided**, as an
-/// undecided width does: at some point of the box the match may be read,
-/// so where nothing after it answers either, the pair's refusal is an
-/// escalation, in the log and in its type.
+/// A pair decided apart anywhere in the rotation leaves it unread: no
+/// point of the box matches the two, whatever another vertex reads, and it
+/// says nothing of the area. **With none apart, an undecided distance ends
+/// the attempt undecided**, as an undecided width does: at some point of
+/// the box the match may be read, so where nothing after it answers
+/// either, the pair's refusal is an escalation, in the log and in its
+/// type. The ending carries that distance's margin to the door, so its
+/// own escalation leaves the attempt's frame, where it would turn a
+/// rotation a later vertex reads apart into an undecided one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a matched vertex's distance: spliced where it is decided, superseded where a later vertex is decided apart, and otherwise the attempt's own ending"
+)]
 fn matched_area<T: Decide>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -3398,9 +3406,18 @@ fn matched_area<T: Decide>(
         same_face,
     );
     let mut gap = T::zero();
+    let mut unsettled = None;
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        match decide_magnitude("chart_region_match", Margin::of(apart), band) {
+        let (read, recording) = geom_core::k_stats::detached(|| {
+            decide_magnitude("chart_region_match", Margin::of(apart), band)
+        });
+        if read.is_ok() {
+            geom_core::k_stats::splice(recording);
+        } else {
+            geom_core::k_stats::splice_superseded(recording);
+        }
+        match read {
             Ok(Magnitude::Zero) => gap = gap.max(apart),
             Ok(Magnitude::Positive) => {
                 return Err(Ended {
@@ -3408,8 +3425,11 @@ fn matched_area<T: Decide>(
                     report: None,
                 });
             }
-            Err(diag) => return Err(undecided(diag)),
+            Err(diag) => unsettled = unsettled.or(Some(diag)),
         }
+    }
+    if let Some(diag) = unsettled {
+        return Err(undecided(diag));
     }
     let width = Margin::over_lever(net_2a - gap * perimeter, tot_p);
     decide_positive("chart_region_area", width, band)
