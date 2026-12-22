@@ -96,22 +96,39 @@ from the apex is then no detour, and its turn bound `2r/ρ_min` is past
 the whole walk into `None` (`Unread::Loop`).
 
 **What landed.** In `walk_loop` (`crates/geom-brep/src/chart_singularity.rs`)
-the certification loop is a closure, `certify`. The area loop runs it
-after each bisection, so every step is certified again before the walk
-is summed. Where it cannot be (the budget or the depth spent), the
-last certified walk stands, and its area is read against its bound as
-before. A walk that read before reads the same: certification bisects
-only where a step is uncertified, and a walk that summed had none.
+the certification loop is a closure, `certify`, which also says whether
+it bisected. The area loop runs it after each bisection, so every step
+is certified again before the walk is summed. A walk that never needed
+that reads exactly as before: `certify` bisects only an uncertified
+step, and a walk that summed before had none. A walk that did need it
+is read only if its area then clears its bound at winding 0. Where
+instead the budget or the depth is spent, `certify` cannot finish, the
+re-sum does not read, or it reads a winding, the walk is `None`
+(`Unread::Loop`), as before. So the one change is that a walk certified
+again whose area clears now reads; the rest read as before, and such a
+walk now refines up to its budget (32 768 samples) before reading
+`None`, where before it read `None` at once.
 The frustum's part turns through 1.1, 3.0 and −2.3 rad now finish at
 home at ε 1e-9 and 1e-6. At 1e-12 the revolve door refuses every turn
-of this profile, the full turn included, at the cone rim
-(`KernelLimit`), as before.
+of this profile at the cone rim (`KernelLimit`), the full turn and each
+part turn alike, as before.
 
-**The row that pins it.**
+**The rows that pin it.**
 `crates/sweep/tests/a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs`:
 each part turn finishes at home, with its volume within the pinned
-width of `|θ|/2π` of the full turn's. It stands down at 1e-12. It is
-in the slow set, at 1.36 s. With the subjects these turns now give it,
+width of `|θ|/2π` of the full turn's. At 1e-12 it asserts that each
+part turn is refused at the kernel limit as the full turn is, then
+stands down. It is in the slow set, at 1.36 s (5.0 s at 1e-12).
+`chart_singularity_sweep::small_arc_fuzz::a_sliver_through_a_pole_refined_to_its_budget_is_refused_as_its_loop`
+(geom-brep): a sliver of three sampled small-circle arcs with the north
+pole on one of them, from the sampled small-arc fuzz (seed `0xD2`, case
+293). Its walk is certified again and spends its budget before the area
+clears, and the south pole reads `Unread::Loop`, as on main; returning
+the last walk there would read `Side { Straddle }`, which tier 3
+refuses where it exempts `Loop` at a pole. It is in the slow set, at
+1.01 s. The sampled fuzz itself tallies the same on main and here (32
+`Loop`, 264 straddles), its run 136 s on main and 166 s here.
+With the subjects these turns now give it,
 `a_finished_revolved_body_moved_rigidly_stays_finished` reads 27
 placements at 1e-9 and 1e-6, not 21, and all of them finish. Its red at
 1e-12 on some seeds is the lemon's pcurve envelope,
