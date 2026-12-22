@@ -472,6 +472,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ef_curved_residual" => {
             "whether a straight edge of the body lies on a curved face of it"
         }
+        "pm_census_sheet_run" => {
+            "whether a face of the body runs as far from a straight edge on it as the edge is long"
+        }
         "pm_census_ef_wall_side" => {
             "which side of a face of the body a wall of a straight edge lying in that face stands on"
         }
@@ -497,6 +500,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "pm_census_point_kappa" => "whether two curved faces of the body touch at a point",
         "pm_census_unread_shadow" | "pm_census_unread_shadow_end" => {
             "whether a reading left undecided lies where a touch already found lies"
+        }
+        "pm_census_opposed_sink" | "pm_census_opposed_sink_corner" => {
+            "how deep a flat face of the body sinks into a part it faces on near one plane"
         }
         "pm_census_unread_slab" => {
             "whether two flat faces of the body on near one plane share area thicker than the \

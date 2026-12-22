@@ -2468,6 +2468,9 @@ at that distance.
   encloses the same flux about the same anchor (`topo`'s
   `props::quad_lane::planar_face_about`: its part along the normal and
   a slack for the part across it), so the two scalars read one flux.
+  Check 7 decides on that enclosure at a scalar that rounds; a scalar
+  whose sums are already enclosures decides on its walk's own sum of
+  this flux (`topo`'s `props::Round::certify`).
 - **`[geom-brep.face-anchored.datum]` One re-anchoring, for
   coincidence.** `extent::anchored_at` slides a datum along the orbit
   its kind's symmetry forgets (`Forgets`) to the point of it nearest a

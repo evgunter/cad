@@ -1,6 +1,7 @@
 //! **The walk's own sums stand for the closed form run again on bodies
 //! the doors build, on moved copies of them, and under a kept
-//! certificate** (`topo::props`' `walked_closed_form`), and a wall whose
+//! certificate** (`topo::props`' `Round::certify` at an enclosing
+//! scalar), and a wall whose
 //! radius is not its rims' never reads a volume it does not have. The
 //! review rows of `volume_premises_over_a_box.rs`'s change, kept; each
 //! prints what it measured.

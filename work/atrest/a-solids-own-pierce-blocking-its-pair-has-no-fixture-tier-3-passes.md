@@ -24,3 +24,31 @@ The `CROSSING` refusal itself is still asserted elsewhere, by `a_doubled_line_do
 ## Owed
 
 A fixture that tier 3 passes but whose census sees the solid's boundary crossing itself by an edge-face pierce. The likeliest is a single shell whose boundary crosses itself, which no tier-3 check reads (the embedding certificate is not built). It rests against a second solid, and the census should refuse the pair as `CROSSING` with no decided overlap.
+
+## Evidence: a split built one shell crossing itself and the gate passed it (2026-12-22)
+
+Found by `bypiece/split-of-overlapping-assemble` (PR 9739), which fixed
+both splits; this row's owed fixture is the shell they built: one shell
+crossing itself that tier 3 passes, which a census beside a second
+solid could then read. Both are planar, valid overlapping `⊔`s, through
+the document:
+
+- A tube 4 × 4 × 4 with a 2 × 2 bore `⊔` a rod 3 × 3 × 2 from z 1 that
+  fills the bore and reaches into the wall, split across z = 2. On main
+  `2a127ebccad` each side built **one solid of one 16-face shell crossing
+  itself** (the rod's section had taken the tube's bore as a ring),
+  volume right (33), and the f64 and Interval gates both passed it.
+- The block 4 × 4 × 4 less a blind pocket 1 × 1 from z 2 `⊔` a rod
+  1 × 2 × 2 through the pocket's floor, split by the plane x + z = 3.5
+  (`fixture::plane_on_frame` through (1.5, 2, 2), normal (1, 0, 1)). At
+  PR 9739's first head `c1ae8c4e` side 0 built **one solid of one
+  18-face shell**, 39.5 (the block's slit ringed into the rod's
+  section), and `finished()` passed it at f64.
+
+Both are now the fixtures
+`a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own` and
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`
+in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`, which
+build two solids a side. To reproduce the shell the gate passes, revert
+`section_loops::may_hold` to `Ok(true)`: no tier-3 check reads a shell
+whose faces cross each other (no embedding certificate is built).
