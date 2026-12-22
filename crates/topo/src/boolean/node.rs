@@ -144,7 +144,7 @@ impl NodePair {
         use geom::SurfaceKind::{Cone, Cylinder, Sphere};
         match (a, b) {
             (Cylinder, Cylinder) => Some(Self::Walls),
-            (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => Some(Self::Cone),
+            (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => None,
             _ => None,
         }
     }
