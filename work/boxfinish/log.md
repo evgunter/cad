@@ -5420,3 +5420,17 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - BOXFINISH P2s: the sphere/cone/torus chart authority, `wrap_band` and `pcurve_entry` reading point enclosures, and `Origin::gap_to`'s `same_point` gate.
 - **BOXFINISH's own main red, found by this impl:** PR 9731 added `OPPOSED_SINK_CORNER` (census.rs:8447) with no roster carrier, so `topo` `recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` (slow) is red. The 9751 impl takes it as a small separate PR while its review runs.
 - **Class (log line):** a const decided through `k_stats` in a new unit needs its roster carrier in the same PR. The fast set does not run the roster, so 9731's review missed it.
+
+**2026-12-22 11:15Z — Both blockers are in review.**
+- **PR 9750, second fix pass at b9e3cf2023.** Gate green.
+  - d2 cause 1 (the per-knot-span speed meter) is used for clearing only. Metering the whole walk lost 16 answers; clearing-only gains 126 and loses none.
+  - Three consumers have no `beside` row, with reasons given (they read from a line or a circle, or the witness already meets).
+  - `NurbsCurve3::same_basis` is split out.
+  - Same-net fuzz: 8,914 reads, nothing wrong. 18 mutants, all red.
+  - Delta reads by both reviewers.
+- **PR 9751, reviewer 1's full report.**
+  - MAJOR-1: the witness answers outside `read_in_turn`'s door. Accepted earlier and with the impl.
+  - B's single question is legitimate under E6.
+  - D does change the f64 log: the bolted ⊔ goes from 13,488 to 12,680 decisions (D +576; B 1,520 → 40; A tilt 16 → 40; C −96). "No pin moved" only because the pinned documents have no coincident pair; the body must give the figures.
+  - MINOR-1: `wrap_band` is f64-only on cylinders that A now routes there, so it parts even at a zero-width box. Main is worse. Docs and README clause 1 overstate what cylinders get. Recommended P1, blocking the deletion.
+  - Reviewer 2 still to report.
