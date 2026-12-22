@@ -1,0 +1,158 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 3eaa42c959..3c61d24b64 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -7255,6 +7255,33 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+                 });
+             }
+         }
++        if let Some(t) = la_touch::get().filter(|t| t.faces.contains(&face)) {
++            let q = |p: [f64; 3]| {
++                let i = |x: f64| Interval::from_bounds(x, x);
++                Point3::new(i(p[0]), i(p[1]), i(p[2]))
++            };
++            let i = |x: f64| Interval::from_bounds(x, x);
++            let on_wall = face == t.faces[1];
++            for (n, p) in t.names.iter().zip(t.pts) {
++                out.vertices.entry(*n).or_insert(q(p));
++                pts.push(q(p));
++            }
++            let carrier = geom::Curve3::Line(geom::Line {
++                origin: q(t.pts[0]),
++                dir: geom_core::UnitVec3::squared(geom_core::Vec3::new(i(0.0), i(0.0), i(1.0))),
++            });
++            let len = t.pts[1][2] - t.pts[0][2];
++            let theta = Interval::from_bounds(4.712388980384689, 4.71238898038469);
++            let side = |plus| Use {
++                plus,
++                image: on_wall.then(|| t.pts.map(|p| geom_core::Point2::new(theta, i(p[2])))),
++                iso: on_wall.then_some(Iso { held: Axis::U, at: theta, full: false }),
++                curve: None,
++            };
++            named.slits.insert(t.key);
++            let uses = if std::env::var_os("LA_ONEUSE").is_some() { vec![side(true)] } else { vec![side(true), side(false)] };
++            out.edges.push(Rim { pair_chart: Default::default(), key: t.key, stated: None, arc: Some((carrier, (i(0.0), i(len)))), ends: t.names, uses });
++        }
+         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
+         Some((region, out, named))
+     })
+@@ -18599,3 +18626,19 @@ mod vertex_alone_deepest_rows {
+         );
+     }
+ }
++
++/// Throwaway: a touch line two faces share, read as a rim of each.
++#[allow(missing_docs)]
++pub(crate) mod la_touch {
++    #[derive(Clone, Copy, Debug)]
++    pub(crate) struct Touch {
++        pub faces: [crate::FaceKey; 2],
++        pub key: crate::EdgeKey,
++        pub names: [crate::VertexKey; 2],
++        pub pts: [[f64; 3]; 2],
++        pub run: f64,
++    }
++    static AT: std::sync::Mutex<Option<Touch>> = std::sync::Mutex::new(None);
++    pub(crate) fn get() -> Option<Touch> { *AT.lock().unwrap_or_else(|e| e.into_inner()) }
++    pub(crate) fn set(t: Touch) { *AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(t); }
++}
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 2a2b3dcee8..29cfc9cc9a 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -21349,6 +21349,14 @@ fn departure(
+     faces: (&FacePoses, &FacePoses),
+ ) -> Outcome {
+     let got = first_order(x, y, near, band, two, faces);
++    if std::env::var_os("LA_LOG").is_some() {
++        let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
++        let z = |p: Result<Presentation<'_>, Unpresented>| match p {
++            Ok(p) => p.pieces().iter().map(|q| match &q.zero { Zero::None => "None", Zero::Side(..) => "Side", Zero::Past(..) => "Past", Zero::Corner(..) => "Corner", Zero::Point(..) => "Point", Zero::Through(..) => "Through", Zero::Curve(..) => "Curve" }.to_owned()).collect::<Vec<_>>().join("+"),
++            Err(e) => format!("{e:?}"),
++        };
++        eprintln!("LA dep edges {} verts {} : {} / {} -> {}", near.edges.len(), near.vertices.len(), z(present(x, &near.side(false), &near.vertices, band, &sx)), z(present(y, &near.side(true), &near.vertices, band, &sy)), match &got { Outcome::Certified { .. } => "cert", Outcome::Split { .. } => "split", _ => "other" });
++    }
+     if !matches!(got, Outcome::Split { .. }) {
+         return got;
+     }
+@@ -22408,6 +22416,9 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
+             .iter()
+             .map(|&(i, _)| {
+                 let key = x.boundary.edges.get(i)?.key;
++                if let Some(t) = crate::clearance::la_touch::get().filter(|t| t.key == key) {
++                    return Some(la_lever(t.run));
++                }
+                 both(&|f| f.edge_runs.get(&key).copied())
+             })
+             .collect()
+@@ -22419,6 +22430,9 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
+ /// `None` where the boundary holds no facts or tier 3 kept no run from
+ /// `v` (a vertex that is no fan and is tied to nothing).
+ fn vertex_run(b: &Boundary, v: VertexKey) -> Option<Lever<Interval>> {
++    if let Some(t) = crate::clearance::la_touch::get().filter(|t| t.names.contains(&v)) {
++        return Some(la_lever(t.run));
++    }
+     b.facts.as_ref()?.vertex_runs.get(&v).copied()
+ }
+ 
+@@ -22429,6 +22443,9 @@ fn vertex_run(b: &Boundary, v: VertexKey) -> Option<Lever<Interval>> {
+ /// one edge's wedge, and a separator holds them to no turn. `None` there,
+ /// where tier 3 read none, or where `x`'s face holds no facts.
+ fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
++    if std::env::var_os("LA_END").is_some() && crate::clearance::la_touch::get().is_some_and(|t| t.key == edge) {
++        return Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Slit));
++    }
+     let fx = x.boundary.facts.as_ref()?;
+     fx.classes.get(&common_edge(x, y, edge)?).copied()
+ }
+@@ -74355,3 +74372,7 @@ mod where_it_meets_rows {
+         );
+     }
+ }
++
++fn la_lever(x: f64) -> Lever<Interval> {
++    geom_core::test_support::fixture_lever(at(x))
++}
+diff --git a/crates/topo/src/record_ties/line_and_arc.rs b/crates/topo/src/record_ties/line_and_arc.rs
+index 074c5fa7a6..916434d84e 100644
+--- a/crates/topo/src/record_ties/line_and_arc.rs
++++ b/crates/topo/src/record_ties/line_and_arc.rs
+@@ -321,3 +321,38 @@ fn a_planar_face_holding_a_line_and_an_arc_at_a_point_is_refused() {
+         "tangent: {tangent:?}"
+     );
+ }
++
++#[test]
++fn la_touch_line() {
++    let part = ([-0.5, -1.0, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0], [0.0, -0.5, 0.0]);
++    let (body, _, _) = drum_and_parts(&[part]);
++    let at = |z: f64| Point3::new(0.0, -1.0, z);
++    let meet = |z| {
++        let got = through(&body, at(z));
++        let &[(e, t)] = got.as_slice() else { panic!("{got:?}") };
++        crate::rest_facts::MeetingTie { edges: [e, e], at: at(z), params: [t, t] }
++    };
++    let ties = RecordTies { meetings: vec![meet(0.0), meet(1.0)], ..RecordTies::default() };
++    let wall = body.faces().map(|(f, _)| f).find(|&f| body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder).unwrap();
++    let plane = body.faces().map(|(f, _)| f).find(|&f| f != wall && matches!(crate::face_normal::face_carrier_desc(&body, f), Some(geom_brep::CarrierDesc::Plane(geom_brep::PlaneDesc { normal, .. })) if normal.y > 0.99)).unwrap();
++    let names = [0, 1].map(|i| crate::rest_facts::TiePoint::Meeting(i).key(&body).unwrap());
++    if std::env::var_os("LA_TOUCH").is_some() {
++        crate::clearance::la_touch::set(crate::clearance::la_touch::Touch {
++            faces: [plane, wall],
++            key: crate::rest_facts::minted_past_the_arena(body.edges.capacity(), 1 << 20).unwrap().into(),
++            names,
++            pts: [[0.0, -1.0, 0.0], [0.0, -1.0, 1.0]],
++            run: 0.4,
++        });
++    }
++    let fixture = crate::Geometric::fixture(&body);
++    let mut facts = fixture.facts().clone();
++    facts.keep_record_ties(&body, ties, band());
++    let of = crate::Geometric::new(&body, Arc::new(facts));
++    let s = body.solids().map(|(s, _)| s).next().unwrap();
++    let faces = body.faces_of_solid(s).unwrap();
++    let t0 = std::time::Instant::now();
++    let pair = if plane < wall { (plane, wall) } else { (wall, plane) };
++    let got = crate::clearance::embedded_asking(&of, faces, crate::clearance::Asked::These([pair].into_iter().collect()), band(), crate::clearance::Budgets { max_cell_pairs: 3000, ..GATE_BUDGETS });
++    println!("LA touch {pair:?} {:?} {:?}", t0.elapsed(), got.verdict);
++}

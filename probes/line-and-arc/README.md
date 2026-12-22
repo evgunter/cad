@@ -27,3 +27,9 @@ four source files. For the bridge, `LA_TAN=1 LA_LOG=1` with `sweep`'s
 `LA_PAIRS` asks each face pair alone on a small budget and prints its
 answer, and `LA_STOP` then ignores the question's own answer. Run with all
 of them and `LA_TAN=1`. Apply one patch or the other, not both.
+
+`touch-line-rim.patch` applies alone. It lifts a touch line by hand as a rim
+of both faces and asks that one pair: `LA_TOUCH=1` ties the line, `LA_END=1`
+classes it an end, `LA_ONEUSE=1` gives it one use a face, `LA_LOG=1` prints
+each cell's presentations. Run with
+`cargo test -p topo --lib la_touch_line -- --nocapture`.

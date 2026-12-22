@@ -95,5 +95,24 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - A certified pair's proof is gated by no length: the relative curvature's size is decided once, in the side fact, and the question reads signs and depths.
 
 **The spec's two "Not verified" items:**
-- *Whether `second_order_edge` and `departure` accept a two-use rim shared across two faces*: still open, to be probed before building.
+- *Whether `second_order_edge` and `departure` accept a two-use rim shared across two faces*: **they do not**, measured below.
 - *Whether the sides reading reads the link where a touch line arrives*: it does not. At (0, 2, 0.6) the link refuses `Curved(Unreadable)`, with the floor read as horns or not. The two faces' sectors lie on each other along the line, so they have to be cut at it.
+
+## The two-use rim, probed (2026-12-22, default ε; `probes/line-and-arc/touch-line-rim.patch`, throwaway)
+
+The unit drum against a box face `y = −1`, touching along `(0, −1, z)` for `z ∈ [0, 1]`. Both ends are named points, and the touch line is lifted by hand as one rim on each face. That one pair was asked alone, on 3,000 cell pairs, with a run of 0.4 supplied:
+
+| The line | Answer | Why |
+|---|---|---|
+| not tied | `Crosses` | as expected |
+| a rim used twice by each face, no class | pair budget | at a cell on the line the box face is unread for good (`Structural(Edge)`), and the drum's wall is presented with no zero on it |
+| the same, classed an end | `Uncertified { SecondOrder }` at once | the same two presentations, now refused by the end's own exit |
+| used once by each | pair budget | cells beside the line certify at second order, from either face; the cells across it do not |
+
+- **`second_order_edge` reads the parting.** Where a face is presented with its side on the line, the arm certifies the pair.
+- **What is missing is the presentation.** `present_plane` takes a rim of two uses as no wall and refuses it. The chart readers take it for a seam, which bounds nothing. So neither face is presented with its zero on the line.
+- **One face is enough**, since the arm needs only one face presented off the other's carrier.
+
+**A reading that would close it (not tried).** Off the box face's plane the drum's wall is zero along the line and curves to one side everywhere. One sign of that second derivative over a whole cell, the line inside it, puts every point off the line on one side, both ways at once. So a chart face needs a zero that is a coordinate line **inside** its rectangle, read by `curving` at second order alone. The cell would not have to be cut at the line. A plane face would not need the reading: it is the separator.
+
+This is a new presentation, which the agreed spec does not have: it expected the existing readings to take the rim.
