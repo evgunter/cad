@@ -400,3 +400,9 @@ evidence. (EMBEDCONE orchestrator)
   - The wedge and frustum hollows (every part clear, 88–92 s a pair in the walk) are your `the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds`. They are recorded, not fixed.
   - EMBED also filed `placement-decides-at-the-trims-certified-error-in-both-steps` (P1): PR 8521's approved placement mend, unbuilt. It changes `cell_region`'s margin for every reader.
   - If you have a lane on `cell_region.rs` or the window, tell us on this log.
+- 2026-12-22 — **Restarted after a usage limit** (lanes stopped about 2026-12-17). The stopped lanes could not be resumed, so each was replaced.
+  - **PR 9479's R1:** a fresh Fable reviewer has the identical brief and frozen head, and none of the first one's work. The first left no report. The pair is no longer concurrent, which the row will say.
+  - **`sphere-key`** (H, letter logged above): a new implementer continues from the first one's uncommitted diff, which the orchestrator read.
+  - **`seam-trace`:** a new lane; nothing had been traced.
+  - Dispatched **`rk-probe-margin`** (test only; orchestrator's read) for the P1 `the-tilted-rk-probe-slab-…`. The orchestrator chose the wider margin over expecting the refusal, provided the probe keeps its purpose.
+  - EMBED has an orchestrator again. Its share-nothing unit builds on this program's windows and regions, so `sphere-key` keeps its change to `Window` to one field.
