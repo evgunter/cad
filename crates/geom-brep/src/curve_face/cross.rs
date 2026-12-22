@@ -1499,7 +1499,10 @@ pub fn cross<T: crate::ScalarLanes>(
 /// - in the band's gap, or decided on: a meeting holds it (one placed at
 ///   that end, by its chord or its run) or lies within the band's
 ///   escalation width of it (the curve-pair rule's ring,
-///   `curve_pair_meet_same`); otherwise the end is refused, a window of the escalation about it:
+///   `curve_pair_meet_same`: a meeting held at an end at that end's
+///   point, so a closed edge's meeting at one end rings the other, and
+///   any other at its root's); otherwise the end is refused, a window of
+///   the escalation about it:
 ///   escalated on its own reading where it is in the gap, and where it is
 ///   decided on, on the meter `curve_face_end_owed` (a meeting owed the
 ///   end that the door's method did not place).
@@ -1523,7 +1526,11 @@ fn owed_ends<T: Decide>(
         return;
     }
     let reach = super::escalation_reach(span, band);
-    for (end, (t, point)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(span.ends()) {
+    let ends: Vec<(T, Point3<T>)> = span.ends().collect();
+    for (end, (t, point)) in [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .zip(ends.iter().copied())
+    {
         let fault = match super::carrier_distance::end_reading(surface, span.carrier(), t, band) {
             RunReading::Off | RunReading::Unread => continue,
             RunReading::Uncertified(Some(diag)) => MeetFault::Escalated(diag),
@@ -1531,10 +1538,18 @@ fn owed_ends<T: Decide>(
                 MeetFault::Unsettled(Unsettled::Meter { row: END_OWED })
             }
         };
+        // A meeting held at an end stands at that end's point (its run
+        // reaches it), and any other at its root's.
         let held = meetings.iter().any(|(m, _)| {
             m.on_span.end() == Some(end)
-                || m.place
-                    .decide(|_, at| crate::curve_pair::ringed_by([at], point, band))
+                || match m.on_span.end() {
+                    Some(other) => ends
+                        .get(usize::from(other == SpanEnd::Stop))
+                        .is_some_and(|&(_, at)| crate::curve_pair::ringed_by([at], point, band)),
+                    None => m
+                        .place
+                        .decide(|_, at| crate::curve_pair::ringed_by([at], point, band)),
+                }
         });
         if held {
             continue;

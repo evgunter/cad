@@ -483,9 +483,11 @@ pub fn run_within<T: Decide>(
 ///   with a point that has no distance is [`RunReading::Uncertified`]
 ///   with none;
 /// - a run whose pieces the budget did not certify is
-///   [`RunReading::Uncertified`]: with an end's diagnosis where that end
-///   reads in the band's gap, and with none where every point read was
-///   within the band's zero.
+///   [`RunReading::Uncertified`] with none where every point read was
+///   within the band's zero;
+/// - an uncertified run with an end in the band's gap carries that end's
+///   diagnosis, over any middle's: the run is decided off once that end
+///   is, so its reading is the one a tolerance must decide.
 ///
 /// So [`RunReading::Off`] is a point decided off and nothing else. An end
 /// read alone in the gap does not stop the pieces: they may certify it
@@ -546,8 +548,10 @@ pub fn run_within_reading<T: Decide>(
         Ok(Some(stop)) => stop,
         Err(_) => RunReading::Uncertified(None),
     };
+    // An end in the gap is quoted over a middle: the run is off once that
+    // end is decided off, whatever its middles read.
     let reading = match reading {
-        RunReading::Uncertified(None) if gap_end.is_some() => RunReading::Uncertified(gap_end),
+        RunReading::Uncertified(_) if gap_end.is_some() => RunReading::Uncertified(gap_end),
         other => other,
     };
     if reading == RunReading::On {

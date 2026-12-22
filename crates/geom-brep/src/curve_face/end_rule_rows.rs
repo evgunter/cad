@@ -79,7 +79,8 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
 /// along: its meetings' places, or `None` where it refuses a window on
-/// the span's end chord.
+/// the span's end: its chord, or, where the end itself stands in the
+/// band's gap and binds first, the end's own distance from the plane.
 fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
@@ -92,10 +93,13 @@ fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
         ),
         Err(refusal) => {
             assert!(
-                refusal.windows.iter().all(|w| w
-                    .why
-                    .diag()
-                    .is_some_and(|d| d.predicate == Some("curve_pair_span_end_chord"))),
+                refusal
+                    .windows
+                    .iter()
+                    .all(|w| w.why.diag().is_some_and(|d| matches!(
+                        d.predicate,
+                        Some("curve_pair_span_end_chord" | "curve_face_end_run_at")
+                    ))),
                 "along {along}, sin {sin}: refused otherwise than on the end's chord: {refusal:?}"
             );
             assert!(refusal.found.is_empty(), "{refusal:?}");
