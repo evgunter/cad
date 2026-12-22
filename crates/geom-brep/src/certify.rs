@@ -2483,6 +2483,22 @@ pub struct SpanTurn<T> {
     turn: Within,
 }
 
+impl<T: Real> SpanTurn<T> {
+    /// Whether `other` is this turn, each scalar by [`Real::same_value`].
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        let Self {
+            params: (t0, t1),
+            extent,
+            turn,
+        } = *self;
+        t0.same_value(other.params.0)
+            && t1.same_value(other.params.1)
+            && extent.get().same_value(other.extent.get())
+            && turn == other.turn
+    }
+}
+
 impl<T: Copy> SpanTurn<T> {
     /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
@@ -4631,6 +4647,66 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
     fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
         geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
+    }
+}
+
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
+    /// **Whether a reader of this edge beside a face on `on` reads what it
+    /// reads of `other` beside a face on `other_on`**, each scalar by
+    /// [`Real::same_value`]: the carrier as stored and as read, the
+    /// interval, the turn, and of the certificate its `max_residual` and
+    /// whether its locus was certified on that face's surface, with the
+    /// bound it was decided within. Every stored field is named here,
+    /// compared or left out by name, so a new one does not compile until
+    /// it is one or the other.
+    ///
+    /// Left out: the description and its authority, which say how the
+    /// locus was determined (a reader asks [`Self::description`] or
+    /// [`Self::authority`]); the certificate's sample count; and the other
+    /// surface of the locus's pair ([`LocusCertificate::pair`]), which a
+    /// reader beside this face has no use for.
+    #[must_use]
+    pub fn reads_as(&self, on: &Surface<T>, other: &Self, other_on: &Surface<T>) -> bool {
+        let same = T::same_value;
+        let Self {
+            description: _,
+            authority: _,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate,
+        } = self;
+        let Certificate {
+            samples: _,
+            max_residual,
+            locus,
+        } = T::held(certificate);
+        let theirs = T::held(&other.certificate);
+        let miss = |locus: &Option<LocusCertificate<T>>, on: &Surface<T>| {
+            locus.as_ref().and_then(|l| {
+                l.pair()
+                    .iter()
+                    .any(|s| s.shares_content_by(on, same))
+                    .then(|| l.decided_miss().to_bits())
+            })
+        };
+        stored.same_content_by(&other.stored, same)
+            && match (reading, &other.reading) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_content_by(b, same),
+                _ => false,
+            }
+            && same(*param_start, other.param_start)
+            && same(*param_end, other.param_end)
+            && match (turn, &other.turn) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.same_as(b),
+                _ => false,
+            }
+            && same(*max_residual, theirs.max_residual)
+            && miss(locus, on) == miss(&theirs.locus, other_on)
     }
 }
 

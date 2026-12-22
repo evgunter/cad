@@ -1044,7 +1044,7 @@ impl Tie {
 }
 
 impl Facts {
-    /// `face`'s facts off `kept`, each length crossed onto this lane
+    /// A face's facts off `kept`, each length crossed onto this lane
     /// ([`Lever::certified`]; a length that does not cross is not kept,
     /// so its reading decides nothing), over the face's lifted `edges`
     /// and `vertices`.
@@ -1058,8 +1058,7 @@ impl Facts {
     /// scalar, where a symbolic scalar's checks freeze
     /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
     pub(crate) fn of<T: geom_core::CertifiedBounds>(
-        kept: &crate::Tier3Facts<T>,
-        face: FaceKey,
+        kept: &crate::rest_facts::FaceFacts<'_, T>,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
         (named, owns, slits): (&Owns<VertexKey>, &Owns<EdgeKey>, &BTreeSet<EdgeKey>),
@@ -1093,7 +1092,7 @@ impl Facts {
                 .filter_map(|e| {
                     let run = own_edges(e.key)
                         .into_iter()
-                        .map(|o| lever(kept.edge_run(face, o)?))
+                        .map(|o| lever(kept.edge_run(o)?))
                         .collect::<Option<Vec<_>>>()?
                         .into_iter()
                         .reduce(Lever::min)?;
@@ -1107,12 +1106,12 @@ impl Facts {
             vertex_runs: vertices
                 .keys()
                 .filter_map(|&v| {
-                    let run = own(v).into_iter().find_map(|o| kept.vertex_run(face, o))?;
+                    let run = own(v).into_iter().find_map(|o| kept.vertex_run(o))?;
                     Some((v, lever(run)?))
                 })
                 .collect(),
             singular: kept
-                .singular(face)
+                .singular()
                 .iter()
                 .map(|&v| {
                     named
@@ -1141,7 +1140,7 @@ impl Facts {
                     (v, ties)
                 })
                 .collect(),
-            on_plane: kept.on_plane(face).iter().copied().collect(),
+            on_plane: kept.on_plane().iter().copied().collect(),
         }
     }
 
@@ -69592,8 +69591,7 @@ mod lens_reading_rows {
         let points: BTreeMap<VertexKey, Point3<Interval>> =
             vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect();
         let facts = Facts::of(
-            &kept,
-            FaceKey::default(),
+            &crate::rest_facts::FaceFacts::of(&kept, FaceKey::default()),
             &edges,
             &points,
             (

@@ -8,11 +8,11 @@
 //! face's where every input the embedding question reads of it is the
 //! same value ([`Real::same_value`]): its carrier and sense; its loops,
 //! each with its role, half-edge by half-edge in cycle order, each edge's
-//! carrier, range and direction, its pcurve row and joint, and each
-//! vertex's point; how the face meets itself (a seam's two uses, a closed
+//! carrier, range, direction, turn and certified residual, its pcurve row
+//! and joint, and each vertex's point; how the face meets itself (a seam's two uses, a closed
 //! edge, a vertex met twice); and tier 3's facts on that boundary (each
-//! edge's class and run, each vertex's run, its singular vertices, no
-//! kept tie). A pair of two such faces of one solid of one operand is
+//! edge's class and run, the edges read on its plane, each vertex's run,
+//! its singular vertices, no kept tie). A pair of two such faces of one solid of one operand is
 //! unchanged where the two share, place for place, the edges, vertices
 //! and points they shared there. The question asked of a pair reads only
 //! those, so its answer is the operand's.
@@ -43,6 +43,7 @@ use std::sync::Arc;
 use geom_core::Real;
 
 use crate::clearance::Asked;
+use crate::rest_facts::FaceFacts;
 use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, PointKey, Tier3Facts, VertexKey};
 
 /// **A finished body as a later finish reads it**: its body and tier 3's
@@ -111,32 +112,51 @@ struct Boundary {
 
 fn boundary_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Boundary> {
     let f = body.face(face)?;
+    let crate::Face {
+        surface: _, // compared by content (`same_face`)
+        sense,
+        outer: _, // walked below, each loop with its role
+        rings: _,
+        shell: _, // back-pointer: the pair is of one solid (`Carry::asked`)
+    } = f.record();
+    let place = |half: Option<HalfEdgeKey>, edge, vertex| {
+        let crate::Vertex {
+            point,
+            emanating: _, // any one half-edge at the vertex, no reading
+        } = *body.get_vertex(vertex)?;
+        Some(Slot {
+            half,
+            edge,
+            vertex,
+            point,
+        })
+    };
     let (mut loops, mut slots) = (Vec::new(), Vec::new());
     for (_, l, role) in f.loops() {
         let before = slots.len();
-        match l.boundary {
-            LoopBoundary::Empty { vertex } => slots.push(Slot {
-                half: None,
-                edge: None,
-                vertex,
-                point: body.get_vertex(vertex)?.point,
-            }),
+        let crate::Loop {
+            boundary,
+            face: _, // back-pointer to `face`
+        } = *l;
+        match boundary {
+            LoopBoundary::Empty { vertex } => slots.push(place(None, None, vertex)?),
             LoopBoundary::Cycle { first } => {
                 for he in body.loop_cycle(first)? {
-                    let h = body.get_half_edge(he)?;
-                    slots.push(Slot {
-                        half: Some(he),
-                        edge: Some(h.edge),
-                        vertex: h.start,
-                        point: body.get_vertex(h.start)?.point,
-                    });
+                    let crate::HalfEdge {
+                        edge,
+                        start,
+                        parent_loop: _, // back-pointer to the loop walked
+                        next: _,        // the walk itself
+                        prev: _,
+                    } = *body.get_half_edge(he)?;
+                    slots.push(place(Some(he), Some(edge), start)?);
                 }
             }
         }
         loops.push((role.is_outer(), slots.len() - before));
     }
     Some(Boundary {
-        sense: f.sense().same_sense(),
+        sense: sense.same_sense(),
         loops,
         slots,
     })
@@ -171,29 +191,78 @@ struct Side<'a, T: Real> {
     boundary: &'a Boundary,
 }
 
-/// An edge's plus half-edge and its certified curve.
-fn curve<T: Real>(b: &Body<T>, e: EdgeKey) -> Option<(HalfEdgeKey, &geom_brep::EdgeCurve<T>)> {
-    let edge = b.get_edge(e)?;
-    Some((edge.he_plus, b.get_curve_geom(edge.curve)?.certified()?))
+/// **What a body stores of one half-edge beside its topology**: its edge's
+/// certified curve and whether it runs with it, its pcurve row, the joint
+/// into it. Every arena of a [`Body`] is named here, so a new one is read
+/// here or left out by name before it compiles.
+fn stored_of<T: Real>(
+    body: &Body<T>,
+    half: HalfEdgeKey,
+    edge: EdgeKey,
+) -> Option<(
+    &geom_brep::EdgeCurve<T>,
+    bool,
+    Option<&geom_brep::PcurveCache<T>>,
+    Option<&crate::JointElement>,
+)> {
+    let Body {
+        // Topology: walked by `boundary_of`.
+        solids: _,
+        shells: _,
+        faces: _,
+        loops: _,
+        half_edges: _,
+        vertices: _,
+        edges,
+        // Compared by content in `same_face`.
+        points: _,
+        surfaces: _,
+        curves,
+        pcurves,
+        joints,
+        // Construction state: a finished body holds no null face.
+        null_faces: _,
+        // Where a cell came from, which no reading of its shape takes.
+        solid_provenance: _,
+        shell_provenance: _,
+        face_provenance: _,
+        loop_provenance: _,
+        half_edge_provenance: _,
+        edge_provenance: _,
+        vertex_provenance: _,
+        #[cfg(debug_assertions)]
+            surgery: _,
+    } = body;
+    let crate::Edge {
+        he_plus,
+        he_minus: _, // the other of the two: `he_plus` tells which `half` is
+        curve,
+    } = *edges.get(edge)?;
+    Some((
+        curves.get(curve)?.certified()?,
+        he_plus == half,
+        pcurves.get(half),
+        joints.get(half),
+    ))
 }
 
 /// **Whether two faces read as one to the embedding question** (module
-/// docs): the inputs listed there, place for place, one value each. The
-/// list is kept by hand
-/// (`work/embedgate/the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads.md`),
-/// and a record tie is none of them: [`Carry::new`] leaves the faces that
-/// read one out before any is compared.
+/// docs): everything the two bodies store of either, place for place, one
+/// value each, but what is left out by name where it is read
+/// ([`boundary_of`], [`stored_of`], [`geom_brep::EdgeCurve::reads_as`],
+/// [`FaceFacts::same_as`]).
+///
+/// Tier 3's facts reach the question only through [`FaceFacts`], so it can
+/// read none this does not compare. The body it is handed whole: a reader
+/// that starts to take a field left out here, or that walks to another
+/// face, is caught by nothing
+/// (`work/embedgate/the-embedding-question-reads-a-body-where-it-should-read-one-face.md`).
 fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     let (Ok(sx), Ok(sy)) = (x.body.face_surface(x.face), y.body.face_surface(y.face)) else {
         return false;
     };
     let point = |b: &Body<T>, k: PointKey| b.get_point(k).copied();
-    let lever = |a: Option<geom_core::Lever<T>>, b: Option<geom_core::Lever<T>>| match (a, b) {
-        (None, None) => true,
-        (Some(a), Some(b)) => same(a.length(), b.length()),
-        _ => false,
-    };
     let places_agree = |sa: &Slot, sb: &Slot| -> bool {
         let (Some(pa), Some(pb)) = (point(x.body, sa.point), point(y.body, sb.point)) else {
             return false;
@@ -201,62 +270,29 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
         if !(same(pa.x, pb.x) && same(pa.y, pb.y) && same(pa.z, pb.z)) {
             return false;
         }
-        // A face's run from a vertex is read off its own boundary, or off
-        // the vertex's fan; no door here changes a fan and leaves every
-        // face at it as it was (a blend or a cut at a vertex trims each),
-        // so no pin reaches a difference today.
-        if !(lever(
-            x.facts.vertex_run(x.face, sa.vertex),
-            y.facts.vertex_run(y.face, sb.vertex),
-        ) && x.facts.ties(sa.vertex).is_empty()
-            && y.facts.ties(sb.vertex).is_empty())
-        {
-            return false;
-        }
         match (sa.half.zip(sa.edge), sb.half.zip(sb.edge)) {
             (None, None) => true,
             (Some((ha, ea)), Some((hb, eb))) => {
-                let (Some((plus_a, ca)), Some((plus_b, cb))) =
-                    (curve(x.body, ea), curve(y.body, eb))
+                let (Some((ca, plus_a, row_a, joint_a)), Some((cb, plus_b, row_b, joint_b))) =
+                    (stored_of(x.body, ha, ea), stored_of(y.body, hb, eb))
                 else {
                     return false;
                 };
-                let ((a0, a1), (b0, b1)) = (ca.params(), cb.params());
-                // A row is the image of the edge compared above on the
+                // A row is the image of the edge compared here on the
                 // chart compared below, so two rows differ only where one
                 // was stored by another door (fitted against closed form);
                 // no door reached here stores one so today.
-                let rows = match (x.body.pcurve(ha), y.body.pcurve(hb)) {
+                let rows = match (row_a, row_b) {
                     (None, None) => true,
                     (Some(ra), Some(rb)) => ra.same_as(rb),
                     _ => false,
                 };
-                (plus_a == ha) == (plus_b == hb)
-                    && ca.carrier().same_content_by(cb.carrier(), same)
-                    && same(a0, b0)
-                    && same(a1, b1)
-                    && rows
-                    && x.body.joint(ha) == y.body.joint(hb)
-                    && x.facts.class(ea) == y.facts.class(eb)
-                    // A face's run from its edge is read off its own
-                    // boundary stations, compared above, so it differs
-                    // only with them today; it is compared as an input
-                    // the question reads.
-                    && lever(x.facts.edge_run(x.face, ea), y.facts.edge_run(y.face, eb))
+                plus_a == plus_b && ca.reads_as(sx, cb, sy) && rows && joint_a == joint_b
             }
             _ => false,
         }
     };
-    let singular = |s: &Side<'_, T>| -> Option<Vec<usize>> {
-        let mut at: Vec<usize> = s
-            .facts
-            .singular(s.face)
-            .iter()
-            .map(|v| s.boundary.slots.iter().position(|slot| slot.vertex == *v))
-            .collect::<Option<_>>()?;
-        at.sort_unstable();
-        Some(at)
-    };
+    let slots = || x.boundary.slots.iter().zip(&y.boundary.slots);
     // A loop added or lengthened also changes how the face meets itself
     // (below); what this alone tells apart, the loops' roles and split
     // over equal places, no door changes on a face it leaves today.
@@ -269,12 +305,14 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
         // does today.
         && shares(&x.boundary.slots, &x.boundary.slots)
             == shares(&y.boundary.slots, &y.boundary.slots)
-        && x.boundary
-            .slots
-            .iter()
-            .zip(&y.boundary.slots)
-            .all(|(a, b)| places_agree(a, b))
-        && singular(x).is_some_and(|a| singular(y).is_some_and(|b| a == b))
+        && slots().all(|(a, b)| places_agree(a, b))
+        && FaceFacts::of(x.facts, x.face).same_as(
+            &FaceFacts::of(y.facts, y.face),
+            &slots()
+                .filter_map(|(a, b)| a.edge.zip(b.edge))
+                .collect::<Vec<_>>(),
+            &slots().map(|(a, b)| (a.vertex, b.vertex)).collect::<Vec<_>>(),
+        )
 }
 
 /// A face's bucket among an operand's faces: its sense and its carrier's
@@ -451,5 +489,119 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
         } else {
             Asked::These(asked)
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{Carry, FinishedOperand};
+    use crate::clearance::Asked;
+    use crate::{Body, FaceKey};
+    use geom_core::{Band, Tol};
+    use std::sync::Arc;
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    /// The faces of `body` whose own pair is asked beside `operand`, both
+    /// read over the facts tier 3 keeps on `operand`: the bodies hold the
+    /// same keys, and nothing but what they store tells them apart.
+    fn asked_beside(body: &Body<f64>, operand: &Body<f64>) -> Vec<FaceKey> {
+        let facts = crate::geometric(operand, tol())
+            .expect("the operand passes tier 3")
+            .facts()
+            .clone();
+        let operands = [FinishedOperand::of(
+            Arc::new(operand.clone()),
+            Arc::new(facts.clone()),
+        )];
+        let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+        match Carry::new(body, &facts, &operands).asked(&faces) {
+            Asked::Every => faces,
+            Asked::Nothing => Vec::new(),
+            Asked::These(pairs) => (faces.into_iter())
+                .filter(|&f| pairs.contains(&(f, f)))
+                .collect(),
+        }
+    }
+
+    /// A cube, each edge described as its faces' intersection.
+    fn described() -> Body<f64> {
+        let mut body = crate::test_support_fixtures::geometric_cube::<f64>(tol()).body;
+        crate::test_support_fixtures::describe_as_intersections(&mut body, tol());
+        body
+    }
+
+    /// **An edge's certificate is compared where the question reads it**
+    /// (`cell_region::StopError`): a face's trim is placed at the error its
+    /// edges certify, so a face is not its operand's where that error
+    /// moved, though every carrier and point is the operand's.
+    ///
+    /// - A cube of plain chords, which certify no locus, beside the same
+    ///   cube described as intersections: every face asked.
+    /// - The described cube with one face's plane moved `0.45ε` outward and
+    ///   its edges certified again: the four faces beside it are asked,
+    ///   their edges' residual moved, and the face across is carried.
+    ///
+    /// Red if the locus, or the residual, is left out of
+    /// `EdgeCurve::reads_as`.
+    #[test]
+    fn a_face_whose_edges_certify_another_error_is_asked() {
+        let operand = described();
+        assert!(
+            asked_beside(&operand, &operand).is_empty(),
+            "beside itself: nothing asked"
+        );
+        let plain = crate::test_support_fixtures::geometric_cube::<f64>(tol()).body;
+        assert_eq!(
+            asked_beside(&plain, &operand).len(),
+            6,
+            "plain chords certify no locus"
+        );
+
+        let mut moved = operand.clone();
+        let (face, _) = operand.faces().next().expect("a face");
+        let view = operand.proven_face(face);
+        let Ok(geom::Surface::Plane { frame }) = view.surface() else {
+            panic!("a plane");
+        };
+        let by = 0.45 * Band::linear(tol()).expect("a band").zero();
+        let frame = geom::Frame::new(
+            frame.origin() + frame.axis() * by,
+            frame.axis(),
+            frame.u_ref(),
+        );
+        moved
+            .set_face_surface_unvouched_for_tests(
+                face,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Plane { frame },
+                    sense: view.sense(),
+                },
+            )
+            .expect("the plane moves");
+        for e in view.edge_set() {
+            let (s1, s2) = crate::readback::edge_sides(&moved, e)
+                .expect("two sides")
+                .surfaces();
+            let curve = moved.proven_edge(e).certified().expect("certified").clone();
+            let spec = curve.restated_on_pair(geom_brep::SurfacePair::new(s1, s2));
+            moved
+                .set_edge_curve(e, spec, tol())
+                .expect("certifies again");
+        }
+        let edges = view.edge_set();
+        let across: Vec<FaceKey> = (operand.face_views())
+            .filter(|f| f.key() != face && f.edge_set().is_disjoint(&edges))
+            .map(|f| f.key())
+            .collect();
+        let asked = asked_beside(&moved, &operand);
+        assert_eq!(asked.len(), 5, "the moved face and the four beside it");
+        assert!(
+            across.len() == 1 && !asked.contains(&across[0]),
+            "the face across is carried: {asked:?}"
+        );
     }
 }

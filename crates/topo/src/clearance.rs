@@ -918,8 +918,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
     fn reading(mut self, kept: &crate::Tier3Facts<T>) -> Self {
         for w in &mut self.of {
             w.boundary.facts = Some(injective::Facts::of(
-                kept,
-                w.face,
+                &crate::rest_facts::FaceFacts::of(kept, w.face),
                 &w.boundary.edges,
                 &w.boundary.vertices,
                 (&w.named.vertices, &w.named.edges, &w.named.slits),
