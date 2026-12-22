@@ -1873,15 +1873,16 @@ Flagged, NOT fixed here (dispositions):
   `[−zero, zero]`, read a second time at the band whose two edges stand
   at `zero`) or, held in band, never definitely off. It checks a premise
   the caller's construction or decision already holds, and decides
-  nothing a reading rests on: a release build does not run it, and a
-  debug build that finds it false panics on a defect. A probe of every
+  nothing a reading rests on: a build with debug assertions off does not
+  run it, and one with them on (the workspace's release profile is one)
+  panics where it finds the premise false. A probe of every
   trusting site over topo, sweep and editor-core at both ε read no point
   off its carrier in about 51,000 calls
   (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
   Logged, it would add a sample per placement for no information, and
-  the K counts would differ between debug and release.
+  the K counts would turn on whether debug assertions are on.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
@@ -2153,8 +2154,8 @@ Flagged, NOT fixed here (dispositions):
   premise, only the repeat.
 
   **What keeps it off the log**: a scalar whose sums are enclosures
-  takes the walk's sums and asks nothing again (`walked_closed_form`),
-  so a logged repeat is recorded by the `f64` witness and by no
+  reads its walk's own sum for check 7 and runs no re-derivation
+  (`volume_sign`, `Round::certify`), so a logged repeat is recorded by the `f64` witness and by no
   interval leaf, and the two verdict vectors part at it with no
   decision differing.
 
@@ -2526,6 +2527,51 @@ Flagged, NOT fixed here (dispositions):
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
   Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
   `editor-core` `witness_premises_rows`.
+
+- **F56** (added by SECTARMS' one image function, PR 7537)
+  `geom-brep/src/ssi/certify.rs` `image_miss`, under
+  `ssi_wall_image_miss`: a wall image's largest miss of its foot path,
+  sampled midway between its feet, in metres, where the image has
+  already refused past its cap (`carrier_image`'s `ImageRefusal::Miss`).
+  A length, so `Margin::of` would fit it dimensionally. What keeps it
+  off the logged doors is WHAT it decides, F21's shape:
+  - It states nothing. The image is refused whatever the reading says.
+  - It only names the refusal: `SsiError::CertificateLimb` (limb
+    `ImageMiss`) where the reading decides, past the band or within it,
+    and `SsiError::CertificateEscalated` in the band.
+  - Logged, it would put a verdict, or in band an escalation, beside
+    the refusal, and under limb 2's own name (`ssi_hull_value_chart`,
+    which it carried before) a reader of the certificate's predicates
+    would count an `f64` sample of the image as limb 2's reading.
+
+  **Carried as `k_stats::check_unlogged(.., "F56")`**, the door F21
+  uses, read at `f64` (the sample is an `f64` reading; it enters no
+  `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move. Row: `geom-brep`
+  `ssi::certify::tests::a_wall_images_miss_and_standoff_readings_are_off_the_log`.
+
+- **F57** (added by SECTARMS' one image function, PR 7537)
+  `geom-brep/src/ssi/certify.rs` `off_wall`, under
+  `ssi_wall_image_off_wall`: a carrier point's distance from its foot
+  on the wall, in metres, as the image's path, its entry and its
+  standoff read it (`carrier_image`'s `follow`, `entry`, `off_at` and
+  `standoff`). A length, so `Margin::of` would fit it dimensionally.
+  What keeps it off the logged doors is WHAT it decides: it steers.
+  - Decided past the band, the image refuses as `OffWall`, a refusal
+    the image hands out; no number refuses the same way.
+  - Zero, or in the band, the path goes on: the foot is taken as on the
+    wall, and limb 1 decides the image's feet again on the
+    certificate's own predicate (`ssi_on_locus_foot`), which stays on
+    the log. A node keeps limb 1's reading, not the path's.
+  - Logged, an in-band reading would leave an escalation where the
+    path went on and limb 1 later answered, and under limb 1's own
+    name (which it carried before) it would count an `f64` sample of
+    the path as limb 1's reading.
+
+  **Carried as `k_stats::check_unlogged(.., "F57")`**, read at `f64`
+  (the distance is the best iterate's, an `f64` reading; it enters no
+  `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move. Row: as F56's.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -3798,6 +3798,34 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
+/// Why a wall's image of a curve stopped where a second sheet of the
+/// wall is within the tolerance band's far edge of the curve and
+/// farther from the first than the tolerance: the edge certificate's
+/// reason and a fitted row's alike.
+const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than the tolerance \
+     and both within the tolerance band's reach of the curve, so which sheet the curve lies on \
+     is not fixed";
+
+/// Why a wall has no image of a curve, by where the image stopped
+/// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
+/// the caller's word for a curve its description misplaces; off the
+/// sheet its path followed, with a stretch of the face's search left
+/// unsettled, is undecided; a closed side is the kernel's not-yet.
+fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
+    match stop {
+        geom_brep::WallImageStop::OffWall {
+            every_sheet: true, ..
+        } => off,
+        geom_brep::WallImageStop::OffWall {
+            every_sheet: false, ..
+        } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
+        geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
+        geom_brep::WallImageStop::ClosedSide { .. } => {
+            "the kernel cannot yet check an edge of this kind"
+        }
+    }
+}
+
 pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
@@ -3823,6 +3851,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             }))
             .0
         }
+        CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
         CertifyError::SessionBoxUnshown { .. } => {
             "the kernel cannot bound it inside the session box"
@@ -3846,6 +3875,11 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             ..
         }
         | CertifyError::PlaneNurbs(P::PcurveFit) => MISMATCH,
+        // The image stored for an arc rim was refused by its own
+        // certificate: the edge's stated image is not its image.
+        CertifyError::PlaneNurbs(P::StatedImage { .. }) => {
+            "the chart image it states does not follow its carrier"
+        }
         // A row image's escalation reads as its decision's check, routed
         // as an arc rim's is (`RowRefusal::decision`).
         CertifyError::Row {
@@ -4697,6 +4731,7 @@ fn classify_pcurve(
                         WRONG
                     }
                 }
+                C::WallImage(stop) => wall_image_reason(stop, WRONG),
                 C::FittedEscalated { .. } | C::Escalated { .. } => CLOSE,
                 C::Band(b) => classify_band(b),
             };
@@ -8208,8 +8243,10 @@ impl crate::side_reader::VolumeRefusal for WalkUnread {
 /// `positive_volume_enclosure`, whether the sign is already certain.
 pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
 
-/// Check 7's name on the interval re-derivation, which reads the exact
-/// value of the stored geometry ([`crate::props::Round::certify`]).
+/// Check 7's certified sign, at every scalar that certifies, whichever
+/// read certifies it ([`crate::props::Round::certify`]): at a scalar that
+/// rounds, the interval re-derivation, which reads the exact value of the
+/// stored geometry; at one whose sums are enclosures, the walk's own sum.
 pub(crate) const PLUS_V_EXACT: crate::props::RoleNames =
     crate::props::RoleNames::one("positive_volume_exact");
 

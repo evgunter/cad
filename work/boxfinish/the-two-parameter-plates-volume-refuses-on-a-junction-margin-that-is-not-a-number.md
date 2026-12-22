@@ -1,12 +1,14 @@
 ---
 id: the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number
 kind: issue
-title: The two-parameter plate certifies nothing with the switch's box arm off; since the place node kind its replays stop at positive_volume_exact (17), props_meridian_on_surface (9) and carrier_line_circle (5), not at the junction
-status: open
+title: The two-parameter plate certifies nothing with the switch's box arm off: its stops were a chosen ray, a select read term by term, and check 7's re-derivation over a box
+status: closed
 opened: 2026-11-24
+closed: 2026-12-21
 priority: P1
 cost: M
-pr: 9653
+branch: boxfinish/plate-past-the-junction
+pr: 9719
 ---
 
 
@@ -207,3 +209,133 @@ from this body. Every bisect's first escalation is
 `positive_volume_exact` (16 and 78). Invalid asks that remain, none of
 them a stop: `side_at_infinity_denom` 24 and 120,
 `side_at_infinity_winding` 12 and 154. (boxfinish/place-node lane)
+
+## 2026-12-21: the three stops, traced
+
+Re-taken on `boxfinish/plate-past-the-junction` (main `8e57f74293`
+with PR 9653 merged), ε 1e-9, the switch's box arm off as the place
+node lane took it (`Interval` and `Sym<T>` take the `f64` arm's
+`Leaf`, `TAKE_FINISHES`, `leaf_completed`, `leaf_assembled_completed`,
+`leaf_as_finished` and `take`, and drop `leaf_census`). Prints at
+`drive::classify_replay`, `topo::props::rederive_faces`,
+`geom_brep::props::curved::{cylinder_face, cylinder_boundary}` and
+`Sym::decide_sign` named each stop and its parts. Every edit was local
+and is reverted. Box coordinates are offsets from the nominal
+(`hole_r` 0.25, `depth` 0.5).
+
+| | main (the place node) | this branch |
+|---|---|---|
+| receipt | certified 0, refused 16, splits 15 | the same |
+| first escalation of the 31 replays | `positive_volume_exact` 17, `props_meridian_on_surface` 9, `carrier_line_circle` 5 | `positive_volume_exact` 31 |
+| invalid asks left undecided (none a stop) | `side_at_infinity_denom` 62, `side_at_infinity_winding` 32 (and 56 undecided on a valid margin) | 54 and 28 (and 56) |
+| invalid asks the door decided | `contact_crossing` 832, `contact_touch` 576, junction 160, `loop_turns` 60, `loop_whole` 52, winding 2 | 728, 512, 228, 80, 72, 3 |
+
+**`carrier_line_circle` (5): a true straddle of a chosen ray, now not
+asked.** The profile's containment cast ray 0 (0.5 rad) from the
+square's corner `(0, 0)` against the hole's two arcs. That ray's line
+passes the centre `(1, 1)` at `cos 0.5 − sin 0.5 = 0.39816`, so its
+margin `r − 0.39816` truly changes sign at `r = 0.39816` inside every
+box holding it: read `[−0.308, 0.0118]` at the root, the truth's own
+range. A graze is retried on the next ray, but the escalation stays on
+the node's log and the drive bisects on it; no leaf holding that
+radius could ever settle. The containment does not turn: the corner
+stands at least `√2 − 0.41` outside the hole's circle at every member.
+Fixed (PROFILE's ground, claimed on its log): a loop whose arcs decide
+one carrier (`carrier_circles_identity`) is read as its disc
+(`circle_side`); every other loop keeps ray parity.
+
+**`props_meridian_on_surface` (9): a select's decision read term by
+term.** Each stop's box has `r ∈ [0.09, ·]`. The seam's margin is
+identically zero and the identity test proves it wherever
+`radial_sag`'s `select_le_zero(q₀·q₁, …)` takes its arm; the decision
+read encloses `q₀·q₁`, whose form is `1/16 + x/2 + x²`, monomial by
+monomial: `[−0.0175, 0.0881]` over `x ∈ [−0.16, 0]` against the true
+`(1/4 + x)² ∈ [0.0081, 0.0625]`. At `x ∈ [−0.08, ·]` the term-wise read
+is already positive, which is why only the `0.09` boxes stopped. The
+value channel is wider still and does not decide this: the radial
+offset's axial part `d − d·1` reads `[−0.32, 0.32]` (truth 0), which is
+what inflates the reported margin to `[0, 0.36]`. Fixed (SYM's ground,
+claimed on its log): a decision that straddles term by term and is a
+perfect square (`poly_sqrt`) is read as its root's enclosure squared.
+
+**`positive_volume_exact` (now 31): check 7's interval re-derivation,
+which is no straddle.** The volume is `d·(4 − πr²)`, at least 1.18
+over the whole box. At the leaf `r ∈ [0.17, 0.25]`, `d ∈ [0.34, 0.42]`
+(truth `[1.293, 1.642]`) it reads `[−1.80, 4.72]`. `rederive_faces`
+re-reads each face in plain `Interval` about the shell's corner
+`c = (0, 0, d)`, whose `z` is itself `[0.34, 0.42]`, so a vertex and
+the corner it is read about move together and the subtraction cannot
+see it. The flux widths, summing to 19.56 (the volume's 6.52 times
+three):
+
+| face | read | truth |
+|---|---|---|
+| cap with the hole (1v1) | `[−3.36, 3.36]` | `d·(4 − πr²)`, positive |
+| other cap (2v1) | `[0.34, 2.61]` | |
+| sides through the corner's `x` or `y` (3v3, 6v1) | `±0.49` each | 0 |
+| far sides (4v1, 5v1) | `[−0.04, 3.08]` each (area `[0.52, 1.0]`) | `4d ∈ [1.36, 1.68]` (area `2d`) |
+| half cylinders (7v1, 8v1) | width 1.18 each | |
+
+**The cylinder flux's place term is not what widens it.** In the half
+cylinders, `(origin − 0)·va` reads `[−0.236, 0.600]`. Nearly all of
+that is `va`'s radial part (read `[−0.22, 0.59]`, truth `2Rd ∈ [0.116,
+0.21]`), and the chart area reads `[−3.96, 1.57]` against `−πd`. The
+place term `δ·(â·va)`, with the slid `o_z ∈ [−0.27, −0.11]` and `va_z`
+read `±0.053`, is `±0.014` a face. That is 0.06 of the 19.56, 0.3 %
+(`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`
+has the measurement).
+
+**What would lift it, and why it is not taken here.** The walk's own
+sum at `Sym<Interval>` is a certified value with its expression. Read
+through the funnel at the scalar (`read_sign`, so the read door) before
+the re-derivation, it decides `Outer` over the whole root box (its
+value channel reads `[−17.3, 21.2]`). With the two fixes above the
+drive then certifies the plate whole: certified 1, refused 0, splits 0.
+That was a local prototype, reverted. Two viable answers, and the house
+rules do not pick one:
+
+- read check 7's sign at an exact witness from the walk's own sum
+  through the door, and fall back to the re-derivation where the door
+  leaves it open;
+- or keep the re-derivation as the only certifying read and make it
+  dependency-aware (each face about a corner it moves with, or re-read
+  at the symbolic scalar and enclosed through the form).
+
+The first changes what certifies check 7 for every body finished at a
+box scalar. That is the orchestrator's (or Ev's) call, so this row
+stops here.
+
+**The row's test, once the volume reads.** With every stop lifted the
+box certifies whole, and the test's `splits >= 1` ("a box wider than
+the certification width should not certify whole") is then the wrong
+assertion: the hole never meets the square over this box, so nothing in
+it turns. It is re-cut with the volume's unit.
+
+## Closed (2026-12-21, PR 9719)
+
+The third stop was decided as a design fork without Ev, by two designers in agreement
+(`analysis/design-fork/check-7-volume-over-a-box`). At an enclosing scalar, check 7 reads the
+role walk's own sum through the scalar's sign read, which at `Sym<Interval>` is the read door.
+The interval re-derivation certifies only at scalars that round. Built in PR 9719 beside the two
+fixes above.
+
+Re-taken with the switch's box arm off, ε 1e-9, as the 2026-12-21 section took it:
+
+| | main (the place node) | PR 9719 |
+|---|---|---|
+| receipt | certified 0, refused 16, splits 15 | certified 1, refused 0, splits 0 |
+| first escalations | `positive_volume_exact` 17, `props_meridian_on_surface` 9, `carrier_line_circle` 5 | none |
+| invalid asks left undecided | `side_at_infinity_denom` 62, `side_at_infinity_winding` 32 | none on the one replay's path to a stop |
+
+With the switch on the plate certifies whole too. Its whole-certifying half-width is now about
+0.244, where it was 0.148.
+
+The test, renamed
+`the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it`, asserts that the
+box certifies whole. `a_band_parameter_certifies_normally_and_prices_nothing` moved to ±0.245 so
+that it still splits.
+
+What the change costs elsewhere: the tilted cut's leaves now part where the pair walk's parting
+was latent behind the undecided volume check. That is ATTEMPTS'
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`,
+whose 2026-12-21 note lists the six rows. (boxfinish/plate-past-the-junction lane)
