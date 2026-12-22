@@ -50,8 +50,14 @@
 //!
 //! - **A sphere loop of circle arcs** is read in closed form, by the
 //!   turning of its stereographic image from the pole
-//!   (`crate::props`' pole reading, the one props reads a sphere face's
-//!   side by): a whole turn, its sign the side.
+//!   (`crate::props`' pole reading, on the premises props reads a sphere
+//!   face's side on): a whole turn, its sign the side. A premise of the
+//!   loop in band, a junction whose cusp premise is Zero or in band, or a
+//!   pole in band of an arc, leaves the side unread ([`SideUnread::Cusp`],
+//!   [`SideUnread::InBand`], [`SideUnread::Banded`]); it is not walked.
+//!   A premise of the loop decided past the band, Zero among them (an
+//!   edge shorter than the band's zero), leaves the closed form, and the
+//!   loop is walked.
 //! - **Any other loop** is walked through the chart ([`walk_loop`]):
 //!   its winding about the surface axis, and the signed metric area of
 //!   its chart image with a certified bound on the walk's error, from
@@ -77,7 +83,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Sized
 
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
-use crate::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision};
+use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
 
 /// **Whether a chart singularity lies on a face's boundary**, a sized
@@ -111,11 +117,51 @@ pub const WRAP_TIP: SizedDecision = SizedDecision {
 /// distance a tolerance is held against: it refuses where the reading
 /// does not clear its own error bound ([`SideUnread::Straddle`], no
 /// tolerance decides it) or a band decision of it is in band
-/// ([`SideUnread::Banded`]). The one ending of every refusal of it, at
-/// import and at rest.
+/// ([`SideUnread::Banded`]). The one ending of those refusals, at import
+/// and at rest; a premise of the loop or of a junction, in band or read
+/// zero, ends on its own lever ([`SLIVER_JUNCTION`], [`TANGENT_JUNCTION`],
+/// [`LOOP_PREMISE`]).
 pub const LOOP_SIDE: SizedDecision = SizedDecision {
     lever: "move the face's boundary clear of that point, or widen the face where its \
             boundary passes it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A sliver the band holds at a junction of a face's loop**, the
+/// closed form's cusp premise read zero on the two arcs' distance
+/// ([`CuspKind::Sliver`]): a sized decision on that distance, which
+/// passes only clear of zero, and whose lever is the sliver itself.
+pub const SLIVER_JUNCTION: SizedDecision = SizedDecision {
+    lever: "widen the sliver the two edges bound there past the tolerance, or remove it",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A tangent junction of a face's loop**, the closed form's cusp
+/// premise read zero on the two arcs' turn ([`CuspKind::Tangent`]): its
+/// lever reshapes the corner, the recourse the Boolean names for the same
+/// junction, since the point whose side is asked is not near it.
+pub const TANGENT_JUNCTION: SizedDecision = SizedDecision {
+    lever: "reshape the corner so its edges are clearly not in line, or move a face off the \
+            line they are tangent along",
+    size: "distance",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **A premise of a face's loop the band holds**: an arc's span, the
+/// loop's closure or a circle's fit to its sphere, in band
+/// ([`InBand::Loop`]). Its lever is the loop's edges, which the point
+/// whose side is asked is not near.
+pub const LOOP_PREMISE: SizedDecision = SizedDecision {
+    lever: "state each edge of the loop as a circle on the sphere, clearly longer than the \
+            tolerance, meeting the next clearly end to end",
     size: "distance",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
@@ -324,15 +370,48 @@ pub enum Lies<T> {
 pub enum SideUnread {
     /// The reading does not clear its own error bound: a winding-free
     /// loop's chart area within the bound on its walk's error, or a
-    /// sphere loop's closed-form turning or an arc's circulation within
-    /// its rounding. No single margin states it, and no tolerance
-    /// decides it.
+    /// sphere loop's closed-form turning that is no whole turn past its
+    /// rounding. No single margin states it, and no tolerance decides it.
     Straddle,
-    /// A band decision of the reading is in band: an arc's span within
-    /// the band of a whole turn, read by the closed form, or, at tier 3,
-    /// any reading of the face's point-in-face door in band, carried
-    /// with its escalation.
+    /// A band decision of the reading is in band: by the closed form, the
+    /// point's distance to an arc's circle over the arc; or, at tier 3,
+    /// any reading of the face's point-in-face door in band. Carried with
+    /// its escalation; it ends on the point's lever ([`LOOP_SIDE`]).
     Banded(Indeterminate),
+    /// The closed form's cusp premise decided zero at a junction of the
+    /// loop, so the turning that reads the side has no sign there: which
+    /// premise, and its margin and band. A tolerance below the margin
+    /// reads it, where one is admitted; an exact tangency's margin is its
+    /// tangents' rounding, which none is.
+    Cusp(CuspKind, Classified),
+    /// A premise of the closed form other than the point's own place is in
+    /// band: a junction's cusp premise, or one of the loop's own
+    /// ([`InBand`]). Carried with its escalation; it ends on that premise's
+    /// lever, not the point's.
+    InBand(InBand, Indeterminate),
+}
+
+/// Which premise of the closed form is in band ([`SideUnread::InBand`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InBand {
+    /// A junction's cusp premise: a sliver ([`SLIVER_JUNCTION`]) or a
+    /// tangent junction ([`TANGENT_JUNCTION`]).
+    Junction(CuspKind),
+    /// A premise of the loop: an arc's span, the loop's closure or a
+    /// circle's fit to its sphere ([`LOOP_PREMISE`]).
+    Loop,
+}
+
+/// Which cusp premise of a loop's junction decided zero
+/// ([`SideUnread::Cusp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CuspKind {
+    /// Two arcs lie within the band of each other past the vertex they
+    /// share: a sliver the band holds ([`SLIVER_JUNCTION`]).
+    Sliver,
+    /// Two arcs leave the vertex along one direction to within the band:
+    /// a tangent junction ([`TANGENT_JUNCTION`]).
+    Tangent,
 }
 
 /// A reading that does not place the point ([`locate`]).
@@ -387,9 +466,11 @@ pub enum Unread<T> {
     /// `loops[r#loop]`'s chart image does not state a winding about the
     /// surface axis: a sample reads no chart point away from every
     /// singular point, a step of its walk cannot be certified to turn
-    /// less than an eighth of a turn about the axis within the
-    /// refinement's budget, or the loop winds more than once. A limit:
-    /// no band moves a winding count.
+    /// less than a sixteenth of a turn about the axis within the
+    /// refinement's budget, or the loop winds more than once. The area
+    /// refinement's own bisections are held to the same certificate: a
+    /// walk one of them left uncertified is read only where its area
+    /// clears ([`walk_loop`]). A limit: no band moves a winding count.
     Loop {
         /// The loop.
         r#loop: usize,
@@ -411,9 +492,14 @@ impl<T> Unread<T> {
         match self {
             Self::Boundary { cause, .. }
             | Self::Side {
-                why: SideUnread::Banded(cause),
+                // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
+                why: SideUnread::Banded(cause) | SideUnread::InBand(_, cause),
                 ..
             } => Refusal::Margin(*cause),
+            Self::Side {
+                why: SideUnread::Cusp(..),
+                ..
+            } => Refusal::InBand,
             Self::Side {
                 why: SideUnread::Straddle,
                 ..
@@ -471,8 +557,12 @@ impl Undecided {
     #[must_use]
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
-            Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
-            Self::Side(SideUnread::Straddle) | Self::SplineSide | Self::EveryPoint => None,
+            Self::Boundary(cause)
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
+            | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
+            Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
+            | Self::SplineSide
+            | Self::EveryPoint => None,
         }
     }
 
@@ -498,6 +588,21 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
+            Self::Side(SideUnread::InBand(at, cause)) => End::Sized(
+                match at {
+                    InBand::Junction(CuspKind::Sliver) => SLIVER_JUNCTION,
+                    InBand::Junction(CuspKind::Tangent) => TANGENT_JUNCTION,
+                    InBand::Loop => LOOP_PREMISE,
+                },
+                RefusedArm::Undecided(cause),
+            ),
+            Self::Side(SideUnread::Cusp(CuspKind::Sliver, zero)) => {
+                End::Sized(SLIVER_JUNCTION, RefusedArm::Zero(*zero))
+            }
+            Self::Side(SideUnread::Cusp(CuspKind::Tangent, zero)) => {
+                End::Sized(TANGENT_JUNCTION, RefusedArm::Zero(*zero))
+            }
             Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
             Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
@@ -573,7 +678,7 @@ pub fn locate<T: Decide>(
     surface: &Surface<T>,
     loops: &[FaceLoop<'_, T>],
     images: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Vec<Located<T>> {
     let points = singular_points(surface);
@@ -604,7 +709,7 @@ pub fn locate<T: Decide>(
 
 fn locate_one<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     x: Point3<T>,
     band: Band,
@@ -836,12 +941,10 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // The last span first, and a span's later half before its earlier:
     // the order the walk has always read in, which `best` rests on.
     let roots = (0..SAMPLED_SPANS).rev().map(|i| (at(i), at(i + 1), 0u32));
-    // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-    // refusal-only): no definite answer rests on `best`. `On` is a sample
-    // decided zero (`Step::Stop`), `Off` every span cleared; `best` only
-    // says which refusal the walk reports where neither holds (in band,
-    // or unsettled), so a nearer sample the walk did not keep could move
-    // the refusal's kind, never the answer.
+    // argmin-fold: refusal-only — not the decided argmin: no definite answer rests on `best`. `On`
+    // is a sample decided zero (`Step::Stop`), `Off` every span cleared; `best` only says which
+    // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
+    // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
     let mut budget = SAMPLED_BUDGET;
     let mut unclear = false;
@@ -953,17 +1056,12 @@ impl<'a, T: Decide> Sides<'a, T> {
         let side = |why| Unread::Side { r#loop: l, why };
         if let Surface::Sphere { frame, radius, .. } = *self.surface {
             let center = frame.origin();
-            match sphere_pole_left(
-                center,
-                radius.get(),
-                crate::uniform_curvature_arm(self.surface),
-                x,
-                self.loops[l],
-                self.band,
-            ) {
+            match sphere_pole_left(center, radius.get(), x, self.loops[l], self.band) {
                 PoleLeft::Read(left) => return Ok(left),
                 PoleLeft::Straddle => return Err(side(SideUnread::Straddle)),
                 PoleLeft::Banded(cause) => return Err(side(SideUnread::Banded(cause))),
+                PoleLeft::Held(at, cause) => return Err(side(SideUnread::InBand(at, cause))),
+                PoleLeft::Cusp(kind, zero) => return Err(side(SideUnread::Cusp(kind, zero))),
                 PoleLeft::NoClosedForm => {}
             }
         }
@@ -980,7 +1078,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
-        sense: bool,
+        sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
         // The ladder ([`climb`]) whose answer is a loop that leaves `x`
         // outside: any one does, alike ([`Answering::Any`]).
@@ -1101,11 +1199,20 @@ struct WalkSample<T: Real> {
 /// singular point that lies on the loop (at its band, at a vertex or
 /// inside an edge), which no refinement certifies off the axis.
 ///
+/// A bisection of the area refinement can leave a step uncertified
+/// (beside a singular point on the loop, the half a detour gave up), so
+/// the walk is certified again after each one. Where that bisects, the
+/// walk is read only if its area then clears at winding 0; one whose
+/// budget is spent first is `None`. A walk that never needed certifying
+/// again stands where the budget is spent, its area read against its
+/// bound.
+///
 /// `None` where a sample reads no chart point away from every singular
 /// point, fewer than three samples read, a step cannot be certified to
-/// turn by less than a sixteenth of a turn, an edge has no speed bound
-/// ([`speed_bound`]: a rational spline), or the loop winds more than
-/// once.
+/// turn by less than a sixteenth of a turn (a step the area refinement
+/// left included), an edge has no speed bound ([`speed_bound`]: a
+/// rational spline), the loop winds more than once, or a walk certified
+/// again does not clear its area at winding 0.
 #[must_use]
 pub fn walk_loop<T: Decide>(
     chart: &ChartInverse<T>,
@@ -1171,31 +1278,38 @@ pub fn walk_loop<T: Decide>(
         })
         .collect();
     let shape = Shape::of(chart, on_loop, band.escalate_width().at::<T>())?;
-    // Certify every step's turn, bisecting where it is not.
-    loop {
-        let mut wide = Vec::new();
-        for i in 0..samples.len() {
-            let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
-            if !s.last && step_bound(&shape, &shapes, s, q).is_none() {
-                wide.push(i);
+    // Certifies every step's turn, bisecting where it is not: whether it
+    // bisected, or `None` where the depth or the budget is spent first.
+    let certify = |samples: &mut Vec<WalkSample<T>>| {
+        let mut bisected = false;
+        loop {
+            let wide: Vec<usize> = (0..samples.len())
+                .filter(|&i| {
+                    let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
+                    !s.last && step_bound(&shape, &shapes, s, q).is_none()
+                })
+                .collect();
+            if wide.is_empty() {
+                return Some(bisected);
             }
+            if !bisect(samples, &wide, &read) {
+                return None;
+            }
+            bisected = true;
         }
-        if wide.is_empty() {
-            break;
-        }
-        if !bisect(&mut samples, &wide, &read) {
-            return None;
-        }
-    }
+    };
+    certify(&mut samples)?;
     let mut reading = sum_walk(&shape, &shapes, &samples)?;
     if reading.winding != 0 {
         return Some(reading.walk());
     }
     // Bisect the steps carrying the most error until the area clears
-    // its bound.
+    // its bound, certifying the walk again after each bisection; once
+    // that has bisected, the walk stands only where its area clears.
+    let mut recertified = false;
     loop {
         if area_clears(&reading.walk()) {
-            break;
+            return Some(reading.walk());
         }
         let total = reading.error;
         let share = total / T::integer(2 * samples.len());
@@ -1209,9 +1323,14 @@ pub fn walk_loop<T: Decide>(
         if heavy.is_empty() || !bisect(&mut samples, &heavy, &read) {
             break;
         }
-        reading = sum_walk(&shape, &shapes, &samples)?;
+        recertified |= certify(&mut samples)?;
+        let next = sum_walk(&shape, &shapes, &samples)?;
+        if recertified && next.winding != 0 {
+            return None;
+        }
+        reading = next;
     }
-    Some(reading.walk())
+    (!recertified).then(|| reading.walk())
 }
 
 /// Whether a winding-free walk's area clears its error bound, its
@@ -1641,7 +1760,7 @@ pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
 pub fn holds<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     band: Band,
 ) -> Result<bool, Unread<T>> {
@@ -1888,7 +2007,7 @@ mod axis_rows {
         (t0, t1): (f64, f64),
     ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
         let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
-        let ci = c.map_scalar(Embed);
+        let ci = c.fixture_at(Embed);
         (
             LoopEdge::hand_built(c, t0, t1, true, 0, 1),
             LoopEdge::hand_built(

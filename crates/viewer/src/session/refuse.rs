@@ -1227,6 +1227,11 @@ impl Refusal {
     /// attempt, and the pane is describing a selection, not answering
     /// one.
     pub fn undeclared_wording(var: &SpokenVar) -> String {
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
         crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
@@ -1273,6 +1278,11 @@ impl Refusal {
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<pncad::geom_brep::recourse::ReadAt>) -> String {
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
         crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
@@ -1418,6 +1428,12 @@ impl Refusal {
                 DocIoError::History(error) => {
                     say!(
                         out,
+                        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its
+                        // spelling with no document (a pane says it through `Refusal::said` by its
+                        // document); `undeclared_wording`, whose variable is a mention already
+                        // spoken; and `WorkspaceError`'s labelled sentence, which has no sentence
+                        // of its own yet
+                        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                         pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
                     )
                 }
@@ -1440,10 +1456,20 @@ impl Refusal {
             ),
             Self::Workspace(error) => say!(
                 out,
+                // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
+                // no document (a pane says it through `Refusal::said` by its document);
+                // `undeclared_wording`, whose variable is a mention already spoken; and
+                // `WorkspaceError`'s labelled sentence, which has no sentence of its own yet
+                // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                 pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
             ),
             Self::SaveNotHeld { error, off_pin, .. } => say!(
                 out,
+                // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
+                // no document (a pane says it through `Refusal::said` by its document);
+                // `undeclared_wording`, whose variable is a mention already spoken; and
+                // `WorkspaceError`'s labelled sentence, which has no sentence of its own yet
+                // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
                 pncad::document::Labelled(&**error, pncad::document::Labels::Stripped),
                 if *off_pin {
                     "; the evaluation holds that part, but its document no longer writes as that \
@@ -1613,6 +1639,11 @@ impl Refusal {
 /// Its payload alone, its mentions said in no document.
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with no
+        // document (a pane says it through `Refusal::said` by its document); `undeclared_wording`,
+        // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
+        // which has no sentence of its own yet
+        // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
         f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
     }
 }

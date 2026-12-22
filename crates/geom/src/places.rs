@@ -1,5 +1,5 @@
 //! **A place, handed to the evaluator as an `f64`** (DL5.2's place row,
-//! `geom_core`'s README, "Reading a bracket where nothing certifies").
+//! `geom_core`'s README, "Numbers in and out of a scalar").
 //!
 //! A place is an `f64` the code chose to evaluate at: a sample, a
 //! station, a cell corner, a foot that is only read. The evaluators of
@@ -16,10 +16,13 @@
 //! so no caller of these evaluators holds a place as a scalar. (A crate
 //! whose own evaluators take a scalar parameter steps a place itself,
 //! privately and under the same bound: `from-computed-sites.sh` lists
-//! each as a `place-step`.) At `Sym` that step is its own
-//! unknown: the place was chosen at the nominal values, so a
-//! re-valuation of what is read there at other values refuses rather
-//! than reading at a place nobody would have chosen there.
+//! each step.) These evaluators are also handed values found by
+//! iteration (a projection's foot, a Newton or bisection iterate), which
+//! stand in for each member's own, so the step enters every number as
+//! its own unknown at `Sym` ([`Real::from_computed`]): no read over a box
+//! takes its number as its enclosure (DL5.2, E12). A re-valuation of
+//! what is read there at other values refuses rather than reading at a
+//! number nobody would have reached there.
 //!
 //! ```compile_fail,E0599
 //! fn at_a_dual(c: &geom::NurbsCurve3<geom_core::Dual64>) {
@@ -100,7 +103,7 @@ use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Point2, Point3, Real, Vec2, Vec3};
 
 use crate::curves::{Curve3, CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
-use crate::surfaces::{NurbsSurface, Surface, SurfaceProjection, SurfaceProjectionInconclusive};
+use crate::surfaces::{NurbsSurface, Surface, SurfaceProjectionRun};
 
 /// **The step from a place to the scalar**, at a scalar that carries no
 /// tangent. Private, and called only in this file
@@ -110,40 +113,35 @@ use crate::surfaces::{NurbsSurface, Surface, SurfaceProjection, SurfaceProjectio
 /// - `f64` and the probe: the number itself.
 /// - `Interval`: the point `[x, x]`; what is evaluated there encloses
 ///   the geometry's exact value at that point.
-/// - `Sym`: its own unknown. The place was chosen at the nominal
-///   values, so it is no function of the document's unknowns anything
-///   tracks; a re-valuation of what is read there at other values has
-///   no place to read at and refuses, where an exact constant would
-///   re-value at a place nobody would have chosen there.
+/// - `Sym`: its own unknown ([`Real::from_computed`]): some callers hand
+///   a number found by iteration, which stands in for each member's
+///   own, so none is read at its number over a box; a re-valuation of
+///   what is read there at other values refuses, where an exact constant
+///   would re-value at a number nobody would have reached there.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: place-step — geom::places::at_place, the private step of the place-taking
-    //   evaluators
+    // from_computed: found — geom::places::at_place: the evaluators' step, handed chosen
+    //   samples and found feet and iterates alike, read at and never held
     T::from_computed(x)
 }
 
 macro_rules! value_views {
-    (@lift $f:ident) => { |s| $f.of(s) };
-    (@lift $f:ident sealed) => { &$f };
-    ($($family:ident: $($ty:ident)::+ $(, $sealed:ident)?;)*) => {$(
-        /// The family `Real::view` maps this type through.
+    ($($family:ident: $($ty:ident)::+;)*) => {$(
+        /// The family `Real::view` reads this type through.
         struct $family;
 
         impl geom_core::OverScalar for $family {
             type At<S: Real> = $($ty)::+<S>;
 
-            fn map<S: Real, U: Real>(
-                x: &$($ty)::+<S>,
-                f: impl geom_core::lift::Lift<S, U>,
-            ) -> $($ty)::+<U> {
-                x.map_scalar(value_views!(@lift f $($sealed)?))
+            fn projected<S: Real>(x: &$($ty)::+<S>) -> $($ty)::+<S::Value> {
+                geom_core::scalar_map::MapScalar::projected(x)
             }
         }
 
         impl<T: Real> $($ty)::+<T> {
-            /// This geometry without its tangent ([`Real::without_tangent`]
-            /// of every scalar it holds): itself, borrowed, where the
-            /// scalar carries none, and a copy at a dual. Places are
-            /// evaluated on it.
+            /// This geometry without its tangent: itself, borrowed, where
+            /// the scalar carries none, and its projection at a dual
+            /// ([`geom_core::scalar_map::MapScalar::projected`]). Places
+            /// are evaluated on it.
             #[must_use]
             pub fn value_view(&self) -> geom_core::ValueView<'_, $($ty)::+<T::Value>> {
                 T::view::<$family>(self)
@@ -153,8 +151,8 @@ macro_rules! value_views {
 }
 
 value_views! {
-    CurveValues: crate::curves::Curve3, sealed;
-    SurfaceValues: crate::surfaces::Surface, sealed;
+    CurveValues: crate::curves::Curve3;
+    SurfaceValues: crate::surfaces::Surface;
     NurbsCurve2Values: crate::curves::NurbsCurve2;
     NurbsCurve3Values: crate::curves::NurbsCurve3;
     NurbsSurfaceValues: crate::surfaces::NurbsSurface;
@@ -255,14 +253,8 @@ impl<T: SpanLocate<Value = T>> Surface<T> {
 impl<T: CertifiedBounds> NurbsSurface<T> {
     /// [`Self::project`] of the place `p`, a point in space the caller
     /// chose to project from.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::project`].
-    pub fn project_at(
-        &self,
-        p: Point3<f64>,
-    ) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
+    #[must_use]
+    pub fn project_at(&self, p: Point3<f64>) -> SurfaceProjectionRun<T> {
         self.project(p.map(at_place))
     }
 }

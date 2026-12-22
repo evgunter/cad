@@ -144,7 +144,7 @@ fn r1_the_dome_rims_material_side_is_read_off_the_body() {
         let band = out.band_faces[0];
         assert_eq!(
             out.body.get_face(band).unwrap().sense,
-            convex,
+            geom_brep::FaceSense::of_same_sense(convex),
             "{name}: the band's stored sense bit is the chain's convexity"
         );
         let delta = topo::test_support::pinned_volume(

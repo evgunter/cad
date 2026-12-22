@@ -413,17 +413,23 @@ fn declared(
 
 /// A declared carrier that must not certify: refused by limb 3's one-arc
 /// proof, or, below the default ε where β = ε sits at limb 1's rounding,
-/// by an earlier limb, which this row then stands down on, loudly.
+/// by an earlier limb, which this row then stands down on, loudly: an
+/// escalated limb, or the wall's image stalling a rounding short of its
+/// own tolerance (a sixteenth of ε, which `f64` does not resolve there).
 fn refuses_by_its_tube(
     at: &str,
     got: Result<geom_brep::PlaneNurbsLimbs<f64>, geom_brep::PlaneNurbsRefusal>,
 ) {
     match got {
         Err(geom_brep::PlaneNurbsRefusal::TubeNotOneArc { .. }) => {}
-        Err(e @ geom_brep::PlaneNurbsRefusal::Escalated { .. })
-            if eps() < geom_core::tolerance::DEFAULT_EPS =>
-        {
-            vacuity::stood_down(at, &format!("an earlier limb escalated: {e}"));
+        Err(
+            e @ (geom_brep::PlaneNurbsRefusal::Escalated { .. }
+            | geom_brep::PlaneNurbsRefusal::Limb {
+                limb: ssi::SsiLimb::ImageMiss,
+                ..
+            }),
+        ) if eps() < geom_core::tolerance::DEFAULT_EPS => {
+            vacuity::stood_down(at, &format!("an earlier limb refused: {e}"));
         }
         other => panic!("{at}: {other:?}"),
     }

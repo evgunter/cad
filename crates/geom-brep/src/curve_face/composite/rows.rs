@@ -497,7 +497,7 @@ fn rising_family(w: f64) -> NurbsCurve3<Interval> {
             )
         })
         .collect();
-    let knots = net.knot_values().lift(Interval::from_f64);
+    let knots = net.knot_values().fixture_at(Interval::from_f64);
     NurbsCurve3::new(knots, control, vec![Interval::one(); 4]).unwrap()
 }
 
@@ -513,7 +513,7 @@ fn settled(
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
-    .map_scalar(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
+    .fixture_at(geom_core::lift::Stated(|x| Interval::from_bounds(x, x)));
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let found = Proposal::stated_at(&carrier, Interval::from_bounds(candidate, candidate));
     let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
@@ -639,7 +639,7 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
             && along.metres() < 1e-6 * ZERO,
         "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
     );
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let at = |stop: f64, candidate: f64, reach: &[crate::curve_face::Along<f64>]| {
         let span = Span::new(&carrier, (0.0, stop));
         let placed = place(&span, &[candidate], reach, &apart, band());
@@ -803,7 +803,7 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
         "the walk closes a band bracket about the root: {bracket:?}"
     );
     let span = Span::new(&carrier, (0.0, 1.0));
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let placed = place(
         &span,
         &[t],
@@ -838,69 +838,6 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
     }
 }
 
-/// **A joined end's one root read at its own place is read for every
-/// candidate, or refuses** ([`crate::curve_face::own_place`]). A line at
-/// a slope of `10⁻³`, its zero `2·10⁻⁷` inside the span's end.
-///
-/// Four parameters each read on the plane within the band's zero. Read
-/// each for itself, with no reach (the reading before the reach was
-/// carried), three are inside and the fourth is a window: one crossing,
-/// two answers. Moved to `1 − 10⁻³`, past the band from the end, the
-/// walk's own proposal, with the bracket it closed on as its reach, is
-/// inside.
-/// The same crossing at the span's middle is inside.
-#[test]
-fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
-    use crate::curve_face::{JoinedKind, OwnPlace, Place, Proposal, own_place};
-    let shallow = |root: f64| {
-        let z = move |t: f64| 1e-3 * (t - root);
-        let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
-        (geom::Curve3::Nurbs(std::sync::Arc::new(net)), z)
-    };
-    let own = |carrier: &geom::Curve3<f64>, found: Proposal<f64>| {
-        let span = Span::new(carrier, (0.0, 1.0));
-        own_place(
-            &span,
-            &Place::Proposed(found),
-            false,
-            JoinedKind::Cross,
-            band(),
-        )
-    };
-    let root = 1.0 - 2e-7;
-    let (carrier, z) = shallow(root);
-    let alone = [root - 9e-7, root, 1.0 - 2e-8, 1.0 - 5e-9].map(|c| {
-        assert!(z(c).abs() <= ZERO, "{c} reads on the plane");
-        own(&carrier, Proposal::stated_at(&carrier, c))
-    });
-    assert!(
-        matches!(
-            alone,
-            [
-                OwnPlace::Inside(_),
-                OwnPlace::Inside(_),
-                OwnPlace::Inside(_),
-                OwnPlace::Window(..)
-            ]
-        ),
-        "read for itself, a candidate answers by where it stands: {alone:?}"
-    );
-    let (carrier, _) = shallow(1.0 - 1e-3);
-    let (t, bracket) = walked_crossing(&carrier);
-    let every = own(&carrier, Proposal::stated_within(&carrier, t, bracket));
-    assert!(
-        matches!(&every, OwnPlace::Inside(_)),
-        "the end is past the bracket's reach: {every:?}"
-    );
-    let (carrier, _) = shallow(0.5);
-    let (t, bracket) = walked_crossing(&carrier);
-    let middle = own(&carrier, Proposal::stated_within(&carrier, t, bracket));
-    assert!(
-        matches!(middle, OwnPlace::Inside(_)),
-        "the ends are far past the reach: {middle:?}"
-    );
-}
-
 /// **Two crossings are apart for every pair of their candidates, or
 /// refuse.** Two candidates five escalations apart along a unit-speed
 /// carrier, each read for itself, are two meetings in order. Placed with
@@ -913,7 +850,7 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(cubic([0.0; 4])));
     let span = Span::new(&carrier, (0.0, 1.0));
     let along = |t: f64| Along::stated(1e-6, (t - 1e-6, t + 1e-6));
-    let apart = |_| false;
+    let apart = |_| super::super::carrier_distance::RunReading::Off;
     let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
     let alone = place(&span, &[a, b], &[], &apart, band());
     assert!(

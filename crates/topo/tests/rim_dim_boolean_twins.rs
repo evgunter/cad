@@ -188,18 +188,7 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         // separations, not coincident-residual fp noise) must scale
         // linearly. A sign-only read has no scale; its verdicts are
         // compared above.
-        //
-        // The CANONICAL SCAFFOLDING CIRCLE
-        // (`EdgeCurveSpec::self_loop_circle_at`: radius exactly 1, span
-        // exactly (0, τ)) is deliberately scale-free geometry — euler-op
-        // self-loop sites certify it at every model scale with the
-        // bit-identical `interval_span_forward` margin τ·1 m. Exempt
-        // exactly those samples (that predicate, that bit pattern); a
-        // real model span colliding with τ to the last bit is not a
-        // realizable concern.
-        let pairs = twins.decisive_pairs(Pairing::Rank, |margin| {
-            !(*pred == "interval_span_forward" && margin == core::f64::consts::TAU)
-        });
+        let pairs = twins.decisive_pairs(Pairing::Rank, |_| true);
         let mut worst: f64 = 0.0;
         for (a, b) in &pairs {
             worst = worst.max((b / a / 1e3 - 1.0).abs());

@@ -242,7 +242,7 @@ const GENERATOR_SENSE: bool = true;
 fn kfmrh_then_plug(body: &mut Body<f64>, f1: FaceKey, f2: FaceKey, door: Door, tol: Tol) {
     assert_eq!(
         body.get_face(f2).expect("face resolves").sense,
-        GENERATOR_SENSE,
+        geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
         "the face {f2:?} kfmrh demotes has the sense its plug re-makes",
     );
     let result = kfmrh_by(body, f1, f2, door, tol);
@@ -258,11 +258,13 @@ fn mfkrh_plug_by(
     tol: Tol,
 ) -> crate::euler_kill::MfkrhCreated {
     match door {
-        Door::KeysOnly => body.mfkrh_plug(ring, GENERATOR_SENSE),
+        Door::KeysOnly => {
+            body.mfkrh_plug(ring, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE))
+        }
         Door::Minting => body.mfkrh_minting(
             ring,
             crate::euler::FaceSurface::Pending {
-                sense: GENERATOR_SENSE,
+                sense: geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
             },
             tol,
         ),
@@ -728,6 +730,7 @@ fn mev_fan_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
 fn mef_chords_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
     let mut out = Vec::new();
     for (_, loop_data) in body.loops() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = loop_data.boundary else {
             continue;
         };
@@ -1074,8 +1077,8 @@ fn split_site(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> Option<(f64, EdgeCur
     // Every OTHER minting op takes its point from the counter, which
     // makes distinctness free; a split point is derived from GEOMETRY,
     // so two edges over the same pair of points mint the same point —
-    // two self-loops at one vertex (identical `self_loop_circle_at`
-    // circles), or two parallel edges over one vertex pair. The
+    // two self-loops at one vertex (identical stated circles), or two
+    // parallel edges over one vertex pair. The
     // separation must be DEFINITE, not merely bitwise: two such splits
     // land one ulp apart, and `mef_chord` then refuses their chord as
     // an unmeterable zero-length carrier. Same metering the chord
@@ -1126,9 +1129,8 @@ type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 /// What this walk hands [`Body::kev_describing`](crate::construction::Construct::kev_describing) when it kills `he`:
 /// every merged member ([`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members)), re-described as
 /// the straight chord between the endpoints the merge gives it — or,
-/// where the merge closes it onto one point, the canonical self-loop
-/// circle there ([`EdgeCurveSpec::self_loop_circle_at`], what
-/// `mef_chord` mints at a self-loop site).
+/// where the merge closes it onto one point, the unit circle stated
+/// there ([`crate::test_support_fixtures::unit_circle_from`]).
 ///
 /// **Why every member and not only the ones that need it.** On the
 /// counter lattice two distinct vertices never share a point, so a
@@ -1169,7 +1171,7 @@ pub(crate) fn try_chord_redescriptions(
 fn chord_of(member: &MergedMember<f64>) -> (EdgeKey, EdgeCurveSpec<f64>) {
     let bits = |p: Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
     let spec = if bits(member.start) == bits(member.end) {
-        EdgeCurveSpec::self_loop_circle_at(member.start)
+        crate::test_support_fixtures::unit_circle_from(member.start)
     } else {
         EdgeCurveSpec::line_between(member.start, member.end)
     };
@@ -1402,13 +1404,56 @@ fn assert_run_site_refuses(body: &Body<f64>, he1: HalfEdgeKey, point: Point3<f64
     );
 }
 
+/// `mef` at `site` with the walk's curve: the chord sugar's line between
+/// two vertices, or at one vertex the unit circle stated from it, so a
+/// self-loop the walk makes is a closed edge with a carrier, which every
+/// later op reads.
+fn mef_stated(body: &mut Body<f64>, site: MefSite, tol: Tol) -> crate::euler::MefCreated {
+    let start = |he| body.get_half_edge(he).unwrap().start;
+    let one = match site {
+        MefSite::Chords { he1, he2 } => (start(he1) == start(he2)).then(|| start(he1)),
+        MefSite::Lone { r#loop } => match body.get_loop(r#loop).unwrap().boundary {
+            crate::LoopBoundary::Empty { vertex } => Some(vertex),
+            crate::LoopBoundary::Cycle { .. } => None,
+        },
+    };
+    match one {
+        Some(v) => {
+            let p = crate::readback::vertex_point(body, v).unwrap();
+            body.mef(
+                site,
+                crate::test_support_fixtures::unit_circle_from(p),
+                crate::euler::FaceSurface::Inherit,
+                tol,
+            )
+            .unwrap()
+        }
+        None => body.mef_chord(site, tol).unwrap(),
+    }
+}
+
+/// `mekr` at `site` with the walk's curve, as [`mef_stated`] states it
+/// ([`crate::review_d18::mekr_site_chord`]).
+fn mekr_stated(
+    body: &mut Body<f64>,
+    site: crate::euler_ring::MekrSite,
+    tol: Tol,
+) -> crate::euler_ring::MekrResult {
+    let chord = crate::review_d18::mekr_site_chord(body, site).unwrap();
+    body.mekr(site, chord, tol).unwrap()
+}
+
 /// Executes one choice. Panics on operator errors: [`choose_op`] only
 /// returns applicable sites, so an error here is a bug in either the
 /// enumeration or the operator.
 pub(crate) fn apply(body: &mut Body<f64>, choice: OpChoice, counter: &mut u32, tol: Tol) {
     match choice {
         OpChoice::Mvfs => {
-            body.mvfs(next_point(counter), GENERATOR_SENSE).unwrap();
+            body.mvfs(
+                next_point(counter),
+                geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
+            )
+            .unwrap();
         }
         OpChoice::MevLone(l) => {
             body.mev_line(MevSite::Lone { r#loop: l }, next_point(counter), tol)
@@ -1421,16 +1466,16 @@ pub(crate) fn apply(body: &mut Body<f64>, choice: OpChoice, counter: &mut u32, t
                 .unwrap();
         }
         OpChoice::MefChords(he1, he2) => {
-            body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+            mef_stated(body, MefSite::Chords { he1, he2 }, tol);
         }
         OpChoice::MefLone(l) => {
-            body.mef_chord(MefSite::Lone { r#loop: l }, tol).unwrap();
+            mef_stated(body, MefSite::Lone { r#loop: l }, tol);
         }
         OpChoice::Kemr(he1, he2, door) => {
             kemr_by(body, he1, he2, door, tol);
         }
         OpChoice::Mekr(site) => {
-            body.mekr_chord(site, tol).unwrap();
+            mekr_stated(body, site, tol);
         }
         OpChoice::Kfmrh(f1, f2, door) | OpChoice::KfmrhFuse(f1, f2, door) => {
             kfmrh_by(body, f1, f2, door, tol);
@@ -1514,7 +1559,12 @@ pub(crate) fn roundtrip(
     match choice {
         // ---- make ∘ kill: the created keys address the inverse. ----
         OpChoice::Mvfs => {
-            let created = body.mvfs(next_point(counter), GENERATOR_SENSE).unwrap();
+            let created = body
+                .mvfs(
+                    next_point(counter),
+                    geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
+                )
+                .unwrap();
             body.kvfs(created.solid).unwrap();
         }
         OpChoice::MevLone(l) => {
@@ -1530,15 +1580,15 @@ pub(crate) fn roundtrip(
             body.kev(created.he_plus).unwrap();
         }
         OpChoice::MefChords(he1, he2) => {
-            let created = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+            let created = mef_stated(body, MefSite::Chords { he1, he2 }, tol);
             body.kef(created.he_minus).unwrap();
         }
         OpChoice::MefLone(l) => {
-            let created = body.mef_chord(MefSite::Lone { r#loop: l }, tol).unwrap();
+            let created = mef_stated(body, MefSite::Lone { r#loop: l }, tol);
             body.kef(created.he_minus).unwrap();
         }
         OpChoice::Mekr(site) => {
-            let created = body.mekr_chord(site, tol).unwrap();
+            let created = mekr_stated(body, site, tol);
             body.kemr(created.he_plus, created.he_minus).unwrap();
         }
         OpChoice::Mfkrh(ring, door) => {
@@ -1592,7 +1642,7 @@ pub(crate) fn roundtrip(
                     ring: result.ring,
                 },
             };
-            body.mekr_chord(site, tol).unwrap();
+            mekr_stated(body, site, tol);
         }
         OpChoice::Kfmrh(f1, f2, door) => kfmrh_then_plug(body, f1, f2, door, tol),
         OpChoice::KfmrhFuse(f1, f2, door) => {
@@ -1647,7 +1697,8 @@ pub(crate) fn roundtrip(
             let point = body.get_vertex(vertex).expect("resolves").point;
             let coords = *body.get_point(point).expect("resolves");
             body.kvfs(solid).unwrap();
-            body.mvfs(coords, GENERATOR_SENSE).unwrap();
+            body.mvfs(coords, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE))
+                .unwrap();
         }
         OpChoice::Kev(he) => {
             let he_data = body.get_half_edge(he).expect("resolves").clone();
@@ -1695,8 +1746,7 @@ pub(crate) fn roundtrip(
                     return RoundtripOutcome::SkippedIrreversible;
                 }
                 kef_by(body, he, door, tol);
-                body.mef_chord(MefSite::Chords { he1: b, he2: b }, tol)
-                    .unwrap();
+                mef_stated(body, MefSite::Chords { he1: b, he2: b }, tol);
             } else {
                 kef_by(body, he, door, tol);
                 let site = if b == he && d == mate {
@@ -1706,7 +1756,7 @@ pub(crate) fn roundtrip(
                 } else {
                     MefSite::Chords { he1: b, he2: d } // general splice
                 };
-                body.mef_chord(site, tol).unwrap();
+                mef_stated(body, site, tol);
             }
         }
     }
@@ -1772,14 +1822,14 @@ pub(crate) fn teardown(body: &mut Body<f64>, tol: Tol) {
         }
         // Cycle rings: promote to a face (kef will consume it next).
         if let Some(ring) = first_cycle_ring(body) {
-            body.mfkrh_plug(ring, true).unwrap();
+            body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
             continue;
         }
         // Empty rings: absorb with mekr, then kill the fresh edge (and
         // the stranded vertex) with kev — a compound step so the
         // potential still shrinks.
         if let Some(site) = first_empty_ring_site(body) {
-            let created = body.mekr_chord(site, tol).unwrap();
+            let created = mekr_stated(body, site, tol);
             body.kev(created.he_plus).unwrap();
             continue;
         }
@@ -1818,6 +1868,8 @@ fn first_cycle_ring(body: &Body<f64>) -> Option<LoopKey> {
 fn first_empty_ring_site(body: &Body<f64>) -> Option<MekrSite> {
     for face in body.face_views() {
         for &ring in &face.record().rings {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             let LoopBoundary::Empty { vertex: w } =
                 body.get_loop(ring).expect("loop resolves").boundary
             else {
@@ -1838,6 +1890,8 @@ fn first_empty_ring_site(body: &Body<f64>) -> Option<MekrSite> {
                     LoopBoundary::Empty { vertex: u } if u != w => {
                         return Some(MekrSite::BothEmpty { target, ring });
                     }
+                    // loop-discard: unaudited — no arm that asks the same question of the same pair
+                    // is named
                     LoopBoundary::Empty { .. } => {}
                 }
             }
@@ -2081,7 +2135,7 @@ mod tests {
         let (mut body, shell, seed, promoted) = crate::fixtures::detached_digons(2);
         body.movefac(shell).unwrap();
         let ring = body.kfmrh(seed, promoted[0]).unwrap().ring;
-        body.mfkrh_plug(ring, true).unwrap();
+        body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         let solid = body.get_shell(shell).unwrap().solid;
         let shells = body.shells_of_solid(solid).unwrap().to_vec();
         assert_eq!(shells.len(), 2, "two shells");
@@ -2104,7 +2158,7 @@ mod tests {
         body.movefac(shell).unwrap();
         for &face in &promoted[..2] {
             let ring = body.kfmrh(seed, face).unwrap().ring;
-            body.mfkrh_plug(ring, true).unwrap();
+            body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         }
         let solid = body.get_shell(shell).unwrap().solid;
         let shells = body.shells_of_solid(solid).unwrap().to_vec();

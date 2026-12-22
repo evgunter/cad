@@ -568,7 +568,7 @@ fn loops_of(name: &str, body: &Body<f64>, samples: usize) -> Vec<LoopFact> {
                 body: name.to_owned(),
                 face: fk,
                 chart,
-                sense: face.sense,
+                sense: face.sense.same_sense(),
                 ring,
                 seam,
                 chain: Chain::read(body, lk, samples),

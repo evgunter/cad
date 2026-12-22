@@ -759,6 +759,7 @@ fn tip_wraps<T: Decide>(
                 None => (1, arm.below()),
             });
         } else {
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             turned = turned + across.atan2(ahead);
         }
     }
@@ -1327,9 +1328,9 @@ fn rehome<T: geom_brep::ScalarLanes>(
 
 /// The kept edge's `curve` as a chord's spec, run in its own sense
 /// (`along`) or back: a line or a circle as the scaffold the join mints
-/// its chords on, any other carrier, or a closed one (a whole-turn
-/// scaffold circle reads as a null edge's), as an image in `chart`, the
-/// dropped face's surface, which the kept one coincides with.
+/// its chords on, any other carrier, or a closed one, as an image in
+/// `chart`, the dropped face's surface, which the kept one coincides
+/// with.
 fn along_spec<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     chart: crate::geometry::SurfaceKey,
@@ -2511,7 +2512,7 @@ mod bisector_rows {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             bend: crate::bound_side::FaceBend::Plane,
             // The departures' metering arm, which this reading does not use.
@@ -2622,7 +2623,9 @@ mod tip_count_rows {
         let lift = |&(x, y): &(f64, f64)| Point3::new(x, y, 0.0).map(T::from_f64);
         let outer = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(lift(&outer[0]), true).unwrap();
+        let seed = body
+            .mvfs(lift(&outer[0]), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let first = body
             .mev_line(
                 MevSite::Lone {

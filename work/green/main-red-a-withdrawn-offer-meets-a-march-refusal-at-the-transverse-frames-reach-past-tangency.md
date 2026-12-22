@@ -21,3 +21,10 @@ Not confirmed by this filer on current main: the two runs above are the lanes' r
 2026-12-11, confirmed on main (CIW, PR 8992): `probe.yml` run 48872965324
 on main fails the row with the same text. It has since redded the slow set of
 every census PR whose diff edits `offer_rows.rs` or topo (8992, 9342).
+
+2026-12-18 (SECTCONE, PR 9560 fix pass): still red. CI run 50218500276
+on the PR's head `1598221d4a`, job "slow set (the tests this diff adds or
+edits)", fails only this row with the same text ("at 4.949999999999999e-10
+the withdrawn offer meets MarchRefuses(\"limb 3 (uniqueness tube) is
+undecided\"): Pass"); the other 140 slow rows pass. PR 9560 runs it because
+it edits topo's boolean refusal code, not the case or the transverse frame.

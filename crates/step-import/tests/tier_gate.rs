@@ -219,26 +219,26 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   walls' extent they cross clearly.
 const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
-    // Its cylinder × sphere section, at its own ε_in: the edge across the
-    // marched loop's start at the default and fine bands, its sibling's
-    // certificate at 1e-6.
+    // Its cylinder × sphere section, at its own ε_in: pinned red at every
+    // band on the section edge `#170`'s end foot (see
+    // `TAIL_TURBINE_END_FOOT_OFF`), which is read before `#217`'s ends.
     (
         TAIL_TURBINE,
         1e-9,
         "file",
-        Refused(TAIL_TURBINE_SECTION_ENDS),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
         1e-6,
         "file",
-        Refused(TAIL_TURBINE_SECTION_UNCERTIFIED),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
         1e-12,
         "file",
-        Refused(TAIL_TURBINE_SECTION_ENDS),
+        Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
@@ -386,19 +386,22 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
-const CYL_DECLINED_LOOSE_IN_BAND: &str = "(step_edge_on_description), in the band it is read at";
+const CYL_DECLINED_LOOSE_IN_BAND: &str =
+    "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
-const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_band_seam_vertex) lies in the";
+const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
-/// TAIL_TURBINE's refusal at the default and fine bands: its two records
-/// of one cylinder are one, and the cylinder × sphere section edge `#217`
-/// reads its built end before its start
-/// (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`).
-const TAIL_TURBINE_SECTION_ENDS: &str = "edge #217: a built spline carrier whose end reads at or \
-     before its start";
-/// TAIL_TURBINE's refusal at ambient 1e-6: the other edge of that
-/// section, `#170`, does not certify.
-const TAIL_TURBINE_SECTION_UNCERTIFIED: &str = "edge #170: no intensional description certifies";
+/// TAIL_TURBINE's refusal at every band, pinned red at main's reading:
+/// its two records of one cylinder are one, and the cylinder × sphere
+/// section edge `#170`'s end has no foot on the built marched loop that
+/// the file's band reads as on the point (`build.rs`, `spline_end_param`,
+/// which reads the foot's distance since ONEROUND's PR 9446). It refused
+/// before that on `#217`'s ends at the default and fine bands
+/// (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)
+/// and on `#170`'s certificate at 1e-6; whether `#170`'s end really stands
+/// off its carrier is `work/oneround/tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance.md`.
+const TAIL_TURBINE_END_FOOT_OFF: &str =
+    "entity #170: a built spline carrier whose end does not project onto it";
 pub(crate) const NEARPOLAR_SPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_split.step";
 const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step";
 /// The nearpolar twins' coarse-band reason: at ambient 1e-6 the file is
@@ -406,14 +409,19 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// and its sphere lies within that band of the printed rim without
 /// reading one with it.
 const NEARPOLAR_RIM_IN_BAND: &str =
-    "(step_edge_on_description) lies in the band the file is read at";
+    "(step_import::Reading::EdgeOnDescription) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
-/// verdict on the 1e-6 m wrap edge's pcurve. That edge is minted, so the
-/// message names it by no file entity, only by its arena key, which
-/// allocation order sets and the pin does not read.
-const HOLE_GRAZE_MAP_RESIDUAL: &str = "Escalated { check: MapResidual";
+/// verdict on the 1e-6 m wrap edge's pcurve, whose map residual
+/// escalates in the band. That edge is minted, so the message names it
+/// by no file entity. The verdict reads in prose (`topo::validate`'s
+/// `CLOSE` for an escalated certificate), not the error's `Debug` dump
+/// it was pinned by until PR 9528, so the check it escalated on is not
+/// in the message; `wrap_tip_review_witnesses.rs` still finds `Escalated`
+/// and `MapResidual` in the typed error's `Debug` text.
+const HOLE_GRAZE_MAP_RESIDUAL: &str =
+    "a face's boundary could not be mapped onto its surface: the boundary is undecided";
 const POLEBAND: &str = "tests/fixtures/poleguard/poleband.step";
 const POLEBAND12: &str = "tests/fixtures/poleguard/poleband_eps12.step";
 const POLEFRUSTUM: &str = "tests/fixtures/poleguard/polefrustum.step";
@@ -468,7 +476,7 @@ const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
 const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance ⟨1e-5..1e-4⟩ m \
-     (step_snap_relation) lies in the band the file is read at";
+     (step_import::Reading::SnapRelation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
 /// Paths are relative to this crate's manifest directory (the `../`
@@ -822,7 +830,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("the distance NaN m (step_built_sense)"),
+        Refused("the distance NaN m (step_import::Reading::BuiltSense)"),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
@@ -1503,7 +1511,6 @@ fn the_refusal_carries_the_kernels_verdicts() {
     let msg = e.render();
     for want in [
         "shared at-rest validation gate",
-        "NegativeVolume",
         "a solid encloses negative volume, so it is inside-out",
     ] {
         assert!(msg.contains(want), "the message must name {want:?}: {msg}");

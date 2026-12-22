@@ -173,7 +173,7 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// part where both run. Between curved bounds it is neither: the edges
 /// leave their tangents, so a definite sign or a Zero there is the
 /// tangents' turn at a far distance, no point's stand-off
-/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 /// A verdict used over more (a whole face, a whole edge) reads the
 /// extent it is used over, not this.
 ///
@@ -587,7 +587,7 @@ pub fn edge_wedge_shape<T: Decide>(
     sector_shape(
         (own, next),
         arm,
-        OutwardNormal::from_chart(axis, true),
+        OutwardNormal::from_chart(axis, crate::FaceSense::ALONG),
         false,
         band,
     )
@@ -814,7 +814,7 @@ mod tests {
         next: Vec3<f64>,
         full_circle: bool,
     ) -> Result<SectorShape<f64>, SectorFault> {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(own, next);
         sector_shape(dirs, arm, n, full_circle, band())
     }
@@ -840,7 +840,7 @@ mod tests {
         };
         let tiny = 1e-200;
         assert_eq!(Vec3::new(0.0, tiny, 0.0).norm(), 0.0);
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         for full_circle in [false, true] {
             let ((a, ra), (b, rb)) = (
                 mint(Vec3::new(0.0, tiny, 0.0)),
@@ -989,7 +989,7 @@ mod tests {
     fn a_corners_arm_is_the_lesser_of_its_reaches() {
         let t = 5e-9_f64;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let turned = core::f64::consts::PI - t;
         let (dirs, arm) = corner(
             Vec3::new(10.0 * turned.cos(), 10.0 * turned.sin(), 0.0),
@@ -1023,7 +1023,7 @@ mod tests {
             )),
             UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
         );
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape(dirs, arm, n, false, band).unwrap();
         assert!(
             shape.bisector.is_some(),
@@ -1123,7 +1123,7 @@ mod tests {
     /// **A lens thinner than the band reads definitely convex, a row at
     /// today's outcome, which is false**, on the merge base alike (the
     /// review's probe of the departure unit;
-    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
     /// Two circle arcs of radius 1000 from `V` to `W`, chord
     /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
     /// each within `2h` of the other, an in-band sliver, but the tangents'
@@ -1162,7 +1162,7 @@ mod tests {
             "every point of A within the band of B: {gap:e}"
         );
         let band = Band::new(1e-9, 1.5e-9).unwrap();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
         assert!(
             matches!(shape, Ok(SectorShape { bisector: None, .. })),
@@ -1259,7 +1259,7 @@ mod tests {
     /// two orders list the same three cuts reversed.
     #[test]
     fn bounds_along_one_ray_are_a_full_turn_only_at_a_slit_tip() {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
         let read = |bounds| corner_shape(dirs, arm, n, bounds, band());
         assert!(

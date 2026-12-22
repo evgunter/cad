@@ -2,9 +2,10 @@
 id: the-mirrored-revolved-notch-at-interval-and-1e-12-is-refused-at-a-departure-between-its-flat-cone-and-a-step-wall
 kind: issue
 title: The revolved notch mirrored across a generic plane, at Interval and eps 1e-12, is refused at a departure between its flat cone S and the step wall stepR across their shared ruling
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
+closed: 2026-12-20
 ---
 
 ## Finding
@@ -66,3 +67,7 @@ hosted probe 48671025399), and the band rows' mirrored control (5
 bands) reads `Embedded` too: the departure between `S` and `stepR` is
 certified past forty halvings of the pair. PR 8930 drops the row's pins.
 Evidence only; the status is EMBED's.
+
+## Closed (2026-12-20, EMBED orchestrator)
+
+The re-measure on main `faae27bf1b` (`a-mirrored-revolved-notch-spends-the-pair-budget-between-its-plate-and-its-flat-cone`, its 2026-12-20 section) reads the whole mirrored body `Embedded` at Interval and ε 1e-12. The pin named above passes there. The departure between `S` and `stepR` does not recur.

@@ -277,11 +277,11 @@ fn contact_refusals() -> Vec<ContactRefusal> {
     v
 }
 
-pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
-    crate::splitting::Uncrossable {
+pub(crate) fn uncrossable() -> crate::Uncrossable {
+    crate::Uncrossable {
         r#loop: LoopKey::default(),
         edge: EdgeKey::default(),
-        carrier: crate::splitting::UncrossableCarrier::Spiric,
+        carrier: crate::UncrossableCarrier::Spiric,
     }
 }
 
@@ -290,7 +290,7 @@ pub(crate) fn uncrossable() -> crate::splitting::Uncrossable {
 /// `OffPlane` once per cause.
 fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
     use crate::solid_contain::PointInSolidError as S;
-    use crate::splitting::{OffPlane, OffPlaneCause, PointInLoopError as L};
+    use crate::{OffPlane, OffPlaneCause, PointInLoopError as L};
     let face = FaceKey::default();
     let r#loop = LoopKey::default();
     vec![
@@ -300,8 +300,8 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         S::ZeroVolumeBody,
         S::Loop(L::Escalated {
             r#loop,
-            decision: crate::splitting::LoopDecision::Boundary,
-            escalation: crate::splitting::Escalation::Margin,
+            decision: crate::LoopDecision::Boundary,
+            escalation: crate::Escalation::Margin,
             diag: diag(),
         }),
         S::Loop(L::RayExhausted { r#loop }),
@@ -324,6 +324,12 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         })),
         S::CorruptFace { face },
         S::PendingFace { face },
+        S::BaseUncopied {
+            face,
+            source: Box::new(crate::copy_out::CopyOutError::OrphanCurve {
+                curve: crate::geometry::CurveKey::default(),
+            }),
+        },
         S::KindUnsupported {
             face,
             kind: geom::SurfaceKind::Nurbs,
@@ -381,7 +387,7 @@ pub fn arc_end_clear_of_corners(off_corner: bool) -> ContainError {
 
 fn contain_errors() -> Vec<ContainError> {
     use crate::contain::ContainDecision;
-    use crate::splitting::{Escalation, LoopDecision};
+    use crate::{Escalation, LoopDecision};
     let [value, _, poisoned] = diags();
     let over_wound = Indeterminate {
         margin: MarginDiag::value(-5e-9),
@@ -467,6 +473,23 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
     }
 }
 
+/// A wall image's three stops ([`geom_brep::WallImageStop`]).
+fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+    [
+        geom_brep::WallImageStop::OffWall {
+            t: 0.25,
+            distance: 1e-7,
+            margin: MarginDiag::value(1e-7),
+            every_sheet: true,
+        },
+        geom_brep::WallImageStop::AmbiguousBranch {
+            t: 0.25,
+            apart: 1e-8,
+        },
+        geom_brep::WallImageStop::ClosedSide { t: 0.25 },
+    ]
+}
+
 fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
     vec![
         PlaneNurbsRefusal::FootPointInconclusive {
@@ -486,6 +509,9 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             limb: geom_brep::SsiLimb::Tube,
             margin: MarginDiag::value(1e-7),
         },
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -523,6 +549,14 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             limb: geom_brep::SsiLimb::HullValueChart,
             bound: MarginDiag::value(4.6e-4),
         }),
+        PlaneNurbsRefusal::StatedImage {
+            iso: Some(geom_brep::PcurveCheck::MapResidual),
+            read: Some(MarginDiag::value(4.6e-4)),
+        },
+        PlaneNurbsRefusal::StatedImage {
+            iso: Some(geom_brep::PcurveCheck::ParamSpan),
+            read: None,
+        },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Short,
@@ -764,6 +798,23 @@ fn certify_errors() -> Vec<CertifyError> {
             sample: 3,
             margin: MarginDiag::value(-0.5),
         },
+        CertifyError::ContactTurns {
+            turn: geom_brep::MixedStations::Turn {
+                from: geom_brep::contact::CoverPoint {
+                    piece: 2,
+                    num: 3,
+                    depth: 2,
+                },
+                to: geom_brep::contact::CoverPoint {
+                    piece: 3,
+                    num: 0,
+                    depth: 0,
+                },
+                sign: false,
+            },
+        },
+        CertifyError::ContactContrary { crossing: true },
+        CertifyError::ContactContrary { crossing: false },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,
@@ -881,6 +932,14 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Short,
         },
+        A::TubeNotOneArc {
+            rungs: 20,
+            cause: geom_brep::ssi::OneArcRefusal::NodeUnclaimed {
+                end: 1,
+                half: 5.06e-5,
+                node: geom_brep::ssi::CubeNode::Apex,
+            },
+        },
         A::Unsupported {
             what: "the analytic rung-3 certificate reads two analytic operands",
         },
@@ -989,6 +1048,9 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
             limb: geom_brep::SsiLimb::HullSupChart,
             margin: MarginDiag::value(1e-7),
         },
+        PcurveCertifyError::WallImage(wall_image_stops()[0]),
+        PcurveCertifyError::WallImage(wall_image_stops()[1]),
+        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -1120,6 +1182,43 @@ fn props_errors() -> Vec<PropsError> {
     ]
 }
 
+/// Every arm of [`crate::copy_out::CopyOutError`], each nested refusal
+/// once per sample of its own roster.
+#[cfg(test)]
+pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
+    use crate::copy_out::CopyOutError as C;
+    let he = HalfEdgeKey::default();
+    let surface = crate::geometry::SurfaceKey::default();
+    let mut v = Vec::new();
+    v.extend(certify_errors().into_iter().map(|error| C::Edge {
+        edge: EdgeKey::default(),
+        error,
+    }));
+    v.extend(pcurve_certify_errors().into_iter().map(|error| C::Row {
+        half_edge: he,
+        error,
+    }));
+    v.extend(
+        offset_fit_errors()
+            .into_iter()
+            .map(|error| C::Approx { surface, error }),
+    );
+    v.push(C::ApproxUnfitted { surface });
+    v.extend(band_errors().into_iter().map(C::Band));
+    v.push(C::OrphanCurve {
+        curve: crate::geometry::CurveKey::default(),
+    });
+    v.extend(pcurve_mint_errors().into_iter().map(|error| C::RowCarrier {
+        half_edge: he,
+        error,
+    }));
+    v.push(C::RowOnPendingFace {
+        half_edge: he,
+        face: FaceKey::default(),
+    });
+    v
+}
+
 fn mass_props_errors() -> Vec<MassPropsError> {
     let face = FaceKey::default();
     let mut v: Vec<MassPropsError> = band_errors()
@@ -1131,7 +1230,23 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::Corrupt {
             what: "a face's loop does not close",
         },
-        MassPropsError::NullScaffoldEdge {
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::OrphanCurve {
+                curve: crate::geometry::CurveKey::default(),
+            }),
+        },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::RowOnPendingFace {
+                half_edge: crate::entity::HalfEdgeKey::default(),
+                face: FaceKey::default(),
+            }),
+        },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::ApproxUnfitted {
+                surface: crate::geometry::SurfaceKey::default(),
+            }),
+        },
+        MassPropsError::NoCarrierEdge {
             edge: EdgeKey::default(),
         },
         MassPropsError::PendingFace {
@@ -1488,6 +1603,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     let vertex = VertexKey::default();
     let he = HalfEdgeKey::default();
     let loop_ = LoopKey::default();
+    // A second loop, for the findings that name two.
+    let other_loop = LoopKey::from(slotmap::KeyData::from_ffi(1));
     let shell = ShellKey::default();
     let solid = SolidKey::default();
     let point = PointKey::default();
@@ -1583,7 +1700,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             shell,
             components: 2,
         },
-        ValidationError::NullScaffoldShared {
+        ValidationError::NoCarrierShared {
             curve: CurveKey::default(),
             edges: 2,
         },
@@ -1596,7 +1713,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             named_loop: loop_,
         },
-        ValidationError::NullEdgeAtRest { edge },
+        ValidationError::NoCarrierAtRest { edge },
         ValidationError::NullFaceAtRest { face },
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },
@@ -1707,6 +1824,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::RingOutsideOuter {
             face,
             ring: loop_,
+            ring_vertex: vertex,
+        },
+        ValidationError::RingInsideRing {
+            face,
+            ring: loop_,
+            other: other_loop,
             ring_vertex: vertex,
         },
         ValidationError::CycleOffFaceSide {
@@ -1926,6 +2049,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for source in mass_props_errors() {
         let l = match &source {
             MassPropsError::Face { source, .. } => label("VolumeUncomputable/Face", source),
+            MassPropsError::BaseUncopied { source } => {
+                label("VolumeUncomputable/BaseUncopied", &**source)
+            }
             other => label("VolumeUncomputable", other),
         };
         s.push((l, ValidationError::VolumeUncomputable { solid, source }));
@@ -1964,6 +2090,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::RingNestingUndecided {
                 face,
                 ring: loop_,
+                source: source.clone(),
+            },
+        ));
+        s.push((
+            path_label("RingPairNestingUndecided", &source),
+            ValidationError::RingPairNestingUndecided {
+                face,
+                ring: loop_,
+                other: other_loop,
                 source,
             },
         ));
@@ -2279,8 +2414,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
     // it on (`Undecided` is their one source).
-    let carried = crate::splitting::LoopDecision::ALL
-        .map(|decision| Undecided::WitnessTooClose(Some(decision)));
+    let carried =
+        crate::LoopDecision::ALL.map(|decision| Undecided::WitnessTooClose(Some(decision)));
     // Every touch reason the backstop waits on, each edge-tangent reason
     // its own (`Undecided::iter` yields one touch, the default).
     let touches = touch_reasons()
@@ -2319,6 +2454,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             format!("CensusUndecidable/unread/{reason:?}"),
             crate::census::unread_sample(face, face, reason),
         ));
+    }
+    for (name, finding) in crate::census::depth_unread_samples(face, face) {
+        s.push((format!("CensusUndecidable/depth/{name}"), finding));
+    }
+    for (name, finding) in crate::census::area_unread_samples(face, face) {
+        s.push((format!("CensusUndecidable/area/{name}"), finding));
     }
     s.push((
         "FaceThroughEdgeWedge".to_owned(),
@@ -2477,16 +2618,17 @@ pub(crate) fn nested_coverage_gaps() -> Vec<String> {
         "PointInSolidError",
         &carried,
     ));
-    let loops: Vec<crate::splitting::PointInLoopError> = carried
+    let loops: Vec<crate::PointInLoopError> = carried
         .into_iter()
         .filter_map(|e| match e {
             crate::solid_contain::PointInSolidError::Loop(e) => Some(e),
             _ => None,
         })
         .collect();
-    out.extend(
-        gaps::<_, crate::splitting::containment::PointInLoopErrorKind>("PointInLoopError", &loops),
-    );
+    out.extend(gaps::<_, crate::containment::PointInLoopErrorKind>(
+        "PointInLoopError",
+        &loops,
+    ));
     out.extend(gaps::<_, CertifyErrorKind>(
         "CertifyError",
         &certify_errors(),
@@ -2892,6 +3034,20 @@ mod tests {
                         .ending(at),
                         _ => unreachable!("the kind is the arm"),
                     },
+                    // A carrier off its wall as limb 1's refusal of a
+                    // fitted image is ended; the other stops as the SSI
+                    // door ends them.
+                    K::WallImage => match &e {
+                        C::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }) => {
+                            geom_brep::SsiError::CertificateLimb {
+                                limb: geom_brep::SsiLimb::OnLocus,
+                                margin: *margin,
+                            }
+                            .ending(at)
+                        }
+                        C::WallImage(stop) => geom_brep::SsiError::WallImage(*stop).ending(at),
+                        _ => unreachable!("the kind is the arm"),
+                    },
                     K::FittedEscalated => match &e {
                         C::FittedEscalated { decision, cause } => decision.ending(cause, at),
                         _ => unreachable!("the kind is the arm"),
@@ -3111,6 +3267,16 @@ mod tests {
                         P::CarrierDomain(r) => C::CarrierDomain(*r).ending(at),
                         _ => unreachable!("the kind is the arm"),
                     },
+                    // A carrier off its wall is limb 1's check; the other
+                    // stops end as the SSI door ends them.
+                    PK::WallImage => match &refusal {
+                        P::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }) => check(
+                            geom_brep::SsiLimb::OnLocus.check(),
+                            RefusedArm::SignCertain(Some(*margin)),
+                        ),
+                        P::WallImage(stop) => SsiError::WallImage(*stop).ending(at),
+                        _ => unreachable!("the kind is the arm"),
+                    },
                     // This door's own checks, by their routing.
                     PK::Limb => match &refusal {
                         P::Limb { limb, margin } => {
@@ -3147,6 +3313,15 @@ mod tests {
                         P::ArcRim(r) => {
                             let (c, arm) = r.decision();
                             check(c, arm)
+                        }
+                        _ => unreachable!("the kind is the arm"),
+                    },
+                    PK::StatedImage => match &refusal {
+                        P::StatedImage { iso, read } => {
+                            match iso.and_then(geom_brep::PcurveCheck::incidence_limb) {
+                                Some(limb) => check(limb.check(), RefusedArm::SignCertain(*read)),
+                                None => check(geom_brep::SsiLimb::HullValueChart.check(), definite),
+                            }
                         }
                         _ => unreachable!("the kind is the arm"),
                     },

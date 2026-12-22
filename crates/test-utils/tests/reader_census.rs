@@ -697,6 +697,11 @@ enum Seen {
     /// By review, for a shape the needle cannot see: the file's code
     /// still holds the line's items (the walk must NOT find the file, or
     /// the line belongs under [`Seen::Needle`]).
+    #[expect(
+        dead_code,
+        reason = "no site is anchored today (the last, bounds_census.rs, became a gate); the \
+                  variant holds the next shape the needle cannot see"
+    )]
     Anchor,
 }
 
@@ -767,10 +772,7 @@ const SCOPE_CONVERSION_ROW: &str = "work/onecopy/hand-rolled-scope-readers-preda
 /// ([`the_hand_rolled_scope_readers_are_the_ones_this_tree_still_owes`]).
 /// `scripts/gates/scope-readers-only-shrink.sh` refuses an entry the
 /// merge base does not hold, which is what keeps a new reader out of it.
-const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 6] = [
-    "crates/geom-core/tests/bounds_census.rs::is_sole_bracket",
-    "crates/pncad-py/src/prose_census.rs::normalize",
-    "crates/pncad-py/src/prose_census.rs::use_bindings",
+const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 3] = [
     "crates/pncad-py/src/tests.rs::parse_tag_body",
     "crates/pncad/tests/all.rs::use_statement_roots",
     "crates/test-utils/tests/hand_written_impl_census.rs::self_aliases",
@@ -802,18 +804,6 @@ const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 10] = [
 /// calls the home ([`calls_the_scope_home`]) needs no line. Sorted by
 /// path.
 const SCOPE_LEDGER: &[ScopeEntry] = &[
-    ScopeEntry {
-        path: "crates/geom-core/tests/bounds_census.rs",
-        seen: Seen::Anchor,
-        disposition: HandRolled(SCOPE_CONVERSION_ROW), // a bound's path matched by spelling
-        items: &["is_sole_bracket"],
-    },
-    ScopeEntry {
-        path: "crates/pncad-py/src/prose_census.rs",
-        seen: Seen::Needle,
-        disposition: HandRolled(SCOPE_CONVERSION_ROW),
-        items: &["normalize", "use_bindings"],
-    },
     ScopeEntry {
         path: "crates/pncad-py/src/tests.rs",
         seen: Seen::Needle,

@@ -8,10 +8,10 @@
 //! the pole vertex (check 6, a spline net's collapsed side).
 //!
 //! Each pair of quarters is asked the injectivity question on its own,
-//! as two scopes: the body's question ends at a quarter against itself
-//! at the pole first (`CollapsedChart`,
-//! `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`),
-//! which hides what the pairs across faces read there.
+//! as two scopes, so a row reads what the pairs across faces read at the
+//! pole whatever the walk meets first; and the whole body is asked too,
+//! each quarter against itself at the pole included, which the blow-up
+//! at a collapsed side reads (`topo::injective`'s `certify_self`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 use geom_core::{Band, RigidMotion, Tol, UnitVec3, Vec3};
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::clearance::{
-    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
+    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Sweep, Which,
 };
 use topo::{Body, EdgeKey, FaceKey, Isometry, LoopBoundary};
 
@@ -171,4 +171,36 @@ fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
         (2, 4),
         "{path}: two opposite pairs, four sharing an edge"
     );
+}
+
+/// **The whole dome is embedded**, as imported and turned 30° about its
+/// axis: every face against itself and every pair, each quarter against
+/// itself at the pole among them (the blow-up at a collapsed side), at
+/// the document door's pair budget. Red if a quarter against itself at
+/// its pole is refused as the chart's collapse.
+#[test]
+fn a_spline_dome_is_embedded_whole() {
+    let tol = Tol::witness();
+    for path in ["spline-pole/dome.step", "spline-pole/dome30.step"] {
+        let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+            .unwrap_or_else(|e| panic!("{path} imports: {}", e.render()));
+        let StepImport::Solid { body, .. } = imported else {
+            panic!("{path} is a solid");
+        };
+        let of = topo::geometric(&body, tol).unwrap_or_else(|e| panic!("{path} tier 3: {e:?}"));
+        let got = topo::clearance::embedded(
+            &of,
+            body.faces().map(|(k, _)| k).collect(),
+            Band::linear(tol).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        )
+        .verdict;
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "{path}: the dome is embedded whole: {got:?}"
+        );
+    }
 }

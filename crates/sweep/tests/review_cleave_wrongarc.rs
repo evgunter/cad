@@ -99,7 +99,7 @@ fn sections(half: &Body<f64>, plane: &SplitPlane<f64>) -> Vec<(bool, usize)> {
                         && (frame.origin() - plane.origin).dot(plane.normal.get()).abs() < 1e-12
             )
         })
-        .map(|(_, f)| (f.sense, f.rings.len()))
+        .map(|(_, f)| (f.sense.same_sense(), f.rings.len()))
         .collect();
     v.sort_unstable();
     v

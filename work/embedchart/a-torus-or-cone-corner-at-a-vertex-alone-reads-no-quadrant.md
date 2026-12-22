@@ -76,3 +76,21 @@ stored projected row as the curve leaving a parallel or a meridian
 (`reading`'s line arm). A sphere's corner at a vertex the pair shares
 alone wants the same two-rate reading this row names for the torus:
 `vertex_corner` reads a plane's and a cylinder's only.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+CHANGED. The cone census tests that the row's 2026-11-23 section points
+to, through the census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`, `f64`:
+
+| test | before (exits at the corner) | now |
+|---|---|---|
+| `a_plane_moved_to_a_cone_apex::a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts` | 176, `Budget(Depth)` | 3 E / 0 R |
+| `a_plane_near_a_needle_cones_apex::a_needle_cone_cut_off_its_apex_lands_its_closed_forms` | 58 | 17 E / 1 R (`Budget(Pairs)`, `1v3` × `5v1`) |
+| `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces` | 80 | 594 E / 0 R |
+| `a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families` | in the 5 | 24 E / 8 R |
+| `a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings` | in the 5 | 7 E / 3 R |
+
+The two-cones refusals include 4 and 2 `Uncertified { Departure }` at a
+vertex the pair shares alone (`9v1`, `11v1`, `1v1`). They are not stamped,
+so whether they are this row's corner or the apex is not known. The
+row's torus and sphere halves still have no witness.

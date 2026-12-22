@@ -289,7 +289,7 @@ pub fn box_with_spline_cap(chart: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey
             face,
             FaceSurface::Slot {
                 slot: chart,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the attach-layer door accepts a live face");
@@ -419,30 +419,51 @@ pub struct ReattachRefusal {
 /// kernel's own formula (`geom_brep::certify`'s iso arm), replicated
 /// so the fixture has a NUMBER where the refusal gives a verdict.
 fn iso_residual(body: &Body<f64>, spec: &EdgeCurveSpec<f64>) -> Option<f64> {
-    let geom_brep::EdgeDescriptionSpec::Chart {
-        surface,
-        image: Some(ref image),
-        ..
-    } = spec.description
-    else {
-        return None;
-    };
+    match spec.description {
+        geom_brep::EdgeDescriptionSpec::Chart {
+            surface,
+            image: Some(ref image),
+            ..
+        } => image_residual(body, spec, surface, image),
+        // A shared row is an image on each wall: the larger residual is
+        // the one the re-attach classifies first.
+        geom_brep::EdgeDescriptionSpec::Intersection {
+            pair,
+            selector:
+                geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(ref row)),
+        } => pair
+            .keys()
+            .into_iter()
+            .zip(row.images())
+            .filter_map(|(surface, image)| image_residual(body, spec, surface, image))
+            .reduce(f64::max),
+        _ => None,
+    }
+}
+
+/// [`iso_residual`] of `spec`'s carrier against its iso-line `image` on
+/// `surface`.
+fn image_residual(
+    body: &Body<f64>,
+    spec: &EdgeCurveSpec<f64>,
+    surface: SurfaceKey,
+    image: &topo::Pcurve<f64>,
+) -> Option<f64> {
     let (p0, pl) = image.iso_line_form()?;
-    let (u, v0, v1) = (
-        p0.x,
-        p0.y + pl.y * spec.param_start,
-        p0.y + pl.y * spec.param_end,
-    );
+    // A column holds `u` and a row `v`: the held coordinate's velocity is
+    // zero, so its end values are its point's, bit for bit.
+    let (a, b) = (p0 + pl * spec.param_start, p0 + pl * spec.param_end);
     let s = body.get_surface(surface).ok()?;
     let n = f64::from(geom_brep::CERT_SAMPLES - 1);
     let mut worst = 0.0_f64;
     for i in 0..geom_brep::CERT_SAMPLES {
         // The schedule parameter is the KERNEL's own
-        // (`geom_brep::sample_param`), so only the `v` affine map is
+        // (`geom_brep::sample_param`), so only the image's affine map is
         // replicated here — and `reattach_certifies_at` cross-checks
         // even that against the real classifier.
         let t = geom_brep::sample_param(spec.param_start, spec.param_end, i);
-        let v = v0 + (v1 - v0) * (f64::from(i) / n);
+        let f = f64::from(i) / n;
+        let (u, v) = (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
         worst = worst.max(spec.carrier.eval(t).distance(s.eval(u, v)));
     }
     Some(worst)
@@ -500,7 +521,7 @@ pub fn try_approx_walls(
                 face,
                 FaceSurface::Slot {
                     slot: fitted(&approx, target),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("the attach-layer door accepts a live face");

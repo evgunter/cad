@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 use sweep::ExtrudeSide;
 use topo::construction::Construct;
@@ -127,7 +128,7 @@ fn the_f64_seam_answers_every_public_door() {
             cap,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(planar_patch(1.0))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -144,7 +145,7 @@ fn the_f64_seam_answers_every_public_door() {
             scap,
             FaceSurface::New {
                 surface: Surface::Nurbs(Arc::new(planar_patch(1.0))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -204,8 +205,14 @@ fn the_interval_seam_refuses_at_every_public_door() {
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
-    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Slot { slot, sense: true })
-        .expect("the attach-layer door accepts a live face");
+    body.set_face_surface_unvouched_for_tests(
+        face,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the attach-layer door accepts a live face");
 
     let contacts = topo::boolean::ContactRecords::default();
     for (door, r) in [
@@ -247,7 +254,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
 /// no fit: a NURBS cap, offset at `Interval`.
 #[test]
 fn the_interval_mint_refuses_through_the_public_offset_door() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     use crate::common::interval::{iv, p2};
@@ -279,13 +286,13 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         })
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
-    let nurbs = planar_patch(1.0).map_scalar(Interval::from_f64);
+    let nurbs = planar_patch(1.0).included::<geom_core::Interval>();
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
     body.set_face_surface_unvouched_for_tests(
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(nurbs)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");
@@ -324,11 +331,17 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     let c = body
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
-    body.set_face_surface(c.face, FaceSurface::Slot { slot, sense: true })
-        .unwrap();
+    body.set_face_surface(
+        c.face,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
 
     topo::transform_rigid(
         &body,
@@ -341,19 +354,19 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     )
     .unwrap_or_else(|e| panic!("the map carries the face's certificate at the probe: {e:?}"));
 
-    let nurbs = planar_patch(1.0).map_scalar(Probe::from_f64);
+    let nurbs = planar_patch(1.0).fixture_at(Probe::from_f64);
     let mut b2 = topo::Body::<Probe>::new();
     let c2 = b2
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
     b2.set_face_surface(
         c2.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(nurbs)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

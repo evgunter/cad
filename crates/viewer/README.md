@@ -1454,16 +1454,14 @@ row; `pane::properties`' `verdict_tests` pin that every verdict is
 drawn quiet. `pane::status`' `a_failure_is_said_once_in_its_status`
 fails if the status paints one of a failed row's words other than
 once, `pane::graph`'s `every_box_is_named_and_no_failure_is_said` if
-a box paints any, and `tree_badges`'
-`a_failures_words_have_one_drawer` censuses the production code that
-reads them. **A link followed is navigation, not a pick**: every
+a box paints any, and `scripts/gates/viewer-rosters.sh`'s
+`failure-read` census marks the production code that reads them. **A link followed is navigation, not a pick**: every
 mention, pointer, badge and offer link hands the frame
 `SessionOp::Follow`, which the session performs as a select and
 `tools::Tools::feed` passes over, so only a viewport pick or a
-click on a graph box seats an open tool. `tree_badges`'
-`every_select_in_the_viewer_is_a_pick_and_every_link_follows` holds
-the census of every production `SessionOp::Select`, each admitted as a
-pick.
+click on a graph box seats an open tool. `scripts/gates/viewer-rosters.sh`'s
+`select-pick` census holds every production `SessionOp::Select`, each
+marked at its site as a pick.
 
 Notices — a tool's declined pick, a survival drop, a
 `frame::Withdrawal`, an accepted edit's `Maintenance` row (a name
@@ -1849,9 +1847,10 @@ operation failed, half filled for one poisoned upstream, hollow for
 one never run. The shape says which; the row's tone, through
 `app::toned`, says how loud, so a failed node's is also the actionable
 colour. Its words
-are the status section's (`pane::status`), and `tree_badges`'
-`a_failures_words_have_one_drawer` admits the pane's one read of a
-failure, the glyph's, and holds the badge word to `pane::status`.
+are the status section's (`pane::status`), and
+`scripts/gates/viewer-rosters.sh`'s `failure-read` census admits the
+pane's one read of a failure, the glyph's, and holds the badge word to
+`pane::status`.
 
 **An arrow** is drawn solid for a read of material or shape, dashed
 for a reference seat's, dotted for an observed read
@@ -3370,6 +3369,35 @@ those rows marked to re-pick or strike; any other body is
 placed into the world by the identity bundle and that copy added. A
 fresh body therefore reports `unused` (D10 `[operations]`), with this
 door as its recourse.
+
+**Whether a document is a part is said before it matters.** A saved
+document can be added as a part exactly when its product slot reads a
+body: nothing stands in for an empty slot (D10 `[operations]`,
+"nothing is derived from which bodies go unread"), and nothing joins
+it unasked. The fact is said in both windows. In the part's own, the
+toolbar always carries the product as one entry of text, as it always
+carries `checks:`: "product: Extrude 1", a link to that node, or
+"product: none — this document exports nothing and cannot be added as
+a part". It is never a finding and never red; where the product is
+broken (it reads a body that is gone, say), the toolbar's red
+`product:` fault badge stands in its place, as it does today. Its
+hover says what the product is (what **Add part…** puts into another
+document, and what export writes) and, while it reads none, where the
+act is: select a body and press **Add to the product**. In the other document, the **Add part**
+chooser lists the other documents in its folder by file name (the
+open document is not listed, and a document's id shows on hover
+only). A document whose product is empty stays listed, greyed, with
+its reason in plain view ("pin.pncad has no product: open it and add
+a body to its product") and **Open pin.pncad** beside it. Picking it is
+refused with that same refusal before any node is made, and **Accept
+updated version** is refused the same way onto a version whose
+product is empty. Before the document is first saved, **Add part…** is
+greyed, its hover saying "parts are added from the folder this
+document is saved in: save it first". An instance is labelled after
+its part, counted as a kind is (`pin 1`, `pin 2`), and its kind word
+is **Instance**. A fault in the part's product is said in the host as
+the part's: "the part has no product. Recourse: open the part and add
+a body to its product."
 
 **A mate beyond the pin refuses, typed.** The edit door reads the
 bundle's families and measures nothing, so a draft whose mates fix an

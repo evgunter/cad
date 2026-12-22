@@ -55,6 +55,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod carrier_eq;
+mod carrier_image;
+pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
@@ -62,10 +64,12 @@ pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
+pub(crate) mod conic_distance;
+pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub(crate) mod descent;
+pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -87,6 +91,7 @@ mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
 pub mod reach;
+pub mod stopped_foot;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
@@ -108,6 +113,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
 pub mod half_angle;
@@ -139,6 +145,7 @@ pub mod plane_gap;
 pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
+pub mod recorded;
 pub mod recourse;
 pub mod roots;
 pub mod row_contact;
@@ -146,6 +153,7 @@ pub mod rows;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -163,10 +171,11 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
-    EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
-    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading, WindowReader,
-    certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
+    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
+    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
+    WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
+    schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -197,10 +206,10 @@ pub use dihedral_side::{
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
-    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
-    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
-    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
+    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
+    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
+    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -213,24 +222,27 @@ pub use enters::{
     enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use extent::with_near_run_start;
 pub use extent::{
-    AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
-    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, box_reach, centre_line, cover_diameter,
-    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
-    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
-    points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
-    surface_anchored_at,
+    AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
+    LeverSide, NearRun, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
+    Spread, anchored_at, box_reach, centre_line, cover_diameter, decide_at_lever,
+    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
+    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
+    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
+    span_pieces, span_reach_bounds, surface_anchored_at,
 };
+pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
-    circle_sphere_harmonic, cone_elevation, conic_cone_form, conic_cone_residual,
-    conic_cylinder_form, conic_quadric_residual, conic_sphere_form, conic_torus_form,
-    conic_torus_implicit, conic_torus_jet, conic_torus_residual, graph_acceleration,
+    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
+    cone_elevation, conic_cone_form, conic_cone_residual, conic_cylinder_form,
+    conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
     implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
-    one_sheet_radius, ring_floor,
+    one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -252,7 +264,7 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
+pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
 pub use nurbs_iso::{
@@ -272,7 +284,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmRefusal};
+pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
@@ -280,8 +292,8 @@ pub use pair_section::{
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
     CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
     LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
-    PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
+    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut,
+    PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
     TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence, TorusData, TorusDatum, TorusDisplacement,
@@ -310,7 +322,8 @@ pub use pcurve_cache::{
     chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
+    read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
+    reads_singular_ends, ruling_miss, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
@@ -322,12 +335,17 @@ pub use reach::{
     Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
+pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
+    SharedRun, chord_slack, loop_ends, shared_run, shared_run_by_side,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
-    ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,
-    ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, ReachBound,
-    SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
+    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
+    Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
+    ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
     SettlingRefusal, SsiBoundaryContact, SsiBranch, SsiCertificate, SsiDecision, SsiDomain,
     SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault, StepperMode, TangentPair,
     TorusPair, TraceDecision, TubeDegeneracy, boundary_section, certify_rung3, cone_torus_ssi,

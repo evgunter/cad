@@ -94,6 +94,7 @@ mod uvdump;
 pub mod walls;
 mod world;
 
+use pncad::document::ProfileDoc;
 use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 use pncad::prelude::{Evaluation, RecipeNodeId};
@@ -127,6 +128,9 @@ pub struct SceneBody {
     /// `Some(δ)` when the scene asks this body for a finer chordal
     /// deviation than its own [`TourStop::delta`]. See [`SceneBody::finer`].
     delta: Option<f64>,
+    /// The STEP file the body's document wrote, where it came out of
+    /// one; `None` writes the body itself. See [`SceneBody::of_node`].
+    step: Option<String>,
 }
 
 impl SceneBody {
@@ -143,6 +147,7 @@ impl SceneBody {
             transparency: 0,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -219,6 +224,7 @@ impl SceneBody {
             transparency: 0,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -255,6 +261,7 @@ impl SceneBody {
             transparency: 0,
             face_names: None,
             delta: None,
+            step: None,
         }
     }
 
@@ -272,6 +279,56 @@ impl SceneBody {
         self.face_names = Some(face_names(ev, node, &self.body));
         self
     }
+
+    /// **This body is `node`'s value in `ev`**, so its STEP file leaves
+    /// through the document's own door ([`node_step`]) rather than the
+    /// body writer.
+    fn of_node(mut self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
+        self.step = Some(node_step(&self.name, ev, node, tol));
+        self
+    }
+
+    /// **This body is `doc`'s product in `ev`**, so its STEP file is
+    /// the whole document's ([`product_step`]).
+    fn of_product(mut self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
+        self.step = Some(product_step(&self.name, doc, ev, tol));
+        self
+    }
+}
+
+/// The STEP options every tour export writes under: the body's name as
+/// its product name.
+fn step_options(name: &str) -> pncad::step_export::StepOptions {
+    pncad::step_export::StepOptions {
+        product_name: name.to_owned(),
+        ..Default::default()
+    }
+}
+
+/// **`node`'s value in `ev` as a STEP file named `name`**, through the
+/// document's export door ([`pncad::export::step_for_node`]).
+///
+/// # Panics
+///
+/// If the door refuses.
+pub fn node_step(name: &str, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> String {
+    pncad::export::step_for_node(ev, node, &step_options(name), tol)
+        .unwrap_or_else(|e| panic!("{name}: the document's STEP door refused: {e}"))
+}
+
+/// **`doc`'s product in `ev` as a STEP file named `name`**, through the
+/// whole document's export door ([`pncad::export::export_document_step`]).
+///
+/// # Panics
+///
+/// If the door refuses.
+pub fn product_step(name: &str, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> String {
+    pncad::export::export_document_step(ev, doc, &step_options(name), tol).unwrap_or_else(|e| {
+        panic!(
+            "{name}: the document's STEP door refused: {}",
+            e.spoken(doc)
+        )
+    })
 }
 
 /// Every face of `body` named through the façade's own door
@@ -384,16 +441,16 @@ pub struct StepRoundTrip {
 pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip {
     let finished = pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{label}: the at-rest gate refused: {e:?}"));
-    let text = pncad::step_export::step_string(
-        &finished,
-        &pncad::step_export::StepOptions {
-            product_name: label.to_owned(),
-            ..Default::default()
-        },
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{label}: STEP export refused: {e:?}"));
-    let back = match pncad::step_import::import_step(&text, &Default::default(), tol) {
+    let text = pncad::step_export::step_string(&finished, &step_options(label), tol)
+        .unwrap_or_else(|e| panic!("{label}: STEP export refused: {e:?}"));
+    read_back(label, &text, &finished, tol)
+}
+
+/// **The re-import of `text`**, a STEP file written for `exported`,
+/// held to the same claims as [`step_round_trip`]. For a file that a
+/// document door wrote.
+pub fn read_back(label: &str, text: &str, exported: &AtRestBody<f64>, tol: Tol) -> StepRoundTrip {
+    let back = match pncad::step_import::import_step(text, &Default::default(), tol) {
         Ok(pncad::step_import::StepImport::Solid { body, .. }) => body,
         Ok(_) => panic!("{label}: the STEP re-import is not a solid"),
         Err(e) => panic!("{label}: STEP re-import refused: {e:?}"),
@@ -419,7 +476,7 @@ pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip
     );
     assert_eq!(
         voids,
-        roles(&finished, "exported").1,
+        roles(exported, "exported").1,
         "{label}: the re-import keeps the exported body's cavities"
     );
     let measured = |body: &pncad::topo::AtRestBody<f64>, which: &str| {
@@ -428,7 +485,7 @@ pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip
             .enclosure
     };
     let (built, read) = (
-        measured(&finished, "exported"),
+        measured(exported, "exported"),
         measured(&back, "re-imported"),
     );
     assert!(
@@ -676,18 +733,37 @@ fn run_body(
     // (plane/cylinder/cone/sphere/torus) with line/circle/ellipse/NURBS
     // carriers, all as EXACT native AP214 entities, and a solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
+    // A body that came out of a document leaves through the document's
+    // door, and the body writer, handed the same body, must write the
+    // same file.
     let step = format!("{label}.step");
     let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
         .unwrap_or_else(|e| panic!("{label}: the STEP lane's at-rest gate refused: {e:?}"));
-    let doc = pncad::step_export::step_string(
-        &finished,
-        &pncad::step_export::StepOptions {
-            product_name: label.clone(),
-            ..Default::default()
-        },
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{label}: STEP export failed: {e:?}"));
+    let written = pncad::step_export::step_string(&finished, &step_options(label), tol)
+        .unwrap_or_else(|e| panic!("{label}: STEP export failed: {e:?}"));
+    let doc = match &sb.step {
+        None => written,
+        Some(document) => {
+            if *document != written {
+                let first = document
+                    .lines()
+                    .zip(written.lines())
+                    .enumerate()
+                    .find(|(_, (d, w))| d != w)
+                    .map_or_else(
+                        || "one file is the other's prefix".to_owned(),
+                        |(n, (d, w))| format!("line {}: door `{d}`, writer `{w}`", n + 1),
+                    );
+                panic!(
+                    "{label}: the document's STEP door and the body writer write different \
+                     files for the same body ({} and {} bytes; {first})",
+                    document.len(),
+                    written.len()
+                );
+            }
+            document.clone()
+        }
+    };
     std::fs::write(format!("{outdir}/{step}"), doc).expect("write step");
     println!("   [{label}] exported {stl} + {step}");
 

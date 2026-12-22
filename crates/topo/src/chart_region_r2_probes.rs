@@ -85,7 +85,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let mut bb = Body::<f64>::new();
@@ -97,7 +97,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane_rotated(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     match chart_region_overlap(&ba, fa, &bb, fb, band()) {
@@ -115,7 +115,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let got = chart_region_overlap(&ba, fa, &bc, fc, band());
@@ -403,7 +403,7 @@ fn probe_replay_determinism() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let key = body.get_face(f1).unwrap().surface;
@@ -413,7 +413,10 @@ fn probe_replay_determinism() {
         1.0,
         3.0,
         3.0,
-        FaceSurface::Shared { key, sense: true },
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
     );
     let first = chart_region_overlap(&body, f1, &body, f2, band()).unwrap();
     for _ in 0..64 {
@@ -439,6 +442,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
     };
+    // period: fixture — a test oracle or fixture compiled for test support
     let tau = std::f64::consts::TAU;
     // Same branch: fine.
     let a = uv(rect(0.1, 0.0, 1.0, 1.0), vec![]);

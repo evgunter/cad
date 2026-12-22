@@ -18,7 +18,7 @@
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::FaceSurface;
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::line;
@@ -64,7 +64,7 @@ fn turn(w: P) -> P {
 /// direction turned by `turn`, so a pose is a body stated at its own
 /// coordinates.
 #[derive(Clone, Copy)]
-struct Pose {
+pub(crate) struct Pose {
     name: &'static str,
     place: fn(P) -> P,
     turn: fn(P) -> P,
@@ -72,7 +72,7 @@ struct Pose {
 
 /// The poses the body is built in; its mirror image is the as-built
 /// body's, finished ([`crate::FinishedBody::mirrored`]).
-const POSES: [Pose; 4] = [
+pub(crate) const POSES: [Pose; 4] = [
     Pose {
         name: "as built",
         place: |p| p,
@@ -157,7 +157,7 @@ const NOTCH_FACES: &Faces = &[
 /// cone from `S`'s narrow far ARC up to the outer cylinder; the walls
 /// in planes through the axis. The first end of `S` is an arc of two
 /// cones, with two radial edges that end beside the shared arc.
-fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
+pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
     use geom::{Curve3, Surface};
     use geom_core::Vec3;
     const K: f64 = 0.6;
@@ -263,7 +263,13 @@ fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         built
             .body
             .lifting_rechart_refusals_for_tests(|body| {
-                body.set_face_surface(f, FaceSurface::New { surface, sense })
+                body.set_face_surface(
+                    f,
+                    FaceSurface::New {
+                        surface,
+                        sense: geom_brep::FaceSense::of_same_sense(sense),
+                    },
+                )
             })
             .unwrap_or_else(|e| panic!("surface of {name}: {e:?}"));
     }
@@ -383,9 +389,15 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
 enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
-    /// The pair budget spent, the first pair still open on the named
-    /// face.
-    Pairs(&'static str),
+    /// Two faces that share nothing, one of them the named face, refused
+    /// by their bracket, its lower end in the band: at the band
+    /// ([`EngineRefusal::BandGap`]), or undecided at the bracket's budget
+    /// ([`EngineRefusal::BracketBudget`]) where the flag is set.
+    InBand(&'static str, bool),
+    /// A part of the first named face's boundary, an edge, found within
+    /// the band of the second, by name (the asks beside what two faces
+    /// share, `clearance::part_distance`).
+    PartInBand(&'static str, &'static str),
 }
 
 impl Reads {
@@ -397,13 +409,41 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::Pairs(f),
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
+                Self::InBand(f, false),
+                Embedding::Refused(EngineRefusal::BandGap {
                     a,
                     b,
+                    separation: (lo, _),
+                    ..
                 }),
-            ) => [*a, *b].contains(&faces[f]),
+            )
+            | (
+                Self::InBand(f, true),
+                Embedding::Refused(EngineRefusal::BracketBudget {
+                    a,
+                    b,
+                    separation: (lo, _),
+                    ..
+                }),
+            ) => {
+                [*a, *b].contains(&faces[f])
+                    && Band::linear(tol())
+                        .is_ok_and(|band| band.zero() < *lo && *lo <= band.escalate())
+            }
+            (
+                Self::PartInBand(of, other),
+                Embedding::Refused(EngineRefusal::Sliver {
+                    a,
+                    b,
+                    near: Some(part),
+                    ..
+                }),
+            ) => {
+                (*a, *b) == (faces[of], faces[other])
+                    && matches!(part.of, crate::clearance::Which::First)
+                    && matches!(part.stranger, crate::clearance::StrangerPart::Edge(_))
+                    && part.length.1 < band()
+            }
             _ => false,
         }
     }
@@ -449,8 +489,15 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// against `T` alone and every face, at every ε. The 0.03 band's `P`,
 /// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
-/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
-/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// `P` against `T` first. The 0.3 band's `P`, `T` and `P`, `stepR`, each
+/// two faces that share nothing, refuse by their bracket, whose lower end
+/// is in the band (`crate::clearance`'s `least_distance`): at the band,
+/// but `P`, `stepR` at `Interval`, mirrored and at non-dyadic
+/// coordinates, whose bracket is undecided at its budget where measured
+/// so (the row's `at_budget`). Its whole body is refused by name before
+/// any pair is walked: an edge of `S`'s boundary off the arc it shares
+/// with `P`, found within the band of `P`
+/// (`crate::clearance::part_distance`). The control is `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -462,8 +509,22 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 #[test]
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
+    // Where the 0.3 band's `P`, `stepR` is still undecided at the
+    // bracket's budget rather than at the band, by pose (`POSES`' four,
+    // then the mirror), as measured at the ε the rows run at: at
+    // `Interval` only, mirrored at every ε but `1e-6`, and at non-dyadic
+    // coordinates at the default.
+    let eps = tol().eps();
+    let at_budget = |pose: usize| {
+        SCALAR == "Interval"
+            && match pose {
+                3 => eps == 1e-9,
+                4 => eps != 1e-6,
+                _ => false,
+            }
+    };
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (what, body, faces) in every_pose(bands) {
+        for (pose, (what, body, faces)) in every_pose(bands).into_iter().enumerate() {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -473,7 +534,9 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                // The whole body: an edge of `S` within the band of `P` is
+                // found by name before any pair is walked.
+                1 => (Reads::InBand("P", false), Reads::PartInBand("S", "P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);
@@ -481,6 +544,14 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 pair.holds(&verdict, &faces),
                 "{what}, P against T: {verdict:?}, not {pair:?}"
             );
+            if which == 1 {
+                let step = Reads::InBand("P", at_budget(pose));
+                let verdict = ask(&body, &faces, &["P", "stepR"]);
+                assert!(
+                    step.holds(&verdict, &faces),
+                    "{what}, P against stepR: {verdict:?}, not {step:?}"
+                );
+            }
             let verdict = ask(&body, &faces, &[]);
             assert!(
                 whole.holds(&verdict, &faces),
@@ -514,4 +585,64 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     let verdict = ask(&body, &built.faces, &[]);
     let crosses = Reads::Crosses(["P", "stepR"]);
     assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
+}
+
+/// **A proved crossing outranks a refusal the asks hold**: the turned
+/// notch 0.03 bands over its plate, read whole with every ask refusing
+/// as spent at its budget (a stand-in, `crate::clearance::ask_stand_in`,
+/// since no natural fixture's asks spend), still crosses where it
+/// crosses without the stand-in: at `P` against `stepR`, or under an ε
+/// of `1e-10` at `P` against `T`, which the walk meets first there
+/// ([`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]).
+/// The asks' refusal is held while the pair is walked, and the walk's
+/// crossing is the verdict. Red if a budget refusal is refused at once
+/// instead of held (`budget_not_held`): the body then reads that
+/// refusal.
+#[test]
+fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
+    let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
+    let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
+    let body = crate::test_support::finished(&what, built.body, tol());
+    let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+    let crosses = if tol().eps() < 1e-10 {
+        Reads::Crosses(["P", "T"])
+    } else {
+        Reads::Crosses(["P", "stepR"])
+    };
+    assert!(
+        crosses.holds(&verdict, &built.faces),
+        "{what}, every ask refusing: {verdict:?}, not {crosses:?}"
+    );
+}
+
+/// **A refusal the asks hold is never lifted by the walk**: the notch's
+/// control, its rim five bands over `P`, which reads `Embedded` in every
+/// pose without the stand-in, read whole with every ask refusing as
+/// spent at its budget (`crate::clearance::ask_stand_in`), as built and
+/// turned: the walk certifies every pair, and the verdict is the held
+/// refusal, spent at the asks' budget, never `Embedded`. Red if the hold
+/// is dropped where the walk certifies (the held refusal left out of the
+/// verdict): the body then reads `Embedded`.
+#[test]
+fn a_refusal_the_asks_hold_is_never_lifted_by_the_walk() {
+    for pose in [POSES[0], POSES[1]] {
+        let built = the_revolved_notch(5.0 * band() / sine(), pose);
+        let what = format!("the notch 5 bands over P, {}, at {SCALAR}", pose.name);
+        let body = crate::test_support::finished(&what, built.body, tol());
+        assert!(
+            matches!(ask(&body, &built.faces, &[]), Embedding::Embedded),
+            "{what}: the control is embedded"
+        );
+        let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+        assert!(
+            matches!(
+                verdict,
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: crate::clearance::CellBudget::RunCuts { .. },
+                    ..
+                })
+            ),
+            "{what}, every ask refusing: {verdict:?}"
+        );
+    }
 }
