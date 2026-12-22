@@ -261,11 +261,13 @@ the carrier's signed forms over a piece are read by it once
 (`forms_along`), from above for a head and `Near`'s premise and from
 below for a part's floor (`off_carrier_along`).
 
-The station arm, the plane chart-box arm and `foot_on` are gone. One
-reach is lost with `foot_on`: it gave the middle arm a point of an
-ellipse edge, and nothing does now. The lens section's ellipse edge,
-read against the other plane, stopped at `2.1e-8` and stops at `1.1e-8`,
-the vertex's reach; its verdict is the same.
+The station arm, the plane chart-box arm and `foot_on` are gone.
+`foot_on` gave the middle arm a point of an ellipse edge, and nothing
+does now. No reach was lost with it on the lens section, whose ellipse
+edge is the one the baseline reads: at f64 its head against the other
+plane stops at parameter `2.0755e-8` before and after, in all four poses,
+which is a chord of `1.1e-8` (the radius is 0.53), the vertex's reach.
+The baseline's `2.1e-8` in table (a) is that parameter, not a chord.
 
 **A defect found on the way, in item 4's projection.** `plane_feet` read
 a projection as a hull only where its chord's length was not decided

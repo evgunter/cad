@@ -3590,7 +3590,7 @@ mod rows {
     ///
     /// On a drum's wall, the cylinder of radius ½ over `z ∈ [0, 1]`,
     /// **the surface** again, the piece placed by itself: a ruling
-    /// `0.5 L` out over `z ∈ [0.2, 0.8]`, and one from `0.2` to `1e-6`
+    /// `0.5 L` out over `z ∈ [0.2, 0.8]`, and one from `0.2` to `100 L`
     /// short of the rim: within; one across the rim, and one past it:
     /// not.
     ///
@@ -3662,7 +3662,7 @@ mod rows {
             ),
             ("a plane, outside", &cube, over(1.2, 1.5, 0.5), false),
             ("a wall, inside", &drum, ruling(0.2, 0.8), true),
-            ("a wall, to its rim", &drum, ruling(0.2, 1.0 - 1e-6), true),
+            ("a wall, to its rim", &drum, ruling(0.2, 1.0 - 100.0 * level), true),
             ("a wall, across its rim", &drum, ruling(0.8, 1.2), false),
             ("a wall, past its rim", &drum, ruling(1.2, 1.5), false),
         ];
