@@ -133,8 +133,10 @@
 //! within a few ulps of the chart of an edge or a pole both hold, and
 //! sets the reading `Reading::Clear` on that alone. Its concessions are
 //! its clusters' widths beside a shared meridian, the polar slivers at a
-//! shared pole, and the station's placement by the point door, at the
-//! band. A touching pair of those faces that the departure splits is
+//! shared pole, and the station's placement: by the point door, at the
+//! band, or where the door puts it neither in the face nor off it, by the
+//! face's rows in the chart, with no slack
+//! ([`crate::injective::SphereChain::places_off`]). A touching pair of those faces that the departure splits is
 //! certified on the same reading.
 //!
 //! # No ε here, and the funnelled compares
@@ -3599,11 +3601,7 @@ where
                     Some((near, la, lb, false))
                 } else if !same
                     && !{
-                        let region = &mut self.region;
-                        let mut door = |side_b: bool, p: (f64, f64)| {
-                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-                            region.station(side_b, index, w, p)
-                        };
+                        let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
                         distance_clears(
                             &mut self.locals,
                             &task,
@@ -4370,8 +4368,10 @@ impl LocalMemo {
 /// motion, so each window's carrier is the one its boundary is lifted on
 /// and its point door reads. A column's station is placed off a face by
 /// its point door, and where the door places it neither on the face nor
-/// off it, by the face's chart ([`injective::SphereChain::places_off`]);
-/// a station the door places on the face is not read by the chart.
+/// off it, by the face's chart ([`injective::SphereChain::places_off`],
+/// whose docs state its premise). So a station the door places on an edge
+/// or a vertex, within the band of it, is decided by the face's rows; one
+/// it places in the face is not read by the chart.
 /// `false` for one face, a capped cell (its enclosure holds a cap the
 /// chart does not), and two carriers that are not one sphere as values.
 fn one_sphere<T: Real>(
@@ -4397,20 +4397,14 @@ fn one_sphere<T: Real>(
     ) else {
         return false;
     };
-    let chains = (
-        locals.chain(false, task.i, x),
-        locals.chain(true, task.j, y),
-    );
     let mut off = |side_b: bool, p: (f64, f64)| match door(side_b, p) {
         Some(FaceContainment::Out) => true,
         Some(FaceContainment::In) => false,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
-            let (chain, w) = if side_b {
-                (&chains.1, y)
-            } else {
-                (&chains.0, x)
-            };
-            chain.as_ref().is_some_and(|c| c.places_off(&w.boundary, p))
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            locals
+                .chain(side_b, index, w)
+                .is_some_and(|c| c.places_off(p))
         }
     };
     injective::one_sphere_meets_on_shared(
@@ -16456,7 +16450,7 @@ mod one_chart_rows {
         );
         let chain = crate::injective::sphere_chain(&x.boundary).expect("the lune's chain");
         assert!(
-            chain.places_off(&x.boundary, station),
+            chain.places_off(station),
             "the lune's chart places the station off it"
         );
         let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
@@ -16478,7 +16472,7 @@ mod one_chart_rows {
         let (body, face, _) = lune();
         let x = window_of(&body, face, Which::First, None).unwrap();
         let chain = crate::injective::sphere_chain(&x.boundary).expect("the lune's chain");
-        let off = |u: f64| chain.places_off(&x.boundary, (u, -0.45));
+        let off = |u: f64| chain.places_off((u, -0.45));
         for u in [1.0, 1.0 + TAU, 1.0 - TAU] {
             assert!(!off(u), "u = {u} lies in a copy of the lune");
         }
@@ -16489,7 +16483,7 @@ mod one_chart_rows {
         turned.sense = !turned.sense;
         let against = crate::injective::sphere_chain(&turned).expect("the turned chain");
         assert!(
-            !against.places_off(&turned, (2.5, -0.45)),
+            !against.places_off((2.5, -0.45)),
             "a loop running against its face's sense"
         );
     }
@@ -16510,8 +16504,9 @@ mod one_chart_rows {
         let y = window_of(&body, other, Which::Second, None).unwrap();
         let east = |chain: &crate::injective::SphereChain| {
             chain
-                .rects()
+                .boxes()
                 .into_iter()
+                .map(|(r, _)| r)
                 .filter(|&((u0, u1), (v0, v1))| {
                     let near = |u: f64| ((u - 1.9) - ((u - 1.9) / TAU).round() * TAU).abs() < 1e-3;
                     near(u0) && near(u1) && v0 <= -0.45 && -0.45 <= v1
@@ -16523,16 +16518,91 @@ mod one_chart_rows {
         for w in [&x, &y] {
             let chain = crate::injective::sphere_chain(&w.boundary).expect("a chain");
             assert!(
-                !chain.places_off(&w.boundary, (east(&chain), -0.45)),
+                !chain.places_off((east(&chain), -0.45)),
                 "on the box's east edge, {:?}",
                 w.face
             );
         }
         let chain = crate::injective::sphere_chain(&x.boundary).expect("the lune's chain");
         assert!(
-            chain.places_off(&x.boundary, (east(&chain).next_up(), -0.45)),
+            chain.places_off((east(&chain).next_up(), -0.45)),
             "an ulp east of the lune's boxes"
         );
+    }
+
+    /// **A station its door does not decide is placed by its own face's
+    /// chart.** Cells of both faces beside the meridian `u = 1.9`, no row
+    /// in them, so the one column between them; the door says one face
+    /// holds its station and does not decide the other, so the pair is
+    /// read exactly where the other face's chart places it off.
+    /// - `u ∈ [1.95, 2.0]`, in the rest: the lune's chart does.
+    /// - `u ∈ [1.7, 1.8]`, in the lune: the rest's chart does.
+    ///
+    /// *Breaks if* a face's station is read against the other face's
+    /// chart.
+    #[test]
+    fn a_station_is_placed_by_its_own_faces_chart() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        for (u, holds_b, what) in [
+            ((1.95, 2.0), true, "off the lune, by the lune's chart"),
+            ((1.7, 1.8), false, "off the rest, by the rest's chart"),
+        ] {
+            let v = (-0.5, -0.4);
+            let cells = (Cell::on(&x, u, v), Cell::on(&y, u, v));
+            let mut place = |b: bool, _| (b == holds_b).then_some(FaceContainment::In);
+            assert!(read(&x, &y, cells, &mut place), "{what}");
+        }
+    }
+
+    /// **Beside a curved row the chart places a station once the row's
+    /// boxes are halved clear of it, whichever way the loop runs the row,
+    /// and never one the door holds in the face.** The lune charted 0.3
+    /// and 1 off its own axis, its rows closed forms read as piece boxes.
+    /// The stations are the four corners, a tenth in, of every fourth
+    /// piece's box: each lies in the box, so only halving clears it, and
+    /// two of the four lie across the row from the other two. On each
+    /// lune some are placed beside a row the loop runs forward, and some
+    /// beside one it runs back. The rest of the sphere, the unbounded side
+    /// of its loop in such a chart, is asked too, and none of its stations
+    /// is placed.
+    ///
+    /// *Breaks if* a piece is not halved, its halves or a backward row's
+    /// pieces are read out of the loop's order, or a face on the unbounded
+    /// side of its loop is read.
+    #[test]
+    fn beside_a_curved_row_the_chart_places_what_halving_clears() {
+        for tilt in [0.3, 1.0] {
+            let (body, face, other) = lune_tilted(tilt);
+            for f in [face, other] {
+                let w = window_of(&body, f, Which::First, None).unwrap();
+                let chain = crate::injective::sphere_chain(&w.boundary).expect("a chain");
+                let mut placed = [0usize; 2];
+                let pieces = chain.boxes().into_iter().filter_map(|(r, p)| Some((r, p?)));
+                for (((u0, u1), (v0, v1)), plus) in pieces.step_by(4) {
+                    for (s, t) in [(0.1, 0.1), (0.9, 0.1), (0.1, 0.9), (0.9, 0.9)] {
+                        let q = (u0 + (u1 - u0) * s, v0 + (v1 - v0) * t);
+                        if chain.places_off(q) {
+                            placed[usize::from(plus)] += 1;
+                            assert_ne!(
+                                door(&body, f, q),
+                                Some(FaceContainment::In),
+                                "tilt {tilt}, {f:?}: {q:?} is in the face"
+                            );
+                        }
+                    }
+                }
+                if f == face {
+                    assert!(
+                        placed.iter().all(|&n| n > 0),
+                        "tilt {tilt}: beside a row run back, and one run forward: {placed:?}"
+                    );
+                } else {
+                    assert_eq!(placed, [0, 0], "tilt {tilt}: the rest of the sphere");
+                }
+            }
+        }
     }
 
     /// **Two faces of one carrier that overlap, or cells the chart folds,
