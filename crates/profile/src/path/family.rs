@@ -136,7 +136,7 @@ use crate::gate::Gate;
 use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
-use super::program::{ArcData, ClosedLoop, Step, Target};
+use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
     Core, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
@@ -247,7 +247,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
         // The carrier run to the anchor follows the fillet arc
         // tangentially by construction, so the arc's outgoing joint is
         // declared exactly when that run exists; on an exact fit the
@@ -282,8 +282,11 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // fillet arc's — the segment actually behind the tip. The two
         // circles are tangent there by construction, so the direction
         // agrees between them to the band.
-        core.not_drawn(PieceRole::RunOut)?;
         let head = core.head()?;
+        core.not_drawn(
+            PieceRole::RunOut,
+            PieceEmission::on_side(head, arc_fillet::SideCarrier::Circle { centre, winding }),
+        )?;
         let end_dir = carrier_tangent(head, centre, winding, band)?;
         let chord = (head - trims.t1).norm_squared().sqrt();
         leg_end_tip(head, end_dir, trims.arc.radius.min(chord))
@@ -338,7 +341,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
         Ok(trims)
     })?;
     let radius = (start_pos - centre).norm_squared().sqrt();
@@ -380,7 +383,13 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
                 Emitted::ArcLeg(Drawn::Arc(trims.fillet().decided())),
                 PieceRole::Arc,
             )?;
-            core.not_drawn(PieceRole::RunOut)?;
+            core.not_drawn(
+                PieceRole::RunOut,
+                PieceEmission::on_side(
+                    start_pos,
+                    arc_fillet::SideCarrier::Circle { centre, winding },
+                ),
+            )?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
@@ -633,6 +642,11 @@ pub struct RadiusArrival<T: Real> {
 }
 
 impl<T: Real> RadiusArrival<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the arrival's spec is bound and both binders are still free.
     ///
     /// The banner above this state's declaration says why every
@@ -657,6 +671,11 @@ pub struct RadiusArrivalAt<T: Real> {
 }
 
 impl<T: Real> RadiusArrivalAt<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the anchor this state bound is the last of them.
     ///
     /// The banner above this state's declaration says why every
@@ -681,6 +700,11 @@ pub struct RadiusArrivalDir<T: Real> {
 }
 
 impl<T: Real> RadiusArrivalDir<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the director this state bound is the last of them.
     ///
     /// The banner above this state's declaration says why every
@@ -863,6 +887,11 @@ impl<T: geom_core::Decide> ViaArrival<T> {
 }
 
 impl<T: Real> ViaArrival<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the arrival's anchor came with the spec, so the last step is the verb that opened it.
     ///
     /// The banner above this state's declaration says why every
@@ -911,6 +940,11 @@ pub struct ViaArrivalStart<T: Real> {
 }
 
 impl<T: Real> ViaArrivalStart<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the closing arrival's spec is bound and the director is still free.
     ///
     /// The banner above this state's declaration says why every
