@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
+use step_import::InterpretationReading;
 use step_import::{ImportOptions, StepImportError, import_step};
 
 fn box_step() -> String {
@@ -170,7 +171,8 @@ fn a_vertex_at_the_conic_centre_is_a_residual_refusal_not_a_finiteness_one() {
         }) => {
             assert_eq!(id, 22, "the centre vertex is the offender");
             assert_eq!(
-                reading, "step_vertex_built",
+                reading,
+                InterpretationReading::VertexBuilt,
                 "the vertex's own reading refuses"
             );
             assert!(
