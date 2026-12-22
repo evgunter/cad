@@ -3,7 +3,7 @@
 # number or point. ONE home; ci.yml's `lint` job runs every gate in this
 # directory.
 #
-# THE RULE it serves (`crates/geom-core/README.md`, "Float rounding"): a
+# THE RULE it serves (`crates/geom-core/README.md`, "Levers and extents"): a
 # verdict's lever arm is built only from its sources, and the consumed
 # extent it is read off "never from a length a caller vouches for".
 #

@@ -1473,7 +1473,7 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// caller's: a turn out of `vertex` along the edge's tangent stands
     /// off by the turn times this length only where the edge runs
     /// straight out of `vertex`, a line edge leaving it
-    /// (`crates/geom-core/README.md`, "Float rounding").
+    /// (`crates/geom-core/README.md`, "Levers and extents").
     #[must_use]
     pub fn of_edge(
         carrier: &Curve3<T>,
@@ -2283,7 +2283,7 @@ impl<T: Real> Reach<T> {
     /// **The pivot on the line `axis` the reach is read at**: the origin
     /// of the tilt bound its lever meters, not a claim about the region,
     /// so any point of the axis is sound provided the datum and its
-    /// lever are read at it (`geom-core`'s README, "Float rounding").
+    /// lever are read at it (`geom-core`'s README, "Levers and extents").
     ///
     /// - [`Self::Face`]: the foot of its own `at`, which its measures are
     ///   read from.
