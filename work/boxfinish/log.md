@@ -5517,3 +5517,15 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - nextest.toml still gives the two rows at 0.84 s and 0.90 s, so retime them (13.5 s and 7.6 s on the merge) and consider the slow set.
 
 PR 9751 now merges main as the second of the two `curve_pair` PRs.
+
+**2026-12-22 18:15Z — PR 9751, reviewer 2's delta read.**
+- **Nothing beyond D1, which it reproduced independently.**
+  - The cylinder lanes agree at all three scalars on 17 pairs × 2 axes × 2 premises, with 0 escalations.
+  - Cost at n=256: no large regression.
+  - The deletion passes msolve14 20 of 20 in 84 s.
+- **Its D1 reading:** the drive still bisects on it (`Unsettled::Failed`), so the harm is a lost cue, not a wrong answer. Main refused these boxes with 0 escalations too.
+- **Added to the D1 pass:**
+  - an `Escalated` report, so that `chart_region_finding` classes the refused box CensusEscalated rather than CensusUnsupported;
+  - two f64 answers that move outside the suites, both improvements, to go in the body;
+  - F58's "reads any pair" text goes with F58;
+  - `FaceUv::first_row`'s "every scalar" doc against `held_axis`'s `exact_zero`, with the site added to the zero-trig row.
