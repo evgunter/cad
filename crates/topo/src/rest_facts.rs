@@ -16,6 +16,10 @@
 //! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
 //!   leave it along one ray, decided apart one order down
 //!   ([`crate::tied_vertex`]).
+//! - **An edge along a face at a vertex** ([`EdgeAlongFace`]): each edge
+//!   that leaves the vertex in a face's tangent plane, inside its corner,
+//!   its bend off the face decided one order down
+//!   ([`crate::edge_in_corner`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //!
@@ -87,6 +91,77 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) parting_dir: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
     pub(crate) horn: Option<Horn<T>>,
+}
+
+/// **An edge that leaves a vertex along a face, inside the face's corner
+/// there, decided off it one order down** (`[topology.tiers]`, "an edge
+/// and a face at a vertex"): at a distance `s` along [`Self::ray`] the edge
+/// stands `κ_rel·s²/2` off the face toward its outward normal, that sagitta
+/// decided past the band at [`Self::arm`]. A tie of its own kind, beside
+/// [`TiedVertex`]'s two edges.
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeAlongFace<T: geom_core::Real> {
+    pub(crate) side: HalfEdgeKey,
+    pub(crate) edge: EdgeKey,
+    pub(crate) from_start: bool,
+    pub(crate) face: FaceKey,
+    pub(crate) ray: geom_core::Vec3<T>,
+    pub(crate) normal: geom_core::Vec3<T>,
+    pub(crate) kappa_rel: T,
+    pub(crate) arm: Lever<T>,
+}
+
+impl<T: geom_core::Real> EdgeAlongFace<T> {
+    /// The half-edge leaving the vertex.
+    #[must_use]
+    pub fn side(&self) -> HalfEdgeKey {
+        self.side
+    }
+
+    /// Its edge.
+    #[must_use]
+    pub fn edge(&self) -> EdgeKey {
+        self.edge
+    }
+
+    /// Whether it leaves the vertex at its edge's start.
+    #[must_use]
+    pub fn from_start(&self) -> bool {
+        self.from_start
+    }
+
+    /// The face it leaves along.
+    #[must_use]
+    pub fn face(&self) -> FaceKey {
+        self.face
+    }
+
+    /// The edge's unit direction out of the vertex.
+    #[must_use]
+    pub fn ray(&self) -> geom_core::Vec3<T> {
+        self.ray
+    }
+
+    /// The face's outward unit normal at the vertex.
+    #[must_use]
+    pub fn normal(&self) -> geom_core::Vec3<T> {
+        self.normal
+    }
+
+    /// The edge's curvature toward [`Self::normal`] less the face's own
+    /// along the ray: positive where the edge bends off the face's outer
+    /// side, negative where it bends in behind it.
+    #[must_use]
+    pub fn kappa_rel(&self) -> T {
+        self.kappa_rel
+    }
+
+    /// The arm it was decided at: the shortest of the edge's extent and
+    /// the corner's two sides', from below.
+    #[must_use]
+    pub fn arm(&self) -> Lever<T> {
+        self.arm
+    }
 }
 
 /// **A tie that is one face's corner**: the face, whether it is the horn
@@ -188,6 +263,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    edges_along: SecondaryMap<VertexKey, Vec<EdgeAlongFace<T>>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
     /// its span, at every member at the body's scalar.
@@ -373,6 +449,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            edges_along: SecondaryMap::new(),
             records: RecordTies::default(),
             on_plane: SecondaryMap::new(),
         }
@@ -561,6 +638,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
+    pub(crate) fn keep_edge_along(&mut self, vertex: VertexKey, fact: EdgeAlongFace<T>) {
+        if !self.edges_along.contains_key(vertex) {
+            self.edges_along.insert(vertex, Vec::new());
+        }
+        self.edges_along[vertex].push(fact);
+    }
+
     /// **These facts on the aggregate `dst` their body `src` was grafted
     /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
     /// key re-keyed to the one the graft minted for it. A tie's sides are
@@ -611,6 +695,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             vertex_runs,
             singular,
             ties,
+            edges_along,
             on_plane,
             // Re-derived over the graft's own records at its gate
             // (`AtRestBody::read_ties`), never carried from an arrival.
@@ -663,6 +748,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .collect();
             grafted.ties.insert(vertex(v), ties);
         }
+        for (v, facts) in edges_along {
+            let facts = facts
+                .iter()
+                .map(|fact| EdgeAlongFace {
+                    side: side(fact.side),
+                    edge: edge(fact.edge),
+                    face: face(fact.face),
+                    ..*fact
+                })
+                .collect();
+            grafted.edges_along.insert(vertex(v), facts);
+        }
         grafted
     }
 
@@ -690,6 +787,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             vertex_runs,
             singular,
             ties,
+            edges_along,
             // Re-derived over the graft's own records at its gate
             // (`AtRestBody::read_ties`), never carried from an arrival.
             records: _,
@@ -700,6 +798,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.vertex_runs, vertex_runs);
         into(&mut self.singular, singular);
         into(&mut self.ties, ties);
+        into(&mut self.edges_along, edges_along);
         into(&mut self.on_plane, on_plane);
     }
 
@@ -754,7 +853,20 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     };
                     tie.sides = [mate(b)?, mate(a)?];
                     tie.edges = [tie.edges[1], tie.edges[0]];
+                    // Each edge leaves the vertex at the end it did.
+                    tie.from_start = [tie.from_start[1], tie.from_start[0]];
                 }
+            }
+        }
+        for (_, facts) in &mut moved.edges_along {
+            for fact in facts {
+                fact.ray = map.transform_vec(fact.ray);
+                fact.normal = map.transform_vec(fact.normal);
+                fact.side = crate::validate::mate(body, fact.side).ok_or(
+                    crate::TransformError::Corrupt {
+                        found: "an edge along a face with no mate",
+                    },
+                )?;
             }
         }
         Ok(moved)
@@ -780,7 +892,19 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 }
             }
         }
+        for (_, facts) in &mut turned.edges_along {
+            for fact in facts {
+                fact.ray = map.transform_vec(fact.ray);
+                fact.normal = map.transform_vec(fact.normal);
+            }
+        }
         turned
+    }
+
+    /// The edges that leave `vertex` along a face, inside its corner.
+    #[must_use]
+    pub fn edges_along(&self, vertex: VertexKey) -> &[EdgeAlongFace<T>] {
+        self.edges_along.get(vertex).map_or(&[], Vec::as_slice)
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along

@@ -1632,6 +1632,7 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
                     }
                 };
                 no("sides", c.sides() == f.sides());
+                no("from_start", c.from_start() == f.from_start());
                 no("ray (signed)", close(c.ray(), f.ray()));
                 no("across", close(c.across(), f.across()));
                 no("parting", close(c.parting(), f.parting()));

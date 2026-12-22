@@ -477,14 +477,40 @@ fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
 
 /// [`read`] of the pair `faces`.
 fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
-    let band = Band::linear(tol()).unwrap();
     let geometric = crate::geometric(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
+    ask(built, &geometric, faces)
+}
+
+/// **[`read_pair`] of a body tier 3 refuses for an edge along a face at a
+/// vertex** ([`crate::ValidationError::EdgeAlongFaceUnread`]) and for
+/// nothing else, on the facts it kept: a tongue whose tip hangs in the band
+/// over `A` is closed there by an edge that never leaves the band of `A` or
+/// `B`, so the body is refused before the question is asked. The row reads
+/// the question's own answer to the same nearness.
+fn read_pair_refused_along(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
+    let geometric = crate::test_support::geometric_but(&built.body, tol(), |findings| {
+        !findings.is_empty()
+            && findings
+                .iter()
+                .all(|e| matches!(e, crate::ValidationError::EdgeAlongFaceUnread { .. }))
+    })
+    .unwrap_or_else(|e| panic!("{what}: tier 3 refuses an edge along a face alone: {e:?}"));
+    ask(built, &geometric, faces)
+}
+
+/// The door's answers for the pair `faces` and for every face.
+fn ask(
+    built: &Built,
+    geometric: &crate::Geometric<'_, T>,
+    faces: [&str; 2],
+) -> (Embedding, Embedding) {
+    let band = Band::linear(tol()).unwrap();
     let pair = faces.map(|name| built.faces[name]).to_vec();
     let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
     (
-        crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
-        crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
+        crate::clearance::embedded(geometric, pair, band, budgets()).verdict,
+        crate::clearance::embedded(geometric, all, band, budgets()).verdict,
     )
 }
 
@@ -1114,7 +1140,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
     }
     for (what, built) in bodies {
-        let (pair, body) = read_pair(what, &built, ["A", "B"]);
+        let (pair, body) = read_pair_refused_along(what, &built, ["A", "B"]);
         assert!(
             names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
@@ -1187,7 +1213,7 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
     let built = the_notched_tongue(h);
-    let (pair, body) = read_pair("the notched tongue", &built, ["A", "B"]);
+    let (pair, body) = read_pair_refused_along("the notched tongue", &built, ["A", "B"]);
     assert!(
         names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"

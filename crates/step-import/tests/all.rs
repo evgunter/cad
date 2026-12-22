@@ -51,6 +51,8 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "a_blade_over_a_floor.rs"]
+mod a_blade_over_a_floor;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
 mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 #[path = "a_certified_body_measures_only_itself.rs"]

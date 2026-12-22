@@ -1992,6 +1992,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
+                "EdgeAlongFaceUnread",
+                ValidationError::EdgeAlongFaceUnread {
+                    vertex,
+                    edge,
+                    face,
+                    cause: crate::TieRefused::InBand(cause),
+                },
+            ),
+            (
                 "CensusEscalated",
                 ValidationError::CensusEscalated { cause },
             ),
@@ -2189,6 +2198,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::TiedVertexUnread {
                 vertex,
                 edges: [edge, edge],
+                cause,
+            },
+        ));
+    }
+    for (name, cause) in [
+        ("Unread", crate::TieRefused::Unread),
+        (
+            "Narrow(Zero)",
+            crate::TieRefused::Narrow(crate::TieGap::Zero),
+        ),
+    ] {
+        s.push((
+            format!("EdgeAlongFaceUnread/{name}"),
+            ValidationError::EdgeAlongFaceUnread {
+                vertex,
+                edge,
+                face,
                 cause,
             },
         ));

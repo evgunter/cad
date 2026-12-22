@@ -195,7 +195,9 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
             x.facts.vertex_run(x.face, sa.vertex),
             y.facts.vertex_run(y.face, sb.vertex),
         ) && x.facts.ties(sa.vertex).is_empty()
-            && y.facts.ties(sb.vertex).is_empty())
+            && y.facts.ties(sb.vertex).is_empty()
+            && x.facts.edges_along(sa.vertex).is_empty()
+            && y.facts.edges_along(sb.vertex).is_empty())
         {
             return false;
         }
