@@ -50,11 +50,10 @@ fn walk(
     super::method(&Span::new(&carrier, span), surface, band)
 }
 
-/// The arc an end's meeting stands for ([`super::Bracket::reach`]):
-/// `None` for a crossing's bracket, or an end proved the root itself.
+/// The arc an end's meeting stands for; `None` for a crossing's bracket.
 fn end_arc(held: &Held<f64>) -> Option<f64> {
     match held {
-        Held::Composite(bracket @ super::Bracket::End(..)) => bracket.reach(),
+        Held::Composite(super::Bracket::End { arc, .. }) => Some(*arc),
         _ => None,
     }
 }
@@ -82,7 +81,7 @@ fn bracket(held: &Held<f64>) -> (f64, f64) {
 /// continuation's chord in the band's gap (DL5.2). Red where an end's
 /// meeting is the end alone.
 #[test]
-fn a_refused_start_holds_the_crossing_inside_the_span() {
+fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
     let fx = thin_ring(Tol::witness());
     assert_eq!(
         exact_root(&fx.0, &fx.1, (0.369, 0.371)),

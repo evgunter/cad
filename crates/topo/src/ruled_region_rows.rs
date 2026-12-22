@@ -1932,8 +1932,8 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
     );
 }
 
-/// Review of PR 9771: **an end read ON whose edge flattens toward it
-/// carries a reach short of the crossing it stands for.** A polynomial
+/// **An end read ON whose edge flattens toward it lands with a reach that
+/// holds the crossing it stands for.** A polynomial
 /// edge along the ruling, `y = a((t - m)^p - (r0 - m)^p)`, crosses the
 /// ruling's plane at height `0.8`, its span starting `0.15` m past that,
 /// `0.95` of the band's zero off the plane. The contract is
@@ -1971,7 +1971,8 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
             .ruling(foot(&region, wall(0.0, 0.3)), true, true)
             .expect("the leg builds");
         let got = crate::region::landings(&region, &spline, &leg, b());
-        let Ok(landed) = got else { continue };
+        let landed = got.unwrap_or_else(|why| panic!("degree {p}: the end lands: {why:?}"));
+        assert_eq!(landed.len(), 1, "degree {p}: one landing");
         for (at, _, _) in landed {
             let (y, reach) = at.into_parts();
             let apart = (y - truth).norm();

@@ -137,7 +137,7 @@ pub(super) enum EveryCandidate {
 impl<T: Real> Along<T> {
     /// A bracket stated whole: the carrier's length `arc` over the
     /// parameters `over`, which hold every candidate.
-    fn whole(arc: T, over: (T, T)) -> Self {
+    pub(super) fn whole(arc: T, over: (T, T)) -> Self {
         Self {
             arc,
             over: super::ascending(over),
@@ -183,12 +183,11 @@ impl<T: Real> Held<T> {
     }
 
     /// How far along the carrier another candidate could stand from the
-    /// proposed one: the bracket's length, or a span end's arc (`None`: a
-    /// touch's, never proposed).
-    pub(crate) fn reach(&self) -> Option<T> {
+    /// proposed one: the bracket's length, or a span end's arc.
+    pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => Some(self.along().arc),
+            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => self.along().arc,
         }
     }
 
@@ -607,7 +606,12 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::End(t, None))
+        let end = super::composite::Bracket::End {
+            at: t,
+            run: (t, t),
+            arc: T::zero(),
+        };
+        Self::stated_within(carrier, t, end)
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -723,7 +727,20 @@ impl<T: Real> Place<T> {
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Solved { .. } => None,
-            Self::Proposed(found) => found.held.reach(),
+            Self::Proposed(found) => Some(found.held.reach()),
+        }
+    }
+
+    /// The parameters from a span end into the span that a ring
+    /// composite's meeting at that end stands for, ascending, on the value
+    /// channel; `None` for any other place.
+    pub(super) fn end_run(&self) -> Option<(T::Value, T::Value)> {
+        match self {
+            Self::Proposed(Proposal {
+                held: Held::Composite(super::composite::Bracket::End { run: (lo, hi), .. }),
+                ..
+            }) => Some((lo.without_tangent(), hi.without_tangent())),
+            _ => None,
         }
     }
 

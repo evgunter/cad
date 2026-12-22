@@ -25,8 +25,8 @@ SPLICE's `one-owner-of-an-end` (PR 9688) deletes `classify::window_at_an_end` an
 
 ## 2026-12-22: answered by PR 9688; read against it (unit `a-recorded-end-is-crosss-meeting`)
 
-PR 9688 (`crates/geom-brep/README.md`, merged 2026-12-21) settles the question this row asks: "What an end owns is `cross`'s answer", and a vertex's record only agrees (`curve_face::ends_agree`). `window_at_an_end` is gone, and `edge_roots` refuses on any window. With the SCALAR unit above, an end the composite walk reads ON is now `cross`'s meeting rather than a window, so the composite's end windows left are those of an end it could not read ON. The other two readers ask a different question, now said at each site:
-- `carrier_distance::departure` asks the side past every meeting a touch or tangency window at the end may hold. It holds no vertex record, so `ends_agree` has nothing to check for it.
+PR 9688 (`crates/geom-brep/README.md`, merged 2026-12-21) settles the question this row asks: "What an end owns is `cross`'s answer", and a vertex's record only agrees (`curve_face::ends_agree`). `window_at_an_end` is gone, and `edge_roots` refuses on any window. With the SCALAR unit above, an end the composite walk reads ON is now `cross`'s meeting rather than a window, so the composite's end windows left are those of an end it could not place. The other two readers ask a different question:
+- `carrier_distance::departure` starts past the run an end's meeting stands for, and asks the side past every meeting a touch or tangency window at the end may hold. It holds no vertex record, so `ends_agree` has nothing to check for it.
 - `region::landings`' gate asks where a window's root stands against the leg, not what the edge's end owns.
 
 Neither calls `ends_agree`, so no dropped-call row applies. With that reading the row can close.
