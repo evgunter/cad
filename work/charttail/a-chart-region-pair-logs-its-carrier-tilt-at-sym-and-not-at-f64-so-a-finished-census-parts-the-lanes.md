@@ -4,6 +4,7 @@ kind: issue
 title: A chart-region pair logs chart_region_carrier_tilt at Sym<Interval> where f64 logs none, so a ⊔ whose census runs at its node parts a drive's verdict vectors
 status: open
 opened: 2026-12-06
+priority: P1
 ---
 
 Found by the gather-carries lane (BOXFINISH, PR 7723), measured on main
@@ -62,3 +63,14 @@ a lane-only shortcut decides nothing a box lane decides, as the drive's
 verdict-vector equality requires. A row pinning it is the bolted document's
 `⊔` census run at its node at both lanes, its verdict logs compared.
 (gather-carries lane)
+
+**2026-12-22: it blocks the switch's deletion, so P1** (a blocker takes
+the band of what waits on it). With the box scalars' leaf finished, every
+`⊔`'s census runs at its own door in both lanes. On
+`boxfinish/delete-sweep-leaf-switch` the bolted document's lanes log one
+vector at the nominal (13,492 decisions each at the `⊔`), and over
+`± 1e-9` on the spacing they part there: at entry 416, after
+`plane_eq_orient`, `plane_eq_offset` and `carrier_plane_reach` alike, `f64`
+logs `pcurve_line_chart_incident` where the box lane logs
+`chart_region_carrier_tilt`. The `msolve14` row above is red there and
+green on main `325afd1c27`. (BOXFINISH switch-deletion lane)
