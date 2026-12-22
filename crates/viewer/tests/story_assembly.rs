@@ -261,14 +261,14 @@ fn the_windmill_story_row() {
     assert!(
         matches!(
             PartChooser::opened(session.part_census()).offered(),
-            Err(Refusal::NoDocumentDirectory)
+            Err(Refusal::NoDocumentDirectory(_))
         ),
         "an unsaved assembly has no catalogue"
     );
     let refused = session.perform(SessionOp::AddInstance { id: tower_id });
     assert!(refused.committed.is_empty());
     assert!(
-        matches!(refused.refusal, Some(Refusal::NoDocumentDirectory)),
+        matches!(refused.refusal, Some(Refusal::NoDocumentDirectory(_))),
         "{:?}",
         refused.refusal
     );

@@ -1827,6 +1827,37 @@ impl Drafts {
         });
     }
 
+    /// **The profile the editor holds changes to**, as the document the
+    /// draft was made over spoke it: `None` where letting the draft go
+    /// loses nothing.
+    pub(crate) fn held_profile(&self) -> Option<&str> {
+        self.profile_edit
+            .as_ref()
+            .filter(|edit| edit.holds_changes())
+            .map(|edit| edit.said.as_str())
+    }
+
+    /// **The texts typed over the document and not in it**, which
+    /// [`Self::document_replaced`] drops: a value its field refused, a
+    /// name or a label typed and not committed, a number of the placement
+    /// editor's. Blank ones are among them.
+    pub(crate) fn typed_texts(&self) -> Vec<&str> {
+        let refused = self.expr_target.map(|_| self.expr_text.as_str());
+        let name = self.name_draft.as_ref().map(|draft| draft.text.as_str());
+        let rename = self.rename_draft.as_ref().and_then(|draft| {
+            let seeded = draft.seeded.as_ref().map(ToString::to_string);
+            (draft.text != seeded.unwrap_or_default()).then_some(draft.text.as_str())
+        });
+        let label = self.label_text.as_ref().map(|(_, text)| text.as_str());
+        let values = self.placement_value_edits.iter().map(|(_, text)| text);
+        let offsets = self.mate_offset_edits.iter().map(|(_, text)| text);
+        [refused, name, rename, label]
+            .into_iter()
+            .flatten()
+            .chain(values.chain(offsets).map(String::as_str))
+            .collect()
+    }
+
     /// **Undo took back the placement editor's held draft first**
     /// (`crate::tools::Tools::undo_pending`), on the placement `said`:
     /// said with the profile editor's drops, on the same channel.
@@ -3356,6 +3387,55 @@ mod tests {
         });
         let (doc, profile) = try_inserted(&doc, node, tol).expect("the square is a profile");
         (doc, Drafts::default(), profile)
+    }
+
+    /// **What a draft says it would lose**: the profile it holds changes
+    /// to, and none while it holds none; each text typed and not
+    /// committed, a rename only where it differs from the name.
+    #[test]
+    fn typed_texts_and_a_changed_profile_would_be_lost() {
+        use pncad::document::{Coord, SlotId, TargetAxis, VarId, VarName};
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        drafts.profile_edit(&doc, profile).expect("held");
+        assert_eq!(drafts.held_profile(), None, "as committed");
+        assert!(drafts.typed_texts().is_empty());
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        edit.remove_loop(0);
+        edit.changed();
+        assert_eq!(
+            drafts.held_profile(),
+            Some(crate::tree::spelled(&doc.spoken(profile)).as_str())
+        );
+
+        let var = VarId::new(0, 3);
+        let named = VarName::from_static("width");
+        let rename = |text: &str| super::RenameDraft {
+            var,
+            seeded: Some(named.clone()),
+            text: text.to_owned(),
+        };
+        drafts.rename_draft = Some(rename("width"));
+        assert!(drafts.typed_texts().is_empty(), "the name it has");
+        drafts.expr_target = Some((profile, SlotId::Distance));
+        drafts.expr_text = "3 furlongs".to_owned();
+        drafts.name_draft = Some(super::NameDraft {
+            node: profile,
+            slot: SlotId::Distance,
+            var,
+            share: false,
+            text: "depth".to_owned(),
+        });
+        drafts.rename_draft = Some(rename("breadth"));
+        drafts.label_text = Some((profile, "post".to_owned()));
+        drafts.placement_value_edits = vec![(Coord::slide(TargetAxis::X), "5 mm".to_owned())];
+        drafts.mate_offset_edits = vec![((profile, 0), "6 mm".to_owned())];
+        assert_eq!(
+            drafts.typed_texts(),
+            ["3 furlongs", "depth", "breadth", "post", "5 mm", "6 mm"]
+        );
+        drafts.document_replaced();
+        assert!(drafts.typed_texts().is_empty(), "all of them go with it");
+        assert_eq!(drafts.held_profile(), None);
     }
 
     /// **Refused text held for a profile slot is released when the

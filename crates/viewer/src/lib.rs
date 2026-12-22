@@ -137,6 +137,8 @@ pub mod forms;
 #[cfg(feature = "app")]
 mod gpu;
 #[cfg(feature = "app")]
+mod loss;
+#[cfg(feature = "app")]
 pub mod pane;
 #[cfg(feature = "app")]
 pub mod widgets;

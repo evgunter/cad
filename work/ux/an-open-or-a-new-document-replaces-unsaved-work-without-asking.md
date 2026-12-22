@@ -4,7 +4,7 @@ kind: issue
 title: New…, and Open… on the desktop, replace a document with unsaved changes without asking
 status: open
 opened: 2026-12-22
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -12,25 +12,27 @@ cost: E
 ## Finding
 
 The desktop's Open… and both builds' New… replace the open document at
-once, whether or not a file holds its changes. `Control::Open` in
-`ViewerApp::control_ui` (`crates/viewer/src/app.rs:2822`) pushes
-`SessionOp::Open` as soon as the dialog answers, and the New… form
-(`crates/viewer/src/app.rs:2788`) pushes `SessionOp::NewDocument`. Nothing
-says that the old document's changes go with it, and Undo does not bring
-the old document back.
+once, whether or not anything holds its changes. `Control::Open` in
+`ViewerApp::control_ui` (`crates/viewer/src/app.rs`) pushes
+`SessionOp::Open` as soon as the dialog answers, and the New… form pushes
+`SessionOp::NewDocument`. Closing the window asks nothing either.
 
-Closing the window, or the browser's tab, is the same loss and asks
-nothing either.
+**What that loses**, measured by the review of PR 9804
+(`the_desktop_keeps_replaced_work_only_where_there_is_a_file`,
+`crates/viewer/tests/web_files_review.rs`):
 
-The browser build's Open… does ask (`Floating::OpenFile`, drawn by
-`ViewerApp::open_file_window` in `crates/viewer/src/app/page.rs`), when
-`DocSession::unsaved` says no file holds the changes. The brief for that
-unit said to ask "as the native build does"; the native build does not.
+- A document **with a file** loses nothing it committed. Its folder's
+  history holds every edit, so opening the file again and pressing Redo
+  brings an unsaved edit back.
+- A document **never saved** is gone: no Undo, no Redo and no file
+  reaches it.
+- What a live editor holds, and text a field refused, goes in both.
 
 ## What would close it
 
-One question before any of the three doors, read from
-`DocSession::unsaved`, which both builds already have. The window the
-browser build draws can carry the desktop's Open… and New…; a tab's
-close needs the browser's own `beforeunload` prompt, and a window's needs
-eframe's close request.
+The question the browser build's Open… asks (`Floating::OpenFile`), before
+the desktop's Open…, New… in both builds, and the window's close, asked
+only where something would be lost for good. `ViewerApp::losses`
+(`crates/viewer/src/loss.rs`) is the one function that says what; it has
+yet to know that a file's folder keeps its unsaved commits. A browser
+tab's close asks already.

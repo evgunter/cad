@@ -229,9 +229,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::Reevaluate,
         SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
-        SessionOp::OpenHanded(viewer::page::HandedFile {
-            name: "no-such-document.pncad".to_owned(),
-            bytes: Err("no such file".to_owned()),
+        SessionOp::OpenHanded(viewer::docio::HandedDocument {
+            name: "handed.pncad".to_owned(),
+            doc: std::sync::Arc::new(Doc::empty_derived("handed", Tol::witness())),
         }),
         SessionOp::Save(save_to.to_path_buf()),
         SessionOp::Overwrite(save_to.to_path_buf()),

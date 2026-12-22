@@ -407,7 +407,7 @@ impl core::fmt::Display for FileName {
     }
 }
 
-/// What [`Refusal::NoDocumentDirectory`] says on a build with
+/// What [`Refusal::NoDocumentDirectory`] says of a session with
 /// `folders`: saving first is the way through only where a save lands
 /// in a folder.
 #[must_use]
@@ -621,8 +621,8 @@ pub enum Refusal {
     /// part reference to be picked from or to resolve against — the
     /// directory rule's consequence at authoring time. Its recourse
     /// rides the sentence, composed in `Display` like every other arm
-    /// here.
-    NoDocumentDirectory,
+    /// here, for the [`crate::platform::Folders`] the session has.
+    NoDocumentDirectory(crate::platform::Folders),
     /// The workspace refused — the scan (duplicate id, unreadable
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
@@ -899,7 +899,7 @@ impl Refusal {
             | Self::WrongGesture
             | Self::Io(_)
             | Self::NothingToDo { .. }
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -939,7 +939,7 @@ impl Refusal {
             | Self::Display(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -996,7 +996,7 @@ impl Refusal {
             | Self::Parse(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -1466,8 +1466,8 @@ impl Refusal {
                 say!(out, text)
             }
             Self::Range(refusal) => say!(out, Said(&**refusal, by)),
-            Self::NoDocumentDirectory => {
-                let text = no_document_directory(crate::platform::folders());
+            Self::NoDocumentDirectory(folders) => {
+                let text = no_document_directory(*folders);
                 say!(out, text)
             }
             Self::Workspace(error) => say!(

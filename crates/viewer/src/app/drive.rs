@@ -710,7 +710,7 @@ impl Driver {
     /// ([`crate::page::RecordedPage`]) rather than through a dialog.
     pub fn in_page(&mut self) -> crate::page::RecordedPage {
         let page = crate::page::RecordedPage::default();
-        self.app.page = Some(Box::new(page.clone()));
+        self.app.go_through(Some(Box::new(page.clone())));
         page
     }
 

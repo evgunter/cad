@@ -438,28 +438,45 @@ Four things are known-absent by design:
 **Files in a browser.** Where a page hands files over
 (`ViewerApp::page`, a `page::PageFiles`; `app::page::of_this_build` answers
 it on wasm32 and nothing elsewhere), four controls differ from the
-desktop's:
+desktop's. That page is the one answer to "is this a browser?":
+`ViewerApp::go_through` is its only writer and gives the session the
+matching `platform::Folders`, so a part is refused in the browser's words
+exactly where the controls are the browser's.
 
 - **Save As…** and **Save** download the document as `.pncad`: the text
   a save writes as the document's file (`docio::text`), byte for byte.
   That file loads whole by itself (GQ3: a head never depends on its
   history). The undo history and the view's free moves are not in it, and
   the button's hover says so before the click, naming only the ones the
-  document has. A download that starts counts as a save for
-  `DocSession::unsaved`; a browser reports only that it started, not that
-  the file was kept.
+  document has. A browser reports only that it took the download, not
+  that the person has the file, so the document is then held as
+  `session::Kept::Handed`: whatever would replace it asks once, in softer
+  words, that the person look in their downloads.
 - **Copy document**, which the desktop does not draw, puts the same text
   on the clipboard, and does not count as a save. A browser gives a page
   the clipboard only in a secure context, so over plain http it is
   disabled with that reason.
 - **Open…** reads a file the person chooses, up to
   `page::LARGEST_FILE`, through the loader a file on disk goes through
-  (`docio::open_handed`), so a damaged one is refused in the same words
-  and the open document stands. A file that would load asks first when
-  the open document has changes no file holds.
+  (`docio::read_handed`), so a damaged one is refused in the same words
+  and the open document stands, with any question about an earlier
+  choice. A file that loads is read once and held while its question is
+  up. One whose name no document may have (`CON.pncad`) opens untitled
+  and says why.
 
 The acts run after the frame's operations, so a field the click
 committed is in the file.
+
+**Work is never lost without the person being asked first.** `loss::losses`
+says what would be lost if the document went away, and everything here
+that asks reads it: **Open…** asks in a window that names each loss, and
+closing or reloading the tab asks through `beforeunload` while there is
+any. The browser words that second question itself, and asks it only once
+the person has clicked or typed in the page. The View pane's line on the
+document reads the same answer. While the pointer is on the question's
+window the room for its sentences keeps its height, so a press that
+commits a field, and so rewords the question, does not move the button
+from under it. Work undone and not redone is not asked about.
 
 **Evaluation runs on the main thread.** The seam takes
 `evalseam::InlineEvaluator` here instead of `ThreadEvaluator`, so a
@@ -610,7 +627,7 @@ above as well, and neither is a header edit alone.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app in a context with no window, driven by label (behind `test-support`) |
-| `app::page` | the file controls of a build that runs in a page: what Open…, Save, Save As… and Copy document do there, the question before a chosen file replaces unsaved work, and the browser's own side of it |
+| `app::page` | the file controls of a build that runs in a page: what Open…, Save, Save As… and Copy document do there, the question before a chosen file replaces work, the one before the tab closes, and the browser's own side of it |
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
@@ -636,7 +653,7 @@ vocabulary is not a forbidden import path.
 |---|---|
 | `session::select` | `Selection`, `FaceSelection`, `EdgeSelection`, `Hovered`, `Standing` — what is selected and whether it still denotes anything |
 | `session::refuse` | **every refusal vocabulary a session door raises**, each with its `Display`, the payloads and predicates that decide it, and the recourse text it spends — the rule, so that the next one sorts itself. Today that is two: `Refusal`, with its `rank`/`preferred` ladder, the composers `affordance_said`/`exists_wording`/`offer_wording` and the constructors that decide a refusal before its door runs (`self_instance`, `nothing_to_step`, `new_document_name`, `kind_fixed`), plus the `NodeKindWanted` payload and its predicates `admits`/`admits_read` and the `Step` payload `nothing_to_step` reads; and `GestureFrameFault`, why a gesture's frame — a split's plane, a pattern's picked direction or axis — could not be made from its numbers or its pick. Beside them is `SaveChoice`, the two saves a save beside the original offers, which `recourse` reads off the refusal |
-| `session::op` | `SessionOp` and `OpOutcome`, with the gesture names `SessionOp` is keyed by — `ValueGestureName`, `FreeMoveName`, `GestureName` — and `CancelDoor`; already the crate's shared vocabulary, named across the crate — drivers, panes and tool modules alike (`rg -l -e SessionOp -e OpOutcome crates/viewer/src` lists them) |
+| `session::op` | `SessionOp` and `OpOutcome`, with the gesture names `SessionOp` is keyed by — `ValueGestureName`, `FreeMoveName`, `GestureName` — `CancelDoor`, `Kept` (who holds the committed document as it stands) and `Unnamed` (a file's name no document may have); already the crate's shared vocabulary, named across the crate — drivers, panes and tool modules alike (`rg -l -e SessionOp -e OpOutcome crates/viewer/src` lists them) |
 | `session::author` | `BooleanSpec`, `PatternRuleSpec` and its `PatternDirection` (a target axis or a picked edge or face, never typed components), `PartSelectSpec` — the authoring specs and their lowering to nodes, which hold no session state at all |
 | `session::delete` | `DeleteAffordance` and `kind_census` — the delete's wording |
 | `session::range` | `RangeTarget`, `RangeReading` and the words of a `range?` run's reading |
@@ -1101,10 +1118,11 @@ neither.
 |---|---|
 | `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the placement editor's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `placement`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the graph does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (its phrase for each, `sketch::verb_phrase`, an exhaustive match), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
 | `drafts` | `Drafts`, `ProfileEdit`, `RowEdit` and `CommitFault`: the in-flight form state (`ProfileEdit` is a committed profile's program held as written, which the profile editor's step lists edit through each step's view at plain numbers, and `RowEdit` a change to the shape of one of its step lists), its defaults and the editor's loop templates, and its lowering of typed field values to `Expr`, `LoopProgram` and the profile-on-a-face form's `SessionOp` — the same layer as `session::author`, and today the larger half of it |
+| `loss` | What would be lost if the open document went away (`losses`, each a `Loss` with its sentence): changes no file holds, a download that is the only copy, what the profile or placement editor holds and has not landed, and text typed in a field that the document did not take. Every question before a document goes reads it, and so does the View pane's line on a document with no path (`standing`), so no two of them can disagree. It is handed `session::Kept`, the session's half of the answer |
 | `frame` | The per-frame policies the viewport runs, as values: hand one the values a frame holds and it answers the same way every time, with no window, no session and no process around it — which is what makes a rule about the chrome testable at all, and why the frame loop still decides WHEN to call one and no longer decides what it MEANS. What the chrome has to say and which of its two channels says it (`Subject`, `Message`, `StatusUpdate`, `RankedVerdict`, `Badge`, the doors that build one and the two that spend one — `deliver` for a policy's `StatusUpdate`, `apply` for the ranking's `RankedVerdict`, each taking only its own type, so the compiler rejects a policy's verdict at the ranked door — though a hand-built `RankedVerdict::Show` still passes, which is `work/vnews/the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors.md`), `frame_status`'s ranking over a frame's news, the badge family including `product_badge`, the draft a refused batch leaves behind (`retype_draft`), the Checks window's rows (`check_rows`, each with its finding's offers), what a folded event stream amounts to (`folded_is_a_camera_event`, `fold_status`), and what a frame says about work outstanding (`progress`). **The charter's exclusions are the half that was missing**: a concern that reads ambient process state is a function of the machine and lives in `platform`; a concern that carries state across frames is not a function of one frame and lives in `idpass`. Both are consumed here (`cursor_status` takes an `idpass::IdStep`) and neither is decided here. This row used to say the charter argues for taking each concern out of `app` and **not** for their being one module — `work/view/frame-module-has-eight-concerns-and-no-holds-row.md` owned the split that sentence deferred, and the split is taken: the charter above is now true of what is here, so the row covers the module rather than confessing that it cannot |
 | `recourse` | **What a failure offers** — the one map from a failure to the acts its recourse names that this viewer can take (`offers`, DESIGN `[one-way.places]`, "A refusal's recourse"), by exhaustive matches over every failure kind with no catch-all arm (a lint error in the module): a check's finding, a product fault and a node's own failure, each a `Ran` only `session::Current` hands out, and only while its run is the committed document's; a refused batch; and a cancel. What it answers is `Offers`: the acts drawn beside the failure — a `Commit` (one click, one undo, its op filled from what the failure carries, so a coincidence's is `SessionOp::AssertQuieting` over the kernel's own `Quieting`), a `Lead` (the form its act is authored in, filled with what the failure determines: the assertion tool seated with an interference's pair, a refused bundle's placement editor) or an `Unoffered` act no door here takes, said in words (the tolerance, read off any run by `node_words`) — and the `Heard` leads a refusal opens as it is heard (the add-variable form on a name, a held target's placement editor). `widgets::offer_controls` is the one drawer, `Drafts::take_lead` and `take_heard` the one taker each, and `ViewerApp::perform_batch` drops a drawn offer an earlier op of its frame outran |
 | `platform` | What the environment the process was started in offers the shell, read once before the first frame. Each value here — the chooser-backend verdict (`ChooserBackend`, whose `unusable` answers the reason a dialog the environment cannot put up gives for being disabled; `chooser_backend`; `chooser_backend_of` over `Zenity` and `SessionBus`), whether a document can have a folder at all (`Folders`, `folders`), the XDG preferences path (`prefs_path`, `prefs_path_in`) and the WSL probe (`running_under_wsl`) — takes the environment as its ARGUMENT, so none is a function of anything this crate holds and none can be replayed from a value a test builds. That is why they are not `frame`'s and why they are one module: `scripts/gates/no-ambient-env.sh` ratifies that the viewer's runtime environment reads have ONE home and allowlists this file as that home, and its argument against the gate's four rows is an argument about exactly these probes. A module that exists FOR the door is what makes that entry a door rather than a region inside something else |
-| `page` | Files a web page hands over, as values: a file the person chose (`HandedFile`, bounded by `LARGEST_FILE`), what the browser refused (`PageFault`), what comes back later (`PageAnswer`), and the seam they cross (`PageFiles`) with its recorder for tests (`RecordedPage`). The browser itself is `app::page`'s |
+| `page` | Files a web page hands over, as values: a file the person chose (`HandedFile`, bounded by `LARGEST_FILE`), what the browser refused (`PageFault`), what comes back later (`PageAnswer`), the seam they cross (`PageFiles`) and whether closing the page asks first, with its recorder for tests (`RecordedPage`). The browser itself is `app::page`'s |
 | `idpass` | The GPU id pass's bookkeeping: what query is outstanding, what it was asked about, how its reply travels back, and what that reply is worth when it comes (`IdQueryLog`, `IdSubject`, `IdStep`, `IdChannel`, `IdReply`, `ReadbackFault`, `IdAnswer`, `Disagreement`, `IdNews`, `compare`). The id pass is a round trip — one frame issues a query, a later frame reads the answer, and in between the cursor can move, the picture can be rebuilt and the index can be replaced — so the only thing that can say whether an answer still describes its question is state carried ACROSS frames. That is what puts it here rather than in `frame`, whose policies are values precisely so they can be replayed: everything in this module REMEMBERS, or carries what is remembered from the frame that asked to the frame that reads. That includes the reply's failure, `ReadbackFault`: `gpu` raises it, but the frame reads it and `gpu` is `app`-only, so it is named here, carrying the device's words as text and no driver type. The failure it remembers against is an answer outliving its question, which does not look like a fault — it reports as *the two picking paths disagree* |
 
 ### Two axes: which channel, and what retires it
@@ -3817,7 +3835,7 @@ resolves at NEITHER target is broken on a host page and reds there.
 `scripts/doc-gate.sh` documents this crate a second time at DEFAULT
 features on any run whose change filter did not seed the toolkit
 (`--skip-viewer-toolkit`), and that pass renders the renderer-free half
-ALONE: `app`, `drafts`, `forms`, `gpu`, `pane` and `widgets` are not
+ALONE: `app`, `drafts`, `forms`, `gpu`, `loss`, `pane` and `widgets` are not
 compiled there, so a link into any of them is unresolvable by
 construction — the same shape as the feature and target axes above, in
 a third place. **Ev ruled on 2026-09-11 that the renderer-free half MAY
@@ -3903,7 +3921,7 @@ same reference written as a possessive stayed `` `app` ``'s
 second span names an item, so it takes the link too. **The sweep rule
 that produces the population** is every `///` or `//!` line under `src/`
 carrying a backtick span whose content is an `app`-gated module name
-(`app`, `drafts`, `forms`, `gpu`, `pane`, `widgets`, with or without a
+(`app`, `drafts`, `forms`, `gpu`, `loss`, `pane`, `widgets`, with or without a
 `.rs` suffix) immediately followed by a possessive — *whether or not a
 second span follows it*, which is the widening that matters, because the
 rule every earlier sweep here used (*whole span content is

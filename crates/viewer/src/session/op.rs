@@ -425,8 +425,9 @@ pub enum SessionOp {
     /// named after the file ([`crate::session::Backing::Named`]) where
     /// that is a name a document may have. What the file holds is
     /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
-    /// same words, the session left as it was.
-    OpenHanded(crate::page::HandedFile),
+    /// same words where it is read, before this operation
+    /// ([`crate::docio::read_handed`]), the session left as it was.
+    OpenHanded(crate::docio::HandedDocument),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -2555,6 +2556,45 @@ pub struct OpOutcome {
     /// Neither refuses the open or the action: the head depends on
     /// nothing else (GUI-DESIGN GQ3).
     pub history: Option<crate::history::HistoryNotice>,
+    /// **A handed-over file's name the document could not take**
+    /// ([`SessionOp::OpenHanded`]): it opened untitled.
+    pub unnamed: Option<Unnamed>,
+}
+
+/// **A file's name that no document may have**, and why, in the words
+/// **New…** refuses it in ([`Refusal::new_document_name`]).
+#[derive(Debug)]
+pub struct Unnamed {
+    /// The file's name.
+    pub file: String,
+    /// What refused it.
+    pub refused: Refusal,
+}
+
+impl core::fmt::Display for Unnamed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{} opened as an untitled document: {}",
+            self.file, self.refused
+        )
+    }
+}
+
+/// **Who holds the committed document as it stands**
+/// ([`super::DocSession::kept`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// Nobody, and there is nothing to hold: the document the session
+    /// began with, as it began.
+    Untouched,
+    /// The file it was read from or written to.
+    File,
+    /// Only a file handed to the browser, which does not say whether
+    /// the person has it.
+    Handed,
+    /// Nobody: it holds changes no file does.
+    Nowhere,
 }
 
 impl OpOutcome {

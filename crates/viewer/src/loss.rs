@@ -1,0 +1,207 @@
+//! **What would be lost if the open document went away**: the one
+//! answer ([`losses`]) that every question before it goes reads — a
+//! chosen file about to replace it, a browser tab about to close — and
+//! that the View pane says the document's standing from.
+//!
+//! The rule it serves: work is never lost without the person being
+//! asked first. Three things are work here: changes no file holds, what
+//! a live editor holds and has not landed, and text typed in a field
+//! that the document did not take.
+//!
+//! Work undone and not redone is not one of them
+//! (`DocSession::kept`), and neither are the picks of a tool that has
+//! made nothing yet, which are picked again.
+//!
+//! Module kind: **vocabulary** — it names no driver type and no
+//! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
+
+use pncad::document::{Doc, ProfileProgram};
+
+use crate::drafts::Drafts;
+use crate::placement::PlaceAsk;
+use crate::session::Kept;
+use crate::tools::Tools;
+
+/// One thing that would be lost.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Loss {
+    /// Changes to the document that no file holds.
+    Changes,
+    /// Nothing, if the download arrived: a file handed to the browser is
+    /// all that holds the document.
+    Download,
+    /// A mate begun in the placement editor, a seat of it still empty.
+    Mate,
+    /// Changes a live editor holds to the node said so, not in the
+    /// document.
+    Edits(String),
+    /// Text typed in a field, not in the document.
+    Text(String),
+}
+
+/// **What would be lost if the document went away**, `doc` being the
+/// committed one, held as `kept` says.
+pub(crate) fn losses(
+    kept: Kept,
+    drafts: &Drafts,
+    tools: &Tools,
+    doc: &Doc<ProfileProgram>,
+) -> Vec<Loss> {
+    let document = match kept {
+        Kept::Nowhere => Some(Loss::Changes),
+        Kept::Handed => Some(Loss::Download),
+        Kept::Untouched | Kept::File => None,
+    };
+    let placement = tools.placement();
+    let placing = placement
+        .filter(|editor| editor.holds_changes())
+        .and_then(|editor| {
+            if (0..editor.rows().len()).any(|row| editor.incomplete(row)) {
+                return Some(Loss::Mate);
+            }
+            let placement = editor.door()?.placement;
+            Some(Loss::Edits(crate::tree::spelled(&doc.spoken(placement))))
+        });
+    let name = placement.and_then(|editor| match editor.asking()? {
+        PlaceAsk::Name { text, .. } => Some(text.as_str()),
+        _ => None,
+    });
+    let typed = drafts
+        .typed_texts()
+        .into_iter()
+        .chain(name)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| Loss::Text(text.to_owned()));
+    document
+        .into_iter()
+        .chain(
+            drafts
+                .held_profile()
+                .map(|said| Loss::Edits(said.to_owned())),
+        )
+        .chain(placing)
+        .chain(typed)
+        .collect()
+}
+
+impl Loss {
+    /// **The loss as a question says it**, one sentence or two, of the
+    /// document called `here` whose file is `file`.
+    pub(crate) fn said(&self, here: &str, file: &str) -> String {
+        match self {
+            Self::Changes => format!(
+                "{here} has changes that no file holds, and they are lost. Save As… downloads \
+                 {here} first."
+            ),
+            Self::Download => {
+                format!("{file} was handed to the browser. Check that it is in your downloads.")
+            }
+            Self::Mate => "A mate you have not finished is lost.".to_owned(),
+            Self::Edits(said) => {
+                format!("Changes to {said} that are not in the document yet are lost.")
+            }
+            Self::Text(text) => {
+                format!("“{text}”, typed in a field and not in the document, is lost.")
+            }
+        }
+    }
+}
+
+/// **How a document with no path stands**, as the View pane says it:
+/// `losses` of a document held as `kept` says.
+pub(crate) fn standing(kept: Kept, losses: &[Loss]) -> &'static str {
+    if losses.contains(&Loss::Download) {
+        "handed to the browser as a download"
+    } else if losses.is_empty() && kept == Kept::File {
+        "no unsaved changes"
+    } else {
+        "unsaved document"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{Coord, TargetAxis};
+
+    use super::{Kept, Loss, losses, standing};
+    use crate::drafts::Drafts;
+    use crate::placement::{PlacementEditor, typed_value};
+    use crate::tools::{ToolKind, Tools};
+
+    /// **The placement editor's own losses**: nothing while it shows a
+    /// bundle as written, a number typed over it by the placement's
+    /// words, a mate with an empty seat as a mate, and a name typed for a
+    /// Place not made as text.
+    #[test]
+    fn what_the_placement_editor_holds_would_be_lost() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+        let placement = *doc.placements().first().expect("the plate is placed");
+        let held = |editor: PlacementEditor| {
+            let mut tools = Tools::new();
+            tools.open_placement(editor);
+            losses(Kept::File, &Drafts::default(), &tools, &doc)
+        };
+        let opened = || PlacementEditor::edit(&doc, placement).expect("it opens");
+        assert_eq!(held(opened()), []);
+
+        let mut typed = opened();
+        let along = Coord::slide(TargetAxis::X);
+        let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
+        typed.type_value(along, by);
+        let said = crate::tree::spelled(&doc.spoken(placement));
+        assert_eq!(held(typed), [Loss::Edits(said)]);
+
+        let mut begun = opened();
+        begun.add_mate(begun.active_kind());
+        assert_eq!(held(begun), [Loss::Mate]);
+
+        let mut asked = PlacementEditor::new();
+        let body = crate::world::original_of(&doc, placement);
+        assert!(asked.pick_node(&doc, body).is_none(), "a body to place");
+        assert!(asked.take_place(&doc).is_none(), "its name is asked first");
+        asked
+            .name_text_mut()
+            .expect("the field")
+            .push_str("bracket");
+        assert_eq!(held(asked), [Loss::Text("bracket".to_owned())]);
+    }
+
+    /// **The document's own standing** comes first, and a blank text is
+    /// nothing; the View pane calls a document with anything to lose
+    /// unsaved, but for a download, which it names.
+    #[test]
+    fn the_documents_standing_is_read_off_its_losses() {
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("loss", tol);
+        let mut tools = Tools::new();
+        tools.open(ToolKind::Place);
+        let mut drafts = Drafts::default();
+        let mut read = |kept, text: &str| {
+            drafts.label_text = Some((pncad::document::RecipeNodeId::new(0, 1), text.to_owned()));
+            let losses = losses(kept, &drafts, &tools, &doc);
+            let said = standing(kept, &losses);
+            (losses, said)
+        };
+        for (kept, own, said) in [
+            (Kept::Untouched, None, "unsaved document"),
+            (Kept::File, None, "no unsaved changes"),
+            (
+                Kept::Handed,
+                Some(Loss::Download),
+                "handed to the browser as a download",
+            ),
+            (Kept::Nowhere, Some(Loss::Changes), "unsaved document"),
+        ] {
+            let own: Vec<Loss> = own.into_iter().collect();
+            assert_eq!(read(kept, "  "), (own.clone(), said), "{kept:?}");
+            let typed = [own, vec![Loss::Text("post".to_owned())]].concat();
+            assert_eq!(read(kept, " post ").0, typed, "{kept:?}");
+        }
+        assert_eq!(read(Kept::File, "post").1, "unsaved document");
+    }
+}

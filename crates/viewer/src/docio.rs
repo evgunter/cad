@@ -118,27 +118,30 @@ impl PartResolver for DirResolver {
 /// holds its parts, so every reference refuses; saving the document
 /// beside its parts gives the session a [`DirResolver`] over them.
 #[derive(Debug)]
-pub struct NoFile;
+pub struct NoFile(Folders);
 
 impl NoFile {
-    /// The one `NoFile` seam every session shares. The evaluation's
-    /// memo is keyed by its seam's identity, and this seam answers
-    /// every reference the same way, so one identity serves all.
-    pub fn seam() -> Arc<dyn PartResolver> {
-        static SEAM: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
-        Arc::clone(SEAM.get_or_init(|| Arc::new(NoFile)))
+    /// The one `NoFile` seam every session with `folders` shares. The
+    /// evaluation's memo is keyed by its seam's identity, and this seam
+    /// answers every reference the same way, so one identity serves all.
+    pub fn seam(folders: Folders) -> Arc<dyn PartResolver> {
+        static ON_DISK: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
+        static NONE: OnceLock<Arc<dyn PartResolver>> = OnceLock::new();
+        let seam = match folders {
+            Folders::OnDisk => &ON_DISK,
+            Folders::None => &NONE,
+        };
+        Arc::clone(seam.get_or_init(|| Arc::new(NoFile(folders))))
     }
 }
 
 impl PartResolver for NoFile {
     fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
-        Err(ResolveFailure::unresolved(no_file(
-            crate::platform::folders(),
-        )))
+        Err(ResolveFailure::unresolved(no_file(self.0)))
     }
 }
 
-/// What a part reads as where the document has no file, on a build with
+/// What a part reads as where the document has no file, in a session with
 /// `folders`: a save beside its parts is the way through only where
 /// there is a folder to save into.
 pub fn no_file(folders: Folders) -> String {
@@ -215,20 +218,34 @@ fn loaded(text: &str, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     })
 }
 
-/// [`open`] for a file a browser handed over: the document alone, over
-/// a history of its own, since no folder stands behind it.
+/// **A document read from a file a browser handed over**
+/// ([`read_handed`]): read once, and held while a question about it
+/// stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandedDocument {
+    /// The file's name.
+    pub name: String,
+    /// What it holds.
+    pub doc: Arc<ProfileDoc>,
+}
+
+/// The document in a file a browser handed over.
 ///
 /// # Errors
 ///
 /// As [`open`], in its words: [`DocIoError::Read`] for bytes the
-/// browser could not read or that are not text.
-pub fn open_handed(file: &HandedFile, tol: Tol) -> Result<History, DocIoError> {
+/// browser could not read or that are not text, [`DocIoError::Persist`]
+/// for text the document layer refuses.
+pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<HandedDocument, DocIoError> {
     let read = |message| DocIoError::Read { message };
     let bytes = file.bytes.as_ref().map_err(|said| read(said.clone()))?;
     // The reader `open` reads a file through, so bytes that are not
     // text are refused in one sentence.
     let text = std::io::read_to_string(&**bytes).map_err(|e| read(e.to_string()))?;
-    History::new(loaded(&text, tol)?, tol).map_err(|e| DocIoError::History(Box::new(e)))
+    Ok(HandedDocument {
+        name: file.name.clone(),
+        doc: Arc::new(loaded(&text, tol)?),
+    })
 }
 
 /// **The whole text of `doc`'s file**: byte for byte what [`save`]

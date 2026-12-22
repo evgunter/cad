@@ -6,7 +6,7 @@
 //! A page has no paths. It hands the browser a name and a text to
 //! download, puts a text on the clipboard, and is handed a file's name
 //! and bytes when a person chooses one. [`PageFiles`] is those three
-//! acts and nothing else; what a download holds and what an open does
+//! acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
 //! are the session's ([`crate::docio::text`],
 //! [`crate::session::SessionOp::OpenHanded`]), which every build has.
 //! The browser's implementation is `crate::app`'s.
@@ -99,7 +99,7 @@ pub enum PageAnswer {
     Copied(Result<(), PageFault>),
 }
 
-/// **The three file acts a page has** (the module docs).
+/// **The file acts a page has, and its leaving** (the module docs).
 pub trait PageFiles {
     /// Hand the browser `text` to download as a file called `name`.
     /// `Ok` says the browser was asked: whether a person then kept the
@@ -125,6 +125,11 @@ pub trait PageFiles {
     /// [`PageFault::Choose`].
     fn choose(&self) -> Result<(), PageFault>;
 
+    /// **Whether closing or reloading the page asks the person first**,
+    /// from now on. The browser asks in its own words, and only once the
+    /// person has clicked or typed in the page.
+    fn ask_before_leaving(&self, ask: bool);
+
     /// The next answer that has arrived.
     fn poll(&self) -> Option<PageAnswer>;
 }
@@ -146,6 +151,7 @@ struct Record {
     answers: std::collections::VecDeque<PageAnswer>,
     refuses: Option<String>,
     no_clipboard: Option<&'static str>,
+    asks_before_leaving: bool,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -166,6 +172,12 @@ impl RecordedPage {
     #[must_use]
     pub fn choosers(&self) -> usize {
         self.0.borrow().choosers
+    }
+
+    /// Whether closing the page now asks first.
+    #[must_use]
+    pub fn asks_before_leaving(&self) -> bool {
+        self.0.borrow().asks_before_leaving
     }
 
     /// Answer `answer` at the next poll.
@@ -226,6 +238,10 @@ impl PageFiles for RecordedPage {
         }
         record.choosers += 1;
         Ok(())
+    }
+
+    fn ask_before_leaving(&self, ask: bool) {
+        self.0.borrow_mut().asks_before_leaving = ask;
     }
 
     fn poll(&self) -> Option<PageAnswer> {

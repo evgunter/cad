@@ -8,10 +8,11 @@
 use eframe::egui;
 
 use super::{Control, Floating, UNTITLED, ViewerApp, document_name, save_as_file_name};
-use crate::docio;
 use crate::frame;
+use crate::loss::Loss;
 use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
-use crate::session::SessionOp;
+use crate::platform::Folders;
+use crate::session::{Refusal, SessionOp};
 
 /// What a control asked of the page this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +54,29 @@ fn download_note(file: &str, has_undo: bool, has_moves: bool) -> String {
 }
 
 impl ViewerApp {
+    /// **Send this app's files through `page`**, or through dialogs
+    /// where there is none: the one writer of `page`, so the session's
+    /// folders are the page's answer to "is this a browser?" and never a
+    /// second one.
+    pub(super) fn go_through(&mut self, page: Option<Box<dyn PageFiles>>) {
+        self.session.set_folders(match page {
+            Some(_) => Folders::None,
+            None => Folders::OnDisk,
+        });
+        self.page = page;
+    }
+
+    /// **What would be lost if the document went away now**
+    /// ([`crate::loss::losses`]).
+    fn losses(&self) -> Vec<Loss> {
+        crate::loss::losses(
+            self.session.kept(),
+            &self.drafts,
+            &self.tools,
+            self.session.committed_doc(),
+        )
+    }
+
     /// The name the document's file goes out under.
     fn download_name(&self) -> String {
         save_as_file_name(self.session.backing())
@@ -101,7 +125,7 @@ impl ViewerApp {
 
     /// **Do what this frame's controls asked of the page**, after its
     /// ops have landed, so a field committed by the click on Save is in
-    /// the file.
+    /// the file; then say whether leaving the page would lose anything.
     pub(super) fn perform_page_acts(&mut self, ctx: &egui::Context) {
         for act in core::mem::take(&mut self.page_acts) {
             if let Some(said) = self.page_act(act) {
@@ -109,6 +133,9 @@ impl ViewerApp {
                 // The line is drawn from what the last frame left.
                 ctx.request_repaint();
             }
+        }
+        if let Some(page) = &self.page {
+            page.ask_before_leaving(!self.losses().is_empty());
         }
     }
 
@@ -120,10 +147,7 @@ impl ViewerApp {
             PageAct::Download | PageAct::Copy => {
                 let text = match self.session.document_text() {
                     Ok(text) => text,
-                    Err(refusal) => {
-                        let by = pncad::document::Speaker::of(self.session.committed_doc());
-                        return Some(frame::refusal_message(&refusal, by));
-                    }
+                    Err(refusal) => return Some(self.refused(&refusal)),
                 };
                 if act == PageAct::Copy {
                     page.copy(&text);
@@ -132,7 +156,7 @@ impl ViewerApp {
                     let name = self.download_name();
                     page.download(&name, &text).map(|()| {
                         self.session.handed_over();
-                        Some(format!("the browser is downloading {name}"))
+                        Some(format!("handed {name} to the browser"))
                     })
                 }
             }
@@ -143,15 +167,17 @@ impl ViewerApp {
         }
     }
 
-    /// **Take what the page has answered since the last frame.** A
-    /// chosen file opens, except that one that would replace unsaved
-    /// work asks first ([`Floating::OpenFile`]); a file that does not
-    /// read as a document replaces nothing, so it goes straight to its
-    /// refusal.
+    /// A refusal outside any operation, by the committed document.
+    fn refused(&self, refusal: &Refusal) -> frame::Message {
+        let by = pncad::document::Speaker::of(self.session.committed_doc());
+        frame::refusal_message(refusal, by)
+    }
+
+    /// **Take what the page has answered since the last frame.**
     pub(super) fn take_page_answers(&mut self, ops: &mut Vec<SessionOp>) {
         while let Some(answer) = self.page.as_ref().and_then(|page| page.poll()) {
             match answer {
-                PageAnswer::Chosen(file) => self.file_chosen(file, ops),
+                PageAnswer::Chosen(file) => self.file_chosen(&file, ops),
                 PageAnswer::Copied(Ok(())) => self.notices.push(document_news(
                     "the document's text is on the clipboard".to_owned(),
                 )),
@@ -160,14 +186,21 @@ impl ViewerApp {
         }
     }
 
-    /// A chosen file, opened or asked about.
-    fn file_chosen(&mut self, file: HandedFile, ops: &mut Vec<SessionOp>) {
-        let asks = self.session.unsaved() && docio::open_handed(&file, self.session.tol()).is_ok();
-        if asks {
-            self.asked_open = Some(file);
-        } else {
-            self.asked_open = None;
-            ops.push(SessionOp::OpenHanded(file));
+    /// **A chosen file**: read once, opened, and asked about first where
+    /// that would lose work ([`Floating::OpenFile`]). One that does not
+    /// read as a document is refused and replaces nothing, a question
+    /// about an earlier one included.
+    fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
+        match self.session.read_handed(file) {
+            Err(refusal) => {
+                let said = self.refused(&refusal);
+                self.notices.push(said);
+            }
+            Ok(read) if self.losses().is_empty() => {
+                self.asked_open = None;
+                ops.push(SessionOp::OpenHanded(read));
+            }
+            Ok(read) => self.asked_open = Some(read),
         }
     }
 
@@ -179,40 +212,80 @@ impl ViewerApp {
         room: egui::Rect,
         ops: &mut Vec<SessionOp>,
     ) {
-        let Some(file) = &self.asked_open else {
+        let Some(chosen) = &self.asked_open else {
             return;
         };
         let here = document_name(self.session.backing());
-        // Read as it stands: the document can be downloaded while the
+        // Read as they stand: the document can be downloaded while the
         // question does.
-        let asked = if self.session.unsaved() {
-            format!(
-                "{here} has changes that no file holds. Opening {} closes it, and they are lost. \
-                 Save As… downloads {here} first.",
-                file.name
-            )
-        } else {
-            format!("Opening {} closes {here}.", file.name)
-        };
+        let losses = self.losses();
+        let asked = format!("Opening {} closes {here}.", chosen.name);
+        let file = self.download_name();
         let mut open = true;
         let mut closing = crate::widgets::Closing::default();
-        Floating::OpenFile
+        let kept = egui::Id::new("open_file_losses_height");
+        let held = ctx.data(|data| data.get_temp::<f32>(kept));
+        let drawn = Floating::OpenFile
             .window(room)
             .open(&mut open)
             .resizable(false)
             .default_width(360.0)
             .show(ctx, |ui| {
+                ui.set_width(ui.available_width());
                 crate::widgets::message(ui, asked);
+                let height = held_room(ui, held, |ui| {
+                    for loss in &losses {
+                        crate::widgets::message(ui, loss.said(&here, &file));
+                    }
+                });
                 closing = crate::widgets::commit_row(ui, "Open it", None, |_| {});
+                // The window's first pass only measures it.
+                (!ui.is_sizing_pass()).then_some(held.unwrap_or(height))
             });
+        // Pressing a button commits the text a field still holds, which
+        // rewords the losses between the press and its release.
+        let over = drawn.and_then(|drawn| {
+            let height = drawn.inner??;
+            drawn.response.contains_pointer().then_some(height)
+        });
+        ctx.data_mut(|data| match over {
+            Some(height) => {
+                data.insert_temp(kept, height);
+            }
+            None => data.remove::<f32>(kept),
+        });
         if closing.commit
-            && let Some(file) = self.asked_open.take()
+            && let Some(chosen) = self.asked_open.take()
         {
-            ops.push(SessionOp::OpenHanded(file));
+            ops.push(SessionOp::OpenHanded(chosen));
         } else if closing.cancel || !open {
-            self.asked_open = None;
+            self.answer_no();
         }
     }
+
+    /// **The person kept the document**: the chosen file goes, and a
+    /// download the question named is not asked about again.
+    pub(super) fn answer_no(&mut self) {
+        if self.asked_open.take().is_some() && self.losses().contains(&Loss::Download) {
+            self.session.download_asked_about();
+        }
+    }
+}
+
+/// **Draw `add` in the room it had when the pointer came to it**
+/// (`held`), so what is under it stays where it was: words that grow
+/// past the room scroll in it, and fewer leave it standing. With no
+/// room held, in as much as they take. Answers the height they take.
+fn held_room(ui: &mut egui::Ui, held: Option<f32>, add: impl FnOnce(&mut egui::Ui)) -> f32 {
+    // One widget either way, so the buttons under it keep their ids as
+    // the pointer arrives.
+    egui::ScrollArea::vertical()
+        .max_height(held.unwrap_or(f32::INFINITY))
+        .min_scrolled_height(held.unwrap_or(0.0))
+        .auto_shrink([false, held.is_none()])
+        .show(ui, add)
+        .content_size
+        .y
 }
 
 /// News of an act on the document, said once.
@@ -233,7 +306,7 @@ fn page_refusal(fault: &PageFault) -> frame::Message {
 /// file chooser.
 #[cfg(target_family = "wasm")]
 mod browser {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::rc::Rc;
 
@@ -268,8 +341,13 @@ mod browser {
     /// The browser page the viewer runs in.
     pub(super) struct Browser {
         inbox: Inbox,
-        /// Made at the first Open… and kept.
+        /// Made with the page and kept; made again at Open… where that
+        /// failed, which says why.
         chooser: RefCell<Option<Chooser>>,
+        /// Whether the page asks before it goes, and the listener that
+        /// asks: made with the page, which it lives as long as.
+        asks: Rc<Cell<bool>>,
+        _leaving: Option<Closure<dyn FnMut(web_sys::BeforeUnloadEvent)>>,
         /// The last download's object URL. A browser reads it after the
         /// click returns, so it is let go of at the next download.
         last: RefCell<Option<String>>,
@@ -325,16 +403,38 @@ mod browser {
         });
     }
 
+    /// The listener that has the browser ask before the page goes, while
+    /// `asks`.
+    fn leaving(asks: Rc<Cell<bool>>) -> Option<Closure<dyn FnMut(web_sys::BeforeUnloadEvent)>> {
+        let window = web_sys::window()?;
+        let heard = Closure::<dyn FnMut(web_sys::BeforeUnloadEvent)>::new(
+            move |event: web_sys::BeforeUnloadEvent| {
+                if asks.get() {
+                    event.prevent_default();
+                    // What a browser older than that rule reads.
+                    event.set_return_value("leave");
+                }
+            },
+        );
+        window.set_onbeforeunload(Some(heard.as_ref().unchecked_ref()));
+        Some(heard)
+    }
+
     impl Browser {
         pub(super) fn new(ctx: egui::Context) -> Self {
-            Self {
+            let asks = Rc::new(Cell::new(false));
+            let browser = Self {
+                _leaving: leaving(Rc::clone(&asks)),
+                asks,
                 inbox: Inbox {
                     arrived: Rc::default(),
                     ctx,
                 },
                 chooser: RefCell::default(),
                 last: RefCell::default(),
-            }
+            };
+            browser.chooser.replace(browser.chooser().ok());
+            browser
         }
 
         fn chooser(&self) -> Result<Chooser, String> {
@@ -417,6 +517,10 @@ mod browser {
             chooser.input.click();
             *held = Some(chooser);
             Ok(())
+        }
+
+        fn ask_before_leaving(&self, ask: bool) {
+            self.asks.set(ask);
         }
 
         fn poll(&self) -> Option<PageAnswer> {

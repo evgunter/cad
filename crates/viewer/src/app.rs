@@ -829,14 +829,15 @@ pub struct ViewerApp {
     /// **The page a browser build's files go through**
     /// ([`crate::page`]), and `None` on a build with a filesystem. Where
     /// there is one, Open…, Save and Save As… are its and never ask
-    /// `chooser`.
+    /// `chooser`. Written by [`ViewerApp::go_through`] alone, which gives
+    /// the session the folders it follows a page has none of.
     page: Option<Box<dyn crate::page::PageFiles>>,
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
-    /// **The chosen file that would replace unsaved work**, held until
-    /// the person answers ([`Floating::OpenFile`]).
-    asked_open: Option<crate::page::HandedFile>,
+    /// **The chosen file that would lose work** ([`ViewerApp::losses`]),
+    /// read once and held until the person answers ([`Floating::OpenFile`]).
+    asked_open: Option<crate::docio::HandedDocument>,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1351,7 +1352,7 @@ impl ViewerApp {
             .with_ranger(ranger()?);
         session.set_notation(notation);
 
-        Ok(Self {
+        let mut app = Self {
             session,
             delta,
             scene: Arc::new(mesh),
@@ -1397,7 +1398,7 @@ impl ViewerApp {
             line_tool: None,
             notices: Vec::new(),
             chooser: platform::chooser_backend(),
-            page: page::of_this_build(egui_ctx),
+            page: None,
             page_acts: Vec::new(),
             asked_open: None,
             standing_save: None,
@@ -1408,7 +1409,9 @@ impl ViewerApp {
             last_dir: saved.last_dir,
             #[cfg(not(target_family = "wasm"))]
             launch_dir,
-        })
+        };
+        app.go_through(page::of_this_build(egui_ctx));
+        Ok(app)
     }
 
     /// Take the display budget's answer, if one is ready.
@@ -2381,7 +2384,7 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::OpenFile => self.asked_open = None,
+                Floating::OpenFile => self.answer_no(),
             }
         }
     }
@@ -3864,7 +3867,7 @@ crate::vocab::vocabulary! {
         Controls,
         /// The `Add part…` chooser.
         AddPart,
-        /// Whether a chosen file may replace unsaved work.
+        /// Whether a chosen file may replace the open document.
         OpenFile,
     }
 
@@ -11992,7 +11995,7 @@ mod properties_pane_tests {
             .expect("the chooser stays open");
         assert!(chooser.dir().is_none(), "a new document has no folder");
         assert!(
-            matches!(chooser.offered(), Err(Refusal::NoDocumentDirectory)),
+            matches!(chooser.offered(), Err(Refusal::NoDocumentDirectory(_))),
             "after New, nothing is on offer: {:?}",
             chooser.offered()
         );

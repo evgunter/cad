@@ -14,7 +14,7 @@ use pncad::geom_core::Tol;
 use viewer::docio;
 use viewer::page::HandedFile;
 use viewer::platform::Folders;
-use viewer::session::{DocSession, SessionOp, no_document_directory};
+use viewer::session::{DocSession, Kept, OpOutcome, Refusal, SessionOp, no_document_directory};
 use viewer::tree::RowStatus;
 
 /// A file as a browser hands it over.
@@ -23,6 +23,12 @@ fn handed(name: &str, bytes: &[u8]) -> HandedFile {
         name: name.to_owned(),
         bytes: Ok(bytes.into()),
     }
+}
+
+/// Open… over `session`, given the file `name` holding `bytes`.
+fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome, Refusal> {
+    let read = session.read_handed(&handed(name, bytes))?;
+    Ok(session.perform(SessionOp::OpenHanded(read)))
 }
 
 /// **A download is the file, whole**: byte for byte what a save writes,
@@ -67,10 +73,8 @@ fn a_download_is_the_bytes_a_save_writes_and_opens_as_the_same_document() {
         );
 
         let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
-        let opened = session.perform(SessionOp::OpenHanded(handed(
-            &format!("{name}.pncad"),
-            text.as_bytes(),
-        )));
+        let opened =
+            open(&mut session, &format!("{name}.pncad"), text.as_bytes()).expect("it reads");
         assert!(opened.refusal.is_none(), "{name}: {:?}", opened.refusal);
         assert_eq!(session.committed_doc(), &doc, "{name}: the same document");
         assert_eq!(
@@ -79,8 +83,22 @@ fn a_download_is_the_bytes_a_save_writes_and_opens_as_the_same_document() {
             "{name}: and the same file"
         );
         assert!(session.path().is_none(), "{name}: no path is behind it");
-        assert!(!session.unsaved(), "{name}: a file holds it as it stands");
+        assert_eq!(session.kept(), Kept::File, "{name}: as it stands");
     }
+}
+
+/// **A handed-over document has no folder, whatever was open before
+/// it**: what Add part… lists is not the folder of the document it
+/// replaced.
+#[test]
+fn a_handed_document_does_not_read_the_last_ones_folder() {
+    let tol = Tol::witness();
+    let bench = asm::bench("web-folder-left", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    assert!(session.store_read().dir().is_some(), "the premise");
+    let text = session.document_text().expect("saves");
+    open(&mut session, "assembly.pncad", text.as_bytes()).expect("it reads");
+    assert!(session.store_read().dir().is_none());
 }
 
 /// **A file that is no document is refused in the words Open… refuses
@@ -121,50 +139,64 @@ fn a_damaged_file_is_refused_in_the_native_words_and_loses_nothing() {
             .perform(SessionOp::Open(path))
             .refusal
             .unwrap_or_else(|| panic!("{what}: the native build refuses it"));
-        let refused = session
-            .perform(SessionOp::OpenHanded(handed("damaged.pncad", &bytes)))
-            .refusal
+        let refused = open(&mut session, "damaged.pncad", &bytes)
+            .err()
             .unwrap_or_else(|| panic!("{what}: refused"));
         assert_eq!(refused.to_string(), native.to_string(), "{what}");
         assert_eq!(session.committed_doc(), &before, "{what}: still open");
         assert_eq!(session.history().len(), states, "{what}: still undoable");
     }
-    let unread = session.perform(SessionOp::OpenHanded(HandedFile {
+    let unread = session.read_handed(&HandedFile {
         name: "gone.pncad".to_owned(),
         bytes: Err("the file moved".to_owned()),
-    }));
+    });
     assert_eq!(
-        unread.refusal.expect("refused").to_string(),
+        unread.expect_err("refused").to_string(),
         "cannot read the file: the file moved"
     );
     assert_eq!(session.committed_doc(), &before);
 }
 
-/// **What replacing the document would lose** is an edit no file holds:
-/// none at the start, one after an edit, none once handed over, and
-/// one again at an undo past what was handed over.
+/// **Who holds the document as it stands**: nobody has to at the start,
+/// nobody does after an edit, the browser once it was handed over, a
+/// file once the person was asked to look for it, and nobody again at
+/// an undo past what was handed over. A second download is asked about
+/// afresh, and a replaced document takes the last one's download with
+/// it.
 #[test]
-fn a_document_is_unsaved_exactly_while_no_file_holds_it() {
+fn a_document_is_held_by_whoever_has_its_last_change() {
     let tol = Tol::witness();
     let (doc, ..) = common::parametric_plate(tol);
     let var = common::thickness_var(&doc);
     let mut session = DocSession::inline(doc, tol);
-    assert!(!session.unsaved(), "nothing has been done");
+    assert_eq!(session.kept(), Kept::Untouched, "nothing has been done");
     session.perform(SessionOp::SetVariable {
         var,
         value: viewer::props::SlotValue::Continuous(0.020),
     });
-    assert!(session.unsaved(), "an edit no file holds");
+    assert_eq!(session.kept(), Kept::Nowhere, "an edit no file holds");
     session.handed_over();
-    assert!(!session.unsaved(), "the download holds it");
+    assert_eq!(session.kept(), Kept::Handed, "only the download holds it");
     session.perform(SessionOp::Undo);
-    assert!(session.unsaved(), "the download holds another state");
+    assert_eq!(
+        session.kept(),
+        Kept::Nowhere,
+        "the download holds another state"
+    );
     session.perform(SessionOp::Redo);
-    assert!(!session.unsaved(), "and this one again");
+    assert_eq!(session.kept(), Kept::Handed, "and this one again");
+    session.download_asked_about();
+    assert_eq!(session.kept(), Kept::File, "the person has looked");
+    session.handed_over();
+    assert_eq!(session.kept(), Kept::Handed, "another download");
     session.perform(SessionOp::NewDocument {
         name: "fresh".to_owned(),
     });
-    assert!(!session.unsaved(), "a new document holds nothing yet");
+    assert_eq!(
+        session.kept(),
+        Kept::Untouched,
+        "a new document holds nothing yet"
+    );
 }
 
 /// **A part a browser cannot find is refused in words a browser can act
@@ -186,31 +218,31 @@ fn a_part_with_no_folder_to_be_in_says_so_in_the_browsers_words() {
         assert!(!said.contains("save the document first"), "{said}");
     }
 
-    // And a handed-over assembly draws that refusal, at the part: this
-    // build's, which has folders.
+    // And a handed-over assembly draws that refusal, at the part, in the
+    // words of the folders its session has.
     let tol = Tol::witness();
     let bench = asm::bench("web-assembly", tol);
     let text = asm::open_bench(&bench, tol)
         .document_text()
         .expect("the assembly saves");
-    let mut session = DocSession::inline(Doc::empty_derived("web-assembly-in", tol), tol);
-    let opened = session.perform(SessionOp::OpenHanded(handed(
-        "assembly.pncad",
-        text.as_bytes(),
-    )));
-    assert!(opened.refusal.is_none(), "the document itself opens");
-    session.pump();
-    let rows = asm::instance_rows(&session);
-    assert!(!rows.is_empty(), "the premise: it has parts");
-    for row in rows {
-        let RowStatus::Failed { failure, .. } = &row.status else {
-            panic!("a part with no folder is refused: {:?}", row.status);
-        };
-        assert!(
-            failure.line.to_string().contains(&desktop),
-            "{}",
-            failure.line
-        );
+    for (folders, said) in [(Folders::OnDisk, &desktop), (Folders::None, &browser)] {
+        let mut session = DocSession::inline(Doc::empty_derived("web-assembly-in", tol), tol);
+        session.set_folders(folders);
+        let opened = open(&mut session, "assembly.pncad", text.as_bytes()).expect("it reads");
+        assert!(opened.refusal.is_none(), "the document itself opens");
+        session.pump();
+        let rows = asm::instance_rows(&session);
+        assert!(!rows.is_empty(), "the premise: it has parts");
+        for row in rows {
+            let RowStatus::Failed { failure, .. } = &row.status else {
+                panic!("a part with no folder is refused: {:?}", row.status);
+            };
+            assert!(
+                failure.line.to_string().contains(said.as_str()),
+                "{}",
+                failure.line
+            );
+        }
     }
 }
 
@@ -333,7 +365,8 @@ mod driven {
 
     /// **What a download leaves behind is said on the button**, before
     /// the click: nothing on a document with no past, its undo history
-    /// once it has one.
+    /// once it has one, and where a thing was moved to in the view once
+    /// one was.
     #[test]
     fn the_button_says_what_a_download_leaves_in_the_tab() {
         let (mut driver, _page) = in_page("web-drive-note");
@@ -356,12 +389,52 @@ mod driven {
                 driver.dump()
             );
         }
+
+        // The free-move probe's first box, dragged.
+        click(&mut driver, "Add circle loop");
+        click(&mut driver, "Display");
+        let probe = driver
+            .screen()
+            .iter()
+            .find(|run| run.text.starts_with("free-move probe ("))
+            .and_then(viewer::app::drive::Landed::visible)
+            .unwrap_or_else(|| panic!("the profile is offered the probe\n{}", driver.dump()));
+        let field = driver
+            .screen()
+            .iter()
+            .filter(|run| run.text.parse::<f64>().is_ok())
+            .filter_map(viewer::app::drive::Landed::visible)
+            .filter(|rect| rect.top() >= probe.bottom() && rect.left() >= probe.left() - 1.0)
+            .min_by(|a, b| (a.top().total_cmp(&b.top())).then(a.left().total_cmp(&b.left())))
+            .expect("the probe's boxes")
+            .center();
+        driver
+            .drag(
+                field,
+                field + egui::vec2(48.0, 0.0),
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                4,
+            )
+            .expect("dragged");
+        assert!(
+            driver.session().display().holds_frames(),
+            "{}",
+            driver.dump()
+        );
+        driver.hover("Save As…", 0).expect("hovered");
+        assert!(
+            driver.dump().contains(
+                "Its undo history, and where you moved things in the view, stay in this tab only"
+            ),
+            "{}",
+            driver.dump()
+        );
     }
 
     /// **A chosen file asks before it replaces work no file holds**:
-    /// Cancel keeps the work, Open it replaces it, a document a file
-    /// holds is replaced unasked, and a damaged file is refused without
-    /// a question.
+    /// Cancel keeps the work, Open it replaces it, and a damaged file is
+    /// refused without a question.
     #[test]
     fn a_chosen_file_asks_before_it_replaces_unsaved_work() {
         const ASKED: &str = "has changes that no file holds";
@@ -389,15 +462,180 @@ mod driven {
         click(&mut driver, "Open it");
         assert_eq!(driver.session().document_text().expect("saves"), empty);
         assert!(!driver.dump().contains(ASKED), "{}", driver.dump());
+    }
 
+    /// **A file opened unasked takes an earlier file's question down**:
+    /// the work the question was about was undone, so the next choice
+    /// opens at once.
+    #[test]
+    fn a_file_opened_unasked_takes_the_question_down() {
+        let (mut driver, page) = in_page("web-drive-stale-question");
+        let empty = driver.session().document_text().expect("saves");
         draw(&mut driver);
+        page.chosen("first.pncad", empty.as_bytes());
+        driver.settle().expect("settles");
+        assert!(driver.shows("Open it"), "{}", driver.dump());
+        click(&mut driver, "Undo");
+        assert!(driver.shows("Open it"), "{}", driver.dump());
+        page.chosen("second.pncad", empty.as_bytes());
+        driver.settle().expect("settles");
+        assert!(driver.shows("second"), "opened: {}", driver.dump());
+        assert!(!driver.shows("Open it"), "{}", driver.dump());
+    }
+
+    /// **A download that is the only copy is asked about once, in softer
+    /// words**: the page cannot know it arrived. Whoever keeps the
+    /// document to go and look, by Cancel or by Escape, is not asked
+    /// again, until there is another download.
+    #[test]
+    fn a_download_that_is_the_only_copy_is_asked_about_once() {
+        const ASKED: &str =
+            "untitled.pncad was handed to the browser. Check that it is in your downloads.";
+        for kept in ["Cancel", "Escape"] {
+            let (mut driver, page) = in_page("web-drive-only-copy");
+            let empty = driver.session().document_text().expect("saves");
+            draw(&mut driver);
+            let work = driver.session().committed_doc().clone();
+            let choose = |driver: &mut Driver| {
+                page.chosen("other.pncad", empty.as_bytes());
+                driver.settle().expect("settles");
+            };
+            for _ in 0..2 {
+                click(&mut driver, "Save As…");
+                assert!(
+                    driver.shows("handed untitled.pncad to the browser"),
+                    "{}",
+                    driver.dump()
+                );
+                choose(&mut driver);
+                assert!(driver.shows(ASKED), "{}", driver.dump());
+                assert!(
+                    !driver.dump().contains("no file holds"),
+                    "{}",
+                    driver.dump()
+                );
+                if kept == "Cancel" {
+                    click(&mut driver, "Cancel");
+                } else {
+                    driver
+                        .key(egui::Key::Escape, egui::Modifiers::NONE)
+                        .expect("pressed");
+                    driver.settle().expect("settles");
+                }
+                assert!(!driver.shows(ASKED), "{kept}: {}", driver.dump());
+                assert_eq!(driver.session().committed_doc(), &work, "{kept}: kept");
+            }
+            choose(&mut driver);
+            assert!(!driver.shows(ASKED), "{kept}: {}", driver.dump());
+            assert_ne!(driver.session().committed_doc(), &work, "{kept}: opened");
+        }
+    }
+
+    /// **Closing the tab asks exactly while something would be lost**:
+    /// not on an untouched document, after an edit, over a download
+    /// nobody has looked for, over text a field holds, and not once a
+    /// file has it all.
+    #[test]
+    fn closing_the_tab_asks_exactly_while_something_would_be_lost() {
+        let (mut driver, page) = in_page("web-drive-leaving");
+        let empty = driver.session().document_text().expect("saves");
+        assert!(!page.asks_before_leaving(), "untouched");
+        draw(&mut driver);
+        assert!(page.asks_before_leaving(), "an edit no file holds");
         click(&mut driver, "Save As…");
+        assert!(page.asks_before_leaving(), "only the download has it");
         page.chosen("other.pncad", empty.as_bytes());
         driver.settle().expect("settles");
-        assert_eq!(
-            driver.session().document_text().expect("saves"),
-            empty,
-            "a downloaded document is replaced unasked"
+        click(&mut driver, "Cancel");
+        assert!(!page.asks_before_leaving(), "and it was looked for");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        driver.type_text("zebra").expect("typed");
+        driver.settle().expect("settles");
+        assert!(page.asks_before_leaving(), "a name typed and not taken");
+        page.chosen("other.pncad", empty.as_bytes());
+        driver.settle().expect("settles");
+        // The press commits the name, which rewords the question: the
+        // button stays under the pointer until it is let go of.
+        click(&mut driver, "Open it");
+        assert!(
+            !page.asks_before_leaving(),
+            "the file holds it all: {}",
+            driver.dump()
+        );
+    }
+
+    /// **The question's buttons stay under a resting pointer** while a
+    /// field committed from the keyboard rewords it, and take the room
+    /// the words need once the pointer leaves.
+    #[test]
+    fn the_questions_buttons_stay_under_the_pointer() {
+        let (mut driver, page) = in_page("web-drive-held-question");
+        let empty = driver.session().document_text().expect("saves");
+        draw(&mut driver);
+        click(&mut driver, "Save As…");
+        driver.click("Profile 1", 1).expect("the name's field");
+        driver.settle().expect("settles");
+        driver.type_text("zebra").expect("typed");
+        page.chosen("other.pncad", empty.as_bytes());
+        driver.settle().expect("settles");
+        assert!(
+            driver.dump().contains("typed in a field"),
+            "{}",
+            driver.dump()
+        );
+        driver.hover("Open it", 0).expect("hovered");
+        let stood = driver.find("Open it", 0).expect("drawn");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("pressed");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.dump().contains("typed in a field"),
+            "the premise: the question is reworded\n{}",
+            driver.dump()
+        );
+        assert_eq!(driver.find("Open it", 0).expect("drawn"), stood);
+        driver.hover("Undo", 0).expect("hovered");
+        driver.settle().expect("settles");
+        assert!(driver.find("Open it", 0).expect("drawn").y < stood.y);
+    }
+
+    /// **A file whose name no document may have says that it opened
+    /// untitled, and why.**
+    #[test]
+    fn a_name_no_document_may_have_is_said_when_the_file_opens() {
+        let (mut driver, page) = in_page("web-drive-unnamed");
+        let empty = driver.session().document_text().expect("saves");
+        page.chosen("CON.pncad", empty.as_bytes());
+        driver.settle().expect("settles");
+        let why = viewer::session::Refusal::new_document_name("CON.pncad").expect_err("refused");
+        assert!(
+            driver.shows(&format!("CON.pncad opened as an untitled document: {why}")),
+            "{}",
+            driver.dump()
+        );
+    }
+
+    /// **A page's words are the browser's everywhere on screen**: adding
+    /// a part refuses in them, since whether the app has folders is read
+    /// off its page.
+    #[test]
+    fn a_page_refuses_a_part_in_the_browsers_words() {
+        let (mut driver, _page) = in_page("web-drive-folders");
+        click(&mut driver, "Assemble");
+        click(&mut driver, "Add part…");
+        assert!(
+            driver
+                .dump()
+                .contains("a browser tab has no folder to take a part from"),
+            "{}",
+            driver.dump()
+        );
+        assert!(
+            !driver.shows("save the document first"),
+            "{}",
+            driver.dump()
         );
     }
 

@@ -1550,6 +1550,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         maintenance,
         layout,
         history,
+        unnamed,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
@@ -1560,6 +1561,11 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
             // is said once.
             Message::new(Subject::Document, notice.to_string(), Retold::Never)
         }))
+        .chain(
+            unnamed
+                .iter()
+                .map(|unnamed| Message::new(Subject::Document, unnamed.to_string(), Retold::Never)),
+        )
 }
 
 /// **What of a document's saved layout an open or a save did not
