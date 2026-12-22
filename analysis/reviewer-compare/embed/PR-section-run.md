@@ -9,3 +9,4 @@
 - PR 9827. Protocol: a1a39cc344c.
 - R1: session_018u3gVKWR1ueZE5TezUPiwn (Opus), dispatched 23:25:24Z. R2: session_018u3gVGZcAWFKHLy1w9LRt5 (Fable), dispatched 23:25:26Z.
 - Implementer: session_018u3gVGrB52fBojWRJ7UWaf, trace dispatched 20:44:55Z, build ordered about 21:43Z, head pushed 22:51Z.
+- Hosted probe (topo and sweep, default ε) on 3af2ad7667, two comment-and-fixture commits before the reviewed head: green, 23:48Z.
