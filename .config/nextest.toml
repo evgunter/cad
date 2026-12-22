@@ -1555,14 +1555,19 @@ failure-output = "immediate-final"
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
 # The slotted pyramid asked whole, main's valid body, which the gate's
-# at-rest finish refuses at every ε but 1e-6, and the four untied
+# at-rest finish certifies at every ε but 1e-12 (allowed to refuse there,
+# never crossing:
+# work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md), and the four
+# untied
 # record_ties rows, whose walks end on the pair budget until the rest ask
 # is wired in
 # (work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md).
-# Each is pinned refused and never told it crosses (the pyramid finishes at
-# 1e-6, where its pair asks run), and is over the fast set's bar at every
-# leg (local, CI's build settings, alone; default, 1e-12, 1e-9, 1e-6):
-#   1.4 / 37.6 / 1.8 / 0.3 s   topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
+# The four are pinned refused and never told they cross; the pyramid
+# certified, its pair asks run, at every ε but 1e-12. Each is over the fast
+# set's bar at every leg (local, CI's build settings; default, 1e-12, 1e-9,
+# 1e-6; the four taken alone, the pyramid in the topo crate's parallel
+# pass):
+#   2.8 / 50.1 / 2.4 / 0.4 s   topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
 #   11.1 / 13.7 / 13.6 / 11.6 s  topo record_ties::a_recorded_slit_is_shared_and_only_there
 #   25.6 / 26.5 / 30.8 / 29.1 s  topo record_ties::a_recorded_span_is_shared_and_only_there
 #   24.4 / 29.5 / 30.5 / 56.3 s  topo record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else
