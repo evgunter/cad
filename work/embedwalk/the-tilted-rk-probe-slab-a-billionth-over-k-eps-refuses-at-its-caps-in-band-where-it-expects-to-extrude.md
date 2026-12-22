@@ -61,7 +61,7 @@ Swept on `embedgate/gate` `9053a00a6d` (runs 51150680035 at ε = 1e-9,
 up, and refuse at 1e-15 m and below. On that gate the refusal had moved
 from the caps' `BandGap` to `Budget`, on `1v1`/`3v1` or on the caps.
 
-`a_tilted_sketch_plane_moves_nothing` stays red on the gate at its third
-pose, the tilt along the short chord. That is not the caps and no height
-clears it: the `xy` plane refuses the same pose the same way. It is
-`the-rk-probes-tilt-along-the-short-chord-stands-its-long-walls-within-eps-so-the-gate-refuses-the-extrude`.
+The test's third pose, the tilt along the short chord, refused on the
+gate for another reason that no height clears. That is
+`the-rk-probes-tilt-along-the-short-chord-stands-its-long-walls-within-eps-so-the-gate-refuses-the-extrude`,
+closed in the same PR.

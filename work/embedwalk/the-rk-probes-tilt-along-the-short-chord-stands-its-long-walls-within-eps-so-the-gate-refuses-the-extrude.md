@@ -2,10 +2,13 @@
 id: the-rk-probes-tilt-along-the-short-chord-stands-its-long-walls-within-eps-so-the-gate-refuses-the-extrude
 kind: issue
 title: The RK probes' tilt along the short chord stands the slab's long walls 0.82 ε apart at K = 1.1, so the gate refuses the extrude the probes expect
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
+closed: 2026-12-22
+pr: 9770
+branch: embedwalk/rk-probe-margin
 refs: [the-tilted-rk-probe-slab-a-billionth-over-k-eps-refuses-at-its-caps-in-band-where-it-expects-to-extrude]
 ---
 
@@ -49,3 +52,19 @@ refusal. The walls clear the band at `f·sin θ > 1`, which is f above
 1.352 at K = 1.1 and 1.262 at K = 1.3, and so give up the "tightest
 admitted arm" of f = 1.002. Both tests block the gate's landing until
 one is chosen.
+
+## Resolution (2026-12-22)
+
+The rectangle is widened (the EMBEDWALK orchestrator's ruling): f = 1.002
+was never an admissible arm for this pose. `f` is now the gap between
+the slab's long walls in `K·ε`, and `short_side`
+(`review_blend_k_rk_probes.rs`) derives the rectangle from it, `f·K·ε`
+across for a tilt across the short chord and `f·K·ε/sin θ` for one along
+it. The walls stand 1.002·K·ε apart in every pose, the tightest arm that
+parts them, and no assertion changed.
+
+On `embedgate/gate` `9053a00a6d` both tests pass, at K = 1.1, 1.2 and
+1.3 on `xy` and at all three tilted poses (run 51168070292, default ε).
+The K = 1.3 pose that refused `Budget(RunCuts)` on the tilted plane
+extrudes and validates at the new arm too (run 51168064824, measurement
+only).
