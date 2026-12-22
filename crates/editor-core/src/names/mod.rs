@@ -49,7 +49,8 @@ pub(crate) mod words;
 
 pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
 pub(crate) use defer::CarriedRows;
-pub(crate) use discriminate::{CHORD_ON_RIM, DECISION_WORDS, FAMILY, ON_MEMBER_EDGE};
+pub(crate) use discriminate::DECISION_WORDS;
+pub use discriminate::NameRead;
 #[cfg(debug_assertions)]
 pub(crate) use emit::assert_own_bodies;
 pub(crate) use emit::{AssembledMember, GRAFT_TOTAL, name_assemble, name_copy};
@@ -70,7 +71,7 @@ pub(crate) use emit_union::{
     try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, SEL_PLANE_DISTANCE, SelectRefusal, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, GeomPred, SelectRefusal, SelectionRead, SurfaceKindSet,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{

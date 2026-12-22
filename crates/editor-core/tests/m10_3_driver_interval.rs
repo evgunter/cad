@@ -133,7 +133,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// The flip is real and it is not a degeneracy of the analysis: below
 /// zero the vertex is a convex point and above it a notch, so
-/// `path_junction_turn` and the walls' cosurface tests decide the
+/// `profile::Gate::PathJunctionTurn` and the walls' cosurface tests decide the
 /// opposite sign and the body is a perfectly good solid built on a
 /// different branch. That is exactly the no-flips v1 case — definite,
 /// on a different verdict vector, refused as mass rather than
@@ -1149,9 +1149,11 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, w, l)| *p == "path_junction_turn"
-            && *w == geom_core::Sign::Positive
-            && *l == geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.key()
+                && *w == geom_core::Sign::Positive
+                && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
     // And it is priced: the far side is refused MASS, not a silence.
@@ -1221,7 +1223,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// A mint that fell back to the quotient where its sign escalates is
 /// red on the first half (the node fails on a logged
-/// `path_junction_turn` instead); a driver that took the unlogged
+/// `profile::Gate::PathJunctionTurn` instead); a driver that took the unlogged
 /// refusal for a definite one certifies nothing.
 #[test]
 fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
@@ -1327,7 +1329,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
         assert_eq!(
             turns,
             [(
-                "path_junction_turn",
+                profile::Gate::PathJunctionTurn.key(),
                 geom_core::Sign::Positive,
                 geom_core::Sign::Negative
             )],

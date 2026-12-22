@@ -312,8 +312,8 @@ applies is a fact of the loop's provenance, carried by its type.
 - **A table** (`ProfileLoop`: the fixture door, a hand-built loop,
   `map_scalar`) is checked: `Profile::validate` decides
   the three as ε-decisions at the validating scalar
-  (`arc_start_on_carrier`, `arc_landing`, `arc_sweep_range`, and first
-  that a table's stored radius is positive, `arc_radius`) and refuses
+  (`Gate::ArcStartOnCarrier`, `Gate::ArcLanding`, `Gate::ArcSweepRange`, and first
+  that a table's stored radius is positive, `Gate::ArcRadius`) and refuses
   `InconsistentArc`. A check whose difference the scene cannot resolve
   at ε (its scale times the check's stated rounding bound in ulps past
   the band) refuses `ArcBelowSceneResolution` instead.
@@ -322,7 +322,7 @@ applies is a fact of the loop's provenance, carried by its type.
   construction: `ConstructedProfile`'s validate doors, `pncad::validated`
   and the loft's constructed sections do not decide the three again. A
   construction's proof holds over the reals. A `Center` arc's landing
-  is the path door's own predicate (`path_arc_center_equidistant`), and
+  is the path door's own predicate (`Gate::PathArcCenterEquidistant`), and
   a fillet arc's ends are the door's own decisions where its
   resolution decided the offset carriers tangent or a leg's fit exact,
   each made inline at every scalar (`Facts::Decided`); every other
@@ -396,7 +396,7 @@ answered by a typed refusal, not by construction. An arc that cannot
 reach the corner is not a fillet of that corner.
 
 **Where it refuses.** `sugar::arc_fillet_trims` classifies ρ for every
-circular leg (`fillet_enclosing_carrier`, linear band) as soon as σ is
+circular leg (`Gate::FilletEnclosingCarrier`, linear band) as soon as σ is
 decided, before any candidate centre exists; both legs are classified so
 the bound named is the tightest. Negative refuses
 `ArcTrimRefusal::EnclosesLegCarrier`, surfaced as one entry of the
@@ -417,7 +417,7 @@ margin decided is ρ; the sentence names the carrier's radius and says
 the two are equal, and the recourse is a smaller radius (the radii next
 below may refuse in their own words, each naming its own lever:
 `tests/fillet_centre.rs` follows them to a build). ρ in the band
-escalates `fillet_enclosing_carrier`. ρ is classified once per circular
+escalates `Gate::FilletEnclosingCarrier`. ρ is classified once per circular
 leg, on both legs, arc × arc and line × arc alike; only a ρ decided
 positive reaches the construction, and nothing after reads its sign.
 Both refusals ride the construction channel with the other corner
@@ -449,10 +449,10 @@ and the arc along itself, so it moves no point of the body either.
 
 So no verdict reads a joint's place along its leg, nor the centre's
 place along the offset curves at a small sweep. Reach
-(`fillet_leg_reach`) is the sign of P's side of the line through the
+(`Gate::FilletLegReach`) is the sign of P's side of the line through the
 leg's centre O and the corner (a straight leg's: P's height along it
 from the corner); a centre decided past the corner on either leg rounds
-nothing and its fit is not read. Fit (`fillet_leg_fit`) asks how far
+nothing and its fit is not read. Fit (`Gate::FilletLegFit`) asks how far
 the fillet's arc would move if the fillet ended exactly at the leg's
 end (`Leg::fit`). Take the fillet tangent to the leg at its end A, its
 centre P_A = O + ρ·(A − O)/R on a circular leg and A + n·r on a
@@ -526,7 +526,7 @@ either leg moves the middle by that rounding over `|u₁ + u₂| =
 band reaches to the run's rounding reach, as the least turn's pole's
 does (geom-core's "Float rounding"). After the crossing arm, for every
 candidate on the corner's side, `sugar::arc_fillet_trims` decides
-`reach·|u₁ + u₂| − 2·arm` on its enclosure's sign (`fillet_half_turn`,
+`reach·|u₁ + u₂| − 2·arm` on its enclosure's sign (`Gate::FilletHalfTurn`,
 `least_turn`'s conditioning, the reach read through
 `Tolerance::rounding_reach`). The arm is the session box, and the two
 legs' roundings are summed, as the least turn's `2·arm` sums its two
@@ -632,25 +632,26 @@ it was resolving with that lever and no coincidence tail: a fillet the
 caller asked for constructs its joints, so "declare the coincidence"
 names a declaration that does not exist. A gate whose margin is a size
 the user may intend, and which a smaller ε decides in the request's
-favour, adds the conditional, valued tighten — `fillet_leg_fit` on a run
+favour, adds the conditional, valued tighten — `Gate::FilletLegFit` on a run
 in band only, since an overrun in band refuses at every smaller ε. Every
-other gate ends in its lever alone: `fillet_leg_reach`, classified
+other gate ends in its lever alone: `Gate::FilletLegReach`, classified
 against the exact-order band, which no ε moves. The
 stored-form read is a site of its own (`EscalatedAt::StoredForm`),
 whose escalations name the stored form's levers under the gate's kind,
 and a guided replay names the parameter box first and the gate's lever
-after it. `tests/recourse_roster.rs` holds the table against `src`: no
-funnel call there names a decision anywhere but the table.
+after it. Every funnel call takes a `Gate`, so no decision is named
+anywhere but the table, and `tests/gate_endings.rs` holds each row's
+ending.
 
 Six of the eight take an in-band verdict from a request a caller can
-author. `fillet_leg_fit` reads the run a fillet leaves on a leg against
+author. `Gate::FilletLegFit` reads the run a fillet leaves on a leg against
 the run's linear band, the band validation reads a segment's length on
 (on a circular leg, in the currency of the centre — "Enclosing
 tangency"), so a run validation would call degenerate is a Zero fit and
 is never built, and one in the band escalates at the fit. Of the other two,
-`fillet_corner_arm` is shadowed by magnitude — its margin IS the lever
+`Gate::FilletCornerArm` is shadowed by magnitude — its margin IS the lever
 arm, so putting it in the band puts a length-shaped path gate in the
-band on the same request — and `fillet_leg_reach` classifies against
+band on the same request — and `Gate::FilletLegReach` classifies against
 the exact-order band, which no representable `f64` lies inside. One of
 the six, the corner turn, is levered rather than radius-scaled, which is
 why its sentence names the leg extent.
@@ -835,7 +836,7 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   `unproven-coincidence` lint ([coincidence]); the sliver band refuses. Every
   zero-turn joint is a tangent joint. A junction's tangency is decided
   by its turn levered by the shorter of its two legs' arms
-  (`seg::junction_turn`, `path_junction_turn`): one reading, at one
+  (`seg::junction_turn`, `Gate::PathJunctionTurn`): one reading, at one
   arm, that the path door and validation both call; the sweep reads
   the same turn of the body's faces, levered at their reach; no new ε. The
   simplicity pass reads where a loop meets itself, never how far two

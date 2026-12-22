@@ -41,7 +41,7 @@ use crate::m10_9_pins_interval::measured_studies;
 /// replay whole at [`PAST_NO_CEILING`]. The link replays whole too:
 /// rule H proves the extrude's attachment gate
 /// (`carrier_matches_mapped_source`) it stopped at. The bracket's and
-/// the pad's over-band span readings (`arc_span`, `line_span`) are
+/// the pad's over-band span readings (`profile::Gate::ArcSpan`, `profile::Gate::LineSpan`) are
 /// settled by the segments' ends, which lie on the other carrier, so
 /// the bracket and the pad replay whole.
 ///

@@ -1970,23 +1970,22 @@ pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
 }
 
 /// **The premise a swept arc's wall stands on**, as a sweep names it
-/// where the wall's radius witness refuses: the profile's `arc_radius`
-/// gate decided the arc's radius positive on the run's band, so the
+/// where the wall's radius witness refuses: the profile's `Gate::ArcRadius` decided the arc's radius positive on the run's band, so the
 /// same radius read on the same band is positive.
 pub(crate) const ARC_RADIUS_PAST_THE_BAND: &str = "a validated arc's radius, which the profile's \
-     arc_radius gate decided past the band, was not decided positive where its wall is minted";
+     arc-radius gate decided past the band, was not decided positive where its wall is minted";
 
 /// **The premise a revolved arc's ring stands on**, where the torus's
-/// ring witness refuses: the profile's `arc_radius` gate decided the
+/// ring witness refuses: the profile's `Gate::ArcRadius` decided the
 /// tube positive, and the revolve's `axis_arc_reach` the ring half
 /// `R − r`, each on the run's band, so the same two margins read on the
 /// same band are positive.
 pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose tube the profile's \
-     arc_radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
+     arc-radius gate and whose ring half the revolve's axis_arc_reach decided past the band, was \
      not decided a ring where its wall is minted";
 
 /// **The premise a revolved arc's sheet stands on**, where the spindle
-/// sheet's witness refuses: the profile's `arc_radius` gate decided the
+/// sheet's witness refuses: the profile's `Gate::ArcRadius` decided the
 /// tube positive; the revolve's `axis_arc_center` decided the centre's
 /// radial coordinate `rc` nonzero and `axis_arc_reach` decided `rc − r`
 /// not positive, each on the run's band, so a sheet at `R = rc` or at the
@@ -1997,7 +1996,7 @@ pub(crate) const ARC_RING_PAST_THE_BAND: &str = "a revolved arc's torus, whose t
 /// ends on the axis it is the arc's sagitta over its chord along the
 /// axis, which the profile's straightness gate decided past the band.
 pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet, whose tube the \
-     profile's arc_radius gate and whose centre and reach the revolve's axis_arc_center and \
+     profile's arc-radius gate and whose centre and reach the revolve's axis_arc_center and \
      axis_arc_reach decided past the band, was not decided a sheet where its wall is minted";
 
 #[cfg(test)]

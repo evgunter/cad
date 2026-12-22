@@ -120,7 +120,7 @@ fn the_arms_bound_rules_out_smooth_only_above_k_sqrt2() {
 }
 
 /// **At `K = 1.2` the arm is reachable**: the cap–wall wedge of a body
-/// both direction gates admit, on the shortest leg `vertex_separation`
+/// both direction gates admit, on the shortest leg `profile::Gate::VertexSeparation`
 /// admits (`K·ε`), classifies `Smooth`. Nothing here is out of band or
 /// degenerate — every quantity is at a threshold the doors call
 /// definite.

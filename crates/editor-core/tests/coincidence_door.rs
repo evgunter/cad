@@ -1362,7 +1362,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
 /// profile** (§11 row 21, at the document). A line meets an arc at a
 /// turn `φ = √ε`: `sin φ · arm`, far past the band, which the lattice
 /// reads as a corner, and so does validation's joint pass, which reads
-/// the same turn (`path_junction_turn`). The profile builds with no
+/// the same turn (`profile::Gate::PathJunctionTurn`). The profile builds with no
 /// tangent joint, so it carries no `ProfileJunction` row and the check
 /// reports nothing; a circle, whose joints its form constructs, holds
 /// none either. A junction a document's profile could decide tangent

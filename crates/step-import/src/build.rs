@@ -1692,7 +1692,7 @@ fn iso_of_wall(
 /// or column the plane holds (every control in it at the file's band, so
 /// the rational iso lies in it) and the printed edge lies on, read at the
 /// file's band by the segment gap where the row is straight as a locus
-/// ([`segment_gap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
+/// ([`profile::Gate::SegmentGap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
 /// own parameter, or reflected through 0 ([`Running::Mirror`]) where the
 /// edge runs against it.
 fn cap_row(
@@ -1891,7 +1891,7 @@ enum ColumnMatch {
 ///   straight MAP ([`line_on_column`], INV-C5) carries the edge on its
 ///   line, with the affine chart image that map certifies;
 /// - one straight at the band but re-timed along it is the segment as a
-///   locus, carried on itself ([`segment_gap`]);
+///   locus, carried on itself ([`profile::Gate::SegmentGap`]);
 /// - a curved one is certified against a circle: the printed one, or,
 ///   under a printed spline, the column's own as a witness, with the
 ///   spline certified on the arc the column covers
