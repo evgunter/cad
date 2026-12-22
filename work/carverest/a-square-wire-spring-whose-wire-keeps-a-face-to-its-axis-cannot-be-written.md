@@ -4,7 +4,7 @@ kind: issue
 title: a square-wire spring whose wire keeps a face toward its axis cannot be written: every sweep carries the rotation-minimizing frame
 status: open
 opened: 2026-11-03
-priority: P2
+priority: P1
 cost: M
 design: true
 ---
@@ -82,3 +82,5 @@ its square is 8% smaller (`cos 22.5°`).
 
 So whatever answers this row should cover both: how a section turns as it
 goes, as something the author states.
+
+Raised from P2 to P1 on 2026-12-22, asked for in chat.
