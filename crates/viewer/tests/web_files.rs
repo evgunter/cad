@@ -227,11 +227,13 @@ fn a_part_with_no_folder_to_be_in_says_so_in_the_browsers_words() {
     let text = asm::open_bench(&bench, tol)
         .document_text()
         .expect("the assembly saves");
-    for (folders, said) in [(Folders::OnDisk, &desktop), (Folders::None, &browser)] {
-        let mut session = DocSession::inline(Doc::empty_derived("web-assembly-in", tol), tol);
+    let mut session = DocSession::inline(Doc::empty_derived("web-assembly-in", tol), tol);
+    session.set_folders(Folders::None);
+    let opened = open(&mut session, "assembly.pncad", text.as_bytes()).expect("it reads");
+    assert!(opened.refusal.is_none(), "the document itself opens");
+    // Again under the open document: it says so in the new answer's words.
+    for (folders, said) in [(Folders::None, &browser), (Folders::OnDisk, &desktop)] {
         session.set_folders(folders);
-        let opened = open(&mut session, "assembly.pncad", text.as_bytes()).expect("it reads");
-        assert!(opened.refusal.is_none(), "the document itself opens");
         session.pump();
         let rows = asm::instance_rows(&session);
         assert!(!rows.is_empty(), "the premise: it has parts");
