@@ -154,9 +154,9 @@ const PIVOT: [f64; 3] = [SHELF_LENGTH / 2.0, SHELF_DEPTH / 2.0, 0.0];
 /// The three swings the scene edits the turntable to, in degrees, each
 /// with the stop that renders the bench at it.
 const SWINGS: [(f64, &str); 3] = [
-    swing("bench", 30.0),
-    swing("bench60", 60.0),
-    swing("bench90", 90.0),
+    bench_swing("bench", 30.0),
+    bench_swing("bench60", 60.0),
+    bench_swing("bench90", 90.0),
 ];
 
 /// Where the shelf's underside meets each post, in SHELF coordinates
@@ -1226,7 +1226,7 @@ struct Pose {
 /// in degrees. The stop's name comes first and as a literal at each
 /// call, so the north-star audit's roster scan reads every bench stop
 /// off [`SWINGS`] (`pncad`'s `the_north_star_audit_has_a_row_for_every_tour_stop`).
-const fn swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
+const fn bench_swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
     (degrees, name)
 }
 
