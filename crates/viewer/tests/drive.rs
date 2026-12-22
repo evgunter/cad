@@ -1768,4 +1768,172 @@ mod one_reader {
             "the typed size replaced the default: {size}"
         );
     }
+
+    /// Two blocks side by side, and where on screen each is clicked.
+    fn two_blocks(label: &str) -> (Driver, [egui::Pos2; 2]) {
+        let tol = pncad::tolerance::witness();
+        let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
+        let mut d = Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(doc))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        let mut found: Vec<(pncad::document::RecipeNodeId, egui::Pos2)> = Vec::new();
+        for i in 2..18 {
+            let at = d.in_viewport(i as f32 / 20.0, 0.5).expect("the viewport");
+            pick(&mut d, at);
+            if let Selection::Face(face) = d.session().selection()
+                && found.iter().all(|(body, _)| *body != face.node)
+            {
+                found.push((face.node, at));
+            }
+        }
+        let [left, right] = found[..] else {
+            panic!("the premise: both blocks are clicked: {found:?}")
+        };
+        (d, [left.1, right.1])
+    }
+
+    fn pick(d: &mut Driver, at: egui::Pos2) {
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+    }
+
+    /// The kind of the selected node, by its noun.
+    fn selected_kind(d: &Driver) -> &'static str {
+        let Selection::Node(node) = *d.session().selection() else {
+            panic!("a node is selected: {:?}", d.session().selection())
+        };
+        pncad::document::node_kind_noun(d.session().doc().node(node).expect("live"))
+    }
+
+    // **A tool's commit button leaves the node it made selected**, so
+    // the pane opens on its values, in place of the picks, which are the
+    // selection until then. Each row is red where the selection stays on
+    // what was picked.
+
+    #[test]
+    fn commit_boolean_selects_the_union() {
+        let (mut d, [left, right]) = two_blocks("one-reader-boolean");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit boolean");
+        assert_eq!(selected_kind(&d), "Union");
+    }
+
+    #[test]
+    fn commit_assertion_selects_the_requirement() {
+        let (mut d, [left, right]) = two_blocks("one-reader-assertion");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit assertion");
+        assert_eq!(selected_kind(&d), "Assertion");
+    }
+
+    /// The pattern is its placement over an index, and a projection a
+    /// read of one of its members.
+    #[test]
+    fn commit_pattern_then_commit_projection_select_what_each_made() {
+        let (mut d, [left, _]) = two_blocks("one-reader-pattern");
+        click(&mut d, "Combine");
+        click(&mut d, "Pattern tool…");
+        pick(&mut d, left);
+        click(&mut d, "Commit pattern");
+        assert_eq!(selected_kind(&d), "Place");
+        let Selection::Node(pattern) = *d.session().selection() else {
+            unreachable!("a node is selected")
+        };
+        click(&mut d, "Combine");
+        click(&mut d, "Projection tool…");
+        pick(&mut d, left);
+        click(&mut d, "Commit projection");
+        let Selection::Node(member) = *d.session().selection() else {
+            panic!("the projection is selected: {:?}", d.session().selection())
+        };
+        assert_ne!(member, pattern, "the projection, not the pattern it reads");
+    }
+
+    /// **A number the chrome focuses is typed over**, not run on after:
+    /// an extrude's distance once it is made, a declared variable's
+    /// value, and the first number of a step clicked in the picture. Red
+    /// where the focus arrives with nothing selected: the text typed
+    /// then lands after the number and is refused.
+    #[test]
+    fn a_number_the_chrome_focuses_is_typed_over() {
+        let enter = |d: &mut Driver, text: &str| {
+            d.type_text(text).expect("typed");
+            d.key(egui::Key::Enter, egui::Modifiers::NONE)
+                .expect("entered");
+            d.settle().expect("settles");
+        };
+        let mut d = plate("one-reader-typed-over");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        // Past the graph's box of that name.
+        d.click("Extrude", 1).expect("the profile's button");
+        d.settle().expect("settles");
+        let Selection::Node(extrude) = *d.session().selection() else {
+            panic!("the extrude is selected: {:?}", d.session().selection())
+        };
+        enter(&mut d, "7 mm");
+        let distance = viewer::props::slot_literal(
+            d.session().doc(),
+            extrude,
+            pncad::document::SlotId::Distance,
+        );
+        assert_eq!(distance.ok(), Some(0.007), "{}", d.dump());
+
+        click(&mut d, "New variable…");
+        d.type_text("gap").expect("typed");
+        click(&mut d, "length");
+        click(&mut d, "Create variable");
+        enter(&mut d, "9 mm");
+        let shown = |d: &Driver| {
+            viewer::props::variable_rows(d.session().doc())
+                .into_iter()
+                .map(|row| format!("{:?}", row.value))
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            shown(&d).iter().any(|value| value.contains("0.009")),
+            "the variable reads what was typed: {:?}",
+            shown(&d)
+        );
+
+        // A step of the open profile clicked in the picture takes the
+        // cursor at its first number.
+        click(&mut d, "New…");
+        click(&mut d, "document name");
+        d.type_text("outline").expect("typed");
+        click(&mut d, "Create document");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        let at = d.in_viewport(0.02, 0.5).expect("the viewport");
+        pick(&mut d, at);
+        assert_eq!(*d.session().selection(), Selection::None, "off the outline");
+        let on_the_outline = (2..98)
+            .map(|i| d.in_viewport(i as f32 / 100.0, 0.5).expect("the viewport"))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .find(|&at| {
+                pick(&mut d, at);
+                matches!(d.session().selection(), Selection::Node(_))
+            })
+            .unwrap_or_else(|| panic!("the premise: the outline is clicked: {}", d.dump()));
+        // The first click selected the profile; this one, with its
+        // editor open, opens the step.
+        pick(&mut d, on_the_outline);
+        enter(&mut d, "3 mm");
+        let dump = d.dump();
+        assert!(
+            dump.lines().any(|line| line.ends_with(" 3 mm")),
+            "the step's first number reads what was typed: {dump}"
+        );
+    }
 }

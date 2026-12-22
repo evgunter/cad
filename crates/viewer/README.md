@@ -2403,7 +2403,10 @@ A create gesture asks for two things and nothing else:
   `pattern[1]`, by the member's own names.
 
 It inserts the node with default values and selects the node its noun
-names (the pattern, not the pattern's placement). A default is the
+names (the pattern, not the pattern's placement;
+`SessionOp::selects_what_it_makes`). An act a finding offers
+(`SessionOp::AssertQuieting`) is no create gesture and keeps the
+selection. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
