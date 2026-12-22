@@ -387,12 +387,12 @@ fn the_pip_rims_ring_is_minted_from_predicate_3s_decision() {
             "r = {r}: predicate 3 decided the spine"
         );
         assert_eq!(
-            decided(geom::RadiusMint::TorusTube),
+            decided(geom::RadiusMint::TorusTube.key()),
             0,
             "r = {r}: the tube is not decided again"
         );
         assert_eq!(
-            decided(geom::RingConvention::Ring) > 0,
+            decided(geom::RingConvention::Ring.key()) > 0,
             regular,
             "r = {r}: the ring half is decided at the token, after predicate 3 passes"
         );
