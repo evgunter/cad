@@ -5,7 +5,7 @@ title: New…, and Open… on the desktop, replace a document with unsaved chang
 status: open
 opened: 2026-12-22
 priority: P2
-cost: S
+cost: E
 ---
 
 

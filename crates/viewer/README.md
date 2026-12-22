@@ -620,7 +620,7 @@ above as well, and neither is a header edit alone.
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
-| `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s and `app/page.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
 | `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
@@ -1684,7 +1684,7 @@ toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
-Its call sites are `app.rs`, `pane/create.rs`, `pane/profile.rs`,
+Its call sites are `app.rs`, `app/page.rs`, `pane/create.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` — a roster
 this page states twice (here and in the module table above) and
 therefore does not keep by hand:
