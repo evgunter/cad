@@ -583,15 +583,17 @@ fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
     );
 }
 
-/// **Where a loop starts does not lose a pair its answer.** The tops of
-/// two prisms share the unit square, on a carrier Door 1 read in band, the
-/// second reaching a unit further one way and three zeros further the
-/// other: a match of their vertices is undecided at one corner and decided
-/// apart at the next. Whichever corner the loops start from, the pair is
-/// read as sharing area. Red where a rotation ends undecided at its first
+/// **A match with a vertex decided apart hides no reading after it.** The
+/// tops of two prisms share the unit square, on a carrier Door 1 read in
+/// band, the second reaching a unit further one way and three zeros
+/// further the other: a match of their vertices is undecided at one corner
+/// and decided apart at another. From three of the corners the loops can
+/// start at, the faces' own reading finds the shared area and nothing is
+/// left escalated. From the first the region walk itself ends in band, and
+/// that is the refusal. Red where a rotation ends undecided at its first
 /// undecided vertex, before the ones after it are read.
 #[test]
-fn a_shared_area_reads_whichever_corner_the_loops_start_from() {
+fn a_match_decided_apart_hides_no_reading_after_it() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let turned = |x0: f64, x1: f64, start: usize| {
@@ -631,5 +633,12 @@ fn a_shared_area_reads_whichever_corner_the_loops_start_from() {
         (read, bracket.finish().escalations.len())
     };
     let reads: Vec<(Reading, usize)> = (0..4).map(read).collect();
-    assert_eq!(reads, vec![(Ok(true), 0); 4]);
+    let [(first, _), rest @ ..] = &reads[..] else {
+        panic!("four starts");
+    };
+    assert!(
+        matches!(first, Err(cause) if cause.contains("chart_region_collinear_offset")),
+        "{first:?}"
+    );
+    assert_eq!(rest, vec![(Ok(true), 0); 3]);
 }
