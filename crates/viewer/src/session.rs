@@ -97,7 +97,9 @@ pub mod range;
 pub mod refuse;
 pub mod select;
 
-pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
+pub use author::{
+    BooleanSpec, EachMember, EachOffer, PartSelectSpec, PatternDirection, PatternRuleSpec, Relation,
+};
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
@@ -107,7 +109,7 @@ pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
     AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
     HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
-    admits, admits_read,
+    StillReads, admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -617,6 +619,10 @@ pub struct DocSession {
     /// the panel, the picture and the op's own landing ask it of one
     /// change, and a scratch solve is a whole evaluation.
     bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement>,
+    /// **The combine last offered** ([`DocSession::combine_offer`]), kept
+    /// per generation, spec and display revision: the panel asks every
+    /// frame, and the answer is the op's whole run.
+    combines: crate::generation::GenerationMemo<(BooleanSpec, u64), CombineOffer>,
     /// **The placement editor's bundle last derived**
     /// ([`DocSession::placement_proposal`]), kept per landed generation and
     /// the draft it reads: the panel draws its value rows every frame.
@@ -1319,6 +1325,7 @@ impl DocSession {
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
+            combines: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
             landing: None,
         };
@@ -3012,7 +3019,7 @@ impl DocSession {
                 then,
                 v_degree,
             } => self.add_loft(first, then, v_degree),
-            SessionOp::AddBoolean { spec } => self.add_boolean(spec),
+            SessionOp::AddBoolean { spec, relates } => self.add_boolean(spec, &relates),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
             SessionOp::EachMember(each) => self.each_member(each),
@@ -4518,7 +4525,7 @@ impl DocSession {
     /// An operand reading one member of a family (`xs[i]`) is gated on
     /// its read being a family ([`NodeKindWanted::Instances`]), the
     /// part door's gate; a member out of range refuses at evaluation.
-    fn add_boolean(&self, spec: BooleanSpec) -> Result<Creating, Refusal> {
+    fn add_boolean(&self, spec: BooleanSpec, relates: &[Relation]) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let spec = boolean_reads(doc, &spec);
         // A union's and an intersect's members, and a subtract's tools,
@@ -4531,6 +4538,9 @@ impl DocSession {
                 self.require_one_body(&from.read, || EachMember::Subtract {
                     from: from.read.clone(),
                     tool: tool.clone(),
+                    // The offer names what it writes, so it carries what
+                    // its operands need.
+                    relates: relations(doc, &spec.operands(), self.tol),
                 })?;
             }
         }
@@ -4544,10 +4554,10 @@ impl DocSession {
         // A node spelled twice is not refused: a repeated read glues
         // (A∪A = A∩A = A, A−A the typed empty body), so it is a
         // document like any other.
-        copy_off_space(doc, &spec.operands())?;
+        let relates = self.related(&spec.operands(), relates)?;
         let takeover = self.combine_in_world(&spec.operands())?;
         Ok(taking_over(takeover, move |run| {
-            Ok(Wrote::one(insert_boolean(run, &spec)?))
+            Ok(Wrote::one(insert_boolean(run, &spec, &relates)?))
         }))
     }
 
@@ -4753,16 +4763,16 @@ impl DocSession {
                 body: member,
                 plane: self.tool_plane(&plane)?,
             },
-            EachMember::Subtract { tool, .. } => {
+            EachMember::Subtract { tool, relates, .. } => {
                 let spec = boolean_reads(doc, &BooleanSpec::Subtract { from: member, tool });
                 if let BooleanSpec::Subtract { tool, .. } = &spec {
                     for seat in tool {
                         self.require_list_seat(seat)?;
                     }
                 }
-                copy_off_space(doc, &spec.operands())?;
+                let relates = self.related(&spec.operands(), &relates)?;
                 return Ok(creating(move |run| {
-                    let made = insert_boolean(run, &spec)?;
+                    let made = insert_boolean(run, &spec, &relates)?;
                     yield_outputs(run, binder, made)
                 }));
             }
@@ -5379,7 +5389,12 @@ impl DocSession {
                 Refusal::WrongNodeKind {
                     node,
                     wanted,
-                    each: self.lands(&each).then(|| Box::new(each)),
+                    each: self.lands(&each).then(|| {
+                        Box::new(EachOffer {
+                            label: each_label(doc, &each),
+                            creation: each,
+                        })
+                    }),
                 }
             }
             other => other,
@@ -5390,8 +5405,99 @@ impl DocSession {
     /// its whole run, staged on a scratch copy and dropped.
     fn lands(&self, each: &EachMember) -> bool {
         self.each_member(each.clone())
-            .and_then(|action| self.stage_run(|run| action(run, &|_| false)))
+            .and_then(|action| self.stage_creation(|run| action(run, &|_| false)))
             .is_ok()
+    }
+
+    /// **A combine's operands brought into the first one's space by
+    /// `named`**, the relations its control says: the ones the operands
+    /// need ([`relations`]), refused where one is not named, or where
+    /// writing it would leave something owed that the document already
+    /// shows. What only the finished run shows is
+    /// [`Self::stage_creation`]'s.
+    fn related(
+        &self,
+        operands: &[pncad::document::BodyRead<Formula>],
+        named: &[Relation],
+    ) -> Result<Vec<Relation>, Refusal> {
+        let doc = self.committed_doc();
+        let needed = relations(doc, operands, self.tol);
+        let Some(first) = operands.first() else {
+            return Ok(needed);
+        };
+        let drawn = |space: Option<VarId>| {
+            space.and_then(|space| self.display.free_move_of(space).copied())
+        };
+        for relation in &needed {
+            let (operand, space, into) = match relation {
+                Relation::Place { body, into } => (
+                    crate::world::read_output(doc, &body.read).map(|(node, _)| node),
+                    doc.operand_space(&body.read),
+                    *into,
+                ),
+                Relation::Move { placement, into } => {
+                    (Some(*placement), doc.node_space(*placement), *into)
+                }
+            };
+            let (Some(operand), Some(space)) = (operand, space) else {
+                unreachable!("a relation is of an operand that stands in a space")
+            };
+            if !named.contains(relation) {
+                return Err(Refusal::OperandInAnotherSpace {
+                    operand: doc.spoken(operand),
+                    space: Box::new(doc.spoken_space(space)),
+                    into: Box::new(doc.spoken_space(into)),
+                });
+            }
+            if let Relation::Move { placement, into } = relation {
+                target_change_held(doc, *placement, PlaceTarget::space(*into))?;
+            }
+            if drawn(Some(space)) != drawn(Some(into))
+                && let Some((home, _)) = crate::world::read_output(doc, &first.read)
+            {
+                return Err(Refusal::DrawnElsewhere {
+                    operand: doc.spoken(operand),
+                    home: doc.spoken(home),
+                    placement: match relation {
+                        Relation::Move { placement, .. } => Some(*placement),
+                        Relation::Place { .. } => None,
+                    },
+                });
+            }
+        }
+        Ok(needed)
+    }
+
+    /// **A combine's commit, as its control says it**: its words, naming
+    /// every placement it writes ([`crate::combine::relating_words`]),
+    /// and the op that writes them, or the op's own refusal where it
+    /// would not land. A combine of operands in one space writes no
+    /// placement: its op as it is, its kind judged at the press.
+    ///
+    /// Kept per generation, spec and display revision: the op's whole
+    /// run is staged to answer it, and the panel asks every frame.
+    pub fn combine_offer(&self, spec: &BooleanSpec) -> CombineOffer {
+        let key = (spec.clone(), self.display.revision());
+        self.combines.get_or(self.generation, &key, || {
+            let doc = self.committed_doc();
+            let reads = boolean_reads(doc, spec);
+            let relates = relations(doc, &reads.operands(), self.tol);
+            let commit = crate::combine::relating_words(doc, spec.op(), &relates);
+            let lands = if relates.is_empty() {
+                Ok(())
+            } else {
+                self.add_boolean(spec.clone(), &relates)
+                    .and_then(|action| self.stage_creation(|run| action(run, &|_| false)))
+                    .map(|_| ())
+            };
+            CombineOffer {
+                commit,
+                op: lands.map_err(Arc::new).map(|()| SessionOp::AddBoolean {
+                    spec: spec.clone(),
+                    relates,
+                }),
+            }
+        })
     }
 
     /// **The gate a list seat asks** (a union's or an intersect's member,
@@ -5840,7 +5946,7 @@ impl DocSession {
         let mut held = std::collections::BTreeSet::new();
         select::held_on(&mut self.derived.selection, &mut held);
         select::held_on(outside, &mut held);
-        let staged = self.stage_run(|run| {
+        let staged = self.stage_creation(|run| {
             let made = action(run, &|node| held.contains(&node))?;
             if let Some(label) = labelled {
                 run.apply(DocEdit::SetLabel {
@@ -6288,6 +6394,54 @@ impl DocSession {
             unreachable!("an action commits at least one edit")
         }
         Ok((staged, answer))
+    }
+
+    /// **A creation's run, staged** ([`Self::stage_run`]), and refused
+    /// where a placement it moves into another space leaves a reader in
+    /// the space it was in: a node whose reads the move puts in two
+    /// spaces, or the product reading a body out of the world. The door
+    /// admits such an edit; a creation that writes one as a step of
+    /// making something else does not leave it owed. The one check the
+    /// press and each offer of it ask.
+    fn stage_creation<T>(
+        &self,
+        action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<T, EditError>,
+    ) -> Result<(Recorded<ProfileProgram>, T), Refusal> {
+        let (staged, made) = self.stage_run(action)?;
+        let doc = self.committed_doc();
+        let moved: Vec<(RecipeNodeId, VarId)> = staged
+            .edits
+            .iter()
+            .filter_map(|edit| match edit {
+                DocEdit::SetParam {
+                    node,
+                    slot: SlotId::Operand(OperandSlot::Space),
+                    ..
+                } => Some((*node, staged.doc.node_space(*node)?)),
+                _ => None,
+            })
+            .collect();
+        if moved.is_empty() {
+            return Ok((staged, made));
+        }
+        let Some(reader) = staged.maintenance.iter().find_map(left_reading) else {
+            return Ok((staged, made));
+        };
+        // The move that strands a reader by itself, where several moved.
+        let strands = |&&(placement, into): &&(RecipeNodeId, VarId)| {
+            let mut alone = Recording::start(doc, self.tol);
+            retarget(&mut alone, placement, &PlaceTarget::space(into)).is_ok()
+                && alone
+                    .finish()
+                    .is_ok_and(|run| run.maintenance.iter().any(|m| left_reading(m).is_some()))
+        };
+        let (placement, into) = *moved.iter().find(strands).unwrap_or(&moved[0]);
+        Err(Refusal::SpaceStillRead {
+            copy: doc.spoken(placement),
+            placement,
+            into: Box::new(doc.spoken_space(into)),
+            reader,
+        })
     }
 
     /// **A staged run, recorded**: the whole run is one history state,
@@ -7053,14 +7207,15 @@ fn boolean_reads(doc: &Doc<ProfileProgram>, spec: &BooleanSpec) -> BooleanSpec {
     )
 }
 
-/// **A boolean inserted**: its operands in the first one's space
-/// ([`in_one_space`]), each family a list seat reads spliced in whole
-/// ([`splice_families`]).
+/// **A boolean inserted**: `relates` written and its operands read
+/// through them ([`write_relations`]), each family a list seat reads
+/// spliced in whole ([`splice_families`]).
 fn insert_boolean(
     run: &mut Recording<'_, ProfileProgram>,
     spec: &BooleanSpec,
+    relates: &[Relation],
 ) -> Result<RecipeNodeId, EditError> {
-    let operands = in_one_space(run, &spec.operands())?;
+    let operands = write_relations(run, &spec.operands(), relates)?;
     let node = splice_families(run.doc(), spec.with_operands(operands).node());
     run.insert(node)
 }
@@ -7242,54 +7397,98 @@ pub(crate) fn as_body(doc: &Doc<ProfileProgram>, read: Operand) -> Operand {
     }
 }
 
-/// **A combine's operands, in the first one's space** (D10
-/// `[placement.spaces]`): each operand after the first that lives in
-/// another space and is no copy is placed into the first's, at the
-/// identity of its axes, and read through that placement — a member
-/// read (`xs[i]`) as the member, never by re-targeting its family. A
-/// copy in another space is refused before this runs
-/// ([`copy_off_space`]): the combine changes no existing placement's
-/// target. A pattern's family read whole, or an operand in no space, is
-/// read as it is, and the combine then refuses `SpaceMismatch` at the
-/// edit door, in the kernel's words.
-fn in_one_space(
+/// **What a combine writes to bring its operands into the first one's
+/// space** (D10 `[placement.spaces]`): each copy or family standing in
+/// another space moved there, then each other operand still standing
+/// elsewhere placed there — after the moves, since a body built on a
+/// moved copy goes with it. An operand spelled twice is related once. An
+/// operand in no space is left as it is, for the edit door to refuse.
+///
+/// The one reading of what a press writes: the control names these and
+/// the door writes these.
+fn relations(
+    doc: &Doc<ProfileProgram>,
+    operands: &[pncad::document::BodyRead<Formula>],
+    tol: Tol,
+) -> Vec<Relation> {
+    let Some((first, rest)) = operands.split_first() else {
+        return Vec::new();
+    };
+    let Some(home) = doc.operand_space(&first.read) else {
+        return Vec::new();
+    };
+    let elsewhere = |doc: &Doc<ProfileProgram>, operand: &pncad::document::BodyRead<Formula>| {
+        doc.operand_space(&operand.read)
+            .is_some_and(|space| space != home)
+    };
+    let mut relates: Vec<Relation> = Vec::new();
+    let mut moved = Recording::start(doc, tol);
+    for operand in rest.iter().filter(|operand| elsewhere(doc, operand)) {
+        if let Combined::Moves(placement) = combined(doc, operand) {
+            let relation = Relation::Move {
+                placement,
+                into: home,
+            };
+            if !relates.contains(&relation) {
+                // A refusal here is the run's own to say.
+                let _ = retarget(&mut moved, placement, &PlaceTarget::space(home));
+                relates.push(relation);
+            }
+        }
+    }
+    for operand in rest
+        .iter()
+        .filter(|operand| elsewhere(moved.doc(), operand))
+    {
+        if combined(doc, operand) == Combined::Body {
+            let relation = Relation::Place {
+                body: operand.clone(),
+                into: home,
+            };
+            if !relates.contains(&relation) {
+                relates.push(relation);
+            }
+        }
+    }
+    relates
+}
+
+/// **`relates` written**, in order, and `operands` as the combine then
+/// reads them: a placed one through its placement, every other as it is.
+fn write_relations(
     run: &mut Recording<'_, ProfileProgram>,
     operands: &[pncad::document::BodyRead<Formula>],
+    relates: &[Relation],
 ) -> Result<Vec<pncad::document::BodyRead<Formula>>, EditError> {
-    let Some((first, rest)) = operands.split_first() else {
-        return Ok(Vec::new());
-    };
-    let Some(home) = run.doc().operand_space(&first.read) else {
-        return Ok(operands.to_vec());
-    };
-    let mut read = vec![first.clone()];
-    for operand in rest {
-        let elsewhere = run.doc().operand_space(&operand.read) != Some(home);
-        if !(elsewhere && combined(run.doc(), operand) == Combined::Body) {
-            read.push(operand.clone());
-            continue;
+    let mut read = operands.to_vec();
+    for relation in relates {
+        match relation {
+            Relation::Move { placement, into } => {
+                retarget(run, *placement, &PlaceTarget::space(*into))?;
+            }
+            Relation::Place { body, into } => {
+                let placement = run.insert(Node::place(
+                    body.clone(),
+                    Operand::Var(*into),
+                    pncad::document::stand().bundle(),
+                ))?;
+                for operand in read.iter_mut().filter(|operand| *operand == body) {
+                    *operand = placement.into();
+                }
+            }
         }
-        let placement = run.insert(Node::place(
-            operand.clone(),
-            Operand::Var(home),
-            pncad::document::stand().bundle(),
-        ))?;
-        read.push(placement.into());
     }
     Ok(read)
 }
 
-/// **What a combine's operand is**, the one reading [`in_one_space`] and
-/// [`copy_off_space`] share.
+/// **What a combine's operand is**, by what brings it into another
+/// space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Combined {
-    /// A placement's copy read whole (a `Place` or an instance): moved
-    /// only by its own placement.
-    Copy(RecipeNodeId),
-    /// A pattern's family read whole: moved only by its pattern.
-    Family,
-    /// Any other body, a member read (`xs[i]`) included: placed into the
-    /// first operand's space where it lives in another.
+    /// A placement's copy, or a pattern's family, read whole: moved by
+    /// this placement.
+    Moves(RecipeNodeId),
+    /// Any other body, a member read (`xs[i]`) included: placed.
     Body,
     /// A read that names no node's output.
     Unread,
@@ -7300,48 +7499,48 @@ fn combined(doc: &Doc<ProfileProgram>, operand: &pncad::document::BodyRead<Formu
     match crate::world::read_output(doc, &operand.read) {
         None => Combined::Unread,
         Some((node, _)) if !operand.is_indexed() && moves_copies(doc, node) => {
-            if crate::world::repeats(doc, node) {
-                Combined::Family
-            } else {
-                Combined::Copy(node)
-            }
+            Combined::Moves(node)
         }
         Some(_) => Combined::Body,
     }
 }
 
-/// **The first copy among a combine's later operands placed into
-/// another space than the first operand's**, refused
-/// [`Refusal::CopyInAnotherSpace`]: a combine changes no existing
-/// placement's target, and the copy's own placement editor ("into"
-/// row) is where it is moved. A pattern's family is no such copy: the
-/// pattern, not a placement editor, is what moves it.
-fn copy_off_space(
-    doc: &Doc<ProfileProgram>,
-    operands: &[pncad::document::BodyRead<Formula>],
-) -> Result<(), Refusal> {
-    let Some((first, rest)) = operands.split_first() else {
-        return Ok(());
-    };
-    let Some(home) = doc.operand_space(&first.read) else {
-        return Ok(());
-    };
-    for operand in rest {
-        let Combined::Copy(node) = combined(doc, operand) else {
-            continue;
-        };
-        if let Some(space) = doc
-            .operand_space(&operand.read)
-            .filter(|&space| space != home)
-        {
-            return Err(Refusal::CopyInAnotherSpace {
-                copy: doc.spoken(node),
-                space: Box::new(doc.spoken_space(space)),
-                into: Box::new(doc.spoken_space(home)),
-            });
+/// **What a run left reading the space a placement moved out of**, by
+/// the maintenance it reports: `None` for maintenance that is no such
+/// read.
+fn left_reading(maintenance: &pncad::document::Maintenance) -> Option<StillReads> {
+    match maintenance {
+        pncad::document::Maintenance::StrandedSpace { node, .. } => {
+            Some(StillReads::Node(node.clone()))
         }
+        pncad::document::Maintenance::ProductOutsideWorld { .. } => Some(StillReads::Product),
+        _ => None,
     }
-    Ok(())
+}
+
+/// **The label of the control that takes `each`**: "Each member", and
+/// the relations it writes named where it writes any.
+fn each_label(doc: &Doc<ProfileProgram>, each: &EachMember) -> String {
+    let words = match each {
+        EachMember::Subtract { relates, .. } => {
+            crate::combine::relating_words(doc, pncad::topo::BooleanOp::Subtract, relates)
+        }
+        EachMember::Split { .. } | EachMember::Mirror { .. } => None,
+    };
+    match words {
+        Some(words) => format!("{}: {words}", crate::recourse::EACH_MEMBER),
+        None => crate::recourse::EACH_MEMBER.to_owned(),
+    }
+}
+
+/// **A combine's commit** ([`DocSession::combine_offer`]).
+#[derive(Debug, Clone)]
+pub struct CombineOffer {
+    /// The control's words where the press writes placements, every one
+    /// named; `None` where its operands share a space.
+    pub commit: Option<String>,
+    /// The op, or its own refusal.
+    pub op: Result<SessionOp, Arc<Refusal>>,
 }
 
 /// **The spaces a constraint reads besides its copy's**: a mate's `to`,
@@ -7887,6 +8086,7 @@ impl core::fmt::Debug for DocSession {
             priced: _,
             repoints: _,
             bundles: _,
+            combines: _,
             proposals: _,
             landing: _,
         } = self;

@@ -102,6 +102,9 @@ pub(crate) struct Closing {
 /// disabled commit's hover; `None` leaves it live. A form that says the
 /// reason in the open as well hands the same words to both.
 ///
+/// The row wraps, so a commit whose words are long (a combine naming the
+/// placements it writes) stays in the pane.
+///
 /// The form closes on its Cancel here, and on its commit only once the
 /// document ACCEPTS the op — that is the caller's to read, so a refused
 /// commit keeps what was typed.
@@ -111,7 +114,7 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let commit = gated_button(ui, egui::Button::new(commit), blocked, None);
         between(ui);
         Closing {

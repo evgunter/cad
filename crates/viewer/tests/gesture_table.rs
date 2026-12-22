@@ -299,6 +299,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: node.into(),

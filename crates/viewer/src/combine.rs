@@ -38,7 +38,7 @@ use crate::seats::{
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
-    PatternRuleSpec, Repicked, Selection, SessionOp, ToolPlane,
+    PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
 use crate::tree::HeldPick;
 use crate::vocab::vocabulary;
@@ -454,14 +454,20 @@ impl BooleanTool {
         }
     }
 
-    /// **The one committed edit**: the session op that inserts the
-    /// boolean node through the ordinary commit door.
+    /// **The one committed edit** of operands that share a space: the
+    /// session op that inserts the boolean node through the ordinary
+    /// commit door, relating nothing. The panel's commit asks
+    /// [`crate::session::DocSession::combine_offer`], which carries the
+    /// placements its control names.
     ///
     /// # Errors
     ///
     /// [`BooleanTool::spec`]'s.
     pub fn op(&self) -> Result<SessionOp, SeatError> {
-        Ok(SessionOp::AddBoolean { spec: self.spec()? })
+        Ok(SessionOp::AddBoolean {
+            spec: self.spec()?,
+            relates: Vec::new(),
+        })
     }
 }
 
@@ -2958,6 +2964,128 @@ pub fn part_node(
         Operand::Var(target),
         pncad::document::stand().bundle(),
     ))
+}
+
+/// The button a boolean operation is offered under — the KERNEL's enum
+/// and its own words, so what a user reads and what the node carries
+/// cannot drift into two vocabularies.
+///
+/// **A match, not a table**, and that is the whole of what holds this
+/// form to the kernel: [`BooleanOp`] is declared in `topo`, so no list
+/// written here can be projected from the declaration the way every
+/// [`crate::vocab::vocabulary`] list on this page is — but the
+/// declaration publishes `BooleanOp::ALL`, and the form draws one
+/// button per entry of it. A fourth operation therefore arrives in
+/// this form with no MEMBERSHIP edit here — it gets its button from
+/// the kernel's list, and its word from this match.
+///
+/// **The order is `ALL`'s**, which is the kernel's declaration order,
+/// and the type's own doc says that order carries no meaning. The form
+/// claims none for it either: it is the one order that cannot fall out
+/// of step with the vocabulary, which is worth more here than an
+/// arrangement a reader would have to maintain by hand.
+pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "union",
+        BooleanOp::Intersect => "intersect",
+        BooleanOp::Subtract => "subtract",
+    }
+}
+
+/// **A body a combine reads, as its control names it**: its node, the
+/// member read where the read picks one (`Pattern 1[1]`), and the half
+/// read of a split.
+fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Formula>) -> Sentence {
+    let Some((node, port)) = crate::world::read_output(doc, &read.read) else {
+        return Sentence::from("a body");
+    };
+    // An index is a `Count` literal at every read a tool writes; the
+    // per-member creation's own index names no one member.
+    #[allow(clippy::cast_possible_truncation)]
+    let at: Vec<i64> = read
+        .at
+        .iter()
+        .filter_map(|index| index.literal_value().map(|value| value as i64))
+        .collect();
+    let member = if at.is_empty() {
+        String::new()
+    } else {
+        crate::seats::member_said(&at)
+    };
+    let half = port
+        .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
+        .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
+        .map_or_else(String::new, |half| {
+            format!("the {} half of ", crate::tree::split_half_label(half))
+        });
+    pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
+}
+
+/// **A space, as a control names it**: the world, a space a person
+/// named or made, and a construction's as its own: "Extrude 1's space",
+/// what a sentence says as "the space of Extrude 1".
+fn space_named(doc: &Doc<ProfileProgram>, space: VarId) -> String {
+    let by = Speaker::of(doc);
+    let owner = doc
+        .defined_by(space)
+        .map(|(node, _)| node)
+        .filter(|&node| {
+            space != VarId::WORLD && !doc.node(node).is_some_and(crate::graph::is_new_space)
+        })
+        .filter(|_| doc.var_name(space).is_none());
+    crate::tree::said(&match owner {
+        Some(node) => pncad::document::sentence!(by.node(node), "'s space"),
+        None => pncad::document::Said(&doc.spoken_space(space), by).sentence(),
+    })
+}
+
+/// **What a combine writes to bring its operands together, as the
+/// control that presses it says it**: "Move Pattern 1 and place Extrude
+/// 2 into Extrude 1's space and subtract", every relation named. `None`
+/// where it writes none.
+pub fn relating_words(
+    doc: &Doc<ProfileProgram>,
+    op: BooleanOp,
+    relates: &[Relation],
+) -> Option<String> {
+    let (mut moved, mut placed) = (Vec::new(), Vec::new());
+    let mut home = None;
+    for relation in relates {
+        let into = match relation {
+            Relation::Move { placement, into } => {
+                moved.push(crate::tree::said(&pncad::document::sentence!(
+                    Speaker::of(doc).node(*placement)
+                )));
+                into
+            }
+            Relation::Place { body, into } => {
+                placed.push(crate::tree::said(&operand_said(doc, body)));
+                into
+            }
+        };
+        home = Some(*into);
+    }
+    let home = space_named(doc, home?);
+    let acts = [("move", moved), ("place", placed)]
+        .into_iter()
+        .filter(|(_, named)| !named.is_empty())
+        .map(|(verb, named)| format!("{verb} {}", listed(&named)))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    let mut words = format!("{acts} into {home} and {}", boolean_op_label(op));
+    if let Some(first) = words.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    Some(words)
+}
+
+/// `A`, `A and B`, `A, B and C`.
+fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
 }
 
 /// **One member of the family `read` reads**, at the index values

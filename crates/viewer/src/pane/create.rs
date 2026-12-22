@@ -22,7 +22,9 @@ use crate::parts::{PartChooser, PartEntry};
 use crate::placement::{MATE_KINDS, PlacementEditor};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
-use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
+use crate::session::{
+    CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
+};
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
 use crate::tree;
@@ -2536,11 +2538,71 @@ impl ViewerBehavior<'_> {
             return;
         };
         let held = Some((tool.picks().len(), Picked::Bodies));
-        if self.tool_commit_row(ui, ToolKind::Boolean, held, formed(tool.op()))
-            && let Some(open) = self.tools.boolean_mut()
-        {
+        // The commit names every placement it writes, and is there only
+        // where it lands (`crates/viewer/README.md`, *Place*).
+        let offer = tool.spec().map(|spec| self.session.combine_offer(&spec));
+        let clear = match offer {
+            Err(seat) => self.tool_commit_row(ui, ToolKind::Boolean, held, Err(seat.into())),
+            Ok(CombineOffer { commit, op: Ok(op) }) => {
+                let commit = commit.unwrap_or_else(|| ToolKind::Boolean.commit());
+                let work = formed(Ok::<_, CommitFault>(op));
+                self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, work)
+            }
+            Ok(CombineOffer {
+                op: Err(refusal), ..
+            }) => self.combine_not_offered(ui, tool.picks().len(), &refusal),
+        };
+        if clear && let Some(open) = self.tools.boolean_mut() {
             open.clear();
         }
+    }
+
+    /// **A combine with no commit**: the press would leave something
+    /// owed, so the tool's closing row holds none, and under it is what
+    /// is in the way, its nodes linked, and the ways on the refusal
+    /// offers. Answers whether `Clear picks` was clicked.
+    fn combine_not_offered(&mut self, ui: &mut egui::Ui, count: usize, refusal: &Refusal) -> bool {
+        let (clear, cancel) = ui
+            .horizontal(|ui| {
+                (
+                    clear_picks_button(ui, count, Picked::Bodies, None),
+                    ui.button(CANCEL).clicked(),
+                )
+            })
+            .inner;
+        let doc = self.session.committed_doc();
+        let followed = super::hold::block(ui, "combine in the way", |ui| {
+            let said = refusal.said(Speaker::of(doc), None);
+            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, Tone::Advisory)))
+        });
+        if let Some(followed) = followed {
+            self.ops.push(SessionOp::Follow(followed));
+        }
+        let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refusal));
+        let (taken, heard) = super::hold::block(ui, "combine ways on", |ui| {
+            let taken = crate::widgets::offer_controls(ui, &offers.drawn, &self.theme);
+            let heard = offers
+                .heard
+                .into_iter()
+                .find(|_| ui.button(crate::recourse::EDIT_THE_PLACEMENT).clicked());
+            (taken, heard)
+        });
+        if cancel {
+            self.tools.close();
+        }
+        let news = match (taken, heard) {
+            (Some(crate::widgets::Taken::Op(op)), _) => {
+                self.offered.push(op);
+                None
+            }
+            (Some(crate::widgets::Taken::Lead(lead)), _) => {
+                self.drafts.take_lead(lead, self.tools, doc)
+            }
+            (None, Some(heard)) => self.drafts.take_heard(heard, self.tools, doc),
+            (None, None) => None,
+        };
+        self.notices.extend(news);
+        clear
     }
 
     /// **The loft tool's panel**: the sections held in skin order

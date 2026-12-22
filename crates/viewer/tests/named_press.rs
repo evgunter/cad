@@ -21,7 +21,7 @@ mod driven {
     use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId};
     use pncad::geom_core::Tol;
     use viewer::app::drive::Driver;
-    use viewer::session::{DocSession, PatternRuleSpec, SessionOp};
+    use viewer::session::{BooleanSpec, DocSession, PatternRuleSpec, Refusal, Relation, SessionOp};
 
     /// The plate: 160 × 40 × 10 mm.
     const PLATE: [f64; 3] = [0.16, 0.04, 0.01];
@@ -155,9 +155,7 @@ mod driven {
             (cut - holes * HOLE).abs() < 1e-12,
             "{holes} holes are cut: {cut:e}"
         );
-        driver
-            .key(egui::Key::Z, egui::Modifiers::COMMAND)
-            .expect("undone");
+        driver.click("Undo", 0).expect("undone");
         driver.settle().expect("settles");
         assert!(doc(driver).bit_eq(&before), "one undo takes both back");
     }
@@ -182,6 +180,18 @@ mod driven {
         );
     }
 
+    /// Four of `body` in a row, 20 mm apart.
+    fn row_of(body: RecipeNodeId) -> SessionOp {
+        SessionOp::AddPattern {
+            input: body.into(),
+            count: 4,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.02),
+            },
+        }
+    }
+
     /// **A row of four is moved by a commit that says so**, its spacing
     /// kept: four holes. On main the commit reads "Commit boolean" and is
     /// refused `SpaceMismatch`.
@@ -189,17 +199,7 @@ mod driven {
     fn a_pattern_in_another_space_is_moved_by_a_commit_that_says_so() {
         let tol = pncad::tolerance::witness();
         let (mut session, plate, pin) = plate_and_pin("named-press-row", tol);
-        let row = common::session_insert(
-            &mut session,
-            SessionOp::AddPattern {
-                input: pin.into(),
-                count: 4,
-                rule: PatternRuleSpec::Linear {
-                    direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
-                    spacing: common::len(0.02),
-                },
-            },
-        );
+        let row = common::session_insert(&mut session, row_of(pin));
         let mut session = labelled(&session, &[(row, "Pattern 1")]);
         let mut driver = tool_holding(
             "named-press-row",
@@ -241,9 +241,9 @@ mod driven {
 
     /// Two copies of the pin in its own space, the second resting on the
     /// first's top cap, called `Place 1` and `Place 2`.
-    fn mated_copies(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+    fn mated_copies(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        let (mut session, _, pin) = plate_and_pin(tag, tol);
+        let (mut session, plate, pin) = plate_and_pin(tag, tol);
         let (c1, c2) = (copied(&mut session, pin), copied(&mut session, pin));
         let cap = |end| StableName {
             kind: EntityKind::Face,
@@ -263,63 +263,171 @@ mod driven {
         );
         (
             labelled(&session, &[(c1, "Place 1"), (c2, "Place 2")]),
+            plate,
             c1,
             c2,
         )
     }
 
     /// **There is no button where the press would leave something owed**:
-    /// neither a commit that names the move nor one that hides it, and
-    /// the panel names `copy` and opens its placement editor with the
-    /// target set. Nothing is recorded.
-    fn no_button(driver: &mut Driver, copy: (RecipeNodeId, &str)) {
+    /// neither a commit that names the relation nor one that hides it,
+    /// and the panel says `why`. The way on opens the placement's
+    /// editor, which draws `editing`, and records nothing.
+    fn no_button(driver: &mut Driver, why: &str, editing: &[&str]) {
         let before = doc(driver).clone();
         assert!(
             !driver
                 .screen()
                 .iter()
-                .any(|run| run.text.starts_with("Move ") || run.text == "Commit boolean"),
+                .any(|run| run.text.contains(" and subtract") || run.text == "Commit boolean"),
             "no commit is offered: {}",
             driver.dump()
         );
-        let said = driver.dump();
-        assert!(
-            said.contains(&format!("{} has", copy.1)) || said.contains("reads"),
-            "the panel says what is in the way: {said}"
-        );
+        let said = driver.dump().replace('⏎', " ");
+        assert!(said.contains(why), "the panel says why: {said}");
         driver
             .click(viewer::recourse::EDIT_THE_PLACEMENT, 0)
             .expect("the way to the into row");
         driver.settle().expect("settles");
-        assert!(doc(driver).bit_eq(&before), "nothing is recorded");
+        assert!(
+            doc(driver).bit_eq(&before),
+            "nothing is recorded: {}",
+            driver.dump()
+        );
+        // Off the pane: what a resting pointer holds in place is let go.
+        driver.move_to(egui::pos2(400.0, 600.0));
+        driver.settle().expect("settles");
+        let editor = driver.dump();
+        for run in editing {
+            assert!(driver.shows(run), "{run}: {editor}");
+        }
     }
 
-    /// **A copy its own mate holds is not moved.** On main the commit
-    /// is there and is refused at the press.
+    /// **A copy its own mate holds is not moved**: the panel offers its
+    /// editor with the target set, held there over the rows that read
+    /// the old space. On main the commit is there and is refused at the
+    /// press.
     #[test]
     fn a_copy_its_own_mate_holds_offers_no_commit() {
         let tol = pncad::tolerance::witness();
-        let (mut session, _, c2) = mated_copies("named-press-held", tol);
-        let mut driver = tool_holding(
-            "named-press-held",
-            &mut session,
-            "subtract",
-            &["Extrude 1", "Place 2"],
+        let (mut session, ..) = mated_copies("named-press-held", tol);
+        let picks = ["Extrude 1", "Place 2"];
+        let mut driver = tool_holding("named-press-held", &mut session, "subtract", &picks);
+        no_button(
+            &mut driver,
+            "Place 2 has 1 constraint(s) of its own reading",
+            &["into: the space of Extrude 1"],
         );
-        no_button(&mut driver, (c2, "Place 2"));
     }
 
-    /// **A copy another copy is mated to is not moved from under it.**
+    /// **A copy another copy is mated to is not moved from under it**:
+    /// its editor opens on it as it stands, since a target nothing of
+    /// its own holds lands at once there. On main the commit is there
+    /// and is refused at the press.
     #[test]
     fn a_copy_another_copy_is_mated_to_offers_no_commit() {
         let tol = pncad::tolerance::witness();
-        let (mut session, c1, _) = mated_copies("named-press-read", tol);
-        let mut driver = tool_holding(
-            "named-press-read",
-            &mut session,
-            "subtract",
-            &["Extrude 1", "Place 1"],
+        let (mut session, ..) = mated_copies("named-press-read", tol);
+        let picks = ["Extrude 1", "Place 1"];
+        let mut driver = tool_holding("named-press-read", &mut session, "subtract", &picks);
+        no_button(
+            &mut driver,
+            "Place 2 reads Place 1 in the space it stands in",
+            &["into: the space of Extrude 2"],
         );
-        no_button(&mut driver, (c1, "Place 1"));
+    }
+
+    /// **A copy a free move draws elsewhere is not moved**: the model has
+    /// it where it was, so the pin would jump as the press landed.
+    #[test]
+    fn a_copy_drawn_elsewhere_offers_no_commit() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, pin) = plate_and_pin("named-press-free", tol);
+        let copy = copied(&mut session, pin);
+        let mut session = labelled(&session, &[(copy, "Place 1")]);
+        let spec = BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![copy.into()],
+        };
+        assert!(session.combine_offer(&spec).op.is_ok(), "premise: at rest");
+        for op in [
+            SessionOp::BeginFreeMove { node: copy },
+            SessionOp::PreviewFreeMove {
+                node: copy,
+                frame: common::drawn::translated([0.05, 0.0, 0.0]),
+            },
+            SessionOp::CommitFreeMove { node: copy },
+        ] {
+            let out = session.perform(op);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        }
+        let offer = session.combine_offer(&spec);
+        let refusal = offer.op.expect_err("the copy is drawn elsewhere");
+        assert!(
+            matches!(&*refusal, Refusal::DrawnElsewhere { placement: Some(p), .. } if *p == copy),
+            "{refusal:?}"
+        );
+        let before = session.committed_doc().clone();
+        let named = SessionOp::AddBoolean {
+            relates: vec![Relation::Move {
+                placement: copy,
+                into: before
+                    .operand_space(&spec.operands()[0].read)
+                    .expect("a space"),
+            }],
+            spec,
+        };
+        assert!(matches!(
+            session.perform(named).refusal,
+            Some(Refusal::DrawnElsewhere { .. })
+        ));
+        assert!(session.committed_doc().bit_eq(&before));
+    }
+
+    /// **Every placement a press writes is named**: a union of the
+    /// plate, a copy, a row, and a bare body, each in a space of its
+    /// own.
+    #[test]
+    fn every_placement_the_press_writes_is_named() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, pin) = plate_and_pin("named-press-many", tol);
+        let copy = copied(&mut session, pin);
+        let second = common::xy_box_in(&mut session, PIN);
+        let row = common::session_insert(&mut session, row_of(second));
+        let third = common::xy_box_in(&mut session, PIN);
+        let mut session = labelled(
+            &session,
+            &[(copy, "Place 1"), (row, "Pattern 1"), (third, "Extrude 4")],
+        );
+        let picks = ["Extrude 1", "Place 1", "Pattern 1", "Extrude 4"];
+        let mut driver = tool_holding("named-press-many", &mut session, "union", &picks);
+        let commit = "Move Place 1 and Pattern 1 and place Extrude 4 into Extrude 1's space \
+                      and union";
+        let shown = |driver: &Driver| {
+            driver
+                .screen()
+                .iter()
+                .find(|run| run.text.replace('\n', " ") == commit)
+                .and_then(viewer::app::drive::Landed::visible)
+        };
+        let at = shown(&driver).unwrap_or_else(|| panic!("{commit}: {}", driver.dump()));
+        let before = doc(&driver).clone();
+        driver
+            .click_at(
+                at.center(),
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("pressed");
+        let made = doc(&driver);
+        for moved in [copy, row] {
+            assert_eq!(made.node_space(moved), before.node_space(plate));
+        }
+        assert_eq!(
+            made.placements().len(),
+            before.placements().len() + 1,
+            "one body is placed"
+        );
     }
 }

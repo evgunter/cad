@@ -12153,9 +12153,10 @@ mod properties_pane_tests {
         /// the plate's copy follows. Answers the union. Nothing is
         /// landed between the two, nor after: `land` pumps.
         fn combine_and_repoint(&mut self, boss: RecipeNodeId, land: bool) -> RecipeNodeId {
-            self.app.perform_batch(vec![SessionOp::AddBoolean {
-                spec: crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]),
-            }]);
+            let spec = crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]);
+            let combine = self.app.session.combine_offer(&spec).op;
+            self.app
+                .perform_batch(vec![combine.expect("the union is offered")]);
             let union = self.the_one(|node| matches!(node, pncad::document::Node::Union { .. }));
             self.repoint_onto(union, land);
             union

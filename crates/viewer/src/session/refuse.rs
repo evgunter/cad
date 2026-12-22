@@ -407,6 +407,16 @@ impl core::fmt::Display for FileName {
     }
 }
 
+/// **What goes on reading a space a placement would move out of**
+/// ([`Refusal::SpaceStillRead`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StillReads {
+    /// A node whose reads would be in two spaces.
+    Node(SpokenNode),
+    /// The product, which reads bodies in the world.
+    Product,
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -507,9 +517,10 @@ pub enum Refusal {
         /// The kind the seat requires.
         wanted: NodeKindWanted,
         /// **What a seat for one body handed a family offers**: the
-        /// creation once per member ([`SessionOp::EachMember`]); `None`
+        /// creation once per member ([`SessionOp::EachMember`]) and its
+        /// control's words; `None`
         /// at every other seat, and for anything else handed to one.
-        each: Option<Box<crate::session::EachMember>>,
+        each: Option<Box<crate::session::EachOffer>>,
     },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
@@ -703,16 +714,43 @@ pub enum Refusal {
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
-    /// A combine was asked of a copy placed into another space than its
-    /// first operand's: a combine changes no placement's target, and the
-    /// copy is moved by its own placement's "into" row.
-    CopyInAnotherSpace {
-        /// The copy, as the document held it at the refusal.
-        copy: SpokenNode,
-        /// The space its placement places it into.
+    /// A combine was asked of an operand standing in another space than
+    /// its first one's, by an op that names no placement bringing it in
+    /// ([`super::Relation`]): a relation between two spaces is written
+    /// only by a press whose control names it.
+    OperandInAnotherSpace {
+        /// The operand, as the document held it at the refusal.
+        operand: SpokenNode,
+        /// The space it stands in.
         space: Box<SpokenSpace>,
         /// The first operand's space.
         into: Box<SpokenSpace>,
+    },
+    /// A combine would move a placement out of a space something else
+    /// goes on reading it in ([`super::Relation::Move`]): the reader
+    /// would be left with reads in two spaces, so the change is the
+    /// placement editor's to make, not a step of a combine.
+    SpaceStillRead {
+        /// The copy's placement, as the document held it at the refusal.
+        copy: SpokenNode,
+        /// The placement, for the editor to open on.
+        placement: RecipeNodeId,
+        /// The space it would move into.
+        into: Box<SpokenSpace>,
+        /// What reads the space it would leave.
+        reader: StillReads,
+    },
+    /// A combine would relate two operands that a free move draws apart
+    /// from where the document has them, so what it placed would jump
+    /// from where it is drawn.
+    DrawnElsewhere {
+        /// The operand it would place or move.
+        operand: SpokenNode,
+        /// Its first operand.
+        home: SpokenNode,
+        /// The operand's own placement, for the editor to open on:
+        /// `None` for a body nothing places.
+        placement: Option<RecipeNodeId>,
     },
     /// A Place given a name for a source that has one
     /// ([`super::SessionOp::Place`]): the copy shares a named source by
@@ -824,10 +862,37 @@ impl Refusal {
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
                 target,
             },
-            Self::CopyInAnotherSpace { copy, space, into } => Self::CopyInAnotherSpace {
-                copy: again(copy),
+            Self::OperandInAnotherSpace {
+                operand,
+                space,
+                into,
+            } => Self::OperandInAnotherSpace {
+                operand: again(operand),
                 space: Box::new(doc.spoken_space(space.id())),
                 into: Box::new(doc.spoken_space(into.id())),
+            },
+            Self::SpaceStillRead {
+                copy,
+                placement,
+                into,
+                reader,
+            } => Self::SpaceStillRead {
+                copy: again(copy),
+                placement,
+                into: Box::new(doc.spoken_space(into.id())),
+                reader: match reader {
+                    StillReads::Node(node) => StillReads::Node(again(node)),
+                    StillReads::Product => StillReads::Product,
+                },
+            },
+            Self::DrawnElsewhere {
+                operand,
+                home,
+                placement,
+            } => Self::DrawnElsewhere {
+                operand: again(operand),
+                home: again(home),
+                placement,
             },
             Self::SourceIsNamed { source } => Self::SourceIsNamed {
                 source: source.respoken(doc),
@@ -931,7 +996,9 @@ impl Refusal {
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
-            | Self::CopyInAnotherSpace { .. }
+            | Self::OperandInAnotherSpace { .. }
+            | Self::SpaceStillRead { .. }
+            | Self::DrawnElsewhere { .. }
             | Self::TargetHeld { .. }
             | Self::SourceIsNamed { .. }
             | Self::Unspliced { .. }
@@ -988,7 +1055,9 @@ impl Refusal {
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
-            | Self::CopyInAnotherSpace { .. }
+            | Self::OperandInAnotherSpace { .. }
+            | Self::SpaceStillRead { .. }
+            | Self::DrawnElsewhere { .. }
             | Self::TargetHeld { .. }
             | Self::SourceIsNamed { .. }
             | Self::Unspliced { .. }
@@ -1531,22 +1600,42 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 ": re-pick or strike the marked rows"
             ),
-            Self::CopyInAnotherSpace {
-                copy,
+            Self::OperandInAnotherSpace {
+                operand,
                 space: from,
                 into,
             } => say!(
                 out,
-                node(copy),
-                " is placed into ",
+                node(operand),
+                " stands in ",
                 space(from),
                 ", and this combine is in ",
                 space(into),
-                "; a combine moves no copy: set ",
+                "; it is placed or moved there only by a commit that names it"
+            ),
+            Self::SpaceStillRead {
+                copy, into, reader, ..
+            } => say!(
+                out,
+                match reader {
+                    StillReads::Node(reader) => pncad::document::sentence!(node(reader)),
+                    StillReads::Product => Sentence::from("the product"),
+                },
+                " reads ",
                 node(copy),
-                "'s \"into\" row to ",
+                " in the space it stands in, which moving it into ",
                 space(into),
-                " in its placement editor first"
+                " would break; move it by its own \"into\" row and re-point what reads it"
+            ),
+            Self::DrawnElsewhere { operand, home, .. } => say!(
+                out,
+                "a free move draws ",
+                node(operand),
+                " and ",
+                node(home),
+                " apart from where the document has them, so ",
+                node(operand),
+                " would jump; place it where it should stand, or take the free move back, first"
             ),
             Self::Unspliced { node: held, fault } => match fault {
                 editor_core::continuation::SpliceFault::MemberAtSeat { .. } => say!(

@@ -56,7 +56,13 @@ fn member(of: RecipeNodeId, k: i64) -> BodyRead<Formula> {
 }
 
 fn volume_of(session: &mut DocSession, spec: BooleanSpec, tol: Tol) -> f64 {
-    let made = common::session_insert(session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     session.pump();
     common::body_volume(session, made, tol)
 }
@@ -324,7 +330,10 @@ fn an_intersect_with_a_clicked_member_is_not_silently_empty() {
     tool.pick(&doc, plate);
     tool.pick_at(&doc, holes, Some(1));
     let spec = tool.spec().expect("held");
-    let out = session.perform(SessionOp::AddBoolean { spec });
+    let out = session.perform(SessionOp::AddBoolean {
+        spec,
+        relates: Vec::new(),
+    });
     if out.refusal.is_some() {
         return;
     }
@@ -412,14 +421,14 @@ fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
 }
 
 /// **A combine homes on its FIRST operand's space**
-/// (`session::in_one_space`): the plate and a pattern of a hole drawn in
-/// a space of its own. A union of [plate, a click on a member] reads the
-/// family whole in another space than the plate's and is refused; the
-/// same picks in the other order land, the plate placed into the
-/// pattern's space. Pinned as it is: the re-target that would move the
-/// pattern is `[ev]` PR 9153's decision 3.
+/// (`session::relations`): the plate and a pattern of a hole drawn in a
+/// space of its own. A union of [plate, a click on a member] reads the
+/// family whole and moves the pattern into the plate's space; the same
+/// picks in the other order place the plate into the pattern's. Neither
+/// lands by an op that names no relation.
 #[test]
 fn a_union_across_spaces_homes_on_its_first_operand() {
+    use viewer::session::Relation;
     let tol = Tol::witness();
     let mut session =
         common::inline_without_door(Doc::empty_derived("pattern-member-spaces", tol), tol);
@@ -430,11 +439,8 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         linear(hole, pncad::document::TargetAxis::X, 0.04),
     );
     let doc = session.committed_doc().clone();
-    assert_ne!(
-        doc.node_space(plate),
-        doc.node_space(holes),
-        "the premise: two spaces"
-    );
+    let space = |node| doc.node_space(node).expect("a space");
+    assert_ne!(space(plate), space(holes), "the premise: two spaces");
     let union = |first_is_plate: bool| {
         let mut tool = BooleanTool::new();
         if first_is_plate {
@@ -446,17 +452,48 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         }
         tool.spec().expect("held")
     };
-    let mut first = common::inline_without_door(doc.clone(), tol);
-    let out = first.perform(SessionOp::AddBoolean { spec: union(true) });
-    assert!(
-        out.refusal.is_some(),
-        "the plate first: the family whole in another space is refused"
-    );
-    let mut second = common::inline_without_door(doc.clone(), tol);
-    let out = second.perform(SessionOp::AddBoolean { spec: union(false) });
-    assert!(
-        out.refusal.is_none(),
-        "the pattern first: the plate is placed into its space: {:?}",
-        out.refusal
-    );
+    for (first_is_plate, home, writes) in [
+        (
+            true,
+            plate,
+            Relation::Move {
+                placement: holes,
+                into: space(plate),
+            },
+        ),
+        (
+            false,
+            holes,
+            Relation::Place {
+                body: plate.into(),
+                into: space(holes),
+            },
+        ),
+    ] {
+        let spec = union(first_is_plate);
+        let mut session = common::inline_without_door(doc.clone(), tol);
+        let unnamed = session.perform(SessionOp::AddBoolean {
+            spec: spec.clone(),
+            relates: Vec::new(),
+        });
+        assert!(
+            matches!(
+                unnamed.refusal,
+                Some(viewer::session::Refusal::OperandInAnotherSpace { .. })
+            ),
+            "{:?}",
+            unnamed.refusal
+        );
+        let combine = common::named(&session, spec);
+        assert!(
+            matches!(&combine, SessionOp::AddBoolean { relates, .. } if *relates == [writes]),
+            "{combine:?}"
+        );
+        let made = common::session_insert(&mut session, combine);
+        assert_eq!(
+            session.committed_doc().node_space(made),
+            Some(space(home)),
+            "the union stands in its first operand's space"
+        );
+    }
 }

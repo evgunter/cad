@@ -1203,13 +1203,15 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     let (doc, other) = block(&doc, [0.02, 0.02], 0.02);
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
-
-    let outcome = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Subtract {
+    let combine = common::named(
+        &session,
+        BooleanSpec::Subtract {
             from: kept.into(),
             tool: vec![other.into()],
         },
-    });
+    );
+
+    let outcome = session.perform(combine);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let place = outcome.minted[0];
