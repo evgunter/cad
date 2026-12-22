@@ -1873,15 +1873,16 @@ Flagged, NOT fixed here (dispositions):
   `[−zero, zero]`, read a second time at the band whose two edges stand
   at `zero`) or, held in band, never definitely off. It checks a premise
   the caller's construction or decision already holds, and decides
-  nothing a reading rests on: a release build does not run it, and a
-  debug build that finds it false panics on a defect. A probe of every
+  nothing a reading rests on: a build with debug assertions off does not
+  run it, and one with them on (the workspace's release profile is one)
+  panics where it finds the premise false. A probe of every
   trusting site over topo, sweep and editor-core at both ε read no point
   off its carrier in about 51,000 calls
   (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
   Logged, it would add a sample per placement for no information, and
-  the K counts would differ between debug and release.
+  the K counts would turn on whether debug assertions are on.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
