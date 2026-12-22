@@ -313,7 +313,7 @@ fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -
 /// band of `q` lies in a kept piece, and a run is one stretch of them, so
 /// its pieces seed one foot. A foot the one seed does not reach costs no
 /// false Off: that is read by the carrier's own walk over all of it
-/// ([`geom::curves::on_carrier::Foot::on_carrier`]), whatever the seed. It reads only the carrier's greatest speed, so
+/// ([`geom::curves::Foot::on_carrier`]), whatever the seed. It reads only the carrier's greatest speed, so
 /// it never refuses for want of a least one.
 fn near_pieces<T: Decide>(
     span: &Span<'_, T>,
