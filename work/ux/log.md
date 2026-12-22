@@ -3159,3 +3159,29 @@ tests were added. Merged on the lane's own gate, listed in the PR body,
 because the hosted queue is hours long; the hosted run is read when it lands.
 What the review found beyond the P0 (which failures get a callout depends on
 the window you came from) is the follow-up on `ux/callouts-measured-first`.
+
+**23:26Z. PR 9819 (reaching a piece of a placed group) reviewed at
+ec7b98aee: 2 MAJOR, 7 should-fix, all sent to its lane.** The new press
+lands wherever it is drawn. MAJOR: opening a member's placement can leave
+the viewport empty, because the picture moves to the member's space and the
+camera does not; and the offers leave from under a resting pointer while
+anything solves. Rulings that outlast the PR:
+
+- *Which approved sentence governs a button beside a held pick.* Both.
+  "Raises no other" decides whether there is a button; "saying what it
+  strands" is met in words where there is none, by naming the road and its
+  cost.
+- *What was clicked stays where it was seen* when a tool changes which space
+  is drawn: the camera's target follows the body, its angle and distance
+  kept.
+- *A step said in words was tried*, as a button is; a road that was refused
+  says its own refusal.
+- One press is one undo, here too: Into sends its target and its mates as
+  one change.
+- A draft change may cost at most 50 ms more than main on the die; today
+  each costs about 1.2 s on the UI thread.
+
+Reviewer tests: `ux/group-pick-reviewer-tests` cf780054a. Its lane also
+found that `editor-core` tests abort without `RUST_MIN_STACK=8388608`, which
+`ci.yml` sets; the lanes' gate brief says so now. PR 9820 (the loft's
+refusal in plain words) went out to an Opus review at 23:08Z.
