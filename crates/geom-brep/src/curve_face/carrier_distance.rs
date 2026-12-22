@@ -689,11 +689,14 @@ pub fn departure<T: crate::ScalarLanes>(
         .last()
         .unwrap_or(end);
     // A touch or tangency window whose near end is within the band of the
-    // end's point is the end's meeting, and the stretch starts past it: a
-    // touch or a pair of roots the method could not tell apart there, or
-    // the ring composite's end run, which lies on the end's monotone piece
-    // and so holds at most one crossing, the end's own, wherever along the
-    // run it stands.
+    // end's point holds the end's meetings, and the stretch starts past
+    // it: a touch or a pair of roots the method could not tell apart
+    // there, or the ring composite's run from an end it could not read
+    // ON, which lies on the end's monotone piece and so holds at most one
+    // crossing. What the end owns stays `cross`'s answer (`ends_agree`
+    // checks it against a vertex's record, which this reader does not
+    // hold): the question here is the side past every meeting the window
+    // may hold, which it settles whichever it holds.
     let mut windows = windows;
     let mut start = start;
     if let Some(why) = refused

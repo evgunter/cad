@@ -59,7 +59,8 @@
 //!   the end too, it has no change on the piece and `f`'s parts from it
 //!   by rounding alone: the end's point read ON is the end's meeting,
 //!   read off no meeting, and in the gap a window over the end's run;
-//! - **zero**: the end is the meeting, a root at the end;
+//! - **zero**: the end is the meeting, standing for its run inward and
+//!   the band's escalation past the end;
 //! - **the same side**: the piece holds no crossing, so a meeting is
 //!   where the surface comes within the band at the end itself
 //!   ([`past_the_end`]). The end's point decided off the surface is no
@@ -211,10 +212,9 @@ enum Meeting<T> {
     /// so), and the arc it stands for ([`end_meeting`]): an upper bound on
     /// the carrier's length over that window joined with how far past the
     /// end the crossing can stand, which a reader of where the crossing
-    /// stands reads as its reach (`None`: the end is proved the root
-    /// itself). The window holds the span's interior only; the arc covers
-    /// both sides.
-    End(T, (T, T), Option<T>),
+    /// stands reads as its reach. The window holds the span's interior
+    /// only; the arc covers both sides.
+    End(T, (T, T), T),
     /// A span end's run, from the end to where `f` reads past the band,
     /// that no reading places, and why. It holds every meeting at the
     /// end.
@@ -1119,7 +1119,7 @@ pub(crate) enum Bracket<T> {
     Crossing(Bisected<T>, Closing),
     /// A span end, the meeting, and an upper bound on the carrier's
     /// length from the end over which the crossing could stand (`None`:
-    /// the end is proved the root itself). The meeting is the end's, so
+    /// a touch's, which is never proposed). The meeting is the end's, so
     /// its bracket is the end alone ([`Self::length`] zero, as the span's
     /// end rule and the storing door read it); the arc is read only by a
     /// reader of where along another curve the crossing stands
@@ -1145,7 +1145,8 @@ impl<T: geom_core::Real> Bracket<T> {
     }
 
     /// How far along the carrier the crossing could stand from the
-    /// bracket's parameter: its length, `None` for an end proved the root.
+    /// bracket's parameter: its length, or an end's arc (`None`: a
+    /// touch's, never proposed).
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Crossing(bisected, _) => Some(bisected.length()),
@@ -1202,11 +1203,7 @@ fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piec
 /// the crossing can stand. The one site an end meeting is made with an
 /// arc, so its window and its reach cannot part.
 fn end_meeting<T: Decide>(end: T, window: (T, T), speed: T, outward: T) -> Meeting<T> {
-    Meeting::End(
-        end,
-        window,
-        Some(speed * (window.1 - window.0).abs() + outward),
-    )
+    Meeting::End(end, window, speed * (window.1 - window.0).abs() + outward)
 }
 
 /// **How far past a span's end, along the carrier, a meeting the end
@@ -1327,9 +1324,17 @@ fn near_end<T: Decide>(
             }
             Ok(Meeting::Crossing(t, bracket))
         }
-        // `f` proved zero at the end: the end is the root.
-        Ok(Sign::Zero) => Ok(Meeting::End(end, run(), None)),
-        Ok(_) => past_the_end(piece, at_start, far, (off, &run), band),
+        // `f` read zero at the end: the end's point lies on the surface, so
+        // the end is the meeting. At `f64` the zero is the metred
+        // residual's rounding, which a shallow crossing's sine carries
+        // along the curve (DL5.2), so the meeting stands for its run
+        // inward, and the band's escalation past the end.
+        Ok(Sign::Zero) => {
+            let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
+            let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
+            Ok(end_meeting(end, run(), speed, past))
+        }
+        Ok(_) => past_the_end(piece, at_start, far, (off, &run), (net, band)),
         Err(_) => {
             let proved = |v: T| matches!(prove(SIDE, Margin::sign_of(v)), Ok(s) if s == far);
             let until = stretch(piece, at_start, proved);
@@ -1371,9 +1376,9 @@ fn near_end<T: Decide>(
 /// then a sixteenth, then a 256th. A long continuation may bend back
 /// (lose monotonicity, or its weight's positivity) before it crosses; a
 /// shorter one stays monotone over a root a few rounding steps past the
-/// end. Three tries, each a power of two so its cut is exact, cover the
-/// roots the chord bound can place within the band; a root further out
-/// reads a window over the end's run, never a placement.
+/// end. Three tries, each a power of two so its cut is exact; where none
+/// reads, the end's meeting takes the band's escalation as its outward
+/// arc ([`past_the_end`]).
 const CONTINUATIONS: [geom_core::Lit; 3] = [
     geom_core::lit!(1.0),
     geom_core::lit!(0.0625),
@@ -1386,32 +1391,33 @@ const HALF: geom_core::Lit = geom_core::lit!(0.5);
 /// **A near end whose `f` is on the side `far` of the piece's far end**:
 /// the piece holds no crossing (`f` is monotone over it and one-signed),
 /// so the end's meeting, if there is one, is where the surface comes
-/// within the band at the end. Each verdict, and the bound it rests on:
+/// within the band at the end. Where the end stands against the crossing
+/// is asked of the model (DL5.2, `crates/geom-core/README.md`): whether
+/// the end's point lies within the band of the surface
+/// (`spline_composite_root_on`).
 ///
-/// - the end's point is decided definitely off the surface
-///   (`spline_composite_root_on`): no meeting of the span, the piece being
-///   one-signed and the end past the band;
-/// - the end's point reads ON, and the end piece's polynomial continued
-///   past the end ([`continued`]) is proved monotone with its weight row
-///   positive and crosses zero within a bracket whose parameter reach,
+/// - Decided definitely off: no meeting of the span, the piece being
+///   one-signed and the end past the band.
+/// - In the band's gap: a window over the end's run, the end's own
+///   reading undecided.
+/// - Within the band's zero: the end and the crossing are one meeting,
+///   the end's ([`end_meeting`]). Its window is the end's run
+///   ([`end_run`]), which holds the crossing the form's rounding may have
+///   moved inside the span, the piece being monotone, so one root at
+///   most. Its arc covers the run inward and, outward, the continuation's
+///   root by its chord bound: the end piece's polynomial continued past
+///   the end ([`continued`]), proved monotone with its weight row
+///   positive, crossing zero within a bracket whose parameter reach,
 ///   times an upper bound on the continuation's own speed over it
-///   ([`sup_speed`]), is decided within the band's zero
-///   (`spline_composite_end_stretch`): the end's meeting. The reach times
-///   the sup speed bounds the arc, so the chord, from the end to the
-///   continuation's point on the surface;
-/// - anything else, a window over the end's run (`run`, [`end_run`]),
-///   which holds the meeting the form's rounding may have moved inside
-///   the span. A continuation's point is no point of the span (past a
-///   knot or the domain's end the carrier is another piece or nothing),
-///   so no distance read off it places a meeting past the band: that
-///   would need a lower bound on a chord, which no reach along a curve
-///   that may bend back gives.
+///   ([`sup_speed`]), bounds the arc to the continuation's point on the
+///   surface. Where no continuation brackets one, the band's escalation
+///   past the end ([`past_the_end_reach`]) is the outward arc.
 fn past_the_end<T: Decide>(
     piece: &Piece<T>,
     at_start: bool,
     far: Sign,
     (off, run): (&impl Fn(T) -> (Point3<T>, Margin<T>), &impl Fn() -> (T, T)),
-    band: Band,
+    (net, band): (&NurbsCurve3<T>, Band),
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     match decide(ROOT_ON, off(end).1, band) {
@@ -1419,7 +1425,7 @@ fn past_the_end<T: Decide>(
         Ok(Sign::Zero) => {}
         Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag))),
     }
-    let tangency = || Meeting::Stretch(run(), MeetFault::Unsettled(Unsettled::Tangency));
+    let inward = sup_speed(piece).ok_or(Unsettled::Reach)?;
     for k in CONTINUATIONS {
         let beyond = continued(piece, at_start, k);
         if !positive(&beyond.carrier[3])
@@ -1445,16 +1451,10 @@ fn past_the_end<T: Decide>(
         let Some(speed) = sup_speed(&beyond) else {
             continue;
         };
-        let inward = sup_speed(piece).ok_or(Unsettled::Reach)?;
-        // The meeting's arc: the continuation's root past the end, by its
-        // chord bound; the piece holds no crossing inward.
-        return Ok(match decide(STRETCH, Margin::of(reach * speed), band) {
-            Ok(Sign::Zero) => end_meeting(end, run(), inward, reach * speed),
-            Ok(_) => tangency(),
-            Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
-        });
+        return Ok(end_meeting(end, run(), inward, reach * speed));
     }
-    Ok(tangency())
+    let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
+    Ok(end_meeting(end, run(), inward, past))
 }
 
 /// **The piece's polynomial continued past its start (`at_start`) or its
@@ -1628,7 +1628,7 @@ fn settle<T: Decide>(
         // refused at a crease or by its own reading.
         let (t, bracket, held, touch) = match meeting {
             Meeting::Crossing(t, bracket) => (t, bracket, bracket.ends(), None),
-            Meeting::End(t, run, arc) => (t, Bracket::End(t, arc), run, None),
+            Meeting::End(t, run, arc) => (t, Bracket::End(t, Some(arc)), run, None),
             // A touch carries no arc: it is never proposed and never
             // placed, but refused over its run whichever way the crease
             // reads, so its knot's point read alone against a crease only

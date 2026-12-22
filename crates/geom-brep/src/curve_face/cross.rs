@@ -183,8 +183,8 @@ impl<T: Real> Held<T> {
     }
 
     /// How far along the carrier another candidate could stand from the
-    /// proposed one: the bracket's length, `None` for a span end proved the
-    /// root itself.
+    /// proposed one: the bracket's length, or a span end's arc (`None`: a
+    /// touch's, never proposed).
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Composite(bracket) => bracket.reach(),
@@ -717,8 +717,8 @@ impl<T: Real> Place<T> {
 
     /// How far along the carrier another candidate could stand from this
     /// place, in metres at `T`: a searched root's bracket's arc
-    /// ([`Along`]), `None` for a root
-    /// in closed form or a span end proved the root itself.
+    /// ([`Along`]), or a span end's arc; `None` for a root in closed
+    /// form.
     #[must_use]
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
