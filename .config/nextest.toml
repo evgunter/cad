@@ -191,6 +191,8 @@ failure-output = "immediate-final"
 #    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
 #    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
 #    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
+# A rounded outline's thirteen rows written one at a time through the app, a settled frame and a click each (local dev, beside other rows):
+#    0.85 s  viewer app::properties_pane_tests::a_rounded_outline_is_drawn_while_its_rows_are_added
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -2125,6 +2127,7 @@ not (
   (binary_id(viewer::all) & (test(=offers::a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it) | test(=offers::a_coincidence_drawn_with_its_commit_is_not_said_twice) | test(=offers::a_stale_run_offers_no_document_editing_op) | test(=offers::an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it) | test(=offers::the_same_commit_taken_twice_authors_one_assertion) | test(=offers::a_previews_run_offers_no_document_editing_op) | test(=offers::an_interference_drawn_with_its_lead_is_not_said_twice))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_offer_an_earlier_op_of_its_frame_outran_is_dropped_and_said) | test(=app::properties_pane_tests::refused_slot_entry::the_range_buttons_grey_from_the_admission_door) | test(=app::properties_pane_tests::profile_editor_fields::a_held_step_field_lights_its_wall) | test(=app::properties_pane_tests::profile_editor_fields::a_held_steps_note_is_not_said_while_no_focus_is_built))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::squares_drawn_on_the_held_face_leave_it_held_and_resolving)) |
+  (binary_id(viewer) & test(=app::properties_pane_tests::a_rounded_outline_is_drawn_while_its_rows_are_added)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::every_tool_opens_from_its_activation_button)) |
   (binary_id(viewer::all) & test(=combine_ops::a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step)) |
   (binary_id(viewer) & test(=app::properties_pane_tests::the_picture_stands_before_the_node_a_re_pick_is_open_on)) |
