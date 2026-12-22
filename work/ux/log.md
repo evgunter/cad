@@ -3185,3 +3185,28 @@ Reviewer tests: `ux/group-pick-reviewer-tests` cf780054a. Its lane also
 found that `editor-core` tests abort without `RUST_MIN_STACK=8388608`, which
 `ci.yml` sets; the lanes' gate brief says so now. PR 9820 (the loft's
 refusal in plain words) went out to an Opus review at 23:08Z.
+
+**23:42Z. PR 9153 (the Boolean tool's button names what it places or moves)
+reviewed: 1 MAJOR, 5 should-fix, sent to its lane.** 1592 generated presses
+wrote nothing the button had not named. MAJOR: with an operand in the
+product there is no button, and the panel shows the edit door's raw words
+about a node that does not exist yet. Decided here, without Ev, because the
+approved rule (the control names what it writes) is kept and the change is
+in its stated means:
+
+- *Which space a combine is written in*: the first operand's, and where that
+  leaves something owed, the first of the other operands' spaces where the
+  press lands. Alternative: only words saying what is in the way, which
+  leaves a person to work out that the plate should be placed in the world.
+- "Edit the placement" brings the Boolean tool back with its picks when the
+  editor closes (unfinished work is never lost without a word).
+- Why an empty result is empty is on screen after the press because a
+  creation selects what it made (PR 9815); whichever lands second tests it.
+
+The row `a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`
+closes with 9153: that press is refused now.
+
+**PR 9816: the connectedness check's knob becomes an `Advisory`.** The
+approved text says it "reports and never refuses", and a `Severity` lets a
+caller set Error. A count a person wants enforced is said in the document,
+`assert(solids(x) = n)`.
