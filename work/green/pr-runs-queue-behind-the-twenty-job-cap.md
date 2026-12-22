@@ -64,3 +64,5 @@ The question whether a reviewed PR may merge on a locally run gate
 while the queue is this long is with Ev on `[ev]` PR 7508.
 
 (BOXFINISH orchestrator)
+
+2026-12-22: the ceiling read 40, not 20 (jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z: 28 to 40, and 38 to 40 from 21:40Z on). (PERF orchestrator)
