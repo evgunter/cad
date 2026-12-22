@@ -62,3 +62,13 @@ arm (`boolean::carrier_eq::cylinder_data`: `carrier_cyl_axis_parallel`,
 fact at its own lever. The torus pair already shares one decision
 between the two (`pair_section::torus_coincidence`); the cylinder pair
 could share the pose's the same way.
+
+## 2026-12-22: the injectivity walk is no eighth reading (EMBEDWALK)
+
+The embedding walk's one-chart reading (`clearance::one_sphere`, PR
+9355) had become an eighth: it asked whether two faces' lifted carriers
+were one sphere through reading 5, `surface_bits_equal`, and its answer
+reached the embedding verdict. It now reads the record the two faces
+wear (one `SurfaceKey`, in one body), per DESIGN `[coincidence.door]`,
+and compares no values. Reading 5 is private to `chart_region`, where
+`declared_chart` is its one reader.

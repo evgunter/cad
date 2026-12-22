@@ -2674,7 +2674,7 @@ fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
 /// takes the typed divergence, which costs nothing the arm gate would
 /// not refuse anyway. Different kinds are never identical.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-pub(crate) fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
+fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
     use geom::SurfacePairing as P;
     match a.paired_with(b) {
         P::KindsDiffer => false,

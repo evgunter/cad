@@ -129,9 +129,9 @@
 //!
 //! Two faces that wear one sphere record are read last as one chart
 //! ([`one_sphere`], [`crate::injective::one_sphere_meets_on_shared`]),
-//! and that arm decides no gap: it shows the faces meet in the pair's cells only
-//! within a few ulps of the chart of an edge or a pole both hold, and
-//! sets the reading `Reading::Clear` on that alone. Its concessions are
+//! and that arm decides no gap: it shows the faces meet in the pair's
+//! cells only within a few ulps of the chart of an edge or a pole both
+//! hold, and sets the reading `Reading::Clear` on that alone. Its concessions are
 //! its clusters' widths beside a shared meridian, the polar slivers at a
 //! shared pole, and the station's placement by the point door, at the
 //! band. A touching pair of those faces that the departure splits is
@@ -16152,12 +16152,10 @@ mod pole_part_rows {
 mod one_chart_rows {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
-    use geom_core::interval::Interval;
-    use geom_core::{Bounds, Real, Vec3};
-
     use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, walk_one};
     use super::{
-        Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, one_sphere, window_of,
+        Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
+        window_of,
     };
     use crate::injective::{Axis, Iso};
 
@@ -16347,73 +16345,87 @@ mod one_chart_rows {
         assert!(!read(&x, &y, folded, &mut place), "past the pole");
     }
 
-    /// **Two carriers that are not one sphere as values are not read**,
-    /// on the meridian pair: the rest's carrier with its radius `1e-9`
-    /// larger, its centre moved `1e-9`, its axis flipped, its seam turned
-    /// `0.1`, and its centre the same points but one not certified.
+    /// **Two faces on two records are not read, whatever their values**,
+    /// on the meridian pair: the rest of the sphere re-charted onto a
+    /// second record of the lune's own stored sphere, its rows, edges and
+    /// cells as they were. Asked of the walk as one task the pair is not
+    /// certified, where the lune sheet's one record is
+    /// ([`the_walk_certifies_the_meridian_pair_unsplit`]). Back on the one
+    /// record the same two faces are read. A clone of the body holds the
+    /// same keys and is another body, so a face of it is not read either.
     ///
-    /// *Breaks if* a datum of the two frames or radii is not compared, or
-    /// an uncertified datum is read as a value.
+    /// *Breaks if* the reading is asked of two records, equal values or
+    /// not, or a key is compared across two bodies.
     #[test]
-    fn two_carriers_not_one_sphere_are_not_read() {
-        let (body, face, other) = lune();
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
-        let meridian = meridian_cells(&x, &y);
-        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
-        let geom::Surface::Sphere { frame, radius } = y.surface else {
-            panic!("the lune sheet is on a sphere")
+    fn two_records_of_equal_values_are_not_read() {
+        let (mut body, face, other) = lune();
+        let one = body.get_face(face).unwrap().surface;
+        let sense = body.get_face(other).unwrap().sense.same_sense();
+        let stored = body.face(face).unwrap().surface().unwrap().clone();
+        let two = body.add_surface(stored);
+        body.rechart_in_place(other, (two, sense));
+        let asked = |body: &crate::Body<f64>| {
+            let x = window_of(body, face, Which::First, None).unwrap();
+            let y = window_of(body, other, Which::Second, None).unwrap();
+            let mut place = |b: bool, p| off(body, if b { other } else { face }, p);
+            read(&x, &y, meridian_cells(&x, &y), &mut place)
         };
-        let p = |x: f64| Interval::from_bounds(x, x);
-        let (o, axis, seam) = (frame.origin(), frame.axis(), frame.u_ref());
-        let sphere = |frame, r: Interval| geom::Surface::Sphere {
-            frame,
-            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
-        };
-        // `[0, 0]`, its decoration lost to a square root out of domain.
-        let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt().powi(0) - p(1.0);
-        assert!(!uncertified.is_certified() && (uncertified.lo(), uncertified.hi()) == (0.0, 0.0));
-        assert!(
-            (o.x.lo(), o.x.hi()) == (0.0, 0.0),
-            "the lune's sphere is centred at the origin"
-        );
-        let carriers = [
-            ("a radius 1e-9 larger", sphere(frame, p(1.0 + 1e-9))),
-            (
-                "the centre moved",
-                sphere(
-                    geom::Frame::new(o + Vec3::new(p(1e-9), p(0.0), p(0.0)), axis, seam),
-                    radius.get(),
-                ),
-            ),
-            (
-                "the axis flipped",
-                sphere(geom::Frame::new(o, -axis, seam), radius.get()),
-            ),
-            (
-                "the seam turned",
-                sphere(
-                    geom::Frame::new(o, axis, Vec3::new(p(0.1f64.cos()), p(0.1f64.sin()), p(0.0))),
-                    radius.get(),
-                ),
-            ),
-            (
-                "an uncertified centre",
-                sphere(
-                    geom::Frame::new(geom_core::Point3::new(uncertified, o.y, o.z), axis, seam),
-                    radius.get(),
-                ),
-            ),
-        ];
-        assert!(
-            read(&x, &y, meridian, &mut place),
-            "the one sphere, as a control"
-        );
-        for (what, surface) in carriers {
-            let mut moved = y.clone();
-            moved.surface = surface;
-            assert!(!read(&x, &moved, meridian, &mut place), "{what}");
+        assert!(!asked(&body), "two records of one sphere's values");
+
+        let (mut w, (i, j)) = sides(&body, (face, other));
+        for window in &mut w.of {
+            window.boundary.facts = Some(crate::injective::Facts::default());
         }
+        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let (_, r, _) = walk_one(&w, (i, j), cells);
+        assert!(
+            r.certified == 0 && r.discharged == 0,
+            "the walk does not settle two records' pair on the one chart: {r:?}"
+        );
+
+        body.rechart_in_place(other, (one, sense));
+        assert!(asked(&body), "back on the one record");
+
+        let twin = body.clone();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&twin, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        assert!(
+            !read(&x, &y, meridian_cells(&x, &y), &mut place),
+            "one key in two bodies"
+        );
+    }
+
+    /// **Two faces on one record that is no sphere are not read**: two
+    /// sheets of one cylinder record, `u ∈ [0.2, 1.0]` and `[2.0, 3.0]`,
+    /// on one cell inside the second. The sphere's argument, asked of
+    /// their frontiers and cells alone, would hold (the control).
+    ///
+    /// *Breaks if* the reading is asked of a record of another kind.
+    #[test]
+    fn one_record_that_is_no_sphere_is_not_read() {
+        let tol = geom_core::Tol::witness();
+        let along = geom_brep::FaceSense::ALONG;
+        let sheet = crate::test_support_fixtures::unit_cyl_sheet;
+        let mut body = crate::Body::<f64>::new();
+        let (first, cyl) = sheet(&mut body, None, (0.2, 1.0), (-0.5, 0.5), along, tol);
+        let (second, _) = sheet(&mut body, Some(cyl), (2.0, 3.0), (-0.5, 0.5), along, tol);
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        let x = window_of(&body, first, Which::First, None).unwrap();
+        let y = window_of(&body, second, Which::Second, None).unwrap();
+        let (u, v) = ((2.4, 2.5), (-0.1, 0.1));
+        let mut off_first = |b: bool, _| !b;
+        let frontier = |w: &Window<'_, f64>| injective::sphere_frontier(&w.boundary).unwrap();
+        assert!(
+            injective::one_sphere_meets_on_shared(
+                (&frontier(&x), &frontier(&y)),
+                ((u, v), (u, v)),
+                &mut off_first,
+            ),
+            "the control: the chart argument alone holds"
+        );
+        let cells = (Cell::on(&x, u, v), Cell::on(&y, u, v));
+        assert!(!read(&x, &y, cells, &mut off_first), "a cylinder's record");
     }
 
     /// **One face, or a capped cell, is not read.** The lune against
