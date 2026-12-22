@@ -905,7 +905,7 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
     let stranger: Vec<VertexKey> = match part.stranger {
         StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
         StrangerPart::Vertex(v) => vec![v],
-        StrangerPart::Face(_) => return false,
+        StrangerPart::WholeEdge(_) | StrangerPart::Face(_) => return false,
     };
     let face = if part.of == Which::First { *a } else { *b };
     let named = |v: &VertexKey| {

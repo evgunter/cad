@@ -369,13 +369,13 @@ impl Regions<'_> {
     }
 }
 
-/// **The two asks of a pair of faces, alone** (test support): the pair's
+/// **The asks of a pair of faces, alone** (test support): the pair's
 /// windows, what they share, and [`part_distance::ask`] over a fresh
 /// region memo at the band, with no walk; `Err` where a window is not
 /// built. One door per scalar, so no bound is spelled for it.
 #[cfg(test)]
 pub(crate) trait AsksOf {
-    /// The two asks of `faces` of this body at `band`.
+    /// The asks of `faces` of this body at `band`.
     fn asks_of(
         &self,
         faces: [FaceKey; 2],
@@ -422,6 +422,7 @@ macro_rules! asks_of_at {
                 Ok(part_distance::ask(
                     (&x.face_read(false), &y.face_read(true)),
                     &sh,
+                    part_distance::RestAsk::at::<$t>(),
                     &mut Regions { read: &mut read },
                     band,
                 ))
@@ -1536,6 +1537,15 @@ impl EngineRefusal {
                         n.length.0,
                         n.length.1
                     )
+                } else if let StrangerPart::WholeEdge(edge) = n.stranger {
+                    write!(
+                        f,
+                        ", the edge {edge:?} of the {} face, which meets the shared cell, was \
+                         decided within {:e} of the other face at every point of it, which \
+                         {predicate} does not decide past its band",
+                        n.of.name(),
+                        n.length.1
+                    )
                 } else {
                     write!(
                         f,
@@ -1658,6 +1668,31 @@ impl EngineRefusal {
                              meet it to the other face reached a piece and a cell neither of \
                              which halves, so the f64 grid itself is the bound, and is still \
                              neither past the band nor within it",
+                        )
+                    }
+                    CellBudget::HeadCuts {
+                        edge,
+                        reached,
+                        max_run_cuts,
+                    } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
+                             from it within the band of the other face, in {max_run_cuts} cuts, \
+                             its budget, and the rest of the edge is not decided past the band"
+                        )
+                    }
+                    CellBudget::HeadFloor { edge, reached } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", the edge {edge:?}, which meets it, was followed {reached:e} m \
+                             from it within the band of the other face, to a piece that does \
+                             not halve, so the f64 grid itself is the bound, and the rest of \
+                             the edge is not decided past the band"
                         )
                     }
                     CellBudget::WitnessCells { max_witness_cells } => {
@@ -1963,6 +1998,11 @@ pub enum StrangerPart {
     Edge(EdgeKey),
     /// A vertex.
     Vertex(VertexKey),
+    /// A whole edge that meets what the two faces share, every point of it
+    /// decided within the band and ε of the other face, so none of it is
+    /// past the band (DESIGN `[topology.tiers]`: "an edge with no rest
+    /// refuses").
+    WholeEdge(EdgeKey),
     /// A whole face with no part off what it shares with the other,
     /// every point of it decided within the band of the other face
     /// (DESIGN `[topology.tiers]`: "a face refuses as within the band
@@ -1974,7 +2014,7 @@ pub enum StrangerPart {
 }
 
 /// Which bound stopped the subdivision.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CellBudget {
     /// One cell pair's split would have halved a cell at the depth floor
     /// ([`Budgets::max_cell_depth`]).
@@ -2008,6 +2048,28 @@ pub enum CellBudget {
     /// `f64` grid itself is the bound, and the bracket is still neither
     /// past the band nor within it.
     RunFloor,
+    /// **An edge's reading from an end on what two faces share stopped on
+    /// its cuts**, before the edge was decided to have left the band of
+    /// the other face (`docs/DESIGN.md` `[topology.tiers]`, an edge's
+    /// head), and what is left of the edge reads inside the band: whether
+    /// the edge comes back into the band, or never left it, is not
+    /// decided.
+    HeadCuts {
+        /// The edge.
+        edge: EdgeKey,
+        /// How far from its end the reading reached, in metres.
+        reached: f64,
+        /// The bound.
+        max_run_cuts: u32,
+    },
+    /// The same reading stopped at the cutter's floor, at a point not
+    /// decided past the band: the `f64` grid itself is the bound.
+    HeadFloor {
+        /// The edge.
+        edge: EdgeKey,
+        /// How far from its end the reading reached, in metres.
+        reached: f64,
+    },
     /// The injectivity question's wholeness search, for a face with no
     /// part off what it shares with the other, read this many of its
     /// cells, its budget, with cells still live that may hold a point of
@@ -2914,7 +2976,7 @@ impl Sweep {
                     }
                     continue;
                 }
-                // **Beside what two faces share, the two asks**, before any
+                // **Beside what two faces share, their asks**, before any
                 // cell of the pair is read ([`part_distance`]).
                 if injective && x.face != y.face && !sh.is_empty() {
                     let memo = &mut q.region;
@@ -2944,6 +3006,7 @@ impl Sweep {
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
                         sh,
+                        part_distance::RestAsk::at::<T>(),
                         &mut Regions { read: &mut read },
                         self.band,
                     );
