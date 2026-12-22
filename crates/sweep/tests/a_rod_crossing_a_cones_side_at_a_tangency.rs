@@ -32,13 +32,16 @@
 //! `work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`)
 //! the point is unanswered, never wrong. Near the node the door leaves
 //! every point in `K` unanswered (the rod along `z`, every run: its rays
-//! meet `K`'s cone face, which the arcs bound), so there the check parts
-//! the partner's sectors outside `K` from the sectors in neither. Most
-//! points are answered; each part holds an answered point; and each run
-//! answers a point about the node out of its body, and one in it where
-//! its body holds points there outside `K` (`∪`, and the partner less
-//! `K`). A run reads both the volume and the points before it fails, and
-//! names each it misses.
+//! meet `K`'s cone face, which the arcs bound), and with `K` moved off
+//! every frame it leaves every point in `K` unanswered, near the node or
+//! not (ε 1e-6, probe 51014137968). So the check parts the partner's
+//! sectors outside `K` from the sectors in neither, and reads the parts
+//! in `K` where the door answers them; the volume holds those. Most
+//! points are answered; each part outside `K` holds an answered point;
+//! and each run answers a point about the node out of its body, and one
+//! in it where its body holds points there outside `K` (`∪`, and the
+//! partner less `K`). A run reads both the volume and the points before
+//! it fails, and names each it misses.
 //!
 //! The partners, each in ∪, ∩ and ∖ with `K` first and second:
 //!
@@ -723,13 +726,16 @@ fn in_orders(
                         got.unanswered,
                         got.asked
                     );
+                    // The parts outside `K` (the partner alone, neither), which
+                    // the door answers.
+                    let past_k = [1, 3].map(|part| got.among[part]);
                     assert!(
-                        got.among.iter().all(|&n| n > 0)
+                        past_k.iter().all(|&n| n > 0)
                             && got.near_out > 0
                             && (got.near_in > 0 || got.near_in_past_k == 0),
-                        "{label}: a part holds no answered point ({:?}), or none about the \
-                         node is out of the body ({}), or in it ({}) where the body holds \
-                         points there outside K ({})",
+                        "{label}: a part outside K holds no answered point ({:?}), or none \
+                         about the node is out of the body ({}), or in it ({}) where the \
+                         body holds points there outside K ({})",
                         got.among,
                         got.near_out,
                         got.near_in,
