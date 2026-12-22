@@ -1614,7 +1614,8 @@ pane, one module per pane; `widgets` holds the free helpers over
 `egui::Ui` that those panes share, and the one `app.rs` shares with them
 (`widgets::message`, below); and `gpu` holds the wgpu viewport
 renderer, which names `eframe::wgpu` and could not be a vocabulary
-under any reading; and `app::drive` holds the whole app in a context
+under any reading; `app::page` holds the file controls of a build that
+runs in a page; and `app::drive` holds the whole app in a context
 with no window, fed pointer and key events and read back as the text
 it painted, for `tests/` and the `drive` example. The table above is where that roster is kept.
 
