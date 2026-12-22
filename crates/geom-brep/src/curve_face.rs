@@ -276,13 +276,14 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
 /// order the pass reads them.
 #[derive(Clone, Debug)]
 pub struct BoundaryReading<T: geom_core::Real> {
-    /// The meetings: each vertex read on the span, then each point
-    /// meeting of an edge the span shares no curve with.
+    /// The meetings: each vertex read on the span, then each edge's point
+    /// meetings, those beside the run where the span shares one with it
+    /// ([`Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
-    /// The edges, by index in the walk, whose carrier the pose read as the
-    /// span's own curve, each with whether they share a run of positive
-    /// length ([`shares_a_run`]). Their point meetings are the run's
-    /// witnesses and are not in `meetings`.
+    /// The edges, by index in the walk, whose carrier the meeting reader
+    /// read as the span's own curve ([`Meetings::shared`]), each with
+    /// whether they share a run of positive length ([`shares_a_run`]). The
+    /// run's witnesses are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
@@ -712,8 +713,8 @@ impl BoundaryRefusal {
     }
 }
 
-/// **Whether two spans share a run of positive length**: the pose read
-/// them as one curve, and a witness of the run lies strictly inside the
+/// **Whether two spans share a run of positive length**: the meeting
+/// reader read them as one curve, and a witness of the run lies strictly inside the
 /// first span. Spans on one curve that share only an end (the rest of a
 /// rim's circle) have witnesses at that end alone.
 #[must_use]

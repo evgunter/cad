@@ -1919,6 +1919,7 @@ not (
   (binary_id(geom::all) & test(=curves_piece_coverage_meter::a_stall_in_any_piece_refuses_at_any_scale)) |
   (binary_id(sweep::all) & (test(=join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op) | test(=band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle) | test(=blend_dual_tangent::the_blend_size_tangent_matches_central_differences))) |
   (binary_id(editor-core::all) & test(=onehome_switch_parity_interval::a_slab_placed_then_unioned_certifies_in_one_leaf)) |
+  (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
   (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |

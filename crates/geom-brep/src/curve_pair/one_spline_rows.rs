@@ -244,6 +244,53 @@ fn a_run_reads_the_control_points_that_live_over_it() {
     assert_eq!(whole, None, "over the moved point: no one curve");
 }
 
+/// **Two copies of one closed spline share the whole of it**, with their
+/// start a vertex and with none: a closed clamped quadratic, whose span
+/// without ends has no end to be cut at and nothing beside its run. Red
+/// where a span with no ends is asked nothing, which spends the budget.
+#[test]
+fn two_copies_of_a_closed_spline_share_the_whole_of_it() {
+    let ring = [[0.0, 0.0], [1.0, -0.5], [1.5, 1.0], [0.0, 1.5], [0.0, 0.0]];
+    let ring = || {
+        let control = ring.iter().map(|&[x, y]| at([x, y, 0.0])).collect();
+        spline::<f64>(2, control, &[1.0; 5])
+    };
+    let (a, b) = (ring(), ring());
+    is_a_run(&meet(&whole(&a), &whole(&b), band()), "with ends");
+    let endless = meet(&whole(&a).endless(), &whole(&b).endless(), band());
+    is_a_run(&endless, "with none");
+}
+
+/// **Two spans that abut on a slow stretch of a polyline meet at the
+/// cut.** A polyline's one segment runs at `2.02` m per parameter and the
+/// next at `0.47`; both spans lie on the slow one, end to end. Red where a
+/// piece's reach is metered by the whole carrier's bound: on the slow
+/// segment it is over four times too long, the pieces about the cut do not
+/// clear, and the walk spends its budget.
+#[test]
+fn two_spans_abutting_on_a_slow_segment_meet_at_the_cut() {
+    let corners = [
+        [0.403_876_087_032_391_64, -0.865_929_799_838_865_1, 0.0],
+        [0.909_265_705_745_048_7, 0.011_749_955_449_548_6, 0.0],
+        [1.013_359_000_541_614_7, -0.197_676_267_777_11, 0.0],
+    ];
+    let bent = spline::<f64>(1, corners.map(at).to_vec(), &[1.0; 3]);
+    let cut = 0.620_300_646_196_685_7;
+    let (a, b) = (
+        Span::new(&bent, (0.584_043_968_676_666_6, cut)),
+        Span::new(&bent, (cut, 0.791_787_539_396_437_4)),
+    );
+    let met = meet(&a, &b, band()).unwrap_or_else(|r| panic!("the pair settles: {r:?}"));
+    assert!(
+        matches!(
+            met.points.as_slice(),
+            [m] if matches!((m.on_a, m.on_b), (Hit::End(SpanEnd::Stop), Hit::End(SpanEnd::Start)))
+        ),
+        "the cut alone: {:?}",
+        met.points
+    );
+}
+
 /// **A foot at a held end is that end over a box.** The boxed rail's own
 /// foot `(p, 0, 0)`, settled over the rail from a seed beside the end: the
 /// residual there is identically zero in `p`, read at the end the caller
@@ -272,12 +319,13 @@ fn a_foot_at_a_boxed_rails_end_is_that_end() {
 /// origin to `(p, 0, 0)` meets the rail at the end each names.
 ///
 /// The cost is the session's decisions, each climbing the symbolic tier
-/// and keeping what it builds. The walk takes 1783 (2026-12-22, a count no
-/// row pins); one that reads a held end at its place takes 2073, one that
-/// searches a witness's own span for it 2282, and one that searches the
-/// rail for a point the edge's closed form puts off it 2433. Each of
-/// those searches is one more bracket widened to no proof over the box.
-/// Red past 1900: under each of the three.
+/// and keeping what it builds, and their count is pinned: what the walk's
+/// pieces and the searches the pair owes ask, 1783. One that reads a held
+/// end at its place asks 2073, one that searches a witness's own span for
+/// it 2282, and one that searches the rail for a point the edge's closed
+/// form puts off it 2433, each search one more bracket widened to no proof
+/// over the box. A change that moves the count says which reading it adds
+/// or drops, and re-cuts it. Red under each of the three.
 #[test]
 fn a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set() {
     let coarse = Band::new(1e-6, 1e-5).unwrap();
@@ -299,9 +347,5 @@ fn a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set() {
         "one meeting, at the shared vertex: {:?}",
         met.points
     );
-    assert!(
-        counts.decisions() < 1900,
-        "the searches the pair owes: {} decisions",
-        counts.decisions()
-    );
+    assert_eq!(counts.decisions(), 1783, "the readings the pair owes");
 }

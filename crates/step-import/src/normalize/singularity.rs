@@ -733,15 +733,11 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
+        // The ray is a meridian, a line or a circle, which meets no curve
+        // beside a run of itself ([`curve_pair::Meetings::beside`]).
+        return (out, undecided);
     }
-    // Along a run the points are its witnesses; the meetings are those
-    // beside it.
-    let points = if met.shared.is_some() {
-        &*met.beside
-    } else {
-        &met.points
-    };
-    for m in points {
+    for m in &met.points {
         if m.on_a == curve_pair::Hit::End(ray.start()) {
             continue;
         }
