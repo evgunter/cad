@@ -2,12 +2,13 @@
 id: main-red-the-endpoint-census-reads-injective-at-450-and-185-and-sym-rs-unlisted
 kind: issue
 title: Main red: certified_endpoint_census reads topo injective.rs at (450, 185) against a pin of (435, 181), and sym.rs (2, 0) is on no roster line
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P0
 cost: E
 refs: [9689]
 branch: embed/endpoint-census-1222
+closed: 2026-12-22
 ---
 
 ## Finding
@@ -60,3 +61,21 @@ line for sym.rs.
 **Re-measured on main `91c6261f7c1` (2026-12-22):** `injective.rs` reads (469, 191) against a pin of (441, 181), `geom-brep`'s `props/quad/trimmed.rs` (11, 3) against (9, 3), and `geom-core`'s `sym.rs` (2, 0) and `geom`'s `surfaces/along.rs` (2, 2) are on no line.
 
 **Review tier: the orchestrator's read** (dispositions of reads and their counts). If a read needs a code change, that change takes a single review. (EMBED orchestrator)
+
+## Closed
+
+The roster reads `injective.rs` at (469, 191), `trimmed.rs` at (11, 3),
+and has lines for `sym.rs` (2, 0) and `surfaces/along.rs` (2, 2), with
+each new read dispositioned by name. All are safe as they stand; no code
+changed. Where the reads came from:
+
+| PR | reads | where |
+|---|---|---|
+| 9617 | +3, 2 asking | `present_plane_corner`, `rise_from_vertex` |
+| 9647 | +8 | `ChartCurve::boxes` (was `raw`), `lapped`, `rate_lap` |
+| 9654 | +4, 2 asking | `side_line`, `unled_at_collapse` |
+| 9666 | 0 | `planes_through`'s 2 moved to `anchored::line` |
+| 9679 | +7 | `CarrierLaps` (`of_rim`, `parts`, `eval`), `graph_pieces` |
+| 9652 | +6, 6 asking | `dotted_to`; and `surfaces/along.rs`'s 2 |
+| 9639 | +2 | `sym.rs`'s `door_bracket` |
+| 7537 | +2 | `trimmed.rs`'s `area_settled` |
