@@ -23,6 +23,11 @@ Reads `gate_rust_code --skip-cfg-test --keep-literals` records
    owner the fence cannot read, and the call is reported. A `<seg>` that
    is another type's name is a namesake, and passes.
 
+The fence counts calls, not crates: `InsidePoint` is `pub` in geom-brep
+because its token crosses into topo, and its one production mint is
+`topo::face_reach`'s, the only module that reads it; a second call site
+in any crate is a new `known-point:` reason this fence asks for.
+
     known_point_fence.py CLIPPY_TOML
 """
 import re
