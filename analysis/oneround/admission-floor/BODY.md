@@ -458,12 +458,26 @@ measured again at 1.37e-12:
   box's bound and web move in their last digits (the real and cut plates'
   bits are the 1e-9 row's).
 - `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`:
-  at the least ε the oval builds, on main (`eb7d6574d`, run at 1.37e-12)
-  as here, so the row asserts that it builds there.
+  at the least ε the oval builds in the direct pose, on main (`eb7d6574d`,
+  run at 1.37e-12) as here, so the row asserts that it builds there; the
+  re-posed twin still refuses with the R-loop refusal here. Main's run
+  stopped on the direct pose, so main's twin is not read.
+- `near_circular_sections`' two rod rows pinned the leading digit of a
+  margin that is `4.9·ε` or `7.34·ε`, which at 1e-12 was the multiple's
+  own digit; at 1.37e-12 the margin prints `6.708e-12` and `1.006e-11`,
+  so the row now pins the digit printed at the run's ε. At the least ε the
+  turned 100 m rod's fifth tilt builds (13 of 56 sites refuse, not 14).
 - Main's rows added since the last merge and keyed to 1e-12 are keyed by
-  row and measured at 1.37e-12: profile `common::grid_a_half_turn` and
-  `fillet_radius_at_anchor`'s grid counts (main's 1e-12 values hold at
-  the least ε); `fillet_centre`'s four 1e-12-only rows; `fillet_run_fit`'s
+  row and measured at 1.37e-12: profile `common::grid_a_half_turn`
+  (the half-turn class takes 69 incoming and 93 outgoing grid-A entries
+  and refuses 75 authorings at the least ε, against main's 23, 35 and 27
+  at 1e-12: its chord threshold `2000/reach` is 0.576 here, 0.394 there,
+  about 33° of a half turn against 23°), and with it the censuses of
+  `review_fillet_overrun_nearest_fit_r1_probes` (348, 2103, 545, 0, 27)
+  and `_r2_probes` (545, 2130, 348); `fillet_radius_at_anchor`'s grid A
+  (3023, 2801, 222) and line×arc (246, 228, 18) rows and their typed-back
+  refusals (92 and 9, all in the half-turn class); the profile README's
+  two angles (0.045° at 1e-9, 33° at the least ε); `fillet_centre`'s four 1e-12-only rows; `fillet_run_fit`'s
   arc-tip row (it validates at the least ε, so it is pinned at 1e-6
   alone); `fillet_stored_tangency`'s count (46 at the least ε, main's 47
   at 1e-12) and `GOLDEN_LEAST`; sweep `a_lens_cell_wide_past_its_ball`'s
@@ -471,7 +485,9 @@ measured again at 1.37e-12:
   enclosure to 2.66e-12).
 - `mesh` `chords::the_schedule_is_the_same_whichever_side_asks_first`
   asks at δ 1e-4 at the least ε (1e-5 elsewhere) and `expect`s where it
-  returned bare; `asm4_split_inline`'s 2.0 is only at the least ε (0.5
+  returned bare; `chords::the_circles_phase_against_the_cuts…` reads the
+  pair at d 1e-4 at the least ε as well (the pair at 1e-5 does not build
+  there), its approach band `2·d`; `asm4_split_inline`'s 2.0 is only at the least ε (0.5
   at the others).
 
 ### The family rows read the sites' own formulas (item 2)
@@ -489,6 +505,15 @@ Section 2 above is rewritten for this pass. In addition:
   at effort 200, over two chains, where the frames' own term is 91–99
   u·D. The README has no sentence on readings composed over two chains:
   that is an open point, and no README text is added for it here.
+- **Stored extents anywhere in the box.** Each family is also read,
+  printed, on `in_the_box` draws: the held rows' lengths five times over
+  (radii up to a kilometre), each point uniform in the box shrunk by the
+  draw's lengths, half the draws pushed to its faces and corners, and
+  each family's worst draw logged. At effort 200 and the least ε the
+  worst is 18.92 u·D (`cone_apex_torus`), then 17.74 (`sphere_torus_gap`,
+  `circle_torus_meridian`), 14.19, 11.82, 8.28 and 7.09: every worst draw
+  is two near-opposite corners with small radii, under the corner rows'
+  21.43 (least ε) and 21.28 (default).
 - **The eleventh site**, `Window::along_b` (`window.rs:417`, hand charges
   16ε and 2ε|m|), has no family: filed as
   `work/oneround/window-along-b-skew-term-has-no-admission-family.md`.
