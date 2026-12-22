@@ -2,10 +2,11 @@
 id: the-slotted-pyramid-floors-at-eps-1e-12
 kind: issue
 title: Main's slotted pyramid is refused at ε = 1e-12: the walk reaches the depth floor on pairs other than the needle's
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: E
+branch: embedgate/pyramid-1e-12
 ---
 
 ## Finding
