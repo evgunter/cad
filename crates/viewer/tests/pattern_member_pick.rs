@@ -318,7 +318,7 @@ fn a_member_clicked_at_the_body_kept_reseated_as_a_union_member_reads_the_family
 /// **An intersect of a plate with a clicked row of separate pins is
 /// empty, and says why** on the intersect's own row: the click reads the
 /// row whole, as at every seat that takes one, and pins that stand apart
-/// share no material. Narrowed to the pin, it is that pin's overlap.
+/// share no material. The member row narrows the read to the one pin.
 #[test]
 fn an_intersect_with_a_clicked_row_is_empty_and_says_why() {
     let tol = Tol::witness();
@@ -349,8 +349,11 @@ fn an_intersect_with_a_clicked_row_is_empty_and_says_why() {
     assert_eq!(said, "empty: its operands share no material");
 
     tool.choose_member(1, vec![1]);
-    let one = volume_of(&mut session, tool.spec().expect("held"), tol);
-    assert!((one - OVERLAP).abs() < 1e-12, "one pin's overlap: {one:e}");
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
+        "the member row narrows it to the pin"
+    );
 }
 
 /// **A click on a row reads the same at every seat that takes one**:

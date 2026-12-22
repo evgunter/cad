@@ -180,11 +180,11 @@ mod driven {
         );
     }
 
-    /// Four of `body` in a row, 20 mm apart.
-    fn row_of(body: RecipeNodeId) -> SessionOp {
+    /// `count` of `body` in a row, 20 mm apart.
+    fn row_of(body: RecipeNodeId, count: i64) -> SessionOp {
         SessionOp::AddPattern {
             input: body.into(),
-            count: 4,
+            count,
             rule: PatternRuleSpec::Linear {
                 direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
                 spacing: common::len(0.02),
@@ -199,7 +199,7 @@ mod driven {
     fn a_pattern_in_another_space_is_moved_by_a_commit_that_says_so() {
         let tol = pncad::tolerance::witness();
         let (mut session, plate, pin) = plate_and_pin("named-press-row", tol);
-        let row = common::session_insert(&mut session, row_of(pin));
+        let row = common::session_insert(&mut session, row_of(pin, 4));
         let mut session = labelled(&session, &[(row, "Pattern 1")]);
         let mut driver = tool_holding(
             "named-press-row",
@@ -393,7 +393,7 @@ mod driven {
         let (mut session, plate, pin) = plate_and_pin("named-press-many", tol);
         let copy = copied(&mut session, pin);
         let second = common::xy_box_in(&mut session, PIN);
-        let row = common::session_insert(&mut session, row_of(second));
+        let row = common::session_insert(&mut session, row_of(second, 2));
         let third = common::xy_box_in(&mut session, PIN);
         let mut session = labelled(
             &session,
