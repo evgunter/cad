@@ -144,6 +144,7 @@ fn refusal_word(debug: &str) -> String {
 
 /// A verdict as a word.
 fn word(verdict: &Embedding) -> String {
+    eprintln!("VERDICT {verdict:?}");
     match verdict {
         Embedding::Embedded => "Embedded".to_owned(),
         other => refusal_word(&format!("{other:?}")),
@@ -190,6 +191,7 @@ macro_rules! verdicts {
         ];
         let (eps, k) = (tol.eps(), tol.k());
         let slab = |(f, h): (f64, f64), frame: RigidMotion<$t>| -> Result<AtRestBody<$t>, String> {
+            eprintln!("SLAB {} f={f} h={h} o={:?}", $scalar, frame.transform_point(p3(0.0, 0.0, 0.0)));
             let w = f * k * eps;
             let profile = Profile::new(
                 SketchPlane::from_frame(frame),
@@ -204,7 +206,7 @@ macro_rules! verdicts {
             .expect("the rectangle validates");
             let along = frame.transform_vec(v3(eps, 0.0, h * k * eps));
             let built = extrude(&profile, Extrusion::Vector(along), tol)
-                .map_err(|e| refusal_word(&format!("{e:?}")))?;
+                .map_err(|e| { eprintln!("DOOR {e:?}"); refusal_word(&format!("{e:?}")) })?;
             Ok(topo::test_support::finished("the slab", built.body, tol))
         };
         let mut out = Vec::new();
@@ -218,6 +220,7 @@ macro_rules! verdicts {
             }
             let reflection =
                 Reflection::across(p3(0.1, -0.2, 0.3), v3(1.0, 2.0, 3.0), tol).expect("a mirror");
+            eprintln!("MIRRORED NEXT");
             let mirrored = slab(fh, RigidMotion::identity()).map(|built| {
                 built
                     .mirrored(&reflection, tol)
