@@ -2,12 +2,13 @@
 id: a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory
 kind: issue
 title: The census between two copies of a boxed loft walks its spline-edge pairs at Sym<Interval> past any practical time and memory
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: H
 branch: boxfinish/boxed-loft-census-walk
 pr: 9750
+closed: 2026-12-22
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`, measured on
@@ -63,3 +64,18 @@ the box and by the coincident rails' walks, which spend `PIECE_BUDGET` at
 and 0.8 GB. What is left of the class is
 `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` and
 `coincident-spline-copies-on-two-nets-walk-to-the-piece-budget`.
+
+## Closed
+
+PR 9750 at 7259fae716. The census walks a spline-edge pair as one question:
+a shared run is one curve over both spans, and a crossing within the
+escalation width of a run's end counts as the run's. Over a box, pieces
+join only where nothing was cleared between them, and a foot not on the
+point escalates. Both deletion rows pass on a merge into 6919d0f687, at
+13.5 s and 7.6 s. Read by two reviewers over three passes. The census of a
+boxed loft's copies is read on main.
+
+Refusals left open, each filed:
+- the walk halves its two pieces in turn, whichever reach holds the slack (CPAIR, P2);
+- a bent rail's abutting spans over a box leave the walk's window undecided (CPAIR, P3);
+- the foot-width row and the coincident-copies row named above.
