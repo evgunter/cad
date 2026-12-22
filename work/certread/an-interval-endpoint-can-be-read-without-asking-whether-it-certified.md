@@ -69,7 +69,7 @@ unseen.
 
 **2026-12-22, the design (`[ev]` PR 9769).**
 Three designers weighed it and agree on a different final state from the
-Q7a sketch above.
+Q7a sketch above. Ev approved it the same day ("great catch, yes!").
 - `Bounds::lo`/`hi` go. `Bounds::ends() -> Option<Ends>` answers the
   refusal at every scalar; `Ends` has private fields and only a value
   that certifies yields one.
