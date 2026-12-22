@@ -807,6 +807,143 @@ mod margin_rows {
         (arcs.collect(), vertices.collect())
     }
 
+    /// PROBE: a neighbour's plane moved within the band and its edges
+    /// certified again; every pair of faces left alone, asked alone, on
+    /// both bodies.
+    #[test]
+    fn probe_final_verdicts() {
+        use crate::clearance::{Embedding, GATE_BUDGETS};
+        let eps = band().zero();
+        let prism = |corners: &[(f64, f64)], h: f64| {
+            let mut b = crate::test_support::prism::<f64>(corners, h, tol()).body;
+            crate::test_support_fixtures::describe_as_intersections(&mut b, tol());
+            b
+        };
+        let shapes = [
+            ("cube", prism(&[(0., 0.), (1., 0.), (1., 1.), (0., 1.)], 1.0)),
+            (
+                "ell",
+                prism(&[(0., 0.), (2., 0.), (2., 1.), (1., 1.), (1., 2.), (0., 2.)], 1.0),
+            ),
+            (
+                "thin slot",
+                prism(
+                    &[
+                        (0., 0.), (1., 0.), (1., 1.), (0.5 + 60.0 * eps, 1.), (0.5 + 60.0 * eps, 0.5),
+                        (0.5, 0.5), (0.5, 1.), (0., 1.),
+                    ],
+                    1.0,
+                ),
+            ),
+            ("sliver wedge", prism(&[(0., 0.), (1., 0.), (1., 1e-3)], 1.0)),
+        ];
+        for (name, base) in shapes {
+            let kept = crate::finish(crate::Built::of(base.clone()), tol());
+            eprintln!("PROBE {name} base {:.200}", format!("{:?}", kept.as_ref().map(|_| ())));
+            let Ok(kept) = kept else { continue };
+            let faces: Vec<_> = base.faces().map(|(f, _)| f).collect();
+            for &moved in &faces {
+                for by in [-0.9, -0.45, 0.45, 0.9] {
+                    let mut body = base.clone();
+                    let geom::Surface::Plane { frame } =
+                        *body.face(moved).unwrap().surface().unwrap()
+                    else {
+                        unreachable!()
+                    };
+                    let sense = body.face(moved).unwrap().sense();
+                    let frame = geom::Frame::new(
+                        frame.origin() + frame.axis() * (by * eps),
+                        frame.axis(),
+                        frame.u_ref(),
+                    );
+                    if let Err(e) = body.set_face_surface_unvouched_for_tests(
+                        moved,
+                        crate::construction::FaceSurface::New {
+                            surface: geom::Surface::Plane { frame },
+                            sense,
+                        },
+                    ) {
+                        eprintln!("PROBE {name} {moved:?} {by}: rechart {e:?}");
+                        continue;
+                    }
+                    let mut restated = Ok(());
+                    for e in body.proven_face(moved).edge_set() {
+                        let (s1, s2) = crate::readback::edge_sides(&body, e).unwrap().surfaces();
+                        let curve = body.edge(e).unwrap().certified().unwrap().clone();
+                        let mut description = curve.restated_description();
+                        if let geom_brep::EdgeDescriptionSpec::Intersection { pair, .. } =
+                            &mut description
+                        {
+                            *pair = geom_brep::SurfacePair::new(s1, s2);
+                        }
+                        let (t0, t1) = curve.params();
+                        if let Err(x) = body.set_edge_curve(
+                            e,
+                            geom_brep::EdgeCurveSpec {
+                                description,
+                                carrier: curve.carrier().clone(),
+                                param_start: t0,
+                                param_end: t1,
+                            },
+                            tol(),
+                        ) {
+                            restated = Err(format!("{x:?}"));
+                        }
+                    }
+                    if let Err(x) = restated {
+                        eprintln!("PROBE {name} {moved:?} {by}: restate {x:.150}");
+                        continue;
+                    }
+                    let now = match crate::geometric(&body, tol()) {
+                        Ok(g) => g,
+                        Err(e) => {
+                            eprintln!("PROBE {name} {moved:?} {by}: tier3 {:.150}", format!("{e:?}"));
+                            continue;
+                        }
+                    };
+                    let was = crate::geometric(&base, tol()).unwrap();
+                    let kind = |e: Embedding| match e {
+                        Embedding::Embedded => "embedded".to_owned(),
+                        Embedding::Crosses(_) => "crosses".to_owned(),
+                        Embedding::Refused(r) => format!("{r:?}").chars().take(60).collect(),
+                    };
+                    let (mut same, mut stops) = (0, 0);
+                    for (i, &a) in faces.iter().enumerate() {
+                        for &b in &faces[i..] {
+                            if a == moved || b == moved {
+                                continue;
+                            }
+                            stops += usize::from(errors(&base, a) != errors(&body, a));
+                            let pair = || {
+                                crate::clearance::Asked::These([(a.min(b), a.max(b))].into())
+                            };
+                            let ask = |g: &crate::Geometric<'_, f64>| {
+                                crate::clearance::embedded_at_rest(
+                                    g, faces.clone(), pair(), band(), GATE_BUDGETS,
+                                )
+                            };
+                            let (x, y) = (ask(&was), ask(&now));
+                            let cells = (x.receipt, y.receipt);
+                            let (x, y) = (kind(x.verdict), kind(y.verdict));
+                            if x == y {
+                                same += 1;
+                            } else {
+                                eprintln!("PROBE DIFFER {name} {moved:?} {by} ({a:?},{b:?}) {x} / {y} {cells:?}");
+                            }
+                        }
+                    }
+                    let alone = crate::finish(crate::Built::of(body.clone()), tol()).is_ok();
+                    let beside = crate::finish(
+                        crate::Built::of(body.clone()).built_from([&kept]),
+                        tol(),
+                    )
+                    .is_ok();
+                    eprintln!("PROBE {name} {moved:?} {by}: {same} pairs same, {stops} with other stops, finish alone {alone} beside {beside}");
+                }
+            }
+        }
+    }
+
     /// Whether `e` is certified within `[lo, hi]`.
     fn certified_in(e: StopError, (lo, hi): (f64, f64)) -> bool {
         matches!(e, StopError::Certified(m) if lo <= m && m <= hi)
