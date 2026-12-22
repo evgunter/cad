@@ -5843,7 +5843,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if u.1 - u.0 >= injective::TURN {
                     return (full_turn(), v);
                 }
-                match w.outset.map(|o| o.certified_bracket().map(geom_core::Ends::hi)) {
+                match w
+                    .outset
+                    .map(|o| o.certified_bracket().map(geom_core::Ends::hi))
+                {
                     None => (u, v),
                     Some(Some(outset)) if south != north => {
                         cap = Some(Cap { north, outset });
@@ -13090,7 +13093,8 @@ mod seated_windows {
                 let tol = Tol::witness();
                 let mid = |x: T| {
                     let (lo, hi) = geom_core::CertifiedEnclosure::certified_bracket(x)
-                        .expect("a certified frame");
+                        .expect("a certified frame")
+                        .pair();
                     0.5 * (lo + hi)
                 };
                 let vs = (-0.3, 0.8);

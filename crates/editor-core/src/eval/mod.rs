@@ -4152,7 +4152,7 @@ pub(crate) mod leaf {
         if let Some(var) = want.measure {
             out.measure = Some(ev.reading_spoken(doc, var).map(|value| {
                 out.measure_bracket = Some((value.lo(), value.hi()));
-                geom_core::CertifiedEnclosure::certified_bracket(value)
+                geom_core::CertifiedEnclosure::certified_bracket(value).map(geom_core::Ends::pair)
             }));
         }
         if let Some(id) = want.assertion {

@@ -3053,10 +3053,10 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     let Some(frame) = partner.frame() else {
         return Err(no_form());
     };
-    let point = |x: T| bracket(x).and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo));
+    let point = |x: T| bracket(x).and_then(geom_core::Ends::point);
     let certified = |v: Vec3<T>| -> Option<[(f64, f64); 3]> {
         let [x, y, z] = v.to_array().map(&bracket);
-        Some([x?, y?, z?])
+        Some([x?.pair(), y?.pair(), z?.pair()])
     };
     let exact = |x: T| point(x).ok_or_else(inexact);
     let (Some(axis), Some(u_ref)) = (certified(frame.axis()), certified(frame.u_ref())) else {
