@@ -25,6 +25,7 @@
 use crate::common;
 use geom_core::Point3;
 use profile::SketchPlane;
+use step_import::InterpretationReading;
 
 use common::{SOLID_FIXTURES, fixture};
 use geom_core::Point2;
@@ -561,7 +562,8 @@ fn a_displaced_seam_carrier_refuses_with_the_measured_residual() {
     };
     assert_eq!(id, 124, "the doctored seam, named");
     assert_eq!(
-        reading, "step_edge_on_description",
+        reading,
+        InterpretationReading::EdgeOnDescription,
         "the seam's own reading"
     );
     assert!(
