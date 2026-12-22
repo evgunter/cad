@@ -332,7 +332,7 @@ its pair refuses before a cell there reads the run. The same check over
 random circles on a sphere is a fast row.
 
 **What still refuses**, each a row in
-`presentation_rows::sphere_run_rows`: a decided angle of 1e-6; a cusp;
+`presentation_rows::sphere_run_rows`: a decided angle a thousand times ε; a cusp;
 either edge past a turn; the overlap of a run past a turn, from either
 side; a run a turn long in the cell; a pole in the rectangle, and an arc through
 one; the partner on the same side; coarse brackets.

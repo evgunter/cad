@@ -7,6 +7,10 @@
 
 use super::*;
 
+fn eps() -> f64 {
+    geom_core::Tol::witness().eps()
+}
+
 /// Two arcs meeting at vertex 1, `P` at latitude `at`: circles of the
 /// planes through `P` holding the tangent there, `normals` the planes'
 /// normals as angles in the meridian plane (the normal of a level circle
@@ -172,8 +176,8 @@ fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
 
 /// **What is no run is not read as one.** Each differs from [`RUN`] in the
 /// one thing named, and is unread at any depth but where said:
-/// - *a decided angle*: the second circle turned by `1e-6` at `P`, a
-///   thousand bands: no corner reading;
+/// - *a decided angle*: the second circle turned at `P` by a
+///   thousand times ε: no corner reading;
 /// - *a cusp*: the second arc leaves `P` the way the first does. Its lean
 ///   is zero, as a straight angle's is, and its advance along the columns
 ///   tells it. Red if [`curve_onward`] does not ask the advance;
@@ -196,7 +200,7 @@ fn a_spheres_two_shared_arcs_that_are_no_run_are_not_read() {
     };
     unread(
         Arcs {
-            turned: 1e-6,
+            turned: 1e3 * eps(),
             ..RUN
         },
         "a decided angle",
@@ -467,7 +471,7 @@ fn a_spheres_run_off_brackets_is_read_only_where_they_are_fine() {
             RUN.cell(0.02, (0.0, 0.0)),
         ))
     };
-    let fine = read(1e-11);
+    let fine = read(1e-2 * eps());
     assert!(
         fine.as_ref().is_ok_and(|g| g.side == Side::YLo),
         "fine brackets: {fine:?}"
