@@ -5472,3 +5472,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - **Class line:** a numeric equality used to say "these are the same split point" is a point-scalar shortcut. Wherever a structure is known by construction, carry it; don't re-decide it numerically.
 - **Fuzz holes:** unshared 5e-9 copies are uncounted (M2's class); the floor is loose, so the un-aimed draws get a tight one; the CPAIR skip drops a whole answer.
 - **PR 9751:** the mid-pass head ee9a3996fd reds two `census_g2_carrier` witness-rung rows. Told the impl: re-cut only with what each now asserts, keeping what they check.
+
+**2026-12-22 15:15Z — PR 9750 gains a second MAJOR (d4, reviewer 1); PR 9751 conflicts with main.**
+- **PR 9750, d4:** over a box, `return_in` reads an unproved `.seed()`'s gap as "the run does not return", so a crossing at the run's end is dropped with an Ok.
+  - Reproduced at Sym<Interval>. Main runs out of memory on the pair; b9e3 dropped it too.
+  - Ruling: an unproved seed escalates; "off" only from a proved foot or a bound over the whole run.
+  - The slow-set guard `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound` trips on exactly this; its list is not to be re-cut.
+- **PR 9750, n1:** confirmed. The conic band (arcs 2ε to 20ε apart now land `Unread`) is accepted, with a body sentence.
+- **Class line:** d3 and d4 both live off f64, where the fuzz never drove, so a slice now runs at Interval and Sym<Interval>.
+- **PR 9751:** conflicts with main after 9762/9755/9761/9760; the impl merges main in its pass.
