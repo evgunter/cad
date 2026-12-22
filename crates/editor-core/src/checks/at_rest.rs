@@ -2238,12 +2238,13 @@ pub(crate) const AT_REST_BEYOND_FRAME: &str = "at_rest_beyond_frame";
 /// **The region past the carrier of aggregate face `face`**, away from
 /// its copy's material, as a solid that holds every point of `result`
 /// in that region: a box on the far side of a plane, the solid
-/// cylinder inside a bore, the tube outside a pin. Its sizes come from
-/// the reach of `result`'s faces.
+/// cylinder inside a bore, the tube outside a pin, the ball inside a
+/// socket, the shell outside a ball. Its sizes come from the reach of
+/// `result`'s faces.
 ///
 /// # Errors
 ///
-/// A carrier with no arm here (a sphere, a cone), a face of `result`
+/// A carrier with no arm here (a cone, a torus), a face of `result`
 /// whose reach this cannot bound, or a construction refusal.
 fn beyond(
     aggregate: &Body<f64>,
@@ -2253,7 +2254,7 @@ fn beyond(
 ) -> Result<topo::AtRestBody<f64>, String> {
     use crate::eval::measure::{Carrier, carrier_of, reach_of};
     use geom_core::{Point2, RigidMotion};
-    use profile::{Step, Target};
+    use profile::{ArcData, Step, Target};
     let band = Band::linear(tol).map_err(|e| e.to_string())?;
     let sense = aggregate
         .get_face(face)
@@ -2270,8 +2271,12 @@ fn beyond(
     let origin = match &carrier {
         Carrier::Plane { origin, .. } => *origin,
         Carrier::Cylinder { axis, .. } => axis.origin,
+        Carrier::Sphere { center, .. } => *center,
         _ => return Err("the containment check has no lane for this carrier".to_owned()),
     };
+    let surface = aggregate
+        .face_surface(face)
+        .map_err(|miss| format!("the carrier's surface is unreadable: {miss}"))?;
     // The region is sized to hold every face of the overlap: each face's
     // cover's farthest from the carrier's point.
     let mut reach = 0.0_f64;
@@ -2296,34 +2301,74 @@ fn beyond(
             radius,
         }]
     };
-    // The frame's base point and normal, the loops in its plane, and the
-    // depth the region is swept along the normal.
-    let (base, normal, loops, depth) = match carrier {
-        Carrier::Plane {
-            origin, outward, ..
-        } => (origin, outward.vec(), vec![rectangle(span)], span),
-        Carrier::Cylinder { axis, radius, .. } => {
-            let base = axis.origin - axis.dir.get() * span;
-            // A concave face (a bore) has its material outside the
-            // carrier, so the region past it is the solid cylinder; a
-            // convex one (a pin) the tube around it.
-            let loops = if sense.same_sense() {
+    // An arc on to `(0, to)` on the sketch's y axis, a half-turn with
+    // bulge `b`.
+    let meridian = |to: f64, b: f64| {
+        Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(Point2::new(0.0, to)),
+            b,
+        })
+    };
+    // A convex round face (a pin, a ball) has its material inside the
+    // carrier, so the region past it is the tube or the shell around
+    // it; a concave one (a bore, a socket) the solid inside it.
+    let convex = sense.same_sense();
+    // The region is turned with the carrier's own chart, so it moves
+    // with the inputs and not with the computing axes: the frame's base
+    // point, its normal and its reference, the loops in its plane, and
+    // how they are swept.
+    let (base, normal, reference, loops, sweep) = match (carrier, surface) {
+        (
+            Carrier::Plane {
+                origin, outward, ..
+            },
+            topo::Surface::Plane { frame },
+        ) => (
+            origin,
+            outward.vec(),
+            frame.u_ref(),
+            vec![rectangle(span)],
+            Region::Extrude(span),
+        ),
+        (Carrier::Cylinder { axis, radius, .. }, topo::Surface::Cylinder { frame, .. }) => {
+            let loops = if convex {
                 vec![circle(radius + 2.0 * span), circle(radius)]
             } else {
                 vec![circle(radius)]
             };
-            (base, axis.dir.get(), loops, 2.0 * span)
+            (
+                axis.origin - axis.dir.get() * span,
+                axis.dir.get(),
+                frame.u_ref(),
+                loops,
+                Region::Extrude(2.0 * span),
+            )
         }
-        _ => unreachable!("the carrier was matched above"),
-    };
-    // The region is turned with the carrier's own chart, so it moves
-    // with the inputs and not with the computing axes.
-    let reference = match aggregate.face_surface(face) {
-        Ok(topo::Surface::Plane { frame, .. } | topo::Surface::Cylinder { frame, .. }) => {
-            frame.u_ref()
+        // The sketch plane holds the sphere's axis as its y, so the
+        // revolve puts the region's poles on the carrier's own.
+        (Carrier::Sphere { center, .. }, topo::Surface::Sphere { frame, radius }) => {
+            let (radius, pole, along) = (radius.get(), frame.axis_unit().get(), frame.u_ref());
+            let outer = radius + 2.0 * span;
+            // A half-annulus outside the carrier for a ball, a half-disc
+            // inside it for a socket.
+            let lamina = if convex {
+                vec![
+                    Step::At(Point2::new(0.0, -outer)),
+                    meridian(outer, 1.0),
+                    Step::LineTo(Target::Point(Point2::new(0.0, radius))),
+                    meridian(-radius, -1.0),
+                    Step::LineTo(Target::Start),
+                ]
+            } else {
+                vec![
+                    Step::At(Point2::new(0.0, -radius)),
+                    meridian(radius, 1.0),
+                    Step::LineTo(Target::Start),
+                ]
+            };
+            (center, along.cross(pole), along, vec![lamina], Region::Revolve)
         }
-        Ok(_) => unreachable!("the carrier was matched a plane or a cylinder above"),
-        Err(miss) => return Err(format!("the carrier's surface is unreadable: {miss}")),
+        _ => unreachable!("the carrier is the face's own surface, matched above"),
     };
     let frame =
         RigidMotion::from_axis_and_reference(base, normal, reference, AT_REST_BEYOND_FRAME, band)
@@ -2336,15 +2381,35 @@ fn beyond(
     let validated = profile::ConstructedProfile::new(plane, loops)
         .validate(tol)
         .map_err(|e| e.to_string())?;
-    let swept = sweep::extrude(
-        &validated,
-        sweep::Extrusion::Distance {
-            depth,
-            side: sweep::ExtrudeSide::Along,
-        },
-        tol,
-    )
-    // reads-at: build — the extrusion the check runs is a build
-    .map_err(|e| e.render(geom_brep::recourse::Reading::Build))?;
-    Ok(swept.body)
+    // reads-at: build — the sweep the check runs is a build
+    match sweep {
+        Region::Extrude(depth) => sweep::extrude(
+            &validated,
+            sweep::Extrusion::Distance {
+                depth,
+                side: sweep::ExtrudeSide::Along,
+            },
+            tol,
+        )
+        .map(|swept| swept.body)
+        .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
+        Region::Revolve => sweep::revolve(
+            &validated,
+            sweep::RevolveAxis {
+                origin: Point2::new(0.0, 0.0),
+                dir: geom_core::Vec2::new(0.0, 1.0),
+            },
+            sweep::Revolution::Full,
+            tol,
+        )
+        .map(|turned| turned.body)
+        .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
+    }
+}
+
+/// How [`beyond`] sweeps its loops: along the frame's normal this
+/// deep, or a full turn about the sketch's y axis.
+enum Region {
+    Extrude(f64),
+    Revolve,
 }

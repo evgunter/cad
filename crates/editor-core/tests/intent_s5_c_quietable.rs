@@ -374,40 +374,68 @@ fn a_headed_press_fit_is_not_quietable() {
     assert_eq!(holds_the_rule("headed press", &doc), vec![false]);
 }
 
-/// **A ball in a concentric socket is not quietable, and refuses at no
-/// severity.** The containment check has no sphere lane, so a holding
-/// `Gap` between the socket and the ball turns the finding unlocalized
-/// rather than quieting it
-/// (`work/atrest/the-containment-check-has-no-sphere-lane.md`).
-#[test]
-fn a_ball_in_a_concentric_socket_is_not_quietable() {
-    let ball = |doc: ProfileDoc, r: f64| {
-        let meridian = LoopProgram::Chain(vec![
+/// A closed meridian through `points`, straight between them, revolved a
+/// full turn about its profile's y axis.
+fn spun(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
+    let mut steps = vec![ProgramStep::At(len2([points[0].0, points[0].1]))];
+    steps.extend(
+        points[1..]
+            .iter()
+            .map(|&(x, y)| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))),
+    );
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    revolved(doc, steps)
+}
+
+/// A ball of radius `r` about the origin, its poles on its profile's y
+/// axis.
+fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
+    revolved(
+        doc,
+        vec![
             ProgramStep::At(len2([0.0, -r])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, r])),
                 b: scl(1.0),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let (doc, p) = insert(
-            doc,
-            Node::Profile(ProfileProgram {
-                loops: vec![meridian],
-                ids: Vec::new(),
-                on: None,
-            }),
-        );
-        insert(
-            doc,
-            crate::fixture::revolve_about(
-                p,
-                (0.0, 0.0),
-                crate::fixture::along_y(),
-                ang(std::f64::consts::TAU),
-            ),
-        )
-    };
+        ],
+    )
+}
+
+fn revolved(doc: ProfileDoc, chain: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(chain)],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    insert(
+        doc,
+        crate::fixture::revolve_about(
+            p,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            ang(std::f64::consts::TAU),
+        ),
+    )
+}
+
+/// `node`'s output placed in the world `y` up.
+fn up(doc: ProfileDoc, node: RecipeNodeId, y: f64) -> ProfileDoc {
+    let read = editor_core::Operand::Var(doc.output(node, 0).expect("a body"));
+    in_world(doc, read, &Frame::translation([0.0, y, 0.0])).0
+}
+
+/// **A ball pressed into a concentric socket is quietable** (a sphere
+/// pair): the overlap is the shell between the two spheres, which lies
+/// between their carriers (the ball inside the socket's, the shell
+/// outside the ball's), so a `Gap` between the socket and the ball
+/// quiets it, and unasserted it refuses at `Error`.
+#[test]
+fn a_ball_in_a_concentric_socket_is_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-ball", Tol::witness());
     let (doc, outer) = ball(doc, 1.0);
     let (doc, cavity) = ball(doc, 0.5);
@@ -426,9 +454,56 @@ fn a_ball_in_a_concentric_socket_is_not_quietable() {
     );
     let (doc, b) = ball(doc, 0.52);
     let (doc, _) = place(doc, socket);
-    let b = editor_core::Operand::Var(doc.output(b, 0).expect("a ball"));
-    let (doc, _) = in_world(doc, b, &Frame::translation([0.0, 0.0, 0.0]));
-    assert_eq!(holds_the_rule("ball in socket", &doc), vec![false]);
+    let doc = up(doc, b, 0.0);
+    assert_eq!(holds_the_rule("ball in socket", &doc), vec![true]);
+}
+
+/// **A ball pressed into a plate's top is quietable** (a plane and a
+/// sphere): a disc plate under `y = 0` and a ball of radius 0.5 about
+/// `y = 0.45`, its poles on the plate's normal. The overlap is the cap
+/// below the top, inside the ball, so a `Gap` between the top and the
+/// ball quiets it.
+#[test]
+fn a_ball_pressed_into_a_plates_top_is_quietable() {
+    let doc = ProfileDoc::empty_derived("s5c-q-ball-plate", Tol::witness());
+    let (doc, plate) = spun(doc, &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.0, 0.0)]);
+    let (doc, b) = ball(doc, 0.5);
+    let (doc, _) = place(doc, plate);
+    let doc = up(doc, b, 0.45);
+    assert_eq!(holds_the_rule("ball on plate", &doc), vec![true]);
+}
+
+/// **A press fit whose overlap is bounded by a cone is quietable**: a
+/// pin of radius 0.505, chamfered to 0.45 at its end, bottoms in a
+/// 0.5 bore short of the bore's far end, so its chamfer's cone bounds
+/// the overlap beside the two cylinders and the plate's bottom. The
+/// cone's reach bounds the regions past the two cylinders, so a `Gap`
+/// between the bore and the pin's wall quiets it.
+#[test]
+fn a_press_fit_ending_in_a_chamfer_is_quietable() {
+    let doc = ProfileDoc::empty_derived("s5c-q-chamfer", Tol::witness());
+    let (doc, plate) = spun(doc, &[(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]);
+    let (doc, pin) = spun(
+        doc,
+        &[
+            (0.0, -0.5),
+            (0.505, -0.5),
+            (0.505, 0.6),
+            (0.45, 0.655),
+            (0.0, 0.655),
+        ],
+    );
+    let (doc, _) = place(doc, plate);
+    // A quarter turn about the axis keeps the pin's seam off the bore's,
+    // which would cross the chamfer's seam on the bore: a touch beside
+    // the overlap that no assertion over it speaks for.
+    let pin = editor_core::Operand::Var(doc.output(pin, 0).expect("a pin"));
+    let quarter = Frame {
+        columns: [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+        translation: [0.0; 3],
+    };
+    let (doc, _) = in_world(doc, pin, &quarter);
+    assert_eq!(holds_the_rule("chamfered press fit", &doc), vec![true]);
 }
 
 /// **Two pins in two bores of one pair are not quietable, and refuse at

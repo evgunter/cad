@@ -1625,8 +1625,15 @@ failure-output = "immediate-final"
 # past the bar when PR 9734's fix pass edited its file's module doc (the
 # gate's re-run alone, PR 9734's first head, run 50789251559):
 #    0.657 s sweep::all four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean
+# The quieting rule held on a sphere pair, a ball on a plate and a
+# chamfered press fit, every candidate pair authored and run (this box,
+# opt 0, debug, each alone):
+#    0.83 s  editor-core::all intent_s5_c_quietable::a_ball_in_a_concentric_socket_is_quietable
+#    1.43 s  editor-core::all intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable
+#    6.16 s  editor-core::all intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable
 default-filter = """
 not (
+  (binary_id(editor-core::all) & (test(=intent_s5_c_quietable::a_ball_in_a_concentric_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable))) |
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
