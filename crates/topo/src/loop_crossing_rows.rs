@@ -298,8 +298,12 @@ fn a_shared_run() {
         (5.0, 3.0),
         (0.0, 5.0),
     ];
-    let (body, _, e) = sheet(&again, &[]);
-    crosses("the second pass", &body, &[e[0], e[4]].map(Cell::Edge));
+    let (body, v, e) = sheet(&again, &[]);
+    crosses(
+        "the second pass",
+        &body,
+        &[Cell::Vertex(v[4]), Cell::Edge(e[0]), Cell::Edge(e[4])],
+    );
 
     let c = FRAC_PI_4.cos();
     let saddle = [
