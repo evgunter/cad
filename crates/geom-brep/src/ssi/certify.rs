@@ -5299,6 +5299,75 @@ mod tests {
                 "the certificate records the layout that proved it: {:?}",
                 rung.tube
             );
+            // A reader of the certificate lays the windows it records:
+            // the accounting pass banks the per-span chain, not the runs.
+            let crate::ssi::SsiTube::Chart {
+                pad_u,
+                pad_v,
+                nodes,
+                ..
+            } = rung.tube
+            else {
+                unreachable!("matched above")
+            };
+            let flat = NurbsCurve2::new(
+                KnotVector::clamped(
+                    [0.0, 0.0]
+                        .into_iter()
+                        .chain((1..n).map(|k| k as f64 / n as f64))
+                        .chain([1.0, 1.0])
+                        .collect(),
+                    1,
+                )
+                .expect("valid knots"),
+                us.iter().map(|&u| Point2::new(u, u + ba)).collect(),
+                vec![1.0; n + 1],
+            )
+            .expect("a pcurve a caller can build");
+            let laid = |layout| {
+                super::super::chart_tube(&flat, (pad_u, pad_v), nodes, layout)
+                    .expect("the chain lays")
+                    .into_iter()
+                    .map(|w| w.rect)
+                    .collect::<Vec<_>>()
+            };
+            assert_ne!(
+                laid(ChartLayout::Runs),
+                laid(ChartLayout::Spans),
+                "runs and spans lay different chains at the certified pads"
+            );
+            let branch = crate::ssi::SsiBranch {
+                carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+                    geom::NurbsCurve3::new(
+                        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("valid knots"),
+                        vec![
+                            geom_core::Point3::new(u0, u0 + ba, 0.0),
+                            geom_core::Point3::new(u1, u1 + ba, 0.0),
+                        ],
+                        vec![1.0; 2],
+                    )
+                    .expect("a carrier a caller can build"),
+                )),
+                params: (0.0, 1.0),
+                end: crate::ssi::BranchEnd::Closed,
+                certificate: super::super::SsiCertificate {
+                    samples: 0,
+                    on_locus_max: 0.0,
+                    hull_sup: 0.0,
+                    tube: rung.tube,
+                    tube_transversality: 1.0,
+                    tube_boxes: rung.boxes,
+                },
+                witness: geom_core::Point3::new(u0, u0 + ba, 0.0),
+                pcurve_a: None,
+                pcurve_b: Some(flat.clone()),
+                march_tol: 1e-9,
+            };
+            assert_eq!(
+                crate::ssi::branch_chart_tubes(&branch),
+                laid(ChartLayout::Spans),
+                "the accounting pass banks the chain the certificate records"
+            );
         }
 
         /// **A run whose middle lands on a stalled knot reads its
