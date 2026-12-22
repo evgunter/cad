@@ -6,6 +6,7 @@ status: review
 opened: 2026-12-15
 priority: P1
 branch: sectarms/side-approach-in-band
+pr: 9800
 ---
 
 
