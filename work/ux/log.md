@@ -2946,3 +2946,19 @@ lands with the change.
 runners and 24 pull-request runs waited, the oldest 83 minutes. CIW's row
 has the reading and is P0 by the alarm (PR 9787). CARVEREST's square-wire
 spring went to P1 in the same PR, asked for in chat.
+
+**21:22Z. Ev approved 9782 ("yes, this sounds good!") and 9783 ("yes,
+sounds great!").** Recorded in both fork rows, `[ev]` off, each built on
+its own branch:
+
+- 9782: the `one-reader` lane takes it next, because its PR is the first
+  half (one leaving rule, the on-face form as a tool).
+- 9783: the `into-the-world` lane takes the group and the product's door,
+  and removes what 9788 did for a mated copy. A new lane, `ux/group-pick`,
+  takes picking through a placed group and "place that body here", which
+  need nothing from the group and so land by themselves with their README
+  sentences.
+
+`one-reader` asked whether a count of solids selects what it made. It does:
+only the assertion tool's own Commit makes one, so my brief had the wrong
+example.
