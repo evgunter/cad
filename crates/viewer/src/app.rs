@@ -11598,6 +11598,257 @@ mod properties_pane_tests {
         }
     }
 
+    /// A ring profile extruded (a straight tube) and a hollow elbow, the
+    /// two bodies of a tube being joined to an elbow: the session over
+    /// them, and the two nodes.
+    fn tube_and_elbow() -> (crate::session::DocSession, RecipeNodeId, RecipeNodeId) {
+        use crate::test_support::{inserted, len};
+        use pncad::document::{Formula, LoopProgram, ProfileProgram, TubeWindow};
+        let tol = pncad::tolerance::witness();
+        let circle = |r: f64| LoopProgram::<Formula>::circle(0.0, 0.0, r).expect("a circle");
+        let angle =
+            |by| Formula::literal(by, pncad::document::Dimension::Angle).expect("a finite angle");
+        let doc = pncad::document::Doc::empty_derived("tube-and-elbow", tol);
+        let (doc, ring) = inserted(
+            &doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![circle(0.005), circle(0.004)],
+                ids: Vec::new(),
+                on: None,
+            }),
+            tol,
+        );
+        let (doc, tube) = inserted(
+            &doc,
+            Node::Extrude {
+                profile: ring.into(),
+                distance: len(0.04),
+            },
+            tol,
+        );
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        let elbow = session
+            .perform(SessionOp::AddHollowTube {
+                major_radius: len(0.02),
+                window: TubeWindow::Arc {
+                    t0: angle(0.0),
+                    t1: angle(core::f64::consts::FRAC_PI_2),
+                },
+                minor_radius: len(0.005),
+                wall: len(0.001),
+            })
+            .made
+            .expect("an elbow");
+        session.pump();
+        (session, tube, elbow)
+    }
+
+    /// An end's rim of `node`, picked where it is drawn on `on`.
+    fn rim_of(driven: &Driven, node: RecipeNodeId, on: RecipeNodeId) -> Selection {
+        let eval = driven.app.session.evaluation().expect("landed");
+        let name = pncad::select::all_edges(eval, node)
+            .into_iter()
+            .find(|name| format!("{:?}", name.path).contains("Rim"))
+            .unwrap_or_else(|| panic!("{:?}", pncad::select::all_edges(eval, node)));
+        Selection::Edge(crate::session::EdgeSelection {
+            name,
+            node: on,
+            body: 0,
+        })
+    }
+
+    /// **A tube placed in the world, mated to an elbow that is not in
+    /// it, in one press** (Ev's session, from the world's side): the
+    /// elbow's axis picked as the mate's `to` is in another space, so the
+    /// mate is held; "place Tube 1 here and mate to that copy" puts a
+    /// copy of the elbow in the world and writes the mate onto it.
+    ///
+    /// *Breaks if* the offer is not drawn beside "into", the press lands
+    /// anything but one undo step, it writes to anything already in the
+    /// document, a change is left held, or the offer stays once taken.
+    #[test]
+    fn an_elbow_out_of_the_world_is_placed_there_and_mated_in_one_press() {
+        let (session, tube, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.perform(SessionOp::Place {
+            body: tube.into(),
+            target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+            name: None,
+        });
+        let [placed] = driven.app.session.committed_doc().placements()[..] else {
+            panic!("one placement")
+        };
+        driven
+            .app
+            .tools
+            .placement_mut()
+            .expect("open")
+            .add_mate(pncad::document::VarKind::Axis);
+        let on = rim_of(&driven, tube, placed);
+        driven.select(on);
+        let to = rim_of(&driven, elbow, elbow);
+        driven.select(to);
+        let before = driven.app.session.committed_doc().clone();
+        let states = driven.app.session.history().len();
+        let elbow_said = crate::tree::spelled(&before.spoken(elbow));
+        let place = format!("Place {elbow_said} here and mate to that copy");
+        let painted = driven.quiet();
+        assert!(
+            painted.iter().any(|(run, _)| run.starts_with("Into ")),
+            "the space's own offer is drawn: {painted:?}"
+        );
+        driven.click(&place);
+        let painted = driven.quiet();
+        let session = &driven.app.session;
+        let doc = session.committed_doc();
+        assert_eq!(session.history().len(), states + 1, "one undo step");
+        let copies: Vec<_> = doc
+            .placements()
+            .into_iter()
+            .filter(|&at| at != placed)
+            .collect();
+        let [copy] = copies[..] else {
+            panic!("the elbow is placed once: {copies:?}")
+        };
+        assert_eq!(crate::world::original_of(doc, copy), elbow);
+        for at in [placed, copy] {
+            assert_eq!(
+                doc.node_space(at),
+                Some(pncad::document::VarId::WORLD),
+                "both stand in the world"
+            );
+        }
+        let (landed, ev) = session.landed_pair().expect("landed");
+        let solved = pncad::document::SolvedPoses::of(landed, ev);
+        assert!(solved.fault(placed).is_none() && solved.relative(placed).is_some());
+        for id in before.ids().into_iter().filter(|&id| id != placed) {
+            assert!(doc.node(id) == before.node(id), "{id:?} is as it was");
+        }
+        let editor = driven.app.tools.placement().expect("the editor stays open");
+        assert_eq!(editor.door().map(|door| door.placement), Some(placed));
+        assert!(editor.pending().is_none() && !editor.holds_changes());
+        assert_eq!(editor.rows().len(), 1, "the mate, written");
+        assert!(
+            !painted.iter().any(|(run, _)| *run == place),
+            "the offer is gone once the mate is written: {painted:?}"
+        );
+    }
+
+    /// **A piece of a placed `⊔` reaches the member's own placement and
+    /// the group's**: the tube mated into the elbow's space, their `⊔`
+    /// placed into the world. A pick on the tube offers both editors,
+    /// each by the body it copies, and the member's opens on the tube's
+    /// placement with its space shown; a pick on the elbow, which is no
+    /// copy there, offers the group's alone.
+    ///
+    /// *Breaks if* a piece opens the group's editor alone, the buttons do
+    /// not say which body each copies, or the member's space is not drawn
+    /// while its editor is open, or still is once it closes.
+    #[test]
+    fn a_piece_of_a_placed_group_opens_its_members_own_placement() {
+        use crate::pane::properties::EDIT_PLACEMENT;
+        use crate::test_support::inserted;
+        use pncad::document::{BodyRead, Operand, VarId};
+        let tol = pncad::tolerance::witness();
+        let (session, tube, elbow) = tube_and_elbow();
+        let doc = session.committed_doc();
+        let elbows = doc.node_space(elbow).expect("a space");
+        let place = |body: RecipeNodeId, into: VarId| {
+            Node::place(
+                BodyRead::plain(Operand::Node(body)),
+                Operand::Var(into),
+                pncad::document::stand().bundle(),
+            )
+        };
+        let (doc, member) = inserted(doc, place(tube, elbows), tol);
+        let (doc, group) = inserted(
+            &doc,
+            Node::Assemble {
+                members: pncad::document::Bodies::spelled(
+                    [member, elbow]
+                        .map(|body| BodyRead::plain(Operand::Node(body)))
+                        .to_vec(),
+                ),
+            },
+            tol,
+        );
+        let (doc, placed) = inserted(&doc, place(group, VarId::WORLD), tol);
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            app.session = crate::session::DocSession::inline(doc.clone(), tol);
+            app.session.pump();
+        });
+        let on_piece = |driven: &Driven, read: RecipeNodeId, of: RecipeNodeId| {
+            let Selection::Edge(edge) = rim_of(driven, of, placed) else {
+                unreachable!("a rim is an edge")
+            };
+            Selection::Edge(crate::session::EdgeSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Edge,
+                    node: group,
+                    path: vec![pncad::prelude::RoleSeg::From {
+                        read: doc.output(read, 0).expect("a body"),
+                        of: editor_core::NameRef::new(edge.name),
+                    }],
+                },
+                ..edge
+            })
+        };
+        let edits = |node| {
+            format!(
+                "{EDIT_PLACEMENT} of {}",
+                crate::tree::spelled(&doc.spoken(node))
+            )
+        };
+        let drawn = |driven: &Driven| {
+            let session = &driven.app.session;
+            crate::world::Picture::showing(
+                session.committed_doc(),
+                &session.run_standing(),
+                &session.display().picture_shown(),
+            )
+            .nodes()
+        };
+        assert_eq!(drawn(&driven), [placed], "the premise: the group alone");
+        let pick = on_piece(&driven, member, tube);
+        driven.select(pick);
+        let painted = driven.quiet();
+        let offered: Vec<&str> = painted
+            .iter()
+            .map(|(run, _)| run.as_str())
+            .filter(|run| run.starts_with(EDIT_PLACEMENT))
+            .collect();
+        assert_eq!(offered, [edits(tube), edits(group)], "{painted:?}");
+        driven.click(&edits(tube));
+        driven.quiet();
+        assert_eq!(
+            driven
+                .app
+                .tools
+                .placement()
+                .and_then(|tool| tool.door())
+                .map(|door| door.placement),
+            Some(member),
+        );
+        assert_eq!(
+            drawn(&driven),
+            [elbow, member],
+            "the member stands in its own space, which is shown"
+        );
+        driven.app.tools.close();
+        driven.quiet();
+        assert_eq!(drawn(&driven), [placed], "the group again, once it closes");
+        let pick = on_piece(&driven, elbow, elbow);
+        driven.select(pick);
+        let painted = driven.quiet();
+        let offered: Vec<&str> = painted
+            .iter()
+            .map(|(run, _)| run.as_str())
+            .filter(|run| run.starts_with(EDIT_PLACEMENT))
+            .collect();
+        assert_eq!(offered, [edits(group)], "the elbow is no copy there");
+    }
+
     /// **The placement editor's "copy of" names the body it copies, and
     /// a click on it selects the body.**
     ///
