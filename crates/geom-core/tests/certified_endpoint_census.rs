@@ -823,10 +823,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/sym/signed.rs",
-        20,
+        22,
         12,
-        "the 8 that do not ask read a bracket `enclose_deep` returned (`read_decision`'s 6, the \
-         decision read's halves, and `classify`'s 2, the profiling instrument's denominator), \
+        "the 10 that do not ask read a bracket `enclose_deep` returned (`read_decision`'s 6, the \
+         decision read's halves, `square_tightened`'s 2, whether a half straddles zero before \
+         its square's root is read, and `classify`'s 2, the profiling instrument's denominator), \
          and `enclose_deep` hands back `None` for a refused bracket \
          (`is_certified().then_some`), so every bracket read there certifies by construction",
     ),
@@ -1070,7 +1071,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          2, its ends, are a refusal's payload (`outward_volume`, the bracket `Undecided` \
          reports) and certify nothing; `closed_form_reads`' 4, its `ends` closure's `lo` and \
          `hi` of a face's flux and area, read the walk's lifted sums and the closed form run \
-         again (`walked_closed_form`, `lifted_closed_form`) into the `(lo, hi)` pairs a \
+         again (as they stand, and `lifted_closed_form`) into the `(lo, hi)` pairs a \
          `ClosedFormRead` reports. That function is test vocabulary, built only under `test` or \
          `test-support`, and its rows compare the two readings bit for bit or match the \
          refusal `lifted_closed_form` returns: no branch is taken on an end, so a pair that \
@@ -1080,7 +1081,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `mean_boundary_displacement` meters, which refuses a width that is not finite, so a \
          NaN pad is refused and a wider bound only meters the surface coarser",
     ),
-    ("crates/topo/src/props/quad_lane.rs", 27, 27, ""),
+    ("crates/topo/src/props/quad_lane.rs", 25, 25, ""),
     (
         "crates/topo/src/separation.rs",
         4,
