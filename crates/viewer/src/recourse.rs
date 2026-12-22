@@ -33,14 +33,14 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use pncad::document::{
-    CarriedAssertion, CheckEvidence, CheckFinding, Doc, DocumentId, FailureLever, LeverRefusal,
+    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
     MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    ProfileProgram, RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarId, VarKind, VarName,
-    pose,
+    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
-use crate::parts::{PartFiles, Standing};
+use crate::parts::Standing;
+use crate::session::product::Answers;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
 /// **One act drawn beside a failure.**
@@ -132,7 +132,7 @@ pub enum Heard {
 
 /// **An act a failure types that this viewer has no door for**, said
 /// in plain words instead of drawn as a control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unoffered {
     /// The tolerance: no door of this viewer edits it, and a session's
     /// ε is fixed when it is opened.
@@ -152,11 +152,17 @@ pub enum Unoffered {
     /// A failure's lever no door of this viewer takes, in the words the
     /// evaluation layer gives it ([`FailureLever::Words`]).
     Said(&'static str),
+    /// The product reads a body outside the world, and no one press
+    /// brings it in without raising another failure.
+    NoPressIntoTheWorld,
+    /// The steps an act's own refusal names, where no one press answers
+    /// the failure.
+    Steps(String),
 }
 
 impl Unoffered {
     /// The words, covering this act alone.
-    pub fn words(self) -> &'static str {
+    pub fn words(&self) -> &str {
         match self {
             Self::Tolerance => {
                 "this viewer cannot change the tolerance: a session's tolerance is fixed when \
@@ -169,6 +175,11 @@ impl Unoffered {
             Self::Reflection => StoodBy::Reflection.recourse(),
             Self::FarApart => StoodBy::ComputingFrame { operands: None }.recourse(),
             Self::Said(words) => words,
+            Self::NoPressIntoTheWorld => {
+                "no one press brings what the product reads into the world: take the body outside \
+                 it out of the product, answer the failures it has there, then add it again"
+            }
+            Self::Steps(steps) => steps,
         }
     }
 }
@@ -290,10 +301,6 @@ impl<'a> Ran<'a> {
 /// The label of the control that adds a body to the product.
 pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 
-/// The label of the control that adds a copy of a body to the product,
-/// the body left where it is.
-pub const ADD_A_COPY_TO_THE_PRODUCT: &str = "Add a copy to the product";
-
 /// **The name the pin's recourse gives the accept**
 /// (`pncad::workspace::NOT_HELD_RECOURSE`, "record the \"accept
 /// updated version\" edit"), which the control's label begins with, so
@@ -336,21 +343,24 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     // The assertion the kernel minted by the rule that quiets the row,
     // authored as it is: never seats built from the finding's cell
     // names, which are keyed by the `⊔` that gathered them.
-    let assertion = finding.carried_assertion().map(|carried| match carried {
-        CarriedAssertion::Claim(quieting) => Offer::commit(
-            format!("Assert {}", crate::tree::said(&quieting.said(by))),
-            SessionOp::AssertQuieting {
-                quieting: quieting.clone(),
-            },
-        ),
-        CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
-            label: format!(
-                "Assert a negative Gap between {}…",
-                crate::tree::said(&pair.said(by))
+    let assertion = finding
+        .carried_assertion()
+        .and_then(|carried| match carried {
+            CarriedAssertion::Claim(quieting) => landing(
+                current,
+                format!("Assert {}", crate::tree::said(&quieting.said(by))),
+                SessionOp::AssertQuieting {
+                    quieting: quieting.clone(),
+                },
             ),
-            pair: Box::new(pair.clone()),
-        }),
-    });
+            CarriedAssertion::Pair(pair) => Some(Offer::Lead(Lead::AssertGap {
+                label: format!(
+                    "Assert a negative Gap between {}…",
+                    crate::tree::said(&pair.said(by))
+                ),
+                pair: Box::new(pair.clone()),
+            })),
+        });
     // The body is offered to the product where the finding's node has
     // one to add ([`crate::world::has_a_body_to_add`]).
     let product = match &finding.evidence {
@@ -358,14 +368,14 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             .filter(|&node| {
                 crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
             })
-            .map(|node| match held_copy(doc, node) {
-                Some(copy) => {
-                    Offer::commit(ADD_A_COPY_TO_THE_PRODUCT, copy_into_product(vec![copy]))
-                }
-                None => Offer::commit(
-                    ADD_TO_THE_PRODUCT,
+            .and_then(|node| {
+                let label = current.unused_label(node)?;
+                cleared(
+                    current,
+                    Answers::Unused(node),
+                    label,
                     SessionOp::AddToProduct { node, body: None },
-                ),
+                )
             }),
         // Each names an edit no one door makes (the geometry, the
         // expectation, a kernel capability), is answered in a part's
@@ -384,42 +394,70 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     assertion.into_iter().chain(product).collect()
 }
 
+/// **The act `op` as the answer to `answers`**: a button only where one
+/// press lands, clears that failure and raises no other
+/// ([`crate::session::DocSession::clears`]). Every act this module
+/// commits for a run's failure is drawn through this or [`landing`].
+fn cleared(
+    current: Current<'_>,
+    answers: Answers,
+    label: impl Into<String>,
+    op: SessionOp,
+) -> Option<Offer> {
+    current
+        .clears(answers, &op)
+        .then(|| Offer::commit(label, op))
+}
+
+/// **The act `op` where it lands**: for an act whose effect on its own
+/// failure is fixed by the kernel that offers it (an assertion minted by
+/// the rule that quiets its finding, the version a reference is behind),
+/// and whose outcome would take a whole check of the product, or a part
+/// evaluated, to see.
+fn landing(current: Current<'_>, label: impl Into<String>, op: SessionOp) -> Option<Offer> {
+    current.lands(&op).then(|| Offer::commit(label, op))
+}
+
 /// **A product fault's offers** (D10 `[operations]`): for a slot
 /// reading a body that is gone, **Add to the product** on each body
 /// the picture draws outside the product that has one to add
-/// ([`crate::world::has_a_body_to_add`]: a failed node has none); for a
-/// slot reading bodies outside the world, the one act that answers it
-/// ([`into_the_world`]). Each lands when pressed: a copy whose move the
-/// door would hold in its editor ([`held_copy`]) is copied instead.
+/// ([`crate::world::has_a_body_to_add`]: a failed node has none), bodies
+/// mated together offered once; for a product reading bodies outside
+/// the world, the one act that answers it ([`into_the_world`]).
 fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
     let doc = current.doc();
-    let by = Speaker::of(doc);
     match fault.kind() {
         ProductErrorKind::StrandedProduct => {
             let picture = crate::world::Picture::of(doc, current.run_standing());
-            picture
-                .nodes()
-                .into_iter()
-                .filter(|&node| !picture.product.iter().any(|piece| piece.node == node))
-                .filter(|&node| {
-                    crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
-                })
-                .map(|node| {
-                    let named = crate::tree::said(&pncad::document::sentence!(by.node(node)));
-                    match held_copy(doc, node) {
-                        Some(copy) => Offer::commit(
-                            format!("Add a copy of {named} to the product"),
-                            copy_into_product(vec![copy]),
-                        ),
-                        None => Offer::commit(
-                            format!("Add {named} to the product"),
-                            SessionOp::AddToProduct { node, body: None },
-                        ),
-                    }
-                })
-                .collect()
+            let mut offers: Vec<Offer> = Vec::new();
+            for node in picture.nodes() {
+                if picture.product.iter().any(|piece| piece.node == node)
+                    || !crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
+                {
+                    continue;
+                }
+                let Some(label) = current.add_label(node) else {
+                    continue;
+                };
+                // Any member of a group brings the whole of it.
+                if offers.iter().any(|held| held.label() == Some(&label)) {
+                    continue;
+                }
+                offers.extend(cleared(
+                    current,
+                    Answers::Product,
+                    label,
+                    SessionOp::AddToProduct { node, body: None },
+                ));
+            }
+            offers
         }
-        ProductErrorKind::ProductOutsideWorld => into_the_world(current).into_iter().collect(),
+        ProductErrorKind::ProductOutsideWorld => vec![into_the_world(current)],
+        // The product's own `⊔` lists a body outside the world after one
+        // in it: the same fault, found by the `⊔` rather than the slot.
+        ProductErrorKind::ReadFailed | ProductErrorKind::ReadPoisoned => {
+            strays_in_the_list(current)
+        }
         // A slot that reads nothing is no fault (`frame::badge_site`):
         // it draws no badge for offers to stand beside, and the bodies a
         // new document has made are offered to the product in the
@@ -429,8 +467,6 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
         // sentence: no door of the product's makes it.
         ProductErrorKind::EvaluationOfAnotherDocument
         | ProductErrorKind::UnknownNode
-        | ProductErrorKind::ReadFailed
-        | ProductErrorKind::ReadPoisoned
         | ProductErrorKind::ReadRefused
         | ProductErrorKind::Frame
         | ProductErrorKind::Graft
@@ -439,65 +475,29 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
     }
 }
 
-/// The copy `node` defines, where the product door would move it into
-/// the world and its own constraints hold that move in its editor.
-fn held_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId> {
-    crate::world::movable_into_world(doc, node)
-        .filter(|_| crate::session::holds_its_space(doc, node))
+/// **The one act that brings what the product reads into the world**
+/// ([`SessionOp::ProductIntoWorld`]), or, where no one press does, the
+/// steps in words.
+fn into_the_world(current: Current<'_>) -> Offer {
+    match current.into_world_label() {
+        Ok(label) => cleared(
+            current,
+            Answers::Product,
+            label,
+            SessionOp::ProductIntoWorld,
+        )
+        .unwrap_or(Offer::Unoffered(Unoffered::NoPressIntoTheWorld)),
+        Err(steps) => Offer::Unoffered(Unoffered::Steps(steps)),
+    }
 }
 
-fn copy_into_product(bodies: Vec<VarId>) -> SessionOp {
-    SessionOp::CopyIntoProduct { bodies }
-}
-
-/// **The one act that brings what the product reads into the world**:
-/// the move of the one copy outside it, where nothing but the product
-/// reads that copy and its own constraints do not read the space it
-/// leaves; else a copy of each body outside it, which moves none of them
-/// and so leaves every mate as it is. `None` where one of them is a
-/// family, which no one placement copies, or has no value: that
-/// node's own failure is what to answer first.
-fn into_the_world(current: Current<'_>) -> Option<Offer> {
-    let doc = current.doc();
-    let mut outside: Vec<(RecipeNodeId, VarId)> = Vec::new();
-    for var in crate::world::product_reads(doc) {
-        if doc.space_of(var) == Some(VarId::WORLD) || outside.iter().any(|&(_, held)| held == var) {
-            continue;
-        }
-        let node = doc.operation_of(var)?;
-        if current.run_standing().lacks(node) || doc.var(var)?.kind() != VarKind::Body {
-            return None;
-        }
-        outside.push((node, var));
+/// [`into_the_world`]'s offer where the product's own `⊔` reads a body
+/// outside the world; nothing where it reads none.
+fn strays_in_the_list(current: Current<'_>) -> Vec<Offer> {
+    if crate::world::strays(current.doc()).is_empty() {
+        return Vec::new();
     }
-    let by = Speaker::of(doc);
-    let named = pncad::document::Sentence::joined(
-        outside
-            .iter()
-            .map(|&(node, _)| pncad::document::sentence!(by.node(node))),
-        " and ",
-    );
-    let named = crate::tree::said(&named);
-    match outside[..] {
-        [] => None,
-        [(node, _)]
-            if crate::world::movable_into_world(doc, node).is_some()
-                && !crate::session::holds_its_space(doc, node) =>
-        {
-            Some(Offer::commit(
-                format!("Move {named} into the world"),
-                SessionOp::AddToProduct { node, body: None },
-            ))
-        }
-        [(_, var)] => Some(Offer::commit(
-            format!("Place a copy of {named} into the world"),
-            copy_into_product(vec![var]),
-        )),
-        _ => Some(Offer::commit(
-            format!("Place copies of {named} into the world"),
-            copy_into_product(outside.into_iter().map(|(_, var)| var).collect()),
-        )),
-    }
+    vec![into_the_world(current)]
 }
 
 /// **What a node's own failure's recourse names**, as acts: one
@@ -701,10 +701,19 @@ pub fn failure_offers(
     let mut offers: Vec<Offer> = failure
         .levers
         .iter()
-        .map(|lever| lever_offer(current, lever, failure.written))
+        .map(|lever| lever_offer(current, failure.node, lever, failure.written))
         .collect();
     match current {
-        Some(_) => offers.extend(kind_offers(kind)),
+        Some(current) => {
+            // The product's own `⊔` failing over a body outside the world
+            // is the product's fault, answered as the product answers it.
+            if matches!(kind, NodeErrorKind::SpaceMismatch { .. })
+                && crate::world::products_own_list(current.doc()) == Some(failure.node)
+            {
+                offers.extend(strays_in_the_list(current));
+            }
+            offers.extend(kind_offers(kind));
+        }
         None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
     }
     offers
@@ -716,6 +725,7 @@ pub fn failure_offers(
 /// plain words for the rest.
 fn lever_offer(
     current: Option<Current<'_>>,
+    failed: RecipeNodeId,
     lever: &FailureLever,
     written: pncad::document::WrittenUnits,
 ) -> Offer {
@@ -731,12 +741,14 @@ fn lever_offer(
             profile,
             loop_,
             step,
-        } => match current
-            .and_then(|current| crate::sketch::declare_cusp(current.doc(), *profile, *loop_, *step))
-        {
-            Some(op) => Offer::commit(lever.words(), op),
-            None => Offer::Unoffered(Unoffered::Said(pncad::document::DECLARE_A_CUSP)),
-        },
+        } => current
+            .and_then(|current| {
+                let op = crate::sketch::declare_cusp(current.doc(), *profile, *loop_, *step)?;
+                cleared(current, Answers::Node(failed), lever.words(), op)
+            })
+            .unwrap_or(Offer::Unoffered(Unoffered::Said(
+                pncad::document::DECLARE_A_CUSP,
+            ))),
         FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
     }
 }
@@ -777,17 +789,18 @@ pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
 /// since the accept edits the document that run answers.
 pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
     match standing {
-        Standing::Behind => vec![accept(part, current.files())],
+        Standing::Behind => accept(current, part).into_iter().collect(),
         Standing::Current => Vec::new(),
     }
 }
 
 /// The accept of `part`'s updated version, its file named by `files`.
-fn accept(part: DocumentId, files: &PartFiles) -> Offer {
-    Offer::commit(
+fn accept(current: Current<'_>, part: DocumentId) -> Option<Offer> {
+    landing(
+        current,
         format!(
             "{ACCEPT_UPDATED_VERSION} of {}, at every instance of it",
-            files.name(part)
+            current.files().name(part)
         ),
         SessionOp::AcceptPartVersion { id: part },
     )
@@ -862,6 +875,10 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::PlacementFails { .. }
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
+        | Refusal::NotInTheProduct { .. }
+        | Refusal::PieceRead { .. }
+        | Refusal::GroupApart { .. }
+        | Refusal::CopiesAnEarlierBody { .. }
         | Refusal::NoValue { .. }
         | Refusal::ClaimHeld { .. } => Offers::default(),
     }
@@ -1240,7 +1257,7 @@ mod tests {
                 node_words(&kind),
                 made.iter()
                     .filter_map(|offer| match offer {
-                        Offer::Unoffered(act) => Some(*act),
+                        Offer::Unoffered(act) => Some(act.clone()),
                         Offer::Commit(_) | Offer::Lead(_) => None,
                     })
                     .collect::<Vec<_>>(),

@@ -6179,6 +6179,21 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
+/// An offer's button, its label whole: one too long for what is left of
+/// the row starts a row of its own, and wraps where it is wider than a
+/// row.
+fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let room = ui.available_size_before_wrap().x - 2.0 * ui.spacing().button_padding.x;
+    if wide.size().x > room && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        ui.end_row();
+    }
+    ui.add(egui::Button::new(label).wrap())
+}
+
 /// **One offer, drawn**: its button where it is an act this viewer
 /// takes, answering what a click took; its words where it is not.
 pub(crate) fn offer_control(
@@ -6188,12 +6203,10 @@ pub(crate) fn offer_control(
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
-        Offer::Commit(commit) => ui
-            .button(offer.label()?)
+        Offer::Commit(commit) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
-        Offer::Lead(lead) => ui
-            .button(offer.label()?)
+        Offer::Lead(lead) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Lead(lead.clone())),
         Offer::Unoffered(act) => {

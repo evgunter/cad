@@ -764,6 +764,37 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
+    /// **Take out of the product** was asked of a body the product does
+    /// not hold ([`super::SessionOp::TakeFromProduct`]).
+    NotInTheProduct {
+        /// The body's node.
+        node: SpokenNode,
+    },
+    /// **Take out of the product** was asked of a member of a group while
+    /// a pick names a piece of the group's copy that is it: the pick
+    /// would name a piece the copy no longer holds.
+    PieceRead {
+        /// The member.
+        node: SpokenNode,
+        /// The pick.
+        pick: SpokenVar,
+    },
+    /// **Add to the product** was asked of bodies mated together that the
+    /// world holds apart ([`crate::group::InWorld::Apart`]): no one
+    /// placement can take them all.
+    GroupApart {
+        /// The world's placements, each of a part of them.
+        copies: Vec<SpokenNode>,
+    },
+    /// **Add to the product** was asked of bodies mated together, one of
+    /// which the world holds as it was before a feature
+    /// ([`crate::group::InWorld::OfAnEarlierBody`]).
+    CopiesAnEarlierBody {
+        /// The world's placement.
+        copy: SpokenNode,
+        /// The member as it is now.
+        now: SpokenNode,
+    },
     /// **Add to the product** was asked of a node the landed run gave
     /// no value ([`super::SessionOp::AddToProduct`]): a node that failed
     /// to evaluate has no body to add.
@@ -840,6 +871,18 @@ impl Refusal {
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
+            Self::PieceRead { node, pick } => Self::PieceRead {
+                node: again(node),
+                pick: pick.respoken(doc),
+            },
+            Self::GroupApart { copies } => Self::GroupApart {
+                copies: copies.into_iter().map(again).collect(),
+            },
+            Self::CopiesAnEarlierBody { copy, now } => Self::CopiesAnEarlierBody {
+                copy: again(copy),
+                now: again(now),
+            },
             Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
@@ -940,6 +983,10 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NotInTheProduct { .. }
+            | Self::PieceRead { .. }
+            | Self::GroupApart { .. }
+            | Self::CopiesAnEarlierBody { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
         }
@@ -997,6 +1044,10 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NotInTheProduct { .. }
+            | Self::PieceRead { .. }
+            | Self::GroupApart { .. }
+            | Self::CopiesAnEarlierBody { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
             | Self::Io(_) => 1,
@@ -1622,6 +1673,42 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::NotInTheProduct { node: held } => {
+                say!(out, node(held), " is not in the product")
+            }
+            Self::PieceRead { node: held, pick } => say!(
+                out,
+                var(pick),
+                " picks ",
+                node(held),
+                " in the product's copy of it: re-pick or delete what reads that first, then \
+                 take ",
+                node(held),
+                " out"
+            ),
+            Self::GroupApart { copies } => {
+                let each = Sentence::joined(
+                    copies
+                        .iter()
+                        .map(|copy| pncad::document::sentence!(node(copy))),
+                    " and ",
+                );
+                say!(
+                    out,
+                    "these bodies are mated together, and the world holds ",
+                    each,
+                    " apart: delete all but one of those placements, then add them again"
+                )
+            }
+            Self::CopiesAnEarlierBody { copy, now } => say!(
+                out,
+                node(copy),
+                " places the body ",
+                node(now),
+                " was made from: re-point it onto ",
+                node(now),
+                " in that body's Properties first"
+            ),
             Self::NoValue { node: failed } => {
                 say!(
                     out,

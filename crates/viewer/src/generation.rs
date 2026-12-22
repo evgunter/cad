@@ -1,6 +1,7 @@
 //! A request's identity across the three seams, a monotone counter, and
-//! the two memos the session keys by it: [`GenerationMemo`], one slot,
-//! and [`GenerationMap`], every key asked this generation.
+//! the memos the session keys by it: [`GenerationMemo`], one slot, and
+//! [`GenerationMap`] and [`GenerationList`], every key asked this
+//! generation.
 //!
 //! **This module depends on nothing** — not the kernel, not another
 //! module of this crate — and that is the whole reason it is a module
@@ -112,5 +113,35 @@ impl<K: Ord + Clone, V: Clone> GenerationMap<K, V> {
             }
         };
         kept.entry(key.clone()).or_insert_with(derive).clone()
+    }
+}
+
+/// **[`GenerationMap`] for a key with no order**: a few keys a
+/// generation, found by equality.
+pub struct GenerationList<K, V>(std::sync::Mutex<Option<(Generation, Vec<(K, V)>)>>);
+
+impl<K, V> Default for GenerationList<K, V> {
+    fn default() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+}
+
+impl<K: PartialEq + Clone, V: Clone> GenerationList<K, V> {
+    /// The value kept for `generation` and `key`, or `derive`'s, kept.
+    pub fn get_or(&self, generation: Generation, key: &K, derive: impl FnOnce() -> V) -> V {
+        let mut memo = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let kept = match memo.as_mut() {
+            Some((at, kept)) if *at == generation => kept,
+            _ => &mut memo.insert((generation, Vec::new())).1,
+        };
+        if let Some((_, value)) = kept.iter().find(|(held, _)| held == key) {
+            return value.clone();
+        }
+        let value = derive();
+        kept.push((key.clone(), value.clone()));
+        value
     }
 }

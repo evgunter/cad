@@ -489,39 +489,21 @@ fn add_to_the_product_re_targets_by_the_one_edit() {
     assert_eq!(bundle(doc, copy), kept, "its values kept");
 }
 
-/// **Add to the product on a copy whose own mate reads its space holds
-/// the move in the copy's editor**: no fresh world copy is placed; the
-/// editor opens with the target set to the world, and once the mate is
-/// struck the copy is in the world and the door adds it.
+/// **Add to the product on a mated copy brings what it is mated to**:
+/// the move is not held in the copy's editor, neither copy leaves its
+/// space, and the one placement written copies the two together.
 #[test]
-fn add_to_the_product_holds_a_mated_copy_in_its_editor() {
+fn add_to_the_product_on_a_mated_copy_leaves_it_where_it_is() {
     let tol = Tol::witness();
-    let (mut session, _, _, c2) = mated_bolts("target-product-mated", tol);
-    let placements = session.committed_doc().placements().len();
-    let old = session.committed_doc().node_space(c2).expect("placed");
-    let tool = held_in_editor(
-        &mut session,
-        SessionOp::AddToProduct {
-            node: c2,
-            body: None,
-        },
-        c2,
-        &PlaceTarget::space(VarId::WORLD),
-    );
-    assert_eq!(
-        session.committed_doc().placements().len(),
-        placements,
-        "no fresh copy is placed"
-    );
-    struck_and_landed(&mut session, tool, old);
-    assert_eq!(session.committed_doc().node_space(c2), Some(VarId::WORLD));
-    let added = session.perform(SessionOp::AddToProduct {
-        node: c2,
-        body: None,
-    });
-    assert!(added.refusal.is_none(), "{:?}", added.refusal);
-    let copy = session.committed_doc().output(c2, 0).expect("a copy");
-    assert!(viewer::world::product_reads(session.committed_doc()).contains(&copy));
+    let (mut session, _, c1, c2) = mated_bolts("target-product-mated", tol);
+    let was = session.committed_doc().clone();
+    added(&mut session, c2);
+    let doc = session.committed_doc();
+    for copy in [c1, c2] {
+        assert_eq!(doc.node(copy), was.node(copy), "{copy:?} is as it was");
+    }
+    assert_eq!(doc.placements().len(), was.placements().len() + 1);
+    assert!(session.product_fault().is_none());
 }
 
 /// Copy `copy` re-targeted into `home` and rested there on `on`'s top cap.
@@ -616,14 +598,13 @@ fn outside_the_world(session: &DocSession) {
 
 /// **The fault's offer on a mated copy lands, and the mate is kept**: the
 /// product reads copy 2, moved into the bolt's space and rested on copy 1
-/// there. The one offer places a copy of copy 2 in the world and the
-/// product reads that; copy 2's target and bundle are as they were, and
-/// the new copy stands in the world where copy 2 stands in its space.
-/// Copy 1 added after it stands under it as the mate has it.
+/// there. The one offer names both and places them in the world as one
+/// body; copy 2's target and bundle are as they were, and the group
+/// stands in the world where it stands in its space.
 ///
 /// Red if the offer is the held re-target (the press is refused
-/// `TargetHeld`), if it strikes or moves copy 2, or if the copy is placed
-/// off the identity.
+/// `TargetHeld`), if it strikes or moves copy 2, leaves copy 1 behind, or
+/// places the group off the identity.
 #[test]
 fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     let tol = Tol::witness();
@@ -632,10 +613,10 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     let labels = every_offer_lands(&mut session);
     assert!(
         matches!(&labels[..], [label]
-            if label.starts_with("Place a copy of ") && label.ends_with(" into the world")),
-        "one offer, saying it copies: {labels:?}"
+            if label.starts_with("Bring ") && label.ends_with(" into the world")),
+        "one offer: {labels:?}"
     );
-    let kept = bundle(session.committed_doc(), c2);
+    let kept = [c1, c2].map(|copy| bundle(session.committed_doc(), copy));
     let stood = stands(&session, c2).expect("copy 2 stands");
     assert!(
         (stood.translation[2] - BOLT[2]).abs() < 1e-9,
@@ -648,32 +629,16 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     session.pump();
     let doc = session.committed_doc();
     assert_eq!(doc.node_space(c2), Some(home), "copy 2 stays in its space");
-    assert_eq!(bundle(doc, c2), kept, "its mate is kept");
-    let [copy] = doc.placements_of(c2)[..] else {
-        panic!("one copy of copy 2: {:?}", doc.placements_of(c2))
+    assert_eq!([c1, c2].map(|copy| bundle(doc, copy)), kept, "mates kept");
+    let [read] = viewer::world::product_reads(doc)[..] else {
+        panic!("the product reads the group alone")
     };
-    assert_eq!(doc.node_space(copy), Some(VarId::WORLD));
-    assert_eq!(
-        viewer::world::product_reads(doc),
-        [doc.output(copy, 0).expect("a copy")],
-        "the product reads the new copy alone"
-    );
-    let identity = stands(&session, copy).expect("the new copy stands");
+    let group = doc.operation_of(read).expect("a placement");
+    assert_eq!(doc.node_space(group), Some(VarId::WORLD));
+    let identity = stands(&session, group).expect("the group stands");
     assert!(
         near(&identity, &Frame::IDENTITY),
         "by the identity: {identity:?}"
-    );
-
-    added(&mut session, c1);
-    let doc = session.committed_doc();
-    assert!(session.product_fault().is_none());
-    let [under] = doc.placements_of(c1)[..] else {
-        panic!("copy 1 is read by the mate, so the door places a copy of it")
-    };
-    let under = stands(&session, under).expect("copy 1's copy stands");
-    assert!(
-        near(&under, &Frame::IDENTITY),
-        "the pair stands in the world as in its space: {under:?}"
     );
     assert!(doc.placements_of(bolt).len() == 2, "no further bolt");
 }
@@ -705,14 +670,14 @@ fn the_faults_offer_brings_every_stray_at_once() {
     outside_the_world(&session);
     let labels = every_offer_lands(&mut session);
     assert!(
-        matches!(&labels[..], [label] if label.starts_with("Place copies of ")),
+        matches!(&labels[..], [label] if label.starts_with("Move ")),
         "one offer for both: {labels:?}"
     );
 }
 
 /// **What the product reads in the world stays as it is**: copy 2,
 /// moved out of the world and mated, is read beside a plate in it. The
-/// one offer reads copy 2's copy in copy 2's place, before the plate.
+/// one offer reads its group's copy in copy 2's place, before the plate.
 ///
 /// Red if the plate is dropped, placed again or moved in the order.
 #[test]
@@ -741,22 +706,19 @@ fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
         session.product_fault()
     );
     let doc = session.committed_doc();
-    let [copy] = doc.placements_of(c2)[..] else {
-        panic!("one copy of copy 2")
+    let [group, plate] = viewer::world::product_reads(doc)[..] else {
+        panic!("two bodies")
     };
-    assert_eq!(
-        viewer::world::product_reads(doc),
-        [doc.output(copy, 0).expect("a copy"), in_world],
-        "the copy in its place, the plate as it was"
-    );
+    assert_eq!(plate, in_world, "the plate as it was, still second");
+    assert_eq!(doc.space_of(group), Some(VarId::WORLD));
 }
 
 /// **A stranded product's offers land, on a mated copy too**: the slot
 /// reads a body that is gone, and copy 2 rests on copy 1 in the bolt's
-/// space, so the door's own act on copy 2 is held in its editor. Every
-/// body offered lands when pressed; copy 2's label says a copy is made.
+/// space. Every body offered lands when pressed; the two copies are one
+/// offer, naming both.
 ///
-/// Red if copy 2 is offered the held act.
+/// Red if either copy is offered alone, or the group twice.
 #[test]
 fn a_stranded_products_offers_all_land() {
     let tol = Tol::witness();
@@ -786,12 +748,14 @@ fn a_stranded_products_offers_all_land() {
     let doc = session.committed_doc();
     let by = pncad::document::Speaker::of(doc);
     let named = |node| viewer::tree::said(&pncad::document::sentence!(by.node(node)));
-    assert!(
-        labels.contains(&format!("Add a copy of {} to the product", named(c2))),
+    let group = format!("Add {} and {} to the product", named(c1), named(c2));
+    assert_eq!(
+        labels.iter().filter(|label| **label == group).count(),
+        1,
         "{labels:?}"
     );
     assert!(
-        labels.contains(&format!("Add {} to the product", named(c1))),
+        labels.contains(&format!("Add {} to the product", named(plate))),
         "{labels:?}"
     );
 }

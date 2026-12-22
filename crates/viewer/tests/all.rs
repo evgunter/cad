@@ -150,8 +150,6 @@ mod named_source;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
-#[path = "review_9788.rs"]
-mod review_9788;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
@@ -195,6 +193,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_group.rs"]
+mod product_group;
 #[path = "profile_draw.rs"]
 mod profile_draw;
 #[path = "profile_edit.rs"]

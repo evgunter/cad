@@ -293,7 +293,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::DrawFree { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
-        | SessionOp::CopyIntoProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::AddMate { .. }
         | SessionOp::Place { .. }

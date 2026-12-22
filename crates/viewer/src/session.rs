@@ -93,6 +93,7 @@ use crate::tree::{self, TreeRow};
 pub mod author;
 pub mod delete;
 pub mod op;
+pub mod product;
 pub mod range;
 pub mod refuse;
 pub mod select;
@@ -624,6 +625,15 @@ pub struct DocSession {
         crate::placement::ProposalInputs,
         crate::placement::Proposed,
     >,
+    /// **The product door's control last read**
+    /// ([`DocSession::product_act`]), per generation and body: the
+    /// properties pane asks every frame, and its answer stages the act.
+    product_acts:
+        crate::generation::GenerationMemo<(RecipeNodeId, Option<u32>), Option<product::ProductAct>>,
+    /// **What each offered act was found to do** ([`DocSession::lands`],
+    /// [`DocSession::clears`]), per generation: every frame's offers ask,
+    /// and an answer is a scratch evaluation.
+    asked: crate::generation::GenerationList<(SessionOp, Option<product::Answers>), bool>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -897,6 +907,7 @@ impl core::fmt::Debug for Derived {
 pub struct Current<'a> {
     run: &'a LandedRun,
     files: &'a PartFiles,
+    session: &'a DocSession,
 }
 
 impl<'a> Current<'a> {
@@ -1320,6 +1331,8 @@ impl DocSession {
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
+            product_acts: crate::generation::GenerationMemo::default(),
+            asked: crate::generation::GenerationList::default(),
             landing: None,
         };
         session.request_eval();
@@ -1966,10 +1979,11 @@ impl DocSession {
             return None;
         }
         let files = self.part_files();
-        self.derived
-            .landed
-            .as_ref()
-            .map(|run| Current { run, files })
+        self.derived.landed.as_ref().map(|run| Current {
+            run,
+            files,
+            session: self,
+        })
     }
 
     /// The generation the session is waiting for a result on.
@@ -2393,7 +2407,17 @@ impl DocSession {
         // registry's report, and the SESSION keeps the body for the
         // display fit ([`Gathered::body`]).
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
-        let cfg = ChecksConfig::default();
+        // A copy of a `⊔` holds one component per body listed, which is
+        // what it is and no finding.
+        let cfg = ChecksConfig {
+            expected_components: doc
+                .copies()
+                .into_iter()
+                .filter(|&copy| done.evaluation.built(copy).is_ok())
+                .flat_map(|copy| crate::world::pieces_copied(doc, copy))
+                .collect(),
+            ..ChecksConfig::default()
+        };
         // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
         // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
         // its standing
@@ -2960,8 +2984,9 @@ impl DocSession {
                 self.commit_written(DocEdit::SetLabel { node, label })
             }
             SessionOp::SetProduct { bodies } => self.set_product(bodies),
-            SessionOp::AddToProduct { node, body } => self.add_to_product(node, body),
-            SessionOp::CopyIntoProduct { bodies } => self.copy_into_product(&bodies),
+            op @ (SessionOp::AddToProduct { .. }
+            | SessionOp::ProductIntoWorld
+            | SessionOp::TakeFromProduct { .. }) => self.product_act_done(&op, outside),
             SessionOp::CreateLabelled { creation, label } => {
                 self.perform_op(creation.into_op(), Some(label), outside)
             }
@@ -3192,15 +3217,19 @@ impl DocSession {
     /// is the answer ([`parts::StoreRead::pin_of`]).
     fn accept_part_version(&mut self, id: DocumentId) -> OpOutcome {
         self.reread_store(Some(id));
-        let doc = self.committed_doc();
-        let edits = self.store.pin_of(id).and_then(|head| {
-            pncad::document::update_references(doc, id, head)
-                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error }))
-        });
-        match edits {
+        match self.accepted_version(id) {
             Ok(edits) => self.commit_action(edits),
             Err(refusal) => OpOutcome::refused(refusal),
         }
+    }
+
+    /// The edits that move every reference to the part `id` onto the head
+    /// the session's read of its folder holds.
+    fn accepted_version(&self, id: DocumentId) -> Result<Vec<DocEdit<ProfileProgram>>, Refusal> {
+        self.store.pin_of(id).and_then(|head| {
+            pncad::document::update_references(self.committed_doc(), id, head)
+                .map_err(|error| Refusal::from(pncad::workspace::WorkspaceError::Update { error }))
+        })
     }
 
     /// **A number written at a slot**: the slot reads a literal of it,
@@ -5380,19 +5409,13 @@ impl DocSession {
                 Refusal::WrongNodeKind {
                     node,
                     wanted,
-                    each: self.lands(&each).then(|| Box::new(each)),
+                    each: self
+                        .lands(&SessionOp::EachMember(each.clone()))
+                        .then(|| Box::new(each)),
                 }
             }
             other => other,
         })
-    }
-
-    /// **Whether `each` lands on the committed document**: its door and
-    /// its whole run, staged on a scratch copy and dropped.
-    fn lands(&self, each: &EachMember) -> bool {
-        self.each_member(each.clone())
-            .and_then(|action| self.stage_run(|run| action(run, &|_| false)))
-            .is_ok()
     }
 
     /// **The gate a list seat asks** (a union's or an intersect's member,
@@ -5415,13 +5438,7 @@ impl DocSession {
     /// (`SlotKind::Placeable`). Anything else is refused as a body seat
     /// refuses, naming the body it wanted.
     fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
-        let doc = self.committed_doc();
-        let copies =
-            crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-        if copies && admits_read(doc, read, NodeKindWanted::Instances) {
-            return Ok(());
-        }
-        self.require_read(read, NodeKindWanted::Body)
+        placeable(self.committed_doc(), read)
     }
 
     /// The node-kind gate every creation seat shares: the named node
@@ -5598,153 +5615,6 @@ impl DocSession {
     /// one action ([`write_product`]).
     fn set_product(&mut self, bodies: Vec<Operand>) -> OpOutcome {
         self.commit_run(|run| write_product(run, &bodies))
-    }
-
-    /// **Add to the product** ([`SessionOp::AddToProduct`]): the body
-    /// `node` draws — the port `body` names where it has several — joins
-    /// the product by the branch [`ProductDoor::of`] reads off the
-    /// committed document, as one action.
-    fn add_to_product(&mut self, node: RecipeNodeId, body: Option<u32>) -> OpOutcome {
-        let doc = self.committed_doc();
-        if self.run_standing().lacks(node) {
-            return OpOutcome::refused(Refusal::NoValue {
-                node: doc.spoken(node),
-            });
-        }
-        let door = match ProductDoor::of(doc, node, body) {
-            Ok(door) => door,
-            Err(refusal) => return OpOutcome::refused(refusal),
-        };
-        if let ProductDoor::Place(read) = &door
-            && let Err(refusal) = self.require_placeable(read)
-        {
-            return OpOutcome::refused(refusal);
-        }
-        if let ProductDoor::IntoWorld { placement, .. } = &door
-            && let Err(refusal) =
-                target_change_held(doc, *placement, PlaceTarget::space(VarId::WORLD))
-        {
-            return OpOutcome::refused(refusal);
-        }
-        // The space the moved placement leaves, where the same history
-        // step minted it with the placement: an "Add part…" insert's.
-        let minted = match &door {
-            ProductDoor::IntoWorld { placement, .. } => doc
-                .node_space(*placement)
-                .and_then(|space| doc.defined_by(space))
-                .map(|(space, _)| space)
-                .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
-                .filter(|&space| self.minted_together(space, *placement)),
-            ProductDoor::Add(_) | ProductDoor::Place(_) => None,
-        };
-        self.commit_run(|run| {
-            let copy = match door {
-                ProductDoor::Add(copy) => copy,
-                ProductDoor::IntoWorld { placement, copy } => {
-                    retarget(run, placement, &PlaceTarget::space(VarId::WORLD))?;
-                    if let Some(id) = minted.filter(|&id| {
-                        run.doc()
-                            .output(id, 0)
-                            .is_some_and(|space| !run.doc().reader_counts().contains_key(&space))
-                    }) {
-                        run.apply(DocEdit::DeleteNode { id })?;
-                    }
-                    copy
-                }
-                ProductDoor::Place(read) => placed_in_world(run, read)?,
-            };
-            // A stray the product read already keeps its place in the slot.
-            if crate::world::product_reads(run.doc()).contains(&copy) {
-                return Ok(());
-            }
-            let bodies = crate::world::product_with(run.doc(), copy);
-            write_product(run, &bodies)
-        })
-    }
-
-    /// **Bodies copied into the product where they stand**
-    /// ([`SessionOp::CopyIntoProduct`]), as one action.
-    fn copy_into_product(&mut self, bodies: &[VarId]) -> OpOutcome {
-        for &body in bodies {
-            if let Err(refusal) = self.copyable_into_product(body) {
-                return OpOutcome::refused(refusal);
-            }
-        }
-        self.commit_run(|run| {
-            let mut product = crate::world::product_reads(run.doc());
-            for &body in bodies {
-                let copy = if run.doc().space_of(body) == Some(VarId::WORLD) {
-                    body
-                } else {
-                    placed_in_world(run, Operand::Var(body))?
-                };
-                if product.contains(&body) {
-                    for read in product.iter_mut().filter(|read| **read == body) {
-                        *read = copy;
-                    }
-                } else {
-                    product.push(copy);
-                }
-            }
-            let reads: Vec<Operand> = product.into_iter().map(Operand::Var).collect();
-            write_product(run, &reads)
-        })
-    }
-
-    /// Whether [`Self::copy_into_product`] takes `body`: one the run gave
-    /// a value, that the product does not read in the world already.
-    fn copyable_into_product(&self, body: VarId) -> Result<(), Refusal> {
-        let doc = self.committed_doc();
-        let read = Operand::Var(body);
-        let Some((node, _)) = crate::world::read_output(doc, &read) else {
-            return Err(Refusal::NotABodyRead {
-                read: Box::new(read),
-            });
-        };
-        if self.run_standing().lacks(node) {
-            return Err(Refusal::NoValue {
-                node: doc.spoken(node),
-            });
-        }
-        self.require_placeable(&read)?;
-        let product = crate::world::product_reads(doc);
-        let in_world = (doc.space_of(body) == Some(VarId::WORLD)).then_some(body);
-        if crate::world::world_copies_of_read(doc, &read)
-            .into_iter()
-            .chain(in_world)
-            .any(|copy| product.contains(&copy))
-        {
-            return Err(Refusal::InTheProduct {
-                copy: doc.spoken(node),
-            });
-        }
-        Ok(())
-    }
-
-    /// **Whether one history step on the path to the cursor, between
-    /// states this session holds, inserted both `a` and `b`** — a
-    /// gesture's own provenance, so the product door deletes only a
-    /// space minted with the copy it moves, never one a person or a
-    /// script made. The walk stops at the first state the session has
-    /// not loaded, so it reads nothing from the store: the path past
-    /// the state a reopen attached at is read only once undo has
-    /// reached it, and a document opened with both already in it shows
-    /// no such step until then.
-    fn minted_together(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
-        let path = self.history.path();
-        path.windows(2)
-            .rev()
-            .map_while(|step| {
-                Some((
-                    self.history.entry(step[0]).doc()?,
-                    self.history.entry(step[1]).doc()?,
-                ))
-            })
-            .any(|(before, after)| {
-                [a, b]
-                    .iter()
-                    .all(|&id| before.node(id).is_none() && after.node(id).is_some())
-            })
     }
 
     /// **Delete a node by continuation**, as one action and therefore
@@ -6630,14 +6500,7 @@ fn write_product(
     bodies: &[Operand],
 ) -> Result<(), EditError> {
     let doc = run.doc();
-    let held = doc
-        .product()
-        .and_then(|var| doc.operation_of(var))
-        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
-        .filter(|&at| {
-            doc.output(at, 0)
-                .is_some_and(|read| doc.read_by_nothing_but_the_product(read))
-        });
+    let held = crate::world::products_own_list(doc);
     if let Some(id) = held {
         run.apply(DocEdit::SetProduct { product: None })?;
         run.apply(DocEdit::DeleteNode { id })?;
@@ -6668,97 +6531,6 @@ fn write_product(
         }
     };
     run.apply(DocEdit::SetProduct { product }).map(drop)
-}
-
-/// **Which branch of the product door a body takes**
-/// ([`SessionOp::AddToProduct`]; `crates/viewer/README.md`, *A body
-/// reaches the product through one door*).
-#[derive(Debug)]
-enum ProductDoor {
-    /// A body in the world — a world copy, an instance there, a `⊔`
-    /// there — or an existing world copy of the body: added to the slot
-    /// as it is.
-    Add(VarId),
-    /// A placement's copy in another space that nothing reads
-    /// ([`crate::world::movable_into_world`]): its placement re-targeted
-    /// into the world by the target edit, and the copy added — held in its
-    /// placement editor where its own constraints read the space it
-    /// leaves ([`Refusal::TargetHeld`]). Moving only a copy nothing reads
-    /// is this door's choice, not a rule of the target edit, which admits
-    /// a re-target that strands other reads. A placement defines one
-    /// copy, so a pick's `body` names nothing more here.
-    IntoWorld {
-        /// The placement.
-        placement: RecipeNodeId,
-        /// Its copy.
-        copy: VarId,
-    },
-    /// Any other body: placed into the world by the identity bundle,
-    /// and that copy added.
-    Place(Operand),
-}
-
-impl ProductDoor {
-    /// The branch the body `node` draws takes in `doc` — the port
-    /// `body` names, for a node with several outputs.
-    ///
-    /// **A body joins the product once.** Where the slot reads it, or a
-    /// world copy of it, the door refuses [`Refusal::InTheProduct`]
-    /// naming that copy — except a copy the slot reads from outside the
-    /// world (`ProductOutsideWorld`) that the door can move back, which
-    /// it moves. Where the world holds a copy of it the slot does not
-    /// read, that copy is added rather than another placed beside it,
-    /// which would stack coincident material. A node that names no one
-    /// body refuses [`Refusal::NotABodyRead`].
-    fn of(
-        doc: &Doc<ProfileProgram>,
-        node: RecipeNodeId,
-        body: Option<u32>,
-    ) -> Result<Self, Refusal> {
-        let not_a_body = || Refusal::NotABodyRead {
-            read: Box::new(Operand::Node(node)),
-        };
-        let read = crate::world::body_read(doc, node, body).ok_or_else(not_a_body)?;
-        let var = crate::world::read_var(doc, &read).ok_or_else(not_a_body)?;
-        let product = crate::world::product_reads(doc);
-        let movable = crate::world::movable_into_world(doc, node);
-        let in_world = doc.space_of(var) == Some(VarId::WORLD);
-        if product.contains(&var) {
-            return match movable {
-                Some(copy) if !in_world => Ok(Self::IntoWorld {
-                    placement: node,
-                    copy,
-                }),
-                _ => Err(Refusal::InTheProduct {
-                    copy: doc.spoken(node),
-                }),
-            };
-        }
-        let world_copies: Vec<(RecipeNodeId, VarId)> = doc
-            .placements_of_var(var)
-            .into_iter()
-            .filter(|&copy| doc.node_space(copy) == Some(VarId::WORLD))
-            .filter_map(|copy| Some((copy, doc.output(copy, 0)?)))
-            .collect();
-        if let Some(&(copy, _)) = world_copies.iter().find(|(_, out)| product.contains(out)) {
-            return Err(Refusal::InTheProduct {
-                copy: doc.spoken(copy),
-            });
-        }
-        if in_world {
-            return Ok(Self::Add(var));
-        }
-        if let Some(&(_, copy)) = world_copies.first() {
-            return Ok(Self::Add(copy));
-        }
-        if let Some(copy) = movable {
-            return Ok(Self::IntoWorld {
-                placement: node,
-                copy,
-            });
-        }
-        Ok(Self::Place(read))
-    }
 }
 
 /// **What a takeover re-points** (spec §5′.3 (a)): the reads of the
@@ -7465,12 +7237,6 @@ fn target_change_held(
     })
 }
 
-/// Whether the product door would hold `placement`'s move into the world
-/// in its editor ([`Refusal::TargetHeld`]) rather than land it.
-pub(crate) fn holds_its_space(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-    target_change_held(doc, placement, PlaceTarget::space(VarId::WORLD)).is_err()
-}
-
 /// **`placement`'s bundle as authored**: each constraint re-authored,
 /// so a value keeps reading its variable by id. Empty for a node that
 /// is no placement.
@@ -7788,6 +7554,16 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
+/// [`DocSession::require_placeable`], in `doc`.
+fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
+    let copies =
+        crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
+    if copies && admits_read(doc, read, NodeKindWanted::Instances) {
+        return Ok(());
+    }
+    required_read(doc, read, NodeKindWanted::Body)
+}
+
 /// **Whether `node`'s value is a placement's copy**: a placement or
 /// an instance.
 fn moves_copies(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
@@ -7960,6 +7736,8 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             bundles: _,
             proposals: _,
+            product_acts: _,
+            asked: _,
             landing: _,
         } = self;
         f.debug_struct("DocSession")

@@ -2921,23 +2921,24 @@ impl ViewerApp {
             && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
         {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
-            // Its recourse beside it, read off the run only while it
-            // is the committed document's. A product that reads
-            // nothing yet is no fault and has no badge, so the
-            // bodies a new document has made are offered to the
-            // product in the Checks window and their own Properties,
-            // never as a row of buttons here.
-            if let Some(ran) = self
-                .session
-                .current()
-                .and_then(|current| current.gather_refusal())
+        }
+        // The product fault's recourse, beside its badge or, where the
+        // failing node's badge above is the one that says it, beside
+        // that; read off the run only while it is the committed
+        // document's. A product that reads nothing yet is no fault, so
+        // the bodies a new document has made are offered to the product
+        // in the Checks window and their own Properties, never as a row
+        // of buttons here.
+        if let Some(ran) = self
+            .session
+            .current()
+            .and_then(|current| current.gather_refusal())
+        {
+            let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+            if let Some(crate::widgets::Taken::Op(op)) =
+                crate::widgets::offer_controls(ui, &offers, &self.theme)
             {
-                let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
-                    self.offered.push(op);
-                }
+                self.offered.push(op);
             }
         }
         // The indicator is a READ of session state, and the
@@ -10514,7 +10515,8 @@ mod properties_pane_tests {
     /// undo takes back.
     #[test]
     fn the_product_door_is_offered_on_a_pick_and_in_the_checks_window() {
-        use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
+        use crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let copy = driven
@@ -10586,7 +10588,8 @@ mod properties_pane_tests {
     /// blocks apart (`pane::hold`).
     #[test]
     fn the_products_sentence_arriving_moves_no_button_under_the_pointer() {
-        use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
+        use crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
@@ -10630,7 +10633,7 @@ mod properties_pane_tests {
     /// a failed node.
     #[test]
     fn a_failed_nodes_product_door_is_greyed_with_why() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let rim = {
@@ -11150,7 +11153,7 @@ mod properties_pane_tests {
     /// is the door on that copy, which puts it back into the world.
     #[test]
     fn a_stray_copy_reads_in_the_product_and_its_recourse_moves_it_back() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         driven.perform(SessionOp::IntoOwnSpace {
@@ -11838,7 +11841,7 @@ mod properties_pane_tests {
     /// identity bundle and adds that copy, as one action.
     #[test]
     fn the_product_door_is_offered_on_a_selected_body_and_as_the_unused_findings_recourse() {
-        use crate::pane::properties::ADD_TO_THE_PRODUCT;
+        use crate::recourse::ADD_TO_THE_PRODUCT;
         let (mut driven, revolve) = with_revolve(|_| vec![SessionOp::Select(Selection::None)]);
         let before = product_of(&driven);
         // The unused finding's row, in the Checks window.

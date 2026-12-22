@@ -31,9 +31,6 @@ use crate::widgets::{
 /// What the door that opens the add-variable form says.
 pub(crate) const NEW_VARIABLE: &str = "New variable…";
 
-/// What the product door's button says ([`SessionOp::AddToProduct`]).
-pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
-
 /// Why `Add to the product` is greyed on a node its run gave no value.
 pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
     "it did not evaluate, so it has no body to add: its status says why";
@@ -976,9 +973,19 @@ impl ViewerBehavior<'_> {
                     && doc
                         .node(node)
                         .is_some_and(pncad::document::Node::makes_a_copy)
-                    && ui.button("Into a space of its own").clicked()
                 {
-                    self.ops.push(SessionOp::IntoOwnSpace { placement: node });
+                    // Offered only where one press lands and breaks
+                    // nothing; the steps in words where none does.
+                    match self.session.own_space_held(node) {
+                        None => {
+                            if ui.button("Into a space of its own").clicked() {
+                                self.ops.push(SessionOp::IntoOwnSpace { placement: node });
+                            }
+                        }
+                        Some(steps) => {
+                            crate::widgets::message_toned(ui, steps, &self.theme, Tone::Advisory);
+                        }
+                    }
                 }
             }
             Some(Ok(key)) => {
@@ -1058,8 +1065,8 @@ impl ViewerBehavior<'_> {
 
     /// **Whether the selected body is in what the document makes**, and
     /// the control that says it is or is not (D10 `[operations]`): a body
-    /// the product slot reads can be taken out of it
-    /// ([`SessionOp::SetProduct`]),
+    /// the product reads, or a member of a group it reads, can be taken
+    /// out of it ([`SessionOp::TakeFromProduct`]),
     /// and any other drawn body the run gave a value added to it through
     /// the one door ([`SessionOp::AddToProduct`]). The body is the one the selection
     /// draws ([`Selection::seat_node`]): under a viewport pick the copy
@@ -1075,37 +1082,42 @@ impl ViewerBehavior<'_> {
         let read = crate::world::body_read(doc, node, body)
             .and_then(|read| crate::world::read_var(doc, &read));
         let standing = self.session.run_standing();
-        let in_product = read.filter(|var| crate::world::product_reads(doc).contains(var));
+        // Held itself, or listed by a group the product holds.
+        let held = read.filter(|&var| {
+            crate::world::product_read_of(doc, var).is_some()
+                || crate::group::listed_in_product(doc, var).is_some()
+        });
+        let act = self.session.product_act(node, body);
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
         // no button under the pointer.
         super::hold::block(ui, "product said", |ui| {
-            if in_product.is_some() {
+            if held.is_some() {
                 crate::widgets::message(ui, "in the product");
             }
         });
         // A node that makes a body is offered the door, greyed with what
-        // it waits for until the add would put a body in the product.
-        let op = super::hold::block(ui, "product act", |ui| match in_product {
-            Some(var) => {
-                ui.button(TAKE_OUT_OF_THE_PRODUCT)
-                    .clicked()
-                    .then(|| SessionOp::SetProduct {
-                        bodies: crate::world::product_without(doc, var),
-                    })
-            }
-            None if read.is_some() => {
-                let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
-                    Some(PRODUCT_WAITS_FOR_A_VALUE)
-                } else if !crate::world::is_drawn(doc, &standing, node) {
-                    Some(PRODUCT_WAITS_FOR_A_PICTURE)
-                } else {
-                    None
-                };
-                crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
-                    .then_some(SessionOp::AddToProduct { node, body })
-            }
-            None => None,
+        // it waits for until the add would put a body in the product. The
+        // product's own are offered it only while the door would bring
+        // more in: a body mated to them since.
+        let op = super::hold::block(ui, "product act", |ui| {
+            let taken = (held.is_some() && ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked())
+                .then_some(SessionOp::TakeFromProduct { node, body });
+            let Some(act) = act.filter(|act| held.is_none() || (act.joins && act.held.is_none()))
+            else {
+                return taken;
+            };
+            let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                Some(PRODUCT_WAITS_FOR_A_VALUE)
+            } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {
+                Some(PRODUCT_WAITS_FOR_A_PICTURE)
+            } else {
+                act.held.as_deref()
+            };
+            let add = egui::Button::new(act.label.as_str()).wrap();
+            let added = crate::widgets::gated_button(ui, add, waits, None)
+                .then_some(SessionOp::AddToProduct { node, body });
+            taken.or(added)
         });
         self.ops.extend(op);
     }

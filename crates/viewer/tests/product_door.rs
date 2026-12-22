@@ -158,15 +158,14 @@ fn a_world_copy_is_added_to_the_slot() {
 /// **A placement's copy nothing reads is moved into the world, not
 /// copied**: a world copy given a space of its own by a later gesture
 /// stands alone there, so the door re-targets its placement into the
-/// world and adds the copy — two edits, one action, no second placement.
-/// The space was minted by another step than the copy's, so the door
-/// leaves it: it deletes only a space minted with the copy it moves
-/// (`instance_authoring`'s inserted part).
+/// world and adds the copy, one action, no second placement. The space
+/// was made for that copy, by the gesture that stood it there, so it goes
+/// with the move rather than stay behind unused.
 ///
-/// *Breaks if* the door places a copy of the copy, deletes a space it
-/// did not mint with the copy, or moves the placement without adding it.
+/// *Breaks if* the door places a copy of the copy, leaves the emptied
+/// space, or moves the placement without adding it.
 #[test]
-fn a_copy_nothing_reads_is_moved_into_the_world_and_a_space_it_did_not_mint_kept() {
+fn a_copy_nothing_reads_is_moved_into_the_world_and_the_space_made_for_it_goes() {
     let tol = Tol::witness();
     let (session, body) = fresh_box(tol);
     let (doc, copy) = common::world_copy(session.committed_doc(), body, tol);
@@ -184,7 +183,11 @@ fn a_copy_nothing_reads_is_moved_into_the_world_and_a_space_it_did_not_mint_kept
 
     let outcome = add(&mut session, copy);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    assert_eq!(outcome.committed.len(), 2, "the re-target and the slot");
+    assert_eq!(
+        outcome.committed.len(),
+        3,
+        "the re-target, the emptied space and the slot"
+    );
     let doc = session.committed_doc();
     assert_eq!(doc.placements_of(body), [copy], "no second copy");
     assert_eq!(
@@ -193,8 +196,8 @@ fn a_copy_nothing_reads_is_moved_into_the_world_and_a_space_it_did_not_mint_kept
         "the copy is in the world"
     );
     assert!(
-        doc.defined_by(space).is_some(),
-        "a space another step minted stays"
+        doc.defined_by(space).is_none(),
+        "nothing else is in the space made for the copy"
     );
     assert_eq!(
         product(&session),
@@ -208,10 +211,9 @@ fn a_copy_nothing_reads_is_moved_into_the_world_and_a_space_it_did_not_mint_kept
 /// **A copy the slot reads from outside the world is moved back, and
 /// the pane does not offer to add it again.** A box through the door,
 /// then its copy given a space of its own: the slot reads a body outside
-/// the world (`ProductOutsideWorld`). The fault's recourse is the door
-/// on that copy, which re-targets it into the world and writes nothing
-/// else — the slot already reads it. Asked again, it refuses
-/// `InTheProduct`.
+/// the world (`ProductOutsideWorld`). The fault's recourse re-targets it
+/// back, deletes the space made for it, and writes nothing else — the
+/// slot already reads it. Asked again, the door refuses `InTheProduct`.
 ///
 /// *Breaks if* the fault names no action, the door refuses the stray as
 /// in the product, or it writes the slot again.
@@ -239,19 +241,16 @@ fn a_stray_the_product_reads_is_moved_back_into_the_world() {
         panic!("one action, on the stray copy: {recourse:?}")
     };
     assert!(label.starts_with("Move "), "{label}");
-    assert!(
-        matches!(op, SessionOp::AddToProduct { node, body: None } if *node == copy),
-        "{op:?}"
-    );
+    assert!(matches!(op, SessionOp::ProductIntoWorld), "{op:?}");
     let product_before = product(&session);
-    let moved = session.perform(SessionOp::AddToProduct {
-        node: copy,
-        body: None,
-    });
+    let moved = session.perform(op.clone());
     assert!(moved.refusal.is_none(), "{:?}", moved.refusal);
     assert!(
-        matches!(&moved.committed[..], [DocEdit::SetParam { .. }]),
-        "the re-target alone: {:?}",
+        matches!(
+            &moved.committed[..],
+            [DocEdit::SetParam { .. }, DocEdit::DeleteNode { .. }]
+        ),
+        "the re-target and the emptied space: {:?}",
         moved.committed
     );
     session.pump();
