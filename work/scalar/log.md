@@ -1816,3 +1816,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Measured in the PR:** how many crossings now earn a fit, and whether any is on a hot path.
 - **Not Ev's**: it applies ratified text. The shape (where the `Option` sits) is easy to change, and its consequences are plain.
 - **Seam**: BOXFINISH (`scalar_map`, the deleted `Pcurve` impl), announced in the PR.
+- **19:23Z, 9245's merge, second point.** geom-core's reading walks are sealed: their constructors are `pub(crate)`, and outside geom-core a bracket read exists only through `Reads`, which needs `MapScalar`. So `Pcurve` keeps `impl MapScalar` with `type At<U> = Option<Pcurve<U>>`; a fit walks to `None`.
+  - This is within the 19:19Z ruling, which ruled out making geom-core's trait fallible, not a per-impl `At` (`Option<X>`'s impl has that shape already).
+  - Conditions:
+    - a fit's reading at another scalar is never `Pcurve::Fitted`; it is read from the held net;
+    - if another arm carries that reading, the site and the PR body say so;
+    - every site where a fit loses an answer main gave it is counted in the PR's "what moved".
+- **19:26Z**: orchestrator PR 9766 merged on gate ok (`2fb1269c2e5`).
