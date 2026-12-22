@@ -8,8 +8,8 @@ priority: P0
 cost: X
 points: 24
 refs: [c5-plane-torus-cone-cylinder-arms, nurbs-edge-crossing-rung-is-the-ring-composite, joining-a-spline-carrier-is-unbuilt]
-pr: 6347
-branch: sectarms/nurbs-implicit-arm-stage2
+pr: 9817
+branch: sectarms/nurbs-cone-arm
 ---
 
 
@@ -129,3 +129,19 @@ both by geometry. At 1e-6, wall 3 still stops in the sweep
 (`splice/teapot-wall-3-at-1e-6-floors-the-meridian-against-a-spout-wall`).
 When this row's sphere partner reaches the join, the wall-3 tripwire
 goes red, and its lane should re-pin it at the next stop.
+
+## The cone partner (2026-12-22, PR 9817)
+
+The cone is a partner of the arm: `f = cos²α·(x² + y²) − sin²α·z²`, read
+by the hull, the boundary pass, the sweep, the whole reading, limb 3 at
+the trace and at rest, and `topo`'s classification
+(`crates/geom-brep/src/ssi/residual.rs`, `Form::Cone`). A lofted prism
+against a cone across its wall builds every operation at its volume
+(`crates/sweep/tests/a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs`).
+With it every partner this row names is read. One reading of the cone's
+is not built: a wall crossing itself at the apex,
+`a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node`.
+
+Klein walls 3 and 4 needed it and now stop past the join, each on its
+own row: `a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`
+and `inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds`.
