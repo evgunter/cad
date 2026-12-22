@@ -34,14 +34,14 @@
 //! like any other. A target change keeps every value's number, now on the
 //! new target's axes, and every mate as written: a live row whose `to`
 //! reads another space than the target ([`PlacementEditor::off_target`]) holds
-//! the draft at the door, said on its row, until it is re-picked, struck
+//! the draft at the door, said on its row, until it is re-picked, removed
 //! ([`PlacementEditor::strike_reading`]), or the target is set to its space.
 //!
 //! # Live commits
 //!
 //! Each change to the draft — a pick seated, a kind or a sense chosen, a
-//! row added or struck, an offset set or cleared, a value typed — is offered to the document's
-//! door once it is made ([`PlacementEditor::offer`]), and taken, it is one
+//! row added or removed, an offset set or cleared, a value typed — is offered
+//! to the document's door once it is made ([`PlacementEditor::offer`]), and taken, it is one
 //! [`SessionOp::SetBundle`] keeping the id of every row loaded from the
 //! bundle: one undo step. A draft the door refuses, or one that writes
 //! no bundle yet (a loaded mate's seat emptied), is **held** over the document
@@ -54,7 +54,7 @@
 //! # The draft
 //!
 //! A **mate row** ([`MateRow`]) holds a kind (any of [`MATE_KINDS`]), a
-//! sense ([`senses`]) and its seats, and may be struck out. A new row
+//! sense ([`senses`]) and its seats, and may be removed. A new row
 //! with a seat still empty is **incomplete** ([`PlacementEditor::incomplete`]):
 //! no part of the placement yet, it is left out of the bundle, so the
 //! rest of the draft — a typed value — commits without it. A loaded
@@ -1852,7 +1852,7 @@ impl core::fmt::Display for PlacementError {
             }
             Self::KindUnread { row } => write!(
                 f,
-                "mate {}'s kind does not resolve; strike it out or pick it again",
+                "mate {}'s kind does not resolve; remove it or pick it again",
                 row + 1
             ),
             Self::DatumKind { row } => write!(
@@ -3682,10 +3682,10 @@ impl PlacementEditor {
             .rows
             .iter()
             .map(|row| {
-                if row.incomplete(datum) {
-                    Landed::Kept(Box::new(row.clone()))
-                } else if row.struck {
+                if row.struck {
                     Landed::Gone
+                } else if row.incomplete(datum) {
+                    Landed::Kept(Box::new(row.clone()))
                 } else {
                     Landed::Written
                 }

@@ -891,6 +891,12 @@ fn not_a_face(selection: &Selection) -> Option<&'static str> {
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
 /// out, so the rest of the draft commits without it.
 pub(crate) const INCOMPLETE_MATE: &str = "incomplete: not part of the placement yet";
+
+/// What a mate row struck out of the draft says until its removal lands.
+pub(crate) const REMOVED: &str = "removed";
+
+/// The label on the button that puts a removed mate row back.
+pub(crate) const PUT_BACK: &str = "put back";
 /// What the loft panel says of its picks.
 const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
      order the skin runs through them: each later one stands a step further up the first one's z. \
@@ -1336,7 +1342,7 @@ impl ViewerBehavior<'_> {
     /// **The Place tool's panel, the placement editor**: what it is
     /// doing ([`PlacementEditor::prompt`]), the half a split picked whole
     /// waits for, the placement it edits, one line per mate row (its
-    /// kind, its sense, its seats, its stroke, and whether it is
+    /// kind, its sense, its seats, whether it is removed, and whether it is
     /// incomplete), the value rows the live mates leave, why a held draft
     /// is pending, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
@@ -1414,11 +1420,12 @@ impl ViewerBehavior<'_> {
         for (at, row) in tool.rows().iter().enumerate() {
             let drawn = mate_row_frame(ui, tool.active() == Some(at)).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                self.mate_row_ui(ui, &tool, &mut edited, (at, row), &off_target);
+                self.mate_row_ui(ui, &tool, &mut edited, (at, row), &off_target)
             });
             // A click anywhere in the row, on a control of it or between
             // them, focuses it.
-            if ui.rect_contains_pointer(drawn.response.rect)
+            if !drawn.inner
+                && ui.rect_contains_pointer(drawn.response.rect)
                 && ui.input(|input| input.pointer.primary_clicked())
             {
                 edited.focus(at);
@@ -1643,11 +1650,14 @@ impl ViewerBehavior<'_> {
     }
 
     /// **One mate row of the placement editor**, `row` at `at` in the
-    /// draft: its kind; its sense and its stroke; its offset; its picks;
-    /// and what the draft says of it. Each line a hold block of its own
+    /// draft: its kind; its `remove` and its sense; its offset; its picks;
+    /// and what the draft says of it. A row struck out and not yet landed
+    /// reads as removed, its button putting it back and no other control
+    /// drawn. Each line a hold block of its own
     /// (`pane::hold`), keyed by the row: a line that arrives or leaves
     /// moves nothing under a resting pointer. A control that changes the
-    /// row focuses it, however it is worked.
+    /// row focuses it, however it is worked. Answers whether the row's
+    /// `remove` was clicked, which focuses nothing.
     fn mate_row_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1655,10 +1665,24 @@ impl ViewerBehavior<'_> {
         edited: &mut PlacementEditor,
         (at, row): (usize, &crate::placement::MateRow),
         off_target: &[(crate::placement::Reading, pncad::document::VarId)],
-    ) {
+    ) -> bool {
         super::hold::block(ui, ("mate kind", at), |ui| {
             ui.horizontal(|ui| {
-                ui.label(format!("mate {}", at + 1));
+                let name = format!("mate {}", at + 1);
+                if row.struck() {
+                    let kind = MATE_KINDS
+                        .iter()
+                        .find(|(kind, _)| *kind == row.kind())
+                        .map_or("", |(_, label)| *label);
+                    ui.label(
+                        egui::RichText::new(format!("{name}: {kind}"))
+                            .weak()
+                            .strikethrough(),
+                    );
+                    ui.weak(REMOVED);
+                    return;
+                }
+                ui.label(name);
                 for (kind, label) in MATE_KINDS {
                     if ui.selectable_label(row.kind() == kind, label).clicked() {
                         edited.focus(at);
@@ -1667,8 +1691,23 @@ impl ViewerBehavior<'_> {
                 }
             });
         });
+        let mut removing = false;
         super::hold::block(ui, ("mate sense", at), |ui| {
             ui.horizontal(|ui| {
+                // The button stands first, so neither a kind with other
+                // senses nor its own click moves it.
+                if row.struck() {
+                    if ui.small_button(PUT_BACK).clicked() {
+                        edited.strike(at, false);
+                    }
+                    return;
+                }
+                removing = ui
+                    .small_button(crate::pane::properties::REMOVE_CONSTRAINT)
+                    .clicked();
+                if removing {
+                    edited.strike(at, true);
+                }
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
                         if ui.radio(row.flip() == flip, label).clicked() {
@@ -1677,12 +1716,11 @@ impl ViewerBehavior<'_> {
                         }
                     }
                 }
-                let mut struck = row.struck();
-                if ui.checkbox(&mut struck, "struck out").changed() {
-                    edited.strike(at, struck);
-                }
             });
         });
+        if row.struck() {
+            return false;
+        }
         if let Some(door) = tool.door() {
             let edits = &mut self.drafts.mate_offset_edits;
             let change = super::hold::block(ui, ("mate offset", at), |ui| {
@@ -1727,6 +1765,7 @@ impl ViewerBehavior<'_> {
                 self.off_target_row(ui, tool, edited, &format!("mate {}'s to", at + 1), space);
             }
         });
+        removing
     }
 
     /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
