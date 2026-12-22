@@ -15783,32 +15783,12 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
 /// [`quadrant_chart`] reads, or on a sphere's, whose chart is regular off
 /// its poles and whose quadrant is read only where its reach is decided
-/// off them ([`regular_over`]). The argument ([`present_vertex_corner`])
+/// off them ([`chart_regular`], asked in [`quadrant`]). The argument ([`present_vertex_corner`])
 /// is the quadrant's on any chart regular over its reach. Two curves'
 /// corner on a sphere ([`curves_corner`]) is not admitted here
 /// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
 fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     quadrant_chart(surface, whole) || (!whole && matches!(surface, Surface::Sphere { .. }))
-}
-
-/// **Whether a quadrant's chart is regular over its reach**, the
-/// footprint `(fu, fv)` of `R` ([`quadrant`]): the condition the
-/// quadrant's argument reads, that the chart is a local diffeomorphism
-/// over `R`, so the face's boundary in `R` is its edges' images there. A
-/// sphere's chart collapses at its poles, `v = ±π/2`, and nowhere else, so
-/// it is regular over `R` where `R`'s latitudes are decided strictly
-/// inside `(−π/2, π/2)`: the `f64` nearest `π/2` is below it, so a
-/// footprint under it in magnitude is. Every other chart a quadrant is
-/// read on (a plane's, a cylinder's, a ring torus's at a notch) is
-/// regular everywhere.
-fn regular_over(surface: &Surface<Interval>, (_, fv): ((f64, f64), (f64, f64))) -> bool {
-    match surface {
-        Surface::Sphere { .. } => {
-            let pole = core::f64::consts::FRAC_PI_2;
-            -pole < fv.0 && fv.1 < pole
-        }
-        _ => true,
-    }
 }
 
 /// **A corner at a vertex the pair shares alone**, where an edge
@@ -16623,8 +16603,8 @@ fn quadrant<'a>(
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
     // The chart regular over `R`: a sphere's reach decided off its poles
-    // ([`regular_over`]). A smaller cell's reach may be.
-    if !regular_over(surface, footprint) {
+    // ([`chart_regular`]). A smaller cell's reach may be.
+    if !chart_regular(surface, footprint.1) {
         return Err(Unpresented::Local(None));
     }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
@@ -63009,14 +62989,18 @@ mod posed_rows {
     /// east or west, rising or falling, in both loop senses, in a cell
     /// about the vertex, asked with the meridian shared and with the
     /// vertex alone. A reflex corner is
-    /// presented by no chart; each convex one is presented, by the
-    /// meridian's face side, wherever the meridian is shared. Red, a reflex
-    /// corner presented, if the circle's rate on the azimuth is read with
-    /// the wrong sign.
+    /// presented by no chart, typed `Structural` at the vertex where the
+    /// vertex is shared alone; each convex one is presented, by the
+    /// meridian's face side, wherever the meridian is shared, and as its
+    /// quadrant on the stored chart, its corner the zero, where the vertex
+    /// is shared alone ([`present_vertex_corner`] on a sphere). Red, a
+    /// reflex corner presented, if the circle's rate on the azimuth is read
+    /// with the wrong sign; red, a convex corner at a vertex alone not
+    /// presented, if the sphere's chart is not read as a quadrant's.
     #[test]
     fn a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex() {
         let s = sphere();
-        let mut convex_read = 0;
+        let (mut convex_read, mut convex_alone) = (0, 0);
         for (phi, lat) in [(0.7, 0.2), (0.0, -0.4), (2.0, 1.3), (-3.1, 0.5)] {
             for de in [1.0, -1.0] {
                 for dn in [0.4, -0.4] {
@@ -63036,8 +63020,24 @@ mod posed_rows {
                                  sharing {shared:?}"
                             );
                             let got = posed(&s, &b, cell, (shared, &[vertex(1)]));
-                            if !convex {
+                            if !convex && shared.is_empty() {
+                                assert_eq!(
+                                    got.err(),
+                                    Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                                    "a reflex corner, {what}"
+                                );
+                            } else if !convex {
                                 assert!(got.is_err(), "a reflex corner, {what}: {got:?}");
+                            } else if shared.is_empty() {
+                                match got {
+                                    Ok((Zero::Point(Side::XLo, Side::YLo, v), .., axis))
+                                        if v == vertex(1) =>
+                                    {
+                                        assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "{what}");
+                                        convex_alone += 1;
+                                    }
+                                    other => panic!("a convex corner alone, {what}: {other:?}"),
+                                }
                             } else if shared == [0] {
                                 match got {
                                     Ok((Zero::Side(side, along), ..)) if side == face => {
@@ -63053,6 +63053,7 @@ mod posed_rows {
             }
         }
         assert_eq!(convex_read, 4 * 2 * 2, "every convex corner read");
+        assert_eq!(convex_alone, 4 * 2 * 2, "every convex corner alone read");
     }
 
     /// **A sphere's parallel corner is read across the azimuth's cut, on
