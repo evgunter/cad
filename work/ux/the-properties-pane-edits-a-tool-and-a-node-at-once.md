@@ -7,6 +7,7 @@ opened: 2026-12-18
 priority: P1
 cost: M
 design: true
+branch: ux/ev-one-editor
 ---
 
 
@@ -48,3 +49,54 @@ text and lands as an `[ev]` PR.
 Whatever the shape, which one thing is being edited should be plain at
 a glance (the same concern as `clicking-in-a-mate-row-does-not-focus-it`
 inside the editor).
+
+## Design
+
+Weighed by two designers in three rounds. They agree on everything but
+one line, below. The rule is the viewer README's paragraph "The
+Properties pane edits one thing at a time", and the decision document is
+the `[ev]` PR's body.
+
+**The cause.** A click in the picture or the graph is read twice: by the
+open tool as a pick, and by the pane as "edit this". `tools.rs` already
+argues that two tools may not both read one click. The pane is a second
+reader that the argument never counted.
+
+**The orchestrator's call.** Whether a healthy selected node keeps a line
+under the open tool (its name, "ok" and an **Edit** button), and whether
+closing the Place tool shows the placement or the last thing clicked.
+The two designers crossed twice on this pair and both called it easy to
+change. Taken: no line, and the selection stands. With those two
+together, closing the tool already puts the last thing clicked in the
+pane in one press, so the button would repeat the close button.
+
+**Rejected.**
+- The selection's values drawn read-only under the tool. Two sets of
+  similar rows, one of them dead, and the reader works out which.
+- Both live, and touching a value closes the tool. That is what Ev
+  reported, and a stray click into a field drops the picks.
+- A pick that does not move the selection. The node selected before the
+  tool opened would still be live beneath it.
+- Closing the tool when something else is clicked. A tool cannot tell a
+  wrong pick from a wish to leave, and G6 has a graph click seat a pick.
+- Parking a tool and resuming it. It can be added later on top of this if
+  use shows the need.
+
+**Build notes.** Read from the code by the designers, not driven.
+- `Drafts::on_face_open` is not in `Tools`, so the profile-on-a-face form
+  and a tool can both be open and both read one click. It becomes a
+  `ToolKind`.
+- `sync_profile_edit` and `pane::hold::settle` read the selection. They
+  read the new value.
+- `Tools::open` and `Tools::open_placement` drop a placement editor's held
+  draft without a word, and a tool's pick drops a held profile draft. One
+  leaving rule covers both, and the close button's hover says beforehand
+  what goes.
+- `SessionOp::selects_what_it_makes` is false for a boolean, a pattern, a
+  blend, a projection and an assertion, against the README's "A create
+  gesture commits the node". It has to be true for "a commit selects what
+  it made".
+- The Place tool's way out reads **Cancel** though its landed mates stay.
+  **Close** is truer.
+- A failure's offer that opens an editor leaves the tool by the same
+  leaving rule.

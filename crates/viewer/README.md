@@ -122,11 +122,26 @@ the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
 **Require**) lists everything that can be made, always, and never
 wraps. An entry that cannot apply now is greyed and its hover says
 what it waits for: **Extrude** and **Revolve** wait for a selected
-profile with a loop. The Properties pane is the inspector of the
-focus, top to bottom: the open tool, if one is open (its prompt, its
-picks, Commit and Cancel); the selected node's name, renamed in place,
-its status and **Delete**; the acts that take it (**Extrude**,
-**Revolve**, **Add to the product**), enabled only while they would
+profile with a loop.
+
+**The Properties pane edits one thing at a time.** A click in the
+picture or the graph has one reader. While a tool is open the tool reads
+it, and the tool is what the pane edits; with no tool open the selection
+is. What the pane edits is one value, derived from the open tool and the
+selection and never stored, and the pane draws by matching on it, so two
+editors have nowhere to be drawn. Today's means: with a tool open the
+pane draws the tool alone (its prompt, its picks, its values, Commit and
+Cancel), and the form that draws a profile on a face is such a tool. The
+one thing drawn under it is a failure: where the selected node failed,
+its name and its whole failure, with the offers that failure carries,
+because this pane is the only place a failure is read in full
+(GUI-DESIGN G6). Closing a tool leaves the selection as it stands, and a
+commit selects what it made. An editor left while it holds an unfinished
+draft lets the draft go and says so.
+
+With no tool open the pane is the selected node's, top to bottom: its
+name, renamed in place, its status and **Delete**; the acts that take it
+(**Extrude**, **Revolve**, **Add to the product**), enabled only while they would
 produce something and reading the same admission as the menu bar; the
 node's own values; then, folded, **Reads / read by** and **Display**
 (shown, the free-move probe). What edits a node is one value,
