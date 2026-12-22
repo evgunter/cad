@@ -1248,12 +1248,12 @@ fn edge_named(built: &Built, a: &str, b: &str) -> EdgeKey {
 fn tapers_head(built: &Built) -> (f64, Option<crate::clearance::Within>, u64) {
     use crate::clearance::RestsOf as _;
     let edge = edge_named(built, "P0", "S4");
-    let _ = crate::clearance::head_cuts();
-    let [reads, _] = built
-        .body
-        .rests_of([built.faces["S"], built.faces["P"]], band_of())
-        .unwrap();
-    let cuts = crate::clearance::head_cuts();
+    let ([reads, _], cuts) = crate::clearance::head_cuts_of(|| {
+        built
+            .body
+            .rests_of([built.faces["S"], built.faces["P"]], band_of())
+            .unwrap()
+    });
     let read = reads
         .iter()
         .find(|r| r.edge == edge)
@@ -1288,82 +1288,80 @@ fn tapers_leave() -> f64 {
     crate::clearance::head_level(band_of()) * length / s4[2]
 }
 
-/// **The taper's head from `P0` in `pose` reaches where its edge leaves
-/// the level, in a few cuts** (the rows below): `S`'s edge from `P0` to
-/// `S4` in the taper's control ([`the_taper`] at [`clear`]) runs a
-/// thousandth of a radian in plan from `P`'s edge `P0P1` and rises off
-/// `P`, so its feet on `P` lie in a thin sliver beside that edge, and its
-/// distance to `P` is its height ([`tapers_leave`]). Its head from `P0`
-/// is read by the vertex `P0`, then the edge `P0P1`, then the surface
-/// stratum, each piece's feet decided inside `P` by the placement. Red
-/// where the head stops short of nine tenths of the leave (the surface
-/// stratum not read in the sliver: the head stops near `1.1e-5`), reads
-/// past it (a point claimed within the level that is not), or makes more
-/// than a quarter of the budget's cuts (a piece decided only about as
-/// long as a thousandth of its place: the budget, 4096, spent near
-/// `0.003`). It makes about 310, most of them cutting to the floor at
-/// its leave.
-fn the_tapers_head_reaches_its_leave(pose: Pose) {
+/// **How far past its leave the taper's head may read, in height**: a
+/// head is a bound from above against the body as stored, so it reads past
+/// the leave of the body as stated by no more than the stored corners and
+/// `P`'s stored plane are off the stated ones, a few roundings of
+/// coordinates no greater than 3.
+const STORED: f64 = 8.0 * f64::EPSILON;
+
+/// **The cuts the taper's head may make**: it makes 314 at most at ε
+/// `1e-9` and 353 at `1e-12`, most of them halving the last piece to the
+/// floor at its leave.
+const TAPER_CUTS: u64 = 400;
+
+/// **The taper's head from `P0` reaches where its edge leaves the level,
+/// in a few cuts** (the rows below): `S`'s edge from `P0` to `S4` in the
+/// taper's control ([`the_taper`] at [`clear`]) runs a thousandth of a
+/// radian in plan from `P`'s edge `P0P1` and rises off `P`, so its feet
+/// on `P` lie in a thin sliver beside that edge, and its distance to `P`
+/// is its height ([`tapers_leave`]). Its head from `P0` is read by the
+/// vertex `P0`, then the edge `P0P1`, then the surface stratum, each
+/// piece's feet decided inside `P` by the placement, and stops at the
+/// cutter's floor. Red where the head stops short of nine tenths of the
+/// leave (the surface stratum not read in the sliver: the head stops near
+/// `1.1e-5`), reads past it by more than the body's own rounding
+/// ([`STORED`]: a point claimed within the level that is not), or makes
+/// more than [`TAPER_CUTS`] (a piece decided only about as long as a
+/// thousandth of its place: the budget, 4096, spent near `0.003`).
+fn the_head_reaches_its_leave(what: &str, built: &Built) {
     let leave = tapers_leave();
-    let built = the_taper(clear(), pose);
-    let (reached, head, cuts) = tapers_head(&built);
-    let what = format!("{} at {SCALAR}, ε {}", pose.name, tol().eps());
+    let (reached, head, cuts) = tapers_head(built);
+    let what = format!("{what} at {SCALAR}, ε {}", tol().eps());
+    let past = leave * STORED / crate::clearance::head_level(band_of());
     assert!(
-        reached >= 0.9 * leave,
-        "{what}: the head reached {reached:e} of a leave at {leave:e}: {head:?}"
+        (0.9 * leave..=leave + past).contains(&reached),
+        "{what}: the head reached {reached:e}, {:e} past its leave {leave:e}, where {past:e} is \
+         the body's rounding: {head:?}",
+        reached - leave
     );
-    assert!(
-        reached <= 1.01 * leave,
-        "{what}: the head read past its leave {leave:e}: {reached:e}"
+    assert_eq!(
+        head.and_then(|h| h.stop),
+        Some(crate::clearance::RunStop::Floor),
+        "{what}: the head's stop"
     );
-    assert!(cuts <= 1024, "{what}: the head made {cuts} cuts");
+    assert!(cuts <= TAPER_CUTS, "{what}: the head made {cuts} cuts");
 }
 
 /// **The taper's head reaches where its edge leaves the level**, as
-/// built ([`the_tapers_head_reaches_its_leave`]).
+/// built, and with `P`'s chart turned 45° ([`the_taper_charted`]), where
+/// a chart box about the sliver's feet is as wide as the sliver is long
+/// ([`the_head_reaches_its_leave`]).
 #[test]
 fn the_tapers_head_reaches_where_its_edge_leaves_the_level() {
-    the_tapers_head_reaches_its_leave(POSES[0]);
+    the_head_reaches_its_leave("as built", &the_taper(clear(), POSES[0]));
+    the_head_reaches_its_leave(
+        "P's chart at 45°",
+        &the_taper_charted(core::f64::consts::FRAC_PI_4),
+    );
 }
 
 /// **The turned taper's head reaches where its edge leaves the level**
-/// ([`the_tapers_head_reaches_its_leave`]), turned about a generic axis,
-/// where [`poses`] builds it: `P`'s edge and plane read off the axes.
+/// ([`the_head_reaches_its_leave`]), turned about a generic axis: `P`'s
+/// edge and plane read off the axes. Stands down where [`poses`] holds
+/// the body as built alone, at ε under `1e-9`.
 #[test]
 fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
     let turned = POSES[1];
     if !poses().iter().any(|p| p.name == turned.name) {
         test_utils::vacuity::stood_down(
             "the turned taper's head",
-            "under ε 1e-9 the posed bodies are not built (poses)",
+            &format!(
+                "ε is {:e}, and `poses` turns a body only from 1e-9 up",
+                tol().eps()
+            ),
         );
         return;
     }
-    the_tapers_head_reaches_its_leave(turned);
-}
-
-/// **The taper's heads, measured** (as built, turned about a generic
-/// axis, and with `P`'s chart turned 45°): each one's reach against its
-/// leave, its stop and its cuts. Ignored: it asserts nothing.
-#[test]
-#[ignore = "a measurement: prints the taper's heads"]
-fn the_tapers_heads_measured() {
-    let leave = tapers_leave();
-    let bodies = [
-        ("as built", the_taper(clear(), POSES[0])),
-        ("turned", the_taper(clear(), POSES[1])),
-        (
-            "P's chart at 45°",
-            the_taper_charted(core::f64::consts::FRAC_PI_4),
-        ),
-    ];
-    for (what, built) in &bodies {
-        let start = std::time::Instant::now();
-        let (reached, head, cuts) = tapers_head(built);
-        println!(
-            "TAPER {what} at {SCALAR}: reached {reached:e} of {leave:e} ({:.3}), {head:?}, {cuts} cuts, {:.3} s",
-            reached / leave,
-            start.elapsed().as_secs_f64()
-        );
-    }
+    the_head_reaches_its_leave(turned.name, &the_taper(clear(), turned));
 }

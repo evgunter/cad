@@ -2815,6 +2815,12 @@ pub enum PcurveCertifyError {
         /// What the classifier saw of its value.
         margin: geom_core::MarginDiag,
     },
+    /// The wall's image of the locus stopped before there was an image
+    /// to certify: where on the carrier, why, and the length the reading
+    /// turned on ([`crate::WallImageStop`]). A carrier off its wall, two
+    /// sheets of the wall the tolerance does not tell apart, or a seam
+    /// the image does not cross yet.
+    WallImage(crate::WallImageStop),
     /// The fitted lane's SSI certificate, or its image producer,
     /// refused structurally, **flattened to its actionable parts** rather
     /// than nested whole: which limb, why, the number measured, and the
@@ -3060,6 +3066,10 @@ impl PcurveCertifyError {
                  certificate limb exceeded ε (limb residual {margin:e} m)",
                 limb.name()
             ),
+            Self::WallImage(stop) => write!(
+                f,
+                "pcurve certification: the wall's image of the locus stopped — {stop}"
+            ),
             Self::CarrierDomain(refusal) => {
                 write!(f, "pcurve certification: {}", refusal.payload())
             }
@@ -3221,6 +3231,16 @@ impl PcurveCertifyError {
                 PcurveCheck::MapResidual,
                 RefusedArm::SignCertain(Some(*margin)),
             ),
+            // A carrier off its wall is limb 1's decided refusal, as the
+            // certificate's own is; an ambiguous branch and a seam end
+            // as the SSI door ends them.
+            Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => {
+                Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
+                    limb: SsiLimb::OnLocus,
+                    margin: *margin,
+                })
+            }
+            Self::WallImage(stop) => Decision::Ssi(crate::ssi::SsiError::WallImage(*stop)),
             Self::FittedLimb { limb, margin } => {
                 match PcurveCheck::of_fitted_limb(*limb) {
                     Some(check) => Decision::Check(check, RefusedArm::SignCertain(Some(*margin))),
@@ -3852,13 +3872,9 @@ impl<T: Real> PcurveCertificate<T> {
 }
 
 /// The image producer's body, shared by every certifying scalar
-/// ([`crate::FittedLane::general_image`]).
-///
-/// The `edge_nurbs` schedule with no per-sample hook: the transversality
-/// sweep the adopt path runs there is a statement about the PLANE
-/// operand, which is the edge certificate's and not the row's. The image
-/// is `edge_nurbs::general_chart_image`'s: the degree-1 image the edge
-/// certificate reads, climbed where its measured miss asks.
+/// ([`crate::FittedLane::general_image`]): the one image of a carrier on
+/// a wall ([`crate::carrier_image::carrier_image`]), which the edge
+/// certificate and the trace read too.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
 // FittedLane::certified
 pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
@@ -3867,69 +3883,53 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     wall: &NurbsSurface<T>,
     band: Band,
 ) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
-    use crate::edge_nurbs::PlaneNurbsRefusal as P;
-    // The image spans the carrier's certificate span, the edge
-    // certificate's rule (`carrier_span`).
-    let eval = |t| carrier.eval(t);
-    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let schedule = crate::edge_nurbs::Schedule::new(&eval, domain, ends);
-    let (t0, t1) = schedule.domain();
-    let certificate = |what, ending| PcurveCertifyError::FittedCertificate {
-        limb: None,
-        what,
-        magnitude: None,
-        ending,
-    };
-    let image = crate::edge_nurbs::general_chart_image(schedule, wall, band, |_, _| Ok(()));
-    #[cfg(test)]
-    let image = match mutants::general_image_class_gate(carrier) {
-        Some(false) => crate::edge_nurbs::chart_image(schedule, wall, |_, _| Ok(())),
-        Some(true) | None => image,
-    };
-    image.map_err(|e| match e {
-        P::FootPointInconclusive {
-            sample,
-            last_distance,
-        } => PcurveCertifyError::FittedCertificate {
+    crate::carrier_image::carrier_image(carrier, params, wall, band)
+        .map_err(crate::carrier_image::ImageRefusal::into_lane)
+}
+
+/// The image's refusal, in the mint's vocabulary
+/// ([`crate::carrier_image::ImageRefusal::into_lane`]).
+impl crate::carrier_image::ImageLane for PcurveCertifyError {
+    fn carrier_domain(refusal: crate::edge_nurbs::CarrierDomainRefusal) -> Self {
+        Self::CarrierDomain(refusal)
+    }
+    // The mint names a foot by its parameter, as the trace does.
+    fn foot(t: f64, _node: u32, last_distance: f64) -> Self {
+        Self::FittedCertificate {
             limb: Some(SsiLimb::OnLocus),
-            what: "a foot point of the chart-image schedule would not converge, so this \
-                   locus has no derived image to certify",
-            // The parameter the schedule projected at, not the sample
-            // index dressed up as one.
-            magnitude: Some(FittedMagnitude::LastFootDistance {
-                t: crate::certify::schedule_param(
-                    t0,
-                    t1,
-                    sample,
-                    crate::edge_nurbs::PXN_FIT_SAMPLES,
-                ),
-                last_distance,
-            }),
+            what: "the wall's foot path of this locus could not be followed, so it has no \
+                   derived image to certify",
+            magnitude: Some(FittedMagnitude::LastFootDistance { t, last_distance }),
             ending: FittedEnding::FootUnsettled,
-        },
-        // Only the degree-1 rung's fit reaches here (a climb that refuses
-        // keeps it), and a degree-1 fit at distinct parameters always
-        // solves.
-        P::PcurveFit => certificate(crate::edge_nurbs::PCURVE_FIT_REFUSAL, FittedEnding::Defect),
-        P::CarrierDomain(refusal) => PcurveCertifyError::CarrierDomain(refusal),
-        other @ (P::NotTransverse { .. }
-        | P::TransversalityEscalated { .. }
-        | P::Limb { .. }
-        | P::TubeStraddles { .. }
-        | P::TubeNotOneArc { .. }
-        | P::Escalated { .. }
-        | P::ArcRim(_)
-        | P::ReportedTransversalityPoisoned(_)
-        | P::ChartSpeed(_)
-        | P::CarrierEnclosure(_)
-        | P::Unsupported { .. }
-        | P::WrongLane { .. }
-        | P::Tube(_)
-        | P::OutsideVocabulary) => unreachable!(
-            "chart_image returns these only from its per-sample hook or the certificate, and \
-             the mint passes a no-op hook and runs no certificate: {other:?}"
-        ),
-    })
+        }
+    }
+    fn stop(stop: crate::WallImageStop) -> Self {
+        Self::WallImage(stop)
+    }
+    fn unread(read: crate::ssi::SsiError) -> Self {
+        ssi_refusal(read)
+    }
+    fn fit() -> Self {
+        Self::FittedCertificate {
+            limb: None,
+            what: crate::edge_nurbs::PCURVE_FIT_REFUSAL,
+            magnitude: None,
+            ending: FittedEnding::Defect,
+        }
+    }
+    // The image's own miss of the foot path past its cap: the lane's
+    // gap, as a certificate's refusal of the image it derived is. The
+    // sampled reading is not this door's magnitude: its limb 2 bounds
+    // the image it holds, and holds none here.
+    fn miss(_read: crate::ssi::SsiError) -> Self {
+        Self::FittedCertificate {
+            limb: Some(SsiLimb::ImageMiss),
+            what: "the derived image still missed the wall's foot path of this locus at the \
+                   cap of the chain the image takes",
+            magnitude: None,
+            ending: FittedEnding::NotYet,
+        }
+    }
 }
 
 /// The foot producer's body, shared by every certifying scalar
@@ -3939,9 +3939,10 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
 pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
-) -> Result<Point2<f64>, PcurveCertifyError> {
-    match crate::edge_nurbs::chart_foot(point, wall) {
-        Ok(foot) => Ok(foot),
+    band: Band,
+) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+    match crate::edge_nurbs::chart_foot(point, wall, band) {
+        Ok(feet) => Ok(feet),
         Err(crate::edge_nurbs::PlaneNurbsRefusal::FootPointInconclusive {
             last_distance, ..
         }) => Err(PcurveCertifyError::FittedCertificate {
@@ -4016,6 +4017,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
+        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -5675,8 +5677,12 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         E::CertificateLimb { limb, margin } => {
             return PcurveCertifyError::FittedLimb { limb, margin };
         }
-        E::UnsupportedCertificate { what } => (None, what, None, FittedEnding::NotYet),
+        E::UnsupportedCertificate { what } | E::HermiteCandidate { what } => {
+            (None, what, None, FittedEnding::NotYet)
+        }
+        E::WallImage(stop) => return PcurveCertifyError::WallImage(stop),
         E::CarrierEnclosure(refusal) => return PcurveCertifyError::CarrierEnclosure(refusal),
+        E::CarrierDomain(refusal) => return PcurveCertifyError::CarrierDomain(refusal),
         // Exhaustive BY VARIANT rather than by catch-all: a new
         // `SsiError` must be dispositioned here deliberately, and the
         // compiler is what enforces that. The hull limb raises none of
@@ -9199,12 +9205,13 @@ fn placement_terms<T: Decide>(
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
     // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores.
-    let pole = match stored {
-        Pcurve::Projected(image) => image.pole(),
-        _ => None,
+    // that same end, at the parameter the row stores, and a row read off
+    // apex ends against the image derived off those same ends.
+    let ends = match stored {
+        Pcurve::Projected(image) => image.ends_read(),
+        _ => projected::EndsRead::Stated(SingularEnds::default()),
     };
-    let derived = chart_image(carrier, Some((t0, t1)), pole, surface, band)?;
+    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -12351,7 +12358,13 @@ pub fn chart_pcurve<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, None, None, surface, band)
+    chart_image(
+        carrier,
+        None,
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve`] for an edge over `[t0, t1]`: the same image for
@@ -12370,15 +12383,23 @@ pub fn chart_pcurve_over<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, Some((t0, t1)), None, surface, band)
+    chart_image(
+        carrier,
+        Some((t0, t1)),
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve_over`] for an edge whose producer states which of its
 /// ends lie on the chart's singular set (`ends`, decided where the loop
 /// walk decides those ends' joints): a conic's projected image on a sphere
 /// reads its azimuth at a pole end off the reduced radial
-/// ([`projected::PoleEnd`], [`PoleEnd::stated`]). Every other image is
-/// [`chart_pcurve_over`]'s.
+/// ([`projected::PoleEnd`], [`PoleEnd::stated`]), and a spline carrier's
+/// on a cone at each end on the apex off its end span's reduced radial
+/// (`projected`'s module docs, "An end on the apex"). Every other image
+/// is [`chart_pcurve_over`]'s.
 ///
 /// # Errors
 ///
@@ -12394,7 +12415,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
     chart_image(
         carrier,
         Some((t0, t1)),
-        PoleEnd::stated(ends, (t0, t1)),
+        projected::EndsRead::Stated(ends),
         surface,
         band,
     )
@@ -12403,7 +12424,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
 fn chart_image<T: Decide>(
     carrier: &Curve3<T>,
     span: Option<(T, T)>,
-    pole: Option<PoleEnd<T>>,
+    ends: projected::EndsRead<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
@@ -12438,7 +12459,7 @@ fn chart_image<T: Decide>(
                 ),
             );
         }
-        return projected::project(carrier, span, surface, band)
+        return projected::project_ending(carrier, span, ends, surface, band)
             .map(|image| Pcurve::Projected(Box::new(image)))
             .map_err(|refused| {
                 general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -12454,7 +12475,7 @@ fn chart_image<T: Decide>(
         // with the class reading's cause where it was in band.
         Err(Underived::General { shown, undecided }) => match undecided {
             _ if projected::has_lane(carrier, surface) => {
-                projected::project_ending(carrier, span, pole, surface, band)
+                projected::project_ending(carrier, span, ends, surface, band)
                     .map(|image| Pcurve::Projected(Box::new(image)))
                     .map_err(|refused| {
                         general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -12479,8 +12500,8 @@ fn chart_image<T: Decide>(
 /// - a conic's or a line's projected image ([`chart_pcurve_over`]), on
 ///   its sector, its metre conversion's lever or its envelope;
 /// - a `General` image on a spline chart (`topo`'s mint, at
-///   `general_image_lane`'s rung: the degree-1 image, or the
-///   finer one its measured miss climbed to), on any bound of its miss
+///   `general_image_lane`'s: the carrier's one image on the wall), on
+///   any bound of its miss
 ///   ([`LaneImage::General`]).
 ///
 /// Read by the doors that certify an image they just derived (the
@@ -12932,16 +12953,28 @@ pub fn read_edge_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
+    edge_incidence(carrier, t0, t1, surface, band).map(drop)
+}
+
+/// [`read_edge_incidence`]'s one body: its verdict, and where the read is a
+/// line's on an analytic chart, the supremum of the line's distance from
+/// the chart over the span with its decision ([`incidence::incident_read`]).
+fn edge_incidence<T: Decide>(
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
     if surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs {
-        return read_incidence(carrier, t0, t1, surface, band);
+        return read_incidence(carrier, t0, t1, surface, band).map(|()| None);
     }
-    incidence::incident_as(
+    incidence::incident_read(
         carrier,
         surface,
         Placement::over((t0, t1), carrier, surface).edge_only(),
         band,
     )
-    .map(|_| ())
 }
 
 /// **The mint's incidence read of one point** (D3): whether `point` lies
@@ -12963,19 +12996,98 @@ pub fn read_point_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    match incidence::point_incident(point, surface, band)? {
-        Incidence::On => Ok(()),
-        Incidence::Off(margin) => Err(OffChart(
-            "the point is not on the chart: its distance from it is past the band (a point is \
-             read as a line through it in no direction, so the carrier kind named is that \
-             probe's)",
-        )
-        .with_margin(
-            OffMargin::Past(margin),
-            surface,
-            &incidence::point_probe(point),
-        )),
+    point_incidence(point, surface, band).map(drop)
+}
+
+/// [`read_point_incidence`]'s one body: its verdict, and on an analytic
+/// chart the point's distance from it with its decision
+/// ([`incidence::point_read`]).
+fn point_incidence<T: Decide>(
+    point: Point3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+    incidence::point_read(point, surface, band)?.map_err(|margin| point_off(margin, point, surface))
+}
+
+/// The refusal of a point read off the chart.
+fn point_off<T: geom_core::Real>(
+    margin: geom_core::MarginDiag,
+    point: Point3<T>,
+    surface: &Surface<T>,
+) -> PcurveCertifyError {
+    OffChart(
+        "the point is not on the chart: its distance from it is past the band (a point is read \
+         as a line through it in no direction, so the carrier kind named is that probe's)",
+    )
+    .with_margin(
+        OffMargin::Past(margin),
+        surface,
+        &incidence::point_probe(point),
+    )
+}
+
+/// **A read's held distance as a record, minted where the scalar
+/// certifies** ([`crate::Recorded`]): the distance a read decided zero,
+/// with its decision. The read itself is generic and runs at every
+/// scalar; only the record is a certify half, so a dual reads the same
+/// verdict and holds none (the `geom-core` README, DL5.3).
+struct Mint<T>(Option<(T, Decided)>);
+
+impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
+    type Record = Option<crate::Recorded<T>>;
+    type Finding = PcurveCertifyError;
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3): the
+    // clause on CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+    fn run(self) -> Result<Self::Record, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        Ok(self
+            .0
+            .map(|(value, decided)| crate::Recorded::of(value, &decided)))
     }
+}
+
+/// **[`read_edge_incidence`], its residual held where the scalar
+/// certifies**: the one read, its verdict, and on a certifying scalar the
+/// record of what it decided ([`Mint`]): for a line read on an analytic
+/// chart, the supremum of its distance from the chart over the span with
+/// how its zero was decided ([`crate::Recorded`]); `None` for every other
+/// read.
+///
+/// # Errors
+///
+/// As [`read_edge_incidence`].
+pub fn read_edge_incidence_held<T: Decide>(
+    carrier: &Curve3<T>,
+    t0: T,
+    t1: T,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
+    let held = edge_incidence(carrier, t0, t1, surface, band)?;
+    let record = T::certified(Mint(held))?;
+    Ok(record)
+}
+
+/// **[`read_point_incidence`], its residual held where the scalar
+/// certifies**: the one read, its verdict, and on a certifying scalar the
+/// record of what it decided ([`Mint`]): on an analytic chart, the point's
+/// distance from it with how its zero was decided ([`crate::Recorded`]);
+/// `None` on a spline chart.
+///
+/// # Errors
+///
+/// As [`read_point_incidence`].
+pub fn read_point_incidence_held<T: Decide>(
+    point: Point3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
+    let held = point_incidence(point, surface, band)?;
+    let record = T::certified(Mint(held))?;
+    Ok(record)
 }
 
 /// The sampled incidence test of a spline carrier: [`chart_incidence`]'s,
@@ -15247,6 +15359,53 @@ fn incidence_at<T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
+    Ok(
+        match incidence_read_at(name, surface, ts, at, slack, band)? {
+            Ok(_) => Incidence::On,
+            Err(margin) => Incidence::Off(margin),
+        },
+    )
+}
+
+/// **[`incidence_at`]'s one body**: the distance it decides and its
+/// decision where it is not read off (`Ok`), the margin where it is
+/// (`Err`). The distance is what a certifying read holds
+/// ([`Mint`]).
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn incidence_read_at<T: Decide>(
+    name: &'static str,
+    surface: &Surface<T>,
+    ts: impl IntoIterator<Item = T>,
+    at: impl Fn(T) -> Point3<T>,
+    slack: T,
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+    let charged = charged_distance(surface, ts, at, slack, band);
+    match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
+        .map_err(incidence_escalated)?
+    {
+        Decided {
+            sign: Sign::Positive,
+            margin,
+        } => Ok(Err(margin)),
+        decided => Ok(Ok((charged, decided))),
+    }
+}
+
+/// **The distance [`incidence_at`] decides**: the largest distance from
+/// the chart of the carrier's points at `ts`, less its rounding at a point
+/// scalar (the charge `incidence_at` states). Arithmetic only: it decides
+/// nothing.
+fn charged_distance<T: Decide>(
+    surface: &Surface<T>,
+    ts: impl IntoIterator<Item = T>,
+    at: impl Fn(T) -> Point3<T>,
+    slack: T,
+    band: Band,
+) -> T {
     let (farthest, reach) = farthest_at(surface, ts, at);
     // The distance is computed from coordinates rounded at the samples'
     // reach, after a move into the carrier's frame that rounded by
@@ -15281,7 +15440,7 @@ fn incidence_at<T: Decide>(
     // own arithmetic, which already holds the exact value, so the
     // distance is decided as it is, and its width is the lane's honest
     // reading.
-    let charged = match T::WITNESS {
+    match T::WITNESS {
         geom_core::Witness::Exact => farthest,
         geom_core::Witness::Inexact if farthest.is_poison() => farthest,
         geom_core::Witness::Inexact => {
@@ -15290,15 +15449,6 @@ fn incidence_at<T: Decide>(
             let zero = band.zero_width().at::<T>();
             (farthest * (T::one() - T::from_f64(2.0) * c / (farthest + zero))).max(T::zero())
         }
-    };
-    match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
-        .map_err(incidence_escalated)?
-    {
-        Decided {
-            sign: Sign::Positive,
-            margin,
-        } => Ok(Incidence::Off(margin)),
-        Decided { .. } => Ok(Incidence::On),
     }
 }
 
@@ -15318,9 +15468,10 @@ mod incidence {
     use geom_core::Band;
 
     /// The carrier's incidence test on its chart did not show it off the
-    /// chart. Built only by [`incident_as`]; it holds no margin, since
-    /// what the test measured is read only by certification (`geom-core`
-    /// DL5.3).
+    /// chart. Built only by [`incident_as`]. It holds no margin and no
+    /// distance: a residual is held only where the scalar certifies
+    /// (`geom-core` DL5.3: no dual reaches a certificate), as a record
+    /// minted from [`incident_read`]'s distance (`super::Mint`).
     #[derive(Clone, Copy, Debug)]
     pub(super) struct Incident(());
 
@@ -15499,24 +15650,36 @@ mod incidence {
 
     /// **The chart's incidence test of one point** ([`super::read_point_incidence`]):
     /// the point's distance from an analytic chart, decided by
-    /// [`incidence_over_span`](super::incidence_over_span_as) in the point's
-    /// own frame ([`anchored`]); from a spline chart, by its control hulls
-    /// (`spline_incidence`).
-    pub(super) fn point_incident<T: Decide>(
+    /// [`incidence_at`](super::incidence_at)'s body in the point's own
+    /// frame ([`anchored`]), that distance and its decision where it is not
+    /// read off; from a spline chart, by its control hulls
+    /// (`spline_incidence`), which hold no distance. `Err` is the margin of
+    /// a point read off.
+    ///
+    /// # Errors
+    ///
+    /// As [`super::read_point_incidence`].
+    pub(super) fn point_read<T: Decide>(
         point: geom_core::Point3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Incidence, PcurveCertifyError> {
+    ) -> Result<Result<Option<(T, geom_core::Decided)>, geom_core::MarginDiag>, PcurveCertifyError>
+    {
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
             if super::mutants::spline_shown_unread() {
-                return Ok(Incidence::On);
+                return Ok(Ok(None));
             }
-            return super::spline_incidence::spline_point_incidence_as(
-                "pcurve_spline_point_incident",
-                chart,
-                point,
-                band,
+            return Ok(
+                match super::spline_incidence::spline_point_incidence_as(
+                    "pcurve_spline_point_incident",
+                    chart,
+                    point,
+                    band,
+                )? {
+                    Incidence::On => Ok(None),
+                    Incidence::Off(margin) => Err(margin),
+                },
             );
         }
         let probe = point_probe(point);
@@ -15524,30 +15687,46 @@ mod incidence {
             Some((_, moved, slack, _)) => (moved, slack),
             None => (surface.clone(), T::zero()),
         };
-        super::incidence_over_span_as(
+        Ok(super::incidence_read_at(
             "pcurve_point_chart_incident",
             &moved,
-            (T::zero(), T::zero()),
+            super::sample_schedule((T::zero(), T::zero())),
             |_| geom_core::Point3::origin(),
             slack,
             band,
-        )
+        )?
+        .map(Some))
     }
 
+    /// [`incident_read`]'s verdict alone.
     pub(super) fn incident_as<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         place: Placement<T>,
         band: Band,
     ) -> Result<Incident, PcurveCertifyError> {
+        incident_read(carrier, surface, place, band).map(|_| Incident(()))
+    }
+
+    /// **The carrier's incidence test on its chart**: `Ok` where it is not
+    /// shown off, with the distance the test decided and its decision
+    /// where the read is a line's on an analytic chart (the supremum of
+    /// its distance from the chart over the span), and `None` for every
+    /// other read, a read already taken (`Placement::shown`) included.
+    pub(super) fn incident_read<T: Decide>(
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        place: Placement<T>,
+        band: Band,
+    ) -> Result<Option<(T, geom_core::Decided)>, PcurveCertifyError> {
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
-        if let Some(read) = place.shown {
-            return Ok(read);
+        if place.shown.is_some() {
+            return Ok(None);
         }
         #[cfg(test)]
         if super::mutants::skip_incidence() {
-            return Ok(Incident(()));
+            return Ok(None);
         }
         // A spline chart is a bounded patch, so the read is the span's
         // whatever the carrier ([`super::spline_incidence`]).
@@ -15559,7 +15738,7 @@ mod incidence {
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
             )? {
-                Incidence::On => Ok(Incident(())),
+                Incidence::On => Ok(None),
                 Incidence::Off(margin) => Err(OffChart(
                     "the carrier's points are not on the spline chart (a sample's distance from \
                      its control hulls is past the band)",
@@ -15589,13 +15768,12 @@ mod incidence {
                 } else {
                     (T::zero(), T::tau())
                 };
-                return cone_conic_incidence(carrier, surface, turn, slack, band)
-                    .map(|()| Incident(()));
+                return cone_conic_incidence(carrier, surface, turn, slack, band).map(|()| None);
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
                 return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(|()| Incident(()));
+                    .map(Some);
             }
             (_, Surface::Sphere { .. }) => (
                 SPHERE_INCIDENT,
@@ -15626,7 +15804,7 @@ mod incidence {
             (false, Some(super::RevolvedTube::Ring) | None) => (T::zero(), T::tau()),
         };
         match chart_incidence(name, carrier, surface, turn, slack, band)? {
-            Incidence::On => Ok(Incident(())),
+            Incidence::On => Ok(None),
             Incidence::Off(margin) => {
                 Err(OffChart(off_why).with_margin(super::OffMargin::Past(margin), surface, carrier))
             }
@@ -15644,10 +15822,26 @@ mod incidence {
         span: (T, T),
         slack: T,
         band: Band,
-    ) -> Result<(), PcurveCertifyError> {
+    ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
+        super::incidence_read_at(
+            "pcurve_line_chart_incident",
+            surface,
+            line_params(line, surface, span),
+            |t| carrier.eval(t),
+            slack,
+            band,
+        )?
+        .map_err(|margin| line_off(margin, surface, carrier))
+    }
+
+    /// **The parameters a line's distance from the chart can peak at over
+    /// `span`**: its ends and the critical parameters between
+    /// ([`super::line_incidence`]), so the farthest of them is the
+    /// distance's supremum.
+    fn line_params<T: Decide>(line: &geom::Line<T>, surface: &Surface<T>, span: (T, T)) -> Vec<T> {
         let (t0, t1) = span;
         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
         //   sample schedule's fraction: a line's critical parameter read at its data's middles, a
@@ -15663,21 +15857,20 @@ mod incidence {
         } else {
             inner
         };
-        match super::incidence_at(
-            "pcurve_line_chart_incident",
-            surface,
-            [t0, t1].into_iter().chain(inner),
-            |t| carrier.eval(t),
-            slack,
-            band,
-        )? {
-            Incidence::Off(margin) => Err(OffChart(
-                "the line's points are not on the chart (its distance from the chart is past \
-                 the band somewhere in its span)",
-            )
-            .with_margin(super::OffMargin::Past(margin), surface, carrier)),
-            Incidence::On => Ok(()),
-        }
+        [t0, t1].into_iter().chain(inner).collect()
+    }
+
+    /// The refusal of a line read off the chart.
+    fn line_off<T: geom_core::Real>(
+        margin: geom_core::MarginDiag,
+        surface: &Surface<T>,
+        carrier: &Curve3<T>,
+    ) -> PcurveCertifyError {
+        OffChart(
+            "the line's points are not on the chart (its distance from the chart is past the \
+             band somewhere in its span)",
+        )
+        .with_margin(super::OffMargin::Past(margin), surface, carrier)
     }
 
     /// [`general_lane`] for a class reading that landed in band: the
@@ -16085,10 +16278,16 @@ mod analytic_image_rows;
 mod analytic_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+mod apex_end_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod bisected_reads_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod by_turn_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod carrier_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod circle_lane_rows;
@@ -16106,9 +16305,6 @@ mod cylinder_line_rows;
 mod ellipse_lane_rows;
 #[cfg(test)]
 mod frame_cost;
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod general_climb_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod harmonic_sup_rows;

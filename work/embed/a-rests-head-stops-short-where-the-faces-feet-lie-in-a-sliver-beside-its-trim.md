@@ -117,7 +117,7 @@ The design:
    surface, each boundary edge's curve, each vertex. A piece is within
    the level of a stratum where its feet on that stratum's carrier are
    decided on the stratum (a vertex trivially; an edge's foot
-   parameters within its span past the end vertices' error; the
+   parameters within its span, past the brackets of its two ends; the
    surface Inside its trim by item 2) and the enclosure of its distance
    to the carrier is within the level. "Both ends suffice" by convexity
    is how that enclosure is made exact for a straight piece against a
@@ -125,9 +125,23 @@ The design:
    chart-box arm and `foot_on`'s guessed point go; the Lipschitz arm
    stays last. A carrier with no closed-form foot keeps the Lipschitz
    arm and, with item 1, refuses honestly on budget.
+   *Why the ends' brackets and not the end vertices' error*, as this
+   item first said: an edge is its stored curve over its stored span, so
+   a foot past the bracket is a point of the edge whatever its end
+   vertex's error, and the reading only takes the distance to that
+   point from above. Item 2's placement adds the error because it reads
+   which side of the trim a set lies on, which a trim off by that much
+   can turn. An edge's or a vertex's residual off the face's carrier is
+   the model's precision, held by the `ε` of the head's level.
 4. **The sibling** (`a-rest-parted-from-the-other-face-only-through-its-trim-…`)
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
+   Open here (PR 9713's review): on a plane face with a straight part,
+   `by_placement` still runs after `by_projection` leaves it undecided,
+   and what it decides there that the projection does not is this
+   row's question. A piece off the carrier is placed only at a reach of
+   at least its height: `cell_region::Near`'s premise, checked from
+   above.
 
 Expected: the taper's head passes the stop's error in about 17 cuts and
 reaches its leave at 0.22 in log cuts; both junction shapes reach their
@@ -218,10 +232,10 @@ margin. See
 
 `part_distance::piece_within` reads the other face's closure in three
 strata, cheap first, then the middle:
-- **a vertex** (`off_vertex`): a straight piece by its ends, a curved one
-  by its enclosure;
-- **a boundary edge** (`off_edge`), where the piece's feet lie strictly
-  inside the edge's span, past its end vertices' brackets
+- **a vertex** (`farthest_from_vertex`): a straight piece by its ends, a
+  curved one by its enclosure;
+- **a boundary edge** (`farthest_from_edge`), where the piece's feet lie
+  strictly inside the edge's span, past its ends' brackets
   (`inside_span`):
   - a line: a straight piece by both ends (feet and distance are affine
     and convex); a curved one by the mean value of its foot parameter
@@ -230,26 +244,56 @@ strata, cheap first, then the middle:
     mean value (`ρ′ = ρ̂ · c′`); the feet's directions in the arc's
     sector;
   - any other carrier (an ellipse, a spline): none;
-- **the surface** (`on_surface`): the distance to the carrier within the
-  level (`off_surface`: a straight piece over a plane by its ends, any
-  other by the mean value of each signed form), and the feet placed
-  `Inside` by `cell_region::near_region_lifted`. A straight piece over a
-  plane is placed by its projection at no reach (`plane_feet`, which
-  `by_projection` now shares); any other piece by itself, at its
-  distance;
+- **the surface** (`within_by_surface`): the distance to the carrier
+  within the level (`farthest_from_carrier`: a straight piece over a
+  plane by its ends, any other by the mean value of each signed form),
+  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  straight piece over a plane is placed by its projection (`plane_feet`,
+  which `by_projection` shares); any other piece by itself. Either is
+  read at its own distance to the carrier, the bound `Near`'s premise is
+  checked with (`piece_farthest_from_carrier`);
 - **last, about the middle**: the middle's distance to a vertex, to a
   line's or circle's foot in its span, or to the station the point door
   places, plus the piece's reach.
 
-The station arm, the plane chart-box arm and `foot_on` are gone.
+The mean value has one home, `Stretch::mean`, its step rounded outward;
+the carrier's signed forms over a piece are read by it once
+(`forms_along`), from above for a head and `Near`'s premise and from
+below for a part's floor (`off_carrier_along`).
 
-**A defect found on the way, in item 4's projection.** A projection
-whose chord is about as short as its ends' enclosures are wide was read
-as a line with no decided direction, so it was placed `Undecided`.
-`plane_feet` now reads such feet as the hull of the two ends whenever the
-chord's length is not decided within a factor of two. Without that fix,
-twelve of the pyramid's apex heads crept toward their leave by a few ulps
-per piece and spent `RUN_CUTS`.
+The station arm, the plane chart-box arm and `foot_on` are gone.
+`foot_on` gave the middle arm a point of an ellipse edge, and nothing
+does now. No reach was lost with it on the lens section, whose ellipse
+edge is the one the baseline reads: at f64 its head against the other
+plane stops at parameter `2.0755e-8` before and after, in all four poses,
+which is a chord of `1.1e-8` (the radius is 0.53), the vertex's reach.
+The baseline's `2.1e-8` in table (a) is that parameter, not a chord.
+
+**A defect found on the way, in item 4's projection.** `plane_feet` read
+a projection as a hull only where its chord's length was not decided
+above zero, and as a line otherwise. Twelve of the pyramid's apex heads
+then spent `RUN_CUTS` on the last stretch before their leave. Traced
+there: a piece's feet's chord is about `1.4e-15` long at most and its low
+end reads `1e-24` to `5e-23`, so its line's direction is known no better
+than to a factor of `1e8` and the piece is undecided; its halves' low
+ends read zero, so they are hulls and pass. The head advances one such
+half at a time. Reading no hull at all does not stall: the halves fail
+too, and the head stops at the floor. `plane_feet` now reads the hull
+wherever the length is not decided within a factor of two. The factor is
+a choice. The pyramid's heads at `s = 1e-3`, f64, by the factor:
+
+| Factor | Heads' stops | Heads' cuts |
+|---|---|---|
+| 1.01, 1.1 | 144 `Floor` | 10348 |
+| 2 | 144 `Floor` | 10352 |
+| 10 | 144 `Floor` | 10472 |
+| 100 | 144 `Floor` | 11708 |
+| 1e6 | 8 `Cuts`, 136 `Floor` | 51412 |
+| the low end at zero (as it was) | 12 `Cuts`, 132 `Floor` | 58556 |
+| no hull | 144 `Floor` | 10348 |
+
+A factor of one, always the hull, reads a long piece by its box and
+loses the sliver: the taper's rows are red.
 
 Measured at opt-level 1, f64, with the rest ask not wired (`rest_census`
 reads every rest). Head cuts and seconds, before (48f75dc8b6) and after:
@@ -257,16 +301,16 @@ reads every rest). Head cuts and seconds, before (48f75dc8b6) and after:
 | Body | Heads' cuts | Heads' time | Rests' time | Rests |
 |---|---|---|---|---|
 | cube | 3168 → 3168 | 0.064 → 0.021 s | 0.000 → 0.000 s | 48 Clear |
-| pyramid s=1e-3 | 10196 → 10348 | 0.285 → 1.045 s | 0.007 → 0.006 s | 144 Clear |
-| pyramid s=1e-6 | 10048 → 10314 | 0.291 → 0.754 s | 0.007 → 0.006 s | 144 Clear |
-| neck 100 band | 3160 → 3152 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
+| pyramid s=1e-3 | 10196 → 10352 | 0.285 → 1.045 s | 0.007 → 0.006 s | 144 Clear |
+| pyramid s=1e-6 | 10048 → 10322 | 0.291 → 0.754 s | 0.007 → 0.006 s | 144 Clear |
+| neck 100 band | 3160 → 3180 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
 | neck 0.5 band | 3180 → 3176 | 0.128 → 0.080 s | 0.002 → 0.002 s | 40 Clear, 8 InBand |
-| tongue | 6130 → 5700 | 0.225 → 0.397 s | 0.002 → 0.002 s | 84 Clear |
+| tongue | 6130 → 5698 | 0.225 → 0.397 s | 0.002 → 0.002 s | 84 Clear |
 
 The pyramid's heads cost about three times as much per cut: each piece
 the surface stratum reads is placed by a near run per stop of the wall.
 
-The taper's head on `5v1` against `P` (`the_tapers_heads_measured`):
+The taper's head on `5v1` against `P`:
 
 | Taper | Before | After |
 |---|---|---|
@@ -300,15 +344,28 @@ ellipse, which has no closed-form foot, so only the Lipschitz arm reads
 it. With item 1 that rest refuses on its budget. The ellipse read
 against the cap reaches `2.4e-4` through the rim circle's arm and clears.
 
-Rows: `part_distance::rows::a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
-`…::a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`,
-and `near_run_bodies` `the_tapers_head_reaches_where_its_edge_leaves_the_level`
-and `the_turned_tapers_head_reaches_…`. Mutants:
-- the surface arm read without the placement: caught (the face row);
-- an edge's span check dropped: caught (both rows);
-- "both ends" read on a circle: caught (the edge row's chord);
-- the Lipschitz arm moved first: survived. Every arm is sound, so the
-  order moves only the cost. The taper's cuts are unchanged at 313.
+Rows, each with the guards it turns red on:
+- `part_distance::rows::a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`:
+  the span check, the ends' brackets read at their near sides, either
+  mean-value step against a line, "both ends" read on a circle, the
+  circle's height, the arc's sector;
+- `…::a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`:
+  the vertex read about the middle, the span check, a curved piece's
+  feet across an edge's end, the placement left out or its `Undecided`
+  taken as `Inside`, a wall's ruling placed at no reach;
+- `…::an_edges_heads_end_where_it_leaves_the_level_and_its_rest_runs_between_them`,
+  read on the described cube's top through the engine's own region door:
+  a straight piece over a plane read at its middle;
+- `near_run_bodies` `the_tapers_head_reaches_where_its_edge_leaves_the_level`
+  (as built, and `P`'s chart turned 45°) and `the_turned_tapers_head_…`:
+  the same, and a head read past its leave by more than the body's own
+  rounding;
+- `rest_rows` `every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`:
+  every head stops at the floor, and the heads' cuts, which hold
+  `plane_feet`'s hull.
+
+Moving the middle arm first turns no row red: every arm is sound, so the
+order moves only the cost.
 
 Items 1 and 4 are not this build's: item 1 is the 9669 fix lane's, item
 4 is built on `embed/rest-trim-bound`.

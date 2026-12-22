@@ -438,7 +438,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 
@@ -728,7 +730,8 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
+        quadrature_rounds, read_points, region_carries_of, shell_references,
+        volume_role_door_reading, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]
@@ -1637,7 +1640,7 @@ pub use loop_joints::{
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1701,7 +1704,7 @@ pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
     census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
     census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest,
+    record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};

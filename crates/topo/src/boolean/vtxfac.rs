@@ -871,19 +871,25 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, band)?;
     let n = sectors.len();
-    // At a cone's apex on a curved face the corner is subdivided by the
-    // face's tangent plane, and each germ is the face pair's section
-    // node's (C5): it rides the arc the node lists along the ruling,
-    // so the section's curving off the ruling is the arc's, not read
-    // here. A spline face hands no tangent-plane datum, and an apex no
-    // node of a carried section reads (`node::apex_node`: a touch, as a
-    // cylinder wall resting there makes,
-    // `a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`; or a
-    // pair the value reads elsewhere, as a ball centred on the cone's
-    // axis) has no arc to leave along: both refuse C5's typed refusal,
-    // naming the pierced kind.
-    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane
-        && sectors.iter().any(|s| s.apex().is_some());
+    // At a cone's apex the corner is subdivided by the pierced face's
+    // tangent plane, and each germ is the face pair's section node's
+    // (C5): it rides the arc the node lists along the ruling, so on a
+    // curved face the section's curving off the ruling is the arc's,
+    // not read here. A spline face hands no tangent-plane datum, and on
+    // a curved face an apex no node of a carried section reads
+    // (`node::apex_node`: a touch, as a cylinder wall resting there
+    // makes, `a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`;
+    // or a pair the value reads elsewhere, as a ball centred on the
+    // cone's axis) has no arc to leave along: both refuse C5's typed
+    // refusal, naming the pierced kind. A plane through the apex reads
+    // the node where its section is the two generators crossing there
+    // (`geom_brep::PlaneConeSection::ApexLinePair`); a plane whose
+    // section holds no node there (its one tangent generator, or the
+    // apex alone) has no arc to leave along, and each germ there takes
+    // its own branch (`join::germ_branch`), which refuses typed where
+    // the section carries nothing.
+    let at_apex = sectors.iter().any(|s| s.apex().is_some());
+    let curved_apex = pierced_bend.shape() != super::sectors::FaceShape::Plane && at_apex;
     // The face pair of a sector's face and the pierced face, A's first.
     let pair_of = |face| match piercing {
         Operand::A => ((orbit_body, face), (pierced_body, contact.face)),
@@ -891,16 +897,21 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     };
     // Each apex sector's node, by sector, read once.
     let mut apex_nodes = vec![None; n];
-    if curved_apex {
-        if n_analytic.is_none() {
+    if at_apex {
+        if curved_apex && n_analytic.is_none() {
             return Err(unbuilt());
         }
         for (t, s) in sectors.iter().enumerate() {
             if s.apex().is_none() {
                 continue;
             }
-            let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
-            apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
+            if curved_apex {
+                let node = super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
+                apex_nodes[t] = Some(node.ok_or_else(unbuilt)?);
+            } else if apex_line_pair(&declared.sections, pair_of(s.face)) {
+                apex_nodes[t] =
+                    super::node::apex_node(&declared.sections, pair_of(s.face), p, band)?;
+            }
         }
     }
     // The pierced face's smallest radius of curvature within each
@@ -1429,8 +1440,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     }
                     // A face reaching an apex is analytic (a spline face
                     // refuses there above), so its normal is the analytic
-                    // one; on a curved face this ruling is the node ray's
-                    // approximant, which the germ below replaces.
+                    // one; this ruling names the node ray the germ below
+                    // leaves along, its approximant on a curved face.
                     (false, _, Some(apex)) => {
                         let plane = n_analytic.ok_or(BooleanError::ClassificationInvariant {
                             what: "a pierced face at a cone's apex has no analytic normal",
@@ -1449,10 +1460,10 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         // The germ's branch is its site's reading on the pair's section,
         // the plane the sweep found it on included.
-        // At a cone's apex on a curved face the germ is the node's: the
-        // arc the pair's section lists leaving the apex along the ruling
-        // read above, and that arc's ray (C5: a germ leaving a node is
-        // minted from its arc end).
+        // At a cone's apex the germ is the node's: the arc the pair's
+        // section lists leaving the apex along the ruling read above, and
+        // that arc's ray (C5: a germ leaving a node is minted from its
+        // arc end).
         let (dir, branch) = if let Some(node) = apex_nodes[t] {
             let (branch, ray) = super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
             (Leaned::upright(ray), branch)
@@ -1462,14 +1473,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 (orbit_body, pierced_body),
                 piercing,
                 cells,
-                (p, dir.dir),
+                p,
                 band,
             )?;
             (dir, branch)
         };
-        if on_wall[t].is_none() && !tangent[t] && s.apex().is_some() && !curved_apex {
-            apex_germ_on_a_line(cells.1, branch)?;
-        }
         // The plane the sweep found the pierce a root of and the arc the
         // site reads on are one ellipse's: the datum is that plane's
         // normal, the arc's carrier lies in it.
@@ -2058,7 +2066,8 @@ fn ring_struts<T: Decide>(
 
 /// **A node of a pair's section, built** (the sibling of the pierce
 /// ring, [`mint_ring`]): the node the section value lists (`node`, C5),
-/// which the walls are tangent at, with a site in each operand
+/// which the two faces are tangent at (cylinder walls, cone sides or
+/// spheres, `node::holds_nodes`), with a site in each operand
 /// ([`NodeSide`]). An operand with no vertex there takes a ring vertex in
 /// its face ([`ring_vertex_in`]); an operand's own vertex there (a seam
 /// or a rim through the node) is its site, and the null edges land in
@@ -2086,14 +2095,14 @@ fn ring_struts<T: Decide>(
 ///
 /// **The runs** are the arcs of a site's fan the partner's material
 /// moves, each from its start germ to its end ([`fan_runs`]): in B's turn
-/// about its outward normal, A's reversed where the walls' senses differ.
-/// Which side of a wall is its solid's material is the face's sense:
-/// its outward normal against `n̂`, read once per wall
+/// about its outward normal, A's reversed where the faces' senses differ.
+/// Which side of a face is its solid's material is the face's sense:
+/// its outward normal against `n̂`, read once per face
 /// ([`super::node::wall_sense`]). Where neither operand has a vertex at
 /// the node the runs are the node's two ([`node_runs`]). Two rings hang
 /// their struts by one tree ([`ring_struts`]), ordered about B's normal,
 /// A's facing each germ with the other half of its strut from B's, as a
-/// held pierce's strut does ([`faces_holding_pierce`]); where the walls'
+/// held pierce's strut does ([`faces_holding_pierce`]); where the faces'
 /// senses differ A's normal at the node is B's reversed, so A's null
 /// edges read each run in A's own turn: from B's end germ, In. `arm`
 /// meters the germs' order.
@@ -2128,7 +2137,6 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
             Point3<T>,
-            Vec3<T::Value>,
         ) -> Result<SectionPick, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
@@ -2139,20 +2147,22 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let point = node.point;
     let lead = (sides.0.lead()?, sides.1.lead()?);
     let invariant = |what| BooleanError::ClassificationInvariant { what };
-    // Each wall's outward normal at the node, which it lies on.
+    // Each face's outward normal at the node, which it lies on.
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
         match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
             Ok(Ok(n)) => Ok(n.vec()),
-            // A node's faces are cylinder walls (`node::is_wall`), which
-            // have an arm at every point off the axis, so a declined normal
-            // here is a torn record whatever the reason.
+            // A node's faces are cylinder walls, cone sides and spheres
+            // (`node::holds_nodes`), each a surface the normal door reads
+            // (a cone's apex, which it refuses, is never a node this pass
+            // mints), so a declined normal here is a torn record whatever
+            // the reason.
             Ok(Err(_)) => Err(invariant("a node's face has no outward normal")),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
         }
     };
     let normal = outward(Operand::B, b, lead.1)?;
-    // Each wall's sense: its outward normal along the node's normal or
-    // against it, the walls being tangent there.
+    // Each face's sense: its outward normal along the node's normal or
+    // against it, the faces being tangent there.
     let along = |operand, body: &Body<T>, face| -> Result<bool, BooleanError> {
         super::node::wall_sense(outward(operand, body, face)?, node.normal, arm, band)
     };
@@ -2395,7 +2405,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir),
-                    trace(faces, (la, lb), point, dir)?,
+                    trace(faces, (la, lb), point)?,
                 )
             }
             NodeGerm::CapLine => {
@@ -3381,10 +3391,10 @@ fn site_fan<T: Decide>(
     })
 }
 
-/// **Whether `operand`'s wall lies inside the partner's wall's material
-/// in sector `q` of a node.** `sectors` are the runs'
-/// ([`node_run_sectors`]), where B's wall is inside A's material; A's is
-/// inside B's in the other two where the walls' outward normals are one
+/// **Whether `operand`'s face lies inside the partner's material in
+/// sector `q` of a node.** `sectors` are the runs'
+/// ([`node_run_sectors`]), where B's face is inside A's material; A's is
+/// inside B's in the other two where the faces' outward normals are one
 /// (`agree`), and in the runs' where they are opposed.
 fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> bool {
     let in_run = sectors.contains(&q);
@@ -3395,7 +3405,7 @@ fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> 
 }
 
 /// **The sectors a node's two runs lie in** ([`node_runs`]): the two
-/// opposite sectors of B's wall inside A's material, by index in the
+/// opposite sectors of B's face inside A's material, by index in the
 /// rays' turn about the node's normal.
 fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
@@ -3408,7 +3418,7 @@ fn node_run_sectors<T: geom_core::Real>(
 
 /// **A node's two runs**, each its start and end ray by index in the
 /// rays' turn about the node's normal ([`geom_brep::SectionNode::ray_index`]):
-/// the two opposite sectors of B's wall inside A's material, where B
+/// the two opposite sectors of B's face inside A's material, where B
 /// stands on the side of A that A's outward normal points away from
 /// (`a_along`: A's outward normal is the node's normal), each starting
 /// at its sector's bound counterclockwise of the other about B's outward
@@ -3864,7 +3874,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 (piercing_body, pierced_body),
                 piercing,
                 cells,
-                (p, Leaned::of_line(int).dir),
+                p,
                 band,
             )?,
             on,
@@ -4337,28 +4347,22 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// **A pierce germ at a cone's apex rides a line of its pair's one
-/// reading.** Its direction is a section ruling read off the sector's
-/// own plane and reach ([`pierce_apex_germ`],
-/// `chord_join::apex_section_ruling`), a reading of the pair beside the
-/// glue door's one ([`super::join::germ_branch`]). A germ inside a face
-/// of each operand whose branch names no line is a ruling the pair's
-/// reading reads as no line pair: the two readings disagree, refused as
-/// a desync rather than matched on either. A germ along an edge rides
-/// the edge's curve, and names no line.
-pub(super) fn apex_germ_on_a_line(
-    loci: (super::Locus, super::Locus),
-    branch: SectionPick,
-) -> Result<(), BooleanError> {
-    match (loci, branch) {
-        ((super::Locus::InFace(_), super::Locus::InFace(_)), SectionPick::Only) => {
-            Err(BooleanError::JoinDesync {
-                what: "a pierce germ at a cone's apex runs along a section ruling where its \
-                       pair's one reading reads no line pair",
-            })
-        }
-        _ => Ok(()),
-    }
+/// **Whether the face pair `(a, b)`'s held section is the two
+/// generators a plane through a cone's apex cuts**
+/// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
+/// pose whose apex is a node.
+pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (a, b): super::node::FacePair<'_, T>,
+) -> bool {
+    matches!(
+        sections.held(a, b),
+        Some(Ok(section)) if matches!(
+            section.pose(),
+            geom_brep::PairPose::PlaneCone(pose)
+                if matches!(pose.section(), geom_brep::PlaneConeSection::ApexLinePair { .. })
+        )
+    )
 }
 
 /// A germ's direction with its lean, and its arm, as [`germ_order`]
@@ -4380,8 +4384,7 @@ type Germ<T> = (
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
-/// pierce point `p` along the germ's direction `dir`, with the piercing
-/// and pierced bodies in that order.
+/// pierce point `p`, with the piercing and pierced bodies in that order.
 fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (piercing_body, pierced_body): (&Body<T>, &Body<T>),
@@ -4390,22 +4393,23 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    (p, dir): (geom_core::Point3<T>, Vec3<T::Value>),
+    p: geom_core::Point3<T>,
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
     };
-    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, (p, dir), band)
+    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, p, band)
 }
 
 /// A germ as the join reads it: its unit direction alone. Its lean
 /// stays here, since the join's readings of it (`bool_join_facing`
-/// against a chord along its own line, `rotational_sense` against its
-/// conic's radius) decide at their full magnitude, the chord's length or
-/// the radius: a face line's turn `α` (up to `δ / sin φ`) moves them by
-/// `α²/2` of it, not by `α`.
+/// against a chord along its own line, `bool_join_foot_heading` and
+/// `bool_join_edge_heading` against its carrier's tangent) decide at
+/// their full magnitude, the chord's length or the carrier's scale: a
+/// face line's turn `α` (up to `δ / sin φ`) moves them by `α²/2` of it,
+/// not by `α`.
 fn half_germ<T: geom_core::Real>(
     he: HalfEdgeKey,
     ((faces, loci), line, branch): Germ<T>,

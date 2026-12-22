@@ -34,3 +34,6 @@ on its boundary (the face reading's interior crossings read
 Checked and not this shape: `curved_lane_spline_rows.rs`
 `twin_on_the_carrier` (~327) and `cone_frame_rows.rs` `apex_pair`
 (~752) re-label onto an analytic carrier, not a spline patch.
+
+- 2026-12-18 (`sectcone/plane-cone-on-the-value`): `cone_frame_rows.rs` is
+  deleted; its `apex_pair` lives on in `plane_cone_carried_rows.rs`.

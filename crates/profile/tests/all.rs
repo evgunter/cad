@@ -166,6 +166,8 @@ mod path_program;
 mod path_property;
 #[path = "pen.rs"]
 mod pen;
+#[path = "prefix_emission.rs"]
+mod prefix_emission;
 #[path = "r1_bool11_review_probes.rs"]
 mod r1_bool11_review_probes;
 #[path = "r2_bool11_review_probes.rs"]
@@ -245,5 +247,9 @@ mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
 
+#[path = "a_one_circle_loop_is_read_as_its_disc_only_when_simple.rs"]
+mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
 #[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
 mod a_recorded_radial_points_at_its_own_vertex;
+#[path = "circle_disc_containment_review.rs"]
+mod circle_disc_containment_review;

@@ -15,48 +15,55 @@ goes as it is and the lever is not shortened there. Which point of the
 plane the projection is taken about is a means question.
 
 **What is wrong.** `part_distance::by_projection`
-(`crates/topo/src/clearance/part_distance.rs:538`) projects a straight
-part onto a plane face's carrier through the carrier's frame:
-`p − n·((p − o)·n)` (`:549`). At the `Interval` scalar the normal `n`
-carries a width, so each projected point is about as wide as that
-width times the lever `|p − o|` from the frame's origin. Where the lever
-is long and a rest's margin past the trim's certified error is small,
-the projection is as wide as the margin, and
-`cell_region::near_region_lifted` cannot clear the stop. The rest then
-reads `Undecided Floor`.
+(`crates/topo/src/clearance/part_distance.rs`, `by_projection`)
+projects a straight part onto a plane face's carrier through the
+carrier's frame: `p − n·((p − o)·n)` (its `project` closure). At the
+`Interval` scalar the normal `n` carries a width, so each projected
+point is about as wide as that width times the lever `|p − o|` from
+the frame's origin. Where the lever is long and a rest's margin past
+the trim's certified error is small, the projection is as wide as the
+margin, and `cell_region::near_region_lifted` cannot clear the stop.
+The rest then reads `Undecided Floor`.
 
-**Measured.** The slotted pyramid at `s = 1e-4`, `Interval`,
-`CAD_TOLERANCE_EPS=1e-12`: edge `9v1` from `(-1, -1, 0)` to the apex,
-read against face `6v1`, from faces `1v1` and `3v1`.
-- Face `6v1`'s stops carry `StopError::Certified(1.0017e-12)`.
-- The heads finished, stopped at the floor 1.14e-11 from the apex. The
-  rests' trim distance, 1.09998e-11, passes the band.
-- The part's own ends are tight: at most 3e-15 wide.
-- Their projections onto `6v1`'s plane are 4.4e-12 to 6.4e-12 wide,
-  and the chart `uv` of the middle as wide.
-- The set's reach (the station's distance from the projection) is
-  3.8e-12 to 6.3e-12. The projection's distance to the failing stops is
-  4.49e-12, a margin of 3e-12 to 4e-12 past the error, which the reach
-  swallows.
-- From a head at two bands both rests clear, and at `f64`, and at 1e-9
-  and 1e-6, every rest clears.
+**Measured: the limit goes as `s·ε`.** On the slotted pyramid
+(half-width `s`), the slot wall's normal is about `2.6e-16 / s` wide at
+`Interval`, whatever ε is; the rests' margin past the stop's error goes
+as ε. So the projection's width meets the margin at a fixed `s·ε`.
+- R1's trace (PR 9713's first review, `P_TRACE`, ε = 1e-12): the
+  failing face's normal is 2.6e-12 wide in `y` at `s = 1e-4`, and
+  2.6e-13 at `s = 1e-3`; every other face's about 1e-15.
+- R2's trace (the second review, `PLACEMENT_TRACE`, ε = 1e-12,
+  `s = 1e-4`): `off` = `within` = 4.78e-12, the projected ends 5.9e-12
+  to 9.3e-12 wide, the run's low end to the failing stops 4.49e-12
+  and its high end 1.10e-11, the error `Certified(1.0017e-12)`.
+- The fix pass's sweep (`embed/rest-trim-bound`, the row's stand-down
+  lifted, opt level 1), rests not clear of 144 at `Interval`:
 
-**Tried, neither moved it** (saved, not committed):
-- Refining the near run that reads the station's distance from the
-  projection before its high end is read:
-  `~/.local/share/cad-work/rest-of-an-edge/station-offset-fix.patch`
-  (the implementer's scratch on that session's box). The reach is
-  unchanged: the reading was not loose, the projection is wide.
-- Reading the station's distance against the projection's own middle,
-  a point of the piece (`Near::at`):
-  `~/.local/share/cad-work/rest-of-an-edge/near-at-offset-variant.patch`.
-  The reach is unchanged for the same reason: the middle's projection
-  is itself about 5e-12 wide.
+| ε \ s | 1e-3 | 1e-4 | 1e-5 | 1e-6 |
+|---|---|---|---|---|
+| 1e-9 | 0 | 0 | 0 | 0 |
+| 1e-10 | 0 | 0 | 0 | 2 |
+| 1e-11 | 0 | 0 | 2 | 4 |
+| 1e-12 | 0 | 2 | 4 | 4 |
+| 3e-13 | 0 | 4 | 4 | 4 |
+
+  Red at `s·ε ≤ 1e-16`, green from `3e-16` (the 1e-9, 1e-6 cell is
+  the first review's, from its delta check). At `f64` every cell of the
+  same table is 0. Each red is `Undecided`, never a wrong `Clear`.
+- The first trace (the lane, 2026-12-20, ε = 1e-12, `s = 1e-4`, edge
+  `9v1` from `(-1, -1, 0)` to the apex read against face `6v1`): the
+  part's own ends at most 3e-15 wide, their projections onto `6v1`'s
+  plane 4.4e-12 to 6.4e-12 wide; the set's reach 3.8e-12 to 6.3e-12
+  against a margin of 3e-12 to 4e-12 past the error. Refining the near
+  run that reads the station's distance, and reading that distance
+  against the projection's own middle, each left the reach where it
+  was: the reading is not loose, the projection is wide.
 
 **What it holds back.**
-`rest_rows::{at_f64,at_interval}::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
-(`crates/topo/src/rest_rows/rows.rs:251`) stands down under ε = 1e-10
-and names this. Lifting the stand-down is this row's test.
+`rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`
+(`crates/topo/src/rest_rows/rows.rs`) stands down each half-width whose
+`s·ε` is under `PROJECTION_WIDTH_LIMIT` (1e-15), at `Interval` only.
+Lifting that stand-down is this row's test.
 
 **A direction, not settled.** Take the projection about a point of the
 plane near the part, which shortens the lever. That point must itself

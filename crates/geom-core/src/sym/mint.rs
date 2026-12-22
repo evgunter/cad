@@ -38,6 +38,16 @@
 //! another by any other route has no such argument: nothing in the
 //! tree does it.
 //!
+//! **A place's node carries its number beside its name**
+//! ([`crate::Real::from_place`]), and its indeterminate is keyed by both
+//! (the node's own id). So a name two sessions bound to two numbers is two
+//! nodes and two unknowns wherever they meet, and every reading of a
+//! place's number (the read door's first-order walk, its form
+//! enclosure, the point reading) takes it from the node, never from
+//! the name. The argument above is then not what keeps a place's
+//! number right: a place carried between sessions by any route is read
+//! at the number it was minted with.
+//!
 //! **The names are the same in every replay (D9).** A name is a hash of
 //! the scope's words and a count, and the count is advanced by the
 //! order ONE scope mints in: a session keeps its walks on the thread

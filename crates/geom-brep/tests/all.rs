@@ -60,6 +60,8 @@ mod a_conic_images_channels_are_checked_before_they_are_read;
 mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
+#[path = "a_plane_against_a_cone_is_built_on_the_section_value.rs"]
+mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
 #[path = "a_plane_is_read_wherever_it_is_stated.rs"]
@@ -330,6 +332,8 @@ mod s81_one_rim_level_rule;
 mod sketch_segment_restriction;
 #[path = "span_meter_dim_twins.rs"]
 mod span_meter_dim_twins;
+#[path = "spans_of_one_spline.rs"]
+mod spans_of_one_spline;
 #[path = "sphere_torus_ssi.rs"]
 mod sphere_torus_ssi;
 #[path = "spline_pair_any_carrier.rs"]

@@ -2437,6 +2437,15 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
+    /// carrier's distance from the vertex at its start and at its end,
+    /// each with how its zero was decided: the certificate's endpoint
+    /// pinning. Certificate interior: a
+    /// certificate is built only where the scalar certifies, so no number
+    /// here carries a derivative (the `geom-core` README, DL5.3). Not in
+    /// the `Debug` form, whose bytes the replay pins read: they are
+    /// folded into [`Self::max_residual`].
+    ends: [crate::Recorded<T>; 2],
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
     /// description.
@@ -2448,6 +2457,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let Self {
             samples,
             max_residual,
+            ends: _,
             locus: _,
         } = self;
         f.debug_struct("Certificate")
@@ -2466,6 +2476,14 @@ impl<T: Real> Certificate<T> {
     #[must_use]
     pub fn locus(&self) -> Option<&LocusCertificate<T>> {
         self.locus.as_ref()
+    }
+
+    /// **The end pins, held** (`[start, end]`, the carrier's parameter
+    /// order): each the carrier's distance from its vertex at
+    /// that end, with how its zero was decided.
+    #[must_use]
+    pub fn ends(&self) -> [crate::Recorded<T>; 2] {
+        self.ends
     }
 }
 
@@ -3009,7 +3027,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// stored there. An `OnPair` on a plane × NURBS pair whose wall is
     /// that surface certifies its wall side through that image as it
     /// stands, rather than one derived here
-    /// ([`crate::plane_nurbs_incidence`]); any other description ignores
+    /// ([`crate::plane_nurbs_incidence`]): an image its certificate
+    /// refuses definitely refuses the edge
+    /// ([`crate::PlaneNurbsRefusal::StatedImage`]), so `Ok` never covers
+    /// a stated image that was refused. Any other description ignores
     /// it.
     ///
     /// # Errors
@@ -4768,9 +4789,8 @@ pub(crate) fn schedule_fraction(i: u32, samples: u32) -> geom_core::Share {
 /// reads this: the certification schedule ([`sample_param`], and
 /// through it the SSI certificate's limb 1, tier 3, the contact
 /// verifier, the importer's plane and arc-rim checks and the blend
-/// battery), the plane × NURBS chart image's foot schedule and the
-/// parameter its refusals report, and the ellipse-on-cylinder pcurve
-/// fit. A tessellation's chords and a quadrature's pieces partition an
+/// battery), the schedule the plane × NURBS lanes read a chart image's
+/// transversality at, and the ellipse-on-cylinder pcurve fit. A tessellation's chords and a quadrature's pieces partition an
 /// interval rather than sample it, and assign their ends themselves.
 ///
 /// # Panics
@@ -5047,6 +5067,26 @@ fn mapped_source<T: Decide>(
     )
 }
 
+/// **The pin of one end**, [`check_residual`]'s read with the residual
+/// held ([`Recorded`](crate::Recorded)): the carrier's distance from the
+/// vertex at that end, with how its zero was decided.
+fn end_residual<T: geom_core::Certifies>(
+    name: &'static str,
+    check: CertCheck,
+    sample: u32,
+    residual: T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<crate::Recorded<T>, CertifyError> {
+    *max_residual = max_residual.max(residual.abs());
+    let decided = residual_verdict(
+        check,
+        sample,
+        decide_reported(name, Margin::of(residual), band),
+    )?;
+    Ok(crate::Recorded::of(residual, &decided))
+}
+
 fn check_residual<T: Decide>(
     name: &'static str,
     check: CertCheck,
@@ -5069,21 +5109,23 @@ fn decide_residual<T: Decide>(
     residual: Margin<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    residual_verdict(check, sample, decide_reported(name, residual, band))
+    residual_verdict(check, sample, decide_reported(name, residual, band)).map(drop)
 }
 
 /// [`decide_residual`]'s verdict on a residual already decided: `Zero`
-/// passes, a sign is the residual exceeded, and an undecided one
-/// escalates.
+/// passes, with its decision, a sign is the residual exceeded, and an
+/// undecided one escalates.
 fn residual_verdict(
     check: CertCheck,
     sample: u32,
     decided: Result<Decided, geom_core::Indeterminate>,
-) -> Result<(), CertifyError> {
+) -> Result<Decided, CertifyError> {
     match decided {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
+        Ok(
+            decided @ Decided {
+                sign: Sign::Zero, ..
+            },
+        ) => Ok(decided),
         Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
             check: crate::pcurve_cache::general(check),
             sample,
@@ -5870,6 +5912,8 @@ fn stated_refusal<T: Real>(
             SsiLimb::HullValueChart | SsiLimb::ImageMiss => missed(NOT_A_SAMPLE, Some(margin)),
             _ => gap(LaneGap::Envelope),
         },
+        // The wall's image stopped: no image, so no envelope to read.
+        PcurveCertifyError::WallImage(_) => gap(LaneGap::Envelope),
         PcurveCertifyError::FittedEscalated {
             decision: SsiDecision::Limb(_) | SsiDecision::Trace(_),
             cause,
@@ -6037,6 +6081,7 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::IsoUnsupported { .. }
         | PcurveCertifyError::ChartRow { .. }
         | PcurveCertifyError::FittedLimb { .. }
+        | PcurveCertifyError::WallImage(_)
         | PcurveCertifyError::FittedCertificate { .. }
         | PcurveCertifyError::CarrierDomain(_)
         | PcurveCertifyError::CarrierEnclosure(_)
@@ -6175,22 +6220,24 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
-    check_residual(
-        "carrier_endpoint_start",
-        CertCheck::EndpointStart,
-        0,
-        Margin::of(spec.carrier.eval(t0).distance(start)),
-        band,
-        &mut max_residual,
-    )?;
-    check_residual(
-        "carrier_endpoint_end",
-        CertCheck::EndpointEnd,
-        CERT_SAMPLES - 1,
-        Margin::of(spec.carrier.eval(t1).distance(end)),
-        band,
-        &mut max_residual,
-    )?;
+    let ends = [
+        end_residual(
+            "carrier_endpoint_start",
+            CertCheck::EndpointStart,
+            0,
+            spec.carrier.eval(t0).distance(start),
+            band,
+            &mut max_residual,
+        )?,
+        end_residual(
+            "carrier_endpoint_end",
+            CertCheck::EndpointEnd,
+            CERT_SAMPLES - 1,
+            spec.carrier.eval(t1).distance(end),
+            band,
+            &mut max_residual,
+        )?,
+    ];
 
     // A stated image's bound over the span, the description's sampled
     // checks and C2's limbs.
@@ -6946,6 +6993,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
+        ends,
         locus,
     })
 }
