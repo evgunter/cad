@@ -440,9 +440,9 @@ fn two_corners_that_read_alike_are_two_points() {
         LeverBounds::Exact(fixture_lever(i(5.0))),
     );
     let (one, other) = (ray.leaving(0, box3()), ray.leaving(1, box3()));
-    let above = |d: LeverBounds<Interval>| d.above().length().hi();
-    assert!(above(one.extent_at(one)) <= 5.0, "at its own corner");
-    assert!(above(one.extent_at(other)) > 5.0 + 1e-3, "at the other's");
+    let above = |d: Dir<Interval>, at| d.extent_at(at).above().length().hi();
+    assert!(above(one, one) <= 5.0, "at its own corner");
+    assert!(above(one, other) > 5.0 + 1e-3, "at the other's");
 }
 
 /// The sector of `cone` in the plane `z = 0`.
