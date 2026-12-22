@@ -10191,10 +10191,16 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         Ok(&answers),
         "a row no clearance reads is not charged"
     );
+    let (doc, fused) = insert(
+        doc,
+        Node::Union {
+            members: pncad::document::Bodies::Family(Operand::Node(row).into()),
+        },
+    );
     let (doc, _) = insert(
         doc,
         Node::clearance(
-            Operand::Node(row),
+            Operand::Node(fused),
             Operand::Node(solid),
             ClearanceBounds::AtLeast(len(0.001)),
         ),

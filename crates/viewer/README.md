@@ -762,8 +762,8 @@ and settles into this same value (`DocSession::settle`,
 `DocSession::certified`); an answer for a landing since replaced is
 dropped. A certify job evaluates what the clearance assertions read and
 nothing else, and starts from the last certify job that finished, so an
-edit to nothing they read costs it no node. A canceled job leaves
-nothing to start from. Everything else is taken in the pair's single `land`. As one
+edit to nothing they read costs it no node. A canceled job keeps
+nothing, and the next starts where it did. Everything else is taken in the pair's single `land`. As one
 value they cannot come from different runs, which is the property
 `landed_pair` needs: it returns two of the eight, and the two it
 returns are the pair a single run answered. The gather's outcome is
