@@ -1502,6 +1502,8 @@ fn reads_empty(
     let Some((node, port)) = doc.defined_by(doc.through_sources(read).read) else {
         return false;
     };
+    // standing-read: admitted — asks only whether a value is empty, for the reason a subtract that
+    // has a value gives; a refusal is dropped here and stated on the node's own row
     match evaluation.usable(node).ok().map(|value| &value.payload) {
         Some(ValuePayload::Boolean(BooleanValue::Empty)) => true,
         Some(ValuePayload::Split { above, below }) => {
