@@ -22,7 +22,16 @@ near the mark, as on main when this note was written: rows 256
 (dated 2026-11-09) and 258 (dated 2026-11-10) are NEAR/SPANNING until
 their analysis-branch records name the version; rows dated
 2026-11-08 and earlier are before. The Opus designers are Opus 5.5
-throughout (the log opened after the 2026-09-22 Opus 5.5 release).
+up to the Opus 5.6 release, below (the log opened after the
+2026-09-22 Opus 5.5 release).
+
+**Instrument note (Ev, in-chat, 2026-12-22): OPUS 5.6 RELEASE
+BOUNDARY.** Opus 5.6 was released by 2026-12-22. Any analysis of this
+log must keep forks whose Opus designers are 5.6 SEPARATE from the
+Opus 5.5 ones, report the eras apart, and say so, reading each
+designer's version from its row (the protocol's model-version rule). A
+fork whose Opus designers, first or further, fall on both sides of the
+release SPANS it and joins neither era.
 
 ## Rows
 
