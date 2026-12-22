@@ -1093,6 +1093,8 @@ impl From<SpanRefusal> for MeetFault {
 #[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
+mod census_walk_probes;
+#[cfg(test)]
 mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;

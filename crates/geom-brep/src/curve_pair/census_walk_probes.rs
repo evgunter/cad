@@ -1,0 +1,249 @@
+//! Review probes for the walk's shared run of two splines and its one
+//! seed per run of kept pieces (`review/census-walk-2`). The dump rows
+//! print; they are read by comparing this branch's output with main's.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout, clippy::cast_precision_loss, dead_code)]
+
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve3};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Band, Point3, Vec3};
+use test_utils::fuzz;
+
+use super::{MeetRefusal, Meetings, Span, meet};
+
+type Met = Result<Meetings<f64>, MeetRefusal<f64>>;
+fn band() -> Band {
+    Band::new(1e-9, 1e-8).unwrap()
+}
+fn spline(d: usize, control: Vec<[f64; 3]>, weights: Vec<f64>) -> Curve3<f64> {
+    let inner = control.len() - d;
+    let mut knots = vec![0.0; d + 1];
+    knots.extend((1..inner).map(|i| i as f64 / inner as f64));
+    knots.extend(vec![1.0; d + 1]);
+    let control = control.into_iter().map(|[x, y, z]| Point3::new(x, y, z)).collect();
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(Knots::from(KnotVector::clamped(knots, d).unwrap()), control, weights).unwrap(),
+    ))
+}
+fn show(met: &Met) -> String {
+    let pts = |ps: &[super::Meeting<f64>]| {
+        let mut v: Vec<_> = ps.iter().map(|m| format!("({:.6},{:.6},{:.6})", m.point.x + 0.0, m.point.y + 0.0, m.point.z + 0.0)).collect();
+        v.sort();
+        v.join(" ")
+    };
+    match met {
+        Ok(m) => format!("OK shared={} n={} {}", m.shared.is_some(), m.points.len(), pts(&m.points)),
+        Err(r) => {
+            let f = format!("{:?}", r.fault);
+            let kind = f.split(['(', ' ']).next().unwrap().to_owned();
+            let ex = if f.contains("Exhausted") { "Exhausted" } else { "" };
+            let pred = f.split("predicate: ").nth(1).map_or("", |s| s.split(',').next().unwrap());
+            format!("ERR {kind}{ex} {pred} shared={} n={} {}", r.shared.is_some(), r.found.len(), pts(&r.found))
+        }
+    }
+}
+fn looped(dy: f64) -> Curve3<f64> {
+    spline(3, vec![[0.0, dy, 0.0], [3.0, 2.0 + dy, 0.0], [-2.0, 2.0 + dy, 0.0], [1.0, dy, 0.0]], vec![1.0; 4])
+}
+
+/// Overlapping spans of one self-crossing spline: a run and a crossing.
+#[test]
+fn p1_a_run_and_a_crossing() {
+    let (c, d) = (looped(0.0), looped(0.0));
+    for (s, t) in [((0.0, 0.6), (0.4, 1.0)), ((0.0, 0.5), (0.5, 1.0)), ((0.0, 0.501), (0.5, 1.0)), ((0.0, 0.45), (0.55, 1.0))] {
+        let t0 = std::time::Instant::now();
+        let m = meet(&Span::new(&c, s), &Span::new(&d, t), band());
+        println!("P1 {s:?} {t:?} {} [{:?}]", show(&m), t0.elapsed());
+    }
+}
+
+/// Copies a net's distance apart in the band's gap, over spans that share
+/// no parameter and lie far apart.
+#[test]
+fn p2_disjoint_spans_of_an_in_gap_copy() {
+    let rail = |dy: f64| spline(1, vec![[0.0, dy, 0.0], [1.0, dy, 1.0]], vec![1.0; 2]);
+    for dy in [0.0, 5e-10, 5e-9, 1e-7] {
+        let (a, b) = (rail(0.0), rail(dy));
+        for (s, t) in [((0.0, 0.3), (0.7, 1.0)), ((0.0, 0.5), (0.5, 1.0)), ((0.0, 1.0), (0.0, 1.0))] {
+            let m = meet(&Span::new(&a, s), &Span::new(&b, t), band());
+            println!("P2 dy={dy:e} {s:?} {t:?} {}", show(&m));
+        }
+    }
+    let (a, b) = (looped(0.0), looped(5e-9));
+    let m = meet(&Span::new(&a, (0.0, 0.45)), &Span::new(&b, (0.55, 1.0)), band());
+    println!("P2 loop dy=5e-9 crossing {}", show(&m));
+}
+
+/// Least-distance pairs by a dense grid, each refined by shrinking grids.
+fn dense(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Vec<(Point3<f64>, f64)> {
+    const N: usize = 240;
+    let at = |(c, (x, y)): (&Curve3<f64>, (f64, f64)), i: usize| c.eval(x + (y - x) * i as f64 / N as f64);
+    let (pa, pb): (Vec<_>, Vec<_>) = (0..=N).map(|i| (at(a, i), at(b, i))).unzip();
+    let g = |i: usize, j: usize| (pa[i] - pb[j]).norm();
+    let mut out: Vec<(Point3<f64>, f64)> = Vec::new();
+    for i in 0..=N {
+        for j in 0..=N {
+            let here = g(i, j);
+            let mut least = true;
+            for di in [-1i64, 0, 1] {
+                for dj in [-1i64, 0, 1] {
+                    let (x, y) = (i as i64 + di, j as i64 + dj);
+                    if x >= 0 && y >= 0 && x <= N as i64 && y <= N as i64 && g(x as usize, y as usize) < here {
+                        least = false;
+                    }
+                }
+            }
+            if !least || here > 0.2 {
+                continue;
+            }
+            let (ha, hb) = ((a.1.1 - a.1.0) / N as f64, (b.1.1 - b.1.0) / N as f64);
+            let (mut s, mut t) = (a.1.0 + ha * i as f64, b.1.0 + hb * j as f64);
+            let (mut wa, mut wb) = (ha, hb);
+            let mut best = here;
+            for _ in 0..90 {
+                let (s0, t0) = (s, t);
+                for x in -4..=4 {
+                    for y in -4..=4 {
+                        let u = (s0 + wa * f64::from(x) / 4.0).clamp(a.1.0, a.1.1);
+                        let v = (t0 + wb * f64::from(y) / 4.0).clamp(b.1.0, b.1.1);
+                        let d = (a.0.eval(u) - b.0.eval(v)).norm();
+                        if d < best {
+                            (best, s, t) = (d, u, v);
+                        }
+                    }
+                }
+                wa *= 0.7;
+                wb *= 0.7;
+            }
+            let p = a.0.eval(s);
+            if best < 1e-7 && !out.iter().any(|(q, _)| (*q - p).norm() < 1e-7) {
+                out.push((p, best));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn p3_differential_dump() {
+    let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
+    let shard: u64 = std::env::var("PROBE_SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mut rng = fuzz::Rng::from_seed(0x9750_0002 + shard);
+    let pick = |rng: &mut fuzz::Rng, k: usize| ((rng.range(0.0, k as f64)) as usize).min(k - 1);
+    for k in 0..n {
+        let d = 1 + pick(&mut rng, 4);
+        let extra = 1 + pick(&mut rng, 4);
+        let flat = rng.range(0.0, 1.0) < 0.75;
+        let mk = |rng: &mut fuzz::Rng, scale: f64| -> Vec<[f64; 3]> {
+            (0..d + extra)
+                .map(|_| [scale * rng.range(-1.0, 1.0), scale * rng.range(-1.0, 1.0), if flat { 0.0 } else { scale * rng.range(-1.0, 1.0) }])
+                .collect()
+        };
+        let mut ca = mk(&mut rng, 1.0);
+        if rng.range(0.0, 1.0) < 0.15 && ca.len() > 2 {
+            ca[1] = ca[0]; // slow start
+        }
+        let wa: Vec<f64> = (0..ca.len()).map(|_| if k % 3 == 0 { rng.range(0.5, 2.0) } else { 1.0 }).collect();
+        let a = spline(d, ca.clone(), wa.clone());
+        let mut sa = (0.0, 1.0);
+        let mut sb = (0.0, 1.0);
+        let kind = pick(&mut rng, 8);
+        let through = a.eval(rng.range(0.1, 0.9));
+        let (name, b) = match kind {
+            0 => {
+                let mut cb = mk(&mut rng, 1.0);
+                cb[0] = ca[0];
+                ("share-end", spline(d, cb, vec![1.0; ca.len()]))
+            }
+            1 => ("spline", spline(d, mk(&mut rng, 1.0), vec![1.0; ca.len()])),
+            2 => {
+                let dir = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.0).normalize();
+                sb = (-1.5, 1.5);
+                ("line", Curve3::line(through, geom::stated_direction(dir)))
+            }
+            3 => {
+                sb = (0.0, rng.range(1.0, 6.0));
+                let r = rng.range(0.2, 1.0);
+                ("circle", super::meet_rows::circle([through.x - r, through.y, through.z], [0.0, 0.0, 1.0], r))
+            }
+            4 | 5 => {
+                let cut = |rng: &mut fuzz::Rng| {
+                    let (x, y) = (rng.range(0.0, 1.0), rng.range(0.0, 1.0));
+                    (x.min(y), x.max(y) + 0.01)
+                };
+                sa = cut(&mut rng);
+                sb = cut(&mut rng);
+                sa.1 = sa.1.min(1.0);
+                sb.1 = sb.1.min(1.0);
+                let dy = [0.0, 5e-10, 5e-9, 1e-7][pick(&mut rng, 4)];
+                let cb = ca.iter().map(|&[x, y, z]| [x, y + dy, z]).collect();
+                (["copy0", "copy5e-10", "copy5e-9", "copy1e-7"][[0.0, 5e-10, 5e-9, 1e-7].iter().position(|&q| q == dy).unwrap()], spline(d, cb, wa.clone()))
+            }
+            6 => {
+                let m = 1 + pick(&mut rng, ca.len() - 1);
+                let mut cb = ca.clone();
+                cb[m][0] += rng.range(-0.3, 0.3);
+                ("one-ctrl", spline(d, cb, wa.clone()))
+            }
+            _ => {
+                let mut cb: Vec<_> = ca.clone();
+                cb.reverse();
+                let mut w = wa.clone();
+                w.reverse();
+                sb = (0.0, 0.4);
+                sa = (0.0, 0.55);
+                ("reversed-disjoint", spline(d, cb, w))
+            }
+        };
+        let m = meet(&Span::new(&a, sa), &Span::new(&b, sb), band());
+        let r = meet(&Span::new(&b, sb), &Span::new(&a, sa), band());
+        let truth = dense((&a, sa), (&b, sb));
+        let nt = truth.len();
+        let mut tv: Vec<_> = truth.iter().take(6).map(|(p, d)| format!("({:.6},{:.6},{:.6})@{d:.1e}", p.x + 0.0, p.y + 0.0, p.z + 0.0)).collect();
+        tv.sort();
+        println!("D{k:05} {name} sa={sa:?} sb={sb:?}\nF{k:05} {}\nR{k:05} {}\nT{k:05} {nt} {}", show(&m), show(&r), tv.join(" "));
+    }
+}
+
+/// A boxed displacement of a copy, over spans far apart: `f` is the copy's
+/// lift, `± 0.01` m, the spans' least distance about 0.5 m.
+#[test]
+fn p2b_disjoint_spans_of_a_boxed_copy() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Interval, Real, Sym, SymBudget, SymRetry, SymRules};
+    type B = Sym<Interval>;
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let t0 = std::time::Instant::now();
+    let (out, _) = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+        let p: B = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(-0.01, 0.01), -0.01, 0.01);
+        let f = B::from_f64;
+        let rail = |y: B| {
+            let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap()).fixture_at(B::from_f64);
+            Curve3::Nurbs(Arc::new(
+                NurbsCurve3::new(knots, vec![Point3::new(f(0.0), y, f(0.0)), Point3::new(f(1.0), y, f(1.0))], vec![f(1.0), f(1.0)]).unwrap(),
+            ))
+        };
+        let (a, b) = (rail(f(0.0)), rail(p));
+        match meet(&Span::new(&a, (f(0.0), f(0.3))), &Span::new(&b, (f(0.7), f(1.0))), band()) {
+            Ok(m) => format!("OK shared={} n={}", m.shared.is_some(), m.points.len()),
+            Err(r) => format!("ERR {:?}", r.fault),
+        }
+    });
+    println!("P2b boxed copy, disjoint spans: {out} [{:?}]", t0.elapsed());
+}
+
+/// A hairpin whose turn is a band's size: the end of a segment on its
+/// second leg, near the turn.
+#[test]
+fn p4_a_hairpin_in_the_band() {
+    for h in [3e-9, 5e-9, 9e-9, 2e-8] {
+        for back in [0.0, 2e-9, 5e-9, 1e-8, 1e-3] {
+            let c = spline(1, vec![[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, h, 0.0], [-1.0, h, 0.0]], vec![1.0; 4]);
+            let q = Point3::new(1.0 - back, h, 0.0);
+            let up = Curve3::line(q, geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)));
+            let m = meet(&Span::new(&up, (0.0, 1.0)), &Span::new(&c, (0.0, 1.0)), band());
+            println!("P4 h={h:e} back={back:e} {}", show(&m));
+        }
+    }
+}
