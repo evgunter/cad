@@ -1839,6 +1839,23 @@ mod crossing_rows {
     }
 
     #[test]
+    fn probe_meter_mutants() {
+        let red = |m: u32| {
+            geom_brep::PROBE_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
+            let r = std::panic::catch_unwind(a_crossings_runs_are_bs_sectors_inside_as_material)
+                .is_err();
+            geom_brep::PROBE_MUT.store(0, core::sync::atomic::Ordering::Relaxed);
+            r
+        };
+        let got = [0u32, 5, 6, 7, 8, 9].map(red);
+        panic!(
+            "[probe-report] topo sectors row red under: none={} side-swapped={} \
+             turn-never-flips={} turn-unlevered={} side-without-gradient={} \
+             side-without-step-squared={}",
+            got[0], got[1], got[2], got[3], got[4], got[5]
+        );
+    }
+    #[test]
     fn probe_vac_side() {
         geom_brep::PROBE_MUT.store(5, core::sync::atomic::Ordering::Relaxed);
         p_rods(1e-9);

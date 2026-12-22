@@ -1134,12 +1134,13 @@ impl<T: Decide> Nodes<T> {
                     let (cphi, ct) = (T::one() + sign, x.slopes[0] + sign * x.slopes[1]);
                     let h = a * cphi.powi(2) + T::from_f64(2.0) * b * cphi * ct + c * ct.powi(2);
                     let step = x.steps[0] * cphi + x.steps[1] * ct;
-                    let above = crossing_side(
-                        h * x.outward / (x.gradient * step.norm_squared()),
-                        pose.ruled_side(),
-                        lever,
-                        band,
-                    )?;
+                    let probe_denom = match crate::probe_mut() {
+                        8 => step.norm_squared(),
+                        9 => x.gradient,
+                        _ => x.gradient * step.norm_squared(),
+                    };
+                    let above =
+                        crossing_side(h * x.outward / probe_denom, pose.ruled_side(), lever, band)?;
                     out.listed.push(SectionNode {
                         point: x.point,
                         normal: x.normal,
@@ -1298,7 +1299,12 @@ fn crossing_turn<T: Decide>(
     band: Band,
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
-    match geom_core::k_stats::decide(CROSSING_TURN, Margin::levered(sine, lever), band)
+    let probe_turn = if crate::probe_mut() == 7 {
+        Margin::of(sine)
+    } else {
+        Margin::levered(sine, lever)
+    };
+    match geom_core::k_stats::decide(CROSSING_TURN, probe_turn, band)
         .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok((false, lines[1])),
@@ -1483,6 +1489,23 @@ mod crossing_rows {
                 Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
             ),
             "the sagitta at a quarter of the lever, decided Zero"
+        );
+    }
+
+    /// Review probe: the turn row under a turn whose sine is read unlevered.
+    #[test]
+    fn probe_turn_lever_mutant() {
+        let red = |m: u32| {
+            crate::PROBE_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
+            let r =
+                std::panic::catch_unwind(a_crossings_lines_are_turned_on_a_decided_sine).is_err();
+            crate::PROBE_MUT.store(0, core::sync::atomic::Ordering::Relaxed);
+            r
+        };
+        let got = [0u32, 7].map(red);
+        panic!(
+            "[probe-report] turn row red under: none={} unlevered sine={}",
+            got[0], got[1]
         );
     }
 
