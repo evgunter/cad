@@ -3273,10 +3273,7 @@ fn review_pose(
             }
         }
         Err(e) => {
-            out += &format!(
-                "{what}: carry: {}\n",
-                review_short(&format!("{e:?}"), 600)
-            );
+            out += &format!("{what}: carry: {}\n", review_short(&format!("{e:?}"), 600));
         }
     }
     out += &format!("{what}: shadow {before:?} -> {:?}\n", shadow());
@@ -3319,10 +3316,7 @@ fn zz_review_short_arcs_between_two_grazes() {
             }));
             out += &match got {
                 Ok(s) => s,
-                Err(e) => format!(
-                    "{what}: PANIC: {}\n",
-                    review_short(&review_panic(e), 600)
-                ),
+                Err(e) => format!("{what}: PANIC: {}\n", review_short(&review_panic(e), 600)),
             };
         }
     }

@@ -7445,7 +7445,10 @@ mod ended_by_rows {
                 super::REVIEW_MUTANT.store(m, Relaxed);
                 let red = std::panic::catch_unwind(row).is_err();
                 super::REVIEW_MUTANT.store(0, Relaxed);
-                out += &format!("unit mutant {m} {name}: {}\n", if red { "RED" } else { "green" });
+                out += &format!(
+                    "unit mutant {m} {name}: {}\n",
+                    if red { "RED" } else { "green" }
+                );
             }
         }
         // Three arcs alongside: `A`, `B` 0.03 above and `C` 0.03 below,
@@ -7463,7 +7466,10 @@ mod ended_by_rows {
             ("by an end, on A and C", Some(p(0.04, -0.035))),
             ("none", None),
         ] {
-            out += &format!("three arcs, witness {what}: {:?}\n", ended_by(&three, witness));
+            out += &format!(
+                "three arcs, witness {what}: {:?}\n",
+                ended_by(&three, witness)
+            );
         }
         let rev: Vec<_> = three.iter().rev().cloned().collect();
         out += &format!(
