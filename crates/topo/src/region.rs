@@ -952,7 +952,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 /// it (`open`): a cone's apex, where every generator meets and nothing
 /// carries a side across, so a meeting there is no crossing of the leg.
 /// A corner is closed: the path turns there.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
     pub(crate) row: &'static str,
@@ -968,15 +968,15 @@ pub(crate) struct Leg<T: geom_core::Real, C> {
 }
 
 impl<T: Decide, C: Course<T>> Leg<T, C> {
-    /// The leg on the value channel ([`Course::values`]).
+    /// The leg on the value channel: its course by [`Course::values`]
+    /// (a second type parameter, which the projection's derive refuses),
+    /// its end by its projection.
     pub(crate) fn values(&self) -> Leg<T::Value, Places<T::Value>> {
         Leg {
             course: self.course.values(),
-            end: self.end.map(|end| End {
-                place: end.place.without_tangent(),
-                row: end.row,
-                open: end.open,
-            }),
+            end: self
+                .end
+                .map(|end| geom_core::scalar_map::MapScalar::projected(&end)),
         }
     }
 }

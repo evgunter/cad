@@ -854,8 +854,8 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
-        RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",
-        RefusalReason::Budget(_) => "budget",
+        RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
+        RefusalReason::Budget { .. } => "budget",
     }
 }
 
@@ -1717,6 +1717,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SplitLineage => "split_lineage_cycle",
         BooleanErrorKind::EdgeUndescribed => "edge_undescribed",
         BooleanErrorKind::MixedSeam => "mixed_seam",
+        BooleanErrorKind::SeamUnspanned => "seam_unspanned",
         BooleanErrorKind::TornComponent => "torn_component",
         BooleanErrorKind::ShellWitnessExhausted => "shell_witness_exhausted",
         BooleanErrorKind::CoincidentShell => "coincident_shell",

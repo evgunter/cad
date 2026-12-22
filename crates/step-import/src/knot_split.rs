@@ -400,7 +400,7 @@ fn crossing_knots(solid: &SolidSpec, f: usize, along_v: bool, eps_in: f64) -> Ve
         return knots;
     }
     let feet = feet(solid, f, s);
-    let lifted = s.map_scalar(|x| Interval::from_bounds(x, x));
+    let lifted = geom_core::scalar_map::Included::included::<geom_core::Interval>(&**s);
     knots
         .into_iter()
         .filter(|&knot| {
@@ -581,7 +581,8 @@ fn clear_of(
         if ends.is_some_and(|ends| on_the_line(spec, ends, bent, eps_in)) {
             return true;
         }
-        let carrier = spec.carrier.map_scalar(geom_core::lift::Embed);
+        let carrier =
+            geom_core::scalar_map::Included::included::<geom_core::Interval>(&spec.carrier);
         let piece = |a: f64, b: f64| piece_box(&carrier, a, b);
         parts(
             &piece,

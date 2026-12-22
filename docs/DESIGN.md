@@ -1041,12 +1041,22 @@ tiers".
     boundary that does not meet what they share (an edge with no
     vertex on it, a vertex off it) is more than the band from the
     other face.
-  - **The rest of an edge that meets what they share.** An unshared
-    edge that does meet what they share is followed from each of its
-    ends on what they share to where it first leaves the band of the
-    other face. The rest of the edge, past where it first leaves, is
-    more than the band from that face. An edge that never leaves the
-    band refuses.
+  - **An unshared edge that meets what they share.** Such an edge is
+    within the band of the other face beside each of its ends on what
+    they share, since every face is thin at its corner, and nowhere
+    else. Where it stops being within the band, its distance to that
+    face is the band itself, which no reading decides, so nothing asks
+    where that is. The edge is read instead as a *head* from each such
+    end and a *rest*, and nothing asks where one stops and the other
+    starts. Every point of a head is within the band of that face, to
+    the model's precision ([tolerance.measure]). Today's means: its
+    greatest distance is at most the band and ε. The rest is more than
+    the band from that face, as a part is. An edge with no rest
+    refuses, unless the coincidence census reads it lying in that face
+    or along an edge of it from its two ends ([topology.records]). It
+    is then a contact the faces do not share; with no record of its
+    own, the gate tells it unrecorded, naming the edge and the face.
+    An edge of no extent is its vertex, and is asked nothing here.
   - **Neither face wholly inside the other's band.** Neither face
     lies wholly within the band of the other. A face is shown not to
     lie wholly within it by one point of the face decided more than
@@ -1064,13 +1074,16 @@ tiers".
     nothing asks where on the face the least is attained. More than
     the band clears the part or the rest. A reading inside the band
     refuses, naming the part, the face and the gap.
+  - A head is asked its greatest distance to the other face, bounded
+    from above by points decided on the face.
   - A part's or a rest's distance is one between pieces that do not
     meet, and it may refuse. Between cells of the two faces themselves
     a distance only clears.
   - These are facts of the two faces. They are enclosed over the faces
     themselves whatever cells the reading refines, and never read off
     a cell the walk holds. Each is refined until it resolves against
-    the band ([tolerance.measure]).
+    the level it is asked at: the band, or for a head the band and ε
+    ([tolerance.measure]).
 
   **A certified pair of cells** is proved to meet only on what the
   cells share. No length gates that proof, and it answers for no part
@@ -1090,8 +1103,11 @@ tiers".
   distances decided past the band, with their signs, and the rest are
   placements in the faces; nothing inside the band is read, and no
   length or count decides it. The body is told that it crosses, and
-  where. A pair neither certified nor shown to cross is split. Where
-  neither resolves, the walk's budgets refuse it: between faces that
+  where. A pair neither certified nor shown to cross is split if
+  splitting it could show either. If it could not, by any reading the
+  question has, the pair is refused at once, naming the contact and
+  the reading it lacks; its recourse is that reading, not a larger
+  budget. The walk's budgets refuse the rest: between faces that
   meet, a touch from one side away from both faces' boundaries never
   resolves, and nor does a crossing no deeper than the band.
 
@@ -1123,12 +1139,31 @@ tiers".
     separator through it where its offset is decided within ε. Today's
     means: the value of the separator's implicit at the point the corner
     is presented from, over its gradient's length, decided zero at the
-    band.
+    band; or each part read by what already decided it, where a plane
+    face's corner is spelled once from what its pair shares (a shared
+    line edge's end, the first edge read's where both are shared, else
+    the stored vertex) and a plane separator holds that cell by its
+    construction. It is spelled so only where tier 3 holds both edges'
+    end pins at the vertex, and otherwise from the end of the first edge
+    read. Along the cell the offset is zero by
+    the plane's construction. Off the face it is the cell's own error
+    as tier 3 decided it, check 5 for the edge and check 3 for the
+    vertex. The frame's part is zero at each member by the frame's type,
+    a rigid motion whose rounding is zero at an enclosure scalar. Where
+    the separator is through the vertex and the corner is spelled from
+    the edge's end, the edge's end pin and its offset off the face are
+    two residuals at one point. Their recorded values are summed, each
+    as its decision counts it (an identity nothing, a value read its
+    enclosure, a pass at the band the band), and the sum is decided zero
+    at the band, so a sum holding two passes never decides.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
   changes that. The next order is then read. Orders one and two are
-  read; a contact of order three or more is not.
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
 
   At order two the conceded distance is the **depth**. Take the
   derivatives of the piece's distance off the separator. The depth is
@@ -1166,12 +1201,15 @@ tiers".
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
   tied vertex). How far the faces part is asked by the distances
-  between faces that meet, listed above. Where tier 3 holds no fact,
-  the two readings are the only ones.
+  between faces that meet, listed above. Where tier 3 has not read a
+  tangency of the body, the question refuses, naming the vertex or
+  edge and the reading tier 3 lacks.
 
   **The proof's tangency.** A cell is tangent to a separator the proof
   chose, and shares its leaving ray with no other cell. The body is
   valid whichever way the cell bends, so tier 3 keeps no fact of it.
+  At the proof's tangency, where tier 3 holds no fact, the two
+  readings are the only ones.
   Where the side does not resolve, the proof reads the cell another
   way. Where no reading presents the cell or a smaller one, the
   question refuses, naming the two faces and what they share. It does

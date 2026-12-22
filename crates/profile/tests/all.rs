@@ -57,6 +57,8 @@ mod common;
 mod a_boxed_rectangle_validates;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
+#[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]
+mod a_filleted_rectangle_along_its_axes_validates_over_a_box;
 #[path = "a_fillets_run_in_reaches_its_end.rs"]
 mod a_fillets_run_in_reaches_its_end;
 #[path = "a_lifted_direction_encloses_a_unit.rs"]
@@ -164,6 +166,8 @@ mod path_program;
 mod path_property;
 #[path = "pen.rs"]
 mod pen;
+#[path = "prefix_emission.rs"]
+mod prefix_emission;
 #[path = "r1_bool11_review_probes.rs"]
 mod r1_bool11_review_probes;
 #[path = "r2_bool11_review_probes.rs"]
@@ -243,5 +247,9 @@ mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
 
+#[path = "a_one_circle_loop_is_read_as_its_disc_only_when_simple.rs"]
+mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
 #[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
 mod a_recorded_radial_points_at_its_own_vertex;
+#[path = "circle_disc_containment_review.rs"]
+mod circle_disc_containment_review;

@@ -332,6 +332,10 @@ impl<T: Decide> Foot<'_, T> {
     /// middle, held to the carrier's domain, `On` where its gap decides
     /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a foot settled from a midpoint, then its gap: both spliced where the gap answers on the carrier, superseded where a later restart answers"
+    )]
     fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>>
     where
         T: StoresFoot,
@@ -867,7 +871,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use super::one_foot::{FootSearch, FootUnsettled, Settled, search};
+        use super::one_foot::{EndJet, FootSearch, FootUnsettled, HeldEnd, Reads, Settled, search};
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
@@ -877,7 +881,20 @@ impl<T: Decide> Curve3<T> {
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
+        let at_end = hold.map(|(lo, hi)| {
+            let view = &view;
+            move |which: HeldEnd| {
+                view.ders1(value(match which {
+                    HeldEnd::Lo => lo,
+                    HeldEnd::Hi => hi,
+                }))
+            }
+        });
         let found = super::one_foot::with_reads(&view, |reads| {
+            let reads = &Reads {
+                end: at_end.as_ref().map(|f| f as EndJet<'_, _>),
+                ..*reads
+            };
             search(reads, qv, place(seed), hold_at, band, rounding_reach)
         });
         let found = match found {
@@ -1102,6 +1119,7 @@ impl<T: Decide> Curve3<T> {
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
         let hi = crate::carrier_speed::speed_range(self).1;
         if !geom_core::is_finite_length(hi.get())
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             || geom_core::k_stats::prove("curve_carrier_speed", Margin::of(hi.get()))
                 != Ok(Sign::Positive)
         {
@@ -1131,6 +1149,7 @@ impl<T: Decide> Curve3<T> {
                     return PieceStep::Settled;
                 }
                 if matches!(
+                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
                     decide("curve_carrier_piece", Margin::of(p.reach), band),
                     Ok(Sign::Negative | Sign::Zero)
                 ) {

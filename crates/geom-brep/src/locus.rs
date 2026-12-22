@@ -191,6 +191,10 @@ pub fn tangent_locus_of_faces<T: Decide>(
 
 /// [`tangent_locus_of_faces`], or [`tangent_locus`] with no `extents`:
 /// then no cross-section is read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the closed-form locus, then the section's face clearance read only behind its escalation: a clearance that refuses the tangency supersedes the escalation"
+)]
 fn locus_of<T: Decide>(
     a: &geom::Surface<T>,
     b: &geom::Surface<T>,
@@ -360,6 +364,10 @@ pub enum Crossed {
 /// the row reads Zero or in the band: only a definite reading says the
 /// pair is crossed.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the closed form is read here only for whether its carriers cross; its decisions are the locus reader's, recorded where it reads"
+)]
 pub fn carriers_crossed<T: Decide>(
     a: &geom::Surface<T>,
     b: &geom::Surface<T>,
@@ -384,6 +392,10 @@ pub fn carriers_crossed<T: Decide>(
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the axis reading's recording is spliced whole"
+)]
 fn plane_cylinder_locus<T: Decide>(
     pc: &PlaneCylinder<T>,
     frame: &RuledFrame<T>,
@@ -430,6 +442,10 @@ fn plane_cylinder_locus<T: Decide>(
 
 /// The parallel-cylinder arm, its axes read once at the feet (`axes`,
 /// their `swing` across the reach): the axes row, then the gap rows.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the axis reading's recording is spliced whole"
+)]
 fn cylinders_locus<T: Decide>(
     lines: (geom::Line<T>, geom::Line<T>),
     (r1, r2): (T, T),
@@ -728,6 +744,10 @@ const ACROSS: &str = "tangent_locus_across";
 /// predicate, decided)`), the pair is definitely not tangent and the axis row's
 /// escalation is superseded. Otherwise the escalation stands, and the
 /// gap reading it rests on nothing is dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the gap reading's recording is spliced whole"
+)]
 fn definite_over_in_band(
     diag: Indeterminate,
     axis_log: geom_core::k_stats::Detached,

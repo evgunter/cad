@@ -91,6 +91,61 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
     }
 }
 
+/// **A hole that is one circle is read as a disc, not crossed by a
+/// ray.** The first candidate ray (0.5 rad) from the square's
+/// representative corner `(0, 0)` passes the centre `(1, 1)` at
+/// `cos 0.5 − sin 0.5 ≈ 0.398`, so over a hole radius
+/// `r ∈ [0.396, 0.416]` the ray's carrier truly crosses the circle at some members and
+/// misses it at others: a question about a ray the containment never
+/// needed, whose answer turns over the box while the containment does
+/// not. The square's corner is decided outside the hole's circle
+/// instead, and nothing escalates. The loops are taken as constructed
+/// at the symbolic scalar over the box, as the evaluator hands them.
+#[test]
+fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let ((role, escalations), _) =
+        geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let r = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("hole_r")),
+                Interval::from_bounds(0.396_25, 0.416_25),
+                0.396_25,
+                0.416_25,
+            );
+            let at = |v: f64| match v {
+                0.406_25 => r,
+                0.593_75 => Sym::from_f64(1.0) - r,
+                1.406_25 => Sym::from_f64(1.0) + r,
+                v => Sym::from_f64(v),
+            };
+            let loops = [
+                rect(0.0, 0.0, 2.0, 2.0),
+                common::circle_h(1.0, 1.0, 0.406_25),
+            ]
+            .iter()
+            .map(|lp| profile::ConstructedLoop::fixture(lp.fixture_at(at), Vec::new()))
+            .collect();
+            let bracket = Bracket::open();
+            let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops)
+                .validate(tol())
+                .expect("a square with a circle hole over a radius box validates");
+            let escalations: Vec<&'static str> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(|e| e.predicate())
+                .collect();
+            (vp.loops()[1].role(), escalations)
+        });
+    assert_eq!(role, LoopRole::Hole);
+    assert!(escalations.is_empty(), "escalated: {escalations:?}");
+}
+
 #[test]
 fn interval_decisions_match_f64_on_the_fixture_suite() {
     // Value-channel agreement one level up: accept/reject and the
@@ -154,7 +209,9 @@ fn tangent_joints_are_derived_alike_at_interval() {
             .expect_err("must refuse at f64");
     let at_iv = profile::ConstructedProfile::new(
         profile::SketchPlane::xy(),
-        vec![lie(common::bracket().map_scalar(Interval::from_f64))],
+        vec![lie(
+            common::bracket().fixture_at(geom_core::Interval::from_f64)
+        )],
     )
     .validate(tol())
     .expect_err("must refuse at Interval");

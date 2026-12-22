@@ -62,6 +62,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
+use geom_core::scalar_map::Included as _;
 use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
@@ -130,7 +131,7 @@ fn validated<T: Scalar>(loops: &[ProfileLoop<f64>]) -> ValidatedProfile<T> {
 
 /// Sketch loops lifted to `T`.
 fn lifted<T: Real>(loops: &[ProfileLoop<f64>]) -> Vec<ProfileLoop<T>> {
-    loops.iter().map(|l| l.map_scalar(T::from_f64)).collect()
+    loops.iter().map(|l| l.fixture_at(T::from_f64)).collect()
 }
 
 /// A sketch plane lifted to `T`.
@@ -711,55 +712,151 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
 
-/// **A flat cone on its base disc is never told it crosses.** The
-/// triangle `(0,0) (1,0) (0,25ε)` revolved a full turn: the cone and
-/// the disc share the base circle and part at about `2.5e-8` rad all
-/// the way round, so beside the circle they stand inside the band of
-/// each other, `12.5·ε` apart at the middle of the run. As built it
-/// holds at its root. Turned about `(1, 2, 3)` by `0.9` and about
-/// `(3, −1, 2)` by `−1.3`, the walk reaches cells of the two faces off
-/// the circle that distance cannot clear; between faces that share an
-/// edge distance only clears, so those go to the angle reading, which
-/// refuses them on its budget, a known wrong refusal of a valid body
-/// (`work/embed/a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds.md`).
-/// Red if such a pair is read by distance again: the verifier then
-/// names a station pair `7e-10` apart as a crossing of a valid body.
+/// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
+/// turn about `y`, in the sketch plane turned by `turn` (as built when
+/// `None`). The cone and the disc share the base circle and part at
+/// about `k·ε` rad all the way round.
+fn flat_cone<T: Scalar>(
+    k: f64,
+    turn: Option<([f64; 3], f64)>,
+) -> Result<Body<T>, sweep::RevolveError> {
+    let place = turn.map_or_else(SketchPlane::xy, |(about, angle)| {
+        let m = sweep::test_support::turn_about([0.0; 3], about, angle);
+        SketchPlane::from_frame(geom_core::test_support::rigid(&m.map(T::from_f64), tol()))
+    });
+    let h = k * tol().eps();
+    let loops = [ProfileLoop::polygon(
+        [(0.0, 0.0), (1.0, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
+    )];
+    let profile = Profile::new(place, lifted::<T>(&loops))
+        .validate(tol())
+        .expect("the flat triangle is a profile");
+    revolve(&profile, axis_y(), Revolution::Full, tol()).map(|r| r.body.into_body())
+}
+
+/// The turns the flat cone rows ask.
+const FLAT_CONE_TURNS: [([f64; 3], f64); 4] = [
+    ([0.0, 0.0, 1.0], 0.3),
+    ([1.0, 0.0, 0.0], 0.7),
+    ([1.0, 2.0, 3.0], 0.9),
+    ([3.0, -1.0, 2.0], -1.3),
+];
+
+/// **A flat cone on its base disc holds in every pose**: [`flat_cone`] at
+/// `k = 100`, parting from its disc at about `1e-7` rad, as built and in
+/// each of [`FLAT_CONE_TURNS`], at `f64` and `Interval`. The cone's
+/// departure off the disc's plane is read in the carrier's frame, so it
+/// decides turned as it does as built. Red if the rate is read in world
+/// coordinates again: two of the turns then walk to the pair budget
+/// (65 533 splits) and the other two hold after 63 splits (measured with
+/// the world jets met with their centred form), where read in the frame
+/// the turns take 31, 23, 52 and 52 and as built 0. `k = 100`
+/// is about the thinnest cone the revolve builds at `Interval` in every
+/// one of these turns (95 builds, 90 is refused in one): thinner, the
+/// contact reader refuses the profile
+/// ([`a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned`]).
 #[test]
-fn a_flat_cone_on_its_base_is_never_told_it_crosses() {
-    fn cone<T: Scalar>(turn: Option<([f64; 3], f64)>) -> Body<T> {
-        let place = turn.map_or_else(SketchPlane::xy, |(about, angle)| {
-            let m = sweep::test_support::turn_about([0.0; 3], about, angle);
-            SketchPlane::from_frame(geom_core::test_support::rigid(&m.map(T::from_f64), tol()))
-        });
-        let h = 25.0 * tol().eps();
-        let loops = [ProfileLoop::polygon(
-            [(0.0, 0.0), (1.0, 0.0), (0.0, h)].map(|(x, y)| Point2::new(x, y)),
-        )];
-        let profile = Profile::new(place, lifted::<T>(&loops))
-            .validate(tol())
-            .expect("the flat triangle is a profile");
-        revolve(&profile, axis_y(), Revolution::Full, tol())
-            .expect("the flat cone revolves")
-            .body
-            .into_body()
+fn a_flat_cone_on_its_base_holds_in_every_pose() {
+    let cone = |turn| {
+        (
+            flat_cone::<f64>(100.0, turn).expect("the flat cone revolves"),
+            flat_cone::<Interval>(100.0, turn).expect("the flat cone revolves at Interval"),
+        )
+    };
+    let (float, interval) = cone(None);
+    holds_at_both("the flat cone as built", float, interval);
+    for turn in FLAT_CONE_TURNS {
+        let (float, interval) = cone(Some(turn));
+        holds_at_both(
+            &format!("the flat cone turned by {turn:?}"),
+            float,
+            interval,
+        );
     }
-    holds_at_both(
-        "the flat cone as built",
-        cone::<f64>(None),
-        cone::<Interval>(None),
-    );
-    for turn in [([1.0, 2.0, 3.0], 0.9), ([3.0, -1.0, 2.0], -1.3)] {
-        for (scalar, report) in [
-            ("f64", injective(&cone::<f64>(Some(turn)), None, BUDGET)),
-            (
-                "Interval",
-                injective(&cone::<Interval>(Some(turn)), None, BUDGET),
+}
+
+/// **A flat cone thinner than the contact reader reads is refused at
+/// `Interval` turned**: [`flat_cone`] at `k = 25`, turned by `0.3` about
+/// `z`, refuses at its profile as a sliver join, its rim vertex's touch
+/// (`contact_touch`) undecided, though it parts from its disc at about
+/// `2.5e-8` rad, past the band. At `f64` it builds and holds in every one
+/// of [`FLAT_CONE_TURNS`]. The refusal is
+/// `work/embedsmooth/a-turned-flat-cone-at-interval-is-refused-sliverjoin-by-the-contact-readers-touch.md`'s;
+/// this row is red the day the reader decides it, and the flat cone row
+/// above then wants its fixture back at this width.
+#[test]
+fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned() {
+    match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
+        Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
+            escalation.diag().predicate,
+            Some(geom_brep::contact::CONTACT_TOUCH),
+            "refused under the contact reader's touch"
+        ),
+        Err(other) => panic!(
+            "refused another way: {}",
+            other.render(geom_brep::recourse::Reading::Build)
+        ),
+        Ok(_) => panic!("the 25ε cone builds turned at Interval: re-pin it and the row above"),
+    }
+    for turn in FLAT_CONE_TURNS {
+        let float = flat_cone::<f64>(25.0, Some(turn)).expect("the 25ε cone builds at f64");
+        let report = injective(&float, None, BUDGET);
+        assert_holds(&format!("the 25ε cone turned by {turn:?}"), &report, &float);
+    }
+}
+
+/// **Half bodies of revolution hold in every pose**: a cone, a quarter
+/// ball and a torus tube's half, each revolved a half turn about `y`, so
+/// each has two plane end faces whose normals are square to the axis.
+/// Across the meridian side an end face shares with the curved wall, the
+/// wall leaves the end face's plane along its tangential leg, so the
+/// departure's sign is `n·S_u`'s, read in the carrier's frame. Asked as
+/// built, turned by `0.7` about `(2, 3, 6)/7` and by `0.3` about `z`, at
+/// `f64` and `Interval`. Red if the tangential leg's sign is wrong (the
+/// departures then contradict the end faces' turn) or the legs' `cos`
+/// and `sin` are swapped (a departure at a vertex is then not certified):
+/// the walk refuses either way.
+#[test]
+fn half_bodies_of_revolution_hold_in_every_pose() {
+    use core::f64::consts::PI;
+    fn half<T: Scalar>(kind: &str, pose: usize) -> Body<T> {
+        let p =
+            |x: f64, y: f64, b: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b));
+        let verts = match kind {
+            "cone" => vec![p(0.0, 0.0, 0.0), p(1.1, 0.0, 0.0), p(0.0, 0.9, 0.0)],
+            "ball" => vec![
+                p(0.0, 0.0, 0.0),
+                p(1.0, 0.0, (PI / 8.0).tan()),
+                p(0.0, 1.0, 0.0),
+            ],
+            _ => vec![p(0.9, 0.0, 0.0), p(1.7, 0.0, 1.0)],
+        };
+        let body = revolved_about_y_at::<T>(verts, Revolution::Partial(T::from_f64(PI)), tol());
+        let m = match pose {
+            0 => return body,
+            1 => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
             ),
-        ] {
-            assert!(
-                !matches!(report.verdict, BoundVerdict::Violated(_)),
-                "the flat cone turned by {turn:?} at {scalar} is never told it crosses: {:?}",
-                report.verdict
+            _ => geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                0.3,
+            ),
+        };
+        let rigid = geom_core::scalar_map::MapScalar::walked(
+            &geom_core::test_support::rigid(&m, tol()),
+            &geom_core::lift::Stated(T::from_f64),
+        );
+        topo::transform_rigid(&body, &rigid).expect("the half body turns")
+    }
+    for kind in ["cone", "ball", "torus"] {
+        for pose in 0..3 {
+            holds_at_both(
+                &format!("the half {kind} in pose {pose}"),
+                half::<f64>(kind, pose),
+                half::<Interval>(kind, pose),
             );
         }
     }
@@ -2128,7 +2225,7 @@ fn a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement() {
     fn placed<T: Scalar + geom_core::Certifies>(phi: f64, scalar: &str) {
         let hollow = two_arc_lune_hollow::<T>(phi, 0.05);
         let moved = |m: &Affine3<f64>| {
-            let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+            let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
             topo::transform_rigid(&hollow, &rigid).expect("the hollow moves")
         };
         let turned = moved(&Affine3::rotation_about_axis(
@@ -2572,7 +2669,7 @@ fn lune_twin_turned(body: &Body<Interval>, axis: [f64; 3], angle: f64) -> Body<I
         geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
         angle,
     );
-    let rigid = geom_core::test_support::rigid(&m, tol()).map_scalar(Interval::from_f64);
+    let rigid = geom_core::test_support::rigid(&m, tol()).included::<geom_core::Interval>();
     topo::transform_rigid(body, &rigid).expect("the lune's twin moves")
 }
 
@@ -5308,7 +5405,7 @@ fn moved<T: Scalar>(b: &topo::AtRestBody<T>, m: &geom_core::Affine3<f64>) -> top
     use sweep::test_support::finished;
     // The motion stated at `f64` and lifted as the type lifts a stated
     // frame (its polar enclosure at `Interval`).
-    let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+    let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
     finished("moved", topo::transform_rigid(b, &rigid).unwrap(), tol())
 }
 
@@ -9071,6 +9168,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
         a,
         b,
         separation: (lo, _),
+        near: None,
     }) = report.verdict
     else {
         panic!("the gap refuses by its bracket: {:?}", report.verdict)
@@ -10808,7 +10906,7 @@ fn try_split_cone<T: Scalar>(
     };
     // `moved`, with the finish's refusal handed back.
     let try_moved = |m: &Affine3<f64>| -> Result<Body<T>, SplitConeRefusal> {
-        let rigid = geom_core::test_support::rigid(m, tol()).map_scalar(T::from_f64);
+        let rigid = geom_core::test_support::rigid(m, tol()).fixture_at(T::from_f64);
         let image = topo::transform_rigid(&body, &rigid).map_err(SplitConeRefusal::Map)?;
         T::finish(topo::Built::of(image), tol())
             .map(topo::AtRestBody::into_body)
@@ -11278,7 +11376,10 @@ fn tipped_about<T: Scalar>(
 /// clear them; the crossing is neither cleared nor certified, and a pair
 /// of their cells is shown to cross by a change of side: the lifted base
 /// is told `Crossed` on the base and the wall, with the side change, at both
-/// scalars.
+/// scalars. It is asked as built and turned ([`SplitPose::Turned`]'s
+/// motion after the tip), where neither face's frame lies along the
+/// world's axes, so a rate read off the base's plane over a wall cell
+/// keeps no cancellation the axes give it as built.
 /// No reading convicts
 /// it yet (`work/embed/` "a real crossing between faces that meet is
 /// refused without a witness"). Tipped the other way the base leaves
@@ -11289,7 +11390,7 @@ fn tipped_about<T: Scalar>(
 /// Red if a pair of parts stuck at different vertices is certified
 /// where it is to be split, or if the carrier arm certifies a presented
 /// partner without signing it: either way the lifted base reads `Holds`;
-/// or if the base tipped down is told a crossing.
+/// or if the base tipped down is told a crossing, in either pose.
 ///
 /// No second such body is built on the lune's hollow: its pair stuck at
 /// different vertices is first asked at depth 5, in cells about one
@@ -11300,7 +11401,7 @@ fn tipped_about<T: Scalar>(
 #[test]
 fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
     // The tipped body and its base piece.
-    fn tipped<T: Scalar>(angle: f64) -> (Body<T>, FaceKey) {
+    fn tipped<T: Scalar>(angle: f64, turned: bool) -> (Body<T>, FaceKey) {
         let body = split_cone::<T>(THROUGH_BASE, SplitPose::AsBuilt);
         let plane = |f| match surface(&body, f) {
             Surface::Plane { frame } => Some(mid(frame.axis().y).abs() > 0.99),
@@ -11322,15 +11423,35 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                     .then_some((if level_f { f } else { g }, ek))
             })
             .expect("the chord between the base and the cut cap");
-        (tipped_about(&body, base, chord, angle), base)
+        let tipped = tipped_about(&body, base, chord, angle);
+        if !turned {
+            return (tipped, base);
+        }
+        // `SplitPose::Turned`'s motion, after the tip: the base's plane
+        // then lies along no world axis, nor does the wall's.
+        let rigid = geom_core::scalar_map::MapScalar::walked(
+            &geom_core::test_support::rigid(
+                &geom_core::Affine3::rotation_about_axis(
+                    Point3::new(0.3, -0.2, 0.1),
+                    geom_core::Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                    0.7,
+                ),
+                tol(),
+            ),
+            &geom_core::lift::Stated(T::from_f64),
+        );
+        (
+            topo::transform_rigid(&tipped, &rigid).expect("the tipped body turns"),
+            base,
+        )
     }
-    fn asked<T: Scalar>(scalar: &str, angle: f64) -> bool {
-        let (body, base) = tipped::<T>(angle);
+    fn asked<T: Scalar>(scalar: &str, angle: f64, turned: bool) -> bool {
+        let (body, base) = tipped::<T>(angle, turned);
         let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
         // A cell the base and the wall share: their rim, or one of its ends.
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(
-            "[tipped] {scalar} by {angle}: {:?} {:?}",
+            "[tipped] {scalar} by {angle}, turned {turned}: {:?} {:?}",
             report.verdict, report.receipt
         );
         assert!(
@@ -11352,16 +11473,19 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
             _ => false,
         }
     }
-    for angle in [-0.05, -0.01, 0.01, 0.05] {
-        let told = [
-            asked::<f64>("f64", angle),
-            asked::<Interval>("Interval", angle),
-        ];
-        if angle < 0.0 && tol().eps() >= 1e-10 {
-            assert_eq!(
-                told, [true; 2],
-                "lifted by {angle}: told the base and the wall cross, at both scalars"
-            );
+    for turned in [false, true] {
+        for angle in [-0.05, -0.01, 0.01, 0.05] {
+            let told = [
+                asked::<f64>("f64", angle, turned),
+                asked::<Interval>("Interval", angle, turned),
+            ];
+            if angle < 0.0 && tol().eps() >= 1e-10 {
+                assert_eq!(
+                    told, [true; 2],
+                    "lifted by {angle}, turned {turned}: told the base and the wall cross, at \
+                     both scalars"
+                );
+            }
         }
     }
 }
@@ -12858,7 +12982,7 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
             ("the torus", tube_torus_at::<T>(thin)),
             ("the rod", thin_rod_at::<T>(thin)),
         ];
-        let rigid = geom_core::test_support::rigid(&turn, tol()).map_scalar(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
         for (what, body) in bodies {
             let turned = topo::transform_rigid(&body, &rigid).expect("the turn moves the body");
             let turned = match topo::finish(topo::Built::of(turned), tol()) {

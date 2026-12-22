@@ -32,3 +32,7 @@ One helper in `test_utils::pinned_red` taking the stop text per ε row
 (for instance `row_per_eps(eps, what, says: impl Fn(f64) -> Option<Vec<String>>, f)`,
 pinned where it answers `Some`), and the three spellings moved onto it.
 Not built in PR 8845.
+
+- 2026-12-20 — `a_near_right_angle_drum_pair.rs`'s spelling is gone:
+  SPLICE (`splice/drum-pins`) lifted its 1e-12 pins, and the one pin
+  left there (1e-6) passes its `says` inline. Two spellings remain.

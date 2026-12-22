@@ -229,7 +229,7 @@ impl<T: Real> ChordFrame<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Consistency {
     /// Decide the three checks (a table: data no construction produced
-    /// — the fixture door, a hand-built loop, `map_scalar`, a pinned
+    /// — the fixture door, a hand-built loop, a walk, a pinned
     /// lift).
     Decide,
     /// The arc is the construction's own output, proved over the reals
@@ -729,6 +729,10 @@ fn check_carrier<T: Decide>(
 ///
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F43): a direction component read at the least band only where the other component proves zero"
+)]
 fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
@@ -898,6 +902,10 @@ pub(crate) fn mint_radial<T: Decide>(
 ///
 /// `None` where the miss reads past the band, `Some` with the
 /// escalation where the reading is undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored line's stride read back once off the log; an undecided miss hands its escalation to the door that built the line, which refuses on it"
+)]
 pub(crate) fn read_back_line<T: Decide>(
     stride: Stride<T>,
     a: Point2<T>,
@@ -1041,6 +1049,10 @@ fn sagitta<T: Real>(bow: T, len: T) -> Margin<T> {
 /// authored is read and refused. An exact scalar's stored arc encloses
 /// the arc its construction proved, and its registered identities are
 /// its check, so nothing is read there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+)]
 pub(crate) fn read_back_arc<T: Decide>(
     built: &crate::BuiltArc<T>,
     a: Point2<T>,
@@ -1187,6 +1199,10 @@ enum Reading<T> {
 /// classification's [`MarginDiag`] (`decide_reported`), and these are
 /// unlogged cross-checks at the witness lane, whose door reports a
 /// sign.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: F24, a poisoned straightness reading falls through to the carrier's checks"
+)]
 fn read_back<T: Decide>(
     read: ArcRead,
     reading: Reading<T>,
@@ -1298,7 +1314,11 @@ fn chord_side_reported<T: Decide>(
 /// **`circle_side`** — which side of an arc's carrier circle a point
 /// lies on. Margin: |q − c| − r, as [`Arc2::off_carrier`] spells it
 /// (meters; positive = outside).
-fn circle_side<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, band: Band) -> Result<Sign, Escalation> {
+pub(crate) fn circle_side<T: Decide>(
+    g: &ArcGeom<T>,
+    q: Point2<T>,
+    band: Band,
+) -> Result<Sign, Escalation> {
     decide(Gate::CircleSide, Margin::of(g.arc.off_carrier(q)), band)
 }
 
@@ -2562,7 +2582,7 @@ fn arc_arc<T: Decide>(
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
 /// The margins and the crossings read one [`Circles2`], so each factor
 /// the crossings take is a margin the caller decided.
-fn carrier_pair<T: Real>(g1: &ArcGeom<T>, g2: &ArcGeom<T>) -> Circles2<T> {
+pub(crate) fn carrier_pair<T: Real>(g1: &ArcGeom<T>, g2: &ArcGeom<T>) -> Circles2<T> {
     Circles2::new(
         (g1.arc.centre, g1.arc.radius),
         (g2.arc.centre, g2.arc.radius),

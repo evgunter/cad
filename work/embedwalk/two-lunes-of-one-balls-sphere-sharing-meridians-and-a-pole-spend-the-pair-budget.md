@@ -318,3 +318,9 @@ is left as it is.
   refused `Budget(Pairs)` on Sphere `4v3` / Sphere `5v3`. Those two
   faces share three circle edges, `3v5`, `5v3` and `8v3`, and the body
   is four sphere faces. The ask takes 180 s at opt-level 1.
+
+**The three `seam_siblings_flipped_together` tests are traced
+(2026-12-22).** With the two faces read as one sphere, the one-chart
+reading declines them at the north pole they share, whose joints round
+short of its latitude:
+`the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`.

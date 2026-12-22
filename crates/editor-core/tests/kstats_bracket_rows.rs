@@ -105,8 +105,10 @@ const PRE_PASS: usize = 56;
 /// `cap_plane_orientation` and the six planes' four corners each of
 /// `newell_plane_residual`. Each certification of the 12 edges, at its
 /// mint and at the gate's re-certification, asks the session box of the
-/// edge first (`session_box_reach`): 24 more.
-const EXTRUDE_LOG: usize = 905;
+/// edge first (`session_box_reach`): 24 more, and reads the edge's two
+/// faces' contact over the whole edge (`contact_crossing`, one decision
+/// on a straight edge): 24 more.
+const EXTRUDE_LOG: usize = 929;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 51;

@@ -12,8 +12,10 @@
 //!   (`plane_nurbs_incidence`), the residual lane (`plane_nurbs_limbs`,
 //!   through `residual_nurbs_limbs`) and the pair lane
 //!   (`nurbs_pair_limbs`, both images entered together).
-//! - Off the wall (`off` a thousand ε) the incidence lane refuses at a
-//!   limb.
+//! - Off the wall (`off` a thousand ε) the wall has no image of the
+//!   ruling, so the incidence lane refuses at the image's stop, off the
+//!   wall at the distance it measured (`carrier_image`), before any net
+//!   is entered.
 //!
 //! Built with `PCERT_RADIAL_PAIR_MUTANT=net-entry-unchecked` (the
 //! incidence lane admits its image with its limbs read as zero, the
@@ -26,7 +28,6 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
-use geom_core::test_support::upper;
 use geom_core::{Band, Bounds, Certifies, Interval, Point3, Real, Tol, Vec3};
 
 use super::{
@@ -151,16 +152,16 @@ struct Fixture<T: geom_core::Real> {
 fn fixture<T: Certifies>(off: f64) -> Fixture<T> {
     let lift = |x: f64| T::from_f64(x);
     Fixture {
-        carrier: ruling(off).map_scalar(geom_core::lift::Stated(lift)),
-        plane: plane().map_scalar(geom_core::lift::Stated(lift)),
-        wall: Surface::Nurbs(Arc::new(wall().map_scalar(lift))),
-        diagonal_plane: diagonal_plane().map_scalar(geom_core::lift::Stated(lift)),
+        carrier: ruling(off).fixture_at(geom_core::lift::Stated(lift)),
+        plane: plane().fixture_at(geom_core::lift::Stated(lift)),
+        wall: Surface::Nurbs(Arc::new(wall().fixture_at(lift))),
+        diagonal_plane: diagonal_plane().fixture_at(geom_core::lift::Stated(lift)),
         pair: {
             let (a, b, carrier) = pair_charts(off);
             (
-                a.map_scalar(lift),
-                b.map_scalar(lift),
-                carrier.map_scalar(geom_core::lift::Stated(lift)),
+                a.fixture_at(lift),
+                b.fixture_at(lift),
+                carrier.fixture_at(geom_core::lift::Stated(lift)),
             )
         },
     }
@@ -251,14 +252,16 @@ macro_rules! rows {
             let f = fixture::<T>(off);
             let params = (T::zero(), T::one());
             match plane_nurbs_incidence(&f.carrier, params, &f.plane, &f.wall, None, band()) {
-                Err(PlaneNurbsRefusal::Limb { margin, .. }) => assert!(
-                    upper(margin) >= 0.5 * off,
-                    "at {}: the measured miss: {:e}",
+                Err(PlaneNurbsRefusal::WallImage(crate::WallImageStop::OffWall {
+                    distance,
+                    ..
+                })) => assert!(
+                    distance >= 0.5 * off,
+                    "at {}: the measured distance: {distance:e}",
                     T::NAME,
-                    upper(margin)
                 ),
                 other => panic!(
-                    "at {}: a ruling {off:e} m off the wall refuses at a limb: {other:?}",
+                    "at {}: a ruling {off:e} m off the wall has no image on it: {other:?}",
                     T::NAME
                 ),
             }

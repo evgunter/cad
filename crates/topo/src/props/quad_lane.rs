@@ -25,7 +25,10 @@ use crate::body::Body;
 use crate::entity::HalfEdgeKey;
 
 /// Enclosure midpoint and half-width (the [`super::MassProperties`]
-/// pad decomposition).
+/// pad decomposition), the half-width rounded up from both ends, so
+/// `mid ± pad` holds `[lo, hi]`: a half-width rounded to nearest can
+/// leave an end an ulp outside, and a sum read off `mid ± pad` is a
+/// certified enclosure at a scalar whose sums are enclosures.
 ///
 /// A refused enclosure has no midpoint and no width, and answers
 /// `NaN` for both — which is what every consumer of this pair
@@ -38,7 +41,10 @@ pub(super) fn mid_pad(x: Interval) -> (f64, f64) {
     if !x.is_certified() {
         return (f64::NAN, f64::NAN);
     }
-    (geom::mid_param(x.lo(), x.hi()), (x.hi() - x.lo()) * 0.5)
+    let (lo, hi) = (x.lo(), x.hi());
+    let mid = geom::mid_param(lo, hi);
+    let pad = geom_core::interval::add_up(hi, -mid).max(geom_core::interval::add_up(mid, -lo));
+    (mid, pad)
 }
 
 /// **The carrier of a harmonic image, as the cylinder lane reads it**: a
@@ -89,7 +95,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// One face's flux about `centre` and its area, at the interval scalar.
 ///
 /// A closed-form face (`quadrature` is `None`): its surface and loops
-/// lifted point for point (`map_scalar`, which does no arithmetic),
+/// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`translated_curve`]),
 /// and handed to the same closed form the face walk runs
 /// (`super::closed_form_of`), whose flux about the moved origin is the
@@ -148,7 +154,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(geom_core::lift::Certified);
+    let surface = geom_core::scalar_map::Reads::read_brackets(surface);
     if let Surface::Plane { frame, .. } = surface {
         return Ok((
             planar_face_about(&loops, frame.origin(), frame.axis(), centre)?,
@@ -194,7 +200,7 @@ pub(super) fn moved_by<U: Decide>(
                 .map(|e| {
                     translated_curve(&e.carrier, by).map(|carrier| LoopEdge {
                         carrier,
-                        vertices: e.vertices.as_ref().map(|v| v.map(|p| moved_point(p, by))),
+                        vertices: e.vertices.as_ref().map(|v| v.moved(|p| moved_point(p, by))),
                         ..e.clone()
                     })
                 })
@@ -220,14 +226,20 @@ fn loops_vector_area(
     Ok(va)
 }
 
-/// A loop edge lifted to the interval scalar through the certified lift
-/// ([`geom_core::lift::Certified`]): its carrier, interval and vertex
-/// points, each a point interval.
-fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
-    e.lifted(
-        e.carrier.map_scalar(geom_core::lift::Certified),
-        Interval::from_certified,
-    )
+/// A loop edge read at `Interval` by its brackets, one read of the whole
+/// record ([`geom_core::scalar_map::Reads::read_brackets`]): its carrier,
+/// its interval and its vertex points.
+pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> LoopEdge<Interval> {
+    geom_core::scalar_map::Reads::read_brackets(e)
+}
+
+/// A traversed carrier and its span read at `Interval` by their brackets,
+/// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
+pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> (Curve3<Interval>, (Interval, Interval)) {
+    geom_core::scalar_map::Reads::read_brackets(&(carrier.clone(), span))
 }
 
 /// A point carried by `−by`, as [`moved_by`] carries a face's geometry.
@@ -741,7 +753,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             match &e.carrier {
                 Curve3::Nurbs(c) if geom_brep::props::is_rational(c) => {
                     rationals.push(rational_rim::rational_edge_q(
-                        &c.map_scalar(iv),
+                        &geom_core::scalar_map::Reads::read_brackets(&**c),
                         iv(e.t0),
                         iv(e.t1),
                         e.forward,
@@ -2150,13 +2162,6 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
-/// **A carrier as the interval carrier holding it**: every scalar crossed
-/// through its certified enclosure ([`geom_core::lift::Certified`]), the
-/// sealed lift a spiric's ring crosses with.
-pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Certified)
-}
-
 #[cfg(test)]
 mod tests {
     /// **The spiric arm's builder refuses what its terms cannot read**
@@ -2319,7 +2324,7 @@ mod tests {
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
                     geom_core::spline::Knots::from(KnotVector::clamped(knots, degree).unwrap())
-                        .lift(geom_core::Real::from_f64),
+                        .fixture_at(geom_core::Real::from_f64),
                     pts,
                     w.iter().map(|&x| iv(x)).collect(),
                 )
@@ -2544,7 +2549,7 @@ mod tests {
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
                     e.carrier
-                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                        .fixture_at(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,
@@ -3431,7 +3436,7 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.map_scalar(f)));
+                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.fixture_at(f)));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
                 harmonic[1].pcurve = Pcurve::free_harmonic(
@@ -3603,7 +3608,7 @@ mod tests {
                     .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
                     .to_vec();
                 let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
-                geom::Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+                geom::Surface::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)))
             }
             /// The square on `[lo, hi] × [0, 1]` whose far column is the
             /// column stored at `at`, as the lift moves it one period of
@@ -3658,8 +3663,8 @@ mod tests {
             let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
             let surface = Surface::Nurbs(std::sync::Arc::new(
                 NurbsSurface::new(
-                    Knots::from(kv.clone()).lift(Real::from_f64),
-                    Knots::from(kv).lift(Real::from_f64),
+                    Knots::from(kv.clone()).fixture_at(Real::from_f64),
+                    Knots::from(kv).fixture_at(Real::from_f64),
                     vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 0.0), p(1.0, 1.0)],
                     vec![1.0; 4],
                 )
@@ -3683,6 +3688,37 @@ mod tests {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains("a ring") => {}
                 other => panic!("a ring refuses: {other:?}"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mid_pad_rows {
+    use super::mid_pad;
+    use geom_core::interval::Interval;
+
+    /// **`mid ± pad` holds the enclosure it was read off**, its ends
+    /// rebuilt in interval arithmetic: on enclosures where a half-width
+    /// rounded to nearest, `(hi − lo)·½`, leaves the low end or the high
+    /// end an ulp outside (found by an exact-rational search).
+    #[test]
+    fn mid_plus_or_minus_pad_holds_the_enclosure() {
+        for (lo, hi) in [
+            (0.840_811_422_411_517_7, 1.874_867_653_513_096),
+            (-0.555_095_128_477_667_3, -0.055_770_339_481_059_97),
+            (-2.174_618_942_546_717_7, -1.881_877_249_111_732),
+            (-4.560_847_759_856_657, -3.752_172_494_037_313),
+        ] {
+            let (mid, pad) = mid_pad(Interval::from_bounds(lo, hi));
+            let rebuilt = Interval::from_bounds(mid, mid) + Interval::from_bounds(-pad, pad);
+            let (r_lo, r_hi) = (
+                geom_core::Bounds::lo(rebuilt),
+                geom_core::Bounds::hi(rebuilt),
+            );
+            assert!(
+                r_lo <= lo && hi <= r_hi,
+                "[{lo}, {hi}] rebuilt as [{r_lo}, {r_hi}]"
+            );
         }
     }
 }

@@ -42,12 +42,10 @@ use crate::spline::SpanLocate;
 /// the number [`number`] makes for it, an input's, or one of the named
 /// exceptions here, each with its reason: [`Sym::meeting`]
 /// (`meet_readings`), the limb identity of `free_identity` (this module's
-/// `Decide` impl), the change-of-scalar lift ([`Sym::lifted`], which
-/// takes only a sealed [`crate::lift::Lift`], and [`Sym::tangentless`]),
-/// and the enclosure hull ([`Sym::hull`], numbered by
-/// [`SpanLocate::enclosure_hull`], which re-valuation declines). The
-/// crate-visible `lift::Tangentless` makes a `Lift` of any closure, so a
-/// module of this crate can still map a number through [`Sym::lifted`].
+/// `Decide` impl), the change of scalar to the value part
+/// ([`Sym::tangentless`]), and the enclosure hull ([`Sym::hull`],
+/// numbered by [`SpanLocate::enclosure_hull`], which re-valuation
+/// declines).
 /// What an input's number is, is its caller's: [`Sym::param`] binds one
 /// symbol at whatever value each call is handed
 /// (`work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`),
@@ -116,13 +114,15 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// **The one valuation**: the number a node of `op` and `payload` makes
 /// from its operands' numbers `x` (a [`SymOp::Reading`]'s operands are
 /// its group's, [`operands`]). `None` for an input, whose number comes
-/// from outside (a parameter, an opaque value, the free variable), for
-/// a hull, whose number is a function of its operands' enclosures and
-/// not of their reals ([`Sym::hull`]), and for a group, which is no
-/// number.
+/// from outside (a parameter, an opaque value, a place, the free
+/// variable), for a hull, whose number is a function of its operands'
+/// enclosures and not of their reals ([`Sym::hull`]), and for a group,
+/// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
-        SymOp::Param | SymOp::Opaque | SymOp::Free | SymOp::Hull | SymOp::Group => return None,
+        SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
+            return None;
+        }
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
         //   node's own f64, the constant the node stands for, entered at T by the one valuation
         //   (EX2), which numbers the build (Sym's from_f64, through Sym::literal) and the point
@@ -300,6 +300,22 @@ impl<T> Sym<T> {
         self.node
     }
 
+    /// **A place** ([`crate::Real::from_place`]): `value` is the place
+    /// `x` at the lane scalar, and the node carries `x` and a name of its
+    /// own, minted as [`Self::opaque`] mints one, so two places are two
+    /// unknowns to the normal form whatever their numbers.
+    #[must_use]
+    pub(super) fn place(value: T, x: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        let node = SymNode::place(scope, ordinal, x);
+        #[cfg(feature = "sym-profile-testing")]
+        super::profile::record_place(node.place_indet());
+        Self {
+            value,
+            node: intern(node),
+        }
+    }
+
     /// A value carrying NO tracked expression: **its own fresh
     /// indeterminate**, so its form is an unknown and every decision
     /// that depends on it is the numeric one.
@@ -371,16 +387,6 @@ impl<T> Sym<T> {
                 payload: 0,
                 kids: [SymId::UNRECORDED; 3],
             }),
-        }
-    }
-
-    /// **Named exception: the change-of-scalar lift** (a view's map): the
-    /// same node, its number carried to `U` by the sealed lift `f`. The
-    /// node is read at `U` by `f`, not by [`number`].
-    pub(super) fn lifted<U>(self, f: &impl crate::lift::Lift<T, U>) -> Sym<U> {
-        Sym {
-            value: f.of(self.value),
-            node: self.node,
         }
     }
 }

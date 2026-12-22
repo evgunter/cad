@@ -178,8 +178,9 @@
 //! - the face reaches (`crate::cover::face_reach_from`,
 //!   `face_range_along`, `face_axial_range`, `cone_face_reach`, each a
 //!   read of [`face_cover`]) size the levers the split's sector rows,
-//!   the section table's plane×cylinder, plane×cone and plane×torus
-//!   arms, the germ frame, the link fan and the ray's skip questions
+//!   the section table's plane×cylinder and plane×torus arms, the
+//!   split's plane×cone arm, the germ frame, the link fan and the ray's
+//!   skip questions
 //!   (`solid_contain::selection_ball`) are read on: a bigger cover
 //!   lengthens each, so a reading lands in band more readily and
 //!   REFUSES more. On a two-sided served row (the
@@ -3416,7 +3417,7 @@ pub(crate) mod tests {
                         max_y: hi.y,
                         max_z: hi.z,
                     };
-                    let icarrier = carrier.map_scalar(geom_core::lift::Stated(iv));
+                    let icarrier = carrier.fixture_at(geom_core::lift::Stated(iv));
                     let (lo, hi) =
                         edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
                             .unwrap()
