@@ -2244,15 +2244,19 @@ impl Rung {
 
     /// The rung taken as limb 3's tube ([`limb_three`]): `None` where it
     /// is not [`Rung::proved`], else its margin decided once at the band
-    /// ([`tube_transversality`]), the transversality or the refusal.
-    fn certifies<T: Decide>(&self, extent: T, band: Band) -> Option<Result<T, SsiError>> {
-        let clearance = self.clearance.filter(|_| self.proved())?;
-        Some(tube_transversality(
-            clearance,
-            extent,
-            (self.boxes, None),
-            band,
-        ))
+    /// ([`tube_transversality`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`tube_transversality`], for a proved rung whose margin the
+    /// band refuses.
+    fn certifies<T: Decide>(&self, extent: T, band: Band) -> Result<Option<T>, SsiError> {
+        match self.clearance.filter(|_| self.proved()) {
+            Some(clearance) => {
+                tube_transversality(clearance, extent, (self.boxes, None), band).map(Some)
+            }
+            None => Ok(None),
+        }
     }
 
     /// A rung at which a box's transversality enclosure was refused
@@ -3595,9 +3599,9 @@ pub(crate) fn chart_proves(
     .map_err(ChartProofMiss::Refused)?
     .ok_or(ChartProofMiss::NoChain)?;
     match probed.certifies(1.0, band) {
-        Some(Ok(_)) => Ok(()),
-        Some(Err(e)) => Err(ChartProofMiss::Margin(e)),
-        None => Err(ChartProofMiss::NotProved {
+        Ok(Some(_)) => Ok(()),
+        Err(e) => Err(ChartProofMiss::Margin(e)),
+        Ok(None) => Err(ChartProofMiss::NotProved {
             clearance: probed.clearance,
             one_arc: probed.one_arc,
         }),
@@ -3673,8 +3677,8 @@ fn limb_three<T: Decide>(
         };
         // question-mark: which — limb_three's ladder over radii: the rung that certifies is
         // the certificate's tube.
-        if let Some(t) = rung.certifies(extent, band) {
-            return Ok((rung, t?));
+        if let Some(t) = rung.certifies(extent, band)? {
+            return Ok((rung, t));
         }
         // A graph whose proof did not run never reads as proved.
         if clearance.clear().is_some() {
