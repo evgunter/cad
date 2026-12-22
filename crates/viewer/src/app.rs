@@ -11842,15 +11842,16 @@ mod properties_pane_tests {
         }
 
         /// **A mate row is removed by a button that reads as the
-        /// Properties pane's**, and until its removal lands it reads as
-        /// removed, with one control, which puts it back. Removing the
-        /// focused row focuses none, so the next pick starts a mate; put
-        /// back, the row is focused; removing another row leaves the
-        /// focus. The removal lands as one undo step.
+        /// Properties pane's.** Its place stands empty until the pointer
+        /// leaves it; then, until its removal lands, it reads as removed,
+        /// with one control, which puts it back. Removing the focused row
+        /// focuses none, so the next pick starts a mate; put back, the row
+        /// is focused; removing another row leaves the focus. A new row
+        /// removed leaves at once. The removal lands as one undo step.
         ///
-        /// Red if the removed row keeps a kind, a sense or its picks, is
-        /// focused by a click on it, or its button stands elsewhere than
-        /// `remove` did (the pointer is on it).
+        /// Red if the place offers the resting pointer a control or closes
+        /// under it, or the removed row keeps a kind, a sense or its
+        /// picks, or is focused by a click on it.
         #[test]
         fn a_mate_row_is_removed_and_put_back_by_its_button() {
             use crate::pane::create::{PUT_BACK, REMOVED};
@@ -11865,7 +11866,22 @@ mod properties_pane_tests {
                 None,
                 "the removed row was focused: none is"
             );
+            let add = |painted: &[(String, egui::Rect)]| Driven::only(painted, "add a mate");
+            let painted = mated.driven.frame(vec![egui::Event::PointerMoved(remove)]);
+            assert!(
+                !painted
+                    .iter()
+                    .any(|(run, rect)| run != "add a mate" && rect.contains(remove)
+                        || run.starts_with("mate 1")),
+                "its place is empty under the pointer: {painted:?}"
+            );
+            let held = add(&painted);
             let painted = mated.painted();
+            assert!(
+                add(&painted).y < held.y - 5.0,
+                "premise: the place was the whole row's: {held:?} {:?}",
+                add(&painted)
+            );
             let runs: Vec<&str> = painted.iter().map(|(run, _)| run.as_str()).collect();
             assert!(
                 runs.contains(&"mate 1: plane") && runs.contains(&REMOVED),
@@ -11875,15 +11891,6 @@ mod properties_pane_tests {
                 assert!(!runs.contains(&control), "{control:?} is gone: {runs:?}");
             }
             assert!(!runs.iter().any(|run| run.starts_with("on: ")), "{runs:?}");
-            let back = painted
-                .iter()
-                .find(|(run, _)| run == PUT_BACK)
-                .expect("the button that puts it back")
-                .1;
-            assert!(
-                back.contains(remove),
-                "it stands under the pointer that clicked `remove`: {remove:?} {back:?}"
-            );
             mated.click(REMOVED, 0);
             assert_eq!(mated.editor().active(), None, "a removed row takes no pick");
             mated.click(PUT_BACK, 0);
@@ -11898,14 +11905,14 @@ mod properties_pane_tests {
             mated.click(REMOVE_CONSTRAINT, 0);
             assert_eq!(
                 mated.rows(),
-                [(VarKind::Plane, true), (VarKind::Plane, true)],
-                "the one `remove` left is the second row's"
+                [(VarKind::Plane, true)],
+                "the one `remove` left is the new row's, which leaves at once"
             );
             assert_eq!(mated.editor().active(), None);
 
             let states = mated.driven.app.session.history().len();
             mated.let_land();
-            assert_eq!(mated.rows(), [], "landed, both rows are gone");
+            assert_eq!(mated.rows(), [], "landed, the row is gone");
             assert_eq!(
                 mated.driven.app.session.history().len(),
                 states + 1,
@@ -11930,7 +11937,7 @@ mod properties_pane_tests {
         /// or the sentence outlives the side it is about.
         #[test]
         fn a_kind_change_says_what_the_new_kind_cannot_read_and_keeps_what_it_can() {
-            use crate::placement::{MateSeat, WAITING_FOR_A_PICK};
+            use crate::placement::WAITING_FOR_A_PICK;
             use pncad::document::MateSide;
             let mut mated = Mated::new();
             let bundle = |mated: &Mated| {
@@ -11999,10 +12006,7 @@ mod properties_pane_tests {
             assert_eq!(said(&mut mated), [""; 0], "both sides picked");
             assert_eq!(bundle(&mated), [Some(VarKind::Axis)], "and it lands");
             assert!(
-                mated.editor().rows()[0]
-                    .side(MateSide::To)
-                    .seat(MateSeat::One)
-                    .is_none(),
+                mated.editor().rows()[0].side(MateSide::To).is_written(),
                 "loaded again as written"
             );
         }
@@ -12047,7 +12051,6 @@ mod properties_pane_tests {
         /// Reviewer's rows for PR 9792.
         mod review_9792 {
             use super::*;
-            use crate::pane::create::{PUT_BACK, REMOVED};
             use crate::pane::properties::REMOVE_CONSTRAINT;
             use crate::placement::WAITING_FOR_A_PICK;
             use pncad::document::MateSide;
@@ -12181,9 +12184,7 @@ mod properties_pane_tests {
                         mated.editor().let_go(0),
                         mated.editor().pending().map(ToString::to_string)
                     );
-                    let holds = !mated.editor().rows()[0]
-                        .side(MateSide::On)
-                        .eq(&Default::default());
+                    let holds = mated.editor().rows()[0].side(MateSide::On).is_written();
                     assert!(
                         holds
                             || (mated.editor().let_go(0).is_some()
@@ -12235,34 +12236,6 @@ mod properties_pane_tests {
                 assert!(!mated.editor().holds_changes());
             }
 
-            /// **A removal and what the person was picking**: mate 2 with
-            /// one pick, removed, is offered back until something else
-            /// lands; then Undo brings it back or something says it went.
-            #[test]
-            fn a_removed_incomplete_row_can_be_had_back() {
-                let mut mated = Mated::new();
-                mated.click("add a mate", 0);
-                let on = mated.cap(1, CapEnd::End);
-                mated.driven.click_through(vec![on]);
-                mated.click(REMOVE_CONSTRAINT, 1);
-                let runs = mated.runs();
-                eprintln!(
-                    "quiet after remove: {:?}",
-                    runs.iter()
-                        .filter(|r| r.contains("mate ") || *r == REMOVED || *r == PUT_BACK)
-                        .collect::<Vec<_>>()
-                );
-                assert!(runs.iter().any(|run| run == PUT_BACK), "still offered back");
-                mated.click("flush", 0);
-                mated.driven.quiet();
-                assert_eq!(mated.rows().len(), 1, "gone at the landing");
-                let status = mated.driven.app.status.clone();
-                eprintln!("status after: {status:?}");
-                mated.driven.click("Undo");
-                mated.driven.quiet();
-                assert_eq!(mated.rows().len(), 2, "Undo brings the removed row back");
-            }
-
             /// **A new row removed before it is complete goes**: nothing of
             /// it is in the document, so nothing is left to land.
             #[test]
@@ -12272,6 +12245,98 @@ mod properties_pane_tests {
                 mated.click(REMOVE_CONSTRAINT, 1);
                 mated.driven.quiet();
                 assert_eq!(mated.rows(), [(VarKind::Plane, false)], "no trace of it");
+            }
+
+            /// **New rows removed one after another leave one a click, and
+            /// text typed on a row moves with it**: the first's place stays
+            /// empty under the pointer, so a second click there takes no
+            /// other.
+            #[test]
+            fn a_new_row_removed_leaves_the_next_where_it_is() {
+                let mut mated = Mated::new();
+                mated.click("add a mate", 0);
+                mated.click("add a mate", 0);
+                mated.click("flush", 2);
+                let last = mated.at("mate 3", 0);
+                let at = mated.at(REMOVE_CONSTRAINT, 1).center();
+                mated.double_click(at);
+                assert_eq!(mated.rows(), [(VarKind::Plane, false); 2], "one left");
+                assert!(!mated.editor().rows()[1].flip(), "the third row stays");
+                assert_eq!(mated.editor().active(), Some(1), "and its focus");
+                let now = mated
+                    .step(0.1, Vec::new())
+                    .into_iter()
+                    .find(|(run, _)| run == "mate 2")
+                    .expect("the row, now the second")
+                    .1;
+                assert!(
+                    (now.top() - last.top()).abs() < 1.0,
+                    "it stands where it did: {last:?} {now:?}"
+                );
+            }
+
+            /// **A caret Tab brings into a row's field focuses the row.**
+            #[test]
+            fn a_tab_into_the_offset_field_focuses_its_row() {
+                let mut mated = Mated::new();
+                mated.click("add a mate", 0);
+                assert_eq!(mated.editor().active(), Some(1));
+                let mut entered = None;
+                for _ in 0..60 {
+                    let tab = |pressed| egui::Event::Key {
+                        key: egui::Key::Tab,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: egui::Modifiers::default(),
+                    };
+                    let events = vec![tab(true), tab(false)];
+                    mated.step(0.1, events);
+                    if mated.editor().active() == Some(0) {
+                        entered = mated.driven.ctx.memory(|m| m.focused());
+                        break;
+                    }
+                }
+                assert!(entered.is_some(), "Tab reaches mate 1's field");
+            }
+
+            /// **An offset stands again under a kind that takes one**, and
+            /// while the row's kind takes none the row says it is not used,
+            /// whether that kind is held or landed.
+            #[test]
+            fn an_offset_is_kept_and_said_unused() {
+                let mut mated = Mated::new();
+                let offset = mated.at("offset =", 0);
+                mated
+                    .driven
+                    .click_at(egui::pos2(offset.right() + 30.0, offset.center().y));
+                mated
+                    .driven
+                    .frame(vec![egui::Event::Text("2 mm".to_owned())]);
+                mated.click("mate 1", 0);
+                mated.driven.quiet();
+                let by = mated.editor().rows()[0].offset().cloned();
+                assert!(by.is_some(), "premise: an offset");
+                for kind in ["axis", "direction"] {
+                    mated.click(kind, 0);
+                    let runs = mated.runs();
+                    let mate = if kind == "axis" {
+                        "an axis"
+                    } else {
+                        "a direction"
+                    };
+                    let said = format!(
+                        "{mate} mate has no offset: the one this mate was given is not used"
+                    );
+                    assert!(runs.contains(&said), "{kind}: {runs:?}");
+                    assert!(mated.editor().rows()[0].offset().is_none());
+                    mated.click("plane", 0);
+                    let runs = mated.runs();
+                    assert!(!runs.iter().any(|run| run.contains("not used")), "{runs:?}");
+                    assert_eq!(mated.editor().rows()[0].offset(), by.as_ref(), "{kind}");
+                    assert_eq!(mated.bundle_mates(), 1);
+                    assert!(!mated.editor().holds_changes(), "{kind}: landed");
+                }
             }
 
             /// **The offset field focuses its row when entered by a drag

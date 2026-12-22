@@ -3094,11 +3094,12 @@ mating a copy cold from the picture takes three picks (the copy, then
 the two seats); a loaded mate is re-seated by clicking its row first,
 anywhere in it: **the focused row is the one last touched**
 (`PlacementEditor::focus`), by a click on any of its controls or on its
-words, and it is drawn outlined, in a frame every row has so that
-focusing moves nothing (`pane::create::mate_row_frame`). It is
+words or by the caret entering its field, and it is drawn outlined, in
+a frame every row has so that focusing moves nothing (`pane::create::mate_row_frame`). It is
 re-seated a seat at a time where the bundle wrote the side seat by
-seat: a frame's `Through` re-seated at one seat keeps its other seat as written (`placement::SeatHold`), read back under the
-row's sense and offset. A side the bundle wrote in another form, and
+seat: a frame's `Through` re-seated at one seat keeps its other seat as
+written (`placement::SeatHold`), read back under the row's sense and
+offset. A side the bundle wrote in another form, and
 both sides of a mate whose `on` it wrote turned over, are read whole: a
 pick on one seat of such a side empties its other seat. A loaded mate's
 row says what each seat reads as written (`placement::SeatReads`): an
@@ -3116,10 +3117,13 @@ step. A **new row with a seat still empty is incomplete**
 placement yet", and left out of the bundle, so a value typed beside it
 commits at once and the row is kept, in its place, after the change
 lands. **A row is removed by its `remove` button**, the Properties
-pane's word, one change like any other: until it lands the row reads
+pane's word, one change like any other. Its place stands empty until
+the pointer leaves it (`pane::create::RemovedPlace`), so no other row's
+button comes under a second click. Until the removal lands the row reads
 `removed`, with a `put back` button and none of its other controls, and
 is never the focused one, so a removed row's focus goes to none and one
-put back takes it (`PlacementEditor::strike`). A landing keeps the rows
+put back takes it (`PlacementEditor::strike`); a new row, of which the
+document holds nothing, leaves the draft at once. A landing keeps the rows
 in order: a removed row is gone, the rows after it moving up one, and
 a change made while it landed is made at the
 row it named, renumbered; a change on a row the landing dropped is not
@@ -3139,7 +3143,8 @@ made over the bundle it writes, Undo takes back a held draft first
 change back before it lands, and "Discard pending changes" drops the
 draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
 change of it is landing. A draft over a bundle the document has since
-changed (an undo, a redo, an edit from elsewhere) reloads, said
+changed (an undo, a redo, an edit from elsewhere) reloads, its focused row
+still focused where the bundle holds its mate, said
 (`PlacementEvent::Reloaded`), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
@@ -3168,12 +3173,25 @@ seat an edge fills and a point seat a vertex fills, written
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the focused row's kind (`placement::pick_kinds`). **A kind
-change keeps what the new kind reads**, picked or as written, by the
-carrier of each entity (`editor_core::pose::Carrier::has`, the table the
-kernel's own read refuses by), and says on the row what a side it
-emptied held and what to pick instead (`PlacementEditor::let_go`), its
-seats `waiting for a pick`, until the side is picked again. A lost pick
+follows the focused row's kind (`placement::pick_kinds`). **Choosing a
+row's kind is as if everything given it were given again under that
+kind.** The row holds what it was given, its picks or its sides as
+written, its sense and its offset, and nothing of the kind's reading of
+them: which entity fills a seat, which seat waits and what the row says
+are derived (`placement::MateSideView`), so a kind chosen and chosen back
+is the row it was. One reader seats an entity, picked or as written, by
+its carrier (`editor_core::pose::Carrier::has`, the table the kernel's
+own read refuses by), read off the landed evaluation in the body the
+mate names it in, a family's member in that member; while its body does
+not evaluate the carrier is not known, and a mate that reads it one way
+or another by its carrier is held until it is
+(`PlacementError::EntityUnknown`). The row says what a side was given
+that its kind does not read and what to pick instead
+(`PlacementEditor::let_go`), its seats `waiting for a pick`, until the
+side is picked again, which replaces it. The sense and the offset given
+stand under every kind that has one; under one with no offset the row
+says the offset is not used (`PlacementEditor::unused_offset`), and keeps
+it while the editor is open. A lost pick
 empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 

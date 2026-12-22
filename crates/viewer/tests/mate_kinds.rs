@@ -852,15 +852,15 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     // post_a. (Two unlabelled copies are said alike in plain text, the
     // pick line's words as well, so the copies are told apart here by
     // what each seat holds.)
-    use viewer::placement::{MateSideDraft, SeatReads, WrittenReads};
-    let bodies = |side: MateSide| match tool.rows()[0].side(side) {
+    use viewer::placement::{MateSideDraft, SeatHold, SeatReads, WrittenReads};
+    let bodies = |side: MateSide| match tool.rows()[0].side(side).given() {
         MateSideDraft::Written {
             reads: WrittenReads::Seats(seats),
             ..
         } => seats
             .iter()
-            .map(|(_, reads)| match reads {
-                SeatReads::Entities(_, on) => on.map(|on| on.node()),
+            .map(|seat| match seat {
+                SeatHold::Written(_, SeatReads::Entities(_, on), _) => on.map(|on| on.node()),
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),
@@ -877,7 +877,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
 
     // One seat of the loaded `to` picked again: the other stays as
     // written, and the mate still proposes.
-    use viewer::placement::{MateSeat, SeatHold};
+    use viewer::placement::MateSeat;
     tool.focus(0);
     let viewer::session::Selection::Edge(edge) = picks[2].selection() else {
         panic!("the third pick is an edge")

@@ -11,12 +11,15 @@
 use crate::common;
 
 use common::asm;
+use pncad::document::pose::PoseDef;
 use pncad::document::{
-    Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind,
-    VarName,
+    Constraint, ConstraintKind, Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId,
+    SlotId, TargetAxis, Value, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::placement::{PlacementChoice, PlacementEditor, PlacementEvent, ValueFrom};
+use viewer::placement::{
+    PlacementChoice, PlacementEditor, PlacementError, PlacementEvent, ValueFrom,
+};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -214,9 +217,9 @@ fn the_door_names_a_repeated_equation_before_it_lands() {
 }
 
 /// **A copy that would not stand is not committed**: a point mate read
-/// off two flat faces does not evaluate (`SideUnevaluated`), so the door
-/// refuses with the placement's fault, and the op with it, nothing
-/// recorded.
+/// off two flat faces, which the editor proposes no bundle of, does not
+/// evaluate (`SideUnevaluated`), so the door refuses with the placement's
+/// fault, and the op with it, nothing recorded.
 #[test]
 fn a_bundle_whose_copy_would_not_stand_is_refused() {
     let tol = Tol::witness();
@@ -228,15 +231,68 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
         flip: false,
         values: Vec::new(),
     };
-    let proposal = common::proposed(&session, &tool, point).expect("two faces propose as points");
-    let verdict = session.bundle_door(&proposal.op());
+    let unread = common::proposed(&session, &tool, point);
+    assert!(
+        matches!(
+            unread,
+            Err(PlacementError::KindDoesNotRead {
+                kind: VarKind::Point,
+                ..
+            })
+        ),
+        "the editor proposes no point off a flat face: {unread:?}"
+    );
+    // The rest's bundle, each face read as a point instead.
+    let op = {
+        let rest = common::proposed(&session, &tool, rest()).expect("the rest proposes");
+        let SessionOp::SetBundle {
+            placement,
+            base,
+            target,
+            constraints,
+        } = rest.op()
+        else {
+            panic!("the editor writes a bundle")
+        };
+        let as_point = |read: &mut Operand| match read {
+            Operand::Pose(def) => {
+                let PoseDef::Plane { face } = &**def else {
+                    panic!("a face's plane: {def:?}")
+                };
+                *read = Operand::Pose(Box::new(PoseDef::Point { of: face.clone() }));
+            }
+            other => panic!("a face's plane: {other:?}"),
+        };
+        let mut mate = constraints
+            .iter()
+            .find_map(|c| c.mate().cloned())
+            .expect("the rest's mate");
+        as_point(&mut mate.on.read);
+        as_point(&mut mate.to.read);
+        mate.sensed = None;
+        let spins = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].map(|axis| {
+            ConstraintKind::Value(Value {
+                coord: Coord::Spin(Some(axis)),
+                by: pncad::document::Formula::literal(0.0, Dimension::Angle).expect("zero radians"),
+            })
+        });
+        let constraints =
+            Constraint::numbered(std::iter::once(ConstraintKind::Mate(mate)).chain(spins));
+        SessionOp::SetBundle {
+            placement,
+            base,
+            target,
+            constraints,
+        }
+    };
+    let verdict = session.bundle_door(&op);
     assert!(
         matches!(&verdict, Err(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),
         "a point read off a flat face does not evaluate: {verdict:?}"
     );
     let states = session.history().len();
-    let outcome = session.perform(proposal.op());
+    let outcome = session.perform(op);
     assert!(
         matches!(&outcome.refusal, Some(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),

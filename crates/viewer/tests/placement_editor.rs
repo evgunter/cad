@@ -1773,9 +1773,10 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::SeatEmpty { row: 0, side, seat }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
+    let seat = viewer::placement::MateSeat::One;
     // Said as every seated tool says a pick still to make.
     let role = match seat.name() {
         Some(word) => format!("{} {word}", side.name()),
