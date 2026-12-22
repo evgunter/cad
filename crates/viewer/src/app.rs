@@ -3376,9 +3376,10 @@ impl eframe::App for ViewerApp {
         // back as a notice through the same door as a survival drop.
         // A declined pick answers an act the user aimed at the
         // document, like every other rank-2 notice this frame.
-        let declined = self.tools.feed(
+        let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),
+            crate::placement::Picture::of(&self.session),
             &ops,
         );
         // A pick that asked the placement editor for Place commits it
@@ -12039,14 +12040,23 @@ mod properties_pane_tests {
         /// its marks from, handed what the frame hands it — but the
         /// profile editor's preview, which the frame takes as it draws.
         fn marks(&self) -> crate::pane::viewport::Composed {
+            let display = self.app.display_view();
+            let index = Some(self.on_screen());
+            let asked = crate::pane::viewport::asked_corners(
+                index,
+                &display,
+                &self.app.session,
+                &self.app.tools,
+            );
             crate::pane::viewport::frame_marks(
-                Some(self.on_screen()),
-                &self.app.display_view(),
+                index,
+                &display,
                 &self.app.session,
                 &self.app.tools,
                 &self.app.drafts,
                 self.app.profile_drawn.create,
                 self.app.row_hovered,
+                &asked,
             )
         }
 
@@ -20979,7 +20989,7 @@ mod properties_pane_tests {
                     .max_by(|a, b| a.top().total_cmp(&b.top()))
                     .unwrap_or_else(|| panic!("the row says {text:?}"))
             };
-            at("point: pick a corner or the end of an edge");
+            at("point: pick a corner");
             // The kind's own button reads `axis` as well, above the row.
             let seat = at("axis");
             let hovered = driven.hovered(seat.center());
@@ -21329,7 +21339,8 @@ mod properties_pane_tests {
             let mut driven = siding(VarKind::Plane);
             let quiet = driven.quiet();
             for (kind, label) in crate::placement::MATE_KINDS {
-                let does = crate::placement::kind_does(kind);
+                let does =
+                    crate::placement::kind_does(kind).expect("a mate kind says what it does");
                 let (_, rect) = quiet
                     .iter()
                     .filter(|(run, _)| run == label)
@@ -21342,6 +21353,390 @@ mod properties_pane_tests {
                 let joined = joined.join(" ").replace('\n', " ");
                 assert!(joined.contains(does), "{label}'s hover: {joined}");
             }
+        }
+
+        /// `body` beside nothing: one placed solid of `loops` extruded by
+        /// `height`, the placement editor open on it with a row of `kind`.
+        fn one_solid(
+            loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+            height: f64,
+            kind: VarKind,
+        ) -> Driven {
+            use crate::test_support::{inserted, len, placed};
+            use pncad::document::{Doc, Node, ProfileProgram};
+            let tol = pncad::tolerance::witness();
+            let doc = Doc::empty_derived("one-solid", tol);
+            let (doc, profile) = inserted(
+                &doc,
+                Node::Profile(ProfileProgram {
+                    loops,
+                    ids: Vec::new(),
+                    on: None,
+                }),
+                tol,
+            );
+            let (doc, solid) = inserted(
+                &doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(height),
+                },
+                tol,
+            );
+            let (doc, copy) = placed(&doc, solid, tol);
+            let mut session = crate::session::DocSession::inline(doc, tol);
+            session.pump();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.quiet();
+            driven.app.tools.open(crate::tools::ToolKind::Place);
+            driven.select(Selection::Node(copy));
+            editor(&mut driven).add_mate(kind);
+            driven.quiet();
+            driven
+        }
+
+        fn circle(
+            centre: [f64; 2],
+            radius: f64,
+        ) -> pncad::document::LoopProgram<pncad::document::Formula> {
+            use pncad::profile::Step;
+            crate::sketch::path_program(
+                &[Step::Circle {
+                    centre: pncad::geom_core::Point2::from_array(centre),
+                    radius,
+                }],
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            )
+            .expect("a circle lowers")
+        }
+
+        /// Look at `target` from above, `px` physical pixels to `span` metres.
+        fn from_above(driven: &mut Driven, target: [f64; 3], span: f64, px: f64) {
+            let near = driven.app.camera;
+            let set = |driven: &mut Driven, distance: f64| {
+                driven.app.camera = crate::camera::Camera::new(
+                    pncad::geom_core::Point3::new(target[0], target[1], target[2]),
+                    distance,
+                    near.yaw(),
+                    1.3,
+                    near.fov_y(),
+                    CLEARANCE_SIDE * 6.0,
+                )
+                .expect("a camera inside the zoom band");
+                driven.quiet();
+            };
+            let drawn = |driven: &Driven| {
+                let a = window_pos_of(driven, target);
+                let b = window_pos_of(driven, [target[0] + span, target[1], target[2]]);
+                f64::from((b - a).length() * driven.ctx.pixels_per_point())
+            };
+            set(driven, near.distance());
+            for _ in 0..6 {
+                let distance = driven.app.camera.distance() * drawn(driven) / px;
+                set(driven, distance);
+            }
+        }
+
+        /// The hover at each of 24 places round a drawn rim: how many
+        /// are the edge, how many a vertex, how many neither.
+        fn round_the_rim(driven: &mut Driven, centre: [f64; 2], radius: f64, z: f64) -> [usize; 3] {
+            let mut out = [0; 3];
+            for k in 0..24 {
+                let turn = f64::from(k) * core::f64::consts::TAU / 24.0;
+                let at = [
+                    centre[0] + radius * libm::cos(turn),
+                    centre[1] + radius * libm::sin(turn),
+                    z,
+                ];
+                let pos = window_pos_of(driven, at);
+                driven.hovered(pos);
+                out[match driven.app.session.hover() {
+                    Some(Hovered::Edge(_)) => 0,
+                    Some(Hovered::Vertex(_)) => 1,
+                    _ => 2,
+                }] += 1;
+            }
+            out
+        }
+
+        /// **A small round rim is picked all round while a point seat is
+        /// empty**, but for the edge radius either side of the two joints of
+        /// its arcs, which it keeps under every row: a hole's rim is a frame
+        /// mate's commonest axis, and a joint is no corner.
+        ///
+        /// *Red if* a joint is drawn as a candidate or reached for from
+        /// further off than under an axis row (at 20 px it then takes 14 of the
+        /// 24 places), or is no longer picked at all.
+        #[test]
+        fn a_small_round_rim_is_picked_while_a_point_seat_is_empty() {
+            let (radius, z) = (0.005, 0.01);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Frame);
+            assert!(
+                driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
+                "a round solid has no corner to draw"
+            );
+            // The places within the edge radius of a joint, at each size.
+            for (px, joints) in [(8.0, 6), (20.0, 3)] {
+                from_above(&mut driven, [0.0, 0.0, z], radius, px);
+                editor(&mut driven).choose_kind(0, VarKind::Frame);
+                driven.quiet();
+                let asked = round_the_rim(&mut driven, [0.0, 0.0], radius, z);
+                editor(&mut driven).choose_kind(0, VarKind::Axis);
+                driven.quiet();
+                let axis = round_the_rim(&mut driven, [0.0, 0.0], radius, z);
+                assert_eq!(axis[1], 0, "an axis row takes no vertex: {axis:?}");
+                assert_eq!(
+                    asked[0] + asked[1],
+                    axis[0],
+                    "a joint is taken off the rim and nowhere else: {asked:?}, {axis:?}"
+                );
+                assert!(
+                    asked[1] > 0 && asked[1] <= joints,
+                    "at {px} px, edge, vertex, neither: {asked:?}"
+                );
+            }
+        }
+
+        /// **An edge keeps its middle third measured along it**: on a half
+        /// disc the arc's ends are corners, and the arc a quarter of its length
+        /// from either is the arc still.
+        ///
+        /// *Red if* the reach is not narrowed on a bent edge.
+        #[test]
+        fn a_bent_edge_keeps_its_middle_while_a_point_seat_is_empty() {
+            use pncad::geom_core::Point2;
+            use pncad::profile::{ArcData, Step, Target};
+            let (radius, z) = (0.005, 0.01);
+            let half = crate::sketch::path_program(
+                &[
+                    Step::At(Point2::from_array([-radius, 0.0])),
+                    Step::LineTo(Target::Point(Point2::from_array([radius, 0.0]))),
+                    Step::ArcTo(ArcData::Via {
+                        q: Point2::from_array([0.0, radius]),
+                        target: Target::Start,
+                    }),
+                ],
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            )
+            .expect("a half disc lowers");
+            let mut driven = one_solid(vec![half], z, VarKind::Frame);
+            assert!(
+                !driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
+                "the premise: the half disc's corners are asked for"
+            );
+            from_above(&mut driven, [0.0, 0.0, z], radius, 9.0);
+            let mut at = |turn: f64| {
+                // Just inside the arc, so the solid is under the pointer.
+                let near = radius * 0.9;
+                let world = [near * libm::cos(turn), near * libm::sin(turn), z];
+                let pos = window_pos_of(&driven, world);
+                driven.hovered(pos);
+                driven.app.session.hover().cloned()
+            };
+            for share in [0.36, 0.5, 0.64] {
+                let hovered = at(share * core::f64::consts::PI);
+                assert!(
+                    matches!(hovered, Some(Hovered::Edge(_))),
+                    "{share} of the way along the arc: {hovered:?}"
+                );
+            }
+            assert!(matches!(at(0.05), Some(Hovered::Vertex(_))), "its end");
+        }
+
+        /// **An empty point seat says everything that fills it**: a point
+        /// mate reads a circle's centre off its rim as well as a corner.
+        ///
+        /// *Red if* the seat takes a rim its words do not offer.
+        #[test]
+        fn a_point_seats_words_offer_the_rim_it_takes() {
+            let (radius, z) = (0.005, 0.01);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Point);
+            let quiet = driven.quiet();
+            let asked: Vec<String> = quiet
+                .iter()
+                .map(|(run, _)| run.clone())
+                .filter(|run| run.starts_with("point: "))
+                .collect();
+            for turn in [0.7, 2.2, 3.9, 5.3] {
+                click_on(
+                    &mut driven,
+                    [radius * libm::cos(turn), radius * libm::sin(turn), z],
+                );
+                let on = editor(&mut driven).rows()[0].side(pncad::document::MateSide::On);
+                if let Some(held) = on.pick(crate::placement::MateSeat::One) {
+                    let taken = matches!(held.pick(), crate::placement::MatePick::Edge(_));
+                    if taken {
+                        assert!(
+                            asked
+                                .iter()
+                                .any(|run| run.contains("round") || run.contains("circ")),
+                            "the seat took a round edge and asked only for {asked:?}"
+                        );
+                        return;
+                    }
+                }
+            }
+            panic!("the premise: a rim fills a point seat");
+        }
+
+        /// **Filling a seat, focusing a row and leaving it move nothing
+        /// below the row**, with the pointer away so no hold is at work.
+        #[test]
+        fn a_filled_seat_keeps_the_rows_height() {
+            let mut driven = siding(VarKind::Frame);
+            let to_line = |driven: &mut Driven| {
+                let painted = driven.quiet();
+                let top = |text: &str| {
+                    painted
+                        .iter()
+                        .filter(|(run, _)| run == text)
+                        .map(|(_, rect)| rect.top())
+                        .fold(f32::NEG_INFINITY, f32::max)
+                };
+                (top("on:"), top("to:"), top("struck out"))
+            };
+            let empty = to_line(&mut driven);
+            click_on(&mut driven, RIGHT_FRONT);
+            let axis = to_line(&mut driven);
+            click_on(&mut driven, RIGHT_CORNER);
+            let both = to_line(&mut driven);
+            let height = |at: (f32, f32, f32)| at.1 - at.0;
+            assert!(
+                (height(empty) - height(axis)).abs() < 0.5
+                    && (height(axis) - height(both)).abs() < 0.5,
+                "the on line's height: {} empty, {} with an axis, {} full",
+                height(empty),
+                height(axis),
+                height(both)
+            );
+        }
+
+        /// **A row whose seat names a corner that is gone says so, or says
+        /// what it named**: nothing on the picture is lit for it, so the
+        /// swatch says it is lit where it is not.
+        ///
+        /// *Red if* the row reads the same as one whose corner is drawn.
+        #[test]
+        fn a_seat_whose_corner_is_gone_is_told_from_one_that_is_lit() {
+            let mut driven = siding(VarKind::Point);
+            click_on(&mut driven, RIGHT_CORNER);
+            click_on(&mut driven, LEFT_CORNER);
+            driven.settle();
+            editor(&mut driven).focus(0);
+            let row = |driven: &mut Driven| -> Vec<String> {
+                let painted: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+                let on = painted.iter().position(|run| run == "on:");
+                let Some(on) = on else { return painted };
+                painted.into_iter().skip(on).take(6).collect()
+            };
+            let lit = |driven: &Driven| driven.marks().edges().lane(EdgeLane::PairSecond).len();
+            let before = (row(&mut driven), lit(&driven));
+            // The left block becomes a round one, with no such corner.
+            let doc = driven.app.session.committed_doc();
+            let (node, base) = crate::test_support::authored_ids(doc)
+                .into_iter()
+                .find_map(|id| match doc.node(id)? {
+                    pncad::document::Node::Profile(program) => {
+                        Some((id, crate::sketch::written_program(doc, program)))
+                    }
+                    _ => None,
+                })
+                .expect("the left block's profile");
+            driven.perform(SessionOp::EditProfile {
+                node,
+                base,
+                loops: vec![circle(
+                    [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0],
+                    CLEARANCE_SIDE / 2.0,
+                )],
+                ids: vec![vec![None]],
+            });
+            driven.settle();
+            if editor(&mut driven).active().is_none() {
+                editor(&mut driven).focus(0);
+            }
+            let after = (row(&mut driven), lit(&driven));
+            assert!(
+                after.1 < before.1,
+                "the premise: less is lit once it is gone"
+            );
+            assert_ne!(before.0[..4], after.0[..4], "the row reads as it did");
+            assert!(
+                after.0.iter().any(|run| run == "gone from"),
+                "the row says why nothing is lit: {after:?}"
+            );
+        }
+
+        /// **A seat on a hidden body says it is hidden**, and in other words
+        /// than one whose corner is gone.
+        ///
+        /// *Red if* a hidden body's seat keeps its swatch, or is called gone.
+        #[test]
+        fn a_seat_on_a_hidden_body_says_it_is_hidden() {
+            use crate::tree::PickedEntity as _;
+            let mut driven = siding(VarKind::Point);
+            click_on(&mut driven, LEFT_CORNER);
+            let said = |driven: &mut Driven, words: &str| {
+                driven.quiet().iter().any(|(run, _)| run == words)
+            };
+            assert!(!said(&mut driven, "hidden"));
+            let on = editor(&mut driven).rows()[0]
+                .side(pncad::document::MateSide::To)
+                .pick(crate::placement::MateSeat::One)
+                .expect("the premise: the left corner is `to`")
+                .pick()
+                .on();
+            driven.perform(SessionOp::SetBodyOn {
+                node: on.node(),
+                on: false,
+            });
+            driven.quiet();
+            assert!(said(&mut driven, "hidden"));
+            assert!(!said(&mut driven, "gone from"));
+        }
+
+        /// **The `to` line names the body its seats are on**, once and as a
+        /// link, and the `on` line, whose body is the copy the panel is about,
+        /// names none.
+        ///
+        /// *Red if* the line says a seat and not where it is.
+        #[test]
+        fn the_to_line_links_the_body_it_is_on() {
+            let mut driven = siding(VarKind::Frame);
+            let words = |driven: &mut Driven| -> Vec<String> {
+                let runs: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+                let on = runs.iter().rposition(|run| run == "on:");
+                runs.into_iter()
+                    .skip(on.expect("the row is drawn"))
+                    .take(9)
+                    .collect()
+            };
+            click_on(&mut driven, RIGHT_FRONT);
+            click_on(&mut driven, [CLEARANCE_SIDE / 2.0, 0.0, CLEARANCE_HEIGHT]);
+            click_on(&mut driven, LEFT_CORNER);
+            let row = words(&mut driven);
+            let to = row
+                .iter()
+                .position(|run| run == "to:")
+                .expect("a `to` line");
+            assert!(!row[..to].iter().any(|run| run == "on"), "{row:?}");
+            assert_eq!(row[to + 1..to + 4], ["axis", "point", "on"], "{row:?}");
+            let body = row[to + 4].clone();
+            let at = driven
+                .quiet()
+                .into_iter()
+                .filter(|(run, _)| *run == body)
+                .max_by(|(_, a), (_, b)| a.top().total_cmp(&b.top()))
+                .map(|(_, rect)| rect.center())
+                .expect("the body is painted");
+            driven.click_at(at);
+            assert!(
+                matches!(driven.app.session.selection(), Selection::Node(_)),
+                "the name is a link: {:?}",
+                driven.app.session.selection()
+            );
         }
     }
 

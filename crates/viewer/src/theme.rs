@@ -470,15 +470,28 @@ const NEUTRAL_SITE: Mark = Mark {
     strength: MixFraction::new(0.9).unwrap(),
 };
 
-/// **The neutral palettes' pair**: a magenta and a strong blue, the two
-/// hues furthest from each other that no other mark, line or cone of the
-/// picture is near, and both dark enough to read as a pattern on the
-/// pale body (`tests/theme.rs`).
-const NEUTRAL_PAIR: [Mark; 2] = [
+/// **The neutral palettes' first pair mark**: a magenta, dark enough to
+/// stand on the pale body and on a light panel, and light enough to stand
+/// on a dark one (`tests/theme.rs`).
+const NEUTRAL_PAIR_FIRST: Mark = Mark {
+    tint: Rgba8::opaque(180, 0, 165),
+    strength: MixFraction::new(0.95).unwrap(),
+};
+
+/// **The dark palette's pair**: the magenta, and a blue in the same band
+/// of lightness.
+const DARK_PAIR: [Mark; 2] = [
+    NEUTRAL_PAIR_FIRST,
     Mark {
-        tint: Rgba8::opaque(225, 0, 135),
+        tint: Rgba8::opaque(20, 80, 225),
         strength: MixFraction::new(0.95).unwrap(),
     },
+];
+
+/// **The light palette's pair**: the magenta, and a blue deep enough to
+/// stay off the palette's deep green profile lines.
+const LIGHT_PAIR: [Mark; 2] = [
+    NEUTRAL_PAIR_FIRST,
     Mark {
         tint: Rgba8::opaque(40, 30, 200),
         strength: MixFraction::new(0.95).unwrap(),
@@ -548,7 +561,7 @@ const DARK_NEUTRAL: Theme = Theme {
     outside: NEUTRAL_OUTSIDE,
     stand_in: NEUTRAL_STAND_IN,
     site: NEUTRAL_SITE,
-    pair: NEUTRAL_PAIR,
+    pair: DARK_PAIR,
     actionable: Rgba8::opaque(210, 90, 70),
     // A mid green, away from the selection amber, the hover blue and
     // the probe violet the preview is drawn in.
@@ -602,7 +615,7 @@ const LIGHT_NEUTRAL: Theme = Theme {
     outside: NEUTRAL_OUTSIDE,
     stand_in: NEUTRAL_STAND_IN,
     site: NEUTRAL_SITE,
-    pair: NEUTRAL_PAIR,
+    pair: LIGHT_PAIR,
     // Darker than the dark theme's red by as much as the ground
     // moved: the same hue at the same lightness on a pale panel is
     // the one chrome colour that stops being readable.

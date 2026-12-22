@@ -535,6 +535,57 @@ fn a_pairs_marks_are_told_from_each_other_and_from_the_rest() {
     }
 }
 
+/// **A pair's marks stand on everything they are drawn on**: the panel
+/// their swatches are on, the viewport's ground and the body, each at a
+/// contrast of [`GRAPHIC_CONTRAST`] or more, in every palette. A line is
+/// told from a pale body by its colour and still lost on a dark panel by
+/// its lightness, which no separation above measures.
+#[cfg(feature = "app")]
+#[test]
+fn a_pairs_marks_stand_on_the_panel_the_ground_and_the_body() {
+    for theme in Theme::ALL {
+        let [(_, panel), ..] = cvd::chrome_voices(theme);
+        for (role, mark) in [("first", theme.pair[0]), ("second", theme.pair[1])] {
+            let drawn = mark.over(theme.body);
+            assert!(
+                drawn.is_some(),
+                "{}: the {role} mark composites",
+                theme.name
+            );
+            for (on, under) in [
+                ("the panel", panel),
+                ("the ground", theme.ground),
+                ("the body", theme.body),
+            ] {
+                let measured = contrast(drawn.unwrap_or(theme.body), under);
+                println!("{}: the {role} on {on}: {measured:.2}", theme.name);
+                assert!(
+                    measured >= GRAPHIC_CONTRAST,
+                    "{}: the {role} mark on {on} is {measured:.2}:1, under {GRAPHIC_CONTRAST}:1",
+                    theme.name,
+                );
+            }
+        }
+    }
+}
+
+/// The contrast a graphic is held to against what it is drawn on (WCAG
+/// 2.1's 1.4.11).
+#[cfg(feature = "app")]
+const GRAPHIC_CONTRAST: f64 = 3.0;
+
+/// The contrast ratio of two colours, by their relative luminance
+/// (WCAG 2.1).
+#[cfg(feature = "app")]
+fn contrast(a: editor_core::appearance::Rgba8, b: editor_core::appearance::Rgba8) -> f64 {
+    let luminance = |c| {
+        let [r, g, b] = linear(c).map(f64::from);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**
@@ -930,8 +981,6 @@ mod cvd {
         )
     }
 
-    /// The closest `line` comes to the preview and to each of `lines`,
-    /// under every vision type in [`KINDS`].
     /// The worst separation of an edge drawn in `mark` from the other
     /// lines of the picture, and what binds.
     pub(super) fn worst_mark_line_separation(theme: &Theme, mark: Mark) -> (f64, String) {
@@ -951,6 +1000,8 @@ mod cvd {
         )
     }
 
+    /// The closest `line` comes to the preview and to each of `lines`,
+    /// under every vision type in [`KINDS`].
     fn worst_line_separation(
         theme: &Theme,
         line: Rgba8,
@@ -1092,8 +1143,6 @@ mod cvd {
         worst
     }
 
-    /// The closest any two of a theme's swatches come, over every
-    /// vision type and across the shading range, with the pair named.
     /// The worst separation of the body under `mark` from the ground,
     /// across the shading range, and what binds.
     pub(super) fn mark_against_ground(theme: &Theme, mark: Mark) -> (f64, String) {
@@ -1124,6 +1173,8 @@ mod cvd {
         worst
     }
 
+    /// The closest any two of a theme's swatches come, over every
+    /// vision type and across the shading range, with the pair named.
     pub(super) fn worst_separation(theme: &Theme) -> (f64, String) {
         let ambient = f64::from(theme.ambient.get());
         // The shading term's floor, midpoint and ceiling. Three

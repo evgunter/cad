@@ -313,7 +313,9 @@ fn entity_pose_is_the_pose_a_definition_reads() {
         reads.len()
     );
     for (node, name, kind, (slot, read)) in reads {
-        let got = gives(node, &name, kind).expect("the name reads");
+        let got = gives(node, &name, kind)
+            .expect("the name reads")
+            .expect("a pose the evaluator reads");
         let want =
             editor_core::eval::bound_pose(&doc, &ev, slot, read, tol).expect("the read binds");
         assert_eq!(format!("{got:?}"), format!("{:?}", Some(want)), "{name:?}");
@@ -321,7 +323,7 @@ fn entity_pose_is_the_pose_a_definition_reads() {
 
     let corner = all_vertices(&ev, block)[0].clone();
     let at = vertex_position(&ev, block, &corner).expect("a corner");
-    let Ok(Some(PoseValue::Point { position })) = gives(block, &corner, VarKind::Point) else {
+    let Ok(Ok(Some(PoseValue::Point { position }))) = gives(block, &corner, VarKind::Point) else {
         panic!("a corner gives its point");
     };
     assert_eq!([position.x, position.y, position.z], [at.x, at.y, at.z]);
@@ -337,10 +339,29 @@ fn entity_pose_is_the_pose_a_definition_reads() {
         (block, &flat, VarKind::Frame),
     ] {
         assert!(
-            matches!(gives(node, name, kind), Ok(None)),
+            matches!(gives(node, name, kind), Ok(Ok(None))),
             "{kind:?} of {name:?}"
         );
     }
+
+    // A direction is the normal of a face that has a plane, and the
+    // direction of the axis of any other.
+    let answer = |node, name, kind| gives(node, name, kind).expect("reads").expect("decided");
+    let (Some(PoseValue::Plane { normal, .. }), Some(PoseValue::Direction { dir })) = (
+        answer(block, &flat, VarKind::Plane),
+        answer(block, &flat, VarKind::Direction),
+    ) else {
+        panic!("a flat face gives a plane and a direction");
+    };
+    assert_eq!(format!("{normal:?}"), format!("{dir:?}"));
+    let (Some(PoseValue::Axis(line)), Some(PoseValue::Direction { dir })) = (
+        answer(ring, &tube, VarKind::Axis),
+        answer(ring, &tube, VarKind::Direction),
+    ) else {
+        panic!("a tube gives an axis and a direction");
+    };
+    assert_eq!(format!("{:?}", line.dir()), format!("{dir:?}"));
+    assert!(answer(block, &corner, VarKind::Direction).is_none());
 }
 
 /// The symmetric U cutter's N2 tie, evaluated once: the subtract node,

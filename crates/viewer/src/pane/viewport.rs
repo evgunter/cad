@@ -20,6 +20,7 @@ use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
 use crate::pickindex::{Aim, PickIndex, PictureKey};
+use crate::placement::{Offered, Picture};
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -1039,6 +1040,7 @@ mod composed {
     use crate::drafts::Drafts;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
+    use crate::placement::{Offered, Picture};
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -1093,6 +1095,16 @@ mod composed {
             self
         }
 
+        /// `edges` alone, for the renderer's own rows — a test door, so a
+        /// frame cannot reach it.
+        #[cfg(test)]
+        pub(crate) fn of_edges(edges: EdgeOverlay) -> Self {
+            Self {
+                highlight: Highlight::default(),
+                edges,
+            }
+        }
+
         /// Nothing marked and no lanes, for the renderer's own rows —
         /// a test door, so a frame cannot reach it.
         #[cfg(test)]
@@ -1116,6 +1128,7 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
@@ -1125,6 +1138,7 @@ mod composed {
         drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
+        candidates: &[crate::session::VertexSelection],
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -1146,16 +1160,13 @@ mod composed {
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
-        let candidates = editor.map_or_else(Vec::new, |editor| {
-            editor.point_candidates(session.doc(), index.drawn_vertices(display))
-        });
         let held = marks::Held {
             faces: [drafts.marked_face(create_drawn), a, b],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
-            candidates: &candidates,
+            candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -1181,22 +1192,47 @@ mod composed {
                 );
             }
         }
-        if let (Some(editor), Some(eval)) = (editor, session.evaluation()) {
-            let offered = session.hover().and_then(|over| editor.offered(over));
-            for pair in pairs.iter().chain(&offered) {
+        if let (Some(editor), Some(landed)) = (editor, Picture::of(session)) {
+            let legs = |pair: &marks::Paired, gives| {
+                marks::given(index, display, landed.eval, landed.tol, &pair.what, gives)
+            };
+            for pair in &pairs {
                 if let Some(gives) = pair.gives {
-                    edges.given[pair.role as usize].extend(marks::given(
-                        index,
-                        display,
-                        eval,
-                        session.tol(),
-                        &pair.what,
-                        gives,
-                    ));
+                    edges.given[pair.role as usize].extend(legs(pair, gives));
                 }
+            }
+            // One held already is drawn as held.
+            if let Some(Offered::Seats(pair)) = session
+                .hover()
+                .and_then(|over| editor.offered(Some(landed), over))
+                && !pairs.contains(&pair)
+            {
+                edges.offered[pair.role as usize] = match pair.gives {
+                    Some(gives) => legs(&pair, gives),
+                    None => marks::drawn_legs(index, display, &pair.what),
+                };
             }
         }
         Composed { highlight, edges }
+    }
+}
+
+/// **The corners the focused mate's empty point seats ask for**
+/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
+/// pick reaches further for them, and the marks draw them.
+///
+/// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+pub(crate) fn asked_corners(
+    on_screen: Option<&PickIndex>,
+    display: &DisplayView,
+    session: &crate::session::DocSession,
+    tools: &crate::tools::Tools,
+) -> Vec<crate::session::VertexSelection> {
+    match (on_screen, tools.placement()) {
+        (Some(index), Some(editor)) => {
+            editor.point_candidates(session.doc(), index.drawn_corners(display))
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1753,18 +1789,8 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
-        // The vertices the focused seat asks for, the ones `frame_marks`
-        // draws as dots.
-        let asked = match (on_screen, self.tools.placement()) {
-            (Some(index), Some(editor)) => {
-                editor.point_candidates(self.session.doc(), index.drawn_vertices(&display))
-            }
-            _ => Vec::new(),
-        };
-        let aim = Aim {
-            kinds,
-            vertices: &asked,
-        };
+        let asked = asked_corners(on_screen, &display, self.session, self.tools);
+        let aim = Aim::asking(kinds, &asked);
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
@@ -1850,6 +1876,7 @@ impl ViewerBehavior<'_> {
             self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+            &asked,
         )
         .with_site(
             on_screen
@@ -1869,6 +1896,16 @@ impl ViewerBehavior<'_> {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
+        }
+        // A click that would seat what the row's kind reads nothing off
+        // draws nothing, so the hover says what to pick instead.
+        if let Some(Offered::Unread(said)) = self
+            .tools
+            .placement()
+            .zip(self.session.hover())
+            .and_then(|(editor, over)| editor.offered(Picture::of(self.session), over))
+        {
+            response.clone().on_hover_text(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
@@ -5320,6 +5357,7 @@ mod tests {
             &crate::drafts::Drafts::default(),
             false,
             row,
+            &[],
         )
     }
 

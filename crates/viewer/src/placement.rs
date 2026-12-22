@@ -211,6 +211,11 @@ pub fn pick_kinds(kind: VarKind) -> PickKinds {
         .filter_map(PickedKind::of)
         .chain(datum)
         .collect();
+    pick_kinds_of(&read)
+}
+
+/// The rule admitting each of `read` and the fewest others.
+fn pick_kinds_of(read: &[PickedKind]) -> PickKinds {
     PickKinds::ALL
         .into_iter()
         .filter(|rule| read.iter().all(|&picked| rule.admits(picked)))
@@ -221,6 +226,18 @@ pub fn pick_kinds(kind: VarKind) -> PickKinds {
                 .count()
         })
         .unwrap_or_default()
+}
+
+/// **What the cursor may pick while no row is focused**: what any kind of
+/// mate reads, since the pick says the kind the new row takes.
+#[must_use]
+pub fn pick_kinds_unfocused() -> PickKinds {
+    pick_kinds_of(&[
+        PickedKind::Face,
+        PickedKind::Edge,
+        PickedKind::Vertex,
+        PickedKind::Datum,
+    ])
 }
 
 /// **A mate pick**: the face, edge or vertex picked in the viewport, by
@@ -342,6 +359,128 @@ pub enum ReadPose {
     Point,
 }
 
+/// **What a pick is read against**: the evaluation the picture draws, and
+/// the tolerance it is read at.
+#[derive(Clone, Copy)]
+pub struct Picture<'a> {
+    /// The evaluation.
+    pub eval: &'a Evaluation<f64>,
+    /// The tolerance.
+    pub tol: Tol,
+}
+
+impl<'a> Picture<'a> {
+    /// The run `session` has landed.
+    #[must_use]
+    pub fn of(session: &'a crate::session::DocSession) -> Option<Self> {
+        Some(Self {
+            eval: session.evaluation()?,
+            tol: session.tol(),
+        })
+    }
+
+    /// **Whether `pick` has a pose of `kind`**, by the read a mate makes
+    /// of it ([`pncad::select::entity_pose`]): `false` only where the
+    /// entity has none. One that does not read at all is the document's
+    /// door to refuse, with why.
+    fn has(self, pick: &MatePick, kind: VarKind) -> bool {
+        let Some(at) = crate::marks::named_at(self.eval, pick.on()) else {
+            return true;
+        };
+        // standing-read: admitted — `Picture::has` asks only whether a picked entity has a pose; a
+        // refusal keeps the kind, and the placement the mate is committed into states it on its row
+        !matches!(
+            pncad::select::entity_pose(self.eval, at, pick.name(), kind, self.tol),
+            Ok(Ok(None))
+        )
+    }
+}
+
+impl ReadPose {
+    /// The kind of the pose.
+    fn kind(self) -> VarKind {
+        match self {
+            Self::Plane => VarKind::Plane,
+            Self::Axis => VarKind::Axis,
+            Self::Point => VarKind::Point,
+        }
+    }
+}
+
+/// **What one click names**: an entity of a drawn body, or a datum whole.
+#[derive(Clone, Debug)]
+enum Clicked {
+    Entity(MatePick),
+    Datum(RecipeNodeId),
+}
+
+impl Clicked {
+    /// What the cursor on `over` names, `None` for a profile, which no
+    /// mate reads.
+    fn of(over: &Hovered) -> Option<Self> {
+        Some(match over {
+            Hovered::Face(face) => Self::Entity(face.clone().into()),
+            Hovered::Edge(edge) => Self::Entity(edge.clone().into()),
+            Hovered::Vertex(vertex) => Self::Entity(vertex.clone().into()),
+            Hovered::Datum(node) => Self::Datum(*node),
+            Hovered::Profile(_) => return None,
+        })
+    }
+
+    /// **Whether a mate of `kind` reads it**, at the seat a click on it
+    /// fills. With no evaluation in hand its entity kind alone answers.
+    fn read_as(&self, kind: VarKind, landed: Option<Picture<'_>>) -> bool {
+        match self {
+            Self::Datum(_) => datum_role(kind).is_some(),
+            Self::Entity(pick) => {
+                let seat = MateSeat::filled_by(kind, pick.entity());
+                MateReading::admitted(kind, seat, pick.entity())
+                    .into_iter()
+                    .any(|reading| {
+                        landed.is_none_or(|landed| landed.has(pick, reading.pose.kind()))
+                    })
+            }
+        }
+    }
+
+    /// **The kind of the row a click on it starts**: `chosen`, the kind
+    /// the person last chose, where that reads it; else the kind it is
+    /// itself, a flat face's plane, an edge's or a round face's axis, a
+    /// vertex's or a ball's point, a datum's frame.
+    fn starts(&self, chosen: Option<VarKind>, landed: Option<Picture<'_>>) -> VarKind {
+        let own: &[VarKind] = match self {
+            Self::Datum(_) => &[VarKind::Frame],
+            Self::Entity(_) => &[VarKind::Plane, VarKind::Axis, VarKind::Point],
+        };
+        chosen
+            .into_iter()
+            .chain(own.iter().copied())
+            .find(|&kind| self.read_as(kind, landed))
+            .or(chosen)
+            .unwrap_or(VarKind::Plane)
+    }
+
+    /// The mark's name for it.
+    fn referent(&self) -> Referent {
+        match self {
+            Self::Entity(pick) => Referent::Entity(pick.name().clone(), pick.on()),
+            Self::Datum(node) => Referent::Datum(*node),
+        }
+    }
+}
+
+/// **What a click where the pointer is would do**
+/// ([`PlacementEditor::offered`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Offered {
+    /// It seats this, which gives what the role takes; `None` for a datum
+    /// taken whole.
+    Seats(Paired),
+    /// It seats an entity the row's kind reads nothing off: what to pick
+    /// instead.
+    Unread(String),
+}
+
 impl MateReading {
     /// **The reading of a pick of `entity` at `seat` of a mate of
     /// `kind`**, `None` where none reads it. Whether a pose's read
@@ -419,13 +558,16 @@ impl MateReading {
         }
     }
 
-    /// What the reading takes of the entity.
-    fn gives(self) -> Gives {
-        match (self.role, self.pose) {
-            (Some(_), _) => Gives::Direction,
-            (None, ReadPose::Plane) => Gives::Plane,
-            (None, ReadPose::Axis) => Gives::Axis,
-            (None, ReadPose::Point) => Gives::Point,
+    /// What the reading takes of the entity; `None` for a role its pose
+    /// does not offer.
+    fn gives(self) -> Option<Gives> {
+        match (self.pose, self.role) {
+            (ReadPose::Plane, None) => Some(Gives::Plane),
+            (ReadPose::Axis, None) => Some(Gives::Axis),
+            (ReadPose::Point, None) => Some(Gives::Point),
+            (ReadPose::Plane, Some(pose::PoseRole::Normal))
+            | (ReadPose::Axis, Some(pose::PoseRole::Direction)) => Some(Gives::Direction),
+            (_, Some(_)) => None,
         }
     }
 
@@ -493,17 +635,6 @@ fn datum_role(kind: VarKind) -> Option<Option<pose::PoseRole>> {
         VarKind::Axis => Some(Some(pose::PoseRole::Z)),
         VarKind::Point => Some(Some(pose::PoseRole::Origin)),
         VarKind::Frame => Some(None),
-        _ => None,
-    }
-}
-
-/// **What a mate of `kind` takes of a datum** ([`datum_role`]); `None`
-/// for a frame, which its square already is.
-fn datum_gives(kind: VarKind) -> Option<Gives> {
-    match datum_role(kind)?? {
-        pose::PoseRole::Xy => Some(Gives::Plane),
-        pose::PoseRole::Z => Some(Gives::Axis),
-        pose::PoseRole::Origin => Some(Gives::Point),
         _ => None,
     }
 }
@@ -828,37 +959,60 @@ pub struct SeatSaid {
     pub word: Option<&'static str>,
     /// What it holds.
     pub holds: SeatHolds,
+    /// The body it is on, where it reads entities of one body.
+    pub body: Option<Sentence>,
 }
 
 /// **What a [`SeatSaid`] holds**.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeatHolds {
     /// Nothing yet, and what fills it.
-    Nothing(&'static str),
+    Nothing(String),
     /// What it reads: its address, and what the picture lights for it
-    /// while the row is focused — empty for a read with no entity to
-    /// light (a variable, a form the panel has no words for), which the
-    /// address alone says.
+    /// while the row is focused, where it draws it — empty for a read with
+    /// no entity to light (a variable, a form the panel has no words for),
+    /// which the address alone says.
     This(Sentence, Vec<Paired>),
 }
 
 /// **What a pick at `seat` of a mate of `kind` is made on**, as an empty
-/// seat asks for it.
-fn seat_asks(kind: VarKind, seat: MateSeat) -> &'static str {
-    match (kind, seat) {
-        (VarKind::Frame, MateSeat::Axis) => "pick an edge",
-        (VarKind::Frame, _) | (VarKind::Point, _) => "pick a corner or the end of an edge",
-        (VarKind::Axis, _) => "pick a round face or an edge",
-        (VarKind::Direction, _) => "pick a face or an edge",
-        _ => "pick a face",
+/// seat asks for it: every entity kind the seat admits, by what its
+/// readings there read of it ([`MateReading::admitted`]), a point's
+/// corner first.
+fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
+    let asks = |entity| {
+        let poses: Vec<ReadPose> = MateReading::admitted(kind, seat, entity)
+            .into_iter()
+            .map(|reading| reading.pose)
+            .collect();
+        match (entity, poses.as_slice()) {
+            (_, []) | (EntityKind::Body, _) => None,
+            (EntityKind::Vertex, _) => Some("a corner"),
+            (EntityKind::Edge, [ReadPose::Point]) => Some("a round edge"),
+            (EntityKind::Edge, _) => Some("an edge"),
+            (EntityKind::Face, [ReadPose::Point]) => Some("a face with a centre"),
+            (EntityKind::Face, [ReadPose::Axis]) => Some("a round face"),
+            (EntityKind::Face, [ReadPose::Plane]) => Some("a flat face"),
+            (EntityKind::Face, _) => Some("a face"),
+        }
+    };
+    let mut kinds = [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex];
+    if asks(EntityKind::Vertex).is_some() {
+        kinds.reverse();
+    }
+    let all: Vec<&str> = kinds.into_iter().filter_map(asks).collect();
+    match all.split_last() {
+        None => String::new(),
+        Some((only, [])) => format!("pick {only}"),
+        Some((last, rest)) => format!("pick {} or {last}", rest.join(", ")),
     }
 }
 
 /// **What a mate of `kind` does to the two things it joins**, as the
-/// kind's button says it on hover.
+/// kind's button says it on hover; `None` for a kind that is no mate's.
 #[must_use]
-pub fn kind_does(kind: VarKind) -> &'static str {
-    match kind {
+pub fn kind_does(kind: VarKind) -> Option<&'static str> {
+    Some(match kind {
         VarKind::Plane => {
             "faces flush, or face to face: the part still slides and turns in that plane"
         }
@@ -870,10 +1024,11 @@ pub fn kind_does(kind: VarKind) -> &'static str {
             "two directions lined up: the part still slides anywhere and turns about them"
         }
         VarKind::Frame => {
-            "same axis, and a point off it: two tubes butted end to end, with nothing left to move"
+            "same axis, and a point off it, as two tubes butted end to end: pick each end's rim, then a \
+             corner of it. Nothing is left to move; where the two face the same way, turn it over"
         }
-        _ => "",
-    }
+        _ => return None,
+    })
 }
 
 /// The role what `seat` of a mate of `kind` reads fills on the picture:
@@ -953,10 +1108,11 @@ pub enum WrittenReads {
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeatReads {
     /// Entities selected on a drawn body, by name; the body where the
-    /// document says which.
-    Entities(Vec<StableName>, Option<DrawnBody>),
-    /// A node read whole (a datum's frame).
-    Node(RecipeNodeId),
+    /// document says which; and what is taken of them.
+    Entities(Vec<StableName>, Option<DrawnBody>, Option<Gives>),
+    /// A node, and the role its frame is read through; `None` for one
+    /// read whole.
+    Node(RecipeNodeId, Option<pose::PoseRole>),
     /// A variable read by id.
     Var(VarId),
     /// A pose built of other reads.
@@ -981,79 +1137,115 @@ pub enum Built {
 }
 
 impl SeatReads {
-    /// **`read` as written in `doc`, resolved**: a pose by its own
+    /// **`side` as written in `doc`, resolved**: a pose by its own
     /// structure, a plane, an axis or a point as the entity it is read
     /// off; a selection's entities on the body it reads — `on` where
     /// that is the draft's own copy, else the body the selection's read
-    /// is an output of.
-    fn of(doc: &Doc<ProfileProgram>, read: &Operand, on: Option<DrawnBody>) -> Self {
-        let of = |read: &Operand| Self::of(doc, read, on);
+    /// is an output of. Each read keeps the pose and the role it is read
+    /// as, which is what is taken of it.
+    fn of(doc: &Doc<ProfileProgram>, side: &RoleRead<Operand>, on: Option<DrawnBody>) -> Self {
+        Self::read(doc, &side.read, None, side.role, on)
+    }
+
+    /// [`Self::of`] `read` as `pose`, where it is what one is read off,
+    /// through `role`.
+    fn read(
+        doc: &Doc<ProfileProgram>,
+        read: &Operand,
+        pose: Option<ReadPose>,
+        role: Option<pose::PoseRole>,
+        on: Option<DrawnBody>,
+    ) -> Self {
+        // A part of a frame through an axis and a point gives what it is
+        // read as. A part of any other construction, or of a frame read
+        // through a role, gives nothing of its own: the pose is none of
+        // theirs.
+        let part = |read: &RoleRead<Operand>| Self::of(doc, read, on);
+        let built = |built, a, b: Option<_>| {
+            let parts = core::iter::once(a)
+                .chain(b)
+                .map(|read| part(read).ungiven());
+            Self::Built(built, parts.collect())
+        };
         match read {
             Operand::Var(var) => match (doc.defined_by(*var), doc.written_operand(*var)) {
-                (Some((node, _)), _) => Self::Node(node),
+                (Some((node, _)), _) => Self::Node(node, role),
                 (None, Operand::Var(var)) => Self::Var(var),
-                (None, written) => of(&written),
+                (None, written) => Self::read(doc, &written, pose, role, on),
             },
-            Operand::Node(node) | Operand::Output { node, .. } => Self::Node(*node),
+            Operand::Node(node) | Operand::Output { node, .. } => Self::Node(*node, role),
             // A selection as written reads its body by variable.
             Operand::Select { body, names } => {
                 let drawn = on.or_else(|| match &body.read {
                     Operand::Var(var) => crate::world::read_body(doc, *var),
                     _ => None,
                 });
-                Self::Entities(names.clone(), drawn)
+                let gives = pose.and_then(|pose| MateReading { pose, role }.gives());
+                Self::Entities(names.clone(), drawn, gives)
             }
             Operand::Pose(def) => match &**def {
-                pose::PoseDef::Plane { face: read }
-                | pose::PoseDef::Axis { of: read }
-                | pose::PoseDef::Point { of: read } => of(read),
-                pose::PoseDef::Through { axis, point } => {
-                    Self::Built(Built::Through, vec![of(&axis.read), of(&point.read)])
+                pose::PoseDef::Plane { face: read } => {
+                    Self::read(doc, read, Some(ReadPose::Plane), role, on)
                 }
-                pose::PoseDef::Meet { a, b } => {
-                    Self::Built(Built::Meet, vec![of(&a.read), of(&b.read)])
+                pose::PoseDef::Axis { of: read } => {
+                    Self::read(doc, read, Some(ReadPose::Axis), role, on)
                 }
-                pose::PoseDef::Slide { pose, along, .. } => {
-                    Self::Built(Built::Slid, vec![of(&pose.read), of(&along.read)])
+                pose::PoseDef::Point { of: read } => {
+                    Self::read(doc, read, Some(ReadPose::Point), role, on)
                 }
-                pose::PoseDef::Spin { pose, about, .. } => {
-                    Self::Built(Built::Spun, vec![of(&pose.read), of(&about.read)])
+                pose::PoseDef::Through { axis, point } if role.is_none() => {
+                    Self::Built(Built::Through, vec![part(axis), part(point)])
                 }
-                pose::PoseDef::Flip { pose } => Self::Built(Built::Turned, vec![of(&pose.read)]),
+                pose::PoseDef::Through { axis, point } => built(Built::Through, axis, Some(point)),
+                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)),
+                pose::PoseDef::Slide { pose, along, .. } => built(Built::Slid, pose, Some(along)),
+                pose::PoseDef::Spin { pose, about, .. } => built(Built::Spun, pose, Some(about)),
+                pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None),
                 _ => Self::Unsaid,
             },
             Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) => Self::Unsaid,
         }
     }
 
-    /// **What the picture lights for the read, in `role`, a seat taking
-    /// `gives` of it**: each entity on its body and each datum read whole;
-    /// of a frame through an axis and a point, each in its own role and
-    /// giving its own. Of any other construction the parts are lit and
-    /// what they give is not drawn: the pose is none of theirs.
-    fn pairs(&self, role: PairRole, gives: Option<Gives>, out: &mut Vec<Paired>) {
+    /// The read as a part of a pose that takes nothing of it alone.
+    fn ungiven(self) -> Self {
         match self {
-            Self::Entities(names, Some(on)) => out.extend(names.iter().map(|name| Paired {
-                role,
-                what: Referent::Entity(name.clone(), *on),
-                gives,
-            })),
-            Self::Node(node) => out.push(Paired {
+            Self::Entities(names, on, _) => Self::Entities(names, on, None),
+            Self::Node(node, _) => Self::Node(node, None),
+            Self::Built(built, parts) => {
+                Self::Built(built, parts.into_iter().map(Self::ungiven).collect())
+            }
+            Self::Var(_) | Self::Unsaid => self,
+        }
+    }
+
+    /// **What the picture lights for the read, in `role`**: each entity on
+    /// its body and each datum, each giving what is taken of it; of a frame
+    /// through an axis and a point, each in its own role.
+    fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
+        match self {
+            Self::Entities(names, Some(on), gives) => {
+                out.extend(names.iter().map(|name| Paired {
+                    role,
+                    what: Referent::Entity(name.clone(), *on),
+                    gives: *gives,
+                }));
+            }
+            Self::Node(node, through) => out.push(Paired {
                 role,
                 what: Referent::Datum(*node),
-                gives,
+                gives: through.map(Gives::Role),
             }),
             Self::Built(built, parts) => {
                 for (at, part) in parts.iter().enumerate() {
-                    let (role, gives) = match (built, at) {
-                        (Built::Through, 0) => (role, Some(Gives::Axis)),
-                        (Built::Through, _) => (PairRole::Second, Some(Gives::Point)),
-                        _ => (role, None),
+                    let role = match (built, at) {
+                        (Built::Through, 1) => PairRole::Second,
+                        _ => role,
                     };
-                    part.pairs(role, gives, out);
+                    part.pairs(role, out);
                 }
             }
-            Self::Entities(_, None) | Self::Var(_) | Self::Unsaid => {}
+            Self::Entities(_, None, _) | Self::Var(_) | Self::Unsaid => {}
         }
     }
 
@@ -1065,8 +1257,8 @@ impl SeatReads {
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> Sentence {
         match self {
-            Self::Entities(names, on) => crate::tree::entities_said(names, *on, by),
-            Self::Node(node) => sentence!(by.node(*node)),
+            Self::Entities(names, on, _) => crate::tree::entities_said(names, *on, by),
+            Self::Node(node, _) => sentence!(by.node(*node)),
             Self::Var(var) => by.read(*var),
             Self::Built(built, parts) => {
                 let part = |at: usize| match parts.get(at) {
@@ -1118,8 +1310,8 @@ impl SeatReads {
 impl WrittenReads {
     /// **A side as written, read whole**: its flip and any slide but the
     /// editor's offset said with it.
-    fn whole(doc: &Doc<ProfileProgram>, read: &Operand, on: Option<DrawnBody>) -> Self {
-        Self::Whole(SeatReads::of(doc, read, on))
+    fn whole(doc: &Doc<ProfileProgram>, side: &RoleRead<Operand>, on: Option<DrawnBody>) -> Self {
+        Self::Whole(SeatReads::of(doc, side, on))
     }
 
     /// **A side as written, read seat by seat**: `side` with the
@@ -1147,7 +1339,7 @@ impl WrittenReads {
                 read: written_side(doc, &read.read),
                 role: read.role,
             };
-            let reads = SeatReads::of(doc, &read.read, on);
+            let reads = SeatReads::of(doc, &read, on);
             (read, reads)
         };
         let through = |read: &Operand| match (side.role, read) {
@@ -1165,7 +1357,7 @@ impl WrittenReads {
             [_, _] => through(&unturned),
             _ => None,
         };
-        split.map_or_else(|| Self::whole(doc, &side.read, on), Self::Seats)
+        split.map_or_else(|| Self::whole(doc, side, on), Self::Seats)
     }
 }
 
@@ -1382,7 +1574,7 @@ impl MateRow {
                 role: side.role,
             };
             if on_turned {
-                WrittenReads::whole(doc, &side.read, on)
+                WrittenReads::whole(doc, &side, on)
             } else {
                 WrittenReads::seats(doc, kind, &side, on)
             }
@@ -1578,6 +1770,9 @@ struct PlaceDraft {
     /// Whether `active` was clicked while a change landed: the landing
     /// keeps that focus where its row survives ([`PlacementEditor::landed`]).
     focused_while_landing: bool,
+    /// The row the last landing wrote and took the focus off
+    /// ([`PlacementEditor::lit_row`]).
+    just_landed: Option<usize>,
     /// The space the copy is placed into: the loaded target until the
     /// first row is re-seated.
     target: PlaceTarget,
@@ -1684,9 +1879,9 @@ impl PartialEq for Held {
 /// ([`crate::offer::Offer::defer`]).
 #[derive(Debug, Clone, PartialEq)]
 enum Change {
-    Pick(MatePick),
+    Pick(MatePick, VarKind),
     /// A datum picked whole: the active row's far side.
-    PickDatum(RecipeNodeId, SpokenNode),
+    PickDatum(RecipeNodeId, SpokenNode, VarKind),
     AddMate(VarKind),
     AddWritten(Mate<Formula>),
     ChooseKind(usize, VarKind),
@@ -1763,8 +1958,8 @@ pub struct PlacementEditor {
     placing: Option<(Operand, VarId)>,
     /// What a Place asks the person before it is taken ([`PlaceAsk`]).
     asking: Option<PlaceAsk>,
-    /// The kind a fresh row opens with.
-    kind: VarKind,
+    /// The kind the person last chose for a row, `None` until they do.
+    chosen: Option<VarKind>,
     /// Whether the next pick names the target's space rather than
     /// seating a mate ([`Self::pick_target`]).
     picking_target: bool,
@@ -2753,7 +2948,7 @@ impl PlacementEditor {
             draft: None,
             placing: None,
             asking: None,
-            kind: VarKind::Plane,
+            chosen: None,
             picking_target: false,
             awaiting_half: None,
         }
@@ -2805,6 +3000,7 @@ impl PlacementEditor {
                 typed: Vec::new(),
                 active: None,
                 focused_while_landing: false,
+                just_landed: None,
                 struck_values: Vec::new(),
                 held_back: None,
                 offer: Offer::Quiet,
@@ -2977,15 +3173,15 @@ impl PlacementEditor {
     }
 
     /// **The editor on `placement` loaded afresh from `doc`**, keeping
-    /// the kind a fresh row opens with — every reload's one spelling. No
+    /// the kind the person last chose — every reload's one spelling. No
     /// row is focused.
     /// Answers whether `placement` is one; the editor holds nothing when
     /// it is not.
     fn reload(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-        let kind = self.kind;
+        let chosen = self.chosen;
         match Self::edit(doc, placement) {
             Ok(reloaded) => {
-                *self = Self { kind, ..reloaded };
+                *self = Self { chosen, ..reloaded };
                 true
             }
             Err(_) => {
@@ -3059,13 +3255,14 @@ impl PlacementEditor {
         })
     }
 
-    /// The kind the active row reads, or the one a fresh row opens with
-    /// — what narrows the cursor ([`pick_kinds`]).
+    /// The kind the active row reads, or, with none focused, the one a
+    /// row added empty opens with: the last the person chose, else a
+    /// plane.
     #[must_use]
     pub fn active_kind(&self) -> VarKind {
         self.active()
             .and_then(|at| self.rows().get(at))
-            .map_or(self.kind, MateRow::kind)
+            .map_or(self.chosen.unwrap_or(VarKind::Plane), MateRow::kind)
     }
 
     /// **What the picture lights for row `row`** ([`crate::marks::Held::pairs`]):
@@ -3078,38 +3275,70 @@ impl PlacementEditor {
             .collect()
     }
 
-    /// **What a click on `over` would give the seat it fills**, in that
-    /// seat's role: the entity and what the focused row's kind takes of
-    /// it, or the kind a new row would have where none is focused. `None` where the click fills no
-    /// seat: no placement is open, it chooses the target, or no seat of
-    /// the kind reads it.
+    /// **The row the picture lights**: the focused one, or, with none
+    /// focused, the one that last landed, so what was brought together
+    /// stays marked where it stands until the next pick.
     #[must_use]
-    pub fn offered(&self, over: &Hovered) -> Option<Paired> {
-        if self.draft.is_none() || self.picking_target {
+    pub fn lit_row(&self) -> Option<usize> {
+        let draft = self.draft.as_ref()?;
+        draft
+            .active
+            .or(draft.just_landed)
+            .filter(|&at| at < draft.rows.len())
+    }
+
+    /// **What a click on `over` would do to a seat**, by the seat
+    /// ([`MateSeat::filled_by`]) and the kind the click itself goes by:
+    /// the focused row's, or, with none focused, the one a new row takes
+    /// ([`Self::pick_drawn`]). `None` where the click fills no seat: no
+    /// placement is open, the pick chooses the target, a profile, which no
+    /// mate reads, or the datum being placed, no far side of its own.
+    #[must_use]
+    pub fn offered(&self, landed: Option<Picture<'_>>, over: &Hovered) -> Option<Offered> {
+        let draft = self.draft.as_ref().filter(|_| !self.picking_target)?;
+        let clicked = Clicked::of(over)?;
+        if matches!(clicked, Clicked::Datum(node) if node == draft.door.placement) {
             return None;
         }
-        let kind = self.active_kind();
-        let pick = match over {
-            Hovered::Face(face) => MatePick::from(face.clone()),
-            Hovered::Edge(edge) => MatePick::from(edge.clone()),
-            Hovered::Vertex(vertex) => MatePick::from(vertex.clone()),
-            Hovered::Datum(node) => {
-                return Some(Paired {
-                    role: seat_pair(kind, MateSeat::One),
-                    what: Referent::Datum(*node),
-                    gives: Some(datum_gives(kind)?),
-                });
+        let row = draft.active.and_then(|at| Some((at, draft.rows.get(at)?)));
+        let kind = row.map_or_else(
+            || clicked.starts(self.chosen, landed),
+            |(_, row)| row.kind(),
+        );
+        if !clicked.read_as(kind, landed) {
+            let word = MATE_KINDS
+                .iter()
+                .find(|(of, _)| *of == kind)
+                .map_or("", |&(_, word)| word);
+            let asks: Vec<String> = MateSeat::of(kind)
+                .iter()
+                .map(|&seat| match seat.name() {
+                    Some(name) => format!("{name}: {}", seat_asks(kind, seat)),
+                    None => seat_asks(kind, seat),
+                })
+                .collect();
+            let whose = match row {
+                Some((at, _)) => format!("mate {}, {word},", at + 1),
+                None => format!("a new {word} mate"),
+            };
+            return Some(Offered::Unread(format!(
+                "{whose} reads nothing here: {}",
+                asks.join("; ")
+            )));
+        }
+        let (seat, gives) = match &clicked {
+            Clicked::Datum(_) => (MateSeat::One, datum_role(kind).flatten().map(Gives::Role)),
+            Clicked::Entity(pick) => {
+                let seat = MateSeat::filled_by(kind, pick.entity());
+                let reading = MateReading::of(kind, seat, pick.entity());
+                (seat, reading.and_then(MateReading::gives))
             }
-            Hovered::Profile(_) => return None,
         };
-        let (seat, reading) = MateSeat::of(kind)
-            .iter()
-            .find_map(|&seat| Some((seat, MateReading::of(kind, seat, pick.entity())?)))?;
-        Some(Paired {
+        Some(Offered::Seats(Paired {
             role: seat_pair(kind, seat),
-            what: Referent::Entity(pick.name().clone(), pick.on()),
-            gives: Some(reading.gives()),
-        })
+            what: clicked.referent(),
+            gives,
+        }))
     }
 
     /// **The drawn vertices the focused row's empty point seats could
@@ -3306,9 +3535,24 @@ impl PlacementEditor {
     /// pick a `to` seat ([`MateSeat::filled_by`]), replacing what the
     /// seat held; with no row focused it starts a new row. A pick that
     /// opens nothing is said ([`PlacementEvent::NotPlaceable`]).
+    ///
+    /// With no evaluation of the picture in hand: a new row's kind is
+    /// taken off the entity's kind alone ([`Self::pick_drawn`]).
     pub fn pick(
         &mut self,
         doc: &Doc<ProfileProgram>,
+        pick: impl Into<MatePick>,
+    ) -> Option<PlacementEvent> {
+        self.pick_drawn(doc, None, pick)
+    }
+
+    /// **[`Self::pick`] off the picture `landed` draws**: a new row takes
+    /// the kind the person last chose where that kind reads the pick, and
+    /// otherwise the pick's own (a round wall's axis).
+    pub fn pick_drawn(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        landed: Option<Picture<'_>>,
         pick: impl Into<MatePick>,
     ) -> Option<PlacementEvent> {
         let pick = pick.into();
@@ -3327,7 +3571,9 @@ impl PlacementEditor {
             let found = door_picked(doc, &pick, Purpose::Opening);
             return self.opened(doc, found);
         }
-        self.make(Some(doc), Change::Pick(pick));
+        let clicked = Clicked::Entity(pick.clone());
+        let kind = clicked.starts(self.chosen, landed);
+        self.make(Some(doc), Change::Pick(pick, kind));
         None
     }
 
@@ -3342,7 +3588,8 @@ impl PlacementEditor {
         if self.draft.is_none() || !doc.node(datum).is_some_and(Node::is_datum) {
             return;
         }
-        self.make(Some(doc), Change::PickDatum(datum, doc.spoken(datum)));
+        let kind = Clicked::Datum(datum).starts(self.chosen, None);
+        self.make(Some(doc), Change::PickDatum(datum, doc.spoken(datum), kind));
     }
 
     /// Whether `pick` is on the draft's copy. A datum has no copy: its
@@ -3364,7 +3611,6 @@ impl PlacementEditor {
     /// **A fresh mate row of `kind`**, made the active one: a mate in
     /// place of the slides and the spin the earlier ones leave.
     pub fn add_mate(&mut self, kind: VarKind) {
-        self.kind = kind;
         self.make(None, Change::AddMate(kind));
     }
 
@@ -3383,7 +3629,7 @@ impl PlacementEditor {
     /// kind and is emptied; a held pick moves to the seat it fills under
     /// the new kind; the row opens at the kind's own sense.
     pub fn choose_kind(&mut self, row: usize, kind: VarKind) {
-        self.kind = kind;
+        self.chosen = Some(kind);
         self.make(None, Change::ChooseKind(row, kind));
     }
 
@@ -3463,19 +3709,18 @@ impl PlacementEditor {
         }
 
         let side = match (&change, doc) {
-            (Change::Pick(pick), Some(doc)) => Some(if self.is_on_copy(doc, pick) {
+            (Change::Pick(pick, _), Some(doc)) => Some(if self.is_on_copy(doc, pick) {
                 MateSide::On
             } else {
                 MateSide::To
             }),
             _ => None,
         };
-        let kind = self.kind;
         let Some(draft) = self.draft.as_mut() else {
             return false;
         };
         match change {
-            Change::Pick(pick) => {
+            Change::Pick(pick, kind) => {
                 let (Some(doc), Some(side)) = (doc, side) else {
                     return false;
                 };
@@ -3484,7 +3729,7 @@ impl PlacementEditor {
                 let held = HeldPick::new(doc, pick);
                 rewrite_seating(row.side_mut(side), seat, held);
             }
-            Change::PickDatum(datum, said) => {
+            Change::PickDatum(datum, said, kind) => {
                 if draft.door.placement == datum {
                     return false;
                 }
@@ -3643,7 +3888,7 @@ impl PlacementEditor {
             None if choice.flip && self.draft.is_some() => {
                 return Err(PlacementError::NoRowToTurn);
             }
-            None => self.kind = choice.kind,
+            None => self.chosen = Some(choice.kind),
         }
         for (coord, by) in choice.values {
             self.type_value(coord, by);
@@ -3879,6 +4124,7 @@ impl PlacementEditor {
             })
             .collect();
         let focused = draft.active;
+        let lit = draft.active.or(draft.just_landed);
         let kept_focus = datum || draft.focused_while_landing;
         let placement = draft.door.placement;
         if !self.reload(doc, placement) {
@@ -3912,6 +4158,7 @@ impl PlacementEditor {
         draft.active = focused
             .and_then(at)
             .filter(|&now| kept_focus || draft.rows[now].incomplete(datum));
+        draft.just_landed = lit.and_then(at).filter(|&now| now < draft.rows.len());
         let mut gone = Vec::new();
         let deferred = deferred
             .into_iter()
@@ -4028,7 +4275,10 @@ impl PlacementEditor {
         };
         let placement = door.placement;
         let said = crate::tree::spelled(&doc.spoken(placement));
-        let entities = said_entities(&reads(self.active_kind()));
+        let entities = said_entities(&match self.active() {
+            Some(_) => reads(self.active_kind()),
+            None => vec![EntityKind::Face, EntityKind::Edge, EntityKind::Vertex],
+        });
         let datum = doc.node(placement).is_some_and(Node::is_datum);
         let editing = if datum {
             format!("editing the datum {said}")
@@ -4086,11 +4336,24 @@ impl PlacementEditor {
                     SeatRead::Picked(pick) => Some(Said(*pick, by).sentence()),
                     SeatRead::Written(reads) => Some(reads.said(by)),
                 };
+                let lights = self.lights(row, seat, &read);
+                let mut on: Vec<RecipeNodeId> = lights
+                    .iter()
+                    .filter_map(|pair| match &pair.what {
+                        Referent::Entity(_, on) => Some(on.node()),
+                        Referent::Datum(_) => None,
+                    })
+                    .collect();
+                on.dedup();
                 SeatSaid {
                     side,
                     word: seat.and_then(|seat| seat.name().or(kind_word)),
+                    body: match on.as_slice() {
+                        &[node] => Some(sentence!(by.node(node))),
+                        _ => None,
+                    },
                     holds: match said {
-                        Some(said) => SeatHolds::This(said, self.lights(row, seat, &read)),
+                        Some(said) => SeatHolds::This(said, lights),
                         None => SeatHolds::Nothing(seat_asks(kind, seat.unwrap_or(MateSeat::One))),
                     },
                 }
@@ -4150,16 +4413,15 @@ impl PlacementEditor {
 
     /// What the picture lights for `read`, at `seat` of row `row`.
     fn lights(&self, row: usize, seat: Option<MateSeat>, read: &SeatRead<'_>) -> Vec<Paired> {
-        let kind = self.rows().get(row).map_or(self.kind, MateRow::kind);
-        let role = seat_pair(kind, seat.unwrap_or(MateSeat::One));
-        let gives = |entity| {
-            MateReading::of(kind, seat.unwrap_or(MateSeat::One), entity).map(MateReading::gives)
+        let Some(kind) = self.rows().get(row).map(MateRow::kind) else {
+            return Vec::new();
         };
+        let role = seat_pair(kind, seat.unwrap_or(MateSeat::One));
         let datum = |node| {
             vec![Paired {
                 role,
                 what: Referent::Datum(node),
-                gives: datum_gives(kind),
+                gives: datum_role(kind).flatten().map(Gives::Role),
             }]
         };
         match read {
@@ -4173,18 +4435,13 @@ impl PlacementEditor {
                 vec![Paired {
                     role,
                     what: Referent::Entity(pick.name().clone(), pick.on()),
-                    gives: gives(pick.entity()),
+                    gives: MateReading::of(kind, seat.unwrap_or(MateSeat::One), pick.entity())
+                        .and_then(MateReading::gives),
                 }]
             }
             SeatRead::Written(reads) => {
                 let mut out = Vec::new();
-                let whole = match reads {
-                    SeatReads::Entities(names, _) => {
-                        names.first().and_then(|name| gives(name.kind))
-                    }
-                    _ => datum_gives(kind),
-                };
-                reads.pairs(role, whole, &mut out);
+                reads.pairs(role, &mut out);
                 out
             }
         }
@@ -4480,6 +4737,7 @@ impl PlacementEditor {
                 typed,
                 active: _,
                 focused_while_landing: _,
+                just_landed: _,
                 target,
                 loaded_target: _,
                 struck_values,

@@ -304,27 +304,34 @@ pub fn edge_frame<T: topo::AtRestPolicy + Decide>(
     read(ev, at.into(), name, readback::edge_pose)
 }
 
-/// **Which plane, axis or point does the entity I selected give?** —
-/// what a pose definition of `kind` reading it alone
+/// **Which plane, axis, point or direction does the entity I selected
+/// give?** — what a pose definition reading it alone
 /// ([`crate::pose::PoseDef::Plane`], [`crate::pose::PoseDef::Axis`],
 /// [`crate::pose::PoseDef::Point`]) evaluates to, by the evaluator's own
-/// read, in the space of the variable `at` names. `None` where the
-/// entity gives no such pose: a face on a curved carrier has no plane,
-/// a plane no axis.
+/// read, in the space of the variable `at` names; a direction is a flat
+/// face's normal, or any other entity's axis's direction. `Ok(None)`
+/// where the entity has no such pose: a face on a curved carrier has no
+/// plane, a plane no axis.
 ///
 /// What an authoring surface shows of a pick before it is written: the
 /// pose drawn is the pose the written definition has.
 ///
 /// # Errors
 ///
-/// As [`face_frame`], for a name of any kind but a whole body's.
+/// The outer refusal is the name's, as [`face_frame`]'s, for a name of any
+/// kind but a whole body's. The inner one is the evaluator's, unaltered:
+/// what a definition reading the entity would fail with though its
+/// carrier has the pose — a read-back fault
+/// ([`crate::pose::PoseReadFault::Readback`]), or a direction too close
+/// to call.
+#[allow(clippy::type_complexity)]
 pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     ev: &Evaluation<T>,
     at: impl Into<crate::At>,
     name: &StableName,
     kind: crate::VarKind,
     tol: geom_core::Tol,
-) -> Result<Option<crate::pose::PoseValue<T>>, InterrogateError> {
+) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
     let (var, table) = table_at(ev, at)?;
     let keyed = match name.kind {
         EntityKind::Face => key_in::<topo::FaceKey>(table, name).map(|(i, k)| (i, k.entity())),
