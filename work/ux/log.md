@@ -3234,3 +3234,12 @@ should join. And "add N points" can't be followed on a rectangle, which is
 one row. Ruling: *the recourse is written from how the loop is written*
 (circle, split circle, rectangle, path). Reviewer tests:
 `ux/loft-refusal-reviewer-tests` 067ac050f2.
+
+**00:00Z. PR 9836 (`ux/certify-cone`, P2) is open and in review** at
+4e5f8ad5fd: the certify job evaluates only what its clearance assertions
+read, from the last job that finished. The label test falls from 1051 s to
+17 s in the nightly's build; most of that is two mirror samples moved to a
+scene of their own, since what remained was the coincidence door's replay,
+which the lane filed on `coincide`. The review reports now sit on
+`ux/briefs` under `reviews/`, because a lane asked for a finding my ruling
+only named by its number.
