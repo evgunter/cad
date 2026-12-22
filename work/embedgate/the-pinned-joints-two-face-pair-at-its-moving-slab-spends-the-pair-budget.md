@@ -118,9 +118,29 @@ The body: a profile with two rounded feet on the line `y = 0`, lofted to itself 
 
 - **In the band it is refused twice over.** The distance of the boundary part (PR 8408) names it, and its refusal is held whatever the walk certifies. The walk alone refuses too: its cells at the second foot split to the depth floor, about 3 m from the vertex. The refusal it gives still names the vertex, as the only cell the two faces share.
 - **Clear of the band, only the missing reading at the vertex stops it.**
-- **Not covered:** an edge that itself leaves the shared vertex and comes back. A profile's segments are lines and arcs, and no arc tangent to the line comes back to it short of a full turn. That case needs a spline edge, and it is the one no distance asks about (see "Question 2" below). The walk should refuse it as it does here, but that is not measured.
+- **Not covered:** an edge that itself leaves the shared vertex and comes back. A profile's segments are lines and arcs, and no arc tangent to the line comes back to it short of a full turn. That case needs a spline edge, and it is the one no distance asks about. The next section measures it.
 
 Two tests, both ignored: `a_second_foot_within_the_band_of_the_other_cap_is_a_sliver` passes today at the default ε, 1e-6 and 1e-12, in about 4 s, and `a_second_foot_clear_of_the_band_builds` is red until the vertex reading lands. The build takes both out of `#[ignore]`, into the slow set.
+
+## An edge that itself returns within the band (2026-12-22)
+
+The edge is the quartic `z = x²(x − 3)²/10 + dip·x²/9` in the plane `y = 0`. It is tangent at the origin to a floor in `z = 0`, and stands `dip` over it at `x = 3`. The face on it rises along `y`, so it shares the origin alone with the floor. No distance asks about this edge. Two hand-written STEP files hold it:
+- **the horn:** a slab under a roof. The floor's own edge runs along `x` under the quartic, so tier 3 keeps a tie at the origin;
+- **the blade:** a blade over the middle of a floor. No floor edge leaves the origin along the quartic, so there is no tie.
+
+| Body, dip | The gate today | With both prototypes |
+|---|---|---|
+| horn and blade, 0.3 ε and 3 ε | the walk is exhausted | the walk is exhausted |
+| blade, 30 ε, 1000 ε, 0.2 m | the walk is exhausted | builds, in about 1 s |
+| horn, 30 ε, 1000 ε, 0.2 m | the walk is exhausted | embedded, then refused by tier 3′ (below) |
+
+This holds at the default ε, 1e-6 and 1e-12. "Exhausted" is `Uncertified` at the depth floor at the default ε and at 1e-12, and the pair budget at 1e-6.
+
+- **No reading certifies the dip.** With the prototypes the faces part beside the origin, and the cells near `x = 3` split until the walk stops. Nothing but the walk refuses these bodies, at a cost of 70 to 150 s each at 1e-6.
+- **The blade is a valid body with no tie at its vertex.** The prototype asks for none and builds it. A reading that refuses wherever tier 3 keeps no tie would refuse the blade at every dip. DESIGN lists its contact among the body's tangencies: "an edge and a face at a vertex: the edge leaves along a ray in the face's tangent plane, inside its corner".
+- **The clear horn meets a second refusal.** Tier 3′ refuses `UnrecordedContact { EdgeEdgeCross }` between the two tied edges, beside the vertex they share (at `x = 3.8e-6`, `1.3e-11` apart, at the default ε). `work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance` holds that reading.
+
+Two tests, both ignored, in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`: `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` passes today at the three ε settings (22 s, 333 s at 1e-6, 7 s at 1e-12), and `a_blade_whose_dip_is_clear_of_the_band_builds` is red until the vertex reading lands.
 
 ## Spec for weighing: order two in the two-face separators
 
