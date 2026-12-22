@@ -63,7 +63,10 @@
 //! loop and its step's place (`("refused", node, loop, place)`), the
 //! offers under it by the slots it offers for, and a loop's `Close
 //! loop` by its index: positional keys, which after a row is inserted
-//! or removed name the next row, which the person's own click moved. Never the `Ui`'s id, which shifts when
+//! or removed name the next row, which the person's own click moved. A
+//! mate row's are keyed by the mate (`MateRow::key`), wherever it stands,
+//! and the room a removed one leaves under the pointer stands for its
+//! blocks ([`stand_for`]). Never the `Ui`'s id, which shifts when
 //! something arrives above it. A block drawn only while it has
 //! something to say is a block new on the frame it arrives and gone on
 //! the frame it leaves, which the hold places back where it stood
