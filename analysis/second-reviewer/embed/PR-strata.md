@@ -127,3 +127,7 @@ The fix pass is dispatched after the placement's fix pass lands, since it merges
 ## Fix pass dispatched (06:33Z)
 
 The fix pass runs in `session_018u3gVJKKk79NRtmaA1dSTJ` (Opus, fresh), from the brief at `2d9f1df3c9`. It merges the fixed placement (`4ed2a9380a`), then main.
+
+## Merged
+
+2026-12-22, PR 9718, merge commit 78e26a0173, after R1 closed the delta at 6ec1163e24 with no MAJOR or MINOR. No row in either experiment (the second-reviewer experiment has concluded).
