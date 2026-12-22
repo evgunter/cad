@@ -7117,3 +7117,59 @@ mod lane_rows {
         );
     }
 }
+
+/// Review probes (PR 9751, reviewer 1).
+#[cfg(test)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+mod review_9751 {
+    use super::*;
+    use crate::test_support_fixtures::{FaceGeometry, prism_ops};
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, Point3, Tol};
+
+    // bounds: chart-region — review probe
+    fn flush<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+        label: &str,
+        len: T,
+    ) -> (String, Vec<String>, Vec<String>) {
+        let make = |l: T| {
+            let mut body = Body::<T>::new();
+            let at = |x: f64, y: f64, z: f64| {
+                let p = Point3::new(x, y, z).map(T::from_f64);
+                Point3::new(if x == 0.0 { p.x } else { l }, p.y, p.z)
+            };
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let faces = prism_ops(&mut body, &square, (0.0, 1.0), at, FaceGeometry::Certified, Tol::witness());
+            let top = faces.seed.face;
+            (body, top)
+        };
+        let ((a, fa), (b, fb)) = (make(T::one()), make(len));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bracket = Bracket::open();
+        let got = glued_pair_overlap(&a, fa, &b, fb, CarrierPremise::Decided, band);
+        let log = bracket.finish();
+        let v: Vec<String> = log.verdicts.iter().map(|v| format!("{}:{:?}", v.predicate, v.sign)).collect();
+        let e: Vec<String> = log.escalations.iter().map(|e| format!("{:?}", e.source.predicate)).collect();
+        println!("PROBE {label}: {got:?}\n   n={} verdicts={v:?}\n   escalations={e:?}", v.len());
+        (format!("{got:?}"), v, e)
+    }
+
+    /// A flush seat: two quads sharing three edges' lines, B longer than A
+    /// by `g`. The walk reads a shared boundary, and the interior witness
+    /// answers. Red where the node then holds an escalation of a question
+    /// that was answered.
+    #[test]
+    fn a_flush_pair_the_witness_answers_leaves_no_escalation() {
+        let z = Band::linear(Tol::witness()).unwrap().zero();
+        let nominal = flush("f64 g=1e-3", 1.0 + 1e-3);
+        let in_band = flush("f64 g=3 zeros", 1.0 + 3.0 * z);
+        let leaf = flush("Interval g in [0,2e-3]", Interval::from_bounds(1.0, 1.0 + 2e-3));
+        flush("Interval g in [5e-4,2e-3]", Interval::from_bounds(1.0 + 5e-4, 1.0 + 2e-3));
+        flush("f64 g=0", 1.0);
+        flush("Interval g in [-1e-3,1e-3]", Interval::from_bounds(1.0 - 1e-3, 1.0 + 1e-3));
+        assert_eq!(in_band.0, "Ok(PositiveArea)");
+        assert_eq!(leaf.0, "Ok(PositiveArea)");
+        assert_eq!(nominal, leaf, "the leaf certifies on the nominal's record");
+        assert!(in_band.2.is_empty(), "f64 in band: {:?}", in_band.2);
+    }
+}

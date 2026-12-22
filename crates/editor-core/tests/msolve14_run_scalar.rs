@@ -2477,3 +2477,20 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     );
     assert_eq!(witness.len(), leaf.len(), "one record's length");
 }
+
+/// Review probe (PR 9751, reviewer 1): the finished gather's record at f64, by predicate.
+#[test]
+#[allow(clippy::print_stdout)]
+fn review_9751_the_gathers_f64_record_by_predicate() {
+    let b = bolted("msolve14-review");
+    let gather = b.doc.product().and_then(|var| b.doc.operation_of(var)).unwrap();
+    let ev = run_at::<f64>(&b.doc, &b.opts, None);
+    let bracket = geom_core::k_stats::Bracket::open();
+    ev.value(gather).and_then(|v| v.payload.one_body().flatten()).unwrap()
+        .holding().finished(Tol::witness()).unwrap();
+    let log = bracket.finish();
+    let mut n = std::collections::BTreeMap::new();
+    for v in &log.verdicts { *n.entry(v.predicate).or_insert(0usize) += 1; }
+    println!("PROBE total {} esc {}", log.verdicts.len(), log.escalations.len());
+    for (k, c) in n { println!("PROBE {k} {c}"); }
+}
