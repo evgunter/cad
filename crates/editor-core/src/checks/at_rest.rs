@@ -2366,7 +2366,13 @@ fn beyond(
                     Step::LineTo(Target::Start),
                 ]
             };
-            (center, along.cross(pole), along, vec![lamina], Region::Revolve)
+            (
+                center,
+                along.cross(pole),
+                along,
+                vec![lamina],
+                Region::Revolve,
+            )
         }
         _ => unreachable!("the carrier is the face's own surface, matched above"),
     };
