@@ -38,3 +38,7 @@ if the finish refuses there. It is in the slow set
 It blocks the gate's landing, held by the landing census in
 `work/embedgate/the-at-rest-gate-certifies-embedding.md` (PR 9689's
 main-new list).
+
+A second separator for two plane faces meeting at a vertex alone, the
+carriers' bisector beside `wedges_apart`'s plane, is shelved on
+`embedgate/carriers-bisector-shelved`: no body in hand needs it.
