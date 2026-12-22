@@ -278,7 +278,7 @@ fn a_decision_no_tolerance_decides_passing_is_offered_none() {
 /// zero.
 #[test]
 fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
-    for decision in BlendDecision::ALL {
+    for &decision in BlendDecision::ALL {
         for (m, negative) in in_band_readings() {
             let text = BlendError::Escalated {
                 site: BlendSite::Chain,
