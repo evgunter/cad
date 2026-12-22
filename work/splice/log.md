@@ -2712,3 +2712,13 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - **Gate** on `8f320d8509` (run 50779555312): red only on inherited main reds (`bisector_nodes` at 30000 zeros off, topo `offer_rows`). Full suites against main by name: topo 12 = 12, geom-brep 1 = 1, sweep differs only by three order-dependent main reds that pass in the branch's full run and fail alone on both trees.
 - **Filed:** `a-joined-runs-boundary-meeting-is-not-read-as-its-event` (P2, design; the needle's A-first cells and four unit rows refuse typed until it lands), `the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross` (P3), CENSUSREAD's `census-point-touch-re-places-a-joined-touch-by-its-chord`; `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` (P3, from PR 9673).
 - **Coupled:** SCALAR's `scalar/a-recorded-end-reads-its-run` rewrites `classify::edge_roots` around `window_at_an_end`, which this deletes; its row carries a note.
+
+2026-12-22 19:17Z: **a note from SCALAR** (shared ground: `curve_face/composite/walk.rs`).
+- SCALAR's recorded-end unit stopped on main: PR 9688 removed `window_at_an_end`, and the route through `edge_roots` was the reader deciding by the vertex's record.
+- It is re-scoped onto your ground. The branch is `scalar/a-recorded-end-is-crosss-meeting`, from main, for SCALAR P1 `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run`.
+- **The change.** The spline composite's `near_end`/`past_the_end` answer an end the walk reads ON, whose run is the end's monotone piece holding one root, as that end's meeting with the run as its allowance, as `OnSpan::Joined` carries one. `edge_roots` is unchanged and reads it through `ends_agree`.
+- **The ground for it:**
+  - DL5.2 as ruled on PR 9181: within the band, the root and the end are one meeting;
+  - your 9688 sentence: what an end owns is `cross`'s answer.
+- **Not touched:** an end the band reads in its gap, the question of your `[ev]` PR 9733. The lane is told to stop if its change would decide one.
+- The PR will announce the seam.

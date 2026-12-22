@@ -174,6 +174,8 @@ mod a_move_through_a_neighbour_inverts_the_body;
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
+#[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
+mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -230,6 +232,8 @@ mod a_ring_on_a_cone_face;
 mod a_ring_on_a_sphere_face;
 #[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
 mod a_rod_crossing_a_cones_side_at_a_tangency;
+#[path = "a_rod_down_the_donuts_tube_answers_its_chord_integral.rs"]
+mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_ruling_lying_on_a_wall.rs"]

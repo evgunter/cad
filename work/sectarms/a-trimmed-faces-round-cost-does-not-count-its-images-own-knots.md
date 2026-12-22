@@ -88,3 +88,15 @@ at its result's volume on this limit: a leaf wall's face lies under a
 trim image past `TRIM_IMAGE_SPANS`. The join is one of
 `work/splice/curved-demo-joins-build.md`'s stops, a P0 row, and a
 blocker takes the band of what waits on it.
+
+## The teapot at ε 1e-12 (2026-12-21, PR 9744)
+
+With limb 3's tube cut (PR 9744), the trimmed lane's rounds are the
+largest share of the teapot's recipe evaluation at ε 1e-12 on PR
+7537's head: 64 `trimmed_patch_face_rounds` calls, 381 s of CPU across
+the rayon pool of a 409 s evaluation (`ci-tour`, local), reached from
+validate's volume sign (`plus_v_by_sign → at_round_zero`). The samples
+stand in `composite_piece` and `column_integrals`, evaluating the wall
+by de Boor at each piece. This is the open "each question re-derives
+the face's setup and its first round", seen on a tour scene.
+

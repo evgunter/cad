@@ -1180,35 +1180,57 @@ impl std::error::Error for StructureRefusal {}
 pub(crate) enum Guide<T: Real> {
     /// Selecting freely and recording what was selected — and, where
     /// the pass draws its construction, what each fillet's fit was
-    /// handed.
-    Recording(ReplayStructure, Option<crate::path::program::Drawing<T>>),
+    /// handed, and where it reports its pieces, what it emitted.
+    Recording(
+        ReplayStructure,
+        Option<crate::path::program::Drawing<T>>,
+        Option<crate::path::program::Emitting<T>>,
+    ),
     /// Consuming a prior pass's selections and re-verifying each.
     Guided {
         /// The decisions to consume, in resolution order.
         record: ReplayStructure,
         /// How many have been consumed.
         next: usize,
-        /// Ties the guide to the loop's scalar without storing one.
-        _scalar: core::marker::PhantomData<fn() -> T>,
+        /// Where the pass reports its pieces, if it does.
+        emitting: Option<crate::path::program::Emitting<T>>,
     },
 }
 
 impl<T: Real> Guide<T> {
     /// A fresh recording guide.
     pub(crate) fn recording() -> Self {
-        Self::Recording(ReplayStructure::default(), None)
+        Self::Recording(ReplayStructure::default(), None, None)
     }
 
     /// A fresh recording guide that also draws into `drawing`.
     pub(crate) fn drawing(drawing: crate::path::program::Drawing<T>) -> Self {
-        Self::Recording(ReplayStructure::default(), Some(drawing))
+        Self::Recording(ReplayStructure::default(), Some(drawing), None)
     }
 
     /// Where this pass draws its construction, if it does.
     pub(crate) fn drawn(&self) -> Option<&crate::path::program::Drawing<T>> {
         match self {
-            Self::Recording(_, drawing) => drawing.as_ref(),
+            Self::Recording(_, drawing, _) => drawing.as_ref(),
             Self::Guided { .. } => None,
+        }
+    }
+
+    /// This guide, reporting the pieces its chain emitted into
+    /// `emitting` when the chain closes.
+    pub(crate) fn emitting_into(mut self, sink: crate::path::program::Emitting<T>) -> Self {
+        match &mut self {
+            Self::Recording(_, _, emitting) | Self::Guided { emitting, .. } => {
+                *emitting = Some(sink);
+            }
+        }
+        self
+    }
+
+    /// Where this pass reports the pieces its chain emitted, if it does.
+    pub(crate) fn emitting(&self) -> Option<&crate::path::program::Emitting<T>> {
+        match self {
+            Self::Recording(_, _, emitting) | Self::Guided { emitting, .. } => emitting.as_ref(),
         }
     }
 
@@ -1228,7 +1250,7 @@ impl<T: Real> Guide<T> {
         Self::Guided {
             record,
             next: 0,
-            _scalar: core::marker::PhantomData,
+            emitting: None,
         }
     }
 
@@ -1299,7 +1321,7 @@ impl<T: Real> Guide<T> {
     /// Records one resolution's decisions (a no-op under guidance,
     /// where the decisions came from the record).
     pub(crate) fn record(&mut self, decision: FilletDecision) {
-        if let Self::Recording(s, _) = self {
+        if let Self::Recording(s, ..) = self {
             s.fillets.push(decision);
         }
     }
@@ -1322,7 +1344,7 @@ impl<T: Real> Guide<T> {
         pieces: Vec<Piece>,
     ) -> ReplayStructure {
         match self {
-            Self::Recording(mut s, _) => {
+            Self::Recording(mut s, ..) => {
                 s.step_count = step_count;
                 s.radii = radii;
                 s.pieces = pieces;
