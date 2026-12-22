@@ -5,12 +5,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Against, Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sign,
-    Unread,
+    Against, Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sector,
+    Sign, Unread,
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Point3, UnitVec3, Vec3};
+use geom_core::{Band, Bounds, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 const ZERO: f64 = 1e-9;
@@ -74,10 +74,11 @@ fn gathered(p: Point3<f64>, fans: Vec<Fan<f64>>) -> Cone<f64, Dir<f64>> {
 
 /// **A cone whose corners stand at its point is read over nothing, bit
 /// for bit**: random corners about random points, probes a few bands off
-/// their faces and edges, read by apexes and read over a slack of zero.
-/// Every answer is the same, and every refusal the same to the bits of the
-/// margin it carries. Red where a corner at the cone's point is charged
-/// anything, or has an extent widened by it.
+/// their faces and edges, the gathered cone read by apexes against the
+/// same sectors, their rays leaving the cone's point, over a slack of
+/// zero. Every answer is the same, and every refusal the same to the bits
+/// of the margin it carries. Red where a corner at the cone's point is
+/// charged anything, or has an extent moved by it.
 #[test]
 fn a_cone_whose_apexes_coincide_reads_bit_for_bit_as_over_no_tie() {
     let mut rng = fuzz::start("link_apart_coincident");
@@ -89,13 +90,20 @@ fn a_cone_whose_apexes_coincide_reads_bit_for_bit_as_over_no_tie() {
         let e = [e0, e1, e0.cross(e1)];
         let l = [0; 3].map(|_| rng.log_uniform(1e-6, 10.0));
         let cone = gathered(p, corner(p, e, l));
+        let at_point = corner(p, e, l).into_iter().map(|f| Sector {
+            outward: f.outward,
+            apex: f.apex,
+            wedges: f.rays.windows(2).map(|w| (w[0], w[1])).collect(),
+            closed: false,
+        });
+        let at_point = Cone::of(p, at_point.collect()).expect("a cone");
         let r = rng.log_uniform(1e-6, 10.0);
         let k = rng.below(3);
         let mut hair = || rng.range(-4.0, 4.0) * ZERO / r;
         let (y, t) = (hair(), hair());
         let q = Dir::row((e[k] + e[(k + 1) % 3] * y + e[(k + 2) % 3] * t).normalize() * r);
         let by_apexes = cone.reads_given(q, &[], cone.reading(band()));
-        let over_none = cone.reads_given(q, &[], Reading::tied(band(), 0.0));
+        let over_none = at_point.reads_given(q, &[], Reading::tied(band(), 0.0));
         match by_apexes {
             Ok(_) => read += 1,
             Err(_) => refused += 1,
@@ -152,7 +160,7 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
         }
         let truth = across.dot(from + x * end);
         let ray = Dir::row(r * reach_r);
-        let probe = Dir::row(x * reach_x).leaving(from);
+        let probe = Dir::row(x * reach_x).leaving(1, from);
         let wrong_side = |s: Sign| match s {
             Sign::Zero => false,
             Sign::Positive => truth <= 0.0,
@@ -360,7 +368,7 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
     let (x, m) = (v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
     let probe = v(1.0, 2.0 * ZERO, 0.0);
     let near = Dir::row(probe);
-    let far = near.leaving(v(0.0, 0.9 * ZERO, 0.0));
+    let far = near.leaving(0, v(0.0, 0.9 * ZERO, 0.0));
     let drawn = near
         .between(far, 0.01)
         .expect("a direction between the two");
@@ -375,7 +383,7 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
     );
     assert!(
         Picture::turn(
-            Dir::row(x).leaving(v(0.0, 0.9 * ZERO, 0.0)),
+            Dir::row(x).leaving(0, v(0.0, 0.9 * ZERO, 0.0)),
             p,
             m,
             drawn,
@@ -400,8 +408,8 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
 }
 
 /// **A line read from one vertex and used at another widens by the
-/// distance between them**, and one used where it was read is as it is.
-/// Red where [`Dir::moved`] keeps the extent, or widens it at one point.
+/// distance between them**, and by nothing where the two read one point.
+/// Red where [`Dir::moved`] keeps the extent.
 #[test]
 fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let line = Dir::at(
@@ -412,7 +420,29 @@ fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let ends = |d: Dir<f64>| (d.arm().below().length(), d.arm().above().length());
     assert_eq!(ends(line.moved(a, b)), (3.0, 7.0));
     assert_eq!(ends(line.moved(a, a)), (5.0, 5.0));
-    assert!(line.moved(a, a).arm().is_exact());
+}
+
+/// **Two corners are two points, however alike they read.** Two corners
+/// `1e-3` or less off the cone's point, each known only to that box: an
+/// extent read at one and used at the other is known no better than the
+/// distance their boxes allow, and one used at its own corner is as it
+/// was. Red where the two are taken for one point because their readings
+/// are equal.
+#[test]
+fn two_corners_that_read_alike_are_two_points() {
+    let i = Interval::from_f64;
+    let box3 = || {
+        let c = Interval::from_bounds(-1e-3, 1e-3);
+        Vec3::new(c, c, c)
+    };
+    let ray = Dir::at(
+        UnitVec3::squared(Vec3::new(i(0.0), i(0.0), i(1.0))),
+        LeverBounds::Exact(fixture_lever(i(5.0))),
+    );
+    let (one, other) = (ray.leaving(0, box3()), ray.leaving(1, box3()));
+    let above = |d: LeverBounds<Interval>| d.above().length().hi();
+    assert!(above(one.extent_at(one)) <= 5.0, "at its own corner");
+    assert!(above(one.extent_at(other)) > 5.0 + 1e-3, "at the other's");
 }
 
 /// The sector of `cone` in the plane `z = 0`.

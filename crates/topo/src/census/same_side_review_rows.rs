@@ -582,3 +582,63 @@ fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
          {straddling:?}"
     );
 }
+
+/// **A match with a vertex decided apart hides no reading after it.** The
+/// tops of two prisms share the unit square, on a carrier Door 1 read in
+/// band, the second reaching a unit further one way and three zeros
+/// further the other: a match of their vertices is undecided at one corner
+/// and decided apart at another. From three of the corners the loops can
+/// start at, the faces' own reading finds the shared area and nothing is
+/// left escalated. From the first the region walk itself ends in band, and
+/// that is the refusal. Red where a rotation ends undecided at its first
+/// undecided vertex, before the ones after it are read.
+#[test]
+fn a_match_decided_apart_hides_no_reading_after_it() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let turned = |x0: f64, x1: f64, start: usize| {
+        let mut corners = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)];
+        corners.rotate_left(start);
+        corners
+    };
+    let read = |start: usize| {
+        let mut body = Body::<f64>::new();
+        let mut top = |x0, x1| {
+            let profile = turned(x0, x1, start);
+            let geometry = FaceGeometry::Certified;
+            prism_ops(&mut body, &profile, (0.0, 1.0), Point3::new, geometry, tol)
+                .seed
+                .face
+        };
+        let (one, two) = (top(0.0, 1.0), top(-3.0 * band.zero(), 2.0));
+        let geo = snapshot(&body);
+        let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
+        let lane = lane_of(&body).expect("a region door");
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = same_side_overlap(
+            &body,
+            &geo,
+            |x: &FaceGeo<f64>, y: &FaceGeo<f64>, premise| {
+                lane.declared_overlap(&body, x.key, &body, y.key, premise, band)
+            },
+            face(one),
+            face(two),
+            crate::chart_region::CarrierPremise::InBand,
+            band,
+        )
+        .map_err(|unread| match unread {
+            SameSideUnread::Region(cause) => format!("the region door: {cause:?}"),
+            SameSideUnread::Interiors(cause) => format!("the faces' reading: {cause:?}"),
+        });
+        (read, bracket.finish().escalations.len())
+    };
+    let reads: Vec<(Reading, usize)> = (0..4).map(read).collect();
+    let [(first, _), rest @ ..] = &reads[..] else {
+        panic!("four starts");
+    };
+    assert!(
+        matches!(first, Err(cause) if cause.contains("chart_region_collinear_offset")),
+        "{first:?}"
+    );
+    assert_eq!(rest, vec![(Ok(true), 0); 3]);
+}

@@ -1731,9 +1731,12 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let at = points[slot];
         // The line leaves its own solid's vertex, and parts a face of the
         // other's about the other's.
-        let line = crate::link::Dir::of_bound(axis, axis_reach)
-            .map_err(unreached)?
-            .moved(points[line_of], at);
+        let line = crate::link::Dir::of_bound(axis, axis_reach).map_err(unreached)?;
+        let line = if slot == line_of {
+            line
+        } else {
+            line.moved(points[line_of], at)
+        };
         let (mut from, fans): (Vec<Sheet<T>>, Vec<_>) =
             super::sectors::line_fans(secs_of(slot), &sheets, at, line)
                 .map_err(unreached)?

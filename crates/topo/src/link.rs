@@ -2337,13 +2337,13 @@ impl<T: Decide> Cone<T, Dir<T>> {
         corners: impl IntoIterator<Item = Fan<T>>,
         inside: impl IntoIterator<Item = Vec3<T>>,
     ) -> Result<Self, TouchUnread> {
-        let fans = corners.into_iter().map(|f| Sector {
+        let fans = corners.into_iter().enumerate().map(|(k, f)| Sector {
             outward: f.outward,
             apex: f.apex,
             wedges: f
                 .rays
                 .windows(2)
-                .map(|w| (w[0].leaving(f.apex - p), w[1].leaving(f.apex - p)))
+                .map(|w| (w[0].leaving(k, f.apex - p), w[1].leaving(k, f.apex - p)))
                 .collect(),
             closed: false,
         });

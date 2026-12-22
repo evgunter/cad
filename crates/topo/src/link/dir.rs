@@ -46,51 +46,64 @@ pub(crate) struct Dir<T: Real> {
     leaves: Leaves<T>,
 }
 
-/// **Where a direction's rays leave**, as offsets from the cone's point:
-/// one point, or, for a direction drawn between two rays that leave
-/// different points (a parity arc's crossing), those two. The direction
-/// drawn stands somewhere between them, at a weight that is a quotient of
-/// two offsets read at the band's scale, so what is charged is the farther
-/// of the two and never the weight's own point.
+/// **Where a direction's rays leave**: the cone's point, a corner's own,
+/// or, for a direction drawn between rays of two of these (a parity arc's
+/// crossing), somewhere between the two. The weight it is drawn at is a
+/// quotient of two offsets read at the band's scale, so what is charged is
+/// the farther of the two and never the weight's own point.
+///
+/// Two directions leave one point where they are of one corner, or both of
+/// the cone's point: which corner a ray is of is structure, so whether an
+/// extent is moved is one question at every scalar, and two corners whose
+/// points read alike are charged the distance they read apart.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum Leaves<T: Real> {
-    /// One point.
-    One(Vec3<T>),
-    /// Between these two.
+    /// The cone's point.
+    Cone,
+    /// The point of the cone's corner of this index, at this offset from
+    /// the cone's.
+    Corner(usize, Vec3<T>),
+    /// Between the points at these two offsets.
     Between(Vec3<T>, Vec3<T>),
 }
 
 impl<T: Decide> Leaves<T> {
-    /// The cone's own point: no offset at all.
-    fn cone() -> Self {
-        Self::One(Vec3::zero())
+    /// The one point the rays leave, by its offset; `None` between two.
+    fn point(self) -> Option<Vec3<T>> {
+        match self {
+            Self::Cone => Some(Vec3::zero()),
+            Self::Corner(_, at) => Some(at),
+            Self::Between(..) => None,
+        }
     }
 
     /// The farthest a ray leaves from the point at offset `at`.
     pub(super) fn from(self, at: Vec3<T>) -> T {
         match self {
-            Self::One(a) => (a - at).norm(),
+            Self::Cone => at.norm(),
+            Self::Corner(_, a) => (a - at).norm(),
             Self::Between(a, b) => (a - at).norm().max((b - at).norm()),
         }
     }
 
-    /// The farthest a ray of `self` leaves from one of `other`.
+    /// The farthest a ray of `self` leaves from one of `other`: nothing
+    /// where the two are one point.
     fn apart(self, other: Self) -> T {
+        if self.same(other) {
+            return T::zero();
+        }
         match other {
-            Self::One(b) => self.from(b),
+            Self::Cone => self.from(Vec3::zero()),
+            Self::Corner(_, b) => self.from(b),
             Self::Between(b, c) => self.from(b).max(self.from(c)),
         }
     }
 
-    /// Whether the two are one point, read the same coordinate by
-    /// coordinate, so nothing moved between them.
+    /// Whether the two are one point: both the cone's, or one corner's.
     fn same(self, other: Self) -> bool {
         match (self, other) {
-            (Self::One(a), Self::One(b)) => {
-                a.x.told_reading() == b.x.told_reading()
-                    && a.y.told_reading() == b.y.told_reading()
-                    && a.z.told_reading() == b.z.told_reading()
-            }
+            (Self::Cone, Self::Cone) => true,
+            (Self::Corner(i, _), Self::Corner(j, _)) => i == j,
             _ => false,
         }
     }
@@ -99,11 +112,10 @@ impl<T: Decide> Leaves<T> {
     /// itself drawn between two points: three points have no place here,
     /// and no reader draws from a crossing.
     fn between(self, other: Self) -> Option<Self> {
-        match (self, other) {
-            _ if self.same(other) => Some(self),
-            (Self::One(a), Self::One(b)) => Some(Self::Between(a, b)),
-            _ => None,
+        if self.same(other) {
+            return Some(self);
         }
+        Some(Self::Between(self.point()?, other.point()?))
     }
 }
 
@@ -115,16 +127,16 @@ impl<T: Decide> Dir<T> {
             spread: geom_brep::Spread::of_reach(reach),
             extent: reach,
             far: None,
-            leaves: Leaves::cone(),
+            leaves: Leaves::Cone,
         }
     }
 
-    /// **This ray, leaving the point at offset `from` from the cone's**: a
-    /// corner's on another key of the point ([`super::Cone::gathered`]).
-    /// Its extent is its own, read from there.
-    pub(super) fn leaving(self, from: Vec3<T>) -> Self {
+    /// **This ray, a ray of the cone's corner `k`, leaving the corner's
+    /// point at offset `from` from the cone's**
+    /// ([`super::Cone::gathered`]). Its extent is its own, read from there.
+    pub(super) fn leaving(self, k: usize, from: Vec3<T>) -> Self {
         Self {
-            leaves: Leaves::One(from),
+            leaves: Leaves::Corner(k, from),
             ..self
         }
     }
@@ -142,26 +154,18 @@ impl<T: Decide> Dir<T> {
 
     /// **This ray read from `from`, used as one leaving `at`**: its extent
     /// widened by the distance between the two
-    /// ([`geom_brep::LeverBounds::widened`]), as it is where they are one
-    /// point. It keeps no far vertex, the line's far point not lying along
+    /// ([`geom_brep::LeverBounds::widened`]), known from both sides whatever
+    /// the two points read. It keeps no far vertex, the line's far point not lying along
     /// it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        let (from, at) = (
-            Leaves::One(from - Point3::origin()),
-            Leaves::One(at - Point3::origin()),
-        );
-        if from.same(at) {
-            self
-        } else {
-            Self::one(self.unit(), self.extent.widened(from.apart(at)))
-        }
+        Self::one(self.unit(), self.extent.widened((from - at).norm()))
     }
 
     /// **This direction's extent, used by one leaving where `x` does**:
     /// widened by the distance between the points the two leave
-    /// ([`geom_brep::LeverBounds::widened`]), as it is where they leave
-    /// one.
+    /// ([`geom_brep::LeverBounds::widened`]), as it is where the two leave
+    /// one point ([`Leaves`]).
     pub(super) fn extent_at(self, x: Self) -> geom_brep::LeverBounds<T> {
         if self.leaves.same(x.leaves) {
             self.extent
