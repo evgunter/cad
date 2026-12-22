@@ -5381,3 +5381,12 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` (P2, design, turns on DL5.2).
 - **Reviewers:** `session_013QoYWUrt9CAj2n7fWEbwZ5` (emphasis: F1's and A's soundness) and `session_013QoYWY2d7GMsjDVNudRbtu` (B's walk, the cost mechanism, and the deletion's two hanging rows run on a scratch merge).
 - **Inherited reds, checked against main's probe run 50996024969:** all 8 sweep reds and the pncad north-star audit are red on main too. Six sweep loft rows had no live row, so I filed `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2` (P1, GREEN). Its cause is untraced.
+
+**2026-12-22 08:05Z — PR 9750: interim review, two MAJORs on F1, both accepted.** Reproduced at f64 by reviewer 2.
+- **A crossing beside a shared run is dropped:** the walk never runs, and `inside` answers from the run's witness. A Exhausted refusal on main became an incomplete Ok.
+- **F1 is asked before anyone knows the spans share parameter:** its in-band escalation turns main's decided Ok answers into escalations.
+- **Ruling:**
+  - F1 decides only over the spans' common parameter interval, and is not asked when there is none.
+  - The parts outside it are walked against the whole other span.
+  - In band over that interval, it escalates.
+- **Class (log line):** the 12,000-read harness missed both cases (partial parameter overlap, and self-crossing splines). An oracle whose generator does not reach the changed shape is no evidence for that change.
