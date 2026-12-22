@@ -159,7 +159,7 @@ mod tests {
             Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
             Interval::from_f64(f64::NAN),
         ] {
-            assert_eq!(pair(x.ends()), x.certified_bracket());
+            assert_eq!(x.ends(), x.certified_bracket());
         }
     }
 
