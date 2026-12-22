@@ -45,3 +45,16 @@ The census prices this P1 H; the band here stands on M26 part 2's
 number (how far a reported range is from its members' spread).
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-21 — **Two more reported brackets from check 7** (BOXFINISH,
+  PR 9719). That PR moves check 7's certifying read at an enclosing
+  scalar to the role walk's own sum, read through the read door, and
+  away from the interval re-derivation. Two reported ranges then follow
+  it and stay this row's:
+  - The bracket an unresolved sign reports, `SignCertificate::outward_volume`
+    (`crates/topo/src/props.rs`). At an enclosing scalar this is now the
+    walk's own enclosure stepped one ulp outward, where it used to be the
+    face-by-face re-derivation.
+  - `deciding_walk`'s relation steps (`AtMost`, `AtLeast`, `Contains`).
+    These are decisions, and that PR moved them by the same policy: the
+    walk's own settlement stands at an enclosing scalar.
+  The reported ranges are still the value's bracket. (boxfinish/plate-past-the-junction lane)

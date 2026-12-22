@@ -8243,8 +8243,10 @@ impl crate::side_reader::VolumeRefusal for WalkUnread {
 /// `positive_volume_enclosure`, whether the sign is already certain.
 pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
 
-/// Check 7's name on the interval re-derivation, which reads the exact
-/// value of the stored geometry ([`crate::props::Round::certify`]).
+/// Check 7's certified sign, at every scalar that certifies, whichever
+/// read certifies it ([`crate::props::Round::certify`]): at a scalar that
+/// rounds, the interval re-derivation, which reads the exact value of the
+/// stored geometry; at one whose sums are enclosures, the walk's own sum.
 pub(crate) const PLUS_V_EXACT: crate::props::RoleNames =
     crate::props::RoleNames::one("positive_volume_exact");
 
