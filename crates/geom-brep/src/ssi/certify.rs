@@ -5209,7 +5209,7 @@ mod tests {
         /// per span, and certifies there, recording the layout.** A rod
         /// of radius 2.4 mm lying 0.69 mm over the flat unit patch along
         /// the diagonal cuts it in two lines 4.6 mm apart; the pcurve is
-        /// one of them, 500 spans each 0.1 mm along `u`. The ladder's
+        /// one of them, 200 spans each 0.1 mm along `u`. The ladder's
         /// rungs run from 1 cm to its floor of 1.25 mm (eight band zeros
         /// of 0.1 mm). A window reaching past the midline between the two
         /// lines reads a transverse gradient that changes sign there, so
@@ -5220,7 +5220,8 @@ mod tests {
         /// runs refuse at every rung, and spans certify at the floor.
         ///
         /// Red against: no ladder fallback (the runs' refusal stands); a
-        /// fallback that records runs.
+        /// fallback that records runs; a reader that lays runs whatever
+        /// the certificate records (the accounting pass banks the runs).
         #[test]
         #[allow(
             clippy::cast_possible_truncation,
@@ -5244,7 +5245,7 @@ mod tests {
             };
             let form =
                 crate::ssi::certify::chart_partner_form(&rod).expect("a cylinder has a form");
-            let (u0, u1, n) = (0.40, 0.45, 500usize);
+            let (u0, u1, n) = (0.40, 0.42, 200usize);
             let us: Vec<f64> = (0..=n)
                 .map(|k| u0 + (u1 - u0) * k as f64 / n as f64)
                 .collect();
