@@ -120,7 +120,6 @@ and `a_shallow_walls_rim_builds_on_its_far_side_and_escalates_on_its_near_side`
 
 ## Closed (2026-12-15)
 
-
 PRs 9303 and 9418 merged (the latter `0f3e8f91ec`). The rim is carried
 (`ImplicitSection::region_rows`), flush or within ε on either side, and
 every flush run of the census builds at its closed form:

@@ -93,7 +93,6 @@ read by where the ruling, continued, meets the face
 
 ## Closed (2026-12-15)
 
-
 PR 9418 merged (`0f3e8f91ec`). "What closes it" is met: the union builds
 or refuses typed on either side of the rim, never `JoinDesync`.
 `a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions` (tops 1e-16,

@@ -96,7 +96,6 @@ the rectangle lanes' area passes, which are still not counted
 
 ## Closed (2026-12-22)
 
-
 PR 9425's code reached main inside PR 7537 (`15aa795a0c`). "Done when" is
 met. The area pass that took the minute reads the region's cells, and the
 work it spends is charged to the call's entry; its price rows moved with it

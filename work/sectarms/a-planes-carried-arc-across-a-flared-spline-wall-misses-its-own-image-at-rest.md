@@ -66,7 +66,6 @@ every ε row (`VolumeUncomputable { RingOnCurvedFace }`, the stop its
 
 ## Closed (2026-12-22)
 
-
 PR 7537 merged (`15aa795a0c`). `edge_nurbs::chart_image` reads the one
 image function (`carrier_image::carrier_image`), and the degree-1,
 33-foot image this row describes is gone. At the witness ε the chord of

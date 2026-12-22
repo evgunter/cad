@@ -60,7 +60,6 @@ that placed it, or refuses typed. A row pins all six ops on both lofts.
 
 ## Closed (2026-12-15)
 
-
 PR 9416 merged (`30eb1e15a5`). "Done when" is met: the apex's
 vertex–face record cites the foot that placed it, and
 `a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot`

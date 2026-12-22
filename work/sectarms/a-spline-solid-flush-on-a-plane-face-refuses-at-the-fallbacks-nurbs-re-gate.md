@@ -85,7 +85,6 @@ kernel invariant:
 
 ## Closed (2026-12-15)
 
-
 PR 9319 merged (`4820c3be3f`). The re-gate and its error are gone from
 `crates/`, and the pinned row is re-pinned to all six ops of each
 placement, as this row asks
