@@ -528,7 +528,7 @@ impl DocSession {
                 let joins = matches!(&door, Ok(Door::Group(group))
                     if group.list.is_some() && !group.joining.is_empty());
                 let held = door
-                    .and_then(|_| self.staged(&SessionOp::AddToProduct { node, body }, &|_| false))
+                    .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }))
                     .err()
                     .map(|refusal| self.words(&refusal));
                 Some(ProductAct { label, joins, held })
@@ -542,7 +542,8 @@ impl DocSession {
     }
 
     /// Whether `op`, an act a failure offers, lands on the committed
-    /// document. Asked once per landed document.
+    /// document. Asked once per landed document; a part's new version is
+    /// asked of its plan alone, its edits not applied.
     pub fn lands(&self, op: &SessionOp) -> bool {
         // Read off the folder's last read as well as the document, so
         // asked each time, of the plan alone.
@@ -552,7 +553,7 @@ impl DocSession {
                 .is_ok_and(|edits| !edits.is_empty());
         }
         self.asked(op, None, || {
-            self.staged(op, &|_| false).is_ok_and(|s| s.is_some())
+            self.recordable(op).is_ok_and(|staged| staged.is_some())
         })
     }
 
@@ -581,8 +582,18 @@ impl DocSession {
             .get_or(self.generation, &(op.clone(), answers), derive)
     }
 
+    /// `op` staged, where the history would record it: every check the
+    /// commit makes passes, the shared validator's included.
+    fn recordable(&self, op: &SessionOp) -> Result<Option<Staged>, Refusal> {
+        let staged = self.staged(op, &|_| false)?;
+        if let Some(staged) = &staged {
+            pncad::workspace::Version::of(&staged.recorded.doc, self.tol)?;
+        }
+        Ok(staged)
+    }
+
     fn leaves_clear(&self, run: &super::LandedRun, answers: Answers, op: &SessionOp) -> bool {
-        let Ok(Some(staged)) = self.staged(op, &|_| false) else {
+        let Ok(Some(staged)) = self.recordable(op) else {
             return false;
         };
         let doc = &staged.recorded.doc;
@@ -657,12 +668,14 @@ impl DocSession {
         let doc = self.committed_doc();
         Some(
             if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
-                "Its own mates or values read the world, so it cannot leave alone: edit the                  placement and strike or re-pick them first"
+                "Its own mates or values read the world, so it cannot leave alone: edit the placement \
+                 and strike or re-pick them first"
             } else if doc
                 .output(placement, 0)
                 .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
             {
-                "The product reads it, so take it out of the product first, then give it a                  space of its own"
+                "The product reads it, so take it out of the product first, then give it a space \
+                 of its own"
             } else {
                 "Another body reads it where it stands: strike or re-pick what reads it first"
             },
