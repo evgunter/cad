@@ -3038,3 +3038,14 @@ today. I am timing its steps to see whether a person can meet the wait.
 **22:10Z. 9810 (`mate-marks-2`) opened, stacked on 9789, and went to a FULL
 Opus review** while 9789's fixes are made: hovering draws the plane, axis or
 point a pick would give.
+
+**22:15Z. The slow `node_labels` test, explained.** No creation takes
+minutes. One clearance assertion makes every later edit evaluate the whole
+document again at interval, reusing nothing; the browser build does that on
+its only thread. Filed at P2,
+`a-clearance-assertion-re-evaluates-the-whole-document-on-every-edit`.
+
+**9791's review: the drawing holds** (about 3,000 random outlines, step by
+step), and two findings about words. Ruled: the pane, like the picture,
+speaks only about written steps, so the question about an unwritten close
+goes (`provisional_close`), and a chain that cannot be continued says why.
