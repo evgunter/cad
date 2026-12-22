@@ -2409,9 +2409,9 @@ interference `g < 0` over one connected overlap of their material.
 
 **What quiets a finding.** `[assertions.quiet]` Holding assertions
 quiet a finding when they say the same. One about two bodies meeting
-reads a `Gap`'s output directly and admits only values of the finding's sign (`= 0` for a
-contact; `≤ b` or `= b` with `b` negative for an interference). A
-contact is quiet when such an assertion's `Gap` is taken between the
+reads a `Gap`'s output directly and admits only values of the
+finding's sign (`= 0` for a contact; `≤ b` or `= b` with `b` negative
+for an interference). A contact is quiet when such an assertion's `Gap` is taken between the
 finding's two cells as its record carries them, at whatever dimension
 they are (two faces, a vertex or an edge on a face, an edge on an
 edge, two vertices) and wherever they lie, in two arrivals or in two
@@ -2432,8 +2432,8 @@ bound on a length is a tolerance, not the row. A count has no
 tolerance, so a finding that a body is in more pieces than the
 document states is quiet under a holding `solids(x) = n` over that
 body, with `n` the count found. An assertion speaks for nothing else,
-so a new contact or overlap anywhere else is loud until something says otherwise, and an overlap
-the kernel cannot bound is loud and nothing quiets it.
+so a new contact or overlap anywhere else is loud until something says
+otherwise, and an overlap the kernel cannot bound is loud and nothing quiets it.
 
 **Families.** Each member of a family is its own arrival, examined
 like any other, and an assertion about each of them is written once,
