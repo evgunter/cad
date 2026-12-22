@@ -41,7 +41,8 @@
 use std::cell::OnceCell;
 
 use geom::{NurbsSurface, Surface};
-use geom_core::{Band, Bounds, Interval, Point3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Band, Interval, Point3};
 
 use super::boundary::BoundaryPass;
 use super::enclose::ChartPhi;
@@ -340,8 +341,8 @@ impl<'a> ImplicitSection<'a> {
             partner: format!(
                 "{:?} lifted [{:e}, {:e}]",
                 self.lane.sys.partner,
-                lift.lo(),
-                lift.hi()
+                certified_lo(lift),
+                certified_hi(lift)
             ),
             wall: wall_digest(self.lane.sys.wall),
             domain: [

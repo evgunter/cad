@@ -5,12 +5,12 @@
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, dot};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
 use geom_core::spline::{
     KnotVector, ParamRange, RingRefinement, constant_weight, restrict_segment,
 };
-use geom_core::{Band, Decide, InfSpeed, Margin, Sign};
+use geom_core::{Band, Decide, Ends, InfSpeed, Margin, Sign};
 
 use super::cells::{HULL_BLOCKS_PER_SPAN, MeasureCells, knot_aligned_cuts, span_cells};
 use super::net::{
@@ -316,7 +316,8 @@ const CHORD_AREA_CELLS: usize = 64;
 /// chart with weights 1 : 7 : 1 along `u` read `[−0.099, 1.347]` at the
 /// share, which the gate refuses, and `[0.217, 0.722]` at 64 a chord.
 fn area_settled<T: Decide>(area: Interval, perimeter: f64, band: Band) -> bool {
-    area.hi() <= 3.0 * area.lo() && face_extent::<T>(area, perimeter, band).is_ok()
+    area.ends().is_some_and(|a| a.hi() <= 3.0 * a.lo())
+        && face_extent::<T>(area, perimeter, band).is_ok()
 }
 
 /// A chart-space point bracket (`(u, v)`).
@@ -567,7 +568,7 @@ fn block_box(block: &[RPt2]) -> (Interval, Interval) {
 fn norm_lo(v: RVec3) -> f64 {
     let comp = |x: Interval| Interval::point(mig(x));
     let root = (comp(v[0]).sqr() + comp(v[1]).sqr() + comp(v[2]).sqr()).sqrt();
-    if !root.is_certified() { 0.0 } else { root.lo() }
+    root.ends().map_or(0.0, Ends::lo)
 }
 
 /// One piece of the chord polygon: its chord, and — for a `General`
@@ -1090,12 +1091,12 @@ impl Quotient {
         // The trim box's ends only choose where the blocks lie: each
         // block is read over its own cell, and a region the blocks do not
         // cover reads refused (`QuotientBlocks::area_over`), so a refused
-        // box moves coverage, never what a block encloses.
+        // box covers the chart whole, and moves nothing a block encloses.
         let rect = PatchRect::new((
-            tb_u.lo().max(du.0),
-            tb_u.hi().min(du.1),
+            certified_lo(tb_u).max(du.0),
+            certified_hi(tb_u).min(du.1),
             dv.0,
-            tb_v.hi().min(dv.1),
+            certified_hi(tb_v).min(dv.1),
         ))?;
         let (au, av) = (a.deriv_u(), a.deriv_v());
         let (wu, wv) = (w.deriv_u(), w.deriv_v());
@@ -1547,9 +1548,7 @@ impl Chord {
                         }
                     }
                     CrossingCut::Bracket => {
-                        if !us.is_certified() {
-                            return None;
-                        }
+                        let us = us.ends()?;
                         let (g0, g1) = (us.lo().max(lo), us.hi().min(hi));
                         if g0 <= g1 {
                             cuts.extend([g0, g1]);
@@ -2387,14 +2386,16 @@ fn composite_piece(
         .then(|| {
             let lm = chord.ell(pt(m));
             let (vk, vk1) = cell_of(vbreaks, mid(lm));
-            (lm.lo() >= vk && lm.hi() <= vk1).then_some((vk, vk1))
+            lm.ends()
+                .is_some_and(|lm| lm.lo() >= vk && lm.hi() <= vk1)
+                .then_some((vk, vk1))
         })
         .flatten();
     let Some(cell) = located else {
         let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
         let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
         let f = integrand.f(over_u, col);
-        return Some(Piece::Column(h.hi() * ((band - v0) * f).mag()));
+        return Some(Piece::Column(certified_hi(h) * ((band - v0) * f).mag()));
     };
     let column = Column::under(vbreaks, cell);
     let mi = geom::mid_param(pi, qi);

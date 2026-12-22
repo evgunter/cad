@@ -154,19 +154,16 @@ fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
     (ka * k, -kb * k)
 }
 
-/// Whether `x`'s bracket is one point.
+/// Whether `x` is one point.
 fn is_point<T: Decide>(x: T) -> bool {
-    x.structure_bracket().is_some_and(|(lo, hi)| lo == hi)
+    x.point_value().is_some()
 }
 
-/// The middle of `x`'s bracket ([`geom::bracket_mid`]), or `None` where
+/// The middle of `x`'s bracket ([`geom_core::SpanLocate::middle`]), or `None` where
 /// it has no finite one: poison, an end at infinity, or a width that
 /// overflows.
 fn mid<T: Decide>(x: T) -> Option<f64> {
-    x.structure_bracket()
-        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite())
-        .map(geom::bracket_mid)
-        .filter(|m| m.is_finite())
+    x.middle()
 }
 
 /// **What a window reads of its polished pair along and across the

@@ -96,7 +96,7 @@
 //! read `NaN` and its boxes refused, and every consumer's `≤ ε` check
 //! refuses the face.
 
-use geom_core::Bounds;
+use geom_core::{Bounds, SpanLocate as _};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
@@ -104,7 +104,7 @@ use std::ops::RangeInclusive;
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, max_bound, norm_sup};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound, norm_sup};
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{
@@ -395,7 +395,7 @@ impl Ball {
         let (a, b) = (self, other);
         let cc = a.centre[0] * b.centre[0] + a.centre[1] * b.centre[1] + a.centre[2] * b.centre[2];
         let (ra, rb) = (Interval::point(a.reach), Interval::point(b.reach));
-        let r = (a.centre_norm() * rb + ra * b.centre_norm() + ra * rb).hi();
+        let r = certified_hi(a.centre_norm() * rb + ra * b.centre_norm() + ra * rb);
         cc + Interval::from_bounds(-r, r)
     }
 
@@ -408,8 +408,8 @@ impl Ball {
         }
         let c = self.centre_norm();
         let r = Interval::point(self.reach);
-        let lo = (c - r).lo().max(0.0);
-        let hi = (c + r).hi();
+        let lo = max_bound(certified_lo(c - r), 0.0);
+        let hi = certified_hi(c + r);
         Interval::from_bounds(lo, hi).sqr()
     }
 
@@ -427,7 +427,7 @@ impl Ball {
         let (ra, rb) = (Interval::point(self.reach), Interval::point(other.reach));
         Self {
             centre: [a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0],
-            reach: (self.centre_norm() * rb + ra * other.centre_norm() + ra * rb).hi(),
+            reach: certified_hi(self.centre_norm() * rb + ra * other.centre_norm() + ra * rb),
         }
     }
 }
@@ -845,11 +845,7 @@ fn cross_norm_sup(a: &[[Interval; 3]], b: &[[Interval; 3]]) -> f64 {
 /// about it is what reports the trouble.
 fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
     core::array::from_fn(|c| {
-        let sum: f64 = vectors
-            .iter()
-            .map(|v| geom_core::mid_param(v[c].lo(), v[c].hi()))
-            .map(|m| if m.is_finite() { m } else { 0.0 })
-            .sum();
+        let sum: f64 = vectors.iter().map(|v| v[c].middle().unwrap_or(0.0)).sum();
         #[allow(clippy::cast_precision_loss)]
         let m = sum / vectors.len() as f64;
         Interval::point(if m.is_finite() { m } else { 0.0 })
@@ -1192,19 +1188,13 @@ fn signed_box(q: &QuotientPiece<Interval, 3>) -> [Interval; 3] {
 /// The quotient's norm sup over its piece, read from above; `NaN` when
 /// it does not certify.
 pub(crate) fn certified_sup(q: &QuotientPiece<Interval, 3>) -> f64 {
-    let s = q.sup_norm();
-    if s.is_certified() { s.hi() } else { f64::NAN }
+    certified_hi(q.sup_norm())
 }
 
 /// The quotient's norm inf over its piece, read from below; `0.0` when
 /// it does not certify or does not separate the piece from zero.
 pub(crate) fn certified_inf(q: &QuotientPiece<Interval, 3>) -> f64 {
-    let s = q.inf_norm();
-    if s.is_certified() {
-        s.lo().max(0.0)
-    } else {
-        0.0
-    }
+    q.inf_norm().ends().map_or(0.0, |s| s.lo().max(0.0))
 }
 
 /// The integral arm's [`PatchCell::m_inf`] on the span cell

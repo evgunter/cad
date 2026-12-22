@@ -87,14 +87,16 @@ use core::cell::OnceCell;
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup};
+use geom_core::interval::{
+    certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
+};
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
     AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellPointNet, CellSecondNet, IntervalPieces,
     KnotVector, Knots, ParamRange, QuotientPiece, RingRefinement, Span, TensorNet,
     basis::basis_funs_in, cell_first_quotients, cell_point_net, cell_second_net,
 };
-use geom_core::{CertifiedBounds, CertifiedEnclosure, Interval, Point3, SupSpeed, Vec3};
+use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
 use super::node::AboutMiddle;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
@@ -124,13 +126,11 @@ impl Box3 {
     /// enclosure can carry point ends, which would read a near-zero
     /// reach) or the reach is not finite.
     pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
-        if !self.is_certified() {
-            return None;
-        }
-        let centre = |x: Interval| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(self.x), centre(self.y), centre(self.z));
-        let half = |x: Interval| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(self.x) + half(self.y) + half(self.z)).next_up();
+        let (x, y, z) = (self.x.ends()?, self.y.ends()?, self.z.ends()?);
+        let centre = |x: Ends| geom::mid_param(x.lo(), x.hi());
+        let q = Point3::new(centre(x), centre(y), centre(z));
+        let half = |x: Ends| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
+        let reach = (half(x) + half(y) + half(z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 
@@ -190,9 +190,7 @@ impl Box3 {
     /// an empty meet has nothing of. Not a certified enclosure.
     pub(crate) fn meet(self, o: Self) -> Self {
         let side = |a: Interval, b: Interval| {
-            if !(a.is_certified() && b.is_certified()) {
-                return None;
-            }
+            let (a, b) = (a.ends()?, b.ends()?);
             let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
             (lo <= hi).then(|| Interval::from_bounds(lo, hi))
         };
@@ -208,9 +206,7 @@ impl Box3 {
     /// than a reach.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
-            if !(a.is_certified() && b.is_certified()) {
-                return None;
-            }
+            let (a, b) = (a.ends()?, b.ends()?);
             let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
             (lo < hi).then(|| Interval::from_bounds(lo, hi))
         };
@@ -236,7 +232,9 @@ impl Box3 {
     /// never disjoint (a refusal excludes nothing).
     pub(crate) fn definitely_disjoint(self, o: Self) -> bool {
         let sep = |a: Interval, b: Interval| {
-            a.is_certified() && b.is_certified() && (a.hi() < b.lo() || b.hi() < a.lo())
+            a.ends()
+                .zip(b.ends())
+                .is_some_and(|(a, b)| a.hi() < b.lo() || b.hi() < a.lo())
         };
         sep(self.x, o.x) || sep(self.y, o.y) || sep(self.z, o.z)
     }
@@ -245,7 +243,9 @@ impl Box3 {
     /// A refusal contains nothing and is contained in nothing.
     pub(crate) fn contained_in(self, o: Self) -> bool {
         let inside = |a: Interval, b: Interval| {
-            a.is_certified() && b.is_certified() && b.lo() <= a.lo() && a.hi() <= b.hi()
+            a.ends()
+                .zip(b.ends())
+                .is_some_and(|(a, b)| b.lo() <= a.lo() && a.hi() <= b.hi())
         };
         inside(self.x, o.x) && inside(self.y, o.y) && inside(self.z, o.z)
     }
@@ -268,11 +268,8 @@ impl Box3 {
     /// ordinary endpoints.
     pub(crate) fn center(self) -> Point3<f64> {
         let mid = |i: Interval| {
-            if !i.is_certified() {
-                f64::NAN
-            } else {
-                geom::mid_param(i.lo(), i.hi())
-            }
+            i.ends()
+                .map_or(f64::NAN, |i| geom::mid_param(i.lo(), i.hi()))
         };
         Point3::new(mid(self.x), mid(self.y), mid(self.z))
     }
@@ -287,9 +284,9 @@ impl Box3 {
         // refusal away — which is what the certified door exists to
         // prevent.
         let half = |i: Interval| {
-            if !i.is_certified() {
+            let Some(i) = i.ends() else {
                 return (Interval::refused(), Interval::refused());
-            }
+            };
             let m = geom::mid_param(i.lo(), i.hi());
             (
                 Interval::from_bounds(i.lo(), m),
@@ -617,7 +614,7 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     let d = c2 - k * a2;
     let g = implicit_gradient_enclosure(partner, cube);
     let t = k * dot(&axis, &g).sqr() + d * norm_sq(&g);
-    [c2, d, t].iter().all(|i| i.is_certified()) && c2.lo() > 0.0 && d.hi() < 0.0 && t.hi() < 0.0
+    certified_lo(c2) > 0.0 && certified_hi(d) < 0.0 && certified_hi(t) < 0.0
 }
 
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
@@ -721,10 +718,7 @@ struct Elevation {
 
 impl Elevation {
     fn gate(parts: ConeParts) -> Option<Self> {
-        let h = parts.h;
-        if !h.is_certified() {
-            return None;
-        }
+        let h = parts.h.ends()?;
         let sigma = if h.lo() > 0.0 {
             1.0
         } else if h.hi() < 0.0 {
@@ -733,7 +727,7 @@ impl Elevation {
             return None;
         };
         let rho_sq = norm_sq(&parts.w);
-        if !(rho_sq.is_certified() && rho_sq.lo() > 0.0) {
+        if !(certified_lo(rho_sq) > 0.0) {
             return None;
         }
         Some(Self {
@@ -821,7 +815,7 @@ impl Quartic {
     /// `A`, refused unless its enclosure is positive: `g` and `∇g`
     /// divide by it.
     fn a_positive(&self) -> Interval {
-        if self.a.is_certified() && self.a.lo() > 0.0 {
+        if certified_lo(self.a) > 0.0 {
             self.a
         } else {
             Interval::refused()
@@ -1330,14 +1324,14 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     // The denominator's enclosure: `stretch · ‖∇f‖` between the product
     // of the lower bounds, rounded down, and that of the upper ones,
     // rounded up. A `NaN` lower bound fails `> 0` and is no bound.
-    let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
-    let least = (Interval::point(stretch_inf) * Interval::point(norm_inf(&n))).lo();
+    let per = certified_hi(Interval::point(stretch) * Interval::point(gradient));
+    let least = certified_lo(Interval::point(stretch_inf) * Interval::point(norm_inf(&n)));
     let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
     Ok(match tube_margin(phi) {
         None => ChartMargin::Refused,
         Some(Clearance::Clear(i)) => ChartMargin::Read(Clearance::Clear(match den {
             Some(den) => i / den,
-            None => Interval::from_bounds(div_down(i.lo(), per), f64::INFINITY),
+            None => Interval::from_bounds(div_down(certified_lo(i), per), f64::INFINITY),
         })),
         Some(Clearance::Straddles(i)) => ChartMargin::Read(Clearance::Straddles(match den {
             Some(den) => i / den,
@@ -1350,8 +1344,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
 /// refused: the root of `Σ vₖ²`'s lower end, where a component that
 /// holds zero contributes nothing.
 fn norm_inf(v: &[Interval; 3]) -> f64 {
-    let n = norm_sq(v).sqrt();
-    if n.is_certified() { n.lo() } else { f64::NAN }
+    certified_lo(norm_sq(v).sqrt())
 }
 
 /// **What a uniqueness tube's transversality enclosure proves of its
@@ -1376,8 +1369,8 @@ impl Clearance {
     /// end of a zero-free enclosure.
     pub(crate) fn clear(self) -> Option<f64> {
         match self {
-            Self::Clear(i) if i.lo() > 0.0 => Some(i.lo()),
-            _ => None,
+            Self::Clear(i) => i.ends().map(Ends::lo).filter(|&lo| lo > 0.0),
+            Self::Straddles(_) => None,
         }
     }
 
@@ -1387,13 +1380,13 @@ impl Clearance {
     /// enclosure of the lesser transversality, from the lesser near end
     /// to the lesser far end.
     pub(crate) fn least(self, other: Self) -> Self {
-        let reach = |i: Interval| i.lo().abs().max(i.hi().abs());
+        let reach = |i: Interval| i.ends().map_or(f64::NAN, Ends::mag);
         match (self, other) {
             // Both are certified enclosures of magnitudes, so the two
             // lesser ends are ordered and bound the lesser of the two.
             (Self::Clear(a), Self::Clear(b)) => Self::Clear(Interval::from_bounds(
-                a.lo().min(b.lo()),
-                a.hi().min(b.hi()),
+                min_bound(certified_lo(a), certified_lo(b)),
+                min_bound(certified_hi(a), certified_hi(b)),
             )),
             (Self::Straddles(a), Self::Straddles(b)) => {
                 Self::Straddles(if reach(b) < reach(a) { b } else { a })
@@ -1409,10 +1402,10 @@ impl Clearance {
 /// [`Clearance`], or `None` where the enclosure is refused. A refused
 /// enclosure measured nothing, so its rung is not probed.
 pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
-    i.is_certified().then(|| {
-        if i.lo() > 0.0 {
+    i.ends().map(|e| {
+        if e.lo() > 0.0 {
             Clearance::Clear(i)
-        } else if i.hi() < 0.0 {
+        } else if e.hi() < 0.0 {
             Clearance::Clear(-i)
         } else {
             Clearance::Straddles(i)
@@ -1429,16 +1422,7 @@ pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
 /// as a coefficient-hull assembly term rather than a decision; noted
 /// at both sites.)
 pub(crate) fn zero_free_lower_bound(i: Interval) -> f64 {
-    if !i.is_certified() {
-        return 0.0;
-    }
-    if i.lo() > 0.0 {
-        i.lo()
-    } else if i.hi() < 0.0 {
-        -i.hi()
-    } else {
-        0.0
-    }
+    i.ends().map_or(0.0, Ends::mig)
 }
 
 /// A NURBS wall's certified chart speeds over its whole domain, one per
@@ -2206,7 +2190,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         // such rounding, which is the tighter where `|S|` is small next
         // to `|o|`.
         let corner = control[win.row(0)];
-        let o = [corner.x, corner.y, corner.z].map(|c| Interval::point(Bounds::lo(c)));
+        let o =
+            [corner.x, corner.y, corner.z].map(|c| Interval::point(c.middle().unwrap_or(f64::NAN)));
         let zero = Interval::point(0.0);
         let (mut at, mut about, mut w) = ([zero; 3], [zero; 3], zero);
         for (i, bui) in bu.iter().enumerate() {
@@ -2242,7 +2227,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         win: SurfaceWindow<'_, T>,
         (u, v): (f64, f64),
     ) -> Option<[Interval; 3]> {
-        let point = |x: T| (Bounds::lo(x) == Bounds::hi(x)).then(|| Bounds::lo(x));
+        let point = |x: T| x.ends()?.point();
         let (ku, kv) = self
             .point_knots
             .get_or_init(|| {

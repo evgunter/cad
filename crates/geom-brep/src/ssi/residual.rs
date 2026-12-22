@@ -34,8 +34,9 @@
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::compose::CanonicalSurface;
-use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use super::enclose::Box3;
 use crate::pcurve_cache::projected::Meters;
@@ -367,8 +368,7 @@ impl ImplicitForm {
     /// so the frame's coordinates carry the world length.
     pub(crate) fn gradient_sup(&self, q: Vec3<Interval>) -> f64 {
         let g = self.frame_gradient(q);
-        let n = (g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt();
-        if n.is_certified() { n.hi() } else { f64::NAN }
+        certified_hi((g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt())
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the
@@ -378,8 +378,8 @@ impl ImplicitForm {
     /// finite upper bound.
     pub(crate) fn floor_metres(&self, f: Interval, q: Vec3<Interval>) -> Interval {
         let divisor = self.form.meters().divisor(q);
-        let sup = divisor.lo().abs().max(divisor.hi().abs());
-        if !(divisor.is_certified() && sup > 0.0 && sup.is_finite()) {
+        let sup = divisor.ends().map_or(f64::NAN, Ends::mag);
+        if !(sup > 0.0 && sup.is_finite()) {
             return Interval::refused();
         }
         f / Interval::point(sup)
@@ -396,9 +396,9 @@ impl ImplicitForm {
             _ => q.x.sqr() + q.y.sqr(),
         }
         .sqrt();
-        if !(reach.is_certified() && mag.is_finite() && mag >= 0.0) {
+        let Some(reach) = reach.ends().filter(|_| mag.is_finite() && mag >= 0.0) else {
             return f64::INFINITY;
-        }
+        };
         let rho = (
             Interval::point(reach.lo().max(0.0)),
             Interval::point(reach.hi()),
@@ -407,16 +407,17 @@ impl ImplicitForm {
             .form
             .meters()
             .over(Interval::point(mag), rho, (0.0, 0.0), |lever, _| {
-                if lever.is_certified() && lever.lo() > 0.0 {
+                if certified_lo(lever) > 0.0 {
                     Ok(lever)
                 } else {
                     Err(())
                 }
             });
-        match over {
-            Ok(d) if d.is_certified() && d.hi().is_finite() => d.hi().max(0.0),
-            _ => f64::INFINITY,
-        }
+        over.ok()
+            .and_then(|d| d.ends())
+            .map(Ends::hi)
+            .filter(|d| d.is_finite())
+            .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
     /// The partner's residual at `p` in metres

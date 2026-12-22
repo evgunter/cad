@@ -28,7 +28,8 @@ use std::rc::Rc;
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
+use geom_core::interval::certified_lo;
+use geom_core::{Bounds, CertifiedBounds, Interval, Point2, SpanLocate as _};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
@@ -314,7 +315,7 @@ fn mean_value_excludes<T: CertifiedBounds>(
         m = m.holding(k, mid(x.0[k]));
     }
     let f = pair.residual(m);
-    let col = |c: usize| [0, 1, 2].map(|r| geom::mid_param(jac[r][c].lo(), jac[r][c].hi()));
+    let col = |c: usize| [0, 1, 2].map(|r| jac[r][c].middle().unwrap_or(f64::NAN));
     let cross = |a: [f64; 3], b: [f64; 3]| {
         [
             a[1] * b[2] - a[2] * b[1],
@@ -385,7 +386,7 @@ fn image<T: CertifiedBounds>(
     }
     let f = pair.residual(m);
     let j: [[Interval; 3]; 3] = core::array::from_fn(|r| core::array::from_fn(|c| jac[r][free[c]]));
-    let jm: [[f64; 3]; 3] = j.map(|row| row.map(|v| geom::mid_param(v.lo(), v.hi())));
+    let jm: [[f64; 3]; 3] = j.map(|row| row.map(|v| v.middle().unwrap_or(f64::NAN)));
     let y = inverse3(jm)?;
     let d: [Interval; 3] =
         free.map(|k| Interval::from_bounds(x.0[k].0, x.0[k].1) - Interval::point(mid(x.0[k])));
@@ -402,10 +403,7 @@ fn image<T: CertifiedBounds>(
             }
             v = v + yj * d[c];
         }
-        if !v.is_certified() {
-            return None;
-        }
-        k_box.0[free[r]] = (v.lo(), v.hi());
+        k_box.0[free[r]] = v.ends()?.pair();
     }
     Some(k_box)
 }
@@ -1047,7 +1045,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
             .map(|e| margin_of(&pair, pair.jacobian_closed(x), e))
             .and_then(|i| {
                 let m = super::enclose::tube_margin(i)?.clear()?;
-                Some((m, i.lo() > 0.0))
+                Some((m, certified_lo(i) > 0.0))
             });
         match margin {
             Some((m, positive)) => {

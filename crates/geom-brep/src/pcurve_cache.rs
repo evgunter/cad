@@ -1930,7 +1930,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
     /// maps, or its scaled knots collapse.
     pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         let channel = |c: &Channel<T>| match *c {
             Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
@@ -4051,21 +4051,17 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
 /// interval is not the edge's.
 fn certified_lower(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.lo()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::lo)
 }
 
 /// [`certified_lower`]'s upper end.
 fn certified_upper(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.hi()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::hi)
 }
 
 /// Whether a control of `n` whose support meets `(a, b)` does not
@@ -4109,6 +4105,17 @@ pub(crate) enum Parts {
     ByTurn,
 }
 
+/// The least and the greatest end of `xs`, `(∞, −∞)` over none; `None`
+/// where one does not certify.
+fn ends_hull(xs: impl IntoIterator<Item = geom_core::Interval>) -> Option<(f64, f64)> {
+    use geom_core::Bounds as _;
+    xs.into_iter()
+        .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            let x = x.ends()?;
+            Some((lo.min(x.lo()), hi.max(x.hi())))
+        })
+}
+
 impl Parts {
     /// The memo keys' one spelling of the rule.
     fn key(self) -> u64 {
@@ -4144,18 +4151,15 @@ impl Parts {
                     let (axis, ..) = projected::part_floors(controls);
                     let extent =
                         |at: fn(&geom_core::Vec3<geom_core::Interval>) -> geom_core::Interval| {
-                            let (lo, hi) = controls
-                                .iter()
-                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, _)| {
-                                    (lo.min(at(c).lo()), hi.max(at(c).hi()))
-                                });
-                            hi - lo
+                            ends_hull(controls.iter().map(|(c, _)| at(c)))
+                                .map_or(f64::NAN, |(lo, hi)| hi - lo)
                         };
                     let size = libm::hypot(
                         libm::hypot(extent(|c| c.x), extent(|c| c.y)),
                         extent(|c| c.z),
                     );
-                    size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                    axis.ends()
+                        .is_some_and(|axis| size <= crate::props::taylor::PIECE_TURN * axis.lo())
                 },
             ),
         }
@@ -4616,7 +4620,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         if let Surface::Spindle { frame, sheet, .. } = *surface {
             let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
-            let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+            let mid = |x: T| x.middle().unwrap_or(f64::NAN);
             let on_axis = |t: T| {
                 let d = carrier.eval(t) - center;
                 let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
@@ -5586,13 +5590,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         FittedChart::Patch(surface, class) => {
             let window = |lane: &[geom_core::Interval]| {
-                lane.iter()
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-                        (
-                            lo.min(geom_core::Bounds::lo(*c)),
-                            hi.max(geom_core::Bounds::hi(*c)),
-                        )
-                    })
+                ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
             };
             let chart = geom_core::scalar_map::Reads::read_brackets(surface);
             held = patch::patch(
@@ -8479,7 +8477,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     // Squared once, as `orthonormal_chart` squares the stated frame, and
     // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
-    let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
+    let size = |x: T| x.middle().unwrap_or(f64::NAN).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
     let (zero, one) = (T::zero(), T::one());
     let basis = if ax <= ay && ax <= az {
@@ -19318,7 +19316,10 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo), m)
+                core::iter::repeat_n(
+                    k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo),
+                    m,
+                )
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n

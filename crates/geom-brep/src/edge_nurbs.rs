@@ -94,8 +94,8 @@ use geom::{NurbsSurface, Surface};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
-    Band, Bounds, Decide, Decided, Indeterminate, MarginDiag, Point2, Point3, Readable, Real, Sign,
-    Vec3,
+    Band, Bounds, Decide, Decided, Ends, Indeterminate, MarginDiag, Point2, Point3, Readable, Real,
+    Sign, Vec3,
 };
 
 use crate::certify::{CERT_SAMPLES, CertCheck};
@@ -1177,7 +1177,7 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
                 if let Some(verdict) = Refused::of(decided, band) {
                     return Err(PlaneNurbsRefusal::NotTransverse {
                         sample: i,
-                        lever: PointLever::of(Bounds::lo(reach)),
+                        lever: PointLever::of(reach.ends().map_or(f64::NAN, Ends::lo)),
                         verdict,
                     });
                 }
@@ -2038,7 +2038,7 @@ impl<T: Bounds> FeetRefusal<T> {
                 verdict,
             } => PlaneNurbsRefusal::NotTransverse {
                 sample,
-                lever: PointLever::of(Bounds::lo(reach)),
+                lever: PointLever::of(reach.ends().map_or(f64::NAN, Ends::lo)),
                 verdict,
             },
             FeetRefusal::Escalated { sample, cause } => {
@@ -2424,7 +2424,8 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
     Ok(match T::WITNESS {
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
-            TouchMargin::Scalar(identity_bracket(touch.lo(), touch.hi(), |free| {
+            let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
+            TouchMargin::Scalar(identity_bracket(lo, hi, |free| {
                 free_residual(carrier, params, &surfaces, free)
             }))
         }
@@ -2745,15 +2746,14 @@ fn measured_ends(
         }
         match decided {
             Ok(_) => Rung::Passes,
-            Err(cause) if geom_core::Bounds::lo(distance) > 0.0 => {
-                Rung::kept(cause).map_kept(|cause| {
+            Err(cause) if distance.ends().is_some_and(|d| d.lo() > 0.0) => Rung::kept(cause)
+                .map_kept(|cause| {
                     Some(AnalyticRung3Refusal::Escalated {
                         operand: Some(operand),
                         limb: Rung3Limb::HullValue,
                         cause,
                     })
-                })
-            }
+                }),
             Err(_) => Rung::Unsettled(None),
         }
     });
@@ -3480,7 +3480,7 @@ fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     image: &NurbsCurve2<f64>,
 ) -> Vec<Point2<f64>> {
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let at = |x: T| geom::mid_param(x.lo(), x.hi());
+    let at = |x: T| x.middle().unwrap_or(f64::NAN);
     (0..PXN_FIT_SAMPLES)
         .map(|i| {
             image.eval(at(crate::certify::held_station(
@@ -3561,7 +3561,7 @@ where
         sample: 0,
         last_distance: f64::NAN,
     };
-    let mid = |x: T| geom::mid_param(x.lo(), x.hi());
+    let mid = |x: T| x.middle().unwrap_or(f64::NAN);
     let (wall, point) = (
         geom_core::scalar_map::Reads::bracket_middles(wall),
         Point3::new(mid(point.x), mid(point.y), mid(point.z)),
