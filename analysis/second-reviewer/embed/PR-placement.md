@@ -133,3 +133,9 @@ The fix pass ran in `session_018u3gVHNTxwvENK3GRAobai` (Opus, fresh). It reports
 - Checks: topo 5562/5562 at three ε; sweep 3061/3061; fmt, clippy, gates, rustdoc and lint clean.
 
 Next: R1's delta check.
+
+## R1's delta (2026-12-22 20:30Z)
+
+The first run was cut off by the usage limit at about 06:50Z on 21 Dec and resumed in the same session. CLOSED at `4ed2a9380a`: every finding and brief item, no MAJOR or MINOR left, four NOTEs. Saved verbatim in `PR-placement-R1-delta.md`. NOTE 1 (`witness`'s doc) and NOTE 3 (a table cell) are fixed on the PR; 2 and 4 are left as they are.
+
+**No row.** The experiment concluded on 2026-12-22 with this unit in flight, so it finishes as drawn and records no row in either experiment (`docs/doc-ledger/second-reviewer-experiment-concludes.md`).
