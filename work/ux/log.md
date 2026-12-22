@@ -3034,3 +3034,7 @@ nothing moves under a resting pointer.
 `node_labels::every_creation_labelled_is_one_undo_whatever_door_commits_it`
 takes 986 s in the nightly's viewer job and has held up four sessions
 today. I am timing its steps to see whether a person can meet the wait.
+
+**22:10Z. 9810 (`mate-marks-2`) opened, stacked on 9789, and went to a FULL
+Opus review** while 9789's fixes are made: hovering draws the plane, axis or
+point a pick would give.
