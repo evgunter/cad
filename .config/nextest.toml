@@ -195,7 +195,7 @@ failure-output = "immediate-final"
 # debug run alone):
 #    17.8 s  viewer app::properties_pane_tests::no_seeded_layout_of_failures_takes_a_second_pass_at_rest
 #    7.1 s  viewer app::properties_pane_tests::a_still_frame_with_failures_shown_takes_one_pass
-#    3.3 s  viewer app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport
+#    5.1 s  viewer app::properties_pane_tests::a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport
 #    1.7 s  viewer app::properties_pane_tests::a_callout_near_each_edge_of_the_viewport_is_still
 #    1.2 s  viewer app::properties_pane_tests::the_overflow_line_does_not_depend_on_the_window_before
 # Eight collinear sites through every op, and every order of the flush

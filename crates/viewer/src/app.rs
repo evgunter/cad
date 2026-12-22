@@ -11543,13 +11543,16 @@ mod properties_pane_tests {
     /// without.
     #[test]
     fn a_failed_elbow_with_a_tube_mated_to_it_is_still_in_a_narrow_viewport() {
-        let mut driven = failed_elbow_and_tube();
         let mut faults = Vec::new();
+        // An app of its own for each: what one window leaves measured can
+        // hide the next one's fault.
         for width in [204.0, 209.0] {
+            let mut driven = failed_elbow_and_tube();
             driven.window = egui::vec2(width, 700.0);
             let at = format!("its own name, {width} points wide");
             faults.extend(left_alone_faults(&mut driven, 1.0, &at));
         }
+        let mut driven = failed_elbow_and_tube();
         label_failures(
             &mut driven,
             &["the hollow elbow, first bend of the run".to_owned()],
