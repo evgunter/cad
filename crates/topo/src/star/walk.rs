@@ -97,7 +97,7 @@ impl<T: Real> Bound<T> {
     /// **The seam to the bound-side reading and the boolean's sector
     /// passes**, which read a bound as a [`BoundSupport`] until their own
     /// unit gives them the departure record
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`):
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`):
     /// an edge's as [`Departure::support`], a divider as a bisector at
     /// its corner's lever as they read it before the record.
     pub(crate) fn support(&self) -> BoundSupport<T> {
@@ -176,7 +176,7 @@ pub(crate) struct Sector<T: Real> {
     /// [`CornerArm`] read it (the boolean's sector passes, the split's
     /// germ order, the apex germ), the shorter of the corner's two
     /// edges' lengths as [`BoundSupport::lever`] reads them
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`).
     pub seam: Lever<T>,
 }
 
