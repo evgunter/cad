@@ -810,3 +810,9 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-22 01:47Z — 9743 reds placed by the lane. The five closure step-import rows (`poles_inside_a_seam_region` ×4, `chart_singularity_vertex`) and the mesh collapsed_side_walls row fail on the gate tip 0f98ba49da as well: they are the gate's, not this PR's. The follow-ups (the cap-return pin, the bends-fold doc, the NIT docs) are being verified before the push.
 - 2026-12-22 02:55Z — 9743 kernel at 81f73aaa2f ran the full workspace set (the diff touches geom-brep and geom-core). The default leg had 12,847 tests with 54 failing, mostly in sweep::all; the 1e-6 leg had 9 failing and the 1e-12 leg 13. A topo-only baseline does not compare, so the lane is placing all of them against the gate at 0f98ba49da before the merge.
 - 2026-12-22 03:12Z — PR 9747 opened (the slotted pyramid, embedgate/slotted-pyramid-lens → gate, aa501c15a8). Measured first: the needle's corner edge has no meet and L(t_v) is the stored vertex; the tight value is ±1e-15 against the round trip's ±1.35e-9. The width is in the plane's in-plane axes, charted along the two-band base, not in its normal. The pyramid certifies above 1e-12; at 1e-12 it floors, refused and never crossing. Two Opus reviewers dispatched (correctness; style and tracker).
+- 2026-12-22 03:20Z — 9747 reviews: correctness found nothing must-fix (the identity holds for rigid frames; `end` is set only where o = plane_point(L)). Sent the lane one list:
+  - MUST: two stale tracker cause texts.
+  - SHOULD, code: decide zero if either reading is zero (strictly additive, as ruled); fail loud on the origin assumption; End::of in place of a hand-rolled index; one `(n, q)` helper that recurses on Anchored.
+  - SHOULD, rows: pin d·(n·n_f), the sign_on wiring, the meet-moved case and the reversed end.
+  - SHOULD, tracker: the vertex-alone row's stale text; an owner for the 1e-12 leg; the slot width.
+  - Plus NITs.
