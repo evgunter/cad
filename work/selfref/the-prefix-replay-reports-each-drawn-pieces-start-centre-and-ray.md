@@ -9,6 +9,7 @@ cost: M
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
 closed: 2026-12-22
 branch: selfref/prefix-replay-reports-pieces
+pr: 9756
 ---
 
 
