@@ -25,3 +25,17 @@ Tier 3′ reads the two seams' material wedges through `census.rs` `ee_overlap_s
 ## Owed
 
 The census reads the crescent's side of two coincident seam edges on a tangent ruling one order down, as the face–face confirm reads a tangency's sides (`boolean::tangent_table_at_rest`), and refuses the material crescent (`CuspEdgesMissing`, or its own finding). Then the witnesses above go red at tier 3′, correctly, until the cusp form is built.
+
+## Evidence: the tilted wall too (2026-12-22)
+
+From HONEONE's `honeone/arm-two-reads-the-wedges`. The same first-order
+reading reads a ruled wall tilted off another edge's sheet, not only one
+tangent to it: `line_wedges` levers each sheet at the edge's length
+(`wedge`, `strictly_inside`), so a cylinder wall the edge is a ruling of,
+tilted by `α` with `K·z/L < |α| ≤ z/ℓ` (`ℓ` the wall's own lever,
+`min(clear, ρ)/2`), reads decided either way though its arc is back
+across the other sheet within `2ρα` of the edge. PR 9625 measured that
+window for an edge in a face and kept that case on the chord reading;
+for two coincident edges pass 5 has no chord reading. Arm 2 keeps
+refusing a ruled line site between two solids for this reason
+(`TouchSite::along_a_line`).

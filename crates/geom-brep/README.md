@@ -24,12 +24,12 @@ escalated typed refusal, never a raw comparison.
 | Decisions | Lives in |
 |---|---|
 | C1 locus ladder | `crates/geom/src/curves.rs` (`Curve3`: Line, Circle, Ellipse, Spiric, Nurbs); `crates/geom-brep/src/intersect.rs` (`Rung`); `crates/geom-brep/src/intersect/conic_arc.rs` (the plane×cone parabola and hyperbola arcs) |
-| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class on analytic charts); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
+| C2, C3 SSI and its certificate | `crates/geom-brep/src/ssi.rs` + `ssi/{march,certify,exhaust,enclose,jet,system,boundary,section,ends,pair,four}.rs`; `crates/geom-brep/src/intersect/section_bounds.rs` (the bounds a classified pair's section states, which retire the tube); `crates/geom-brep/src/row_contact.rs` (a shared row's contact class, read by C7's contact reader); `crates/geom-brep/src/within_band.rs` (the within-band reader limbs 1 and 2 read, and `ScalarLanes`, the per-scalar trait a scalar reaches it through) |
 | C4 pcurves | `crates/geom-brep/src/pcurve_cache.rs` (value, certificate), `pcurve.rs` (conic constructors), `crates/topo/src/pcurves.rs` and `pcurves/` (storage, minting, branch walk); description form in `description.rs` |
 | C5 dispatch table | `crates/geom-brep/src/intersect.rs` (`route`, the section functions); for curve pairs `crates/geom-brep/src/curve_pair.rs` (`method`, `meet`) and `curve_pair/{span,pose,polish,walk,on_surface}.rs`; for a curve against a face `crates/geom-brep/src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `curve_face/{pose,cross}.rs`, and its doors `curve_face/{plane_crossing,line_quadric,conic_quadric,circle_torus,ellipse_torus,circle_roots,spiric_plane,composite,spline_face}.rs` |
 | C6 structure certified for every member, values in the scalar, generic certification | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | The carrier ladder (CONTACT-DESIGN C4's `Rest` table) | `crates/geom-brep/src/carrier_eq.rs` (`carrier_eq`, `CarrierDesc`, the kind-generalized ladder and the face-pair door's reading), `plane_eq.rs` (`oriented_plane_eq`, its planar arm); the face-pair door that reads it over two faces is `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `crates/geom-brep/src/tangent.rs`, `enters.rs`, `conic_bend.rs` (a conic edge's side of a plane one order down), `locus.rs` (the closed-form tangent locus, the `Tangent` witness lane); marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `crates/geom-brep/src/tangent.rs`, `contact.rs` (the contact reader: an edge's class over the whole edge), `edge_wedge.rs` (the turn bound, `WedgeWalk::covers`), `enters.rs`, `conic_bend.rs` (a conic edge's side of a plane one order down), `locus.rs` (the closed-form tangent locus, the `Tangent` witness lane); marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs` (the certification doors), `interval.rs`, `spline/hull.rs`, `spline/compose/{tensor,patch}.rs`; the importers in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -79,11 +79,13 @@ bound read per surface. It picks its curve by construction rather than
 by measurement, so it owes no transversality margin; what its
 certificate does measure is decided with a margin, as everything the
 kernel measures is. A shared row also reads its contact class over the
-whole row, never at sampled feet alone (`row_contact`). Two spline
-walls must cross along all of it. Two
-analytic walls must cross along all of it or touch along all of it, as
-a blend's section between two bands does; a row that does neither
-refuses, and so does a row that reaches its chart's singular point (a
+whole row, never at sampled feet alone (today's means: C7's contact
+reader, through `row_contact`). Two walls must cross along all of it,
+or touch along all of it where the reader reads a touch: two analytic
+walls, or two spline walls whose charts hold the same net along the
+row, as a blend's section between two bands does (a touching row whose
+two charts hold different nets is not read, and refuses); a row that
+does neither refuses, and so does a row that reaches its chart's singular point (a
 cone's apex). A spline wall's row on an implicit partner (a side of the
 wall's domain within ε of the partner's surface, such as a lofted
 wall's rim on a plane face) is the edge as it stands: exact on the
@@ -296,8 +298,11 @@ arc's end counting also where a zero of the locus is certified within ε
 of the carrier's end, on a slice beside it, and a side's where the end,
 moved across onto the side, lands on its stretch at a point the
 boundary pass reads within ε of the plane. So the arc
-spans the carrier (chart edges walked in runs of one sign or monotone,
-ℝ³ faces by Krawczyk). A
+spans the carrier (chart edges walked in runs of one sign or monotone;
+ℝ³ faces by Krawczyk, on the face or, at an edge or corner of the box,
+on the boundary folded across it, so a simple crossing is counted at
+most once wherever on the boundary it falls, a touch never, and a
+crossing none of these reads settles refuses the count). A
 rung whose chain is a graph but not one arc gives way to a narrower one. A
 chart chain may end at a node of the section (C5). Its radius is then read
 box by box, narrowing in proportion to the box's distance from the
@@ -323,10 +328,14 @@ With none certified, the narrowest rung probed speaks: its enclosure
 decided by the rule below where it did not clear, `SsiError::TubeNotOneArc` with what it found where
 it was a graph but not one arc. For
 plane×NURBS the chain is the
-wall pcurve's per-span windows, padded along each chart axis by the
-radius over that axis's chart speed (minted once over the wall's domain,
-refusing a zero or non-finite axis by name), and the enclosure is the
-chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
+wall pcurve's windows, each the hull of a run of consecutive spans
+(a run grows while its hull stays within its pad along each chart axis,
+so a span wider than its pad is a run alone), or of one span where the
+ladder over runs refused and the ladder over spans certified, the
+certificate recording which (`ChartLayout`), padded along each chart
+axis by the radius over that axis's chart speed (minted once over the
+wall's domain, refusing a zero or non-finite axis by name), and the
+enclosure is the chart form `∇φ·e⊥ / ‖chart stretch‖`. For NURBS×NURBS the chain is
 of boxes in the ℝ⁴ state space, each the product of the two pcurves'
 padded windows over a run of consecutive spans (at most
 `PAIR_TUBE_BOXES` of them, the same windows hulled), and the enclosure
@@ -340,9 +349,10 @@ cleared by the mean-value form along the coordinate axes and each
 chart's normal), and an end is reached where the slice through it holds
 a solution or a box about it, `ε/8` per axis at that axis's chart speed,
 holds one on its boundary (`ssi/four.rs`). At rest the edge certificate
-reads both charts' rows of the carrier from the one image function
-(below), decides each interior sample's two normals transversal, and
-certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
+reads each chart's image of the carrier from the one image function
+(below), writes the two on the union of their knots so the chain is one
+list of spans, decides each interior sample's two normals transversal,
+and certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
 sphere, cylinder or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
@@ -352,12 +362,90 @@ extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one image function the
 pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
 are that row's certificate. An image whose refinement reaches its cap
-ends as a cap reached, never as a refusal of the edge. An image is evidence:
-limb 2 bounds its distance from the carrier on the wall's knot
-rectangle, and holds the image to the rectangle, since past it the composite reads the boundary cell's
+is to end as a cap reached, never as a refusal of the edge (Ev, PR
+8918): that rule is decided and not built
+(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`), and
+until it is, the cap refuses as below.
+
+**A spline wall's image of a carrier is one function** of the carrier,
+the wall and the band (`carrier_image::carrier_image`), and reads
+nothing of the edge's other surface: the same beside any partner, and
+for an arc that ends at a node.
+A row known in advance (a side of the wall's net) carries its side's
+own line on the wall's chart as its pcurve, and nothing images it.
+It is the wall's foot path of the carrier, interpolated on the
+carrier's own knots at the carrier's degree and no lower than cubic,
+the knots graded toward a node included; a periodic spline is imaged on
+the knots of its clamped view over the span, the net its certificate
+reads; a closed form (a line, a conic, a spiric) has no knots and takes
+a fixed uniform chain. **A carrier's knot vector is
+the chain its certificate is built on.** The image takes a knot only where its
+measured miss of the foot path exceeds its share of the band: at the
+middle of the span that misses, or, where the path crosses a knot line
+of the wall there across which the wall is less smooth than the image,
+a break at the crossing (the knot at the image's degree, so its own
+control point stands on the line). Past a fixed number of rounds or
+knots it refuses, whatever the miss then reads, carrying the last
+round's sampled miss in limb 2's words: a reading, not a bound. That
+refusal is the interim the cap rule above replaces. **Nothing is stored to pick the path and no caller passes a start.**
+The path is entered at one point of the carrier, a function of the
+carrier alone: the middle of a spline's knot domain, the middle of a
+periodic spline's period whichever interval of it an edge spans, and,
+for a closed form, which has no domain of its own, the middle of the
+interval asked for. There its foot is the wall's one chart point within
+the band of the carrier, by an inversion that answers every such point
+(`geom::NurbsSurface::invert_within`: the wall is subdivided and a
+cell discarded only where its control hull is farther than the band);
+the two chart points of one point of a seam are one foot.
+From there it is followed both ways, each foot Newton's from the last
+and never the wall's nearest point found afresh, and each within the
+band of the carrier, decided as limb 1 decides a foot, or the step
+halves. The miss is read against the path's own foot, continued from
+its neighbour, never against a foot searched for from the image. So
+the path stays on the sheet of a folded wall it was entered on and
+reaches a seam from the side it came by. A carrier with no point of
+the wall within the band, on any sheet, refuses typed as off the wall
+there, with the wall's distance; several points farther apart than the
+band at the entry refuse as an ambiguous branch, which is read at the
+entry alone
+(`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+A path pressed against a side of the wall's rectangle is accepted while
+the carrier is within the band beyond it, and where the image would
+miss the corner the path has at its landing on the side, the image
+breaks there. A seam is not crossed: a carrier that passes a seam by
+more than the band refuses typed as crossing a closed side. The rule
+decided for it is the chart's cover, in which the image would break
+where the path crosses the seam, its foot on the seam line, and the
+certificate would charge the seam's closure gap; that is not built,
+since the projection is clamped to the wall's rectangle and limb 3's
+boxes are cut to it
+(`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`). An edge that ends or starts on a seam,
+or runs along one, keeps one image, on the side it runs on. The pcurve mint's rim arms place an edge's end through the same
+inversion and offer each chart point it answers to the iso
+certification. The trace's
+certificate, the pcurve mint and the edge certificate at rest all call
+this function, on one chart operand: limb 3 reads the wall's chart on
+its own cells, and where that refuses, on the certificate's grid
+(`ChartedNurbs::certificate_grid`), the same two steps in a trace and at
+rest. So rest re-derives a trace's certificate bit for bit from the
+carrier alone, at the scalar the trace ran at: the image is one per
+scalar, its feet and knots placed through that scalar's own reads, so
+the `f64` and `Interval` images of one carrier are one curve to the band
+and need not hold the same knots. On a spline pair the two charts'
+images are put on one list of knots, the union of what each asks
+(`carrier_image::carrier_images`), so a pair's image of a chart is the
+function's value refined onto that union: the same curve in the chart
+as the image taken on that chart alone, to rounding, and not the same
+control points. A stored pcurve is the function's value remembered: the
+value itself for one wall, the value on the union for a pair. An image is evidence: limb 2 bounds its distance from the
+carrier on the wall's knot rectangle, and holds the image to the
+rectangle, since past it the composite reads the boundary cell's
 polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
 the band is added to the bound, one past it refuses). A pcurve row's
-check 4 holds its fitted image the same way. The certificate records the tube
+check 4 holds its fitted image the same way. The image function's own
+images lie in the rectangle, since a control point its interpolation
+puts past a side is put on it and the cost is read with the image's
+miss, so the hold is read on images the function did not make. The certificate records the tube
 by kind, a radius in metres or the per-axis chart pad (`SsiTube`), and
 the exhaustiveness accounting banks exactly the region it records.
 On the ℝ³ arm the tube and the pad are two claims about one carrier.
@@ -961,7 +1049,9 @@ naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there.
+mesher's trimmed path; a rational `General` image refuses typed there,
+and the quadrature lane refuses a face under an image of more than
+1024 knot spans (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 
@@ -1191,8 +1281,8 @@ march's states and through samples inside the box settled onto the
 section, its span ending at the node's point with the named ray as its
 end tangent, and C2's tube certifies it to the node.
 The boolean reads the rung-3 arms cylinder×sphere and the three torus
-pairs, and the closed-form conic pairs plane×sphere, sphere×sphere and
-plane×cylinder, through the section value (`pair_section`), classified, then
+pairs, the closed-form conic pairs plane×sphere, sphere×sphere and
+plane×cylinder, and plane×torus in every pose, through the section value (`pair_section`), classified, then
 carried: the classification decides the pair's pose once and, where a
 closed form counts them, its components (`Components::Counted`); it
 costs no march and needs no lane. Carrying marches and fits the loops
@@ -1329,11 +1419,16 @@ components are the march's (`Components::Marched`), which the general
 rung's door (`ssi::cylinder_torus_ssi`, `ssi::torus_torus_ssi`,
 `ssi::cone_torus_ssi`) marches past a transverse gap. `implemented` covers the whole operation.
 The conic pairs' poses are their closed-form doors' (`PlaneSpherePose`,
-`SphereSpherePose`, `PlaneCylinderPose`): each circle or tilted ellipse
-is one loop whose carrier is the whole closed curve, plane×cylinder's
-rulings are cut by the region as two parallel walls' are, a tangency
-is its touch point or tangent ruling with no carrier and the deciding
-row its verdict, and none is marched.
+`SphereSpherePose`, `PlaneCylinderPose`, `PlaneConePose`): each circle or
+tilted ellipse is one loop whose carrier is the whole closed curve,
+plane×cylinder's rulings are cut by the region as two parallel walls'
+are, a tangency is its touch point or tangent ruling with no carrier and
+the deciding row its verdict, and none is marched. A plane through a
+cone's apex cutting the cone is the apex's node with the four rays
+leaving it where the region holds the apex, and the two generators cut
+by the region where it does not; a plane through the apex clearing the
+cone is the apex point with no carrier. A parabola or a hyperbola lists
+each branch with no carrier, so its carry refuses naming the conic.
 A cone against a cylinder or a cone (`ConeRuledPose`) is classified
 on the sweep along the cone's rulings over the region, both nappes at
 once: a ruling along an asymptotic direction of the partner reads its
@@ -1363,26 +1458,76 @@ components are the general rung's, marched in ℝ³ from the count's
 witnesses (`ssi::cone_ruled_ssi`), the branches ending at the region
 or, for a sphere, closing in its ball. A crossing tangency is a node,
 its arcs one node-joined set; the apex on the partner is another. The
-ℝ³ march ends no branch at a node, so an arc ending at one is
-classified and not carried.
+ℝ³ march ends a branch at the apex's node or at a crossing tangency's
+(C2's node end). The
+principle: the arc is carried on to the node, and the node's own box
+holds the rest of the section about it, where the node's arcs meet and
+the cone's gradient vanishes, so no Krawczyk zero of `∇φ` could stand;
+the box's claim is the apex's closed form, the only point of the box
+where the two surfaces are tangent (the partner's gradient `g` there
+keeps `(â·g)² − sin²α|g|²` negative, which at the apex is the cone's
+form indefinite on the partner's tangent plane), and a box whose claim
+fails refuses, naming the node. The current means, each a size or a
+count that serves the principle and not the principle itself: the march
+ends on entering the apex's cube, `√(ε·extent)`'s scale at the march's
+tolerance (`ssi::march::node_cube_half`), its samples settled toward
+the apex until their distance from it falls to a fixed multiple of the
+tolerance, the last the apex; a seed settled in that cube refuses,
+naming the node, as a component the march cannot follow, and a seed in
+a found branch's node cube is marched to that refusal, never taken for
+the branch's; the carrier is
+graded into the cube as the chart lane's is into its node box, which a
+cone on an oblique axis needs, and graded finer while the tube beside
+the cube refuses, up to a fixed count of grades, past which it refuses
+naming the count and the finest grade's refusal
+(`SsiError::NodeGradesExhausted`): a narrow cone on an oblique axis
+against a wall at the widest band is that limit's pose today; the
+chain's last box is the
+certificate's cube about the carrier's end, the same reach at the
+band's escalation, halved while its claim fails and it still holds the
+chain's end, a chain whose cube is claimed at no width refusing naming
+that end and the widest cube (`OneArcRefusal::NodeUnclaimed`), and it
+absorbs the boxes it holds before the tube is read;
+the boxes beside it narrow in proportion to their distance from the
+apex; and the carry names each end's ray as the chart lane does. A
+crossing tangency of a cone against a cylinder or a cone has no closed
+form, so its cube's claim is a Krawczyk proof (`ssi::crossing`): the
+tangency's Lagrange system in the point and the multiplier, `∇G = λ∇F`
+with `F = 0`, holds one zero in the cube widened by the multiplier's
+range there, so the cube holds the pair's only tangency; the partner's
+value there is decided zero at the band (`ssi_crossing_on_partner`), and
+the sign of the bordered Hessian's determinant decides a node (the
+partner's form indefinite on the tangent plane) from a touch. The march's
+cube about a listed crossing has the apex's reach, centred on the zero's
+box of the first claim that reads a node about the listed point, from
+that reach halved down to the seed floor; a listed crossing no such
+claim reads refuses naming it
+(`SsiError::NodeUnisolated`), and the certificate's cube about a chain's
+end that no apex holds is claimed the same way. A sphere's crossing is
+still refused at the section (`kc_sphere_tangency`).
 A cone off a torus's axis (`ConeTorusPose`) reads its apex
 against the torus before its gap, the apex's residual there a
 closed-form margin whose Zero is a node or a touch by the cone's form
 on the torus's tangent plane, and a ruling in that plane refuses;
-neither is marched, since the ℝ³ march ends no branch at a node, and
+neither is marched, since no sweep counts the arcs through such an
+apex for the ℝ³ march to end at, and
 the pair's value refuses them as not built. Past a clear apex the gap
 is the sweep, its transverse components the march's
 (`ssi::cone_torus_ssi`); a parallel axis is that general pose too. A
 gap undecided beside an apex within a sixty-fourth of the tube radius
 of the torus escalates as the apex's question, the near-node's. A
 coaxial cone is `cone_torus_section`'s closed form, which the value
-reads elsewhere. Every other pair with a cone refuses: the cone
-against a plane is rung 2's, and against a spline side it has no arm.
+reads elsewhere. A cone against a plane is the conic pairs' closed
+form (above). Against a spline side a cone has no arm, and refuses.
 A plane against a torus (`PlaneTorusPose`) is read first by the C5
 table's own axis rows (`plane_torus_section`), levered over the torus's
 ball: a plane holding the axis, square to it, or parallel to it short of
-the inner equator is the closed form's, which the value reads
-elsewhere. Every other pose has a closed-form gap: the plane touches
+the inner equator is the closed form's, and the value lists its curves,
+each one loop whose carrier is the whole closed curve (two meridian
+circles, two concentric circles or two spiric ovals), each winding
+about the torus; a plane on the tube's top or bottom is tangent along
+its circle, the tangency's locus with `pt_cap_gap` its verdict, and
+none is marched. Every other pose has a closed-form gap: the plane touches
 the torus only on the tube circles about the two core points of extreme
 height over it, so the rows `r − |h ∓ s·R|` (`s` the normal's part
 square to the axis, `h` the plane's height over the centre) decide its
@@ -1485,7 +1630,7 @@ a reach with no finite bound refusing at the door; at a dual the reach
 the base scalar's side stated when it admitted the value is kept beside
 the lifted value. A searched crossing is placed on
 its span
-(`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
+(`curve_face::cross`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or
 the reading refuses (`Unsettled::Reach`). A run of a spline span
 within the band of the surface over part of the span is an undecided
@@ -1574,7 +1719,9 @@ Implemented: the table (`curve_face::route`), the end rule
 (`curve_pair::Span::place_root`, which `cross` places every root by and
 the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
-on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
+on no cone or spline surface (a line's run from its root on a plane by
+the end's own offset, `line_run_from_a_root`: the offset is affine and
+zero at the root); a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
 surface is that end's meeting and no inside one. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
@@ -1593,24 +1740,43 @@ is on the value channel, where every reader of it decides. The run is
 read on the carrier, so each reader says what it is to a face: the
 boolean's face reading, which a spline span's reading goes through,
 takes a joined end as its vertex's where the face's boundary is clear
-of the run, and where it is not read the run's part on the span through
-the trim by the stretch reading (below): a root past that part, in the
-end's stretch or in a piece off the face is the end's, one in a piece
-the face holds or in a boundary meeting's stretch a meeting there for
-the trim to place, and one in a piece no placement reads, or a run the
-reading cannot read, refuses (a member the pass cannot read with the
-pass's own why). The stretch reading walks a run at the body's scalar:
+of the run, and where it is not read the run from the root to the end
+through the trim by the stretch reading (below). A joined root is its
+end's: where the face's boundary reaches the run, that end's meeting is
+on the face along its run and is read as an end touch is, its boundary
+meetings the boundary's; never a meeting at the root. Where a boundary
+meeting lies on the run between a root on the face and its end, the
+event is that boundary meeting's, which the face reading does not place,
+and it refuses as unbuilt
+(`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+a root in a piece no placement reads, or a run the reading cannot read,
+refuses (a member the pass cannot read with the pass's own why). The
+stretch reading walks a run at the body's scalar:
 a solved root's run directly, and a searched root's inside its place's
 door (`Place::decide`), on the search's own parameter, answering a
 selection (a verdict, a `CrossWhy`, or a fault's words); a run joining
 several roots, whose far end the meeting does not carry, refuses as
 unbuilt there
 (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
-the planar lane sets a joined touch aside by its own tangency
-reading; the covered posture and the bisector planes read the root at
-its own place; the split plane takes the end by that end's vertex's
-record; and a reader of an untrimmed plane or carrier takes it as the
-end's), the boundary pass
+and a reader of an untrimmed plane or carrier (the split plane, the
+bisector planes, the covered posture) takes it as the end's. What an
+end owns is `cross`'s answer, and whether the end's vertex lies on the
+object is the vertex rows'. A reader that holds both decides neither by
+the other and checks them one way (`curve_face::ends_agree`): a meeting
+at an end, or the span lying in the object, stands on a vertex not
+decided off it; where it does not, the read refuses on the carrier's
+end, escalating where that end reads in the band's gap, and on a
+surface with no distance (a cone, a spline) the end is unread and
+nothing is checked. The readers that call it are the plane readers:
+the split's record (`classify`), the bisector planes
+(`factored_crossing`) and the boolean's planar lane, against the
+vertex's offset from the plane. Readers outside `cross` remain:
+`census::point`
+(`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`),
+the junction window
+(`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`),
+and the cone apex in `topo::boolean::face_reading`, which calls
+`Span::place_root` with a run reading of its own), the boundary pass
 (`curve_face::boundary`), which the boolean's sweep reads ahead of the
 carrier for a spline face and through which its on-carrier crossing
 reading reads every face's boundary, each meeting's stretch
@@ -1834,7 +2000,12 @@ signed reading of the pair's separation, `ε₁d₁ + ε₂d₂` per part on one
 partition both surfaces share (each `dᵢ` the carrier's signed distance,
 `f` over a divisor certified positive per part, and `εᵢ` its side,
 constant along the edge), refined against its own bound and decided at
-ε; and the tube by the sampled `κ_rel` less its drift,
+ε (at a parameter-family scalar its symbolic identity says the carrier
+lies on both operands, its parameter left free, and its numeric
+channel is the reading's enclosure: an identity certifies that the
+carrier lies on both surfaces at every member of the box, so the
+separation is zero there; today the two operands' residuals are joined
+as a sum of squares); and the tube by the sampled `κ_rel` less its drift,
 which off the axis of a torus or a cone has no argument and refuses
 (`TangentDriftUnargued`). Where
 first-order sector ranking ties exactly, classification descends one
@@ -1891,33 +2062,68 @@ the rolling ball's exact contact cannot read a corner anywhere along
 it. Each face's unit normal and its normal curvature along the edge
 are read from the face's parametric jet at the edge's pcurve point
 (`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
-surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
-and marked as one beside an analytic face is. Today that holds for
-what its stations prove, so a lamina or a mixed edge beside a spline
-face refuses at rest as it does beside an analytic one, and for a
-crease, whose sign the bound below carries across the spans; it does
-not yet hold for a tangency (below). The shared-rim routing reads a
-spline face the same way. What
-lets a spline face's stations stand for the spans between them is a
-certified bound on how far the faces' normals can turn across each
-span. Today's means carries a crease's sign: each face's unit normal
-turns over a span by at most the largest principal curvature it meets
-times the length of the path its points there take (a spline chart's
-cells' principal ranges and speeds over the image's boxes of the span,
-cut coarsest first and finer only where the coarser do not carry it,
-`NurbsLane::window_normal_turn` and `CellResolution::LADDER`; an
-analytic face's least principal radius along the carrier), the
-carrier's tangent turns by at most its curvature bound times its
-length, and a station's sine carries across a span those turns do not
-exhaust. A tangency is not yet carried: a bound on how far the normals
-turn from a station read smooth does not hold the dihedral within D1's
-band between stations, so a seam or a wedge end beside a spline face
-earns no class and no mark, is never marked `Tangent`, and D1's
-jet-determinate test is not yet applied there
-(`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-A span the bound does not carry leaves what the stations agree on
-unclassed (`WedgeRung::Span`): the edge earns no class and no mark, and
-the routing reads its rim unread. Curved
+surface's kind, and an edge beside a `Nurbs` or `Approx` face is
+classed and marked as one beside an analytic face is.
+
+An edge's contact class (a crease of one sign, or a tangency) is a fact
+of the whole edge, so it is decided over the whole edge, by one reader
+of how the two faces meet along it that every reader of the class
+consults: check 4's fold, `must_carry_over_edge`, the constructors'
+fold, and the first-order readings of the `Intersection` and
+`TangentIntersection` certificates. Stations can refute a class (two
+that disagree bracket an in-band point, above); they never establish
+one for the stretch between them. An edge is an open cell: its contact
+class is a fact of its interior, and its ends are vertices. A crease is
+an open condition, the dihedral's sine of one sign and bounded away
+from zero on every stretch of the edge short of its ends, so a bound on
+how far the faces' normals and the carrier's tangent can turn across a
+stretch may carry a sign read at its end across it. Where the sine
+reaches the band at an end of the edge, that end is read one order
+down, as a side is read at its order of contact: the sine there is
+conceded at the band, as a distance within ε of the vertex, and its
+first order not zero there (one or two) is decided with the crease's
+sign; an end still undecided at order two is unread. The faces then
+close at that vertex: flat where the dihedral's cosine there is
+positive, a smooth point of the body (a fillet's mitre at the corner
+where the top face is tangent to both its cylinders); folded otherwise,
+which is the vertex's tie ([topology.tiers]), read at the vertex and
+not by the edge. A tangency is a closed
+condition, the dihedral held within D1's band, so no rate carried from
+a point establishes it: it is proven only where the two faces' normals
+are compared at points both faces hold exactly by construction, where
+their cross product along the carrier, `(N₊ × N₋)·C′`, vanishes
+identically and an enclosure of it decides. The tangency band is the
+same angle at a point and over a stretch. Today's means, chosen by the
+geometry and never by the class the stations read:
+- two analytic faces along a line or conic carrier: `(N₊ × N₋)·C′`,
+  each `N` the face's normal field along the carrier (its implicit
+  gradient where that holds off zero on the edge, or with its vanishing
+  factor divided out where the edge reaches a chart singularity: today a
+  cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
+  angle, decided over the edge on the half-angle ladder, which also
+  gives a mixed edge its exact bracket;
+- an edge that is a row of both faces' spline charts, the two charts
+  holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
+  each chart's derivative across it, is a B-spline whose control
+  coefficients bound it;
+- a spline wall's row against a plane: the row is decided within the
+  band of the plane over each knot span (its distance's control
+  coefficients against the plane, `contact_row_on_plane`), so the
+  plane holds its points within the band; the plane's normal is one vector everywhere,
+  so `(N × n)·B′`, `N` the wall's chart normal along the row, is the
+  sine at those points, a B-spline bounded as the row of two charts is
+  (`contact::plane_cover`);
+- a crease anywhere else: the turn bound (each face's normal turns
+  across a span by at most its largest principal curvature times the
+  length of its points' path, `NurbsLane::window_normal_turn` and
+  `CellResolution::LADDER` on a spline chart, the least principal
+  radius along the carrier on an analytic face, a cone's by how far its
+  azimuth turns; the carrier's tangent by its curvature bound times its
+  length), bisecting a span it does not carry (`WedgeWalk::covers`); on
+  a shared row whose two charts hold different nets, the crossing
+  reading over the row's cover (`ssi::row_crossing`).
+
+Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
@@ -2125,8 +2331,15 @@ tier 3 places it on the boundary by the same reading
 (`place_on_boundary`) and reads its side through the face's
 point-in-face door. On a sphere loop of circle arcs `locate`
 takes a pole's side from this lane's own stereographic turning
-(`sphere_pole_left`, beside `pole_side`), so a sphere face lies on
-the side of its loop that holds no chart pole. The closed-form lane and
+(`sphere_pole_left`, on `pole_side`'s premises): the loop's premises, a
+junction's cusp and the pole's distance to each arc's circle are decided
+at the band. A premise, a cusp or a pole in band leaves the side
+unread, a refusal that is never handed to the chart walk, and ends on
+the lever of what the band holds: the loop's edges, a sliver to widen,
+or a tangent corner to reshape. A cusp read zero refuses the same way.
+A premise of the loop decided past the band, Zero among them (an edge
+shorter than the band's zero), is walked instead. So a sphere face lies on the side of
+its loop that holds no chart pole. The closed-form lane and
 tier 3 read that side to cross-check the face's sense bit, and refuse a
 contradiction, wherever at least one pole lies off the loop
 (`sphere_loop_side`). A wrap tip's spur bounds nothing and leaves the
@@ -2257,6 +2470,9 @@ at that distance.
   encloses the same flux about the same anchor (`topo`'s
   `props::quad_lane::planar_face_about`: its part along the normal and
   a slack for the part across it), so the two scalars read one flux.
+  Check 7 decides on that enclosure at a scalar that rounds; a scalar
+  whose sums are already enclosures decides on its walk's own sum of
+  this flux (`topo`'s `props::Round::certify`).
 - **`[geom-brep.face-anchored.datum]` One re-anchoring, for
   coincidence.** `extent::anchored_at` slides a datum along the orbit
   its kind's symmetry forgets (`Forgets`) to the point of it nearest a

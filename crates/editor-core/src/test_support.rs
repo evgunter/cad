@@ -1749,6 +1749,18 @@ pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
     crate::eval::evaluate_recorded(doc, prior, &record, cancel, opts, tol)
 }
 
+/// **A dual evaluation bound to no record** (`eval::evaluate_unbound`):
+/// every node's refusal is the dual build's own, for a test that compares
+/// the dual build's gate with its record's node for node.
+pub fn evaluate_unbound<T: crate::eval::BoundToRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    crate::eval::evaluate_unbound(doc, cancel, opts, tol)
+}
+
 // The scalar-generic test doors live at the evaluation-service seam
 // (they name `EvalScalar`, which `scripts/gates/evalscalar-allowlist.sh`
 // confines there) and are re-exported here.
@@ -1939,6 +1951,62 @@ pub struct Lanes {
     /// ([`crate::resolve::compare_at`], the witness's first): what names
     /// the difference. `None` where the vectors are equal.
     pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
+}
+
+/// **The decision columns of a drive's total over `boxes`, its leaves
+/// replaying `resolver`'s parts**: each box replayed as a leaf of one
+/// drive at the default dials, on one table and one node store, and
+/// what each leaf rests on summed by the drive's own rule; with each
+/// leaf's own receipt, in `boxes`' order. Its `frozen` is zero, where a
+/// drive writes its frozen set, and `boxes` need not tile anything:
+/// they are leaves the caller chose. [`crate::drive()`] opens with no
+/// part resolver, so a part's run reaches the drive's total rule
+/// through this door alone.
+///
+/// # Panics
+///
+/// If a replay stops: nothing here asks one to.
+pub fn drive_total_over(
+    doc: &ProfileDoc,
+    boxes: &[crate::analysis::ParamBox],
+    resolver: std::sync::Arc<dyn crate::PartResolver>,
+    tol: geom_core::Tol,
+) -> (geom_core::SymCounts, Vec<geom_core::SymCounts>) {
+    struct Nothing;
+    impl crate::drive::LeafRead for Nothing {
+        type Out = ();
+        fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+            self,
+            _: &crate::analysis::ParamBox,
+            _: &crate::Evaluation<T>,
+            _: geom_core::SymCounts,
+        ) {
+        }
+    }
+    let stop = crate::Stop::default();
+    let config = crate::DriveConfig::default();
+    let opts = crate::drive::leaf_options(Some(&resolver), &stop);
+    let memo = crate::drive::DriveMemos::new(doc, config.memo, config.symbolic, &opts);
+    let mut total = crate::drive::Total::default();
+    let receipts = boxes
+        .iter()
+        .map(|box_| {
+            let (_, counts, rests) = crate::drive::replay(
+                doc,
+                &std::sync::Arc::new(box_.clone()),
+                config.symbolic,
+                &memo,
+                &opts,
+                &stop,
+                tol,
+                Nothing,
+            )
+            .expect("an unstopped replay runs to its end");
+            total.absorb(rests);
+            counts
+        })
+        .collect();
+    (total.total(), receipts)
 }
 
 /// The two lanes at the nominal ([`Lanes`]).

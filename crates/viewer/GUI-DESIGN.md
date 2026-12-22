@@ -180,7 +180,7 @@ the letter. Ask:
   mechanism is W1–W9 in `crates/editor-core/README.md`.
 - **GQ2, partial builds.** Evaluation returns a per-node result DAG; a
   failure poisons only its descendants and independent subgraphs
-  complete (`editor_core::eval`, `NodeResult::{Ok, Failed, Poisoned}`).
+  complete (`editor_core::eval`, `Evaluation::stand`, `NodeStanding`).
   The POISONED status a node wears is wider than that DAG relation: a
   mate solve refuses across the placement graph, which the result DAG
   has no edges for, and those nodes draw as downstream of the mate the

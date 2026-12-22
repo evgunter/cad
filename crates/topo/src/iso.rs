@@ -567,14 +567,14 @@ mod tests {
         let seed = body
             .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
-        let circle = body
-            .mef_chord(
-                MefSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                Tol::witness(),
-            )
-            .unwrap();
+        let circle = crate::test_support_fixtures::mef_unit_circle(
+            &mut body,
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            Point3::new(0.0, 0.0, 0.0),
+            Tol::witness(),
+        );
         assert!(matches!(
             body.mev_line(
                 MevSite::Fan {

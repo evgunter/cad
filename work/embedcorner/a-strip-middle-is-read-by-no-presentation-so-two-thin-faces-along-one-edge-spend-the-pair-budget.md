@@ -2,12 +2,14 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
-pr: 9056
-branch: embedcorner/strip-middle
+branch: embedcorner/thin-face-cap
+refs: [9056]
+pr: 9513
+closed: 2026-12-19
 ---
 
 
@@ -203,3 +205,87 @@ and 49665968745), two tests still refuse `Budget(Pairs)` on `1v1`/`6v1`:
 edge. The body's only pair that shares nothing is `1v1`/`2v1`. So it is
 a cap and a thin face along one edge: this row's shape.
 
+
+## Traced: the refusing face is the slab's end, read by no presentation (2026-12-17, `embedcorner/thin-face-cap`, PR 9513)
+
+Traced on `embedcorner/thin-face-cap-measure` (`embedgate/main-merge-1216`
+with main `8bb750d9d5` merged; measurement only), with each
+`present_plane` exit tallied and each pair's outcome printed, on the
+tight rim's slab built by `extrude` (`rect(2, f·Kε)` by `(ε, 0, h·Kε)`).
+
+| K | f | h | verdict before | refusing pair | `6v1`'s (or `4v1`'s) exit |
+|---|---|---|---|---|---|
+| 10 | 1.002, 1.1, 1.5 | 1 | `Budget(Pairs)` | `1v1`/`6v1` | four-edge arm, `Local(None)` |
+| 3 | 1.5 | 1 | `Budget(Pairs)` | `1v1`/`6v1` | same |
+| 1.1 | 1.002 | 1 | `Budget(Pairs)` | `4v1`/`5v1` | same |
+| 10 | 1.002 | 1.01 | `Budget(Pairs)` | `4v1`/`5v1` | same |
+| 10 | 1.002 | 1.1 | `Budget(Pairs)` | `5v1`/`6v1` | same |
+| 10 | 1.5 / 1.002 | 1.1 / 2 | Embedded | | |
+
+- `1v1` is the top cap, `4v1`/`6v1` the end faces (`f·Kε × h·Kε`
+  parallelograms), `3v1`/`5v1` the long walls. Every split is
+  `first_order`'s `Departure` across edge `12v1` (or the end's edge),
+  down to depth 40.
+- The cap `1v1` presents (its strip arm); the end face does not. Every
+  cell about it holds all four of its edges and two to four vertices:
+  `Local::of` clears no edge whose distance less the ball's reach is not
+  decided past the band, so an end `Kε` across keeps every edge at every
+  depth. `present_plane`'s four-edge arm then reads `Local(None)`.
+- So the face that refuses is wider than the band in no direction and is
+  unread at any depth, on the edge and off it (`h = 1.01`, `1.1`): the
+  brief's first branch. It is the slab-specks row's class
+  (`a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks`)
+  and the whole-face row's
+  (`a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`).
+- The design fork's third decision (move the witnesses off `Kε` or pin a
+  typed refusal) is not needed for these bodies: with the end read whole,
+  the caps exactly `Kε` apart are decided at f64 and every case above is
+  Embedded. No witness moved.
+
+**Fix** (PR 9513): `present_plane` reads a convex face held whole. Where
+the cell holds every edge of a one-loop face of three or more line
+edges, and every vertex stands on the face side of every edge's line
+(each read by its sign, `SELF_INTERSECTION_CORNER`), the face is read in
+the frame of a corner on what the pair shares, out to the vertices'
+farthest coordinates. Measured after: both sweep witnesses pass on the
+gate merge (probe run 50000395391).
+
+Body rows (`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`),
+five slabs in five placements at f64 and Interval: off the edge every
+f64 placement is Embedded. On the edge the caps exactly `Kε` apart are
+decided as built and at non-dyadic coordinates, and refuse typed
+(`BracketBudget`, `BandGap`) turned, mirrored or a hundred units out,
+except `f = 1.002` a hundred units out, which spends the pair budget on
+the caps (`1v1`/`2v1`; filed on EMBEDWALK's share-nothing bracket row).
+At Interval the extrude door refuses every slab (`extrusion_obliquity`,
+or `extrusion_normal_component` turned).
+
+**Narrowed** (PR 9513): the whole-face reading is read only where the
+face is no wider than twice the band across one of its edges: halved,
+no vertex's lean off that edge's line is decided past the band (at
+`SELF_INTERSECTION_SPAN`). The factor is measured, not derived: at the
+band itself the `1.002·Kε` end's lean is decided past it, so the end
+stayed unread and the as-built slab spent the pair budget (`Pairs
+1v1/6v1`, PR 9513's slow-set job at head `74840f08a5`); read by
+`Local::of`'s own clearance (a ball at each vertex) it was decided
+clear too (same refusal, head `c4ac80d42d`), though every traced cell
+about it keeps all four edges. The first head read every convex face held
+whole, so a body's faces were read in its first cell, and two pinned
+rows moved:
+`self_intersection_proves_injectivity::a_budget_refusal_names_its_two_faces_and_ends_the_ask`
+(sweep) read `Budget(Depth)` `1v1`/`7v1` where it pins `Uncertified`,
+and `m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal`
+(editor-core) read `Holds` where it pins a refusal. A second head
+guarded instead on the cell not boxing the face. That kept the slab's
+ends unread in the cells that box them and spent the pair budget as
+built (`Pairs 2v1/3v1`, PR 9513's slow-set job), so it was replaced.
+Mutant M7 (the thinness guard off) reds the unit row's parallelogram a
+unit across.
+
+The body rows' on-edge placements move with the `ε` row (hosted kernel
+job, PR 9513 head `27172cb428`): at `1e-6` a hundred units out reads
+`Embedded` and at non-dyadic coordinates `Pairs`/`BandGap 1v1/2v1`; at
+`1e-12` the turned slab refuses at the f64 extrude door
+(`extrusion_obliquity`). The rows pin the default `ε` row exactly, and
+at every row the as-built slab embedded and no refusal naming an end
+face or off the edge.

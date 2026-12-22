@@ -250,7 +250,10 @@ fn a_zero_leaf_budget_refuses_the_root_and_the_receipt_holds() {
     assert_eq!(v.receipt().certified + v.receipt().refused, 1);
     assert!(matches!(
         v.refused().first().map(|l| &l.reason),
-        Some(RefusalReason::Budget(BudgetKind::Leaves { max_leaves: 0 }))
+        Some(RefusalReason::Budget {
+            kind: BudgetKind::Leaves { max_leaves: 0 },
+            stopped_on: None,
+        })
     ));
 }
 
@@ -308,8 +311,10 @@ fn an_unsplittable_box_refuses_resolution_or_certifies_and_the_receipt_holds() {
         assert!(
             matches!(
                 leaf.reason,
-                RefusalReason::Budget(BudgetKind::Resolution)
-                    | RefusalReason::Budget(BudgetKind::Depth { .. })
+                RefusalReason::Budget {
+                    kind: BudgetKind::Resolution | BudgetKind::Depth { .. },
+                    ..
+                }
             ),
             "unexpected refusal at the grid floor: {:?}",
             leaf.reason

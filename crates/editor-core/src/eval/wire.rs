@@ -1935,6 +1935,10 @@ fn loop_coordinates(n: usize) -> Result<core::ops::Range<u32>, NodeErrorKind> {
 /// once, and logs in the second pass's place what that pass decides
 /// ([`ProfilePre::decided`]). VQ6: replay and
 /// validation run under the same tolerance the evaluation pins.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole"
+)]
 pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
@@ -1997,6 +2001,10 @@ pub(crate) fn prepare_profile(
 ///
 /// Every decision here is made aside and dropped: the node's log is
 /// what its refusal decided, and drawing it decides nothing for it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the loops a failed node draws for its refusal's payload are made aside; the refusal decided none of them"
+)]
 pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
     loops: &[crate::program::LoopResolved],
     kind: &NodeErrorKind,
@@ -2155,6 +2163,10 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 /// (`profile::replay_open_recording`), its decisions logged as the
 /// node's own. A path is not validated as a region, so the replay is
 /// the whole of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole"
+)]
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
@@ -3576,7 +3588,51 @@ where
             b,
         );
     }
-    let verdict = crate::clearance::verdict_of(report.verdict.clone(), param, sides, refused);
+    // **The seats' material** (ERROR-DESIGN E3): a body seat selects
+    // its material, a face seat its face. Past a verdict that certified
+    // every face pair apart, `topo::clearance::buried` reads whether a
+    // part of one seat lies in the other's material: on this lane's
+    // bodies where a part stands past the other's reach, and on the
+    // `f64` rebuild only for a part nested in it. Over a drive leaf the
+    // rebuild stands at the box's midpoint, and the faces apart at every
+    // point of the box, a part's side of the other's boundary is the
+    // same at each, so the midpoint's reading is the box's. One seat
+    // read twice is the self-clearance, whose material is not asked.
+    let selects = |i: usize| match read[i].1.key {
+        names::EntityKey::Body => topo::clearance::Selects::Material,
+        _ => topo::clearance::Selects::Faces,
+    };
+    let evidence = crate::clearance::pairs(report.verdict.clone());
+    let evidence = if sa.same_body(&sb) {
+        evidence
+    } else {
+        topo::clearance::with_material(
+            evidence,
+            (sweep.bound, b),
+            || {
+                topo::clearance::buried(
+                    [
+                        (sa.read, &sa.faces, selects(0)),
+                        (sb.read, &sb.faces, selects(1)),
+                    ],
+                    || {
+                        verified.set(true);
+                        bodies.clone()
+                    },
+                    b,
+                    tol,
+                )
+            },
+            |buried| {
+                crate::clearance::Evidence::Buried(crate::clearance::BuriedWitness {
+                    side: buried.side,
+                    face: buried.face,
+                    point: buried.point,
+                })
+            },
+        )
+    };
+    let verdict = crate::clearance::verdict_of(evidence, param, sides, refused);
     let read = verified.get().then(|| {
         witness
             .and_then(|w| w.read(sides))

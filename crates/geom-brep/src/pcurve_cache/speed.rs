@@ -518,7 +518,7 @@ impl NetSpans {
     /// The net's spans, or [`NoSpeedBound::NetUnbounded`] where its
     /// derivative bound does not certify.
     pub(super) fn of(net: &geom::NurbsCurve3<f64>) -> Result<Self, NoSpeedBound> {
-        let inet = net.map_scalar(Interval::point);
+        let inet = geom_core::scalar_map::Included::included::<geom_core::Interval>(net);
         let spans = inet
             .span_speed_upper_bounds()
             .ok_or(NoSpeedBound::NetUnbounded)?;

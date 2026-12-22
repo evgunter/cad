@@ -68,10 +68,10 @@ fn curve(k: KnotVector, rational: bool) -> NurbsCurve3<f64> {
     NurbsCurve3::new(k, control, weights).unwrap()
 }
 fn lift<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 fn lift_s<T: Real>(s: &NurbsSurface<f64>) -> NurbsSurface<T> {
-    s.map_scalar(T::from_f64)
+    s.fixture_at(T::from_f64)
 }
 fn pf(o: &mut Rows, t: &str, p: Point3<f64>) {
     o.push((format!("{t}.x"), p.x.to_bits()));
@@ -498,7 +498,7 @@ fn jet2<T: SpanLocate>(c: &NurbsCurve2<T>, t: T, bits: fn(T) -> Vec<u64>, what: 
 }
 fn lift2<T: SpanLocate>(c: &NurbsCurve3<f64>) -> NurbsCurve2<T> {
     NurbsCurve2::new(
-        c.knot_values().lift(T::from_f64),
+        c.knot_values().fixture_at(T::from_f64),
         c.control()
             .iter()
             .map(|p| Point2::new(T::from_f64(p.x), T::from_f64(p.y)))

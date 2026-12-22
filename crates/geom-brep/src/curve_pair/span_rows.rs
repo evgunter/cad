@@ -336,7 +336,7 @@ fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
 #[test]
 fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
     use geom_core::{Interval, Real};
-    let c: Curve3<Interval> = ellipse().map_scalar(geom_core::lift::Embed);
+    let c: Curve3<Interval> = ellipse().fixture_at(geom_core::lift::Embed);
     let t0 = Interval::from_f64(0.1) * Interval::from_f64(3.0);
     let t1 = Interval::from_f64(0.7) * Interval::from_f64(1.3);
     let span = Span::new(&c, (t0, t1));
@@ -934,7 +934,7 @@ fn a_span_over_a_hairpin_closer_than_the_band_reads_on_at_the_seeds_branch() {
             "f64, seed {seed}: on at {at}, the seed's branch: {read:?}"
         );
     }
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let span = Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(1.0)));
     let far = span.read(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
@@ -1013,7 +1013,7 @@ fn a_gap_from_a_spans_end_is_metered_over_the_gap() {
         geom_core::Size::fixture(3.0),
         geom_core::Size::fixture(0.05),
     ));
-    let thin_iv: Curve3<Interval> = thin.map_scalar(geom_core::lift::Embed);
+    let thin_iv: Curve3<Interval> = thin.fixture_at(geom_core::lift::Embed);
     let speed = |t: f64| thin.ders1(t).1.norm();
     let arc = |a: f64, b: f64| {
         let n = 4000;
@@ -1339,7 +1339,7 @@ fn root_read<T: geom_core::Decide>(
 fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
     use geom_core::{Bounds, Interval, Real};
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.0, 1.5 * PI);
     let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
     for t in [1.75 * PI, -0.25 * PI] {
@@ -1426,9 +1426,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
 /// start's meeting, and does not escalate. Red where a whole-turn span
 /// opens a gap region beside its seam: there the run to the stop is the
 /// start's own arc a turn on, the root reads joined to both, the
-/// readings part and it escalates on its side (`sweep`'s
-/// `the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`
-/// refused its union on that).
+/// readings part and it escalates on its side.
 #[test]
 fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let z = band().zero();
@@ -1480,7 +1478,7 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
     use geom_core::{Bounds, Interval, Real};
     let z = band().zero();
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let m = |x: Interval| 0.5 * (x.lo() + x.hi());
     for (name, t1) in [
         ("tau", TAU),
@@ -1522,7 +1520,7 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
 fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
     use geom_core::{Bounds, Interval, Real};
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
     let span = Span::new(&c, (t0, t1));
     let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
@@ -1607,7 +1605,7 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
 fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
     use geom_core::{Bounds, Interval, Real};
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let m = |x: Interval| 0.5 * (x.lo() + x.hi());
     let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
     let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>();

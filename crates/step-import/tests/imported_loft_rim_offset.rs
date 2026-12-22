@@ -10,7 +10,7 @@
 //! each rim as the moved cap's section of its wall, which is the wall's
 //! row at the cap's new level (each saddle's rows are level), stated as
 //! that iso. (A rim the
-//! `Intersection` rung refuses, a curved one whose degree-1 image the
+//! `Intersection` rung refuses, a curved one whose image on its wall the
 //! hull refuses, still adopts as a declared image in the cap's chart;
 //! `sweep`'s `offset_restates_a_neighbour_chart_rim` moves those.)
 

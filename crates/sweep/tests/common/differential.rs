@@ -366,6 +366,16 @@ pub fn resolution_pad(tol: Tol, area: f64) -> f64 {
     topo::test_support::pinned_len(tol) * area / 2.0
 }
 
+/// **The narrowest volume half-width a measurement at `tol` certifies**
+/// on a body of surface area at most `area` (m²): [`VOLUME_PAD_BUDGET`],
+/// or `ε·area/2` where ε is too coarse to reach it. A measurement at
+/// resolution `len` is at most `len·A/2` wide ([`resolution_pad`]'s
+/// reading), and the finest resolution `differential` asks is ε. A
+/// [`judged_within`] row passes it as its ceiling.
+pub fn finest_pad(tol: Tol, area: f64) -> f64 {
+    VOLUME_PAD_BUDGET.max(tol.eps() * area / 2.0)
+}
+
 /// **`body` measured at the resolution `budget`'s claim needs**: the
 /// pinned resolution, and where a fixed ceiling is narrower than what it
 /// met (a resolution is read over the whole surface, so its half-width is

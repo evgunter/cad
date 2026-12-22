@@ -22,3 +22,8 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
 - 2026-12-17: `bounds_census` leaves the slow set by branch `census/sole-bounds-markers`: the test is deleted and its walk is `scripts/gates/sole-bounds.sh`.
 - 2026-12-17: `node_standing::every_node_result_reader_goes_through_usable_or_is_listed` leaves the slow set by deletion (branch `ciw/node-standing-is-a-type`): `NodeResult` is private to `editor_core::eval`, so the compiler refuses the read it counted.
 - 2026-12-17: `prose_census`'s four slow-set rows leave with the file (branch `ciw/prose-no-debug`, PR 9505 point 2): `crates/pncad-py/src/prose_census.rs` is deleted and `scripts/gates/prose-no-debug.sh` holds the rule whole, no renderer formats with `Debug`, plus the census's check of pncad-py raise sites.
+- 2026-12-19: another instance, found by PR 9104's review (`boxfinish/two-doors` at `48c54bb062`). `geom-core::all enclosure_mints::every_enclosure_the_door_admits_inside_is_on_the_roster` is a slow-set source census (`.config/nextest.toml:1725`). It reads every file that spells `Encloses`.
+  - The PR added a second public `Encloses` (the inclusion's target, `geom_core::lift`). It also named that trait in `scalar_map.rs`, which carries the `holds_no_scalar!` macro's `impl HoldsNoScalar for $t`. So the census read "a spelling that hides an implementor" and went red.
+  - The hosted run never ran it: the diff edited the sources it reads, not its test file.
+  - Fixed on the PR by renaming the inclusion's trait (`lift::InclusionTarget`), so the crate holds one trait per name.
+  - Not yet ported to a gate.

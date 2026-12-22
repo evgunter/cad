@@ -2,12 +2,11 @@
 id: the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin
 kind: issue
 title: The ray walk's curved-carrier readings and the fallback aim subtract two points that may share a boxed term; none is measured over a box
-status: parked
+status: open
 opened: 2026-11-15
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -70,3 +69,14 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## 2026-12-18: names PR 9015 changed
+
+PR 9015 (`oneround/line-foot`) deletes `line_quadric::About`: every line
+× wall, sphere and cone quadratic is read about the line's closest
+approach (`Moved::nearest`), the edge door's wall and sphere included,
+where they read the line's start. The wall's and the sphere's charges
+(`Centred::charged`, `disc_bound`, the root slack, `over_root_slope`)
+are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
+`disc_bound`, `slack_at`), as on main. Read the citations above in those
+terms.

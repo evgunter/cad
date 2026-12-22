@@ -270,7 +270,7 @@ fn equal_over_a_box_holds_only_on_a_structural_zero() {
             && bisected
                 .refused()
                 .iter()
-                .all(|leaf| matches!(leaf.reason, RefusalReason::Budget(_))),
+                .all(|leaf| matches!(leaf.reason, RefusalReason::Budget { .. })),
         "an undecided `=` bisects to the budget: {:?}",
         bisected.refused()
     );

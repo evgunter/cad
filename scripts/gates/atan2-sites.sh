@@ -18,7 +18,7 @@
 #
 # EXEMPT, not read: the angle home `crates/geom/src/azimuth.rs`,
 # and the scalar implementations of `Real::atan2`
-# (`crates/geom-core/src/{real,dual,interval,sym,sym/scalar,k_stats}.rs`;
+# (`crates/geom-core/src/{real,dual,interval,sym,sym/scalar,sym/read,k_stats}.rs`;
 # `sym/scalar.rs` holds `Sym`'s one valuation, which re-valuation calls).
 #
 # THE CLASSES. Each marker names one; the class says why the site is
@@ -102,6 +102,7 @@ EXEMPT = {
     "crates/geom-core/src/sym.rs",
     "crates/geom-core/src/real.rs",
     "crates/geom-core/src/sym/scalar.rs",
+    "crates/geom-core/src/sym/read.rs",
     "crates/geom-core/src/k_stats.rs",
 }
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")

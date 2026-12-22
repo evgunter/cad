@@ -32,3 +32,13 @@ docs name).
 `geom_brep::edge_extent` no longer exists (OFFSET, PR 5875). Its home is `geom_brep::extent`, beside the reach family, as three functions: `edge_extent_inf` (≤ the edge's diameter `D`: the chord, the minor-axis folds and the sampled pairs; the lever of a reading whose Zero only refuses), `edge_extent_sup` (≥ `D`; a reading whose Zero is acted on and whose definite signs only refuse) and `edge_reach_from` (the edge's farthest distance from a point of it; a reading that acts on every sign, read from that point). `contact_verify::tangent_table` now levers at `edge_extent_sup(carrier, t0, t1, chord)`: its parallel reading's Zero verifies the contact and a definite sign contradicts. The faces'-reach question this row asks is unchanged.
 
 Moved from `work/contacthold/` to `work/honeone/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Travels with `contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes`: both thread the faces into `tangent_table`.
+
+## 2026-12-16: the face-level door takes faces (HELDRECORDS PR 9314)
+
+`contact_verify::tangent_pair_relation` takes faces. Through PR 9314 it
+levers the table's orientation and first-order arms at the two faces'
+meet, and its second order at the faces' shared run off the locus
+(`geom_brep::shared_run()`; `crates/topo/README.md`, tier 3′), as the glue
+door and the census at rest do. What this row still holds is the
+surface-level `tangent_locus_relation`, which knows no faces and levers
+at the locus's own extent.

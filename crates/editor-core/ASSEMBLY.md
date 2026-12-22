@@ -689,7 +689,8 @@ faces bound the overlap, and the overlap lies between their carriers.
 The last is the kernel's own boolean: the
 region past each asserted carrier, away from its copy's material, is
 built as a solid (a box past a plane, the solid cylinder inside a bore,
-the tube outside a pin) and intersected with the overlap, which lies
+the tube outside a pin, the ball inside a socket, the shell outside a
+ball) and intersected with the overlap, which lies
 between when neither intersection keeps any of it. A containment check
 that refuses leaves the finding `Unlocalized`. A quiet finding carries
 no verdict nothing checked: every `CensusUndecidable` on the pair must
