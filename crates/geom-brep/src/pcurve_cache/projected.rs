@@ -622,8 +622,10 @@ pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -
 pub(super) struct ApexEnds<T: Real> {
     /// The ends the image reads on the apex.
     pub(super) stated: SingularEnds,
-    /// The first end span (the net leaves the apex there, or its one span
-    /// holds both ends) and the last (the net arrives there).
+    /// Slot 0: the first end span, where the net leaves the apex, or on a
+    /// net of one span that span, whichever of its ends are stated (both,
+    /// or only its start, or only its end). Slot 1: the last end span,
+    /// where a net of more than one span arrives at the apex.
     spans: [Option<ApexSpan<T>>; 2],
 }
 
@@ -2909,7 +2911,8 @@ pub(crate) enum Positivity {
     /// without an apex end.
     Metres,
     /// By its sign alone ([`Margin::sign_of`] against
-    /// [`Band::enclosure_sign`]), as the focal section's `1 − |β|` is: an
+    /// [`Band::enclosure_sign`]; a hull walk's `f64` bound the same way,
+    /// [`Positivity::positive_bound`]), as the focal section's `1 − |β|` is: an
     /// image with an apex end, whose pieces and parts by the apex lie
     /// within the band of the axis by construction (the march's spans
     /// there are `1e-7` long), so a metre reading refuses them at every ε
@@ -2933,13 +2936,27 @@ impl Positivity {
         }
     }
 
-    /// The band a bound read under this reading is decided against: the
-    /// run's, or the enclosure's sign band.
-    pub(crate) fn band(self, band: Band) -> Band {
-        match self {
+    /// [`Self::positive`] of an `f64` bound off the hull walk (a piece's
+    /// `x′` lower end), the same rule: in metres against the run's band
+    /// ([`Margin::bound`], a length's door), or by its sign alone against
+    /// [`Band::enclosure_sign`]. The sign reading enters the bound through
+    /// [`Margin::bound`] too, because a bound decides at its own scalar
+    /// and does not re-enter `T` as an operand (`geom-core`'s DL5.2), and
+    /// it is [`Margin::sign_of`]'s decision of the bound: that door's
+    /// lift is the bound's own point at `Interval` and its value at `f64`,
+    /// and under the sign band no tolerance, and so no length, is held
+    /// against it. Its dimension is not read.
+    fn positive_bound<T: Decide>(
+        self,
+        name: &'static str,
+        x: f64,
+        band: Band,
+    ) -> Result<bool, Indeterminate> {
+        let band = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
-        }
+        };
+        positive_as(name, Margin::<T>::bound(x), band)
     }
 }
 
@@ -3024,10 +3041,11 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
     )
 }
 
-/// Piece `k`'s sector condition off the hull: its azimuth channel, read
-/// as the image reads its sectors (`reading`, [`ProjectedImage::positivity`]),
-/// and on a torus its tube channel, each decided positive. A bound the
-/// hull could not certify is NaN, which escalates.
+/// Piece `k`'s sector condition off the hull: its azimuth channel,
+/// decided positive under the image's reading (`reading`,
+/// [`ProjectedImage::positivity`], through [`Positivity::positive_bound`]),
+/// and on a torus its tube channel, in metres. A bound the hull could not
+/// certify is NaN, which escalates.
 pub(super) fn hull_sector<T: Decide>(
     piece: &PieceHull,
     k: usize,
@@ -3035,11 +3053,12 @@ pub(super) fn hull_sector<T: Decide>(
     reading: Positivity,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    holds(
-        Margin::<T>::bound(piece.x_lo),
-        reading.band(band),
+    checked(
+        reading.positive_bound::<T>("pcurve_projected_sector", piece.x_lo, band),
+        PcurveCheck::Sector,
         k,
-        SectorChannel::Azimuth,
+        sector_refused(k, SectorChannel::Azimuth),
+        (),
     )?;
     if matches!(chart, ProjectedChart::Torus { .. }) {
         holds(
@@ -3530,10 +3549,14 @@ const APEX_GRADE: u32 = 60;
 /// `R` its reach, under the share of the zero), which a true apex end's
 /// carrier stands nowhere near (its miss there is rounding, about
 /// `1e-16`), and every other term of these edges' envelopes reads far
-/// less, so each such edge reports an envelope of a few tenths of the
-/// zero whatever its true error: `0.14` to `0.29` band zeros on
-/// `apex_end_rows`' 108 carriers at ε 1e-9 and 1e-12 (`1.4e-10` to
-/// `2.9e-10` at 1e-9). The share is not derived. A smaller one reports a
+/// less, so each such edge reports an envelope set by the share and the
+/// part's reach whatever its true error. Measured: `0.14` to `0.29` band
+/// zeros on `apex_end_rows`' 108 carriers at ε 1e-9 and 1e-12 (`1.4e-10`
+/// to `2.9e-10` at 1e-9); up to `0.50·ε` at 1e-9 and `0.86·ε` at 1e-12 on
+/// nets of one to four spans, and `0.93·ε` to `0.998·ε` on weights `100ⁱ`
+/// at a scale of `300` (the PR 9745 confirming review's probe), so on
+/// those an apex edge's envelope stands near the band's edge. The share
+/// is not derived. A smaller one reports a
 /// smaller envelope, linearly (measured by the PR 9745 review on those
 /// carriers under the earlier speed-bound schedule, which graded past
 /// the share: `3.8e-13` to `5.7e-13` at `1/1024`, `4.8e-11` to `7.3e-11`
@@ -3571,7 +3594,9 @@ const APEX_SHARE: f64 = 1.0 / 8.0;
 /// part keeps the reach it has. Where that reach's whole bound is past
 /// the band, check 4 refuses at its incidence term at the apex part
 /// ([`PcurveCheck::EnvelopeTerm`], [`EnvelopeTerm::Incidence`]), which
-/// the mint reads as the envelope's gap (measured: a net leaving the apex
+/// the mint reads as the envelope's gap: the ordinary incidence refusal,
+/// naming no reason of its own, since no arm of the refusal vocabulary
+/// says "the knots ran out of resolution" (measured: a net leaving the apex
 /// on the domain `[10⁹, 10⁹ + 1]`, `apex_end_rows`); a reading of the
 /// parts relative to the span's start is filed
 /// (`work/sectcone/an-apex-end-span-on-a-knot-domain-far-from-zero-cannot-be-graded-under-the-band.md`).
@@ -3582,7 +3607,9 @@ fn apex_cuts<T: Decide>(
 ) -> Vec<f64> {
     let mut cuts = Vec::new();
     let stated = image.apex.stated;
-    let (Some((d0, d1)), ends) = (held_domain(twin_net), ApexEnds::of(twin_net, stated)) else {
+    // The end spans the image cached off its stored net, whose knots the
+    // twin's net shares (it is the same net read in the twin's frame).
+    let Some((d0, d1)) = held_domain(twin_net) else {
         return cuts;
     };
     for (on, leaves) in [(stated.start, true), (stated.end, false)] {
@@ -3590,7 +3617,7 @@ fn apex_cuts<T: Decide>(
             continue;
         }
         let at = if leaves { d0 } else { d1 };
-        let Some(end) = ends.holding((at, at)) else {
+        let Some(end) = image.apex.holding((at, at)) else {
             continue;
         };
         let (a, b) = end.span;

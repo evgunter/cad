@@ -22,7 +22,7 @@ Measured: the bodies `sweep` `a_ball_through_the_cones_apex_builds_in_every_orde
 
 ## The likely shape
 
-The sphere's pole end has its own azimuth speed in closed form (`speed::pole_azimuth_speed`). The apex end's azimuth is `G`'s direction on the end span, so its speed is `|G × G′|/|G|²`, bounded on each part of the span by `G′`'s Bézier controls over `G`'s box's distance from the origin, which the sector condition already shows positive (`ProjectedImage::sector_margin`); off the end span the parts read their own levers as now.
+The sphere's pole end has its own azimuth speed in closed form (`speed::pole_azimuth_speed`). The apex end's azimuth is `G`'s direction on the end span, so its speed is `|G × G′|/|G|²`, bounded on each part of the span by `G′`'s Bézier controls over `G`'s box's distance from the origin, which the sector condition already decides positive, by its sign on such an image (`projected::piece_sector`, `hull_sector`, under `Positivity::Sign`); off the end span the parts read their own levers as now.
 
 ## Done when
 

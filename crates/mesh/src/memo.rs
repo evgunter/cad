@@ -1982,7 +1982,12 @@ mod tests {
     /// with both ends stated: one carrier, one partition and one deck, the
     /// images differing only in the ends they read on the apex (the second
     /// reads its last span's azimuth off that span's reduced radial). The
-    /// key tells them apart (red if the key drops the apex ends).
+    /// key tells them apart (red if the key drops the apex ends). The row
+    /// pins the key only: the second image's end is not on the apex (the
+    /// carrier ends at `(2k·sin α, 2k·sin α, 2cos α)`), a statement no mint
+    /// makes, since the image derives only where every end on the apex is
+    /// stated, so no pair of one carrier differing only in its apex ends
+    /// has both ends real.
     #[test]
     fn the_key_reads_a_projected_images_apex_ends() {
         let (s, c) = 0.5_f64.atan().sin_cos();

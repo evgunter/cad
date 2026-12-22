@@ -23,8 +23,9 @@
 //! as any part, the levers and the sector decided in metres against the
 //! band rather than by their sign, a two-span net's shared knot read as a
 //! span that is both, the apex part's whole bound zeroed, the rate box's
-//! apex guard dropped, and the apex cuts let collapse onto the span's
-//! end.
+//! apex guard dropped, the apex cuts let collapse onto the span's end,
+//! and the sector, a lever or a radial floor forced positive on an image
+//! with an apex end.
 
 use geom_core::{Bounds, Interval};
 
@@ -699,4 +700,129 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
             got.map(|(_, cert)| cert.certificate().limbs().1)
         );
     }
+}
+
+/// **An apex image's sign decisions refuse a bound that is not
+/// positive.** The leaving net on the turned cone, imaged and its hull
+/// walked as check 4 walks it; then one bound of that hull set by hand
+/// at a time, each read under the image's own reading (by sign,
+/// `ProjectedImage::positivity`):
+///
+/// - a piece's sector, its `x′` lower end set to zero, refuses
+///   `SectorRefused { channel: Azimuth }` at the piece (`hull_sector`),
+///   where `1e-300` passes by sign and refuses in metres;
+/// - the first part off the apex, its `z` floor set to `−1` (a part
+///   reaching the other nappe), refuses its lever at the part
+///   (`SectorRefused { channel: Lever }`, `apex_reading`'s parts off the
+///   apex);
+/// - the same part, its radial floor set just below zero (`−1e-15`, a
+///   bound past the axis, the lever still positive on its `z` floor),
+///   refuses its Lipschitz floor at the fidelity term. At zero itself it
+///   escalates: at `Interval` the floor less the stored net's rounding
+///   gap from its twin straddles zero.
+///
+/// Set by hand because no carrier reaches any of them alone through the
+/// certifier: the derivation decides the sector over the same pieces
+/// first (the image does not derive), and a part off the apex whose
+/// sector holds has a radial floor at least its `x′` lower end, so its
+/// lever and its floor less the stored net's rounding gap from its twin
+/// stay positive (PR 9745's confirming review, finding 2). Red if any
+/// of the three is forced positive on an image with an apex end
+/// (mutants `sector-forced`, `lever-forced`, `floor-forced`).
+#[test]
+fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
+    let s = cone(0.5_f64.atan(), true);
+    let at = Interval::from_f64;
+    let si = s.fixture_at(geom_core::lift::Stated(&at));
+    let c = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
+    let ci = c.fixture_at(geom_core::lift::Stated(at));
+    let stated = Ends::Leaving.stated();
+    let Pcurve::Projected(image) =
+        chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
+    else {
+        panic!("a net's image on a cone is the projected one")
+    };
+    assert_eq!(image.positivity(), projected::Positivity::Sign);
+    let twin = orthonormal_chart(&si);
+    let (ot, et) = projected::chart_frame(&twin).unwrap();
+    let Curve3::Nurbs(cn) = &ci else {
+        unreachable!("the carrier is a net")
+    };
+    let twin_net = projected::framed_net(cn, ot, &et);
+    let hull = projected_hull_lane(
+        &image,
+        &twin_net,
+        &twin,
+        Parts::Each(projected::INCIDENCE_CUTS),
+        &projected::apex_cuts_for_rows(&image, &twin_net, band()),
+    )
+    .unwrap();
+    let FramedCarrier::Net(stored) = image.carrier() else {
+        unreachable!("the image's carrier is a net")
+    };
+    let read = |hull: &projected::ProjectedHull| {
+        projected::apex_read_for_rows(&image, stored, hull, (at(0.0), at(1.0)), &twin, band())
+            .map(|_| ())
+    };
+    assert!(read(&hull).is_ok(), "the hull as walked reads");
+    // The sector, on the piece at the apex.
+    let sector = |x_lo: f64, reading| {
+        let piece = projected::PieceHull {
+            x_lo,
+            ..hull.pieces[0]
+        };
+        projected::hull_sector::<Interval>(&piece, 0, image.chart(), reading, band())
+    };
+    assert!(
+        matches!(
+            sector(0.0, image.positivity()),
+            Err(PcurveCertifyError::SectorRefused {
+                piece: 0,
+                channel: projected::SectorChannel::Azimuth,
+            })
+        ),
+        "a zero sector bound refuses by sign, got {:?}",
+        sector(0.0, image.positivity())
+    );
+    assert!(
+        sector(1e-300, image.positivity()).is_ok(),
+        "a positive one passes by sign"
+    );
+    assert!(
+        sector(1e-300, projected::Positivity::Metres).is_err(),
+        "and refuses in metres"
+    );
+    // The first part off the apex.
+    let j = hull
+        .spans
+        .iter()
+        .position(|part| part.range.0 > 0.0)
+        .unwrap();
+    let with = |set: &dyn Fn(&mut projected::SpanHull)| {
+        let mut h = hull.clone();
+        set(&mut h.spans[j]);
+        read(&h)
+    };
+    let lever = with(&|part| part.z.0 = -1.0);
+    assert!(
+        matches!(
+            lever,
+            Err(PcurveCertifyError::SectorRefused {
+                channel: projected::SectorChannel::Lever,
+                ..
+            })
+        ),
+        "a part reaching the other nappe refuses its lever by sign, got {lever:?}"
+    );
+    let floor = with(&|part| part.rho_lo = -1e-15);
+    assert!(
+        matches!(
+            floor,
+            Err(PcurveCertifyError::ResidualExceeded {
+                check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
+                ..
+            })
+        ),
+        "a part reaching the axis refuses its floor by sign, got {floor:?}"
+    );
 }
