@@ -40,8 +40,9 @@
 //! points are answered; each part outside `K` holds an answered point;
 //! and each run answers a point about the node out of its body, and one
 //! in it where its body holds points there outside `K` (`∪`, and the
-//! partner less `K`). A run reads both the volume and the points before
-//! it fails, and names each it misses.
+//! partner less `K`) and the door answers the partner there: a rod's, not
+//! the narrow cone's ([`Pose::answers_partner`]). A run reads both the
+//! volume and the points before it fails, and names each it misses.
 //!
 //! The partners, each in ∪, ∩ and ∖ with `K` first and second:
 //!
@@ -520,6 +521,11 @@ struct Pose {
     along: Vec3<f64>,
     at: Point3<f64>,
     normal: Vec3<f64>,
+    /// Whether `point_in_solid` answers the partner's points about the
+    /// node outside `K`: a rod's, not a narrow cone's, whose rays there
+    /// meet its own cone face the arcs bound (`PartialConeFace`, every
+    /// run, probe 51002203584).
+    answers_partner: bool,
 }
 
 /// A solid's depth, positive inside.
@@ -732,7 +738,9 @@ fn in_orders(
                     assert!(
                         past_k.iter().all(|&n| n > 0)
                             && got.near_out > 0
-                            && (got.near_in > 0 || got.near_in_past_k == 0),
+                            && (got.near_in > 0
+                                || got.near_in_past_k == 0
+                                || !pose.answers_partner),
                         "{label}: a part outside K holds no answered point ({:?}), or none \
                          about the node is out of the body ({}), or in it ({}) where the \
                          body holds points there outside K ({})",
@@ -766,6 +774,7 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
         along: m.transform_vec(axis),
         at: m.transform_point(q),
         normal: m.transform_vec(n),
+        answers_partner: true,
     }
 }
 
@@ -867,6 +876,7 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
         along: Vec3::unit_x(),
         at: q,
         normal: n,
+        answers_partner: true,
     };
     every_order(
         "the rod on the seam",
@@ -916,6 +926,7 @@ fn narrow_cone(orders: &[&str]) {
         along: axis,
         at: q,
         normal: n,
+        answers_partner: false,
     };
     in_orders(
         "the narrow cone",
@@ -995,6 +1006,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
+        answers_partner: true,
     };
     every_order(
         "the crossing ball",
@@ -1038,6 +1050,7 @@ fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
         along: Vec3::unit_z(),
         at: Point3::new(0.0, 0.8, 0.6),
         normal: Vec3::unit_z(),
+        answers_partner: true,
     };
     every_order(
         "the coaxial ball",
