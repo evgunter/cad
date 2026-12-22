@@ -3529,7 +3529,7 @@ mod recourse_tests {
             },
             BlendError::ConvexitySignFlip {
                 edge: EdgeKey::default(),
-                margin: decided(geom_brep::DIHEDRAL_SIGN, -1e-3, Sign::Negative),
+                margin: decided(BlendDecision::ConvexitySign, -1e-3, Sign::Negative),
                 chain: Convexity::Convex,
             },
             BlendError::ObliqueMixedCorner {
@@ -3585,7 +3585,7 @@ mod recourse_tests {
             },
             BlendError::Size {
                 refusal: BlendSizeRefusal::Band(decided(
-                    BlendDecision::Size.predicate(),
+                    BlendDecision::Size,
                     1e-12,
                     Sign::Zero,
                 )),
