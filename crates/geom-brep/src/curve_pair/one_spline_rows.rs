@@ -85,7 +85,7 @@ fn is_a_run<T: StoresFoot>(met: &Met<T>, label: &str) {
 /// foot boxed `± 0.01` m. The box decides it by the net's differences,
 /// each identically zero in the parameter; no reading of the values
 /// could, whose enclosures are `0.02` m wide. Red where the walk reads
-/// no one-spline run (`one_spline` answering `false`): each spends its
+/// no one-spline run (`one_spline_run` answering `None`): each spends its
 /// piece budget and refuses.
 #[test]
 fn two_copies_of_one_rail_share_a_run_at_f64_and_over_a_box() {
@@ -172,6 +172,80 @@ fn a_crossing_beside_a_shared_run_is_read_beside_it() {
             let met = meet(&Span::new(&c, s), &Span::new(&copy, t), band());
             is_a_run(&met, &label);
             is_the_crossing(&met.unwrap().beside, &label);
+        }
+    }
+}
+
+/// **A crossing at the point the run ends at is read beside it.** The cubic
+/// crosses itself at `e` and `l`. One span starts at `l` and the other at
+/// `e`, so they share the curve from `l` on, and what is left of the second,
+/// from `e` to `l`, is a loop that starts at the point it is cut at: the
+/// crossing, `(e, l)`, is no meeting of the run. So where both spans stop
+/// there. Either order, with the longer span ending at the curve's end and
+/// short of it, where the other parameter of the point is nearer that end.
+/// Red where a part whose kept end lies at the cut's point is taken for no
+/// part, and where a meeting read at the cut's end is dropped with no other
+/// parameter of the part asked for.
+#[test]
+fn a_crossing_where_the_run_ends_is_read_beside_it() {
+    let (c, copy) = (loop_of(0.0), loop_of(0.0));
+    let r = 0.1875_f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    for (s, t, end) in [
+        ((e, 1.0), (l, 1.0), SpanEnd::Start),
+        ((e, 0.955), (l, 1.0), SpanEnd::Start),
+        ((0.0, l), (0.0, e), SpanEnd::Stop),
+        ((0.045, l), (0.0, e), SpanEnd::Stop),
+    ] {
+        for (s, t) in [(s, t), (t, s)] {
+            let label = format!("{s:?} against {t:?}");
+            let met = meet(&Span::new(&c, s), &Span::new(&copy, t), band());
+            is_a_run(&met, &label);
+            let beside = met.unwrap().beside;
+            is_the_crossing(&beside, &label);
+            let m = beside[0];
+            assert!(
+                matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y)) if (x, y) == (end, end)),
+                "{label}: each span's own end: {m:?}"
+            );
+        }
+    }
+}
+
+/// **A crossing inside a part, at the point it is cut at, is never dropped**:
+/// the whole cubic against its span from `l`, and against its span to `e`,
+/// each cut within `10⁻⁹` of the crossing. Cut at it, the answer carries the
+/// crossing, a refusal's too; cut beside it, in the band's gap, the answer
+/// carries it or refuses. Red where the walk's one meeting at the cut's point answers
+/// for the part's other parameter there: cut `10⁻⁹` off, it settles with
+/// nothing beside the run.
+#[test]
+fn a_crossing_inside_a_part_at_its_cuts_point_is_not_dropped() {
+    let (c, copy) = (loop_of(0.0), loop_of(0.0));
+    let r = 0.1875_f64.sqrt();
+    for off in [0.0, 1e-9, -1e-9] {
+        for t in [(0.5 + r + off, 1.0), (0.0, 0.5 - r + off)] {
+            for flip in [false, true] {
+                let (a, b) = (whole(&c), Span::new(&copy, t));
+                let met = if flip {
+                    meet(&b, &a, band())
+                } else {
+                    meet(&a, &b, band())
+                };
+                let label = format!("against {t:?}, flipped {flip}");
+                match met {
+                    Ok(met) => is_the_crossing(&met.beside, &label),
+                    Err(r) => {
+                        assert!(
+                            r.shared.is_some() && matches!(r.fault, MeetFault::Escalated(_)),
+                            "{label}: {r:?}"
+                        );
+                        if off == 0.0 {
+                            is_the_crossing(&r.beside, &label);
+                        }
+                    }
+                }
+            }
         }
     }
 }
