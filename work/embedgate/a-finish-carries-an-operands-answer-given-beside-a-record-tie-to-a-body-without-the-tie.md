@@ -5,7 +5,7 @@ title: A finish carries an operand's embedding answer given beside a record tie 
 status: open
 opened: 2026-12-22
 priority: P1
-cost: S
+cost: E
 refs: [the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads, a-finish-handed-fewer-records-than-its-contacts-owe-passes-the-subset, a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
 ---
 
