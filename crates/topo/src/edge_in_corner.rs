@@ -359,6 +359,18 @@ mod rows {
         at::<Interval>("interval");
     }
 
+    /// **A bend within the face's plane is not a bend off it**: an edge
+    /// curving at 2 per metre along the floor and flat off it refuses. Red if
+    /// the whole curvature is read for the part off the face.
+    #[test]
+    fn an_edge_curving_only_within_the_faces_plane_refuses() {
+        let got = read::<f64>(1.0, INSIDE, [2.0, -2.0, 0.0], 1.0);
+        assert!(
+            matches!(got, Some(Err(TieRefused::Narrow(TieGap::Zero)))),
+            "{got:?}"
+        );
+    }
+
     /// **The arm is the shorter of the edge and the corner.** An edge a
     /// metre long whose sagitta over the metre is far past the band, against
     /// a corner one of whose sides is a thousandth long: over the corner it

@@ -101,3 +101,8 @@ wrong way shows a crossing only where no other sheet lies between the
 two at the vertex. A producer has to order the cells tangent there first.
 Until then such a body is the embedding question's to refuse. The
 higher-order tie (the first bullet) is untouched.
+
+It lands before PR 8408, which the decision's order named, because
+`[ev]` PR 9753's rule makes the gate refuse every such pair until tier 3
+keeps the fact. A reader may hold its reading to the kept side only
+where that is the side it proves (`EdgeAlongFace::outward`).

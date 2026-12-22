@@ -176,6 +176,15 @@ fn flat_at_the_vertex() -> Edge {
     }
 }
 
+/// The parabola `z = −x²/40`.
+fn falling() -> Edge {
+    Edge {
+        degree: 2,
+        interior: Vec::new(),
+        heights: vec![0.0, 0.0, -0.4],
+    }
+}
+
 /// The parabola through the origin and `(end, at_end)`, with
 /// `(x − end)²/10` added past `x = end`: a hug of the floor `end` long that
 /// bends one way throughout.
@@ -419,6 +428,23 @@ fn a_blade_that_parts_past_second_order_is_refused_by_tier_3() {
                 cause: topo::TieRefused::Narrow(topo::TieGap::Zero),
                 ..
             }]
+        ),
+        "{errors:?}"
+    );
+}
+
+/// **A blade whose edge bends down through the floor is not a finding of
+/// tier 3**: the bend is decided, so tier 3 keeps its side, and does not
+/// read that the blade's material faces the floor's. The embedding question
+/// refuses the body. Red if nothing does, or if tier 3 comes to report the
+/// wrong-way bend itself, when this row takes that finding.
+#[test]
+fn a_blade_that_bends_through_the_floor_is_refused_by_the_question() {
+    let errors = refused(falling());
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [topo::ValidationError::BoundaryMeetsItself { .. }]
         ),
         "{errors:?}"
     );

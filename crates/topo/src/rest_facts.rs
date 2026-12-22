@@ -133,6 +133,12 @@ impl EdgeAlongFace {
     }
 
     /// Whether the edge bends off the face's outer side, else in behind it.
+    ///
+    /// **Which side, not that it is the right one**: tier 3 does not read
+    /// whether the edge's own material faces the face there, so an edge
+    /// bending into the other face's material is kept like any other. A
+    /// reader holds its own reading to this side only where it is the side
+    /// that reading proves.
     #[must_use]
     pub fn outward(&self) -> bool {
         self.outward
