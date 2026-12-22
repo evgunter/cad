@@ -33,7 +33,7 @@ fn show(met: &Met) -> String {
         v.join(" ")
     };
     match met {
-        Ok(m) => format!("OK shared={} n={} {}", m.shared.is_some(), m.points.len(), pts(&m.points)),
+        Ok(m) => format!("OK shared={} n={} {}{}", m.shared.is_some(), m.points.len(), pts(&m.points), if besides(m).is_empty() { String::new() } else { format!(" BESIDE {}", pts(&besides(m))) }),
         Err(r) => {
             let f = format!("{:?}", r.fault);
             let kind = f.split(['(', ' ']).next().unwrap().to_owned();
@@ -198,7 +198,7 @@ fn p3_differential_dump() {
         };
         let m = meet(&Span::new(&a, sa), &Span::new(&b, sb), band());
         let r = meet(&Span::new(&b, sb), &Span::new(&a, sa), band());
-        let truth = dense((&a, sa), (&b, sb));
+        let truth = if std::env::var("NODENSE").is_ok() { Vec::new() } else { dense((&a, sa), (&b, sb)) };
         let nt = truth.len();
         let mut tv: Vec<_> = truth.iter().take(6).map(|(p, d)| format!("({:.6},{:.6},{:.6})@{d:.1e}", p.x + 0.0, p.y + 0.0, p.z + 0.0)).collect();
         tv.sort();
@@ -244,6 +244,108 @@ fn p4_a_hairpin_in_the_band() {
             let up = Curve3::line(q, geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)));
             let m = meet(&Span::new(&up, (0.0, 1.0)), &Span::new(&c, (0.0, 1.0)), band());
             println!("P4 h={h:e} back={back:e} {}", show(&m));
+        }
+    }
+}
+
+/// A meeting's parameters on its two spans.
+fn params(a: &Span<'_, f64>, b: &Span<'_, f64>, ps: &[super::Meeting<f64>]) -> Vec<(f64, f64)> {
+    ps.iter().map(|m| (a.at(m.on_a), b.at(m.on_b))).collect()
+}
+
+/// Spans of a self-crossing cubic and its copy, their ends put on and about
+/// the crossing's own parameters, rising and falling, against the crossing
+/// found by Newton. One line a read: compared across trees.
+#[test]
+fn p6_cuts_about_the_crossing() {
+    let shard: u64 = std::env::var("PROBE_SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(400);
+    let mut rng = fuzz::Rng::from_seed(0x6000 + shard);
+    let mut lost = 0;
+    for k in 0..n {
+        let near = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let ctl: Vec<[f64; 3]> = near.iter().map(|&[x, y]| [x + rng.range(-0.25, 0.25), y + rng.range(-0.25, 0.25), 0.0]).collect();
+        let w: Vec<f64> = (0..4).map(|_| if k % 3 == 0 { rng.range(0.5, 2.0) } else { 1.0 }).collect();
+        let dy = [0.0, 0.0, 5e-10, 5e-9, 1e-7, 1e-3][rng.below(6)];
+        let c = spline(3, ctl.clone(), w.clone());
+        let d = spline(3, ctl.iter().map(|&[x, y, z]| [x, y + dy, z]).collect(), w);
+        let newton = |a: &Curve3<f64>, b: &Curve3<f64>, mut s: f64, mut t: f64| {
+            for _ in 0..60 {
+                let ((p, u), (q, v)) = (a.ders1(s), b.ders1(t));
+                let (g, det) = (q - p, u.x * v.y - u.y * v.x);
+                s += (g.x * v.y - g.y * v.x) / det;
+                t += (g.x * u.y - g.y * u.x) / det;
+            }
+            let gap = (a.eval(s) - b.eval(t)).norm();
+            (gap < 1e-12 && (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) && (s - t).abs() > 0.1).then_some((s, t))
+        };
+        let (Some(x), Some(y)) = (newton(&c, &d, 0.067, 0.933), newton(&c, &d, 0.933, 0.067)) else { continue };
+        let end = |rng: &mut fuzz::Rng| {
+            let at = [x.0, x.1, y.0, y.1][rng.below(4)];
+            let off = [0.0, 1e-12, 1e-10, 1e-9, 4e-9, 1e-7, 1e-3][rng.below(7)] * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            match rng.below(5) {
+                0 => 0.0,
+                1 => 1.0,
+                2 => rng.unit(),
+                _ => (at + off).clamp(0.0, 1.0),
+            }
+        };
+        let mut cut = || loop {
+            let (s, t) = (end(&mut rng), end(&mut rng));
+            if (s - t).abs() > 0.02 {
+                return (s, t);
+            }
+        };
+        let (sa, sb) = (cut(), cut());
+        let (a, b) = (Span::new(&c, sa), Span::new(&d, sb));
+        let m = meet(&a, &b, band());
+        let within = |(s, t): (f64, f64), v: f64, by: f64| s.min(t) - by <= v && v <= s.max(t) + by;
+        let common = (sa.0.min(sa.1).max(sb.0.min(sb.1)), sa.0.max(sa.1).min(sb.0.max(sb.1)));
+        // The crossings well inside both spans or exactly at an end.
+        let truth: Vec<_> = [x, y].into_iter().filter(|&(s, t)| within(sa, s, 0.0) && within(sb, t, 0.0)).collect();
+        let mut miss = Vec::new();
+        if let Ok(met) = &m {
+            let all: Vec<_> = params(&a, &b, &met.points).into_iter().chain(params(&a, &b, &besides(met))).collect();
+            for &(s, t) in &truth {
+                let on_run = met.shared.is_some() && common.0 - 1e-8 <= s.min(t) && s.max(t) <= common.1 + 1e-8;
+                let p = c.eval(s);
+                let seen = all.iter().any(|&(u, v)| (c.eval(u) - p).norm() < 2e-8 || (d.eval(v) - p).norm() < 2e-8);
+                if !on_run && !seen {
+                    miss.push((s, t));
+                }
+            }
+        }
+        lost += miss.len();
+        println!("X{k:05} {} beside={} | dy={dy:e} sa={sa:?} sb={sb:?} truth={truth:?} MISS={miss:?}", show(&m).chars().take(150).collect::<String>(), m.as_ref().map_or(0, |m| besides(m).len()));
+    }
+    println!("LOST {lost}");
+}
+fn besides(m: &Meetings<f64>) -> Vec<super::Meeting<f64>> {
+    m.beside.to_vec()
+}
+
+/// **A crossing at the run's own cut.** The cubic crosses itself at
+/// `½ ∓ √0.1875`; one span starts at the later parameter, so the run is cut
+/// at the crossing's point, and the other passes that point once more,
+/// outside the run: inside itself, or at its own start.
+#[test]
+fn p7_a_crossing_at_the_cut() {
+    let (c, d) = (looped(0.0), looped(0.0));
+    let r = 0.1875f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    for (what, sa, sb) in [
+        ("later start, other through it", (0.0, 1.0), (l, 1.0)),
+        ("later start, other ends inside", (0.0, 0.97), (l, 1.0)),
+        ("later start, both start there", (e, 1.0), (l, 1.0)),
+        ("later start, 1e-6 past", (0.0, 1.0), (l + 1e-6, 1.0)),
+        ("later start, 1e-6 before", (0.0, 1.0), (l - 1e-6, 1.0)),
+        ("earlier stop, other through it", (0.0, 1.0), (0.0, e)),
+        ("earlier stop, other ends inside", (0.02, 1.0), (0.0, e)),
+    ] {
+        for flip in [false, true] {
+            let (a, b) = (Span::new(&c, sa), Span::new(&d, sb));
+            let m = if flip { meet(&b, &a, band()) } else { meet(&a, &b, band()) };
+            println!("P7 {what} flip={flip} {}", show(&m).chars().take(260).collect::<String>());
         }
     }
 }
