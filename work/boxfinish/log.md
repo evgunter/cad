@@ -5390,3 +5390,17 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - The parts outside it are walked against the whole other span.
   - In band over that interval, it escalates.
 - **Class (log line):** the 12,000-read harness missed both cases (partial parameter overlap, and self-crossing splines). An oracle whose generator does not reach the changed shape is no evidence for that change.
+
+**2026-12-22 09:00Z — PR 9750: both full reviews are in and adjudicated; the fix pass is out.**
+- **Both reviewers found the same two MAJORs in F1** (the crossing beside a run; the net asked before any common interval). Every finding was accepted.
+- **The impl's first fix** is e1ad7312d. F1 is decided only over the common parameter interval, and the rest is walked. It adds `Meetings::beside` so consumers keep the crossing, and a harness that draws copies over partial spans.
+- **Rulings in the second round:**
+  - a one-point common interval is not a run;
+  - reviewer 1's three rows on `review/census-walk-1` go into the PR;
+  - each changed consumer of `beside` gets a row, or is shown unreachable;
+  - the sweep adds curve_face.rs:612, ring_path, slit and reduce×2;
+  - the wider f64 effect (∖ `CoincidentArcs`, the tied vertex, `edges_meet` `Along`) is a correction, listed with rows;
+  - the generator is committed as a row;
+  - `NurbsCurve3::same_values` replaces the hand-rolled compare.
+- **Reviewer 2 ran the deletion's two hanging rows on a scratch merge of this head:** both pass, in 14.5 s and 8.1 s, under 8 GB.
+- **Class (log line):** a consumer that drops `points` once `shared` is set loses whatever a run sits beside. Any new carrier of a meeting kind needs every consumer re-read, not only the producer.
