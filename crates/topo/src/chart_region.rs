@@ -7364,30 +7364,39 @@ mod lane_rows {
         (body, face)
     }
 
-    /// Two whole turns of one wall share the area of their heights'
-    /// overlap, whichever is longer and wherever each is seamed, and log
-    /// alike at every scalar. Red where a whole turn is read off corners
-    /// that are points, which an `f64` pair apart in height or seam is not
-    /// read as.
-    #[test]
-    fn two_whole_turns_overlap_wherever_they_are_seamed() {
+    /// Two whole turns of one wall, the second seamed at `seam` and the
+    /// longer, share the area of their heights' overlap and log alike at
+    /// every scalar.
+    fn whole_turns_overlap(seam: f64) {
         let turn = core::f64::consts::TAU;
-        for (what, seam) in [("one seam", 0.0), ("seams apart", 1.0)] {
-            macro_rules! pair {
-                ($t:ty) => {
-                    asked_on(
-                        &wall::<$t>((0.0, turn)),
-                        &wall_over::<$t>((seam, seam + turn), (0.3, 1.5)),
-                        CarrierPremise::Decided,
-                    )
-                };
-            }
-            let at_f64 = pair!(f64);
-            assert_eq!(at_f64.0, Ok(ChartOverlap::PositiveArea), "{what}");
-            assert_eq!(at_f64, pair!(Interval), "{what} at Interval");
-            let symbolic = symbolically(|| pair!(Sym<Interval>));
-            assert_eq!(at_f64, symbolic, "{what} at Sym<Interval>");
+        macro_rules! pair {
+            ($t:ty) => {
+                asked_on(
+                    &wall::<$t>((0.0, turn)),
+                    &wall_over::<$t>((seam, seam + turn), (0.3, 1.5)),
+                    CarrierPremise::Decided,
+                )
+            };
         }
+        let at_f64 = pair!(f64);
+        assert_eq!(at_f64.0, Ok(ChartOverlap::PositiveArea));
+        assert_eq!(at_f64, pair!(Interval), "at Interval");
+        let symbolic = symbolically(|| pair!(Sym<Interval>));
+        assert_eq!(at_f64, symbolic, "at Sym<Interval>");
+    }
+
+    /// Red where a whole turn is read off corners that are points, which
+    /// refuses the pair as a shared boundary.
+    #[test]
+    fn a_whole_turn_overlaps_a_longer_one_from_its_seam() {
+        whole_turns_overlap(0.0);
+    }
+
+    /// Red where a whole turn is read off corners that are points, which
+    /// refuses the pair at its seams.
+    #[test]
+    fn two_whole_turns_seamed_apart_overlap() {
+        whole_turns_overlap(1.0);
     }
 
     /// Two copies of one cylinder wall go to the cylinder enclosure and log
