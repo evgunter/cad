@@ -4,6 +4,8 @@ kind: issue
 title: the pcurve cache's Net::foot stops on 1e-12 of its domain width, outside the projectors' claim
 status: open
 opened: 2026-12-18
+priority: P2
+cost: M
 ---
 
 
