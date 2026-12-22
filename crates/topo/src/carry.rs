@@ -782,13 +782,13 @@ mod tests {
         assert_a_pushed_arm_refuses(&whole, faces, z * -0.8);
     }
 
-    /// A drum standing on a base, beside a post with an arm pointing at the
+    /// A drum sunk into a base narrower than it, beside a post with an arm pointing at the
     /// drum's wall and stopping short of it; and the wall.
     fn drum_and_arm() -> (crate::AtRestBody<f64>, FaceKey) {
         let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
         let drum = crate::finish(crate::Built::of(drum), tol()).expect("the drum finishes");
         let whole = united(
-            block((-1.5, 4.0), (-1.3, 1.3), (-0.5, 0.0)),
+            block((-1.5, 4.0), (-0.5, 0.5), (-0.5, 0.25)),
             [
                 drum,
                 block((3.0, 3.5), (-0.3, 0.3), (-0.2, 0.9)),
