@@ -138,6 +138,22 @@ driver's walk over the prefix, reading the tip it stops at):
 The first pass reads the traces off the nominal f64 evaluation, and
 every lane re-reads them at its own scalar.
 
+What a prefix has drawn is its own door, `profile::prefix_emission`,
+the same walk read at its end: per piece a step of the prefix emitted,
+named by its step and role, where it starts and what it runs along (an
+arc's centre, a straight's ray, the director its segment stores). A
+piece no step of the prefix emitted is `NotYetEmitted`, a fillet's
+run in and arc included until the step that binds its arrival. A piece
+its fit draws as no segment is reported from its construction: where
+its run would start, on its side's carrier (PATHS-DESIGN §1b,
+"constructed"). No later step moves an emitted piece's start or
+carrier, but for the seam fillet's close, which retrims the first
+piece, a straight (`tests/prefix_emission.rs`). On a line incoming the
+start moves along that piece's director and its ray stays; on an arc
+incoming the start is the tangency's projection off the fillet's
+centre and the piece takes its ray again from its chord, so both its
+start and its ray leave the old line by the construction's rounding.
+
 The edit door and the load door ask a program only its lattice of
 verbs (`ProgramRefusal::Transition`), which no binding moves: the walk
 `chain_shape` takes over the steps with their values erased

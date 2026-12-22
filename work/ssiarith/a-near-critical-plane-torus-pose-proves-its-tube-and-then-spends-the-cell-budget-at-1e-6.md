@@ -47,3 +47,12 @@ Read why the accounting does not close on these poses at either band:
 the tube the pose proves, against the cells it is asked to account.
 `work/sect/main-red-cylinder-sphere-section-runs-out-of-cells-near-the-node-at-1e-6.md`
 is the cylinder × sphere shape of the same stop.
+
+## Re-measured (ORBIT, `orbit/morse-floor-per-band`, 2026-12-22)
+
+The whole row, alone, release profile, on a 4-core box shared with one
+other build: 153 s at ε 1e-6, 363 s at 1e-9, 1142 s at 1e-12. The
+split between the count and the carries was not taken. The count's
+floor no longer reds the row at 1e-6
+(`work/orbit/the-morse-count-rows-floor-is-one-number-for-every-band.md`),
+so this cost is now the row's only open matter.

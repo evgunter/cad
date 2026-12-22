@@ -983,20 +983,18 @@ fn evidence_two_param_plate_whole_certifying_half_width() {
 }
 
 /// **The worked example's driver half**, on the two-parameter document:
-/// leaves certify after real bisection, the receipt identity holds, and
-/// the accounting sums to 1.
+/// a real study certifies whole, the receipt identity holds, and the
+/// accounting sums to 1.
 ///
-/// At ±0.16 on both parameters — a REAL study, nearly two thirds of
-/// the radius. The fixture's whole-certifying half-width is a real margin
-/// at about 0.148 (`evidence_two_param_plate_whole_certifying_half_width`;
-/// it was 0.0596 while the extrude fitted its planes to the corners, and
-/// 0.022 before the circle stored its authored carrier), so an ε-scaled
-/// box does not split and a row about bisection has to be wider than
-/// that. Past it the leaves bisect toward the fixture's own limit
-/// without end, so the drive is held to 16 leaves: the row is about the
-/// split and the accounting, not the whole tree.
+/// At ±0.16 on both parameters — nearly two thirds of the radius. The
+/// hole never meets the plate's sides over that box and nothing in it
+/// turns, so its one leaf certifies: the fixture's whole-certifying
+/// half-width is about 0.244 (`evidence_two_param_plate_whole_certifying_half_width`;
+/// 0.148 while check 7 read a box scalar's volume off a face-by-face
+/// re-derivation, 0.0596 while the extrude fitted its planes to the
+/// corners, and 0.022 before the circle stored its authored carrier).
 #[test]
-fn the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it() {
+fn the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it() {
     let doc = two_param_plate(uniform(0.16), uniform(0.16));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let v = drive(
@@ -1010,13 +1008,8 @@ fn the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it(
 
     assert!(v.receipt().holds(), "receipt: {:?}", v.receipt());
     assert!(
-        v.receipt().splits >= 1,
-        "a box wider than the certification width should not certify whole: {:?}",
-        v.receipt()
-    );
-    assert!(
-        !v.certified().is_empty(),
-        "the box should certify SOMETHING: {:?}",
+        v.receipt().splits == 0 && v.certified().len() == 1,
+        "nothing in the box turns, so it certifies whole: {:?}",
         v.receipt()
     );
     // Every certified leaf carries the witness's own vector key — that
@@ -1734,13 +1727,14 @@ fn a_budget_refusal_after_a_replay_names_its_node_and_kind_in_the_type_and_the_g
 /// parameter varying, leaves certify and refuse exactly as they would
 /// otherwise, and the ACCOUNTING columns refuse typed, naming the band.
 ///
-/// At ±0.16, past the fixture's whole-certifying half-width (the row
-/// above): a leaf that covers a band's WHOLE support prices as 1 by
+/// At ±0.245, just past the fixture's whole-certifying half-width
+/// (about 0.244, the rows above): a leaf that covers a band's WHOLE
+/// support prices as 1 by
 /// the band's own rule (`box_mass`), so the refusal this row is about
 /// needs a leaf that covers part of it, i.e. a drive that split.
 #[test]
 fn a_band_parameter_certifies_normally_and_prices_nothing() {
-    let w = 0.16;
+    let w = 0.245;
     let banded = two_param_plate(Distribution::Band { lo: -w, hi: w }, uniform(w));
     let priced = two_param_plate(uniform(w), uniform(w));
     let analyzed = analyzed_box(&banded, &AnalysisPolicy::default());

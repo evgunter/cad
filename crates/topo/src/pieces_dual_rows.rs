@@ -51,7 +51,7 @@ fn one_solid<T: Decide + AtRestPolicy>(boxes: &[[Range; 3]], extra: Option<Body<
 }
 
 fn sort<T: Decide + AtRestPolicy>(body: &mut Body<T>) -> Result<(), PieceSortError> {
-    sort_into_pieces(body, band(), tol(), T::quad_lane(), None)
+    sort_into_pieces(body, band(), tol(), T::quad_lane(), None, None)
 }
 
 /// Stands the row down loudly unless `body` holds a shell only its base

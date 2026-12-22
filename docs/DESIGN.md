@@ -1047,8 +1047,11 @@ tiers".
     the model's precision ([tolerance.measure]). Today's means: its
     greatest distance is at most the band and ε. The rest is more than
     the band from that face, as a part is. An edge with no rest
-    refuses. An edge of no extent is its vertex, and is asked nothing
-    here.
+    refuses, unless the coincidence census reads it lying in that face
+    or along an edge of it from its two ends ([topology.records]). It
+    is then a contact the faces do not share; with no record of its
+    own, the gate tells it unrecorded, naming the edge and the face.
+    An edge of no extent is its vertex, and is asked nothing here.
   - **Neither face wholly inside the other's band.** Neither face
     lies wholly within the band of the other. A face is shown not to
     lie wholly within it by one point of the face decided more than

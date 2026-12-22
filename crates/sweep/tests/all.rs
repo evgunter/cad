@@ -174,6 +174,8 @@ mod a_move_through_a_neighbour_inverts_the_body;
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
+#[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
+mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -230,6 +232,8 @@ mod a_ring_on_a_cone_face;
 mod a_ring_on_a_sphere_face;
 #[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
 mod a_rod_crossing_a_cones_side_at_a_tangency;
+#[path = "a_rod_down_the_donuts_tube_answers_its_chord_integral.rs"]
+mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
 #[path = "a_ruling_lying_on_a_wall.rs"]
@@ -1638,6 +1642,8 @@ mod the_football_revolves;
 
 #[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
+#[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
+mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
@@ -1658,6 +1664,8 @@ mod a_station_frame_is_minted_to_its_floor;
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
 mod check_1_reads_no_frame_on_a_turned_disc;
+#[path = "check_seven_over_a_box_review.rs"]
+mod check_seven_over_a_box_review;
 #[path = "completion_keeps_what_a_face_stores.rs"]
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
