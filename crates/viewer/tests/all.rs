@@ -265,6 +265,8 @@ mod undo_tree;
 mod view_toggles;
 #[path = "web_files.rs"]
 mod web_files;
+#[path = "web_files_review.rs"]
+mod web_files_review;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 

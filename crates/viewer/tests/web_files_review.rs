@@ -1,0 +1,348 @@
+//! **Reviewer's rows on files in a build with no filesystem**
+//! (`viewer::page`): the repo's own documents through a download and
+//! back, the names a file comes in under, what a held draft and a moved
+//! part come to at Open…, and what the desktop keeps of work it replaces.
+
+// Panicking is a test's failure mechanism (workspace lint note).
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
+use crate::common;
+
+use pncad::geom_core::Tol;
+use viewer::page::HandedFile;
+use viewer::props::SlotValue;
+use viewer::session::{DocSession, SessionOp};
+
+const DOCUMENTS: [(&str, &str); 4] = [
+    ("gallery_ring", include_str!("gallery_ring.pncad")),
+    (
+        "plate_param",
+        include_str!("../../pncad/tests/plate_param.pncad"),
+    ),
+    (
+        "die_tool",
+        include_str!("../../editor-core/tests/corpus/die_tool.pncad"),
+    ),
+    (
+        "die_composed_tour",
+        include_str!("../../editor-core/tests/corpus/tour/die_composed_tour.pncad"),
+    ),
+];
+
+fn handed(name: &str, bytes: &[u8]) -> HandedFile {
+    HandedFile {
+        name: name.to_owned(),
+        bytes: Ok(bytes.into()),
+    }
+}
+
+/// Every document the repo keeps as a file goes through Open… and a
+/// download byte for byte, and a desktop save writes the same bytes.
+#[test]
+fn the_repos_documents_round_trip_byte_for_byte() {
+    let tol = Tol::witness();
+    let dir = common::tempdir("web-review-corpus");
+    for (name, text) in DOCUMENTS {
+        let file = format!("{name}.pncad");
+        let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
+        let opened = session.perform(SessionOp::OpenHanded(handed(&file, text.as_bytes())));
+        assert!(opened.refusal.is_none(), "{name}: {:?}", opened.refusal);
+        let out = session.document_text().expect("saves");
+        assert!(out == text, "{name}: the download is not the file opened");
+
+        let path = dir.join(&file);
+        let mut desktop = DocSession::inline(session.committed_doc().clone(), tol);
+        let saved = desktop.perform(SessionOp::SaveAnyway(
+            viewer::session::SaveAct::Save,
+            path.clone(),
+        ));
+        assert!(saved.refusal.is_none(), "{name}: {:?}", saved.refusal);
+        let written = std::fs::read_to_string(&path).expect("reads");
+        assert!(written == out, "{name}: a desktop save writes other bytes");
+    }
+}
+
+/// Work replaced on the desktop: a document with a file keeps every
+/// edit in its folder's history, so opening it again and redoing brings
+/// an unsaved edit back; one with no file is gone.
+#[test]
+fn the_desktop_keeps_replaced_work_only_where_there_is_a_file() {
+    let tol = Tol::witness();
+    let dir = common::tempdir("web-review-desktop-loss");
+    let (doc, ..) = common::parametric_plate(tol);
+    let var = common::thickness_var(&doc);
+    let edit = || SessionOp::SetVariable {
+        var,
+        value: SlotValue::Continuous(0.020),
+    };
+    let path = dir.join("plate.pncad");
+    let mut session = DocSession::inline(doc.clone(), tol);
+    assert!(
+        session
+            .perform(SessionOp::Save(path.clone()))
+            .refusal
+            .is_none()
+    );
+    session.perform(edit());
+    assert!(session.unsaved(), "the premise");
+    let work = session.committed_doc().clone();
+    let new = || SessionOp::NewDocument {
+        name: "fresh".to_owned(),
+    };
+    assert!(session.perform(new()).refusal.is_none(), "not asked");
+    assert!(
+        session.perform(SessionOp::Undo).refusal.is_some(),
+        "no undo back"
+    );
+    assert!(session.perform(SessionOp::Open(path)).refusal.is_none());
+    assert_ne!(session.committed_doc(), &work, "the file as saved");
+    assert!(session.perform(SessionOp::Redo).refusal.is_none());
+    assert_eq!(
+        session.committed_doc(),
+        &work,
+        "the folder's history kept it"
+    );
+
+    // Never saved: nothing anywhere holds it.
+    let mut session = DocSession::inline(doc, tol);
+    session.perform(edit());
+    assert!(session.perform(new()).refusal.is_none(), "not asked");
+    assert!(session.perform(SessionOp::Undo).refusal.is_some());
+    assert!(session.perform(SessionOp::Redo).refusal.is_some());
+}
+
+/// A file whose name no document may have still opens, as an untitled
+/// document: what it was called is dropped, and nothing says so.
+#[test]
+fn a_file_with_a_name_new_would_refuse_opens_untitled() {
+    let tol = Tol::witness();
+    for name in ["CON.pncad", ".hidden.pncad", "a:b.pncad"] {
+        let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
+        let opened = session.perform(SessionOp::OpenHanded(handed(
+            name,
+            DOCUMENTS[0].1.as_bytes(),
+        )));
+        assert!(opened.refusal.is_none(), "{name}");
+        assert_eq!(session.backing(), &viewer::session::Backing::Untitled);
+    }
+}
+
+#[cfg(feature = "app")]
+mod driven {
+    use super::DOCUMENTS;
+    use crate::common;
+    use viewer::app::drive::Driver;
+    use viewer::page::RecordedPage;
+
+    fn in_page(label: &str) -> (Driver, RecordedPage) {
+        let mut driver = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(1500.0, 950.0));
+        let page = driver.in_page();
+        driver.settle().expect("settles");
+        (driver, page)
+    }
+
+    fn click(driver: &mut Driver, label: &str) {
+        driver
+            .click(label, 0)
+            .unwrap_or_else(|e| panic!("{label}: {e}\n{}", driver.dump()));
+        driver.settle().expect("settles");
+    }
+
+    fn rectangle(driver: &mut Driver) {
+        click(driver, "Add");
+        click(driver, "New profile");
+        click(driver, "Add rectangle loop");
+    }
+
+    /// Text typed over the rectangle's width, left in its field.
+    fn type_width(driver: &mut Driver, text: &str) {
+        let label = driver.find("width = ", 0).expect("the width row");
+        let to = driver
+            .screen()
+            .iter()
+            .filter_map(viewer::app::drive::Landed::visible)
+            .filter(|r| (r.center().y - label.y).abs() < 3.0 && r.left() > label.x)
+            .min_by(|a, b| a.left().total_cmp(&b.left()))
+            .expect("its field")
+            .center();
+        driver
+            .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("select all");
+        driver.type_text(text).expect("typed");
+    }
+
+    /// **Nothing on screen calls a document unsaved once a download
+    /// counts as its save.** Red at the reviewed head: the View pane
+    /// reads the path, which a page never has.
+    #[test]
+    fn a_downloaded_document_is_not_called_unsaved() {
+        let (mut driver, page) = in_page("web-review-unsaved-word");
+        rectangle(&mut driver);
+        click(&mut driver, "Save As…");
+        assert_eq!(page.downloads().len(), 1);
+        assert!(!driver.session().unsaved(), "the premise");
+        if !driver.shows("unsaved document") {
+            click(&mut driver, "View");
+        }
+        assert!(
+            !driver.shows("unsaved document"),
+            "said beside a finished download:\n{}",
+            driver.dump()
+        );
+    }
+
+    /// **A field whose text does not commit is not in the file, and the
+    /// field keeps its text and its refusal.**
+    #[test]
+    fn a_refused_field_at_a_download_is_said() {
+        let (mut driver, page) = in_page("web-review-refused-field");
+        rectangle(&mut driver);
+        type_width(&mut driver, "3 furlongs");
+        click(&mut driver, "Save As…");
+        assert_eq!(page.downloads().len(), 1);
+        assert!(
+            driver.dump().contains("is not a unit"),
+            "the refusal stands at the field:\n{}",
+            driver.dump()
+        );
+    }
+
+    /// **Text no commit took asks too**: the document is downloaded, a
+    /// field holds text its door refuses, and a chosen file replaces
+    /// both.
+    #[test]
+    fn a_chosen_file_over_a_refused_field_is_asked_or_said() {
+        let (mut driver, page) = in_page("web-review-draft-open");
+        rectangle(&mut driver);
+        click(&mut driver, "Save As…");
+        type_width(&mut driver, "3 furlongs");
+        click(&mut driver, "Open…");
+        assert_eq!(page.choosers(), 1);
+        page.chosen("ring.pncad", DOCUMENTS[0].1.as_bytes());
+        driver.settle().expect("settles");
+        let dump = driver.dump();
+        assert!(
+            dump.contains("discarded") || dump.contains("Open it"),
+            "the typed text went without a word:\n{dump}"
+        );
+    }
+
+    /// A second choice made while the question stands: a good one takes
+    /// the question over, a damaged one is refused, and the work stays.
+    #[test]
+    fn a_second_choice_while_the_question_stands_loses_nothing() {
+        let (mut driver, page) = in_page("web-review-second-choice");
+        rectangle(&mut driver);
+        let work = driver.session().committed_doc().clone();
+        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        driver.settle().expect("settles");
+        assert!(driver.dump().contains("Opening first.pncad"));
+        page.chosen("second.pncad", DOCUMENTS[1].1.as_bytes());
+        driver.settle().expect("settles");
+        assert!(driver.dump().contains("Opening second.pncad"));
+        assert!(!driver.dump().contains("Opening first.pncad"));
+        page.chosen("bad.pncad", b"no");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Open it"),
+            "a refused choice closes the question about the one before it"
+        );
+        // Two answers in one frame.
+        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        page.chosen("second.pncad", DOCUMENTS[1].1.as_bytes());
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().committed_doc(), &work);
+        click(&mut driver, "Cancel");
+        assert_eq!(driver.session().committed_doc(), &work);
+    }
+
+    /// The question is answered by the document as it stands: an edit,
+    /// an undo and a download under it all read right.
+    #[test]
+    fn the_question_follows_the_document_under_it() {
+        let (mut driver, page) = in_page("web-review-question-live");
+        rectangle(&mut driver);
+        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        driver.settle().expect("settles");
+        click(&mut driver, "Save As…");
+        assert_eq!(page.downloads().len(), 1);
+        assert!(
+            !driver.dump().contains("changes that no file holds"),
+            "{}",
+            driver.dump()
+        );
+        click(&mut driver, "Undo");
+        assert!(
+            driver.dump().contains("changes that no file holds"),
+            "{}",
+            driver.dump()
+        );
+    }
+
+    /// **Work undone and not redone is not asked about**: Redo still
+    /// reaches it, and a chosen file takes it away unasked. This records
+    /// the head's answer (`DocSession::unsaved` reads the committed
+    /// document alone).
+    #[test]
+    fn undone_work_is_replaced_unasked() {
+        let (mut driver, page) = in_page("web-review-undone");
+        rectangle(&mut driver);
+        click(&mut driver, "Undo");
+        click(&mut driver, "Undo");
+        assert!(driver.session().history().len() > 1, "Redo reaches it");
+        page.chosen("first.pncad", DOCUMENTS[0].1.as_bytes());
+        driver.settle().expect("settles");
+        assert!(!driver.shows("Open it"), "{}", driver.dump());
+        assert!(driver.shows("first"), "replaced: {}", driver.dump());
+    }
+
+    /// **A placement draft held over a downloaded document goes with a
+    /// word, or is asked about.** Red at the reviewed head: the document
+    /// has no unsaved change, so nothing asks, and `Tools` starts over
+    /// without saying what it held.
+    #[test]
+    fn a_held_placement_draft_is_not_replaced_in_silence() {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut driver = Driver::start_on(
+            common::tempdir("web-review-held-mate").join("prefs.toml"),
+            tol,
+            Some(plate),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(1500.0, 950.0));
+        let page = driver.in_page();
+        driver.settle().expect("settles");
+        click(&mut driver, "Assemble");
+        click(&mut driver, "Place…");
+        let body = driver.in_viewport(0.35, 0.5).expect("the viewport");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("picked");
+        driver.settle().expect("settles");
+        click(&mut driver, "add a mate");
+        click(&mut driver, "Save As…");
+        assert_eq!(page.downloads().len(), 1);
+        let held = driver.dump();
+        assert!(
+            held.contains("Discard"),
+            "the premise: a draft is held\n{held}"
+        );
+        page.chosen("ring.pncad", DOCUMENTS[0].1.as_bytes());
+        driver.settle().expect("settles");
+        let dump = driver.dump();
+        assert!(
+            dump.contains("discarded") || dump.contains("Open it"),
+            "the held mate went without a word:\n{dump}"
+        );
+    }
+}
