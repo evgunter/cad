@@ -2,18 +2,14 @@
 id: a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm
 kind: issue
 title: A NURBS face against a cone or sphere face has no C5 section arm, and no boolean reads a rung-3 section, so klein wall 3 and teapot wall 3 cannot join
-status: parked
-blocked_on: [the-cone-has-no-implicit-enclosure-or-metres-conversion]
+status: dispatched
 opened: 2026-10-25
 priority: P0
 cost: X
 points: 24
 refs: [c5-plane-torus-cone-cylinder-arms, nurbs-edge-crossing-rung-is-the-ring-composite, joining-a-spline-carrier-is-unbuilt]
-pr: 6347
-branch: sectarms/nurbs-implicit-arm-stage2
+branch: sectarms/nurbs-cone-arm
 ---
-
-
 Filed by the SPLICE orchestrator (2026-10-25, agreed in chat). SECT's
 plan names this arm only in a sentence of its step 4 ("say so in the
 step that builds it"); this row is what keeps it from being lost.
@@ -138,4 +134,4 @@ certifies its chords at rest, so teapot wall 3 now passes the join and
 stops at containment (INSIDE's `point-containments-ray-test-has-no-spline-arm`).
 What this row still holds is the cone partner, which waits on SECTCONE's
 `the-cone-has-no-implicit-enclosure-or-metres-conversion`; the torus is
-its own row. Parked on the cone until then.
+its own row. The cone was built, and its lane started 2026-12-22.
