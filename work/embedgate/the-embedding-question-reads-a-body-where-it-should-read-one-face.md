@@ -5,7 +5,7 @@ title: The embedding question's readers take a whole Body where they read one fa
 status: open
 opened: 2026-12-22
 priority: P2
-cost: X
+cost: H
 refs: [the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads]
 ---
 
