@@ -1249,6 +1249,13 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
+        let text = driver.session().document_text().expect("saves");
+        driver.click("Add", 0).expect("the Add menu opens");
+        driver.settle().expect("settles");
+        driver
+            .click("New profile", 0)
+            .expect("an edit no file holds, for a chosen file to ask about");
+        driver.settle().expect("settles");
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -1260,6 +1267,7 @@ mod document_name_and_checks_window {
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }
+                Floating::OpenFile => driver.in_page().chosen("other.pncad", text.as_bytes()),
             }
             driver.settle().expect("settles");
         }

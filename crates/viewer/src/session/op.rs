@@ -418,6 +418,15 @@ pub enum SessionOp {
     /// of the layout does not restore is the outcome's
     /// [`OpOutcome::layout`], and refuses nothing.
     Open(PathBuf),
+    /// **Replace the session's document with a file handed over by a
+    /// browser** ([`crate::page`]): [`SessionOp::Open`] with no path
+    /// behind it, so no folder's history and no saved layout is read,
+    /// the document's parts have no folder to resolve in, and it is
+    /// named after the file ([`crate::session::Backing::Named`]) where
+    /// that is a name a document may have. What the file holds is
+    /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
+    /// same words, the session left as it was.
+    OpenHanded(crate::page::HandedFile),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -1627,6 +1636,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1708,6 +1718,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1961,6 +1972,7 @@ impl SessionOp {
             | Self::Undo
             | Self::Redo
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
@@ -2023,8 +2035,9 @@ impl SessionOp {
     /// instead of being told to finish a drag they can finish for
     /// nothing.
     ///
-    /// So this table refuses exactly the two doors a prune cannot
-    /// answer for: [`SessionOp::Open`] and [`SessionOp::NewDocument`]
+    /// So this table refuses exactly the doors a prune cannot answer
+    /// for: [`SessionOp::Open`] (from a path or handed over,
+    /// [`SessionOp::OpenHanded`]) and [`SessionOp::NewDocument`]
     /// **replace** the document rather than moving it, and
     /// `DocSession::clear_for_new_document` then drops the whole
     /// display state — the in-flight drag with it, under the pointer
@@ -2072,7 +2085,7 @@ impl SessionOp {
     #[must_use]
     pub fn permitted_during_free_move(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => false,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2226,6 +2239,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -2262,7 +2276,7 @@ impl SessionOp {
     #[must_use]
     pub fn replaces_the_document(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => true,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)

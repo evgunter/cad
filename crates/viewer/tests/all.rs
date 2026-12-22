@@ -263,6 +263,8 @@ mod tree_badges;
 mod undo_tree;
 #[path = "view_toggles.rs"]
 mod view_toggles;
+#[path = "web_files.rs"]
+mod web_files;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 

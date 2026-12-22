@@ -705,6 +705,15 @@ impl Driver {
         Ok(driver)
     }
 
+    /// **The app as a browser build runs it, from the next frame on**:
+    /// its files go through the page answered here
+    /// ([`crate::page::RecordedPage`]) rather than through a dialog.
+    pub fn in_page(&mut self) -> crate::page::RecordedPage {
+        let page = crate::page::RecordedPage::default();
+        self.app.page = Some(Box::new(page.clone()));
+        page
+    }
+
     /// The session the app holds, to read state the screen does not
     /// show.
     #[must_use]

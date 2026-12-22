@@ -111,10 +111,8 @@ bytemuck = { version = "1.25.2", features = ["derive"], optional = true }
 # loop, and eframe's windowing on wasm32 IS the browser — the crate is
 # not in that graph at all. `rfd`'s wasm backend exists but exposes
 # only the ASYNC dialog, so the blocking `FileDialog` the open/save
-# path calls is `cfg`-ed out there; the browser build reaches the same
-# refusal through `frame::chooser_backend`, which reports `Absent` on
-# wasm32 and disables the two controls exactly as it does on a Linux
-# box with no portal and no zenity (#1125).
+# path calls is `cfg`-ed out there; the browser build's files go through
+# the page instead (`src/page.rs`).
 #
 # Both stay `optional` and both stay reached only through `app`; this
 # block narrows WHERE they apply, not WHETHER the feature owns them.
@@ -198,6 +196,28 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # `winit` stanza's argument above, for exactly the same reason: the
 # door needed is one eframe does not re-export. MIT OR Apache-2.0.
 wasm-bindgen-futures = { version = "0.4.76", optional = true }
+# The page's file doors (`src/app/page.rs`'s `browser`): an object URL
+# and an anchor's `download` for Save As…, the clipboard for Copy
+# document, an `<input type=file>` for Open…. eframe re-exports this
+# crate, but only with the features eframe itself turns on, and it turns
+# on neither `Url` nor `HtmlAnchorElement`. 0.3.103 is what the lockfile
+# already pins for eframe's own wasm graph. MIT OR Apache-2.0.
+web-sys = { version = "0.3.103", optional = true, features = [
+    "Blob",
+    "BlobPropertyBag",
+    "Clipboard",
+    "Document",
+    "Element",
+    "File",
+    "FileList",
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "Navigator",
+    "Node",
+    "Url",
+    "Window",
+] }
 
 [dev-dependencies]
 # The workspace's shared fuzz harness (seed/effort dial,
@@ -322,6 +342,7 @@ app = [
     "dep:egui_tiles",
     "dep:rfd",
     "dep:wasm-bindgen-futures",
+    "dep:web-sys",
     "dep:winit",
 ]
 

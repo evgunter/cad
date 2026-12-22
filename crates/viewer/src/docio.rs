@@ -43,6 +43,8 @@ use pncad::workspace::{
 };
 
 use crate::history::{History, HistoryNotice};
+use crate::page::HandedFile;
+use crate::platform::Folders;
 
 /// The viewer's document seam: part references resolve against **the
 /// opened file's own directory**, and nothing else.
@@ -130,10 +132,25 @@ impl NoFile {
 
 impl PartResolver for NoFile {
     fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
-        Err(ResolveFailure::unresolved(format!(
+        Err(ResolveFailure::unresolved(no_file(
+            crate::platform::folders(),
+        )))
+    }
+}
+
+/// What a part reads as where the document has no file, on a build with
+/// `folders`: a save beside its parts is the way through only where
+/// there is a folder to save into.
+pub fn no_file(folders: Folders) -> String {
+    match folders {
+        Folders::OnDisk => format!(
             "this document has no file, so no directory holds its parts. {}",
             Recourse("save it beside its parts")
-        )))
+        ),
+        Folders::None => format!(
+            "a browser tab has no folder, so nothing here holds this document's parts. {}",
+            Recourse("open its file in the desktop viewer, from the folder that holds them")
+        ),
     }
 }
 
@@ -186,12 +203,46 @@ pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), D
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
-    let doc = load(&text, tol).map_err(|error| DocIoError::Persist {
-        said: pncad::document::load_refusal_said(&text, &error, pncad::document::Labels::Kept),
-        error: Box::new(error),
-    })?;
-    History::open(HistoryArea::open(file_dir(path)), doc, tol)
+    History::open(HistoryArea::open(file_dir(path)), loaded(&text, tol)?, tol)
         .map_err(|e| DocIoError::History(Box::new(e)))
+}
+
+/// The document `text` spells.
+fn loaded(text: &str, tol: Tol) -> Result<ProfileDoc, DocIoError> {
+    load(text, tol).map_err(|error| DocIoError::Persist {
+        said: pncad::document::load_refusal_said(text, &error, pncad::document::Labels::Kept),
+        error: Box::new(error),
+    })
+}
+
+/// [`open`] for a file a browser handed over: the document alone, over
+/// a history of its own, since no folder stands behind it.
+///
+/// # Errors
+///
+/// As [`open`], in its words: [`DocIoError::Read`] for bytes the
+/// browser could not read or that are not text.
+pub fn open_handed(file: &HandedFile, tol: Tol) -> Result<History, DocIoError> {
+    let read = |message| DocIoError::Read { message };
+    let bytes = file.bytes.as_ref().map_err(|said| read(said.clone()))?;
+    // The reader `open` reads a file through, so bytes that are not
+    // text are refused in one sentence.
+    let text = std::io::read_to_string(&**bytes).map_err(|e| read(e.to_string()))?;
+    History::new(loaded(&text, tol)?, tol).map_err(|e| DocIoError::History(Box::new(e)))
+}
+
+/// **The whole text of `doc`'s file**: byte for byte what [`save`]
+/// writes at its path, for a build that hands the file over instead.
+///
+/// # Errors
+///
+/// [`WorkspaceError::Save`], as [`save`] refuses a document the shared
+/// validator refuses.
+pub fn text(doc: &ProfileDoc, tol: Tol) -> Result<String, WorkspaceError> {
+    pncad::document::save(doc, tol).map_err(|error| WorkspaceError::Save {
+        id: doc.id(),
+        error: Box::new(error),
+    })
 }
 
 /// Write `doc` at `path` through the store of the folder the file

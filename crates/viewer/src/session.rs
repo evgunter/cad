@@ -107,7 +107,7 @@ pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
     AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
     HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
-    admits, admits_read,
+    admits, admits_read, no_document_directory,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -564,7 +564,8 @@ pub struct DocSession {
     store: Arc<parts::StoreRead>,
     /// **The head the session last read at its file**: the version of
     /// the document opened there, or of the session's own last save,
-    /// by pin. A save at the session's file names it as the head it
+    /// by pin, or of the last file handed over by a browser build
+    /// ([`Self::handed_over`]). A save at the session's file names it as the head it
     /// replaces ([`SessionOp::Save`]); `None` for a document no file
     /// has held, whose first save replaces whatever is there. Taken by
     /// the doors that read or write the file, never by a re-read of
@@ -2867,6 +2868,7 @@ impl DocSession {
             SessionOp::RemoveConstraint { mate } => self.remove_constraint(mate),
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
+            SessionOp::OpenHanded(file) => self.open_handed(&file),
             SessionOp::EditProfile {
                 node,
                 base,
@@ -3898,6 +3900,57 @@ impl DocSession {
                 }
             }
             Err(error) => OpOutcome::refused(Refusal::Io(Box::new(error))),
+        }
+    }
+
+    /// [`Self::open`] for a file a browser handed over
+    /// ([`SessionOp::OpenHanded`]): no path, so no resolver, no store
+    /// and no layout, as [`Self::new_document`] leaves them.
+    fn open_handed(&mut self, file: &crate::page::HandedFile) -> OpOutcome {
+        match docio::open_handed(file, self.tol) {
+            Ok(history) => {
+                self.resolver = None;
+                self.store = Arc::new(parts::StoreRead::unbacked());
+                self.history = history;
+                self.backing = Refusal::new_document_name(&file.name)
+                    .map_or(Backing::Untitled, Backing::Named);
+                self.read_head = Some(self.committed_pin());
+                self.clear_for_new_document();
+                self.request_eval();
+                OpOutcome::default()
+            }
+            Err(error) => OpOutcome::refused(Refusal::Io(Box::new(error))),
+        }
+    }
+
+    /// **The text a file of the committed document holds**
+    /// ([`docio::text`]), for a build that hands it over
+    /// ([`crate::page`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::text`], as the refusal a save answers with.
+    pub fn document_text(&self) -> Result<String, Refusal> {
+        docio::text(self.committed_doc(), self.tol).map_err(Refusal::from)
+    }
+
+    /// **The committed document was handed over as a file**: it is now
+    /// the version a file outside the session holds ([`Self::unsaved`]).
+    /// A page is told only that the browser took the download, so this
+    /// is as much as can be known of it.
+    pub fn handed_over(&mut self) {
+        self.read_head = Some(self.committed_pin());
+    }
+
+    /// **Whether replacing the document would lose work no file
+    /// holds**: the committed document is not the version last read
+    /// from, written to or handed over as a file, or, where there was
+    /// none, not the document the session began with.
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        match self.read_head {
+            Some(pin) => pin != self.committed_pin(),
+            None => self.history.current() != self.history.root(),
         }
     }
 

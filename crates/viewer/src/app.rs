@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod page;
 
 /// Where this build keeps preferences.
 ///
@@ -507,6 +508,7 @@ crate::vocab::vocabulary! {
         Open,
         Save,
         SaveAs,
+        CopyDocument,
         Undo,
         Redo,
         ZoomToFit,
@@ -524,12 +526,13 @@ impl Control {
         match self {
             Self::Controls => 0,
             Self::ZoomToFit => 1,
-            Self::SaveAs => 2,
-            Self::Open => 3,
-            Self::New => 4,
-            Self::Redo => 5,
-            Self::Save => 6,
-            Self::Undo => 7,
+            Self::CopyDocument => 2,
+            Self::SaveAs => 3,
+            Self::Open => 4,
+            Self::New => 5,
+            Self::Redo => 6,
+            Self::Save => 7,
+            Self::Undo => 8,
         }
     }
 
@@ -540,6 +543,7 @@ impl Control {
             Self::Open => "Open…",
             Self::Save => "Save",
             Self::SaveAs => "Save As…",
+            Self::CopyDocument => "Copy document",
             Self::Undo => "Undo",
             Self::Redo => "Redo",
             Self::ZoomToFit => "Zoom to fit",
@@ -822,6 +826,17 @@ pub struct ViewerApp {
     /// once at startup ([`platform::chooser_backend`]); the Open, Save
     /// and Save As controls read it every frame.
     chooser: platform::ChooserBackend,
+    /// **The page a browser build's files go through**
+    /// ([`crate::page`]), and `None` on a build with a filesystem. Where
+    /// there is one, Open…, Save and Save As… are its and never ask
+    /// `chooser`.
+    page: Option<Box<dyn crate::page::PageFiles>>,
+    /// What this frame's controls asked of the page, done once the
+    /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
+    page_acts: Vec<page::PageAct>,
+    /// **The chosen file that would replace unsaved work**, held until
+    /// the person answers ([`Floating::OpenFile`]).
+    asked_open: Option<crate::page::HandedFile>,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1382,6 +1397,9 @@ impl ViewerApp {
             line_tool: None,
             notices: Vec::new(),
             chooser: platform::chooser_backend(),
+            page: page::of_this_build(egui_ctx),
+            page_acts: Vec::new(),
+            asked_open: None,
             standing_save: None,
             standing_offer: None,
             offered: Vec::new(),
@@ -2310,11 +2328,8 @@ impl ViewerApp {
     /// there; its save dialog honours it.
     ///
     /// **Absent on wasm**, and so are the bodies of the two button arms
-    /// that call it. That second state machine is exactly what the
-    /// browser would force — `rfd`'s wasm backend offers only the async
-    /// dialog, and there are no paths behind it either — so the browser
-    /// build has no door here, and [`platform::chooser_backend`] says so
-    /// to the chrome by disabling both buttons.
+    /// that call it: a browser has no paths to choose, and its Open… and
+    /// Save As… go through the page ([`crate::page`]).
     #[cfg(not(target_family = "wasm"))]
     fn file_dialog(&mut self, kind: FileDialog) -> Option<std::path::PathBuf> {
         let mut dialog =
@@ -2366,6 +2381,7 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
+                Floating::OpenFile => self.asked_open = None,
             }
         }
     }
@@ -2671,9 +2687,12 @@ impl ViewerApp {
             } else {
                 0.0
             };
+        // A desktop build copies its file, so only a page has the entry.
+        let paged = self.page.is_some();
         let mut inline: Vec<Control> = Control::ROW
             .into_iter()
             .filter(|&control| !(form && control == Control::New))
+            .filter(|&control| paged || control != Control::CopyDocument)
             .collect();
         let mut folded: Vec<Control> = Vec::new();
         let needs = |inline: &[Control], folded: &[Control]| {
@@ -2783,6 +2802,10 @@ impl ViewerApp {
         // README's, under *"A missing file-chooser backend is not on the
         // line at all"*. Under a plausibly-present backend a dialog
         // handing back `None` is a genuine cancel, which says nothing.
+        // A page's files need no backend, and its controls are its own.
+        if self.page.is_some() && self.page_control_ui(ui, control) {
+            return;
+        }
         let no_chooser = self.chooser.unusable();
         let dialog = |ui: &mut egui::Ui, label: &str| match no_chooser {
             Some(reason) => ui
@@ -2799,15 +2822,10 @@ impl ViewerApp {
             }
             Control::Open => {
                 if dialog(ui, control.label()).clicked() {
-                    // Unreachable on wasm — `chooser` is `Absent` there,
-                    // so the button is disabled and never reports a
-                    // click — but unreachable code still has to compile,
+                    // Unreachable on wasm, whose page took the control
+                    // above, but unreachable code still has to compile,
                     // and `Self::file_dialog` does not exist on that
-                    // target. The `cfg` is on the BODY rather than the
-                    // button so the browser build still shows the
-                    // control and its disabled reason, which is the
-                    // #1125 posture: a door that cannot open says so, it
-                    // does not vanish.
+                    // target.
                     #[cfg(not(target_family = "wasm"))]
                     if let Some(path) = self.file_dialog(FileDialog::Open) {
                         ops.push(SessionOp::Open(path));
@@ -2842,6 +2860,8 @@ impl ViewerApp {
                     }
                 }
             }
+            // A page's alone, and drawn by it above.
+            Control::CopyDocument => {}
             // **The history controls**, drawn at rest as well, and
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
@@ -3136,6 +3156,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
+        self.take_page_answers(&mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
         // written through `self` inside one — a theme change is
@@ -3328,6 +3349,7 @@ impl eframe::App for ViewerApp {
         ops.append(&mut toolbar_ops);
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
+        self.open_file_window(ui.ctx(), below_toolbar, &mut ops);
         if notation != self.session.notation() {
             self.session.set_notation(notation);
             self.remember_prefs();
@@ -3406,6 +3428,7 @@ impl eframe::App for ViewerApp {
         );
 
         self.perform_batch(ops);
+        self.perform_page_acts(ui.ctx());
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
         if crate::widgets::escape::unclaimed(ui.ctx()) {
@@ -3841,6 +3864,8 @@ crate::vocab::vocabulary! {
         Controls,
         /// The `Add part…` chooser.
         AddPart,
+        /// Whether a chosen file may replace unsaved work.
+        OpenFile,
     }
 
     /// Every floating window.
@@ -3856,6 +3881,7 @@ impl Floating {
             Self::Checks => "Checks",
             Self::Controls => CONTROLS,
             Self::AddPart => "Add part",
+            Self::OpenFile => "Open a file",
         }
     }
 
@@ -4032,11 +4058,9 @@ impl core::error::Error for WebStartupError {}
 /// is the same code the native build runs.
 ///
 /// **No `open` parameter, unlike `run`.** There is no path to hand
-/// it: the browser build links no file dialog and has no filesystem
-/// to name, so it opens on an empty untitled document and stays
-/// there. That is the spike's stated scope, not an oversight —
-/// document I/O in the browser needs the download/upload or OPFS
-/// story GUI-5 owns.
+/// it: the browser build has no filesystem to name, so it starts on an
+/// empty untitled document, and files come and go through the page
+/// ([`crate::page`]).
 ///
 /// # Errors
 ///
