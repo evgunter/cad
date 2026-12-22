@@ -8,6 +8,7 @@ priority: P2
 cost: M
 closed: 2026-12-22
 branch: coincide/at-rest-sphere-lane
+pr: 9746
 ---
 
 Filed from stage 5 C's delta review (PR 5810, probe d3).

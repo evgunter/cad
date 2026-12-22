@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-22
 branch: coincide/at-rest-sphere-lane
+pr: 9746
 ---
 
 
